@@ -1,6 +1,33 @@
 # Progress
 
-_Updated 2026-11-27_
+_Updated 2026-11-28_
+
+## What changed (2026-11-28: owner and admin dashboard, part 1, console homes)
+
+**In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
+
+Round 2, from `7357abd` ([ADR-0052](engineering/ADR/0052-console-homes.md)). No migration (preferences only).
+
+- **The reads** (`server/services/consoleHome.ts`): each Unit Instance as a tile, grouped once for all of them: members,
+  active now, signed in this week, locked; Lead Unit Managers; storage by recorded sizes (evidence, error report
+  sources, team message files); the last feed load, the last disposition run that acted, the backup that holds it; the
+  warn and fail checks of its operations. "Waiting on you" from the reader's own permissions, each item with the
+  section that answers it. Counts and dates only.
+- **The routes**: `GET /api/platform/home` (`platform.view`: the overview, the tiles, the scheduled jobs without their
+  last errors, and what waits on the reader) and `GET /api/orgs/:orgId/home` (`org.view`: the overview, the tile and
+  what waits on the reader there). The overview of each is now one function its `/overview` route also calls. Both
+  behind the routers' step-up and read limit; nothing audited, no record read.
+- **Background reads**: `useLiveHome` (`src/components/ConsoleHome.tsx`) reads as the person first, then every 30
+  seconds while the tab is visible as a background read that never opens the step-up prompt; one refused for step-up
+  pauses the home with **Resume**, which asks.
+- **The layout**: `adminHome` and `consoleHome` preference keys (`shared/consoleHome.ts`), each `{ order, hidden,
+  pinned }`, bounded and pattern-checked; **Arrange** moves, pins and hides tiles, saved to the account at once, focus
+  kept, each change said aloud; Standard layout clears it. A Unit Instance pins on its own on the Vantage Administrator
+  home. `dashboardLayout` stays Today's.
+- **The homes**: `src/admin/home.tsx` and `src/console/home.tsx` render the Overview sections. The panels the Overview
+  had stay as they were; the Unit Manager's counts now open their sections. The Instance operations page opens one Unit
+  Instance from `?open=`.
+- **Tests:** `tests/server/consoleHome.test.ts`, `tests/browser/67-console-homes.spec.ts`.
 
 ## What changed (2026-11-27: statistics, part 2, one Statistics tab per Marine)
 
