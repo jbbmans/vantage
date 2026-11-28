@@ -7,6 +7,17 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-11-28',
+    title: 'Console homes you arrange',
+    items: [
+      'The first page of the Vantage Administrator console shows each Unit Instance as a tile: its people, who is active now, its storage, its feed, disposition and backup, and anything that needs attention. Operations on a tile opens its full operations.',
+      'The first page of the Unit Manager console shows your Unit Instance the same way, with what waits on you there. Each count opens its page.',
+      'Waiting on you lists what your roles make yours to answer, such as a Vantage access request or a credential change for a second person to approve, with a link to where you answer it.',
+      'Both pages keep their figures current every 30 seconds while open. If your confirmation runs out, the page pauses and asks only when you choose Resume.',
+      'Arrange moves, pins and hides tiles. Your layout is kept with your account, on any device and after you sign out. Standard layout puts it back.',
+    ],
+  },
+  {
     date: '2026-11-27',
     title: 'Statistics for each Marine',
     items: [

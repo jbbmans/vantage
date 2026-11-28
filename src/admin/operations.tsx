@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Fingerprint, Play, Power, RefreshCw, Wrench } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Stat, Switch, Textarea, type Tone } from '@/components/ui/primitives';
@@ -147,7 +147,10 @@ export function InstanceOperationsPage() {
   const { data, isPending, error, refetch, isFetching } = useAdmin<InstanceOperationsReport>('instance-operations', api.platformInstanceOperations);
   const toast = useToast(); const qc = useQueryClient();
   const [query, setQuery] = useState(''); const [onlyAttention, setOnlyAttention] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A Unit Instance's tile on the home opens its operations here (?open=), and closing them leaves the address clean.
+  const [params, setParams] = useSearchParams();
+  const openId = params.get('open');
+  const setOpenId = (id: string | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('open', id); else next.delete('open'); return next; }, { replace: true });
   const [reviewing, setReviewing] = useState<UpgradeRecordView | null>(null); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;

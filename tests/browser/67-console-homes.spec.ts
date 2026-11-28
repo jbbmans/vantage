@@ -1,0 +1,165 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, unique, OPERATOR, PASSWORD } from './fixtures';
+
+/**
+ * The console homes (ADR-0052): both open and read cleanly to assistive technology; a person arranges, hides and pins
+ * tiles and finds them so after a reload and after signing out; the figures refresh on their own with background reads;
+ * and a refresh the server refuses for step-up pauses the home without opening the prompt, which Resume then opens.
+ */
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+
+const H = { 'x-vantage-client': '1' };
+const EMPTY = { order: [], hidden: [], pinned: [] };
+const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
+const tiles = (page: Page) => page.locator('[data-tile]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tile')));
+const saved = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/api/me/prefs') && r.request().method() === 'PUT' && r.ok());
+
+async function openHome(page: Page, path: string, heading: string) {
+  await page.goto(path);
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+  await expect(page.getByText(/Refreshes every 30 seconds/)).toBeVisible();
+}
+
+test('both homes open with their tiles and no serious accessibility violations', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY, consoleHome: EMPTY } });
+
+  await openHome(page, '/admin', 'The service');
+  // Health carries its state in its heading.
+  await expect(page.getByRole('heading', { name: /^Health (Healthy|Needs attention|Failing)$/, level: 2 })).toBeVisible();
+  for (const name of ['Waiting on you', 'Scheduled jobs', 'Audit chain', 'Unit Instances', 'Service', 'Email']) await expect(page.getByRole('heading', { name, level: 2, exact: true })).toBeVisible();
+  const g8 = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: OPERATOR.unit_name, level: 3 }) });
+  await expect(g8).toContainText('members');
+  await expect(g8).toContainText('Storage');
+  await expect(g8.getByRole('link', { name: `Operations for ${OPERATOR.unit_name}` })).toHaveAttribute('href', /\/instances\?open=G8$/);
+  await page.waitForLoadState('networkidle');
+  expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), '/admin').toEqual([]);
+  // In arranging, every control is named for its tile.
+  await page.getByRole('button', { name: 'Arrange' }).click();
+  await expect(page.getByRole('group', { name: 'Arrange Scheduled jobs' })).toBeVisible();
+  expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), '/admin arranging').toEqual([]);
+  // An instance's tile opens its operations.
+  await page.getByRole('button', { name: 'Done arranging' }).click();
+  await g8.getByRole('link', { name: `Operations for ${OPERATOR.unit_name}` }).click();
+  await expect(page.getByRole('dialog', { name: OPERATOR.unit_name })).toBeVisible();
+
+  await openHome(page, '/console/G8', OPERATOR.unit_name);
+  for (const name of ['This Unit Instance', 'Waiting on you', 'Your role here', 'Records and the feed']) await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();
+  // The counts open their sections.
+  await page.locator('[data-tile="counts"]').getByRole('link', { name: /Units/ }).click();
+  await expect(page.getByRole('heading', { name: 'Units and teams', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'This Unit Instance', level: 2 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), '/console/G8').toEqual([]);
+});
+
+test('a person arranges their home, and finds it so after a reload and after signing out', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
+  try {
+    await openHome(page, '/admin', 'The service');
+    const standard = await tiles(page);
+    expect(standard.slice(0, 6)).toEqual(['health', 'counts', 'waiting', 'jobs', 'audit', 'instances']);
+    await page.getByRole('button', { name: 'Arrange' }).click();
+
+    // Move: saved at once, said aloud, and focus stays on the control used.
+    let save = saved(page);
+    await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
+    await save;
+    await expect(page.getByRole('status').filter({ hasText: 'Scheduled jobs moved earlier.' })).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Move Scheduled jobs earlier' })).toBeFocused();
+    // Hide, and the hidden tile is listed to show again.
+    save = saved(page);
+    await page.getByRole('button', { name: 'Hide Email' }).click();
+    await save;
+    await expect(page.getByRole('button', { name: 'Show Email' })).toBeVisible();
+    // Pin one Unit Instance to the top: its own tile, out of the Unit Instances tile.
+    save = saved(page);
+    await page.getByRole('button', { name: `Pin ${OPERATOR.unit_name} to the top` }).click();
+    await save;
+    const arranged = ['instance:G8', 'health', 'counts', 'jobs', 'waiting', 'audit', 'instances', 'service'];
+    await expect.poll(() => tiles(page)).toEqual(expect.arrayContaining(arranged));
+    expect((await tiles(page)).slice(0, arranged.length)).toEqual(arranged);
+    expect(await tiles(page)).not.toContain('email');
+    await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 2 })).toBeVisible();
+
+    await page.reload();
+    await confirmSudoIfAsked(page);
+    await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 2 })).toBeVisible();
+    expect((await tiles(page)).slice(0, arranged.length), 'after a reload').toEqual(arranged);
+
+    await logout(page);
+    await loginAs(page, OPERATOR.username);
+    await openHome(page, '/admin', 'The service');
+    expect((await tiles(page)).slice(0, arranged.length), 'after signing out and in').toEqual(arranged);
+    expect(await tiles(page)).not.toContain('email');
+
+    // The standard layout comes back in one step.
+    await page.getByRole('button', { name: 'Arrange' }).click();
+    save = saved(page);
+    await page.getByRole('button', { name: 'Standard layout' }).click();
+    await save;
+    expect(await tiles(page)).toEqual(standard);
+  } finally {
+    await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
+  }
+});
+
+test('the figures refresh on their own, as background reads, without a reload', async ({ page, request }) => {
+  await page.clock.install();
+  await loginAs(page, OPERATOR.username);
+  await openHome(page, '/console/G8', OPERATOR.unit_name);
+  const members = page.locator('[data-tile="counts"] a').filter({ hasText: 'Members' }).locator('.stat-value');
+  const before = Number(await members.textContent());
+
+  // Someone joins while the page sits open.
+  const username = unique('homejoin');
+  const registered = await request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: 'Home', last_name: 'Joiner', rank_id: 'LCpl' } });
+  expect(registered.ok(), await registered.text()).toBeTruthy();
+  await joinUnit(page.request, request);
+
+  const refresh = page.waitForRequest((r) => r.url().endsWith('/api/orgs/G8/home') && r.headers()['x-vantage-background'] === '1');
+  await page.clock.fastForward(31_000);
+  await refresh;
+  await expect(members).toHaveText(String(before + 1));
+  await expect(page.getByRole('dialog', { name: 'Confirm it is you' })).toHaveCount(0);
+});
+
+test('a refresh refused for step-up pauses the home without the prompt, and Resume asks', async ({ page }) => {
+  await page.clock.install();
+  await loginAs(page, OPERATOR.username);
+  // The server refuses the refresh as it would once the ten minutes pass, and the next read the person makes once.
+  let askNext = false;
+  await page.route('**/api/platform/home', async (route) => {
+    const background = route.request().headers()['x-vantage-background'] === '1';
+    if (background || askNext) { askNext = false; return route.fulfill({ status: 403, json: { error: 'Confirm it is you to continue.', code: 'sudo_required' } }); }
+    return route.continue();
+  });
+  await openHome(page, '/admin', 'The service');
+
+  await page.clock.fastForward(31_000);
+  const status = page.getByRole('status').filter({ hasText: 'Confirm it is you to keep these figures current.' });
+  await expect(status).toBeVisible();
+  await expect(status.getByText('Paused')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Confirm it is you' }), 'a refresh never opens the prompt').toHaveCount(0);
+  // Paused: no more refreshes while it waits.
+  let reads = 0;
+  page.on('request', (r) => { if (r.url().endsWith('/api/platform/home')) reads += 1; });
+  await page.clock.fastForward(61_000);
+  expect(reads).toBe(0);
+
+  // Resume is the person's own read: it asks, and once they confirm the home is current again.
+  askNext = true;
+  await status.getByRole('button', { name: 'Resume' }).click();
+  const sudo = page.getByRole('dialog', { name: 'Confirm it is you' });
+  await expect(sudo).toBeVisible();
+  await sudo.getByLabel('Current password').fill(PASSWORD);
+  await sudo.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/Refreshes every 30 seconds/)).toBeVisible();
+  await expect(status).toHaveCount(0);
+});

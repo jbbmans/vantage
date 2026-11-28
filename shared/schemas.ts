@@ -11,6 +11,7 @@ import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { cleanDescription, isEvidenceKind, type EvidenceKind } from './attachments.ts';
 import { CEUS_MAX, COURSE_CODE_MAX, cleanCourseCode, courseKey } from './courses.ts';
 import { MUTABLE_GROUPS } from './notifications.ts';
+import { homeLayoutSchema } from './consoleHome.ts';
 import { TUTORIAL_IDS } from './tutorials.ts';
 import { OCCASIONS, REPORT_TYPES } from './fitrepMethod.ts';
 import { isPlainEmail } from './emailAddress.ts';
@@ -399,6 +400,9 @@ export const prefsSchema = z.object({
   defaultVisibility: z.enum(VISIBILITIES).optional(),
   aiModel: z.string().max(100).optional(),
   dashboardLayout: z.object({ hidden: z.array(z.string()).max(20), order: z.array(z.string()).max(20) }).optional(),
+  // Each console's home as its person arranged it (ADR-0052). Only the consoles read these; dashboardLayout is Today's.
+  adminHome: homeLayoutSchema.optional(),
+  consoleHome: homeLayoutSchema.optional(),
   digest: z.object({ enabled: z.boolean(), weekday: z.number().int().min(0).max(6), hour: z.number().int().min(0).max(23) }).optional(),
   onboardingDone: z.boolean().optional(),
   // The tutorials a person finished (ADR-0034), so a finished one is marked wherever it is offered, on every device.
