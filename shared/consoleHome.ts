@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /**
  * The console homes (ADR-0052): the first page of the Vantage Administrator console and of the Unit Manager console, made
  * of tiles each person arranges. What a tile shows is counts and dates about the service and its Unit Instances, never a
@@ -36,7 +34,7 @@ export interface InstanceTile {
   /** The files its units hold, by their recorded sizes: evidence on entries, error report sources and team message files. */
   storage: FileCount & { evidence: FileCount; sources: FileCount; messages: FileCount };
   jobs: {
-    feed: { at: string; source: string } | null;
+    feed: { at: string } | null;
     /** The newest disposition run that acted (not a dry run). */
     disposition: { at: string } | null;
     backup: { state: BackupState; at: string | null; ageHours: number | null };
@@ -60,19 +58,18 @@ export const TILE_ID = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$/;
 export const INSTANCE_TILE = 'instance:';
 export const instanceTileId = (orgId: string) => `${INSTANCE_TILE}${orgId}`;
 
-const tileIds = (max: number) => z.array(z.string().regex(TILE_ID, 'Not a tile on this home.')).max(max).transform((ids) => [...new Set(ids)]);
+/** The most tiles one home may pin to the top. */
+export const PINNED_MAX = 24;
+/** How many ids each list of a layout holds at most; `homeLayoutSchema` in `schemas.ts` checks them. */
+export const LAYOUT_MAX = { order: 40, hidden: 100, pinned: PINNED_MAX } as const;
 
 /**
  * Where each tile goes on one home, as its person left it: the order of the fixed tiles, the tiles they hid, and the
  * tiles they pinned to the top (fixed tiles or Unit Instances), in the order pinned. A tile the home no longer offers is
- * ignored, so a saved layout never breaks a home.
+ * ignored, so a saved layout never breaks a home. Kept free of the schema library, which the consoles do not load at
+ * startup.
  */
-export const homeLayoutSchema = z.object({
-  order: tileIds(40),
-  hidden: tileIds(100),
-  pinned: tileIds(24),
-});
-export type HomeLayout = z.infer<typeof homeLayoutSchema>;
+export interface HomeLayout { order: string[]; hidden: string[]; pinned: string[] }
 
 export const EMPTY_LAYOUT: HomeLayout = { order: [], hidden: [], pinned: [] };
 

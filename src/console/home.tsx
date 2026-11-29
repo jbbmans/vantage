@@ -20,11 +20,18 @@ const mb = (n: number) => (n < 1_048_576 ? `${Math.max(n ? 1 : 0, Math.round(n /
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
 const SECTION_LABEL: Record<string, string> = { people: 'People', units: 'Units and teams', personnel: 'Personnel feed', access: 'Vantage access' };
 
+/** A home per Unit Instance: moving to another one starts its own, read first as the person, never paused by the last. */
 export default function UnitManagerHome({ orgId }: { orgId: string }) {
-  const home = useLiveHome<InstanceHome>(['org', orgId, 'home'], (background) => api.orgHome(orgId, background));
+  return <Home key={orgId} orgId={orgId} />;
+}
+
+function Home({ orgId }: { orgId: string }) {
+  const home = useLiveHome<InstanceHome>(['org', orgId, 'home'], (background, signal) => api.orgHome(orgId, background, signal));
   if (home.isPending) return <HomeLoading />;
-  if (!home.data) return <HomeFailed error={home.error} retry={() => home.resume()} />;
+  if (!home.data) return <HomeFailed error={home.error} retry={() => { void home.retry(); }} />;
   const { overview: data, tile, waiting } = home.data;
+  // Requests this reader may answer, as Waiting on you counts them: never their own, never one that has lapsed.
+  const asked = waiting.find((w) => w.id === 'access_asked')?.count ?? 0;
   const may = new Set(data.mine.permissions);
   // Each count opens the section that answers it, where the reader's roles show that section.
   const people = ['org.members', 'org.owners', 'org.roles'].some((p) => may.has(p)) ? `/${orgId}/people` : undefined;
@@ -39,7 +46,7 @@ export default function UnitManagerHome({ orgId }: { orgId: string }) {
           <Linked to={people}><Stat label="Members" value={data.counts.members} hint={data.counts.lastActive ? `last active ${timeAgo(data.counts.lastActive)}` : 'nobody has signed in yet'} icon={Users} /></Linked>
           <Linked to={`/${orgId}/units`}><Stat label="Units" value={data.counts.units} icon={Building2} /></Linked>
           <Linked to={people}><Stat label="Lead Unit Managers" value={data.counts.owners} hint={data.counts.owners < 2 ? 'a second one covers leave and moves' : undefined} tone={data.counts.owners < 2 ? 'warn' : undefined} icon={ShieldAlert} /></Linked>
-          <Linked to={access}><Stat label="Vantage access" value={data.counts.pendingAccess} hint={data.counts.pendingAccess ? 'waiting on your answer' : 'nothing waiting'} tone={data.counts.pendingAccess ? 'warn' : undefined} icon={KeyRound} /></Linked>
+          <Linked to={access}><Stat label="Vantage access" value={data.counts.pendingAccess} hint={asked ? 'waiting on your answer' : data.counts.pendingAccess ? 'waiting on a Lead Unit Manager' : 'nothing waiting'} tone={asked ? 'warn' : undefined} icon={KeyRound} /></Linked>
         </div>
       ),
     },
@@ -68,7 +75,7 @@ export default function UnitManagerHome({ orgId }: { orgId: string }) {
     },
   ];
   return (
-    <ConsoleHome homeKey="consoleHome" tiles={tiles}
+    <ConsoleHome homeKey="consoleHome" tiles={tiles} focusOnMount={home.retried}
       status={<LiveStatus updatedAt={home.dataUpdatedAt} failedAt={home.errorUpdatedAt || null} paused={home.paused} fetching={home.isFetching} onResume={() => home.resume()} />} />
   );
 }

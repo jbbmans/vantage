@@ -67,20 +67,56 @@ test('a person arranges their home, and finds it so after a reload and after sig
     expect(standard.slice(0, 6)).toEqual(['health', 'counts', 'waiting', 'jobs', 'audit', 'instances']);
     await page.getByRole('button', { name: 'Arrange' }).click();
 
+    // What the live region says, in order.
+    await page.evaluate(() => {
+      const region = document.querySelector('p.sr-only[role="status"]')!;
+      const said: string[] = []; (window as unknown as { said: string[] }).said = said;
+      new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+    });
+    const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
     // Move: saved at once, said aloud, and focus stays on the control used.
     let save = saved(page);
     await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
     await save;
     await expect(page.getByRole('status').filter({ hasText: 'Scheduled jobs moved earlier.' })).toBeAttached();
     await expect(page.getByRole('button', { name: 'Move Scheduled jobs earlier' })).toBeFocused();
-    // Hide, and the hidden tile is listed to show again.
+    // The same words twice are said twice; then back, with focus on whichever control was used.
+    save = saved(page);
+    await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
+    await expect(page.getByRole('button', { name: 'Move Scheduled jobs earlier' })).toBeFocused();
+    await save;
+    await expect.poll(said).toEqual(['Scheduled jobs moved earlier.', '', 'Scheduled jobs moved earlier.']);
+    save = saved(page);
+    await page.getByRole('button', { name: 'Move Scheduled jobs later' }).click();
+    await expect(page.getByRole('button', { name: 'Move Scheduled jobs later' })).toBeFocused();
+    await save;
+    await expect(page.getByRole('status').filter({ hasText: 'Scheduled jobs moved later.' })).toBeAttached();
+    // Hide, and the hidden tile is listed to show again; showing it puts focus back on its controls.
+    save = saved(page);
+    await page.getByRole('button', { name: 'Hide Email' }).click();
+    await save;
+    await page.getByRole('button', { name: 'Show Email' }).click();
+    await expect(page.getByRole('button', { name: 'Hide Email' })).toBeFocused();
     save = saved(page);
     await page.getByRole('button', { name: 'Hide Email' }).click();
     await save;
     await expect(page.getByRole('button', { name: 'Show Email' })).toBeVisible();
-    // Pin one Unit Instance to the top: its own tile, out of the Unit Instances tile.
+    // A change the account refuses is undone and said so, where it can be seen, with focus back on the control used.
+    const refuseOnce = () => page.route('**/api/me/prefs', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'Something went wrong.' } }) : route.continue()), { times: 1 });
+    await refuseOnce();
+    await page.getByRole('button', { name: 'Hide Service' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not save that change, so your home is as it was.' })).toBeVisible();
+    await expect(page.locator('[data-tile="service"]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show Service' })).toHaveCount(0);
+    await refuseOnce();
+    await page.getByRole('button', { name: `Pin ${OPERATOR.unit_name} to the top` }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not save that change' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 2 })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Pin ${OPERATOR.unit_name} to the top` }), 'focus back on Pin, in the Unit Instances tile').toBeFocused();
+    // Pin one Unit Instance to the top: its own tile, out of the Unit Instances tile, and focus on its Unpin.
     save = saved(page);
     await page.getByRole('button', { name: `Pin ${OPERATOR.unit_name} to the top` }).click();
+    await expect(page.getByRole('button', { name: `Unpin ${OPERATOR.unit_name}` })).toBeFocused();
     await save;
     const arranged = ['instance:G8', 'health', 'counts', 'jobs', 'waiting', 'audit', 'instances', 'service'];
     await expect.poll(() => tiles(page)).toEqual(expect.arrayContaining(arranged));
@@ -108,6 +144,18 @@ test('a person arranges their home, and finds it so after a reload and after sig
   } finally {
     await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
   }
+});
+
+test('a home that could not open says so, and Retry opens it with focus on its controls', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.route('**/api/platform/home', (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong.' } }), { times: 1 });
+  await page.goto('/admin');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByText('Could not load')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(page.getByText(/Refreshes every 30 seconds/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Arrange' })).toBeFocused();
 });
 
 test('the figures refresh on their own, as background reads, without a reload', async ({ page, request }) => {
@@ -162,4 +210,6 @@ test('a refresh refused for step-up pauses the home without the prompt, and Resu
   await sudo.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByText(/Refreshes every 30 seconds/)).toBeVisible();
   await expect(status).toHaveCount(0);
+  // Resume is gone: focus goes to the home's own controls.
+  await expect(page.getByRole('button', { name: 'Arrange' })).toBeFocused();
 });

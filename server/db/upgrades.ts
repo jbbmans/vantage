@@ -111,6 +111,10 @@ export function upgradeHistory(db: Db): UpgradeRecord[] {
   } catch { return []; }
 }
 
+/** How many upgrades Instance operations lists, newest first; only these can be marked reviewed there. */
+export const UPGRADES_LISTED = 10;
+export const listedUpgrades = (db: Db) => [...upgradeHistory(db)].reverse().slice(0, UPGRADES_LISTED);
+
 export function recordUpgrade(db: Db, record: UpgradeRecord) {
   const kept: UpgradeRecord = { ...record, instances: record.instances.slice(0, INSTANCES_KEPT) };
   db.transaction(() => metaWrite(db, 'upgrade_history', JSON.stringify([...upgradeHistory(db), kept].slice(-UPGRADES_KEPT)))).immediate();

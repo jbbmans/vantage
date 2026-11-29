@@ -11,7 +11,7 @@ import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { cleanDescription, isEvidenceKind, type EvidenceKind } from './attachments.ts';
 import { CEUS_MAX, COURSE_CODE_MAX, cleanCourseCode, courseKey } from './courses.ts';
 import { MUTABLE_GROUPS } from './notifications.ts';
-import { homeLayoutSchema } from './consoleHome.ts';
+import { LAYOUT_MAX, TILE_ID, type HomeLayout } from './consoleHome.ts';
 import { TUTORIAL_IDS } from './tutorials.ts';
 import { OCCASIONS, REPORT_TYPES } from './fitrepMethod.ts';
 import { isPlainEmail } from './emailAddress.ts';
@@ -385,6 +385,14 @@ export const setupSchema = registrationSchema.extend({
   unit_name: text(120).trim().min(1, 'Required.'),
   unit_short_name: optText(40),
   setup_token: z.string().optional(),
+});
+
+// A console home's layout (ADR-0052): tile ids only, each once, bounded in number and length.
+const tileIds = (max: number) => z.array(z.string().regex(TILE_ID, 'Not a tile on this home.')).max(max).transform((ids) => [...new Set(ids)]);
+export const homeLayoutSchema: z.ZodType<HomeLayout, unknown> = z.object({
+  order: tileIds(LAYOUT_MAX.order),
+  hidden: tileIds(LAYOUT_MAX.hidden),
+  pinned: tileIds(LAYOUT_MAX.pinned),
 });
 
 export const prefsSchema = z.object({

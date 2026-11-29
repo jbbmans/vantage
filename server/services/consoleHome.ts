@@ -1,8 +1,9 @@
 import type { AppContext, SessionUser } from '../context.ts';
 import { orgCan, seatedOrgRole, type Scope } from '../authz/scope.ts';
 import type { PlatformPermission } from '../../shared/permissions.ts';
-import { upgradeHistory } from '../db/upgrades.ts';
+import { listedUpgrades } from '../db/upgrades.ts';
 import { instanceOperations } from './instanceOperations.ts';
+import { PENDING_TTL_MS } from './access.ts';
 import type { HealthStatus } from './operations.ts';
 import { ACTIVE_NOW_MINUTES, ROLE_ENDING_DAYS, type FileCount, type InstanceTile, type WaitingItem } from '../../shared/consoleHome.ts';
 
@@ -52,8 +53,9 @@ export function instanceTiles(ctx: AppContext, { at = Date.now(), service, orgId
       WHERE (? IS NULL OR org_id = ?) GROUP BY org_id`).all(only, only) as Counted[]);
 
   // The newest feed load and the newest applied disposition run of each.
-  const feed = byOrg(db.prepare(`SELECT org_id, source, MAX(at) AS at FROM personnel_sync_runs
-      WHERE dry_run = 0 AND org_id IS NOT NULL AND (? IS NULL OR org_id = ?) GROUP BY org_id`).all(only, only) as Array<{ org_id: string; source: string; at: string }>);
+  // When, never the source label a Unit Manager typed for the load.
+  const feed = byOrg(db.prepare(`SELECT org_id, MAX(at) AS at FROM personnel_sync_runs
+      WHERE dry_run = 0 AND org_id IS NOT NULL AND (? IS NULL OR org_id = ?) GROUP BY org_id`).all(only, only) as Array<{ org_id: string; at: string }>);
   const disposition = byOrg(db.prepare(`SELECT org_id, MAX(at) AS at FROM disposition_runs
       WHERE dry_run = 0 AND org_id IS NOT NULL AND (? IS NULL OR org_id = ?) GROUP BY org_id`).all(only, only) as Array<{ org_id: string; at: string }>);
 
@@ -73,7 +75,7 @@ export function instanceTiles(ctx: AppContext, { at = Date.now(), service, orgId
       leads: leads.get(o.id)?.n ?? 0,
       storage: { files: e.files + s.files + m.files, bytes: e.bytes + s.bytes + m.bytes, evidence: e, sources: s, messages: m },
       jobs: {
-        feed: f ? { at: f.at, source: f.source } : null,
+        feed: f ? { at: f.at } : null,
         disposition: disposition.get(o.id) ? { at: disposition.get(o.id)!.at } : null,
         backup: { state: o.backup.state, at: o.backup.last?.at ?? null, ageHours: o.backup.last?.ageHours ?? null },
       },
@@ -82,7 +84,7 @@ export function instanceTiles(ctx: AppContext, { at = Date.now(), service, orgId
 }
 
 /** What waits on a Unit Instance role holder in this Unit Instance, from the permissions they hold in it. */
-export function instanceWaiting(ctx: AppContext, scope: Scope, orgId: string, tile: InstanceTile, at = Date.now()): WaitingItem[] {
+export function instanceWaiting(ctx: AppContext, reader: Pick<SessionUser, 'id'>, scope: Scope, orgId: string, tile: InstanceTile, at = Date.now()): WaitingItem[] {
   const { db } = ctx;
   const can = (p: Parameters<typeof orgCan>[1]) => orgCan(scope, p, orgId);
   const atIso = new Date(at).toISOString();
@@ -90,7 +92,9 @@ export function instanceWaiting(ctx: AppContext, scope: Scope, orgId: string, ti
   const items: WaitingItem[] = [];
 
   if (can('org.access')) {
-    const asked = one("SELECT COUNT(*) AS n FROM access_grants WHERE org_id = ? AND status = 'pending'", orgId);
+    // Those this reader may answer: never their own request (decideAccess refuses it), never one that has lapsed.
+    const asked = one("SELECT COUNT(*) AS n FROM access_grants WHERE org_id = ? AND status = 'pending' AND staff_user_id <> ? AND requested_at > ?",
+      orgId, reader.id, new Date(at - PENDING_TTL_MS).toISOString());
     if (asked) items.push({ id: 'access_asked', tone: 'warn', count: asked, title: asked === 1 ? 'Vantage support asks to look' : `${asked} requests from Vantage support to look`, detail: 'Read-only and for a set time, once you approve. Approve or deny under Vantage access.', section: 'access' });
   }
   if (can('org.access') || can('org.audit')) {
@@ -144,7 +148,8 @@ export function platformWaiting(ctx: AppContext, user: Pick<SessionUser, 'id' | 
     if (open) items.push({ id: 'support', tone: 'warn', count: open, title: `${plural(open, 'support request')} open`, detail: 'In the support queue, in the app.', app: '/support' });
   }
   if (can('platform.maintenance')) {
-    const review = upgradeHistory(db).filter((u) => u.status !== 'verified' && !u.reviewed).length;
+    // Only those Instance operations lists, where each is marked reviewed.
+    const review = listedUpgrades(db).filter((u) => u.status !== 'verified' && !u.reviewed).length;
     if (review) items.push({ id: 'upgrades', tone: 'warn', count: review, title: `${plural(review, 'upgrade')} to review`, detail: 'Failed, or left fewer rows. Mark each reviewed under Instance operations.', section: 'instances' });
   }
   if (can('platform.orgs') || can('platform.managers')) {
