@@ -146,12 +146,18 @@ meRouter.put('/edipi', wrap((req, res) => {
 meRouter.get('/prefs', wrap((req, res) => { let prefs = {}; try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {} res.json(prefs); }));
 
 meRouter.put('/prefs', wrap((req, res) => {
-  const ctx = req.ctx;
+  const { db } = req.ctx;
   const patch = parse(prefsSchema, req.body);
-  let prefs: Record<string, unknown> = {};
-  try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {}
-  const merged = { ...prefs, ...patch };
-  ctx.db.prepare('UPDATE users SET prefs = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(merged), now(), req.user.id);
+  // Merged with what the account holds as it is written, never the copy read when the request came in, so two saves at
+  // once (a console home arranged in each of two tabs) both hold.
+  const merged = db.transaction(() => {
+    const row = db.prepare('SELECT prefs FROM users WHERE id = ?').get(req.user.id) as { prefs: string | null } | undefined;
+    let prefs: Record<string, unknown> = {};
+    try { prefs = JSON.parse(row?.prefs || '{}'); } catch {}
+    const next = { ...prefs, ...patch };
+    db.prepare('UPDATE users SET prefs = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), now(), req.user.id);
+    return next;
+  }).immediate();
   res.json(merged);
 }));
 

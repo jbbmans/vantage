@@ -36,9 +36,9 @@ export function instanceTiles(ctx: AppContext, { at = Date.now(), service, orgId
       SELECT m.org_id, COUNT(*) AS members,
              COALESCE(SUM(u.last_login_at >= ?), 0) AS signed_in,
              COALESCE(SUM(u.locked_until IS NOT NULL AND u.locked_until > ?), 0) AS locked,
-             COALESCE(SUM(EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id AND s.last_used_at >= ? AND s.expires_at > ?)), 0) AS active_now
+             COALESCE(SUM(EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id AND s.last_used_at >= ? AND s.expires_at > ? AND s.absolute_expires_at > ?)), 0) AS active_now
         FROM m JOIN users u ON u.id = m.user_id WHERE u.active = 1 GROUP BY m.org_id`)
-    .all(only, only, weekAgo, atIso, activeSince, atIso) as Array<{ org_id: string; members: number; signed_in: number; locked: number; active_now: number }>);
+    .all(only, only, weekAgo, atIso, activeSince, atIso, atIso) as Array<{ org_id: string; members: number; signed_in: number; locked: number; active_now: number }>);
   const leads = byOrg(db.prepare(`SELECT r.org_id, COUNT(DISTINCT r.user_id) AS n FROM org_roles r JOIN users u ON u.id = r.user_id
       WHERE r.role = 'owner' AND u.active = 1 AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} AND (? IS NULL OR r.org_id = ?)
       GROUP BY r.org_id`).all(atIso, only, only) as Array<{ org_id: string; n: number }>);
@@ -144,7 +144,9 @@ export function platformWaiting(ctx: AppContext, user: Pick<SessionUser, 'id' | 
     if (asked) items.push({ id: 'approvals', tone: 'warn', count: asked, title: asked === 1 ? 'A credential change waits for a second staff member' : `${asked} credential changes wait for a second staff member`, detail: 'Approve or deny each under Accounts.', section: 'accounts' });
   }
   if (can('platform.support')) {
-    const open = (db.prepare("SELECT COUNT(*) AS n FROM support_tickets WHERE state IN ('open', 'in_progress') AND unit_id IS NULL AND deleted_at IS NULL").get() as { n: number }).n;
+    // Never one the reader raised themselves, which waits on someone else; one raised without signing in counts.
+    const open = (db.prepare(`SELECT COUNT(*) AS n FROM support_tickets WHERE state IN ('open', 'in_progress') AND unit_id IS NULL AND deleted_at IS NULL
+        AND (requester_id IS NULL OR requester_id <> ?)`).get(user.id) as { n: number }).n;
     if (open) items.push({ id: 'support', tone: 'warn', count: open, title: `${plural(open, 'support request')} open`, detail: 'In the support queue, in the app.', app: '/support' });
   }
   if (can('platform.maintenance')) {

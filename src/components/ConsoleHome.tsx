@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, EyeOff, LayoutGrid, Pin, PinOff, RefreshCw, RotateCcw } from 'lucide-react';
 import { Badge, Button, EmptyState, Panel, Skeleton } from '@/components/ui/primitives';
@@ -98,42 +98,141 @@ const LayoutContext = createContext<LayoutApi>({ pinned: [], arranging: false, t
 /** For a tile that offers to pin something of its own, such as one Unit Instance. */
 export const useHomeLayout = () => useContext(LayoutContext);
 
-/** The tiles in the person's order, pinned first, with the controls to arrange them. */
-interface Change { layout: HomeLayout; message: string; focus: string }
+/** A change to the layout: what is said once it is saved, what it was if it is undone, and the showing that made it. */
+interface Change { layout: HomeLayout; messages: string[]; undo: string[]; focus: string; from: symbol }
+/** The home on the page now, which hears how a save went. */
+interface Live { id: symbol; setPending: (layout: HomeLayout | null) => void; announce: (text: string) => void; warn: (text: string) => void; focus: (id: string) => void }
+type Told = { how: 'announce' | 'warn'; text: string };
+/**
+ * One line of saves for each home, kept outside any one showing of it. A home left and opened again while a save is
+ * under way, or opened for another Unit Instance, joins the same line: it shows the layout being saved, its own changes
+ * wait behind it, and what is said or refused reaches the home on the page. Saves go one at a time, each the whole
+ * layout, so the account ends with the newest; changes made while one is saving wait as one save of the newest layout.
+ */
+interface SaveLine {
+  sending: boolean;
+  queued: Change | null;
+  /** Saved and not yet said: said together once nothing waits, so each change is heard. */
+  unsaid: string[];
+  pending: HomeLayout | null;
+  live: Live | null;
+  /** What no home was on the page to hear: the next home to open says or shows it. */
+  missed: Told[];
+  save: ((patch: Partial<Record<HomeKey, HomeLayout>>) => Promise<unknown>) | null;
+}
+const saveLines = new Map<HomeKey, SaveLine>();
+const lineFor = (key: HomeKey): SaveLine => {
+  let line = saveLines.get(key);
+  if (!line) saveLines.set(key, (line = { sending: false, queued: null, unsaid: [], pending: null, live: null, missed: [], save: null }));
+  return line;
+};
+// The next person to sign in on this page starts with nothing of the last one's.
+if (typeof window !== 'undefined') window.addEventListener('vantage:signed-out', () => saveLines.clear());
+const showPending = (line: SaveLine, layout: HomeLayout | null) => { line.pending = layout; line.live?.setPending(layout); };
+const tell = (line: SaveLine, how: Told['how'], text: string) => {
+  if (!text) return;
+  if (line.live) line.live[how](text);
+  else line.missed.push({ how, text });
+};
+/** "a, b and c". */
+const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '');
 
+// Every change is said once it is saved. A change the account refuses is undone with any made after it: the home shows
+// what the account holds, the alert names what was kept and what was undone, and focus goes back to the control used
+// last, when this showing of the home used it.
+async function sendOn(key: HomeKey, line: SaveLine, change: Change): Promise<void> {
+  line.sending = true;
+  try {
+    await line.save!({ [key]: change.layout } as Partial<Record<HomeKey, HomeLayout>>);
+  } catch (error) {
+    const undone = [...change.undo, ...(line.queued?.undo ?? [])];
+    const last = line.queued ?? change;
+    const kept = line.unsaid.join(' ');
+    line.sending = false;
+    line.queued = null;
+    line.unsaid = [];
+    if (line.live && line.live.id === last.from) line.live.focus(last.focus);
+    showPending(line, null);
+    // Said in the alert alone, so nothing said politely at the same moment is cut off by it.
+    tell(line, 'warn', kept
+      ? `Saved: ${kept} Could not save ${listed(undone)}, so ${undone.length > 1 ? 'those are' : 'that is'} undone. ${api.errorText(error)}`
+      : `Could not save ${undone.length > 1 ? listed(undone) : 'that change'}, so your home is as it was. ${api.errorText(error)}`);
+    return;
+  }
+  line.unsaid.push(...change.messages);
+  const next = line.queued;
+  line.queued = null;
+  if (next) return sendOn(key, line, next);
+  line.sending = false;
+  showPending(line, null);
+  const said = line.unsaid.join(' ');
+  line.unsaid = [];
+  tell(line, 'announce', said);
+}
+
+/** The tiles in the person's order, pinned first, with the controls to arrange them. */
 export function ConsoleHome({ homeKey, tiles, status, columns = 2, focusOnMount = false }: { homeKey: HomeKey; tiles: HomeTile[]; status: React.ReactNode; columns?: 2 | 3; focusOnMount?: boolean }) {
   const prefs = usePrefs();
   const save = useSavePrefs();
-  // The change being saved shows at once, in the same render as the focus it keeps; the saved layout once it is in.
-  const [pending, setPending] = useState<HomeLayout | null>(null);
+  const line = lineFor(homeKey);
+  // The change being saved shows at once, in the same render as the focus it keeps; the saved layout once it is in. A
+  // home opened while a save is under way shows the layout being saved.
+  const [pending, setPending] = useState<HomeLayout | null>(() => line.pending);
   const layout: HomeLayout = pending ?? prefs[homeKey] ?? EMPTY_LAYOUT;
   const [arranging, setArranging] = useState(false);
   const [said, setSaid] = useState('');
   const [problem, setProblem] = useState('');
   const focusNext = useRef<string | null>(null);
-  // One save at a time: a change made while one is being saved waits, and only the newest waits.
-  const sending = useRef(false);
-  const queued = useRef<Change | null>(null);
+  // Words waiting for the live region: a second announcement before the first is written adds to it.
+  const sayNext = useRef<string[]>([]);
+  const warnNext = useRef<string | null>(null);
+  const me = useRef(Symbol('home')).current;
   const timers = useRef<{ said?: number; problem?: number }>({});
   const { shown, hidden, pinned } = arrange(tiles, layout);
   const fixed = tiles.filter((t) => !t.pinOnly);
   const rest = shown.filter((t) => !pinned.includes(t.id));
   const arrangeId = `${homeKey}-arrange`;
   const focusHome = () => document.getElementById(arrangeId)?.focus();
-  useEffect(() => () => { window.clearTimeout(timers.current.said); window.clearTimeout(timers.current.problem); }, []);
+  // Words not yet written when this home closes go to the home that replaces it, or wait for the next to open.
+  useEffect(() => () => {
+    window.clearTimeout(timers.current.said);
+    window.clearTimeout(timers.current.problem);
+    const words = sayNext.current.join(' ');
+    const problemText = warnNext.current;
+    sayNext.current = [];
+    warnNext.current = null;
+    if (line.live?.id === me) line.live = null;
+    tell(line, 'announce', words);
+    if (problemText) tell(line, 'warn', problemText);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A home opened by Retry takes focus, as the button pressed is gone.
   useEffect(() => { if (focusOnMount) focusHome(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Cleared first, so the same words said twice are said again.
   const announce = (text: string) => {
+    if (text) sayNext.current.push(text);
     setSaid('');
     window.clearTimeout(timers.current.said);
-    timers.current.said = window.setTimeout(() => setSaid(text), 60);
+    timers.current.said = window.setTimeout(() => { setSaid(sayNext.current.join(' ')); sayNext.current = []; }, 60);
   };
   const warn = (text: string) => {
+    warnNext.current = text;
     setProblem('');
     window.clearTimeout(timers.current.problem);
-    timers.current.problem = window.setTimeout(() => setProblem(text), 60);
+    timers.current.problem = window.setTimeout(() => { warnNext.current = null; setProblem(text); }, 60);
   };
+
+  // This home is the one on the page: the line of saves reports to it. After every render, so the line always holds this
+  // render's callbacks. What no home heard is said or shown now, once; and a save that settled after this home first
+  // rendered and before it joined the line is caught up with.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const live: Live = { id: me, setPending, announce, warn, focus: (id) => { focusNext.current = id; } };
+    line.live = live;
+    line.save = save.mutateAsync;
+    for (const told of line.missed.splice(0)) live[told.how](told.text);
+    if (line.pending !== pending) setPending(line.pending);
+    return () => { if (line.live === live) line.live = null; };
+  });
 
   // After a move the tile's controls are somewhere else on the page: keep focus on the control that was used.
   useEffect(() => {
@@ -144,38 +243,17 @@ export function ConsoleHome({ homeKey, tiles, status, columns = 2, focusOnMount 
     else focusHome();
   });
 
-  // Saved one after another, each the whole layout, so the account ends with the newest. Said once saved. A change the
-  // account refuses is undone with any made after it: the home shows what the account holds, says so where it can be
-  // seen, and focus goes back to the control used.
-  const send = async (change: Change): Promise<void> => {
-    sending.current = true;
-    try {
-      await save.mutateAsync({ [homeKey]: change.layout } as Partial<Record<HomeKey, HomeLayout>>);
-    } catch (error) {
-      sending.current = false;
-      queued.current = null;
-      focusNext.current = change.focus;
-      setPending(null);
-      warn(`Could not save that change, so your home is as it was. ${api.errorText(error)}`);
-      return;
-    }
-    const next = queued.current;
-    queued.current = null;
-    if (next) return send(next);
-    sending.current = false;
-    setPending(null);
-    announce(change.message);
-  };
-  const commit = (next: HomeLayout, message: string, focus?: string) => {
+  const commit = (next: HomeLayout, message: string, undo: string, focus?: string) => {
     // Only tiles this home offers are saved, so a layout never grows past what the account keeps.
     const offered = new Set(tiles.map((t) => t.id)); const ordered = new Set(fixed.map((t) => t.id));
     const clean: HomeLayout = { order: next.order.filter((id) => ordered.has(id)), hidden: next.hidden.filter((id) => ordered.has(id)), pinned: next.pinned.filter((id) => offered.has(id)) };
-    const change: Change = { layout: clean, message, focus: focus ?? arrangeId };
+    const change: Change = { layout: clean, messages: [message], undo: [undo], focus: focus ?? arrangeId, from: me };
+    line.pending = clean;
     setPending(clean);
     setProblem('');
     focusNext.current = change.focus;
-    if (sending.current) queued.current = change;
-    else void send(change);
+    if (!line.sending) void sendOn(homeKey, line, change);
+    else line.queued = line.queued ? { ...change, messages: [...line.queued.messages, message], undo: [...line.queued.undo, undo] } : change;
   };
   const order = () => orderedIds(fixed.map((t) => t.id), layout.order);
   const move = (tile: HomeTile, by: -1 | 1) => {
@@ -184,23 +262,23 @@ export function ConsoleHome({ homeKey, tiles, status, columns = 2, focusOnMount 
       const list = [...pinned]; const i = list.indexOf(tile.id); const j = i + by;
       if (j < 0 || j >= list.length) return;
       [list[i], list[j]] = [list[j], list[i]];
-      return commit({ ...layout, pinned: list }, `${tile.title} moved ${direction}.`, `${homeKey}-${tile.id}-${direction}`);
+      return commit({ ...layout, pinned: list }, `${tile.title} moved ${direction}.`, `moving ${tile.title} ${direction}`, `${homeKey}-${tile.id}-${direction}`);
     }
     const i = rest.findIndex((t) => t.id === tile.id); const neighbour = rest[i + by];
     if (!neighbour) return;
     const full = order(); const a = full.indexOf(tile.id); const b = full.indexOf(neighbour.id);
     [full[a], full[b]] = [full[b], full[a]];
-    commit({ ...layout, order: full }, `${tile.title} moved ${direction}.`, `${homeKey}-${tile.id}-${direction}`);
+    commit({ ...layout, order: full }, `${tile.title} moved ${direction}.`, `moving ${tile.title} ${direction}`, `${homeKey}-${tile.id}-${direction}`);
   };
   const togglePin = (id: string, title: string) => {
     const on = pinned.includes(id);
     if (!on && pinned.length >= PINNED_MAX) return warn(`A home pins up to ${PINNED_MAX} tiles. Unpin one to pin ${title}.`);
     commit({ ...layout, pinned: on ? layout.pinned.filter((p) => p !== id) : [...layout.pinned.filter((p) => p !== id), id], hidden: layout.hidden.filter((h) => h !== id) },
-      on ? `${title} unpinned.` : `${title} pinned to the top.`, `${homeKey}-${id}-pin`);
+      on ? `${title} unpinned.` : `${title} pinned to the top.`, on ? `unpinning ${title}` : `pinning ${title}`, `${homeKey}-${id}-pin`);
   };
-  const hide = (tile: HomeTile) => commit({ ...layout, hidden: [...layout.hidden, tile.id], pinned: layout.pinned.filter((p) => p !== tile.id) }, `${tile.title} hidden. Show it again under Hidden tiles.`);
-  const show = (tile: HomeTile) => commit({ ...layout, hidden: layout.hidden.filter((h) => h !== tile.id) }, `${tile.title} shown again.`, `${homeKey}-${tile.id}-hide`);
-  const reset = () => commit(EMPTY_LAYOUT, 'The standard layout is back.');
+  const hide = (tile: HomeTile) => commit({ ...layout, hidden: [...layout.hidden, tile.id], pinned: layout.pinned.filter((p) => p !== tile.id) }, `${tile.title} hidden. Show it again under Hidden tiles.`, `hiding ${tile.title}`);
+  const show = (tile: HomeTile) => commit({ ...layout, hidden: layout.hidden.filter((h) => h !== tile.id) }, `${tile.title} shown again.`, `showing ${tile.title} again`, `${homeKey}-${tile.id}-hide`);
+  const reset = () => commit(EMPTY_LAYOUT, 'The standard layout is back.', 'going back to the standard layout');
   const changed = layout.order.length > 0 || layout.hidden.length > 0 || layout.pinned.length > 0;
 
   const controls = (tile: HomeTile) => {

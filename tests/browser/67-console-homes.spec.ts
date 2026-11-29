@@ -4,7 +4,7 @@ import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, unique, OPE
 
 /**
  * The console homes (ADR-0052): both open and read cleanly to assistive technology; a person arranges, hides and pins
- * tiles and finds them so after a reload and after signing out; the figures refresh on their own with background reads;
+ * tiles and finds them so after a reload, after signing out and after leaving the home mid-save; the figures refresh on their own with background reads;
  * and a refresh the server refuses for step-up pauses the home without opening the prompt, which Resume then opens.
  */
 
@@ -91,6 +91,46 @@ test('a person arranges their home, and finds it so after a reload and after sig
     await expect(page.getByRole('button', { name: 'Move Scheduled jobs later' })).toBeFocused();
     await save;
     await expect(page.getByRole('status').filter({ hasText: 'Scheduled jobs moved later.' })).toBeAttached();
+    // Changes made while one is being saved wait as one save of the newest layout, and each is said once saved.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const puts: string[] = [];
+    const onRequest = (r: { url(): string; method(): string }) => { if (r.url().endsWith('/api/me/prefs') && r.method() === 'PUT') puts.push(r.url()); };
+    page.on('request', onRequest);
+    await page.route('**/api/me/prefs', async (route) => { if (route.request().method() === 'PUT') await held; await route.fallback(); });
+    const ways = ['later', 'earlier', 'later', 'earlier'] as const;
+    for (const way of ways) {
+      await page.getByRole('button', { name: `Move Scheduled jobs ${way}` }).click();
+      await expect(page.getByRole('button', { name: `Move Scheduled jobs ${way}` })).toBeFocused();
+    }
+    expect(puts, 'the first is still being saved; the rest wait').toHaveLength(1);
+    const before = (await said()).length;
+    release();
+    await expect.poll(async () => (await said()).slice(before), 'said once, all four').toEqual(['', ways.map((way) => `Scheduled jobs moved ${way}.`).join(' ')]);
+    expect(puts, 'the three that waited went as one').toHaveLength(2);
+    await page.unroute('**/api/me/prefs');
+    page.off('request', onRequest);
+    // A save refused after another was kept: the alert alone says which was kept and which was undone.
+    let releaseFirst = () => {};
+    const first = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let n = 0;
+    await page.route('**/api/me/prefs', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      if (++n === 1) { await first; return route.fallback(); }
+      return route.fulfill({ status: 500, json: { error: 'Something went wrong.' } });
+    });
+    await page.getByRole('button', { name: 'Move Scheduled jobs later' }).click();
+    await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
+    const quiet = (await said()).length;
+    releaseFirst();
+    await expect(page.getByRole('alert')).toContainText('Saved: Scheduled jobs moved later. Could not save moving Scheduled jobs earlier, so that is undone.');
+    await expect(page.getByRole('button', { name: 'Move Scheduled jobs earlier' }), 'focus back on the control used').toBeFocused();
+    expect((await said()).slice(quiet), 'said in the alert alone').toEqual([]);
+    await page.unroute('**/api/me/prefs');
+    save = saved(page);
+    await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
+    await save;
+    await expect(page.getByRole('alert')).toHaveCount(0);
     // Hide, and the hidden tile is listed to show again; showing it puts focus back on its controls.
     save = saved(page);
     await page.getByRole('button', { name: 'Hide Email' }).click();
@@ -141,6 +181,76 @@ test('a person arranges their home, and finds it so after a reload and after sig
     await page.getByRole('button', { name: 'Standard layout' }).click();
     await save;
     expect(await tiles(page)).toEqual(standard);
+  } finally {
+    await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
+  }
+});
+
+test('a change made while a save is under way holds when the home is left and opened again', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
+  try {
+    await openHome(page, '/admin', 'The service');
+    await page.getByRole('button', { name: 'Arrange' }).click();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/me/prefs', async (route) => { if (route.request().method() === 'PUT') await held; await route.fallback(); });
+    await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
+    await page.getByRole('button', { name: 'Hide Email' }).click();
+    // Away to one Unit Instance's operations and back while the first is still being saved.
+    await page.getByRole('button', { name: 'Done arranging' }).click();
+    await page.getByRole('link', { name: `Operations for ${OPERATOR.unit_name}` }).click();
+    await expect(page.getByRole('dialog', { name: OPERATOR.unit_name })).toBeVisible();
+    await page.goBack();
+    await confirmSudoIfAsked(page);
+    await expect(page.getByText(/Refreshes every 30 seconds/)).toBeVisible();
+    expect((await tiles(page)).slice(0, 4), 'the layout being saved').toEqual(['health', 'counts', 'jobs', 'waiting']);
+    expect(await tiles(page)).not.toContain('email');
+    // A change made now waits behind them, and all three are said once saved.
+    await page.getByRole('button', { name: 'Arrange' }).click();
+    await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
+    release();
+    await expect(page.getByRole('status').filter({ hasText: 'Scheduled jobs moved earlier. Email hidden. Show it again under Hidden tiles. Scheduled jobs moved earlier.' })).toBeAttached();
+    await page.unroute('**/api/me/prefs');
+    await page.reload();
+    await confirmSudoIfAsked(page);
+    await expect(page.getByText(/Refreshes every 30 seconds/)).toBeVisible();
+    expect((await tiles(page)).slice(0, 4), 'all three saved to the account').toEqual(['health', 'jobs', 'counts', 'waiting']);
+    expect(await tiles(page)).not.toContain('email');
+  } finally {
+    await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
+  }
+});
+
+test('a save refused while the home is closed is shown when it opens again', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
+  try {
+    await openHome(page, '/admin', 'The service');
+    await page.getByRole('button', { name: 'Arrange' }).click();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/me/prefs', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      await held;
+      return route.fulfill({ status: 500, json: { error: 'Something went wrong.' } });
+    });
+    await page.getByRole('button', { name: 'Hide Email' }).click();
+    await page.getByRole('button', { name: 'Done arranging' }).click();
+    await page.getByRole('link', { name: `Operations for ${OPERATOR.unit_name}` }).click();
+    await expect(page.getByRole('dialog', { name: OPERATOR.unit_name })).toBeVisible();
+    // Refused while no home is on the page: the account is read again once the refusal is handled, then a moment more.
+    const refused = page.waitForResponse((r) => r.url().endsWith('/api/me/prefs') && r.request().method() === 'PUT' && r.status() === 500);
+    const reread = page.waitForResponse((r) => r.url().endsWith('/api/me') && r.request().method() === 'GET');
+    release();
+    await refused;
+    await (await reread).finished();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    await page.unroute('**/api/me/prefs');
+    await page.goBack();
+    await confirmSudoIfAsked(page);
+    await expect(page.getByRole('alert')).toContainText('Could not save that change, so your home is as it was.');
+    expect(await tiles(page), 'the change is undone').toContain('email');
   } finally {
     await page.request.put('/api/me/prefs', { headers: H, data: { adminHome: EMPTY } });
   }
