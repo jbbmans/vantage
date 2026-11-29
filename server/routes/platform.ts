@@ -56,9 +56,10 @@ import { applyCatalogSchema, browseCatalogQuery, courseSourceSchema, stageCatalo
 import { MAX_CATALOG_BYTES } from '../../shared/courses.ts';
 import { instanceFlagStatus, isInstanceFlag, setInstanceFlag } from '../services/instanceFlags.ts';
 import { instanceOperations, operationsSummary } from '../services/instanceOperations.ts';
+import { instanceTiles, platformWaiting } from '../services/consoleHome.ts';
 import { restoreStatus, reviewUpgrade } from '../services/recovery.ts';
 import { checkBackupOffThread, fileFaults } from '../services/backupCheck.ts';
-import { upgradeHistory } from '../db/upgrades.ts';
+import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
@@ -80,7 +81,8 @@ platformRouter.get('/me', wrap((req, res) => res.json({
   catalog: { roles: PLATFORM_ROLES, permissions: PLATFORM_PERMISSION_LIST, orgRoles: ORG_ROLES, orgPermissions: ORG_PERMISSION_LIST },
 })));
 
-platformRouter.get('/overview', requirePlatform('platform.view'), wrap((req, res) => {
+/** The service at a glance, as the Overview and the console home read it. */
+function overviewOf(req: Request) {
   const { db } = req.ctx;
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
   // The chain's state as the trail's first page shows it: one verification a minute, not one per visit.
@@ -89,7 +91,7 @@ platformRouter.get('/overview', requirePlatform('platform.view'), wrap((req, res
   // The size the health check and every refusal measure (ADR-0042), with the check's verdict, so the page shows one size.
   const size = databaseSize(db);
   const sizeStatus = health.checks.find((c) => c.id === 'database')?.status ?? 'ok';
-  res.json({
+  return {
     version: VERSION, schemaVersion: SCHEMA_VERSION, uptime: Math.round(process.uptime()), node: process.version,
     organizations: {
       active: count("SELECT COUNT(*) AS n FROM organizations WHERE status = 'active'"),
@@ -122,7 +124,20 @@ platformRouter.get('/overview', requirePlatform('platform.view'), wrap((req, res
     build: versionStatus(req.ctx).build,
     // How fresh the last backup is, for Backup and restore; who took it is on Operations, for those who may see it.
     backups: (({ state, last, maxAgeHours }) => ({ state, last: last && { at: last.at, method: last.method }, maxAgeHours }))(backupStatus(req.ctx)),
-  });
+  };
+}
+
+platformRouter.get('/overview', requirePlatform('platform.view'), wrap((req, res) => { res.json(overviewOf(req)); }));
+
+// The console home (ADR-0052): the overview, each Unit Instance as a tile, the scheduled jobs' state and what waits on
+// the reader. Read again every half minute as a background read, so it never keeps an idle session alive.
+platformRouter.get('/home', requirePlatform('platform.view'), wrap((req, res) => {
+  const at = Date.now();
+  const overview = overviewOf(req);
+  const instances = instanceTiles(req.ctx, { at, service: overview.health.status });
+  // Each job's state only; its last error is on Operations.
+  const jobs = jobStatus(req.ctx).map(({ name, label, everyMs, running, lastRunAt, lastOkAt, consecutiveFailures, overdue, status }) => ({ name, label, everyMs, running, lastRunAt, lastOkAt, consecutiveFailures, overdue, status }));
+  res.json({ at: new Date(at).toISOString(), overview, instances, jobs, waiting: platformWaiting(req.ctx, req.user, instances, at) });
 }));
 
 // Operations: the service's health, build, schema, backups and scheduled jobs (ADR-0011)
@@ -159,7 +174,7 @@ platformRouter.get('/instances/operations', requirePlatform('platform.view'), wr
   const instances = instanceOperations(ctx, { service: health.status }).map((i) => (named || !i.restore.last ? i : { ...i, restore: { last: { ...i.restore.last, by: null } } }));
   const { code, database, state } = migrationStatus(ctx);
   res.json({
-    service: { health, version: versionStatus(ctx), schema: { code, database, state }, upgrades: [...upgradeHistory(ctx.db)].reverse().slice(0, 10) },
+    service: { health, version: versionStatus(ctx), schema: { code, database, state }, upgrades: listedUpgrades(ctx.db) },
     instances,
     summary: operationsSummary(instances),
     canReview: req.user.platformPermissions.includes('platform.maintenance'),

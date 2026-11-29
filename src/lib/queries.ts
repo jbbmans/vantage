@@ -307,7 +307,8 @@ export function useSavePrefs() {
       if (patch.density) applyDensity(patch.density);
       return { previous };
     },
-    onError: (_e, _p, ctx) => { if (ctx?.previous) qc.setQueryData(keys.me, ctx.previous); },
+    // Put back only over the same person: after a sign-out the cache holds nobody, or the next person to sign in.
+    onError: (_e, _p, ctx) => { if (ctx?.previous && qc.getQueryData<Identity>(keys.me)?.user.id === ctx.previous.user.id) qc.setQueryData(keys.me, ctx.previous); },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.me }),
   });
 }

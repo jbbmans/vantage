@@ -11,6 +11,7 @@ import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { cleanDescription, isEvidenceKind, type EvidenceKind } from './attachments.ts';
 import { CEUS_MAX, COURSE_CODE_MAX, cleanCourseCode, courseKey } from './courses.ts';
 import { MUTABLE_GROUPS } from './notifications.ts';
+import { LAYOUT_MAX, TILE_ID, type HomeLayout } from './consoleHome.ts';
 import { TUTORIAL_IDS } from './tutorials.ts';
 import { OCCASIONS, REPORT_TYPES } from './fitrepMethod.ts';
 import { isPlainEmail } from './emailAddress.ts';
@@ -386,6 +387,14 @@ export const setupSchema = registrationSchema.extend({
   setup_token: z.string().optional(),
 });
 
+// A console home's layout (ADR-0052): tile ids only, each once, bounded in number and length.
+const tileIds = (max: number) => z.array(z.string().regex(TILE_ID, 'Not a tile on this home.')).max(max).transform((ids) => [...new Set(ids)]);
+export const homeLayoutSchema: z.ZodType<HomeLayout, unknown> = z.object({
+  order: tileIds(LAYOUT_MAX.order),
+  hidden: tileIds(LAYOUT_MAX.hidden),
+  pinned: tileIds(LAYOUT_MAX.pinned),
+});
+
 export const prefsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']).optional(),
   accent: z.enum(ACCENTS.map((a) => a.id) as unknown as readonly [string, ...string[]]).optional(),
@@ -399,6 +408,9 @@ export const prefsSchema = z.object({
   defaultVisibility: z.enum(VISIBILITIES).optional(),
   aiModel: z.string().max(100).optional(),
   dashboardLayout: z.object({ hidden: z.array(z.string()).max(20), order: z.array(z.string()).max(20) }).optional(),
+  // Each console's home as its person arranged it (ADR-0052). Only the consoles read these; dashboardLayout is Today's.
+  adminHome: homeLayoutSchema.optional(),
+  consoleHome: homeLayoutSchema.optional(),
   digest: z.object({ enabled: z.boolean(), weekday: z.number().int().min(0).max(6), hour: z.number().int().min(0).max(23) }).optional(),
   onboardingDone: z.boolean().optional(),
   // The tutorials a person finished (ADR-0034), so a finished one is marked wherever it is offered, on every device.

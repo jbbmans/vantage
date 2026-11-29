@@ -463,6 +463,9 @@ export const search = (q: string) => api.get(`/search?q=${encodeURIComponent(q)}
 const enc = encodeURIComponent;
 export const platformMe = () => api.get('/platform/me');
 export const platformOverview = () => api.get('/platform/overview');
+/** A console home's read (ADR-0052). A refresh is a background read: it never keeps an idle session alive. */
+const homeRead = (path: string, background: boolean, signal?: AbortSignal) => request('GET', path, undefined, { signal, ...(background ? { headers: { 'x-vantage-background': '1' } } : {}) });
+export const platformHome = (background = false, signal?: AbortSignal) => homeRead('/platform/home', background, signal);
 export const platformRuntime = (patch: unknown) => api.put('/platform/runtime', patch);
 /** Controlled maintenance (ADR-0011): starting takes a reason for the audit trail; ending may leave a note. */
 export type MaintenanceRequest = { enabled: true; reason: string; message?: string | null; until?: string | null } | { enabled: false; note?: string | null };
@@ -550,6 +553,7 @@ export const platformImport = (archive: unknown) => api.post('/platform/import',
 const orgPath = (orgId: string, path = '') => `/orgs/${enc(orgId)}${path}`;
 export const myOrgs = () => api.get('/orgs');
 export const orgOverview = (orgId: string) => api.get(orgPath(orgId, '/overview'));
+export const orgHome = (orgId: string, background = false, signal?: AbortSignal) => homeRead(orgPath(orgId, '/home'), background, signal);
 export const orgOperations = (orgId: string) => api.get(orgPath(orgId, '/operations'));
 export const orgUpdate = (orgId: string, body: unknown) => api.patch(orgPath(orgId), body);
 export const orgRoles = (orgId: string) => api.get(orgPath(orgId, '/roles'));

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, RefreshCw, Unlock, Mail, Download, Upload, Database, ShieldCheck, Users, Building2, Sparkles, KeyRound, HeartPulse, X } from 'lucide-react';
-import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState, type Tone } from '@/components/ui/primitives';
+import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -25,114 +25,8 @@ import { NO_VALUE } from '../../shared/metrics';
 /** Platform data, behind a recent password confirmation like everything in the Vantage Administrator console. */
 export function useAdmin<T = any>(key: string, fn: () => Promise<T>) { return useQuery<T>({ queryKey: ['admin', key], queryFn: () => withSudo(fn), retry: false }); }
 
-export function Overview() {
-  const { data, isPending, error, refetch } = useAdmin('overview', api.platformOverview);
-  const toast = useToast();
-  if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
-  const mb = (n: number | null) => (n == null ? NO_VALUE : `${(n / 1_048_576).toFixed(1)} MB`);
-  return (
-    <div className="space-y-4">
-      {data.health && <HealthStrip health={data.health} />}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Unit Instances" value={data.organizations.active} hint={`${data.organizations.suspended} suspended · ${data.organizations.archived} archived${data.organizations.withoutOwner ? ` · ${data.organizations.withoutOwner} without an owner` : ''}`} icon={Building2} tone={data.organizations.withoutOwner ? 'warn' : undefined} />
-        <Stat label="Active accounts" value={data.users} hint={`${data.inactiveUsers} inactive${data.lockedUsers ? ` · ${data.lockedUsers} locked` : ''} · ${data.staff} Vantage staff`} icon={Users} />
-        <Stat label="Vantage access" value={data.access.active} hint={`${data.access.pending} waiting on a Unit Instance · support queue ${data.support.open}`} icon={KeyRound} />
-        <Stat label="Database" value={mb(data.database.sizeBytes)} hint={`of ${mb(data.database.maxBytes)} safety threshold${data.database.freeBytes >= 1_048_576 ? ` · ${mb(data.database.freeBytes)} free inside, which compacting gives back` : ''}`} icon={Database} tone={data.database.status === 'fail' ? 'bad' : data.database.status === 'warn' ? 'warn' : undefined} />
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Panel title="Service"><dl className="space-y-1.5 text-sm">{[['Version', `${data.version} · schema ${data.schemaVersion}`], ...(data.build && data.build !== data.version ? [['Build', String(data.build).slice(0, 12)]] : []), ['Node', data.node], ['Uptime', `${Math.round(data.uptime / 3600)} h`], ...(data.deployment?.publicSite === false ? [] : [['Public site', data.urls.site]]), ['App', data.urls.app], ['Unit Manager console', data.urls.console], ['Vantage Administrator console', data.urls.admin], ['Passkey domain', data.rpId], ['Units', data.units], ['Time zone', data.timezone], ['Sessions open', data.sessions], ['MFA users', `${data.mfaUsers} authenticator · ${data.passkeyUsers} passkey`]].map(([k, v]) => <div key={String(k)} className="flex justify-between gap-3"><dt className="text-ink-3">{k}</dt><dd className="fig truncate text-right text-ink">{String(v)}</dd></div>)}</dl></Panel>
-        <Panel title="Email" subtitle={data.email.enabled ? `${data.email.provider} · from ${data.email.from}` : 'not configured'} action={data.email.enabled ? <Button size="sm" onClick={async () => { try { await withSudo(() => api.platformEmailTest()); toast.success('Test email sent to you.'); } catch (e) { toast.error(api.errorText(e)); } }}><Mail className="h-3.5 w-3.5" />Send test</Button> : undefined}>
-          {!data.email.enabled ? <p className="text-sm text-ink-2">Turn email on to send reset links, invitations and digests. The Email tab shows how to send from your own domain with no email service.</p> : !data.email.recent.length ? <p className="text-sm text-ink-3">No email sent yet.</p> : <ul className="space-y-1 text-xs">{data.email.recent.map((m: any, i: any) => <li key={i} className="flex justify-between gap-2"><span className="truncate text-ink">{m.kind} → {m.to_address}</span><span className={m.status === 'sent' ? 'text-good' : m.status === 'queued' ? 'text-warn' : 'text-bad'}>{m.status}{m.error ? `: ${m.error}` : ''}</span></li>)}</ul>}
-        </Panel>
-        <Panel title="Audit chain" subtitle="Tamper-evident log">
-          <p className="text-sm"><Badge tone={data.audit.ok ? 'good' : 'bad'}>{data.audit.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{data.audit.count} entries</span></p>
-          {!data.audit.ok && <p className="mt-2 text-xs text-bad">{data.audit.reason}. Restore from a backup taken before that point and investigate.</p>}
-          <AuditForwarding status={data.auditForwarding} />
-          <CaseHistories />
-          <p className="mt-3 text-sm text-ink-2">MARADMIN feed: {data.maradmins.enabled ? `${data.maradmins.count} cached · last sync ${data.maradmins.lastSuccess ? timeAgo(data.maradmins.lastSuccess) : 'never'}` : 'off'}{data.maradmins.lastError ? <span className="block text-xs text-warn">{data.maradmins.lastError}</span> : null}</p>
-          {data.maradmins.enabled && <Button size="sm" className="mt-2" onClick={async () => { try { const r = await withSudo(() => api.platformSyncMaradmins()); toast.success(`Synced: ${r.inserted ?? 0} new, ${r.updated ?? 0} updated.`); refetch(); } catch (e) { toast.error(api.errorText(e)); } }}><RefreshCw className="h-3.5 w-3.5" />Sync now</Button>}
-        </Panel>
-      </div>
-      {data.deployment && <Deployment posture={data.deployment} />}
-    </div>
-  );
-}
-
-type HealthTone = 'ok' | 'warn' | 'fail' | 'info';
-const HEALTH: Record<HealthTone, [string, Tone]> = { ok: ['Healthy', 'good'], warn: ['Needs attention', 'warn'], fail: ['Failing', 'bad'], info: ['Healthy', 'good'] };
-
-/** The service's health in one line, with what needs attention; the Operations page has every check (ADR-0011). */
-function HealthStrip({ health }: { health: { status: HealthTone; attention: Array<{ id: string; label: string; status: HealthTone; summary: string }> } }) {
-  const [label, tone] = HEALTH[health.status];
-  return (
-    <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-ink-3" aria-hidden />Health <Badge tone={tone}>{label}</Badge></span>} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
-      {!health.attention.length ? <p className="text-sm text-ink-2">Every check passes.</p> : (
-        <ul className="space-y-1 text-sm">{health.attention.map((c) => <li key={c.id}><Badge tone={c.status === 'fail' ? 'bad' : 'warn'}>{c.label}</Badge> <span className="text-ink-2">{c.summary}</span></li>)}</ul>
-      )}
-    </Panel>
-  );
-}
-
-interface DeploymentPosture {
-  profile: 'mcen' | 'legacy-public' | 'development'; inferred: boolean; topology: 'shared' | 'dedicated'; publicSite: boolean; unitInstances: number;
-  locked: string[]; notes: string[];
-  outbound: Array<{ id: string; purpose: string; destination: string; enabled: boolean; settings: string[]; mcen: 'refused' | 'approval' | 'enterprise' }>;
-}
-const PROFILE_LABEL: Record<DeploymentPosture['profile'], string> = { mcen: 'MCEN', 'legacy-public': 'Legacy public site', development: 'Development' };
-const MCEN_LABEL: Record<DeploymentPosture['outbound'][number]['mcen'], [string, 'good' | 'warn' | 'bad']> = { enterprise: ['Enterprise service', 'good'], approval: ['Needs an approved connection', 'warn'], refused: ['Refused on MCEN', 'bad'] };
-
-/** Where this deployment runs, how many Unit Instances it may hold, and every connection it can open beyond itself (ADR-0007). */
-function Deployment({ posture }: { posture: DeploymentPosture }) {
-  return (
-    <Panel title="Deployment" subtitle={`${PROFILE_LABEL[posture.profile]}${posture.inferred ? ' (not set, inferred)' : ''} · ${posture.topology === 'dedicated' ? 'dedicated to one Unit Instance' : `shared by ${posture.unitInstances} Unit ${posture.unitInstances === 1 ? 'Instance' : 'Instances'}`}`}>
-      {posture.notes.length > 0 && <ul className="mb-3 space-y-0.5 text-xs text-warn">{posture.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-      {posture.locked.length > 0 && <p className="mb-3 text-xs text-ink-2">Held off by this profile: {posture.locked.map(humanize).join(', ')}.</p>}
-      <p className="text-sm text-ink-2">Outbound connections</p>
-      <ul className="mt-1 space-y-1 text-xs">
-        {posture.outbound.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-ink">{c.purpose} <span className="fig text-ink-3">{c.enabled ? c.destination : 'off'}</span></span>
-            <span className="flex items-center gap-2"><Badge tone={c.enabled ? 'good' : undefined}>{c.enabled ? 'On' : 'Off'}</Badge><Badge tone={MCEN_LABEL[c.mcen][1]}>{MCEN_LABEL[c.mcen][0]}</Badge></span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-/** Where the audit records go besides this database. Without a copy off the host, the chain proves nothing against whoever holds the host. */
-function AuditForwarding({ status }: { status?: { stdout: boolean; syslog: null | { target: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null } } }) {
-  if (!status) return null;
-  const off = !status.stdout && !status.syslog;
-  return (
-    <div className="mt-3 border-t border-line pt-3 text-sm">
-      <p className="text-ink-2">Copies off this host</p>
-      {off
-        ? <p className="mt-1 text-xs text-warn">None. Somebody holding this server and its secret could rewrite the chain unseen. Set VANTAGE_AUDIT_SYSLOG to your SIEM, or VANTAGE_AUDIT_STDOUT=true where the platform keeps container logs.</p>
-        : <ul className="mt-1 space-y-0.5 text-xs text-ink-2">
-            {status.stdout && <li>Standard output, one JSON line per record</li>}
-            {status.syslog && <li><Badge tone={status.syslog.lastError ? 'warn' : 'good'}>{status.syslog.lastError ? 'Retrying' : 'Sending'}</Badge> <span className="fig">{status.syslog.target} · {status.syslog.sent} sent{status.syslog.queued ? ` · ${status.syslog.queued} waiting` : ''}{status.syslog.dropped ? ` · ${status.syslog.dropped} dropped` : ''}</span>{status.syslog.lastError && <span className="block text-warn">{status.syslog.lastError}</span>}</li>}
-          </ul>}
-    </div>
-  );
-}
-
-/** Every case's history is sealed entry by entry, and the heads are written into the audit chain each day. */
-function CaseHistories() {
-  const toast = useToast();
-  const [result, setResult] = useState<any>(null); const [busy, setBusy] = useState(false);
-  const check = async () => { setBusy(true); try { setResult((await withSudo(() => api.platformIntegrity())).cases); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
-  const anchor = async () => { try { const r = await withSudo(() => api.platformAnchorCases()); toast.success(`${r.cases} case ${r.cases === 1 ? 'history' : 'histories'} and the audit chain’s head written into the audit chain.`); } catch (e) { toast.error(api.errorText(e)); } };
-  return (
-    <div className="mt-3 border-t border-line pt-3">
-      <p className="text-sm text-ink-2">Case histories</p>
-      {result && <p className="mt-1 text-sm"><Badge tone={result.ok ? 'good' : 'bad'}>{result.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{result.checked} checked{result.unsealed ? ` · ${result.unsealed} from before sealing` : ''}</span></p>}
-      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b: { work_item_id: string; reason?: string }) => <li key={b.work_item_id}><a className="link" href={`/work/items/${b.work_item_id}`}>Case {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
-      <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={check} loading={busy}><ShieldCheck className="h-3.5 w-3.5" />Check them</Button><Button size="sm" variant="ghost" onClick={anchor}>Anchor now</Button></div>
-    </div>
-  );
-}
+// The Overview is the console home (ADR-0052).
+export { default as Overview } from './home';
 
 export function RuntimeSettings() {
   const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);

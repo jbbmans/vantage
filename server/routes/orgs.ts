@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { limitConsoleReads, requireAuth, requireSudo } from '../auth/middleware.ts';
-import { scopeFor, orgCan } from '../authz/scope.ts';
+import { scopeFor, orgCan, type Scope } from '../authz/scope.ts';
 import { ORG_PERMISSION_LIST, ORG_ROLES, ORG_ROLE_KEYS, ROLE_TEMPLATE, type OrgPermission, type OrgRole } from '../../shared/permissions.ts';
 import { audit, orgAuditWhere, recentChainCheck } from '../services/audit.ts';
 import { canManageRoleDefinition, orgSummaries, type RoleRow } from '../services/org.ts';
@@ -37,6 +37,7 @@ import { publishScoringPolicy, withdrawScoringPolicy } from '../services/dutySco
 import { addOrgGuidance, orgGuidance, retireOrgGuidance } from '../services/caseGuidance.ts';
 import { guidanceInputSchema, retireSchema, type GuidanceInput } from '../../shared/caseGuidance.ts';
 import { cachedServiceStatus, instanceOperations } from '../services/instanceOperations.ts';
+import { instanceTiles, instanceWaiting } from '../services/consoleHome.ts';
 import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
@@ -72,18 +73,31 @@ orgsRouter.get('/', wrap((req, res) => res.json({ organizations: orgSummaries(re
 // Everything past the list is the console proper: re-authenticated, as the Vantage Administrator console is.
 orgsRouter.use('/:orgId', requireSudo);
 
-orgsRouter.get('/:orgId/overview', inOrg('org.view'), wrap((req, res) => {
+/** The Unit Instance at a glance, as the Overview and the console home read it. */
+function overviewOf(req: Request, scope: Scope) {
   const org = orgOf(req);
-  const scope = scopeFor(req.ctx, req.user, req);
   const lastSync = req.ctx.db.prepare('SELECT source, at, created, updated, separated FROM personnel_sync_runs WHERE org_id = ? ORDER BY at DESC LIMIT 1').get(org.id) ?? null;
-  res.json({
+  return {
     organization: publicOrg(org),
     counts: orgCounts(req.ctx, org.id),
     mine: scope.orgs[org.id],
     holds: openHolds(req.ctx, org.id).length,
     lastSync,
     catalog: { roles: ORG_ROLES, permissions: ORG_PERMISSION_LIST },
-  });
+  };
+}
+
+orgsRouter.get('/:orgId/overview', inOrg('org.view'), wrap((req, res) => { res.json(overviewOf(req, scopeFor(req.ctx, req.user, req))); }));
+
+// The console home (ADR-0052): the overview, the Unit Instance as a tile and what waits on the reader in it, from the
+// reader's own permissions there. Read again every half minute as a background read.
+orgsRouter.get('/:orgId/home', inOrg('org.view'), wrap((req, res) => {
+  const at = Date.now();
+  const scope = scopeFor(req.ctx, req.user, req);
+  const orgId = orgOf(req).id;
+  const [tile] = instanceTiles(req.ctx, { at, service: cachedServiceStatus(req.ctx, at), orgId });
+  if (!tile) throw notFound('No such Unit Instance.');
+  res.json({ at: new Date(at).toISOString(), overview: overviewOf(req, scope), tile, waiting: instanceWaiting(req.ctx, req.user, scope, orgId, tile, at) });
 }));
 
 orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res) => {
