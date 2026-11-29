@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, CalendarClock, HelpCircle, IdCard, KeyRound, LogOut, Save, ScrollText, ShieldAlert, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Stat, Switch, Textarea } from '@/components/ui/primitives';
+import { CalendarClock, HelpCircle, IdCard, LogOut, Save, ScrollText, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
+import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Switch, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -48,47 +48,15 @@ export function Operations({ orgId }: { orgId: string }) {
 
 // Overview
 
-interface OverviewData {
+export interface OverviewData {
   organization: PublicOrg; counts: OrgCounts;
   mine: { roles: OrgRoleKey[]; permissions: string[]; expiresAt: string | null };
   holds: number; lastSync: { source: string; at: string; created: number; updated: number; separated: number } | null;
   catalog: { roles: Record<OrgRoleKey, RoleCatalogEntry>; permissions: PermissionCatalogEntry[] };
 }
 
-export function Overview({ orgId }: { orgId: string }) {
-  const { data, isPending, error, refetch } = useOrg<OverviewData>(orgId, 'overview', () => api.orgOverview(orgId));
-  if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
-  const { counts, mine, catalog } = data;
-  const may = new Set(mine.permissions);
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Members" value={counts.members} hint={counts.lastActive ? `last active ${timeAgo(counts.lastActive)}` : 'nobody has signed in yet'} icon={Users} to="people" />
-        <Stat label="Units" value={counts.units} icon={Building2} to="units" />
-        <Stat label="Lead Unit Managers" value={counts.owners} hint={counts.owners < 2 ? 'a second one covers leave and moves' : undefined} tone={counts.owners < 2 ? 'warn' : undefined} icon={ShieldAlert} />
-        <Stat label="Vantage access" value={counts.pendingAccess} hint={counts.pendingAccess ? 'waiting on your answer' : 'nothing waiting'} tone={counts.pendingAccess ? 'warn' : undefined} icon={KeyRound} to="access" />
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title="Your role here" subtitle={mine.expiresAt ? `Until ${new Date(mine.expiresAt).toLocaleDateString()}` : undefined}>
-          <ul className="space-y-2">{mine.roles.map((r) => <li key={r}><p className="text-sm font-semibold text-ink">{catalog.roles[r].label}</p><p className="text-xs text-ink-2">{catalog.roles[r].description}</p></li>)}</ul>
-          <p className="mt-3 text-xs font-semibold text-ink-2">You can</p>
-          <ul className="mt-1 space-y-1">{catalog.permissions.filter((p) => may.has(p.key)).map((p) => <li key={p.key} className="text-xs text-ink-2"><span className="font-medium text-ink">{p.label}.</span> {p.hint}</li>)}</ul>
-          <p className="mt-3 text-2xs text-ink-3">A Unit Instance role runs the Unit Instance. It does not read Marines’ records: that comes only from a unit role, in the units it is granted in.</p>
-        </Panel>
-        <Panel title="Records and the feed">
-          <dl className="space-y-1.5 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-ink-3">Personnel feed</dt><dd className="text-right text-ink">{data.lastSync ? `${data.lastSync.source} · ${timeAgo(data.lastSync.at)}` : 'never loaded'}</dd></div>
-            {data.lastSync && <div className="flex justify-between gap-3"><dt className="text-ink-3">Last load</dt><dd className="fig text-right text-ink">{data.lastSync.created} new · {data.lastSync.updated} changed · {data.lastSync.separated} separated</dd></div>}
-            <div className="flex justify-between gap-3"><dt className="text-ink-3">Open legal holds</dt><dd className="fig text-right text-ink">{data.holds}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-ink-3">Vantage access</dt><dd className="text-right text-ink">{data.organization.settings.vantageAccess === 'approval' ? 'Asks a Lead Unit Manager first' : 'Tells the Lead Unit Managers'}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-ink-3">On Vantage since</dt><dd className="text-right text-ink">{new Date(data.organization.created_at).toLocaleDateString()}</dd></div>
-          </dl>
-        </Panel>
-      </div>
-    </div>
-  );
-}
+// The Overview is the console home (ADR-0052).
+export { default as Overview } from './home';
 
 // People: members, organization roles, and "why can they?"
 

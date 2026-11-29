@@ -647,6 +647,24 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   is refused at start, naming what and where, so the statement reads the same on the screen and in every file. Every
   place it is shown also treats it as text. Vantage supplies none.
 
+## Console homes (ADR-0052)
+
+- **Counts and dates only.** The homes' reads (`server/services/consoleHome.ts`) name only tables of people, sessions,
+  roles, file sizes, feed and disposition runs, access requests, credential approvals and support tickets, and no
+  column anyone writes in (a test reads every query to hold this). Files are counted by the sizes recorded beside them,
+  never by their bytes or names. A personnel feed load shows to staff by when it ran, never by the label its Unit
+  Manager typed for it.
+- **Who reads them.** `GET /api/platform/home` needs `platform.view`; `GET /api/orgs/:orgId/home` needs a Unit Instance
+  role there (404 otherwise, as every console route). "Waiting on you" is built on the server from the reader's own
+  permissions; a credential change waits only on staff who may answer it, never on its requester or its subject, and a
+  Vantage access request waits only on the Lead Unit Managers who may answer it, never on the one who asked or once it
+  has lapsed.
+- **Refreshing never weakens step-up.** A refresh is a background read (`x-vantage-background: 1`): the server still
+  asks for step-up, and the read leaves the session's last use alone, so a home left open neither keeps an idle session
+  alive nor opens the step-up prompt by itself. Refused, the home pauses; Resume is the person's read and asks.
+- **The layout is the person's.** `adminHome` and `consoleHome` hold tile ids only, bounded in number and length and
+  limited to letters, digits and `:._-`.
+
 ## Product analytics
 
 - The event catalog is closed. A client can only send names and properties declared in `server/services/telemetry.ts`; anything else is dropped with a reason.

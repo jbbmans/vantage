@@ -16,7 +16,7 @@ import { getOrg, orgSettings } from './organizations.ts';
 export const ACCESS_DEFAULT_MINUTES = 240;
 export const ACCESS_MAX_MINUTES = 1440;
 /** A request no Lead Unit Manager answers lapses after a day, so an old ask cannot be approved into a surprise. */
-const PENDING_TTL_MS = 24 * 3600_000;
+export const PENDING_TTL_MS = 24 * 3600_000;
 
 export interface AccessGrant {
   id: string; org_id: string; org_name: string; staff_user_id: string; staff_name: string; reason: string; minutes: number;
