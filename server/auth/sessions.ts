@@ -4,6 +4,7 @@ import { randomToken, now } from '../lib/ids.ts';
 import { withPlatform } from '../authz/platform.ts';
 import { forbidden, HttpError, unauthorized } from '../lib/errors.ts';
 import { audit } from '../services/audit.ts';
+import { idleMinutes, limitOf } from '../services/limits.ts';
 
 export const SESSION_COOKIE = 'vantage_session';
 export const SIGNED_IN_COOKIE = 'vantage_signed_in';
@@ -19,12 +20,6 @@ export const signedInMarker = (token: string) => sha256(`signed-in:${token}`).sl
 /** A session as the sessions list and the audit trail name it: the first 12 characters of its id, never the whole. */
 export const sessionRef = (id: string) => id.slice(0, 12);
 
-/** How long a session may sit unused. Vantage staff's is never longer than anyone else's. */
-export const idleMinutesFor = (config: AppContext['config'], isStaff: boolean | number) =>
-  // A synthetic demo holds nothing real, and its workspace is thrown away when the session ends.
-  config.accessMode === 'demo' ? config.demo.ttlHours * 60
-    : isStaff ? Math.min(config.sessions.operatorIdleMinutes, config.sessions.idleMinutes) : config.sessions.idleMinutes;
-
 const holdsPlatformRole = (ctx: AppContext, userId: string) => Boolean(ctx.db.prepare('SELECT 1 FROM platform_roles WHERE user_id = ? LIMIT 1').get(userId));
 
 /** What a sign-in hears when the account changed while its proof was being checked (ADR-0035). */
@@ -36,22 +31,24 @@ export const credentialsChanged = () => unauthorized('Your sign-in details chang
  * opened (ADR-0035). The check and the insert are one transaction, so nothing can slip between them.
  */
 export function createSession(ctx: AppContext, userId: string, { ip, userAgent, method = 'password', sudo = false, epoch }: { ip?: string | null; userAgent?: string | null; method?: string; sudo?: boolean; epoch?: number | null }) {
-  const { db, config } = ctx;
+  const { db } = ctx;
   const token = randomToken(32);
   const id = sessionDigest(token);
   const created = Date.now();
-  const idle = new Date(created + idleMinutesFor(config, holdsPlatformRole(ctx, userId)) * 60_000);
-  const absolute = new Date(created + config.sessions.absoluteHours * 3_600_000);
-  const sudoUntil = sudo ? new Date(created + config.sessions.sudoMinutes * 60_000).toISOString() : null;
+  // The limits in force, which a Vantage Administrator may have lowered below the deployment's (ADR-0053).
+  const maxActive = limitOf(ctx, 'sessionsPerPerson');
+  const idle = new Date(created + idleMinutes(ctx, holdsPlatformRole(ctx, userId)) * 60_000);
+  const absolute = new Date(created + limitOf(ctx, 'sessionHours') * 3_600_000);
+  const sudoUntil = sudo ? new Date(created + limitOf(ctx, 'stepUpMinutes') * 60_000).toISOString() : null;
   db.transaction(() => {
     const account = db.prepare('SELECT active, auth_epoch FROM users WHERE id = ?').get(userId) as { active: number; auth_epoch: number } | undefined;
     if (!account || account.active !== 1 || (epoch != null && account.auth_epoch !== epoch)) throw credentialsChanged();
-    const keep = Math.max(1, config.sessions.maxActive - 1);
+    const keep = Math.max(1, maxActive - 1);
     // The oldest go when a sign-in would pass the limit, each in the trail under its own id (ADR-0040).
     const evicted = db.prepare(`SELECT id FROM sessions WHERE user_id = ? AND id NOT IN (SELECT id FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC LIMIT ?)`).all(userId, userId, keep) as Array<{ id: string }>;
     for (const s of evicted) {
       if (!db.prepare('DELETE FROM sessions WHERE id = ?').run(s.id).changes) continue;
-      audit(ctx, { actor_id: null, action: 'session_evicted', entity: 'sessions', entity_id: sessionRef(s.id), subject_id: userId, detail: `limit of ${config.sessions.maxActive} sessions` });
+      audit(ctx, { actor_id: null, action: 'session_evicted', entity: 'sessions', entity_id: sessionRef(s.id), subject_id: userId, detail: `limit of ${maxActive} sessions` });
     }
     db.prepare(
       `INSERT INTO sessions (id, user_id, created_at, last_used_at, expires_at, absolute_expires_at, sudo_until, method, ip, user_agent, auth_epoch)
@@ -175,7 +172,7 @@ export function revokeSessionByPrefix(ctx: AppContext, userId: string, prefix: s
  * session is still live under that epoch (ADR-0035): a password reset during a step-up's check confirms nothing.
  */
 export function grantSudo(ctx: AppContext, sessionId: string, epoch?: number | null) {
-  const until = new Date(Date.now() + ctx.config.sessions.sudoMinutes * 60_000).toISOString();
+  const until = new Date(Date.now() + limitOf(ctx, 'stepUpMinutes') * 60_000).toISOString();
   if (epoch == null) {
     ctx.db.prepare('UPDATE sessions SET sudo_until = ? WHERE id = ?').run(until, sessionId);
     return until;
@@ -193,7 +190,7 @@ export function grantSudo(ctx: AppContext, sessionId: string, epoch?: number | n
  */
 export function resolveSession(ctx: AppContext, token: string | undefined, { touch = true }: { touch?: boolean } = {}): { user: SessionUser; session: { id: string; sudo_until: string | null; method: string; expires_at: string } } | null {
   if (!token) return null;
-  const { db, config } = ctx;
+  const { db } = ctx;
   const id = sessionDigest(token);
   const row = db.prepare(
     `SELECT s.expires_at, s.absolute_expires_at, s.last_used_at, s.sudo_until, s.method, s.auth_epoch AS session_epoch, u.*
@@ -207,7 +204,7 @@ export function resolveSession(ctx: AppContext, token: string | undefined, { tou
   if (row.session_epoch !== row.auth_epoch) { destroySession(ctx, id); return null; }
   let expiresAt = row.expires_at;
   if (touch && nowMs - new Date(row.last_used_at).getTime() > 15_000) {
-    expiresAt = new Date(Math.min(nowMs + idleMinutesFor(config, holdsPlatformRole(ctx, row.id)) * 60_000, new Date(row.absolute_expires_at).getTime())).toISOString();
+    expiresAt = new Date(Math.min(nowMs + idleMinutes(ctx, holdsPlatformRole(ctx, row.id)) * 60_000, new Date(row.absolute_expires_at).getTime())).toISOString();
     db.prepare('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?').run(new Date(nowMs).toISOString(), expiresAt, id);
   }
   const { expires_at: _e, absolute_expires_at: _a, last_used_at: _l, sudo_until, method, session_epoch: _se, ...account } = row;

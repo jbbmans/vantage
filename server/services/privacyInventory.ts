@@ -547,6 +547,43 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       size_bytes: 'technical', sha256: 'technical', scan_status: 'technical', scanner: 'technical', content: 'performance', created_at: 'technical',
     },
   },
+  setting_changes: {
+    purpose: 'What each setting held before and after a change from either console, who made it and when, and who approved it when a second Vantage Administrator had to (ADR-0053).',
+    authority: 'Accountability for how the service and each Unit Instance are configured; kept beside the audit trail.',
+    access: 'Vantage staff, for the service’s settings; a Unit Instance’s Unit Managers and Vantage Auditors of it, for its own.',
+    columns: {
+      id: 'technical', scope: 'none', org_id: 'technical', setting: 'none', item_id: 'technical', before_value: 'none', after_value: 'none',
+      actor_id: 'identifier', approval_id: 'technical', approved_by: 'identifier', at: 'technical',
+    },
+  },
+  limit_approvals: {
+    purpose: 'Each request by a Vantage Administrator to change a security-relevant operational limit, and the second one who approved or denied it (ADR-0053).',
+    authority: 'Two-person control over the service’s security limits; kept as the evidence of who asked, who approved and when it was used.',
+    access: 'Vantage Administrators who change settings. Every step is also in the audit trail.',
+    columns: {
+      id: 'technical', setting: 'none', value: 'none', reason: 'technical', requested_by: 'identifier', requested_at: 'technical', status: 'none',
+      decided_by: 'identifier', decided_at: 'technical', decision_note: 'technical', used_at: 'technical', expires_at: 'technical',
+    },
+  },
+  announcements: {
+    purpose: 'Messages shown across the service, or to one Unit Instance, from a start to an end, and who posted, edited or withdrew each (ADR-0053).',
+    authority: 'Necessary to operate the product: telling the people who use it what they need to know.',
+    access: 'Everyone a message is for, while it shows; Vantage staff for the service’s, a Unit Instance’s Unit Managers for its own.',
+    columns: {
+      id: 'technical', org_id: 'technical', message: 'none', starts_at: 'technical', ends_at: 'technical', created_by: 'identifier', created_at: 'technical',
+      updated_by: 'identifier', updated_at: 'technical', withdrawn_by: 'identifier', withdrawn_at: 'technical',
+    },
+  },
+  scheduled_maintenance: {
+    purpose: 'Maintenance planned ahead: why, what everyone is told, when it starts and is planned to end, and who scheduled, changed or cancelled it (ADR-0053).',
+    authority: 'Operation of the service (ADR-0011).',
+    access: 'Vantage staff. Everyone else sees only its message and times, before and during it.',
+    columns: {
+      id: 'technical', reason: 'technical', message: 'none', starts_at: 'technical', ends_at: 'technical', status: 'none', created_by: 'identifier',
+      created_at: 'technical', updated_by: 'identifier', updated_at: 'technical', cancelled_by: 'identifier', cancelled_at: 'technical',
+      started_at: 'technical', reopened_at: 'technical',
+    },
+  },
   maradmins: {
     purpose: 'Public MARADMIN messages fetched from marines.mil, for reference.',
     authority: 'Public information; not about any person.',

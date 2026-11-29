@@ -278,9 +278,26 @@ Anyone can clear their own after signing in with a recovery code. Otherwise it i
 **Vantage Administrator console → Maintenance → Start maintenance** (Lead Vantage Administrators and Vantage Administrators, `platform.maintenance`) blocks everyone but Vantage staff with a 503, in every Unit Instance, including registration, invitations and password resets. Others can still sign in, but every other request is refused until it ends. Turn it on before a restore or a move.
 
 - **Starting** needs a reason of at least ten characters, kept with staff and in the audit trail. It may carry a message for everyone else and an expected end within a week. Every refused request and the sign-in page show that message and the expected end, in the deployment's time zone.
-- **It ends only when somebody ends it** (**End maintenance**, with an optional note). An expected end that passes needs attention on the health check; it does not open the service on its own.
+- **It ends only when somebody ends it** (**End maintenance**, with an optional note). An expected end that passes needs attention on the health check; it does not open the service on its own. Maintenance scheduled ahead is the exception (below).
 - **The other Vantage staff are told** each time it starts and ends, and the audit trail records `maintenance_on` with the reason and expected end, and `maintenance_off` with how long it lasted and the note. A banner on every console page says it is on.
 - Maintenance is no longer a setting: `PUT /api/platform/runtime` refuses `maintenance`, and Settings and Backup and restore link here.
+
+### Maintenance scheduled ahead
+
+**Maintenance → Scheduled ahead** (`platform.maintenance`) plans a window (ADR-0053): a reason for the staff and the
+trail, what everyone is told, a start at least a minute and at most 30 days ahead, and a planned end within a week of
+it. Two windows never overlap.
+
+- Everyone sees the message and the times on every page and on the sign-in page from the moment it is scheduled. The
+  reason stays with the staff.
+- **At the start** the service closes on its own, in the trail as `maintenance_on` by the service, naming who scheduled
+  it. Already in maintenance, it stays as it was closed. If the service was down at the start, it closes late while the
+  planned end is still ahead; after that the window is marked missed and the staff are told.
+- **At the planned end** it opens again on its own (`maintenance_off` by the service) and the staff are told. To keep it
+  closed longer, use **Move the planned end** before then (within a week of the start). **End maintenance** still ends it
+  sooner.
+- Before it starts, **Change** moves it and **Cancel** removes it (with a note). Each step is audited and kept in its
+  history.
 
 ### Database tasks
 
@@ -331,6 +348,21 @@ longer.
 Deleted text is overwritten where it lay (`secure_delete`), so a record removed from the recycle bin is not left
 readable on a free page of the database or of a copy taken from it. What was deleted before this release stays on free
 pages until the database is compacted.
+
+## Settings, limits and announcements
+
+Each of these is audited and kept, whole, in the settings history (ADR-0053). Every settings page ends with every
+change, and each setting's **History** lists its own.
+
+- **Settings** changes the service's names and the report handling line in place.
+- **Limits** lowers file sizes, AI budgets, session controls and request rates below what the deployment allows (the
+  variable is shown beside each). A value above it is refused. **Follow the deployment** gives a limit its deployment
+  value back. Session and sign-in controls, and the two request rates, are asked for with a reason and approved by a
+  second Vantage Administrator, who sees it under Waiting on you; the one who asked then applies it within 24 hours.
+  Lowering a session limit ends or shortens the sessions it now rules out.
+- **Announcements** posts a message for everyone from a start to an end (ten showing or waiting at most). In the Unit
+  Manager console, Lead Unit Managers and Unit Managers post their own Unit Instance's (five at most), which only its
+  members and console roles see.
 
 ## Vantage access to an organization
 

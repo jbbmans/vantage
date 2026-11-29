@@ -323,7 +323,7 @@ test("the homes' reads name only tables of counts, sizes and dates, and never a 
   assert.equal(sql.reduce((n, q) => n + selects(q), 0), selects(source), 'every SELECT is in a query found');
   assert.ok(sql.length >= 14, `every query is found (${sql.length})`);
   const tables = new Set(sql.flatMap((q) => [...q.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/g)].map((m) => m[1])));
-  const allowed = new Set(['m', 'unit_members', 'units', 'users', 'sessions', 'org_roles', 'attachments', 'source_files', 'team_message_files', 'personnel_sync_runs', 'disposition_runs', 'access_grants', 'credential_approvals', 'platform_roles', 'support_tickets']);
+  const allowed = new Set(['m', 'unit_members', 'units', 'users', 'sessions', 'org_roles', 'attachments', 'source_files', 'team_message_files', 'personnel_sync_runs', 'disposition_runs', 'access_grants', 'credential_approvals', 'limit_approvals', 'platform_roles', 'support_tickets']);
   for (const t of tables) assert.ok(allowed.has(t), `${t} is not a table the home reads`);
   for (const q of sql) assert.doesNotMatch(q, /\b(content|original_name|filename|subject|body|title|notes|description|reason|detail|decision_note|mime_type|sha256|source)\b/, q);
 });

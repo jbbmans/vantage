@@ -105,6 +105,8 @@ const UNIT = [
   // Configuration: billets, duty types and scoring, training, the structure as a file.
   ...AUDIT_ACTION_FAMILIES.unit_configuration, 'duty_types_standard_added', 'error_report_types_standard_added', 'unit_settings_updated', 'unit_configuration_imported',
   'unit_configuration_exported', 'duty_scoring_policy_published', 'duty_scoring_policy_withdrawn',
+  // The Unit Instance's own announcements (ADR-0053).
+  'instance_announcement_posted', 'instance_announcement_edited', 'instance_announcement_withdrawn',
   // Guidance on file for the case diagnoser (ADR-0022): a command SOP or SME workflow, and a validated example.
   'case_guidance_added', 'case_guidance_retired', 'case_example_validated', 'case_example_withdrawn',
   // The personnel feed.
@@ -131,6 +133,11 @@ const ENTERPRISE = [
   // Settings, sign-in, email, AI and maintenance.
   'edit_configuration', 'oidc_checked', 'email_setup_checked', 'ai_unlocked', 'sync_maradmins', 'maintenance_on',
   'maintenance_off', 'maintenance_task', 'database_upkeep', 'purge_deleted', 'drafts_expired', 'notifications_expired', 'team_messages_expired',
+  // Operational limits and the second Vantage Administrator's approval of a security-relevant one, the service's
+  // announcements, and maintenance planned ahead (ADR-0053).
+  'limit_changed', 'limit_change_requested', 'limit_change_approved', 'limit_change_denied', 'limit_change_cancelled',
+  'announcement_posted', 'announcement_edited', 'announcement_withdrawn',
+  'maintenance_scheduled', 'maintenance_rescheduled', 'maintenance_window_cancelled', 'maintenance_window_missed', 'maintenance_window_started',
   // A message the allowed recipient domains kept from leaving (ADR-0048): the service enforcing the deployment's setting.
   'email_refused',
   // What the service does to itself: a new build, each schema migration it runs, and what counting rows around them found.

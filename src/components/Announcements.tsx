@@ -1,0 +1,171 @@
+import { useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Send } from 'lucide-react';
+import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Textarea, useRefusal, type Tone } from '@/components/ui/primitives';
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
+import { useToast } from '@/components/ui/toast';
+import { withSudo } from '@/components/SudoDialog';
+import { HistoryTable, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
+import * as api from '@/lib/api';
+import { formatStamp } from '@/lib/utils';
+import { NOTICES_KEY } from '@/components/AnnouncementBanner';
+import { ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_MAX, type Announcement, type AnnouncementState } from '../../shared/announcements';
+
+/**
+ * Timed announcements (ADR-0053): the page in either console where they are posted, edited and withdrawn. The banner
+ * that shows them is AnnouncementBanner.
+ */
+
+export interface AnnouncementSource {
+  /** Tells the service's list from each Unit Instance's. */
+  key: readonly unknown[];
+  list: () => Promise<api.AnnouncementsResponse>;
+  post: (body: api.AnnouncementBody) => Promise<unknown>;
+  edit: (id: string, body: Partial<api.AnnouncementBody>) => Promise<unknown>;
+  withdraw: (id: string) => Promise<unknown>;
+  history: HistorySource;
+}
+
+const STATE: Record<AnnouncementState, { label: string; tone: Tone }> = {
+  showing: { label: 'Showing', tone: 'good' }, scheduled: { label: 'Scheduled', tone: 'accent' }, ended: { label: 'Ended', tone: 'neutral' }, withdrawn: { label: 'Withdrawn', tone: 'neutral' },
+};
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A time as a date-and-time field holds it, in this browser's time zone. */
+export const toLocalInput = (iso: string | null | undefined) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
+
+function AnnouncementForm({ initial, submitLabel, onSubmit, onCancel }: {
+  initial?: Announcement; submitLabel: string; onSubmit: (body: api.AnnouncementBody) => Promise<void>; onCancel?: () => void;
+}) {
+  const startFixed = initial?.state === 'showing';
+  const [message, setMessage] = useState(initial?.message ?? '');
+  const [starts, setStarts] = useState(initial ? toLocalInput(initial.startsAt) : '');
+  const [ends, setEnds] = useState(toLocalInput(initial?.endsAt));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement | null>(null);
+  const summary = useRef<HTMLParagraphElement | null>(null);
+  const refuse = useRefusal(form, () => summary.current?.focus());
+  // A start typed means it waits for it; one already past starts now, as the server keeps it.
+  const later = Boolean(starts);
+  const submit = async () => {
+    setBusy(true); setErrors({}); setProblem(null);
+    try {
+      await onSubmit({ message, ...(startFixed ? {} : { startsAt: fromLocalInput(starts) }), endsAt: fromLocalInput(ends) });
+      if (!initial) { setMessage(''); setStarts(''); setEnds(''); }
+    } catch (e) {
+      const fieldErrors = e instanceof api.ApiError ? e.fieldErrors || {} : {};
+      setErrors(fieldErrors); setProblem(Object.keys(fieldErrors).length ? null : api.errorText(e)); refuse(api.errorText(e));
+    } finally { setBusy(false); }
+  };
+  return (
+    <form ref={form} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <Field label="Message" required hint={`${message.trim().length} of ${ANNOUNCEMENT_MAX} characters`} error={errors.message}>
+        <Textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={ANNOUNCEMENT_MAX} placeholder="Drill weekend: the help desk closes at 1600 Friday" />
+      </Field>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Starts" hint={startFixed ? 'already showing; the start stays' : `blank starts it now; within ${ANNOUNCEMENT_AHEAD_DAYS} days`} error={errors.startsAt}>
+          <Input type="datetime-local" value={starts} disabled={startFixed} onChange={(e) => setStarts(e.target.value)} />
+        </Field>
+        <Field label="Ends" hint="blank shows it until it is withdrawn" error={errors.endsAt}>
+          <Input type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} />
+        </Field>
+      </div>
+      <p className="text-xs text-ink-3">Times are in this browser’s time zone. It appears and goes on its own at these times, on pages already open too.</p>
+      {problem && <p ref={summary} tabIndex={-1} className="text-sm text-bad" role="alert">{problem}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" loading={busy} disabled={!message.trim()}><Send className="h-4 w-4" aria-hidden />{initial ? submitLabel : later ? 'Schedule' : submitLabel}</Button>
+        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
+      </div>
+    </form>
+  );
+}
+
+function AnnouncementRow({ a, canEdit, onEdit, onWithdraw }: { a: Announcement; canEdit: boolean; onEdit: () => void; onWithdraw: () => void }) {
+  const open = a.state === 'showing' || a.state === 'scheduled';
+  const s = STATE[a.state];
+  return (
+    <li className="py-3 first:pt-0 last:pb-0" data-announcement={a.state}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-sm text-ink"><Badge tone={s.tone} className="mr-2">{s.label}</Badge>{a.message}</p>
+          <p className="mt-1 text-xs text-ink-3">
+            From {formatStamp(a.startsAt)} {a.endsAt ? `to ${formatStamp(a.endsAt)}` : 'until withdrawn'}. Posted by {a.createdBy ?? 'Vantage'} {formatStamp(a.createdAt)}
+            {a.updatedAt ? `; edited by ${a.updatedBy ?? 'Vantage'} ${formatStamp(a.updatedAt)}` : ''}{a.withdrawnAt ? `; withdrawn by ${a.withdrawnBy ?? 'Vantage'} ${formatStamp(a.withdrawnAt)}` : ''}.
+          </p>
+        </div>
+        {canEdit && open && (
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit the announcement “${a.message.slice(0, 40)}”`}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</Button>
+            <Button size="sm" variant="ghost" className="hover:text-bad" onClick={onWithdraw} aria-label={`Withdraw the announcement “${a.message.slice(0, 40)}”`}>Withdraw</Button>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** A console's announcements page: what shows and waits to, posting a new one, the last 30 days, and the history. */
+export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { source: AnnouncementSource; canEdit: boolean; audience: string; readOnly: string }) {
+  const q = useQuery({ queryKey: ['announcements', ...source.key], queryFn: () => withSudo(source.list), retry: false });
+  const toast = useToast(); const qc = useQueryClient();
+  const refreshHistory = useHistoryRefresh();
+  const [editing, setEditing] = useState<Announcement | null>(null);
+  const [withdrawing, setWithdrawing] = useState<Announcement | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (q.isPending) return <Skeleton className="h-64" />;
+  if (q.error || !q.data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} /></div>;
+  const refresh = () => { void q.refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); };
+  const open = q.data.announcements.filter((a) => a.state === 'showing' || a.state === 'scheduled');
+  const closed = q.data.announcements.filter((a) => a.state === 'ended' || a.state === 'withdrawn');
+  const full = open.length >= q.data.most;
+  const post = async (body: api.AnnouncementBody) => {
+    await withSudo(() => source.post(body));
+    toast.success(body.startsAt && Date.parse(body.startsAt) > Date.now() ? 'Scheduled. It appears on its own at the start.' : 'Posted. It shows now.');
+    refresh();
+  };
+  const edit = async (body: api.AnnouncementBody) => {
+    if (!editing) return;
+    await withSudo(() => source.edit(editing.id, body));
+    toast.success('Announcement changed.'); setEditing(null); refresh();
+  };
+  const withdraw = async () => {
+    if (!withdrawing) return;
+    setBusy(true);
+    try { await withSudo(() => source.withdraw(withdrawing.id)); toast.success('Withdrawn. It is gone from every page.'); refresh(); }
+    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); setWithdrawing(null); }
+  };
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Panel title="Showing and scheduled" subtitle={`Shown to ${audience}`} className="lg:col-span-2">
+        {open.length ? <ul className="divide-y divide-line">{open.map((a) => <AnnouncementRow key={a.id} a={a} canEdit={canEdit} onEdit={() => setEditing(a)} onWithdraw={() => setWithdrawing(a)} />)}</ul>
+          : <p className="text-sm text-ink-3">Nothing shows now, and nothing is scheduled.</p>}
+      </Panel>
+      {canEdit ? (
+        <Panel title="New announcement" subtitle={full ? `${q.data.most} are showing or scheduled, the most at once. Withdraw one first.` : `Up to ${q.data.most} may show or wait to at once`}>
+          {full ? <p className="text-sm text-ink-2">Withdraw or let one end before posting another.</p> : <AnnouncementForm submitLabel="Post now" onSubmit={post} />}
+        </Panel>
+      ) : <Panel title="Posting"><p className="text-sm text-ink-2">{readOnly}</p></Panel>}
+      <Panel title="Ended and withdrawn" subtitle="The last 30 days">
+        {closed.length ? <ul className="divide-y divide-line">{closed.map((a) => <AnnouncementRow key={a.id} a={a} canEdit={false} onEdit={() => undefined} onWithdraw={() => undefined} />)}</ul>
+          : <p className="text-sm text-ink-3">None in the last 30 days.</p>}
+      </Panel>
+      <Panel title="History" subtitle="Every post, edit and withdrawal, with the words and times before and after" className="lg:col-span-2">
+        <HistoryTable label="Announcement history" showSetting={false} {...source.history} />
+      </Panel>
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} title="Edit the announcement" size="md">
+        {editing && <AnnouncementForm initial={editing} submitLabel="Save" onSubmit={edit} onCancel={() => setEditing(null)} />}
+      </Dialog>
+      <ConfirmDialog open={Boolean(withdrawing)} onOpenChange={(o) => { if (!o) setWithdrawing(null); }} loading={busy} confirmLabel="Withdraw"
+        title="Withdraw this announcement?"
+        body={withdrawing ? <><p className="break-words">“{withdrawing.message}”</p><p className="mt-2 text-ink-3">{withdrawing.state === 'scheduled' ? 'It will not show at all.' : 'It goes from every page within a minute.'} The history keeps it.</p></> : null}
+        onConfirm={withdraw} />
+    </div>
+  );
+}

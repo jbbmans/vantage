@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, HelpCircle, IdCard, LogOut, Save, ScrollText, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, HelpCircle, IdCard, LogOut, ScrollText, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Switch, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -13,6 +13,8 @@ import AccountImport from '@/components/AccountImport';
 import SharedAuditTrail from '@/components/AuditTrail';
 import SignInDetails from '@/components/SignInDetails';
 import WhyList from '@/components/WhyList';
+import { HistoryDisclosure, HistoryTable, InlineSetting, LastChanged, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
+import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
@@ -324,35 +326,77 @@ export function AuditTrail({ orgId }: { orgId: string }) {
 
 // Settings
 
+/** Each of a Unit Instance's settings' history, as a history table or a "History" control reads it (ADR-0053). */
+export const orgHistory = (orgId: string, q: api.SettingHistoryFilter): HistorySource => ({
+  queryKey: ['org', orgId, q.setting ?? null, q.prefix ?? null, q.item ?? null],
+  load: (before) => api.orgSettingHistory(orgId, { ...q, before }),
+});
+
+/** The newest change of each of these settings in the Unit Instance. */
+export function useOrgLatest(orgId: string, settings: readonly string[]) {
+  return useQuery({ queryKey: [LATEST_KEY, 'org', orgId, settings.join(',')], queryFn: () => withSudo(() => api.orgLatestChanges(orgId, settings)), retry: false });
+}
+
+const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess'] as const;
+
 export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactNode }) {
   const can = (p: string) => org.permissions.includes(p);
   const { data, isPending, refetch } = useOrg<OverviewData>(org.id, 'overview', () => api.orgOverview(org.id));
+  const latest = useOrgLatest(org.id, NAME_SETTINGS);
   const qc = useQueryClient();
-  const act = useAct();
-  const [form, setForm] = useState<{ name: string; short_name: string; vantageAccess: 'approval' | 'notify' } | null>(null);
-  useEffect(() => { if (data && !form) setForm({ name: data.organization.name, short_name: data.organization.short_name || '', vantageAccess: data.organization.settings.vantageAccess }); }, [data, form]);
-  if (isPending || !data || !form) return <Skeleton className="h-64" />;
-  const save = (patch: Record<string, unknown>) => act('Saved.', () => api.orgUpdate(org.id, patch), () => { refetch(); qc.invalidateQueries({ queryKey: keys.me }); });
+  const toast = useToast();
+  const refreshHistory = useHistoryRefresh();
+  const [access, setAccess] = useState<'approval' | 'notify' | null>(null);
+  if (isPending || !data) return <Skeleton className="h-64" />;
+  const last = latest.data?.latest ?? {};
+  const after = () => { void refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: keys.me }); };
+  // Inline fields keep a refusal beside them, so these throw instead of toasting.
+  const saveName = (patch: Record<string, unknown>, label: string) => async () => { await withSudo(() => api.orgUpdate(org.id, patch)); toast.success(`${label} saved.`); after(); };
+  const vantageAccess = access ?? data.organization.settings.vantageAccess;
+  const setVantageAccess = async (next: 'approval' | 'notify') => {
+    setAccess(next);
+    try { await withSudo(() => api.orgUpdate(org.id, { settings: { vantageAccess: next } })); toast.success('Saved.'); after(); }
+    catch (e) { setAccess(null); toast.error(api.errorText(e)); }
+  };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      {can('org.settings') && (
-        <Panel title="Name" action={<Button size="sm" variant="primary" onClick={() => save({ name: form.name, short_name: form.short_name || null })}><Save className="h-4 w-4" />Save</Button>}>
-          <div className="space-y-3">
-            <Field label="Unit Instance name" hint="also the name of its top unit"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} /></Field>
-            <Field label="Short name"><Input value={form.short_name} onChange={(e) => setForm({ ...form, short_name: e.target.value })} maxLength={40} /></Field>
-          </div>
-        </Panel>
-      )}
+      <Panel title="Name" subtitle={can('org.settings') ? 'Each change takes effect at once, and its history keeps what it replaced' : undefined}>
+        <div className="divide-y divide-line">
+          <InlineSetting label="Unit Instance name" hint="Also the name of its top unit." value={data.organization.name} maxLength={120} editable={can('org.settings')}
+            onSave={(v) => saveName({ name: v }, 'Name')()} lastChange={last.name} history={orgHistory(org.id, { setting: 'name' })} />
+          <InlineSetting label="Short name" value={data.organization.short_name || ''} emptyLabel="None" maxLength={40} editable={can('org.settings')}
+            onSave={(v) => saveName({ short_name: v || null }, 'Short name')()} lastChange={last.shortName} history={orgHistory(org.id, { setting: 'shortName' })} />
+        </div>
+      </Panel>
       <Panel title="Vantage access" subtitle="When Vantage support needs to look inside your Unit Instance to fix something.">
-        <Switch checked={form.vantageAccess === 'approval'} disabled={!can('org.owners')} onChange={(v) => { const next = v ? 'approval' : 'notify'; setForm({ ...form, vantageAccess: next }); void save({ settings: { vantageAccess: next } }); }}
-          label="Ask a Lead Unit Manager first" description={form.vantageAccess === 'approval' ? 'Support asks; nothing opens until a Lead Unit Manager approves. Recommended.' : 'Support may look at once, read-only, and your Lead Unit Managers are told and can end it.'} />
+        <Switch checked={vantageAccess === 'approval'} disabled={!can('org.owners')} onChange={(v) => void setVantageAccess(v ? 'approval' : 'notify')}
+          label="Ask a Lead Unit Manager first" description={vantageAccess === 'approval' ? 'Support asks; nothing opens until a Lead Unit Manager approves. Recommended.' : 'Support may look at once, read-only, and your Lead Unit Managers are told and can end it.'} />
         {!can('org.owners') && <p className="mt-2 text-xs text-ink-3">Only a Lead Unit Manager changes this.</p>}
+        <LastChanged change={last.vantageAccess} className="mt-2 text-xs text-ink-3" />
+        <HistoryDisclosure subject="Vantage access" {...orgHistory(org.id, { setting: 'vantageAccess' })} />
       </Panel>
       <Panel title="Your units on Vantage" subtitle="Members bring their own account and keep it when they move.">
         <p className="text-sm text-ink-2">Your Unit Instance’s records are kept apart from every other Unit Instance’s on this Vantage deployment. Vantage staff see your Unit Instance as a name and its counts; anything more opens only through Vantage access, above.</p>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-3"><IdCard className="h-3.5 w-3.5" />To close the Unit Instance or recover a lost Lead Unit Manager account, contact Vantage support.</p>
       </Panel>
       {extra}
+      <Panel title="Every change" subtitle="The name, Vantage access, work and report settings and announcements, newest first" className="lg:col-span-2">
+        <HistoryTable label="Unit Instance settings history" {...orgHistory(org.id, {})} />
+      </Panel>
     </div>
   );
+}
+
+/** The Unit Instance's own announcements, shown to its members in the app and in this console (ADR-0053). */
+export function Announcements({ org }: { org: OrgSummary }) {
+  const source: AnnouncementSource = {
+    key: ['org', org.id],
+    list: () => api.orgAnnouncements(org.id),
+    post: (body) => api.orgPostAnnouncement(org.id, body),
+    edit: (id, body) => api.orgEditAnnouncement(org.id, id, body),
+    withdraw: (id) => api.orgWithdrawAnnouncement(org.id, id),
+    history: orgHistory(org.id, { setting: 'announcement' }),
+  };
+  return <AnnouncementsConsole source={source} canEdit={org.permissions.includes('org.settings')} audience={`the members of ${org.name}, in the app and in this console`}
+    readOnly="Lead Unit Managers and Unit Managers post announcements to the Unit Instance." />;
 }

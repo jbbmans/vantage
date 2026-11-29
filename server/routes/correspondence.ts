@@ -19,6 +19,7 @@ import {
   publicView, syncMailbox, MICROSOFT_CLOUDS, READ_ONLY_SCOPES,
   mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor,
 } from '../services/connectors.ts';
+import { limitOf } from '../services/limits.ts';
 
 export const correspondenceRouter = Router();
 
@@ -164,7 +165,7 @@ correspondenceRouter.get('/items/:id/threads', wrap((req, res) => {
 }));
 
 const emlBody: express.RequestHandler = (req, res, next) =>
-  express.raw({ type: () => true, limit: req.ctx.config.intake.maxBytes })(req, res, next);
+  express.raw({ type: () => true, limit: limitOf(req.ctx, 'intakeMaxBytes') })(req, res, next);
 
 correspondenceRouter.post('/messages/import', emlBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);

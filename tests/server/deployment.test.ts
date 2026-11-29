@@ -136,7 +136,7 @@ test('on MCEN nobody signs themselves up or founds a Unit Instance, and the Vant
       assert.equal(res.status, 403, key);
       assert.equal(res.body.code, 'locked_by_profile');
     }
-    assert.equal((await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { selfServiceUnits: false, announcement: 'Drill weekend' } })).status, 200, 'other settings and turning a lock off still work');
+    assert.equal((await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { selfServiceUnits: false, organizationName: 'Drill weekend' } })).status, 200, 'other settings and turning a lock off still work');
     // A runtime an earlier deployment saved with both open is held shut on the next start.
     metaSet(app.ctx.db, 'runtime', JSON.stringify({ ...app.ctx.runtime, selfRegistration: true, selfServiceUnits: true }));
     const stored = loadRuntime(app.ctx.db, app.ctx.config);

@@ -265,16 +265,17 @@ test('feature flags say who changed them; a locked flag cannot be turned on and 
   assert.equal(attachments.on, false);
   assert.equal(attachments.changedBy, 'John Boletz');
   // Text that mentions a flag's name is not a change to it.
-  assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.admin!.token, body: { announcement: 'attachmentsEnabled: true, aiEnabled: true' } })).status, 200);
+  const organizationName = app.ctx.runtime.organizationName;
+  assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.admin!.token, body: { organizationName: 'attachmentsEnabled: true, aiEnabled: true' } })).status, 200);
   const again = (await get(staff.auditor!.token, '/api/platform/flags')).body.runtime.find((f: { key: string }) => f.key === 'attachmentsEnabled');
-  assert.equal(again.changedBy, 'John Boletz', 'the announcement is not shown as a change to the flag');
+  assert.equal(again.changedBy, 'John Boletz', 'the name is not shown as a change to the flag');
   // A save that sends a flag at the value it already has does not change it.
-  assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.admin!.token, body: { attachmentsEnabled: false, announcement: 'Sent with the form' } })).status, 200);
+  assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.admin!.token, body: { attachmentsEnabled: false, organizationName: 'Sent with the form' } })).status, 200);
   const sent = app.ctx.db.prepare("SELECT entity_id, detail FROM audit_log WHERE action = 'edit_configuration' ORDER BY seq DESC LIMIT 1").get() as { entity_id: string; detail: string };
-  assert.equal(sent.entity_id, 'announcement');
-  assert.equal(sent.detail, 'announcement: "attachmentsEnabled: true, aiEnabled: tru…" → "Sent with the form"', 'only what changed is recorded, text cut to 40 characters');
+  assert.equal(sent.entity_id, 'organizationName');
+  assert.equal(sent.detail, 'organizationName: "attachmentsEnabled: true, aiEnabled: tru…" → "Sent with the form"', 'only what changed is recorded, text cut to 40 characters');
   assert.equal((await get(staff.auditor!.token, '/api/platform/flags')).body.runtime.find((f: { key: string }) => f.key === 'attachmentsEnabled').changedBy, 'John Boletz');
-  await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { announcement: '' } });
+  await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { organizationName } });
   assert.ok(flags.runtime.find((f: { key: string }) => f.key === 'aiEnabled').blockedBy, 'AI cannot run without a model key');
   assert.ok(flags.environment.some((f: { key: string }) => f.key === 'browserBackups'));
   assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.auditor!.token, body: { attachmentsEnabled: true } })).status, 403, 'auditors read flags and change none');

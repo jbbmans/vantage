@@ -25,6 +25,10 @@ import { now } from '../lib/ids.ts';
 import { notify } from '../services/notifications.ts';
 import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
 import { membershipHistory } from '../services/membership.ts';
+import { latestChanges, settingHistory } from '../services/settingHistory.ts';
+import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
+import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
+import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
 import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, auditActions, auditCount, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
 import {
   addStandardDutyTypes, addStandardErrorReportTypes, applyConfigurationImport, exportUnitConfiguration, planConfigurationImport, saveBillet, saveDutyType,
@@ -112,6 +116,32 @@ orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res)
   if (body.settings && !orgCan(scope, 'org.owners', org.id)) throw forbidden('Only a Lead Unit Manager sets the Vantage access policy.', 'org_permission');
   if ((body.name !== undefined || body.short_name !== undefined) && !orgCan(scope, 'org.settings', org.id)) throw forbidden('Your Unit Instance role does not cover renaming it.', 'org_permission');
   res.json(updateOrganization(req.ctx, req.user, org.id, { name: body.name, short_name: body.short_name, settings: body.settings as { vantageAccess: 'approval' | 'notify' } | undefined }, ip(req)));
+}));
+
+// The Unit Instance's settings history (ADR-0053): who changed its name, its access policy and its work and report
+// settings, when, and what each held before and after.
+orgsRouter.get('/:orgId/settings/history', inOrg('org.view'), wrap((req, res) => {
+  const q = parse(settingHistoryQuery, req.query);
+  res.json(settingHistory(req.ctx, 'org', orgOf(req).id, { setting: q.setting, prefix: q.prefix, itemId: q.item, before: q.before }));
+}));
+orgsRouter.get('/:orgId/settings/latest', inOrg('org.view'), wrap((req, res) => {
+  const { settings } = parse(latestSettingsQuery, req.query);
+  res.json({ latest: latestChanges(req.ctx, 'org', orgOf(req).id, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) });
+}));
+
+// The Unit Instance's own announcements (ADR-0053): shown in the app to its members and in this console, from a start
+// to an end. Lead Unit Managers and Unit Managers post them.
+orgsRouter.get('/:orgId/announcements', inOrg('org.view'), wrap((req, res) => {
+  res.json({ announcements: listAnnouncements(req.ctx, orgOf(req).id), most: ANNOUNCEMENTS_OPEN_MAX.org });
+}));
+orgsRouter.post('/:orgId/announcements', inOrg('org.settings'), wrap((req, res) => {
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req)) });
+}));
+orgsRouter.patch('/:orgId/announcements/:id', inOrg('org.settings'), wrap((req, res) => {
+  res.json({ announcement: editAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) });
+}));
+orgsRouter.post('/:orgId/announcements/:id/withdraw', inOrg('org.settings'), wrap((req, res) => {
+  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)) });
 }));
 
 // Unit Instance roles: Lead Unit Managers assign them, never their own (ADR-0010)

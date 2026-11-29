@@ -33,6 +33,8 @@ import {
   TABLE_LABELS, guessColumns, isImportTable, isRecordTypeHeader, readCell, readRow, routeFor, tableFromHeaders,
   type ImportResults, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome, type RouteTarget,
 } from '../../shared/recordTransfer.ts';
+import { limitOf } from './limits.ts';
+import { formatFileSize } from '../../shared/attachments.ts';
 
 /**
  * A person's import of their own records (ADR-0019): Upload, Detect, Map, Validate, Duplicate check, Preview, Correct,
@@ -847,8 +849,8 @@ function attachFiles(ctx: AppContext, user: SessionUser, scope: Scope, source: S
     if (!record || record.user_id !== user.id || !canEdit(scope, user.id, record)) { problem(a.name, 'Its record is not one you can add files to.'); continue; }
     if (!featureOn(ctx, 'attachments', record.unit_id, record.user_id)) { problem(a.name, 'Vantage has turned file attachments off for that Unit Instance.'); continue; }
     const count = (ctx.db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL').get(target.table, target.id) as { n: number }).n;
-    if (count >= ctx.config.attachments.maxPerRecord) { problem(a.name, `A record holds at most ${ctx.config.attachments.maxPerRecord} files.`); continue; }
-    const inspected = inspectAttachment({ body: a.data, filename: a.name, contentType: a.mime, allowedTypes: ctx.config.attachments.allowedTypes, maxBytes: ctx.config.attachments.maxBytes });
+    if (count >= limitOf(ctx, 'attachmentsPerRecord')) { problem(a.name, `A record holds at most ${limitOf(ctx, 'attachmentsPerRecord')} files.`); continue; }
+    const inspected = inspectAttachment({ body: a.data, filename: a.name, contentType: a.mime, allowedTypes: ctx.config.attachments.allowedTypes, maxBytes: limitOf(ctx, 'attachmentMaxBytes') });
     if (!inspected.ok) { problem(a.name, inspected.error); continue; }
     if (ctx.db.prepare('SELECT 1 FROM attachments WHERE record_table = ? AND record_id = ? AND sha256 = ? AND deleted_at IS NULL').get(target.table, target.id, inspected.sha256)) { problem(a.name, 'That file is already on the record.'); continue; }
     if (inspected.size >= room) { problem(a.name, 'The database is too close to its safety threshold for that file.'); continue; }
@@ -1009,7 +1011,8 @@ function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey
 export async function stageImport(ctx: AppContext, user: SessionUser, input: { buffer: Buffer; filename: string; sessionId: string | null }, reqKey: object, ip?: string): Promise<ImportReview> {
   const { buffer } = input;
   if (!buffer.length) throw badRequest('That file is empty.');
-  if (buffer.length > ctx.config.recordImports.maxBytes) throw badRequest(`That file is ${Math.ceil(buffer.length / 1_048_576)} MB. Imports here take up to ${Math.floor(ctx.config.recordImports.maxBytes / 1_048_576)} MB.`, { code: 'too_large' });
+  const maxBytes = limitOf(ctx, 'recordImportMaxBytes');
+  if (buffer.length > maxBytes) throw badRequest(`That file is ${Math.ceil(buffer.length / 1_048_576)} MB. Imports here take up to ${formatFileSize(maxBytes)}.`, { code: 'too_large' });
   // eslint-disable-next-line no-control-regex
   const filename = input.filename.replace(/[\\/]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) || 'import';
   const found = detect(buffer);

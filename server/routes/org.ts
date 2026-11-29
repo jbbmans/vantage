@@ -41,6 +41,7 @@ import { withDutyNames } from '../services/duties.ts';
 import { withCounselingDetail } from '../services/counselings.ts';
 import { addResponsibility, assignmentSchema, bulkPersonnel, bulkSchema, changeAssignment, endResponsibility, personnelAccess, personnelRecord, personnelRoster, profileUnitsFor, responsibilitySchema, supervisorCandidates, withPersonnelNote } from '../services/personnelRecords.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
+import { limitOf } from '../services/limits.ts';
 
 export const orgRouter = Router();
 orgRouter.use(requireAuth);
@@ -367,7 +368,7 @@ function teamMessageAllowance(req: Request) {
 // A body larger than files within the limit can be is refused as too large, with the reason and its entry in the trail,
 // as the service refuses files too large together; the files in it are never read.
 const teamMessageBody = (req: Request, res: Response, next: NextFunction) => {
-  const { maxBytes } = req.ctx.config.attachments;
+  const maxBytes = limitOf(req.ctx, 'attachmentMaxBytes');
   json({ limit: Math.ceil(maxBytes / 3) * 4 + TEAM_MESSAGE_MAX_FILES * 2048 + 64 * 1024 })(req, res, (error?: unknown) => {
     if ((error as { type?: string } | undefined)?.type !== 'entity.too.large') { next(error); return; }
     // This runs after the parser's callback, outside Express's own catch: a failed write goes to the error handler.
