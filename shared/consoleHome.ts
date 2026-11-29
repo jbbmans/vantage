@@ -31,7 +31,7 @@ export interface InstanceTile {
   users: { members: number; activeNow: number; signedIn7d: number; locked: number };
   /** Lead Unit Managers who hold the role and still belong to the Unit Instance. */
   leads: number;
-  /** The files its units hold, by their recorded sizes: evidence on entries, error report sources and team message files. */
+  /** The files its units hold, by their recorded sizes: evidence on entries, sheets uploaded to import work or file an error report (imported or not) whose bytes are kept, and team message files. */
   storage: FileCount & { evidence: FileCount; sources: FileCount; messages: FileCount };
   jobs: {
     feed: { at: string } | null;

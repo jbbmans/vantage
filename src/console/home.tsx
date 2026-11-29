@@ -92,7 +92,7 @@ function Instance({ tile: t, orgId }: { tile: InstanceTile; orgId: string }) {
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Active now</dt><dd className="fig text-right text-ink">{t.users.activeNow} of {t.users.members} members</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Signed in this week</dt><dd className="fig text-right text-ink">{t.users.signedIn7d}{t.users.locked ? ` · ${t.users.locked} locked` : ''}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Storage</dt><dd className="fig text-right text-ink">{files(t.storage)}</dd></div>
-        <div className="flex justify-between gap-3 text-xs"><dt className="text-ink-3">Evidence · error report sources · team message files</dt><dd className="fig text-right text-ink-2">{t.storage.evidence.files} · {t.storage.sources.files} · {t.storage.messages.files}</dd></div>
+        <div className="flex justify-between gap-3 text-xs"><dt className="text-ink-3">Evidence · uploaded sheets · team message files</dt><dd className="fig text-right text-ink-2">{t.storage.evidence.files} · {t.storage.sources.files} · {t.storage.messages.files}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Last disposition run</dt><dd className="text-right text-ink">{t.jobs.disposition ? timeAgo(t.jobs.disposition.at) : 'never run'}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Backup</dt><dd className="text-right"><Badge tone={backup.tone}>{backup.label}</Badge>{t.jobs.backup.ageHours !== null ? <span className="fig ml-1.5 text-xs text-ink-3">{t.jobs.backup.ageHours} h old</span> : null}</dd></div>
       </dl>

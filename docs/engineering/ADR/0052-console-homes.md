@@ -34,11 +34,13 @@ Read on `7357abd`:
 1. `server/services/consoleHome.ts`, counts and dates only, each grouped once for every Unit Instance:
    - `instanceTiles(ctx, { at, service, orgId? })`: for each Unit Instance, from `instanceOperations` and these reads:
      - **users**: active members (each once, as `orgCounts` counts them), members active now (a session used in the
-       last 15 minutes and not expired; background reads never touch a session), members signed in within seven days,
-       locked accounts;
+       last 15 minutes and past neither its idle nor its absolute end; background reads never touch a session),
+       members signed in within seven days, locked accounts;
      - **leads**: Lead Unit Managers who hold the role, are active and still belong to the Unit Instance;
      - **storage**: files and bytes its units hold, by the sizes recorded beside them: evidence files (kept, or removed
-       from their entry and not yet destroyed), error report source files whose bytes are kept, team message files.
+       from their entry and not yet destroyed), uploaded sheets whose bytes are kept (any sheet uploaded to import work
+       or file an error report, imported or not, one the scanner refused included; shown as "Uploaded sheets"), team
+       message files.
        Never a file's bytes or name;
      - **jobs**: when the newest personnel feed load ran (never the label its Unit Manager gave it, which stays on the
        Unit Instance's own Overview), the newest disposition run that acted (not a dry run), the backup that holds it
@@ -52,11 +54,11 @@ Read on `7357abd`:
      and `org.members`, which show People where it is linked); a personnel feed never loaded (`org.personnel`); one's
      own Unit Instance role ending within 14 days.
    - `platformWaiting(ctx, user, tiles)`: "Waiting on you" for Vantage staff, from their platform permissions.
-     Credential changes waiting for a second member of staff that this reader may answer (`platform.accounts`; never
-     one they asked for or one about their own account, and one about staff only with `platform.staff`, as
-     `decideApproval` decides); support requests open and not waiting on the person who asked (`platform.support`);
-     upgrades to review (`platform.maintenance`; of the ten Instance operations lists, where each is marked reviewed,
-     `listedUpgrades`); active Unit Instances with no Lead Unit Manager (`platform.orgs` or
+     Credential changes waiting for a second member of staff that this reader may answer (`platform.accounts`; never one
+     they asked for or one about their own account, and one about staff only with `platform.staff`, as `decideApproval`
+     decides); support requests open and not waiting on the person who asked, never one the reader raised
+     (`platform.support`); upgrades to review (`platform.maintenance`; of the ten Instance operations lists, where each
+     is marked reviewed, `listedUpgrades`); active Unit Instances with no Lead Unit Manager (`platform.orgs` or
      `platform.managers`); one's own Vantage access requests waiting or open (`platform.access`).
    - Each item is a count, a line, when it ends if it does, and the console section that answers it. Every section an
      item names shows to the permissions that raise it.
@@ -89,7 +91,9 @@ Read on `7357abd`:
 1. `adminHome` and `consoleHome` in `prefsSchema` (`homeLayoutSchema` in `shared/schemas.ts`; `shared/consoleHome.ts`
    holds the type and bounds without the schema library, which neither console loads at startup): `{ order, hidden,
    pinned }`, lists of tile ids (letters, digits and `:._-`, at most 80 characters, a tile once), at most 40, 100 and
-   24 (`PINNED_MAX`). Only the consoles read them. `dashboardLayout` stays Today's.
+   24 (`PINNED_MAX`). Only the consoles read them. `dashboardLayout` stays Today's. `PUT /api/me/prefs` now
+   merges a patch with what the account holds as it writes, in one transaction, so a save from each console in two
+   tabs at once both hold.
 2. `arrange` puts the pinned tiles first, in the order pinned, then the rest in the saved order; a tile a home no longer
    offers is ignored, and one it has added since takes its standard place after the tile it follows. A saved layout
    never breaks a home.
@@ -97,9 +101,16 @@ Read on `7357abd`:
    **Standard layout** clears the arrangement. Each change saves to the account at once, so the home looks the same on
    any device and after signing out. The change shows in the same render as the focus it keeps, so focus stays on the
    control used; a polite live region says what moved once it is saved, and the same words twice are said twice. Saves
-   go one at a time, each the whole layout: a change made while one is saving waits, only the newest waits, and the
-   account ends with the newest. A change the account refuses is undone with any made after it, said so in an alert
-   that can be seen, and focus goes back to the control used, or to Arrange when it is gone. Only tiles the home offers are saved,
+   go one at a time, each the whole layout, on one line of saves for each home that outlasts any one showing of it:
+   changes made while one is saving wait as one save of the newest layout, the account ends with the newest, and every
+   change is said once saved, together when nothing waits. A home left and opened again, or opened for another Unit
+   Instance, while a save is under way shows the layout being saved and joins the line; a save that settles while no
+   home is open is said or shown by the next home to open. A change the account refuses is undone with any made after
+   it, said so in an alert that can be seen and names what was kept and, by what it was ("moving Email earlier"), what
+   was undone (said there alone, so no polite words are cut off by it), and focus goes back to the control used last,
+   or to Arrange when it is gone, in the showing of the home that used it. `useSavePrefs` puts the account's previous
+   preferences back on a refusal only over the same person, so a save refused after signing out never brings the
+   last person's account back into the page. Only tiles the home offers are saved,
    and a 25th pin is refused with what to do. The buttons name their action ("Pin X to the top", "Unpin X"); none also
    carries a pressed state.
 4. On the Vantage Administrator home a Unit Instance can be pinned on its own (`instance:<id>`): it leaves the Unit
@@ -123,7 +134,7 @@ Read on `7357abd`:
 - A console home left open reads once every 30 seconds while visible: 30 of the 1,800 reads a person may make in 15
   minutes. A hidden tab reads nothing.
 - A home left open past the ten-minute step-up window shows the last figures as paused, never a dialog by itself.
-- Storage counts sizes recorded at upload. A file whose bytes are released (a pruned error report source) counts for
+- Storage counts sizes recorded at upload. A file whose bytes are released (a pruned uploaded sheet) counts for
   nothing; an evidence file removed from its entry counts until it is destroyed.
 - The jobs are this process's. A deployment with more than one process shows the one that answered.
 - The tiles show the scheduled jobs and backups as they are; they run nothing.
@@ -135,19 +146,22 @@ are refused with `not_staff`; each Unit Instance role opens its home, a Marine, 
 Manager and staff without a role are answered 404; step-up still holds for a background read and for the person's, a
 refused read writes no denial, and a background read leaves the session's last use where it was; each tile's evidence
 equals its units' recorded sizes and another Unit Instance's file is never counted, members equal the Overview's,
-active now follows the 15 minutes; "Waiting on you" by permission (only a Lead Unit Manager is asked to approve Vantage
-support or to name a second Lead Unit Manager, an auditor sees an open look, the requester sees their own request,
-which never waits on them as a Lead Unit Manager, a request unanswered for a day waits on nobody, a credential change
-waits on a second member of staff and never on the one who asked, a Unit Instance with no lead waits on those who name
-them); upgrades to review are only those Instance operations lists; a marker in an entry, a private entry, a file name,
-a team message and a feed load's label never appears in a staff home, and the label stays on the Unit Instance's own
-Overview; every query in the service names only tables of counts, sizes and dates and no column anyone writes in; the
-layout keys are checked, saved, kept across sign-out, and `dashboardLayout` is left alone.
+active now follows the 15 minutes and leaves out a session past its absolute end; "Waiting on you" by permission (only
+a Lead Unit Manager is asked to approve Vantage support or to name a second Lead Unit Manager, an auditor sees an open
+look, the requester sees their own request, which never waits on them as a Lead Unit Manager, a request unanswered for
+a day waits on nobody, a credential change waits on a second member of staff and never on the one who asked, a support
+request never waits on the one who raised it, a Unit Instance with no lead waits on those who name them); upgrades to
+review are only those Instance operations lists; a marker in an entry, a private entry, a file name, a team message
+and a feed load's label never appears in a staff home, and the label stays on the Unit Instance's own Overview; every
+query in the service names only tables of counts, sizes and dates and no column anyone writes in; the layout keys are
+checked, saved, kept across sign-out, and `dashboardLayout` is left alone.
 
 `tests/browser/67-console-homes.spec.ts`: both homes open with no serious accessibility violation, arranging included;
 an instance tile opens its operations and a count opens its section; moving, showing, hiding and pinning are saved,
-said aloud (the same words twice too), keep focus, and hold after a reload and after signing out; a change the account
-refuses is undone and shown, with focus back on the control used; Standard layout restores the order; a home that
-could not open offers Retry, which opens it with focus on Arrange; a member who joins
-appears without a reload, read in the background; a refresh refused for step-up pauses the home with no dialog and no
-further reads, and Resume asks and then hands focus to Arrange.
+said aloud (the same words twice too, and each of several made while a save is under way), keep focus, and hold after
+a reload and after signing out; a change the account refuses is undone and shown, with focus back on the control used,
+and one refused after another was kept says which; a change made while a save is under way holds when the home is left
+and opened again, and one refused while the home is closed is shown when it opens; Standard layout restores the order;
+a home that could not open offers Retry, which opens it with focus on Arrange; a member who joins appears without a
+reload, read in the background; a refresh refused for step-up pauses the home with no dialog and no further reads, and
+Resume asks and then hands focus to Arrange.

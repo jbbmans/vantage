@@ -143,7 +143,7 @@ function Instances({ instances }: { instances: InstanceTile[] }) {
 
 /** What the storage is, by kind, for those that hold any. */
 function StorageParts({ storage }: { storage: InstanceTile['storage'] }) {
-  const parts = ([['Evidence', storage.evidence], ['Error report sources', storage.sources], ['Team message files', storage.messages]] as const).filter(([, c]) => c.files > 0);
+  const parts = ([['Evidence', storage.evidence], ['Uploaded sheets', storage.sources], ['Team message files', storage.messages]] as const).filter(([, c]) => c.files > 0);
   if (!parts.length) return null;
   return <span className="block text-xs text-ink-3">{parts.map(([label, c]) => `${label}: ${files(c)}`).join('. ')}.</span>;
 }

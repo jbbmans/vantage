@@ -141,6 +141,10 @@ test("each Unit Instance's tile counts its own people, files and jobs, never ano
   // A locked account, and one person last active long ago.
   app.ctx.db.prepare('UPDATE users SET locked_until = ? WHERE id = ?').run(new Date(Date.now() + 15 * 60_000).toISOString(), marine.id);
   app.ctx.db.prepare('UPDATE sessions SET last_used_at = ? WHERE user_id = ?').run(new Date(Date.now() - (ACTIVE_NOW_MINUTES + 5) * 60_000).toISOString(), org.records!.id);
+  // A session used a moment ago but past its absolute end is over, whatever its idle end says.
+  const past = 'home-test-past-absolute';
+  app.ctx.db.prepare('INSERT INTO sessions (id, user_id, created_at, last_used_at, expires_at, absolute_expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(past, org.records!.id, new Date(Date.now() - 13 * 3600_000).toISOString(), new Date().toISOString(), new Date(Date.now() + 3600_000).toISOString(), new Date(Date.now() - 60_000).toISOString());
 
   const tiles = (await get(op.token, '/api/platform/home')).body.instances as Array<Record<string, any>>;
   const g8 = tiles.find((t) => t.id === 'G8')!; const g1 = tiles.find((t) => t.id === 'G1')!;
@@ -155,9 +159,9 @@ test("each Unit Instance's tile counts its own people, files and jobs, never ano
   assert.equal(g8.users.members, overview.counts.members);
   assert.equal(g8.users.locked, 1);
   const activeNow = count(`SELECT COUNT(DISTINCT s.user_id) AS n FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE u.active = 1 AND s.last_used_at >= ? AND s.expires_at > ? AND s.user_id IN (SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = 'G8')`,
-  new Date(Date.now() - ACTIVE_NOW_MINUTES * 60_000).toISOString(), new Date().toISOString());
-  assert.equal(g8.users.activeNow, activeNow);
+    WHERE u.active = 1 AND s.last_used_at >= ? AND s.expires_at > ? AND s.absolute_expires_at > ? AND s.user_id IN (SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = 'G8')`,
+  new Date(Date.now() - ACTIVE_NOW_MINUTES * 60_000).toISOString(), new Date().toISOString(), new Date().toISOString());
+  assert.equal(g8.users.activeNow, activeNow, 'a session past its absolute end is not someone active now');
   assert.ok(g8.users.activeNow < g8.users.members, 'the one last active long ago is not active now');
   assert.equal(g8.leads, 1); assert.equal(g1.leads, 1);
   assert.equal(g8.jobs.feed, null, 'no feed loaded yet');
@@ -167,6 +171,7 @@ test("each Unit Instance's tile counts its own people, files and jobs, never ano
   assert.deepEqual(home.tile.storage, g8.storage);
   assert.deepEqual(home.tile.users, g8.users);
   app.ctx.db.prepare('UPDATE users SET locked_until = NULL WHERE id = ?').run(marine.id);
+  app.ctx.db.prepare('DELETE FROM sessions WHERE id = ?').run(past);
 });
 
 test('"Waiting on you" follows the permissions the reader holds, in the Unit Instance they read', async () => {
@@ -230,6 +235,20 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
   assert.ok((await ids(staff.admin!.token, '/api/platform/home')).includes('approvals'));
   assert.ok(!(await ids(staff.support!.token, '/api/platform/home')).includes('approvals'), 'not your own request');
   assert.ok(!(await ids(staff.auditor!.token, '/api/platform/home')).includes('approvals'), 'an auditor answers none');
+
+  // A support request that belongs to no Unit Instance waits on Vantage support, never on the one who raised it.
+  const support = async (token: string) => (await waiting(token, '/api/platform/home')).find((w) => w.id === 'support')?.count ?? 0;
+  const [lead0, raiser0] = [await support(op.token), await support(staff.support!.token)];
+  const raised = await post(staff.support!.token, '/api/support/tickets', { subject: 'The export stalls', body: 'The September export never finishes.' });
+  assert.equal(raised.status, 201, JSON.stringify(raised.body));
+  assert.equal(raised.body.unit_id, null);
+  assert.equal(await support(op.token), lead0 + 1, 'another member of Vantage support is asked');
+  assert.equal(await support(staff.support!.token), raiser0, 'not the one who raised it');
+  // One raised by somebody who could not sign in belongs to nobody on staff, so it waits on all of Vantage support.
+  const signedOut = await app.call('POST', '/api/public-support/tickets', { headers: { 'x-vantage-client': '1' }, body: { subject: 'Cannot sign in', body: 'The reset mail never arrives.', category: 'sign_in', requester_email: 'locked@example.mil' } });
+  assert.equal(signedOut.status, 201, JSON.stringify(signedOut.body));
+  assert.equal(await support(op.token), lead0 + 2, 'one raised while signed out counts');
+  assert.equal(await support(staff.support!.token), raiser0 + 1, 'for the one who raised another too');
 
   // Every item opens a section its reader can see.
   for (const w of [...await waiting(op.token), ...await waiting(org.auditor!.token)]) assert.ok(!w.section || ['people', 'units', 'personnel', 'access'].includes(w.section), w.id);
