@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { startApp, enroll, fakeClamd, today, type TestApp } from './helpers.ts';
 import { PLATFORM_ROLES, type OrgRole, type PlatformRole } from '../../shared/permissions.ts';
 import { ACTIVE_NOW_MINUTES, instanceTileId } from '../../shared/consoleHome.ts';
+import { recordUpgrade, UPGRADES_LISTED, type UpgradeRecord } from '../../server/db/upgrades.ts';
 
 /**
  * The console homes (ADR-0052): who opens each, that step-up still holds and a refresh never keeps a session alive,
@@ -202,6 +203,19 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
   }
   assert.ok((await ids(staff.support!.token, '/api/platform/home')).includes('access_open'));
 
+  // Never the reader's own request, which they may not answer, nor one that lapsed unanswered.
+  const own = await post(op.token, '/api/platform/access', { org_id: 'G8', reason: 'Checking the G8 totals myself', minutes: 60 });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  assert.equal(own.body.status, 'pending');
+  assert.ok(!(await ids(op.token)).includes('access_asked'), 'not their own request');
+  assert.equal((await post(op.token, `/api/orgs/G8/access/${own.body.id}/approve`, {})).body.code, 'self_approval', 'which they may not approve');
+  const old = await post(staff.admin!.token, '/api/platform/access', { org_id: 'G8', reason: 'Ticket 79: the September totals', minutes: 60 });
+  assert.equal(old.status, 201, JSON.stringify(old.body));
+  assert.equal((await waiting(op.token)).find((w) => w.id === 'access_asked')?.count, 1, 'the other request, not their own');
+  app.ctx.db.prepare('UPDATE access_grants SET requested_at = ? WHERE id = ?').run(new Date(Date.now() - 25 * 3600_000).toISOString(), old.body.id);
+  assert.ok(!(await ids(op.token)).includes('access_asked'), 'a request older than a day has lapsed');
+  app.ctx.db.prepare("UPDATE access_grants SET status = 'withdrawn' WHERE id IN (?, ?)").run(own.body.id, old.body.id);
+
   // A Unit Instance with nobody to lead it waits on the staff who name Lead Unit Managers, and is flagged on its tile.
   assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-4', code: 'G4' })).status, 201);
   const home = (await get(staff.admin!.token, '/api/platform/home')).body;
@@ -220,6 +234,31 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
   // Every item opens a section its reader can see.
   for (const w of [...await waiting(op.token), ...await waiting(org.auditor!.token)]) assert.ok(!w.section || ['people', 'units', 'personnel', 'access'].includes(w.section), w.id);
   app.ctx.db.prepare('UPDATE users SET locked_until = NULL WHERE id = ?').run(marine.id);
+});
+
+test('upgrades to review are those Instance operations lists, where each is marked reviewed', async () => {
+  const kept = (app.ctx.db.prepare("SELECT value FROM meta WHERE key = 'upgrade_history'").get() as { value: string } | undefined)?.value ?? null;
+  const upgrade = (n: number, status: UpgradeRecord['status']): UpgradeRecord => ({
+    id: `home-${n}`, at: new Date(Date.now() - (100 - n) * 60_000).toISOString(), kind: 'schema', version: 'test', schema: { from: n, to: n + 1 },
+    status, ms: 1, migrations: [n + 1], service: status === 'verified' ? [] : [{ table: 'activities', before: 2, after: 1 }], instances: [], checked: 1, audited: true,
+  });
+  const review = async () => ((await get(op.token, '/api/platform/home')).body.waiting as Array<{ id: string; count: number }>).find((w) => w.id === 'upgrades')?.count ?? 0;
+  try {
+    // One that lost rows, then more verified ones than the page lists: it is off the page, so nothing waits.
+    recordUpgrade(app.ctx.db, upgrade(0, 'changed'));
+    for (let n = 1; n <= UPGRADES_LISTED; n += 1) recordUpgrade(app.ctx.db, upgrade(n, 'verified'));
+    const listed = (await get(op.token, '/api/platform/instances/operations')).body.service.upgrades as Array<{ id: string }>;
+    assert.equal(listed.length, UPGRADES_LISTED);
+    assert.ok(!listed.some((u) => u.id === 'home-0'));
+    assert.equal(await review(), 0);
+    // A new one that lost rows is listed, and waits until it is reviewed.
+    recordUpgrade(app.ctx.db, upgrade(UPGRADES_LISTED + 1, 'changed'));
+    assert.equal(await review(), 1);
+    assert.equal((await get(staff.support!.token, '/api/platform/home')).body.waiting.find((w: { id: string }) => w.id === 'upgrades'), undefined, 'support reviews no upgrades');
+  } finally {
+    if (kept === null) app.ctx.db.prepare("DELETE FROM meta WHERE key = 'upgrade_history'").run();
+    else app.ctx.db.prepare("UPDATE meta SET value = ? WHERE key = 'upgrade_history'").run(kept);
+  }
 });
 
 test('no console tile shows what a Unit Instance keeps', async () => {
@@ -241,6 +280,20 @@ test('no console tile shows what a Unit Instance keeps', async () => {
   // The files are counted, by size.
   const tile = (await get(op.token, '/api/orgs/G8/home')).body.tile;
   assert.ok(tile.storage.messages.files >= 1 && tile.storage.messages.bytes > 0);
+
+  // The label a Unit Manager gives a feed load stays in the Unit Instance: staff see when it loaded, never what it was called.
+  const roster = 'DoD ID,Last,First,MI,Grade,PMOS,EAS,RUC,Status\n1112223334,Okafor,Dana,,Cpl,3451,2027-06-30,G8,Active';
+  const synced = await app.call('POST', `/api/orgs/G8/personnel/sync?source=${MARKER}&apply=1`, { token: op.token, raw: Buffer.from(roster), headers: { 'content-type': 'text/plain' } });
+  assert.equal(synced.status, 200, JSON.stringify(synced.body));
+  for (const token of [op.token, staff.support!.token, staff.auditor!.token]) {
+    const res = await get(token, '/api/platform/home');
+    assert.ok(!res.text.includes(MARKER), 'no staff home names a feed load');
+    assert.ok(Date.parse(res.body.instances.find((t: { id: string }) => t.id === 'G8').jobs.feed.at) > 0, 'only when it loaded');
+  }
+  const home = (await get(org.admin!.token, '/api/orgs/G8/home')).body;
+  assert.ok(!JSON.stringify(home.tile).includes(MARKER));
+  assert.ok(!(home.waiting as Array<{ id: string }>).some((w) => w.id === 'feed_never'));
+  assert.equal(home.overview.lastSync.source, MARKER, 'its own Overview names its own load, as before');
 });
 
 test("the homes' reads name only tables of counts, sizes and dates, and never a column anyone writes in", () => {
@@ -253,7 +306,7 @@ test("the homes' reads name only tables of counts, sizes and dates, and never a 
   const tables = new Set(sql.flatMap((q) => [...q.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/g)].map((m) => m[1])));
   const allowed = new Set(['m', 'unit_members', 'units', 'users', 'sessions', 'org_roles', 'attachments', 'source_files', 'team_message_files', 'personnel_sync_runs', 'disposition_runs', 'access_grants', 'credential_approvals', 'platform_roles', 'support_tickets']);
   for (const t of tables) assert.ok(allowed.has(t), `${t} is not a table the home reads`);
-  for (const q of sql) assert.doesNotMatch(q, /\b(content|original_name|filename|subject|body|title|notes|description|reason|detail|decision_note|mime_type|sha256)\b/, q);
+  for (const q of sql) assert.doesNotMatch(q, /\b(content|original_name|filename|subject|body|title|notes|description|reason|detail|decision_note|mime_type|sha256|source)\b/, q);
 });
 
 test('each console keeps its own layout, checked, saved to the account, kept across sign-out, and Today keeps its own', async () => {

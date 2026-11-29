@@ -59,7 +59,7 @@ import { instanceOperations, operationsSummary } from '../services/instanceOpera
 import { instanceTiles, platformWaiting } from '../services/consoleHome.ts';
 import { restoreStatus, reviewUpgrade } from '../services/recovery.ts';
 import { checkBackupOffThread, fileFaults } from '../services/backupCheck.ts';
-import { upgradeHistory } from '../db/upgrades.ts';
+import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
@@ -174,7 +174,7 @@ platformRouter.get('/instances/operations', requirePlatform('platform.view'), wr
   const instances = instanceOperations(ctx, { service: health.status }).map((i) => (named || !i.restore.last ? i : { ...i, restore: { last: { ...i.restore.last, by: null } } }));
   const { code, database, state } = migrationStatus(ctx);
   res.json({
-    service: { health, version: versionStatus(ctx), schema: { code, database, state }, upgrades: [...upgradeHistory(ctx.db)].reverse().slice(0, 10) },
+    service: { health, version: versionStatus(ctx), schema: { code, database, state }, upgrades: listedUpgrades(ctx.db) },
     instances,
     summary: operationsSummary(instances),
     canReview: req.user.platformPermissions.includes('platform.maintenance'),

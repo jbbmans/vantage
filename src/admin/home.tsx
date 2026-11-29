@@ -19,16 +19,32 @@ import { instanceTileId, type FileCount, type HealthStatus, type InstanceTile, t
  */
 
 interface JobView { name: string; label: string; everyMs: number; running: boolean; lastRunAt: string | null; lastOkAt: string | null; consecutiveFailures: number; overdue: boolean; status: HealthStatus }
-interface PlatformHome { at: string; overview: any; instances: InstanceTile[]; jobs: JobView[]; waiting: WaitingItem[] }
+type AuditForwardingStatus = { stdout: boolean; syslog: null | { target: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null } };
+/** What GET /api/platform/overview answers, as far as the home shows it. */
+interface PlatformOverview {
+  version: string; schemaVersion: number; uptime: number; node: string; build?: string | null;
+  organizations: { active: number; suspended: number; archived: number; withoutOwner: number };
+  users: number; inactiveUsers: number; lockedUsers: number; staff: number; units: number; sessions: number; mfaUsers: number; passkeyUsers: number;
+  access: { pending: number; active: number }; support: { open: number };
+  database: { sizeBytes: number; freeBytes: number; maxBytes: number; status: HealthStatus };
+  email: { provider: string; enabled: boolean; from: string; recent: Array<{ kind: string; to_address: string; status: string; error: string | null }> };
+  maradmins: { enabled: boolean; count: number; lastSuccess: string | null; lastError: string | null };
+  urls: { site: string; app: string; console: string; admin: string }; rpId: string; timezone: string;
+  audit: { ok: boolean; count: number; reason?: string };
+  auditForwarding?: AuditForwardingStatus;
+  deployment?: DeploymentPosture;
+  health: { status: HealthStatus; attention: Array<{ id: string; label: string; status: HealthStatus; summary: string }> };
+}
+interface PlatformHome { at: string; overview: PlatformOverview; instances: InstanceTile[]; jobs: JobView[]; waiting: WaitingItem[] }
 
 const mb = (n: number | null | undefined) => (n == null ? NO_VALUE : n < 1_048_576 ? `${Math.max(n ? 1 : 0, Math.round(n / 1024))} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
 const SECTION_LABEL: Record<string, string> = { accounts: 'Accounts', instances: 'Instance operations', orgs: 'Unit Instances', access: 'Vantage access' };
 
 export default function AdminHome() {
-  const home = useLiveHome<PlatformHome>(['admin', 'home'], (background) => api.platformHome(background));
+  const home = useLiveHome<PlatformHome>(['admin', 'home'], (background, signal) => api.platformHome(background, signal));
   if (home.isPending) return <HomeLoading />;
-  if (!home.data) return <HomeFailed error={home.error} retry={() => home.resume()} />;
+  if (!home.data) return <HomeFailed error={home.error} retry={() => { void home.retry(); }} />;
   const { overview: data, instances, jobs, waiting } = home.data;
   const refresh = () => { void home.refetch(); };
   const tiles: HomeTile[] = [
@@ -40,12 +56,12 @@ export default function AdminHome() {
     { id: 'instances', title: 'Unit Instances', wide: true, render: () => <Instances instances={instances} /> },
     { id: 'service', title: 'Service', render: () => <Service data={data} /> },
     { id: 'email', title: 'Email', render: () => <Email email={data.email} /> },
-    ...(data.deployment ? [{ id: 'deployment', title: 'Deployment', wide: true, render: () => <Deployment posture={data.deployment} /> }] : []),
+    ...(data.deployment ? [{ id: 'deployment', title: 'Deployment', wide: true, render: () => <Deployment posture={data.deployment!} /> }] : []),
     // A Unit Instance pinned to the top: its own tile, out of the Unit Instances tile.
     ...instances.map((i) => ({ id: instanceTileId(i.id), title: i.name, pinOnly: true, render: () => <InstanceCard instance={i} standalone /> })),
   ];
   return (
-    <ConsoleHome homeKey="adminHome" columns={3} tiles={tiles}
+    <ConsoleHome homeKey="adminHome" columns={3} tiles={tiles} focusOnMount={home.retried}
       status={<LiveStatus updatedAt={home.dataUpdatedAt} failedAt={home.errorUpdatedAt || null} paused={home.paused} fetching={home.isFetching} onResume={() => home.resume()} />} />
   );
 }
@@ -68,7 +84,7 @@ function HealthStrip({ health }: { health: { status: HealthStatus; attention: Ar
   );
 }
 
-function Counts({ data }: { data: any }) {
+function Counts({ data }: { data: PlatformOverview }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Stat label="Unit Instances" value={data.organizations.active} hint={`${data.organizations.suspended} suspended · ${data.organizations.archived} archived${data.organizations.withoutOwner ? ` · ${data.organizations.withoutOwner} without an owner` : ''}`} icon={Building2} tone={data.organizations.withoutOwner ? 'warn' : undefined} />
@@ -125,6 +141,13 @@ function Instances({ instances }: { instances: InstanceTile[] }) {
   );
 }
 
+/** What the storage is, by kind, for those that hold any. */
+function StorageParts({ storage }: { storage: InstanceTile['storage'] }) {
+  const parts = ([['Evidence', storage.evidence], ['Error report sources', storage.sources], ['Team message files', storage.messages]] as const).filter(([, c]) => c.files > 0);
+  if (!parts.length) return null;
+  return <span className="block text-xs text-ink-3">{parts.map(([label, c]) => `${label}: ${files(c)}`).join('. ')}.</span>;
+}
+
 /** One Unit Instance: who is on it, what it stores, its jobs and its alerts. As its own tile when pinned. */
 function InstanceCard({ instance: i, standalone = false }: { instance: InstanceTile; standalone?: boolean }) {
   const { pinned, arranging, togglePin } = useHomeLayout();
@@ -142,7 +165,7 @@ function InstanceCard({ instance: i, standalone = false }: { instance: InstanceT
       <Link className="link text-sm" to={`/instances?open=${encodeURIComponent(i.id)}`} aria-label={`Operations for ${i.name}`}>Operations</Link>
       {/* Pinned and being arranged, the tile's own controls hold Unpin. */}
       {!(standalone && arranging) && (
-        <Button id={`adminHome-${id}-pin`} size="xs" variant="ghost" onClick={() => togglePin(id, i.name)} aria-pressed={isPinned} aria-label={isPinned ? `Unpin ${i.name}` : `Pin ${i.name} to the top`}>
+        <Button id={`adminHome-${id}-pin`} size="xs" variant="ghost" onClick={() => togglePin(id, i.name)} aria-label={isPinned ? `Unpin ${i.name}` : `Pin ${i.name} to the top`}>
           {isPinned ? <PinOff className="h-3 w-3" aria-hidden /> : <Pin className="h-3 w-3" aria-hidden />}{isPinned ? 'Unpin' : 'Pin'}
         </Button>
       )}
@@ -154,7 +177,7 @@ function InstanceCard({ instance: i, standalone = false }: { instance: InstanceT
         <div className="flex justify-between gap-3"><dt className="text-ink-3">People</dt><dd className="fig text-right text-ink">{i.users.members} members · {i.users.activeNow} active now</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Signed in this week</dt><dd className="fig text-right text-ink">{i.users.signedIn7d}{i.users.locked ? ` · ${i.users.locked} locked` : ''}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Lead Unit Managers</dt><dd className={`fig text-right ${i.leads < 2 && i.status === 'active' ? 'text-warn' : 'text-ink'}`}>{i.leads}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-ink-3">Storage</dt><dd className="fig text-right text-ink" title={`Evidence: ${files(i.storage.evidence)}. Error report sources: ${files(i.storage.sources)}. Team message files: ${files(i.storage.messages)}.`}>{files(i.storage)}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-ink-3">Storage</dt><dd className="text-right"><span className="fig text-ink">{files(i.storage)}</span><StorageParts storage={i.storage} /></dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Personnel feed</dt><dd className="text-right text-ink">{i.jobs.feed ? timeAgo(i.jobs.feed.at) : 'never loaded'}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Disposition</dt><dd className="text-right text-ink">{i.jobs.disposition ? timeAgo(i.jobs.disposition.at) : 'never run'}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-ink-3">Backup</dt><dd className="text-right"><Badge tone={backup.tone}>{backup.label}</Badge>{i.jobs.backup.ageHours !== null && <span className="fig ml-1.5 text-xs text-ink-3">{i.jobs.backup.ageHours} h old</span>}</dd></div>
@@ -183,7 +206,7 @@ function InstanceCard({ instance: i, standalone = false }: { instance: InstanceT
   );
 }
 
-function Service({ data }: { data: any }) {
+function Service({ data }: { data: PlatformOverview }) {
   const rows: Array<[string, unknown]> = [
     ['Version', `${data.version} · schema ${data.schemaVersion}`],
     ...(data.build && data.build !== data.version ? [['Build', String(data.build).slice(0, 12)] as [string, unknown]] : []),
@@ -204,7 +227,7 @@ function Email({ email }: { email: { enabled: boolean; provider: string; from: s
   );
 }
 
-function AuditChain({ data, refresh }: { data: any; refresh: () => void }) {
+function AuditChain({ data, refresh }: { data: PlatformOverview; refresh: () => void }) {
   const toast = useToast();
   return (
     <Panel title="Audit chain" subtitle="Tamper-evident log">
@@ -246,7 +269,7 @@ function Deployment({ posture }: { posture: DeploymentPosture }) {
 }
 
 /** Where the audit records go besides this database. Without a copy off the host, the chain proves nothing against whoever holds the host. */
-function AuditForwarding({ status }: { status?: { stdout: boolean; syslog: null | { target: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null } } }) {
+function AuditForwarding({ status }: { status?: AuditForwardingStatus }) {
   if (!status) return null;
   const off = !status.stdout && !status.syslog;
   return (

@@ -10,19 +10,23 @@ Round 2, from `7357abd` ([ADR-0052](engineering/ADR/0052-console-homes.md)). No 
 
 - **The reads** (`server/services/consoleHome.ts`): each Unit Instance as a tile, grouped once for all of them: members,
   active now, signed in this week, locked; Lead Unit Managers; storage by recorded sizes (evidence, error report
-  sources, team message files); the last feed load, the last disposition run that acted, the backup that holds it; the
-  warn and fail checks of its operations. "Waiting on you" from the reader's own permissions, each item with the
-  section that answers it. Counts and dates only.
+  sources, team message files); when the last feed load ran (not its label), the last disposition run that acted, the
+  backup that holds it; the warn and fail checks of its operations. "Waiting on you" from the reader's own permissions,
+  each item with the section that answers it. On a Unit Instance's home, never the reader's own Vantage access request
+  or a lapsed one (the Counts tile's "waiting on your answer" follows it); on the Vantage Administrator home, upgrades
+  to review only among those Instance operations lists (`listedUpgrades`). Counts and dates only.
 - **The routes**: `GET /api/platform/home` (`platform.view`: the overview, the tiles, the scheduled jobs without their
   last errors, and what waits on the reader) and `GET /api/orgs/:orgId/home` (`org.view`: the overview, the tile and
   what waits on the reader there). The overview of each is now one function its `/overview` route also calls. Both
   behind the routers' step-up and read limit; nothing audited, no record read.
 - **Background reads**: `useLiveHome` (`src/components/ConsoleHome.tsx`) reads as the person first, then every 30
   seconds while the tab is visible as a background read that never opens the step-up prompt; one refused for step-up
-  pauses the home with **Resume**, which asks.
+  pauses the home with **Resume**, which asks. Opening a home is always the person's read, cached figures or not, and
+  each Unit Instance's home is its own.
 - **The layout**: `adminHome` and `consoleHome` preference keys (`shared/consoleHome.ts`), each `{ order, hidden,
-  pinned }`, bounded and pattern-checked; **Arrange** moves, pins and hides tiles, saved to the account at once, focus
-  kept, each change said aloud; Standard layout clears it. A Unit Instance pins on its own on the Vantage Administrator
+  pinned }`, bounded and pattern-checked; **Arrange** moves, pins (up to 24) and hides tiles, saved to the account at
+  once, focus kept, each change said aloud once saved, and one the account refuses undone and shown; Standard layout
+  clears it. A Unit Instance pins on its own on the Vantage Administrator
   home. `dashboardLayout` stays Today's.
 - **The homes**: `src/admin/home.tsx` and `src/console/home.tsx` render the Overview sections. The panels the Overview
   had stay as they were; the Unit Manager's counts now open their sections. The Instance operations page opens one Unit

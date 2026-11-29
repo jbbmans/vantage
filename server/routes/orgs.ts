@@ -97,7 +97,7 @@ orgsRouter.get('/:orgId/home', inOrg('org.view'), wrap((req, res) => {
   const orgId = orgOf(req).id;
   const [tile] = instanceTiles(req.ctx, { at, service: cachedServiceStatus(req.ctx, at), orgId });
   if (!tile) throw notFound('No such Unit Instance.');
-  res.json({ at: new Date(at).toISOString(), overview: overviewOf(req, scope), tile, waiting: instanceWaiting(req.ctx, scope, orgId, tile, at) });
+  res.json({ at: new Date(at).toISOString(), overview: overviewOf(req, scope), tile, waiting: instanceWaiting(req.ctx, req.user, scope, orgId, tile, at) });
 }));
 
 orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res) => {
