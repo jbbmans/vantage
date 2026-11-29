@@ -665,6 +665,26 @@ An account is the person for a whole career; Unit Instances hold memberships to 
 - **The layout is the person's.** `adminHome` and `consoleHome` hold tile ids only, bounded in number and length and
   limited to letters, digits and `:._-`.
 
+## Settings, limits and announcements (ADR-0053)
+
+- **Every change is kept whole.** `setting_changes` holds each setting's value before and after, who changed it, when,
+  and who approved it where a second person had to, beside the audit entry and never instead of it. A trigger refuses
+  any update. The service's history needs `platform.view`; a Unit Instance's needs a role there (404 otherwise), and
+  Vantage staff never read it.
+- **Limits only go down.** An operational limit is held between a floor and the deployment's value; a value above the
+  deployment's is refused, and a deployment that later allows less wins at once. Lockout minutes, password iterations,
+  the database cap, retention and every key, port and path stay deployment values.
+- **Security controls take two people.** Idle sign-out (for everyone and for staff), the longest session, the step-up
+  window, sessions per person, failed sign-ins before a lock and the two request rate limits change only with a second
+  holder of `platform.settings`'s approval of exactly that value: never the one who asked, carried out once by the one who
+  asked within 24 hours, used up in the transaction that saves it. The ceiling is checked again then. Lowering a session
+  limit shortens open sessions at once. Approvers are told without the reason; only holders of `platform.settings` read it.
+- **Announcements carry no record.** A message, a start and an end. A Unit Instance's goes only to its members and the
+  holders of a role there, never to the sign-in page or another Unit Instance. The read that shows them is a background
+  read, so a page left open never keeps an idle session alive, and it stays open during maintenance.
+- **Maintenance planned ahead** shows everyone its message, never its reason. It closes the service at its start and
+  opens it at its planned end, each in the trail as the service; maintenance a person started still ends only by hand.
+
 ## Product analytics
 
 - The event catalog is closed. A client can only send names and properties declared in `server/services/telemetry.ts`; anything else is dropped with a reason.

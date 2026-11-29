@@ -3,6 +3,7 @@ import { tooMany } from '../lib/errors.ts';
 import { now } from '../lib/ids.ts';
 import { audit } from '../services/audit.ts';
 import type { AuditCategory } from '../../shared/auditCatalog.ts';
+import { limitOf } from '../services/limits.ts';
 
 /**
  * An account locks after a few consecutive failures: a wrong password at sign-in, a wrong second factor, or a wrong
@@ -44,7 +45,8 @@ export function assertNameNotLocked(ctx: AppContext, name: string) {
 }
 
 export function recordNameFailure(ctx: AppContext, name: string) {
-  const { lockoutAttempts, lockoutMinutes } = ctx.config.security;
+  const { lockoutMinutes } = ctx.config.security;
+  const lockoutAttempts = limitOf(ctx, 'lockoutAttempts');
   const nowMs = Date.now();
   const p = phantoms.get(name);
   const count = (p && (!p.until || p.until > nowMs) ? p.count : 0) + 1;
@@ -59,7 +61,8 @@ export function recordNameFailure(ctx: AppContext, name: string) {
 
 /** Counts a failure, and locks the account when it reaches the limit. Returns true when this failure locked it. */
 export function recordFailure(ctx: AppContext, userId: string, { ip, where }: { ip?: string | null; where: 'password' | 'second_factor' | 'step_up' | 'password_change' }): boolean {
-  const { lockoutAttempts, lockoutMinutes } = ctx.config.security;
+  const { lockoutMinutes } = ctx.config.security;
+  const lockoutAttempts = limitOf(ctx, 'lockoutAttempts');
   const current = row(ctx, userId);
   if (!current) return false;
   const lapsed = current.locked_until && Date.parse(current.locked_until) <= Date.now();

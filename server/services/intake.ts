@@ -22,6 +22,8 @@ import type { Scanner } from './scanner.ts';
 import { heldUsersClause, holdState, recordDispositionRun } from './holds.ts';
 import { governingInstance, isWithheld } from './instanceFlags.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
+import { limitOf } from './limits.ts';
+import { formatFileSize } from '../../shared/attachments.ts';
 
 export const SUPPORTED = {
   xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel.sheet.macroEnabled.12'],
@@ -74,7 +76,7 @@ export function assertCapacity(ctx: AppContext, userId: string, incoming: number
     throw new HttpError(507, 'The database is too close to its safety threshold to take another upload. Ask the owner to clear old sources or raise the limit.', 'database_capacity');
   }
   const held = storedBytesFor(ctx, userId);
-  const quota = ctx.config.intake.maxBytesPerUser;
+  const quota = limitOf(ctx, 'intakeBytesPerUser');
   if (held + incoming > quota) {
     throw new HttpError(507, `You are holding ${Math.round(held / 1_048_576)} MB of uploaded workbooks, and the limit here is ${Math.round(quota / 1_048_576)} MB. Remove a source you no longer need.`, 'storage_quota');
   }
@@ -121,8 +123,9 @@ export async function uploadSource(
   // An infrastructure backup is never a source: it would file every Unit Instance's data with one unit (ADR-0014).
   const backup = infrastructureFileProblem(input.buffer);
   if (backup) throw badRequest(backup, { code: 'infrastructure_file' });
-  if (input.buffer.length > ctx.config.intake.maxBytes) {
-    throw badRequest(`That file is ${Math.round(input.buffer.length / 1_048_576)} MB. The limit here is ${Math.round(ctx.config.intake.maxBytes / 1_048_576)} MB.`);
+  const maxBytes = limitOf(ctx, 'intakeMaxBytes');
+  if (input.buffer.length > maxBytes) {
+    throw badRequest(`That file is ${formatFileSize(input.buffer.length)}. The limit here is ${formatFileSize(maxBytes)}.`);
   }
   assertCanPlace(scope, input.unitId, input.visibility);
   // After the placement check, so whether a feature is withheld is told only to someone who may place work there.

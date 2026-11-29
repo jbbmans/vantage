@@ -1365,3 +1365,41 @@ test('046 adds the kept team messages, empty, each held as it was sent, removed 
     again.close();
   } finally { cleanup(); }
 });
+
+test('047 adds the settings history, limit requests, announcements and planned maintenance, and carries the one announcement the settings held', () => {
+  const at = '2026-11-29T12:00:00.000Z';
+  const runtime = { maintenance: false, displayName: 'G-8 Vantage', announcement: '  Formation   at 0700  ', flags: { ai: true } };
+  const { path, cleanup } = atVersion(46, (db) => {
+    // The database as 046 left it: the announcement lived among the platform settings, and nothing else here existed.
+    db.exec('DROP TABLE setting_changes; DROP TABLE limit_approvals; DROP TABLE announcements; DROP TABLE scheduled_maintenance');
+    db.prepare("INSERT INTO meta (key, value) VALUES ('runtime', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(runtime));
+    db.prepare("INSERT INTO users (id, username, email, password_hash, first_name, last_name, created_at, updated_at) VALUES ('u1', 'u1', 'u1@example.mil', 'x', 'Una', 'One', ?, ?)").run(at, at);
+  });
+  try {
+    const db = openDatabase(path);
+    assert.ok(migrationHistory(db).some((m) => m.id === 47 && m.name === '047_console_settings'));
+    const kept = JSON.parse((db.prepare("SELECT value FROM meta WHERE key = 'runtime'").get() as { value: string }).value) as Record<string, unknown>;
+    assert.equal(Object.hasOwn(kept, 'announcement'), false, 'the announcement leaves the settings');
+    assert.deepEqual([kept.displayName, kept.flags], ['G-8 Vantage', { ai: true }], 'and every other setting stays as it was');
+    const rows = db.prepare('SELECT org_id, message, ends_at, created_by FROM announcements').all();
+    assert.deepEqual(rows, [{ org_id: null, message: 'Formation at 0700', ends_at: null, created_by: null }], 'shown to everyone until withdrawn, carried over by the service');
+    const history = db.prepare('SELECT scope, setting, before_value, actor_id FROM setting_changes').all();
+    assert.deepEqual(history, [{ scope: 'platform', setting: 'announcement', before_value: 'null', actor_id: null }]);
+    for (const t of ['limit_approvals', 'scheduled_maintenance']) assert.equal((db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n, 0, `${t} starts empty`);
+    assert.throws(() => db.prepare("UPDATE setting_changes SET after_value = 'null'").run(), /kept as it was made/);
+    for (const [sql, why] of [
+      ["INSERT INTO setting_changes (scope, org_id, setting, before_value, after_value, at) VALUES ('platform', NULL, 'x', 'not json', 'null', 'x')", 'a value that is not JSON'],
+      ["INSERT INTO setting_changes (scope, org_id, setting, before_value, after_value, at) VALUES ('org', NULL, 'x', 'null', 'null', 'x')", 'a Unit Instance change with no Unit Instance'],
+      ["INSERT INTO limit_approvals (id, setting, value, reason, requested_by, requested_at, status, expires_at) VALUES ('a1', 'idleMinutes', 10, 'short', 'u1', 'x', 'pending', 'y')", 'a reason under ten characters'],
+      ["INSERT INTO limit_approvals (id, setting, value, reason, requested_by, requested_at, status, expires_at) VALUES ('a2', 'idleMinutes', 10, 'Matching the policy', 'u1', 'x', 'granted', 'y')", 'a status that is not one'],
+      ["INSERT INTO announcements (id, message, starts_at, ends_at, created_at) VALUES ('n1', 'Ends first', '2026-12-02', '2026-12-01', 'x')", 'an end before the start'],
+      ["INSERT INTO announcements (id, message, starts_at, created_at) VALUES ('n2', '', '2026-12-01', 'x')", 'an empty message'],
+      ["INSERT INTO scheduled_maintenance (id, reason, starts_at, ends_at, created_by, created_at) VALUES ('s1', 'Upgrading the engine', '2026-12-02', '2026-12-01', 'u1', 'x')", 'a window that ends before it starts'],
+    ] as const) assert.throws(() => db.prepare(sql).run(), /CHECK/, `refused: ${why}`);
+    db.close();
+    const again = openDatabase(path);
+    assert.equal(migrationHistory(again).filter((m) => m.id === 47).length, 1, 'a second boot runs it once');
+    assert.equal((again.prepare('SELECT COUNT(*) AS n FROM announcements').get() as { n: number }).n, 1, 'and carries nothing twice');
+    again.close();
+  } finally { cleanup(); }
+});

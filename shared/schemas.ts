@@ -389,6 +389,28 @@ export const setupSchema = registrationSchema.extend({
 
 // A console home's layout (ADR-0052): tile ids only, each once, bounded in number and length.
 const tileIds = (max: number) => z.array(z.string().regex(TILE_ID, 'Not a tile on this home.')).max(max).transform((ids) => [...new Set(ids)]);
+// Console settings (ADR-0053): an operational limit, a request to change a security-relevant one, an announcement, and
+// maintenance planned ahead. The services check each value against its bounds and say which it crossed.
+const isoInput = z.string().trim().max(40);
+export const limitChangeSchema = z.object({
+  // null gives the limit the deployment's value back.
+  value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(),
+  approvalId: z.string().trim().min(1).max(64).optional(),
+});
+export const limitApprovalSchema = z.object({ value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(), reason: z.string().max(600) });
+export const approvalNoteSchema = z.object({ note: z.string().trim().max(300).optional() });
+export const announcementSchema = z.object({ message: z.string().max(2000), startsAt: isoInput.nullish(), endsAt: isoInput.nullish() });
+export const announcementEditSchema = z.object({ message: z.string().max(2000).optional(), startsAt: isoInput.nullish(), endsAt: isoInput.nullish() });
+export const scheduledMaintenanceSchema = z.object({ reason: z.string().max(600), message: z.string().max(600).nullish(), startsAt: isoInput, endsAt: isoInput });
+export const scheduledMaintenanceEditSchema = z.object({ reason: z.string().max(600).optional(), message: z.string().max(600).nullish(), startsAt: isoInput.optional(), endsAt: isoInput.optional() });
+export const settingHistoryQuery = z.object({
+  setting: z.string().trim().min(1).max(80).optional(),
+  prefix: z.string().trim().min(1).max(80).optional(),
+  item: z.string().trim().min(1).max(64).optional(),
+  before: z.coerce.number().int().positive().optional(),
+});
+export const latestSettingsQuery = z.object({ settings: z.string().max(2000) });
+
 export const homeLayoutSchema: z.ZodType<HomeLayout, unknown> = z.object({
   order: tileIds(LAYOUT_MAX.order),
   hidden: tileIds(LAYOUT_MAX.hidden),

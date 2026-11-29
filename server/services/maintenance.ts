@@ -11,6 +11,8 @@ import { verifyAllCases } from './caseSeal.ts';
 import { notifyStaff } from './notifications.ts';
 import { installTopologyGuard } from './deployment.ts';
 import { stopDatabaseUpkeep, upkeepRunning } from './databaseUpkeep.ts';
+import { scheduledMaintenanceList } from './maintenanceSchedule.ts';
+import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS } from '../../shared/announcements.ts';
 
 /**
  * Controlled maintenance (ADR-0011): closing the service to everyone but Vantage staff, always with a reason, and the
@@ -222,7 +224,7 @@ export function maintenanceState(ctx: AppContext) {
       FROM audit_log al LEFT JOIN users u ON u.id = al.actor_id
      WHERE al.org_id IS NULL AND al.unit_id IS NULL AND al.action IN (${actions})
      ORDER BY al.seq DESC LIMIT ${limit}`).all() as Array<{ seq: number }>;
-  const history = [...steps("'maintenance_on', 'maintenance_off', 'maintenance_task'", 30), ...steps("'database_upkeep'", 5)]
+  const history = [...steps("'maintenance_on', 'maintenance_off', 'maintenance_task', 'maintenance_scheduled', 'maintenance_rescheduled', 'maintenance_window_cancelled', 'maintenance_window_missed', 'maintenance_window_started'", 30), ...steps("'database_upkeep'", 5)]
     .sort((a, b) => b.seq - a.seq)
     .map(({ seq: _seq, ...step }) => step);
   return {
@@ -232,6 +234,9 @@ export function maintenanceState(ctx: AppContext) {
     overrun: Boolean(ctx.runtime.maintenance && ctx.runtime.maintenanceWindow?.until && Date.parse(ctx.runtime.maintenanceWindow.until) < Date.now()),
     maxHours: MAINTENANCE_MAX_HOURS,
     tasks: Object.entries(MAINTENANCE_TASKS).map(([key, t]) => ({ key, label: t.label, hint: t.hint, needsMaintenance: t.needsMaintenance })),
+    // Maintenance planned ahead (ADR-0053), with its limits for the form.
+    scheduled: scheduledMaintenanceList(ctx),
+    scheduleLimits: { aheadDays: MAINTENANCE_AHEAD_DAYS, longestHours: MAINTENANCE_LONGEST_HOURS },
     history,
   };
 }

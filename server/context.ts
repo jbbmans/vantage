@@ -4,6 +4,7 @@ import type { AppConfig } from './config.ts';
 import type { Mailer } from './services/email.ts';
 import type { MetricsConfig } from '../shared/constants.ts';
 import type { OrgRow } from './services/organizations.ts';
+import type { LimitKey } from '../shared/limits.ts';
 
 export interface AppContext {
   db: Db;
@@ -19,7 +20,6 @@ export interface AppContext {
 export interface RuntimeSettings {
   displayName: string;
   organizationName: string;
-  announcement: string;
   selfRegistration: boolean;
   aiEnabled: boolean;
   aiModels: string[];
@@ -37,6 +37,11 @@ export interface RuntimeSettings {
    * Administrators set it to what the enterprise approves; Vantage never decides a marking itself.
    */
   reportMarking: string;
+  /**
+   * Operational limits a Vantage Administrator lowered from the console (ADR-0053), by key. A limit not here follows the
+   * deployment's value, which is also every limit's ceiling: read them through limitOf (server/services/limits.ts).
+   */
+  limits: Partial<Record<LimitKey, number>>;
 }
 
 export interface MaintenanceWindow {
@@ -47,8 +52,11 @@ export interface MaintenanceWindow {
   /** When it is expected to end. Informational: maintenance ends only when somebody ends it. */
   until: string | null;
   startedAt: string;
+  /** Who closed the service, or for maintenance planned ahead, who scheduled it: the service closed it on their behalf. */
   startedBy: string;
   startedByName: string;
+  /** The scheduled maintenance this is, when the service closed itself at its start (ADR-0053). */
+  scheduledId?: string | null;
 }
 
 export interface SessionUser {

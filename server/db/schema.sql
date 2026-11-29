@@ -1940,3 +1940,92 @@ CREATE TABLE IF NOT EXISTS team_message_files (
 );
 CREATE TRIGGER IF NOT EXISTS team_message_files_kept BEFORE UPDATE ON team_message_files FOR EACH ROW
 BEGIN SELECT RAISE(ABORT, 'a file sent with a team message is kept as it was sent'); END;
+
+-- What a setting held before and after each change made from either console, who made it, when, and who approved it
+-- when a second Vantage Administrator had to (ADR-0053). Written beside the audit entry, never instead of it, with each
+-- value whole as JSON. A Unit Instance's rows go with it; a row is never changed.
+CREATE TABLE IF NOT EXISTS setting_changes (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope        TEXT NOT NULL CHECK (scope IN ('platform', 'org')),
+  org_id       TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+  setting      TEXT NOT NULL CHECK (length(setting) BETWEEN 1 AND 80),
+  -- The announcement or scheduled maintenance a change is about; NULL for a setting.
+  item_id      TEXT CHECK (item_id IS NULL OR length(item_id) BETWEEN 1 AND 64),
+  before_value TEXT NOT NULL CHECK (length(before_value) <= 20000 AND json_valid(before_value)),
+  after_value  TEXT NOT NULL CHECK (length(after_value) <= 20000 AND json_valid(after_value)),
+  -- NULL when the service made the change itself (a scheduled start) or carried it over from an older build.
+  actor_id     TEXT REFERENCES users(id),
+  -- The request a second Vantage Administrator approved, for a security-relevant limit (limit_approvals).
+  approval_id  TEXT CHECK (approval_id IS NULL OR length(approval_id) BETWEEN 1 AND 64),
+  approved_by  TEXT REFERENCES users(id),
+  at           TEXT NOT NULL,
+  CHECK ((scope = 'platform') = (org_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_setting_changes_setting ON setting_changes(scope, org_id, setting, id);
+CREATE INDEX IF NOT EXISTS idx_setting_changes_item ON setting_changes(item_id) WHERE item_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_setting_changes_actor ON setting_changes(actor_id);
+CREATE TRIGGER IF NOT EXISTS setting_changes_kept BEFORE UPDATE ON setting_changes FOR EACH ROW
+BEGIN SELECT RAISE(ABORT, 'a setting change is kept as it was made'); END;
+
+-- A request to change a security-relevant operational limit (ADR-0053), answered as ADR-0013 has a change to how somebody
+-- signs in answered: one Vantage Administrator asks with a reason, another approves or denies, and the one who asked
+-- saves exactly the value approved, once, within a day of asking.
+CREATE TABLE IF NOT EXISTS limit_approvals (
+  id            TEXT PRIMARY KEY,
+  setting       TEXT NOT NULL CHECK (length(setting) BETWEEN 1 AND 80),
+  -- The value asked for; NULL gives the limit the deployment's value back.
+  value         INTEGER CHECK (value IS NULL OR value >= 0),
+  reason        TEXT NOT NULL CHECK (length(reason) BETWEEN 10 AND 300),
+  requested_by  TEXT NOT NULL REFERENCES users(id),
+  requested_at  TEXT NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'denied', 'used', 'expired', 'cancelled')),
+  decided_by    TEXT REFERENCES users(id),
+  decided_at    TEXT,
+  decision_note TEXT CHECK (decision_note IS NULL OR length(decision_note) <= 300),
+  used_at       TEXT,
+  expires_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_limit_approvals_status ON limit_approvals(status, requested_at);
+CREATE INDEX IF NOT EXISTS idx_limit_approvals_requester ON limit_approvals(requested_by);
+
+-- A message shown from its start to its end (ADR-0053): across the service when org_id is NULL, or to one Unit
+-- Instance's members and its console. Edited or withdrawn early, never deleted, so its history still reads.
+CREATE TABLE IF NOT EXISTS announcements (
+  id           TEXT PRIMARY KEY,
+  org_id       TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+  message      TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 300),
+  starts_at    TEXT NOT NULL,
+  -- NULL shows it until somebody withdraws it.
+  ends_at      TEXT CHECK (ends_at IS NULL OR ends_at > starts_at),
+  created_by   TEXT REFERENCES users(id),
+  created_at   TEXT NOT NULL,
+  updated_by   TEXT REFERENCES users(id),
+  updated_at   TEXT,
+  withdrawn_by TEXT REFERENCES users(id),
+  withdrawn_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_announcements_org ON announcements(org_id, starts_at);
+CREATE INDEX IF NOT EXISTS idx_announcements_created_by ON announcements(created_by);
+
+-- Maintenance planned ahead (ADR-0053): everyone is told before it, at its start the service closes as a Vantage
+-- Administrator would close it (ADR-0011), in the trail as the service acting for whoever scheduled it, and at its planned
+-- end it opens again on its own. Its reason is for staff and the trail; its message is what everyone else reads.
+CREATE TABLE IF NOT EXISTS scheduled_maintenance (
+  id             TEXT PRIMARY KEY,
+  reason         TEXT NOT NULL CHECK (length(reason) BETWEEN 10 AND 300),
+  message        TEXT CHECK (message IS NULL OR length(message) BETWEEN 1 AND 240),
+  starts_at      TEXT NOT NULL,
+  ends_at        TEXT NOT NULL CHECK (ends_at > starts_at),
+  status         TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'started', 'cancelled', 'missed')),
+  created_by     TEXT NOT NULL REFERENCES users(id),
+  created_at     TEXT NOT NULL,
+  updated_by     TEXT REFERENCES users(id),
+  updated_at     TEXT,
+  cancelled_by   TEXT REFERENCES users(id),
+  cancelled_at   TEXT,
+  started_at     TEXT,
+  -- When the schedule opened the service again at the planned end; null if a person ended it first.
+  reopened_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_scheduled_maintenance_status ON scheduled_maintenance(status, starts_at);
+CREATE INDEX IF NOT EXISTS idx_scheduled_maintenance_created_by ON scheduled_maintenance(created_by);

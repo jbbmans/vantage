@@ -13,6 +13,8 @@ import {
   type Billet, type DutyType, type TrainingRequirement, type TrainingRequirementType, type UnitSettings,
 } from '../../shared/unitConfig.ts';
 import { STANDARD_ERROR_REPORT_TYPES, errorTypeCode, type ErrorReportType } from '../../shared/errorReports.ts';
+import { idleMinutes, limitOf } from './limits.ts';
+import { recordChanges } from './settingHistory.ts';
 
 /**
  * A Unit Instance's own configuration (ADR-0012): the billets it staffs, the duty it stands,
@@ -318,8 +320,14 @@ export function updateUnitSettings(ctx: AppContext, actor: Pick<SessionUser, 'id
     after.reports.defaultPeriod !== before.reports.defaultPeriod && `report period: ${before.reports.defaultPeriod} → ${after.reports.defaultPeriod}`,
   ].filter(Boolean).join('; ');
   if (!detail) return after;
-  ctx.db.prepare('UPDATE organizations SET settings = ?, updated_at = ? WHERE id = ?').run(JSON.stringify({ ...current, ...after }), now(), orgId);
-  audit(ctx, { actor_id: actor.id, action: 'unit_settings_updated', entity: 'organization', entity_id: orgId, org_id: orgId, detail, ip });
+  ctx.db.transaction(() => {
+    ctx.db.prepare('UPDATE organizations SET settings = ?, updated_at = ? WHERE id = ?').run(JSON.stringify({ ...current, ...after }), now(), orgId);
+    // Each one that changed, with its value before and after, in the Unit Instance's history (ADR-0053).
+    recordChanges(ctx, { scope: 'org', orgId, actorId: actor.id }, ['claimExpiryHours', 'reportPeriod'],
+      { claimExpiryHours: before.work.claimExpiryHours, reportPeriod: before.reports.defaultPeriod },
+      { claimExpiryHours: after.work.claimExpiryHours, reportPeriod: after.reports.defaultPeriod });
+    audit(ctx, { actor_id: actor.id, action: 'unit_settings_updated', entity: 'organization', entity_id: orgId, org_id: orgId, detail, ip });
+  })();
   return after;
 }
 
@@ -353,8 +361,8 @@ export function enterpriseControls(ctx: AppContext) {
       organizationSignIn: config.oidc.enabled,
       passwords: !config.cac.exclusive && !config.oidc.exclusive,
     },
-    sessions: { idleMinutes: config.sessions.idleMinutes, consoleIdleMinutes: config.sessions.operatorIdleMinutes, absoluteHours: config.sessions.absoluteHours, reconfirmMinutes: config.sessions.sudoMinutes },
-    attachments: { enabled: runtime.attachmentsEnabled, maxMegabytes: Math.round((config.attachments.maxBytes / 1_048_576) * 10) / 10, types: config.attachments.allowedTypes.length },
+    sessions: { idleMinutes: idleMinutes(ctx, false), consoleIdleMinutes: idleMinutes(ctx, true), absoluteHours: limitOf(ctx, 'sessionHours'), reconfirmMinutes: limitOf(ctx, 'stepUpMinutes') },
+    attachments: { enabled: runtime.attachmentsEnabled, maxMegabytes: Math.round((limitOf(ctx, 'attachmentMaxBytes') / 1_048_576) * 10) / 10, types: config.attachments.allowedTypes.length },
     audit: { tamperEvident: true, forwarded: Boolean(config.audit.stdout || config.audit.syslog) },
     features: { ai: runtime.aiEnabled && Boolean(config.ai.apiKey), email: ctx.mailer.enabled, maradmins: runtime.maradminsEnabled },
   };

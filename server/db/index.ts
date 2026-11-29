@@ -655,7 +655,38 @@ const MIGRATIONS: Migration[] = [
     // build were never kept and stay so. Rolled back by restoring the pre-upgrade copy with the previous build.
     run: () => {},
   },
+  {
+    id: 47,
+    name: '047_console_settings',
+    // Each setting's history, the requests to change a security-relevant limit, timed announcements and maintenance
+    // planned ahead (ADR-0053). The four tables, their indexes and the trigger that keeps a change as it was made come
+    // from schema.sql, which is safe to replay. The one announcement the settings held becomes the first announcement,
+    // shown from now until withdrawn, and leaves the settings; nothing else is read, moved or reshaped. Rolled back by
+    // restoring the pre-upgrade copy with the previous build.
+    run: (db) => carryLegacyAnnouncement(db),
+  },
 ];
+
+/**
+ * The announcement an older build kept among the platform settings, as an announcement of its own: service-wide, shown
+ * from now until somebody withdraws it, in its history as carried over by the service. Run by migration 047 and by an
+ * archive import, so an archive from before it brings its announcement too. A rerun finds nothing left to carry.
+ */
+export function carryLegacyAnnouncement(db: Db) {
+  let runtime: Record<string, unknown>;
+  try { runtime = JSON.parse(metaGet(db, 'runtime') || '{}') as Record<string, unknown>; } catch { return; }
+  if (!runtime || typeof runtime !== 'object' || !Object.hasOwn(runtime, 'announcement')) return;
+  const message = typeof runtime.announcement === 'string' ? runtime.announcement.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  if (message) {
+    const id = randomUUID();
+    const at = new Date().toISOString();
+    db.prepare('INSERT INTO announcements (id, org_id, message, starts_at, ends_at, created_by, created_at) VALUES (?, NULL, ?, ?, NULL, NULL, ?)').run(id, message, at, at);
+    db.prepare(`INSERT INTO setting_changes (scope, org_id, setting, item_id, before_value, after_value, actor_id, at) VALUES ('platform', NULL, 'announcement', ?, 'null', ?, NULL, ?)`)
+      .run(id, JSON.stringify({ message, startsAt: at, endsAt: null }), at);
+  }
+  delete runtime.announcement;
+  metaSet(db, 'runtime', JSON.stringify(runtime));
+}
 
 /** The readiness columns migration 044 adds, as schema.sql declares them, so a new and an upgraded database match. */
 const JEPES_INPUT_COLUMNS: ReadonlyArray<readonly [string, string]> = [

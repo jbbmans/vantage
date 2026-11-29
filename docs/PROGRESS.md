@@ -1,6 +1,36 @@
 # Progress
 
-_Updated 2026-11-28_
+_Updated 2026-11-29_
+
+## What changed (2026-11-29: owner and admin dashboard, part 2, settings, limits and announcements)
+
+**In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
+
+Round 2, from `4e14a97` ([ADR-0053](engineering/ADR/0053-console-settings-limits-announcements.md)). Migration
+`047_console_settings`.
+
+- **History** (`server/services/settingHistory.ts`, `setting_changes`): each change to a platform or Unit Instance
+  setting, limit, announcement or scheduled window keeps the value before and after whole, who, when and the approver,
+  beside its audit entry; a trigger refuses an update. `GET /api/platform/settings/history` and `/latest`
+  (`platform.view`), `GET /api/orgs/:orgId/settings/history` and `/latest` (`org.view`). Settings, Feature flags,
+  Metrics, AI, Limits, Maintenance and the Unit Manager's Settings and Work and reports show "last changed" and
+  history; names are edited in place (`InlineSetting`).
+- **Limits** (`server/services/limits.ts`, `shared/limits.ts`): 17 operational limits, each held between a floor and its
+  deployment variable, read live by every consumer (`limitOf`), rate limits included. Eight session and sign-in
+  controls change only with a second Vantage Administrator's approval of the exact value (`limit_approvals`), carried
+  out once by the one who asked within 24 hours; lowering a session limit shortens open sessions. Waiting on you counts
+  requests for those who may answer. `PUT /api/platform/runtime` refuses `limits` and `announcement`.
+- **Announcements** (`server/services/announcements.ts`): the service's (`platform.settings`) in the app, both
+  consoles and the sign-in page; a Unit Instance's (`org.settings`) to its members and console roles only. A start, an
+  end or none, edits and withdrawals with history. `GET /api/me/announcements` and `/api/auth/setup` send what shows now
+  and the next change; the banner (`src/components/AnnouncementBanner.tsx`) hides each at its end and reads at each
+  start by the server's clock, as a background read, open during maintenance. The old single announcement is carried
+  over by the migration.
+- **Maintenance planned ahead** (`server/services/maintenanceSchedule.ts`): scheduled with a reason and a message,
+  told to everyone in advance without the reason, closes the service at its start and opens it at its planned end
+  ("Reopen on time", 2026-11-29), each in the trail as the service; its end can be moved while it runs. Maintenance
+  started by hand still ends by hand.
+- **Tests:** `tests/server/consoleSettings.test.ts`, the 047 migration test, `tests/browser/68-console-settings.spec.ts`.
 
 ## What changed (2026-11-28: owner and admin dashboard, part 1, console homes)
 

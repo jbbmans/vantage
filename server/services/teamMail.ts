@@ -16,6 +16,7 @@ import { formatFileSize } from '../../shared/attachments.ts';
 import { HttpError, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import type { MailAttachment } from './email.ts';
+import { limitOf } from './limits.ts';
 
 /** One message reaches at most this many Marines. A bigger command is messaged a team at a time, never cut short. */
 export const MAX_RECIPIENTS = 300;
@@ -77,7 +78,7 @@ export function teamAudience(ctx: AppContext, unitId: string, senderId: string):
       : emailFilesRefusal(ctx, list)?.message ?? null;
   return {
     members: list.length, withEmail, refused, appOnly: list.length - withEmail, emailEnabled: ctx.mailer.enabled, limit: MAX_RECIPIENTS,
-    files: { refusal, byEmail: ctx.mailer.enabled && onFile.length > 0, maxFiles: TEAM_MESSAGE_MAX_FILES, maxBytes: ctx.config.attachments.maxBytes, allowedTypes: ctx.config.attachments.allowedTypes },
+    files: { refusal, byEmail: ctx.mailer.enabled && onFile.length > 0, maxFiles: TEAM_MESSAGE_MAX_FILES, maxBytes: limitOf(ctx, 'attachmentMaxBytes'), allowedTypes: ctx.config.attachments.allowedTypes },
   };
 }
 
@@ -148,7 +149,8 @@ export async function sendTeamMessage(ctx: AppContext, sender: SessionUser, unit
     if (!featureOn(ctx, 'attachments', unitId, sender.id)) refuse(forbidden('Vantage has turned file attachments off for this Unit Instance. Send the message without its files.', 'feature_withheld'), 'attachments withheld from the Unit Instance');
     if (uploads.length > TEAM_MESSAGE_MAX_FILES) refuse(new HttpError(400, `A message carries at most ${TEAM_MESSAGE_MAX_FILES} files.`, 'too_many_files'), 'too many files');
     if (input.confirmFiles !== true) refuse(new HttpError(400, 'Confirm that files cannot be withdrawn once the message is sent.', 'files_unconfirmed'), 'not confirmed');
-    const { maxBytes, allowedTypes } = ctx.config.attachments;
+    const { allowedTypes } = ctx.config.attachments;
+    const maxBytes = limitOf(ctx, 'attachmentMaxBytes');
     for (const upload of uploads) {
       const bytes = decodeFile(upload.content);
       if (!bytes) refuse(new HttpError(400, 'A file could not be read. Choose it again.', 'file_unreadable'), 'a file did not decode');

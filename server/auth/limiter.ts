@@ -25,8 +25,13 @@ class Window {
     if (!e) return 1;
     return Math.max(1, Math.ceil((e.start + this.windowMs - nowMs) / 1000));
   }
-  limited(key: string): { retryAfter: number } | null {
-    return this.peek(key) >= this.max ? { retryAfter: this.retryAfter(key) } : null;
+  /**
+   * Whether this key has used its allowance. `max` is the limit in force when a Vantage Administrator may change it
+   * while the service runs (ADR-0053): the counts are kept, so a change applies to the next request without forgiving a
+   * flood already under way.
+   */
+  limited(key: string, max = this.max): { retryAfter: number } | null {
+    return this.peek(key) >= max ? { retryAfter: this.retryAfter(key) } : null;
   }
   clear(key?: string) { if (key) this.map.delete(key); else this.map.clear(); }
   prune(nowMs = Date.now()) { for (const [k, e] of this.map) if (nowMs - e.start > this.windowMs) this.map.delete(k); }
