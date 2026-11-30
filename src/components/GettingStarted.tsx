@@ -4,13 +4,15 @@ import { Check, KeyRound, ShieldCheck, UserRound, PenLine, Users, X } from 'luci
 import { useIdentity, useRecordSummary, useSavePrefs } from '@/lib/queries';
 import { useView, viewLabel } from '@/lib/view';
 import { cn } from '@/lib/utils';
+import { shortcutsOn } from '@/lib/keyboard';
 import { useTutorials } from '@/lib/tutorialContext';
 
 const seenKey = (userId: string) => `vantage.seen-team.${userId}`;
 export const markTeamSeen = (userId: string | undefined) => { if (userId) { try { localStorage.setItem(seenKey(userId), '1'); } catch { /* ignore */ } } };
 const teamSeen = (userId: string) => { try { return localStorage.getItem(seenKey(userId)) === '1'; } catch { return false; } };
 
-interface Step { key: string; title: string; hint: string; done: boolean; icon: React.ComponentType<{ className?: string }>; to?: string; onClick?: () => void; action: string }
+/** A step with somewhere to go names its link; logging an entry has none here, because Log activity is on every page. */
+interface Step { key: string; title: string; hint: string; done: boolean; icon: React.ComponentType<{ className?: string }>; to?: string; action?: string }
 
 /**
  * The first week, as a short list that ticks itself off: a password of your own, a second factor, a profile
@@ -25,6 +27,7 @@ export default function GettingStarted() {
   const user = identity?.user;
   const tutorials = useTutorials();
   const tour = tutorials?.offered.find((t) => t.id === 'getting-started');
+  const shortcuts = shortcutsOn(identity?.prefs);
 
   const steps: Step[] = useMemo(() => {
     if (!user) return [];
@@ -32,10 +35,10 @@ export default function GettingStarted() {
       { key: 'password', title: 'Your own password', hint: 'Set when you first signed in.', done: true, icon: KeyRound, action: 'Done' },
       { key: 'secure', title: 'Protect your sign-in', hint: 'Add a passkey or an authenticator app, so a password alone is never enough.', done: Boolean(user.passkeys || user.totp_enabled), icon: ShieldCheck, to: '/settings?tab=security', action: 'Secure' },
       { key: 'profile', title: 'Check your profile', hint: 'Rank, MOS and an email for reset links. Rank decides JEPES or FITREP.', done: Boolean(user.rank_id && user.mos && user.email), icon: UserRound, to: '/settings?tab=profile', action: 'Review' },
-      { key: 'first', title: 'Log your first activity', hint: 'One sentence is enough. Press N anywhere.', done: Boolean(summary.data?.personal?.any_activity), icon: PenLine, onClick: () => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' })), action: 'Log activity' },
+      { key: 'first', title: 'Log your first activity', hint: `One sentence is enough. Choose Log activity at the top of the page, or the + at the foot of a narrow screen.${shortcuts ? ' Or press N anywhere.' : ''}`, done: Boolean(summary.data?.personal?.any_activity), icon: PenLine },
       { key: 'team', title: view ? `Meet ${viewLabel(view)}` : 'Meet your team', hint: 'Who is on your team, and the goals it and its command are working toward.', done: teamSeen(user.id), icon: Users, to: '/team', action: 'Open' },
     ];
-  }, [user, summary.data, view]);
+  }, [user, summary.data, view, shortcuts]);
 
   if (!identity || identity.demo || identity.prefs?.onboardingDone || summary.isPending) return null;
   const done = steps.filter((s) => s.done).length;
@@ -59,9 +62,7 @@ export default function GettingStarted() {
       <ol className="stagger divide-y divide-line border-t border-line">
         {steps.map((s, i) => {
           const Icon = s.icon;
-          const action = s.done ? null : s.to
-            ? <Link to={s.to} className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{s.action}</Link>
-            : <button type="button" onClick={s.onClick} className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{s.action}</button>;
+          const action = s.done || !s.to ? null : <Link to={s.to} className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{s.action}</Link>;
           return (
             <li key={s.key} className="flex items-center gap-3 px-5 py-3" style={{ '--i': i } as React.CSSProperties}>
               <span className={cn('check-pop flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1', s.done ? 'bg-good text-white ring-good' : 'bg-surface-2 text-ink-3 ring-line')} data-done={s.done || undefined}>

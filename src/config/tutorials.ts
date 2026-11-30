@@ -68,8 +68,8 @@ export const TUTORIALS: Tutorial[] = [
     keywords: 'start begin first week new onboarding tour basics',
     steps: [
       {
-        title: 'See what needs you', at: '/', anchor: 'today-your-work', control: 'Your work',
-        body: 'Your work, on Today, lists what you are asked and what you hold, each with its next useful step. When you hold nothing, it lists work open to claim, and Find work opens the queue.',
+        title: 'See what needs you', at: '/', anchor: 'today-needs-you', control: 'Needs you',
+        body: 'Needs you, on Today, lists everything waiting on you in one order: what is overdue, what you are asked, what is due soon, what you hold, then what you started. Find work opens the queue of work open to claim.',
       },
       {
         title: 'Log what you did', at: '/', anchor: 'log-activity', control: 'Log activity',

@@ -11,7 +11,7 @@ interface Answer { id: string; q: string; a: string; to: string[]; otherwise?: s
  */
 const ANSWERS: Answer[] = [
   { id: 'what', q: 'What is Vantage?', a: 'One place for your work, your records and your training. Doing the work here records it for you, and Reports turn the records into evaluation input you can cite.', to: [] },
-  { id: 'today', q: 'What do I need to do today?', a: 'Today lists what you hold, what is waiting on someone else, and what is open to claim.', to: ['/'] },
+  { id: 'today', q: 'What do I need to do today?', a: 'Today lists everything that needs you in one order, overdue first, then what is waiting on someone else and what is open to claim.', to: ['/'] },
   { id: 'work', q: 'Where does my work live?', a: 'Taskers and cases in the queue, your to-dos, projects and the correspondence behind them; a unit’s error reports, compared report to report; and the Reference, whose balance diagnoser opens a balance as a case.', to: ['/work/queue', '/work/tasks', '/work/error-reports', '/reference'] },
   { id: 'records', q: 'Where do my records live?', a: 'Everything you did and what backs it up: activities, awards and counseling, and a timeline of all of it.', to: ['/record', '/record/timeline'] },
   { id: 'training', q: 'Where does training live?', a: 'PME, courses and certifications, with your career plan, goals and readiness beside them.', to: ['/career/training', '/career/readiness'] },

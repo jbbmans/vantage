@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 test.describe('the public site', () => {
   test('is fully visible before anybody scrolls', async ({ page }) => {
     await page.goto('/display', { waitUntil: 'networkidle' });
-    await expect(page.getByRole('heading', { name: /See the work/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vantage', level: 1, exact: true })).toBeVisible();
 
     const invisible = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-reveal]'))
@@ -27,18 +27,20 @@ test.describe('the public site', () => {
     expect(dom.toLowerCase(), '"readiness" should at least appear somewhere on the page').toContain('readiness');
   });
 
-  test('the live parser on the landing page runs the real parser', async ({ page }) => {
+  test('says how a person gets access, through their command, and offers no way to sign up', async ({ page }) => {
     await page.goto('/display', { waitUntil: 'networkidle' });
-    const input = page.locator('#live-parser-input');
-    await input.scrollIntoViewIfNeeded();
-    await input.fill('Validated 48 UMTs worth $12,400 in SABRS 3 days ago');
-
-    const chips = page.locator('.parse-chip');
-    await expect(chips.first()).toBeVisible();
-    const text = (await chips.allInnerTexts()).join(' | ');
-    expect(text, 'the quantity was not read out of the sentence').toContain('48 UMTs');
-    expect(text, 'the dollar figure was not read out of the sentence').toContain('12,400');
-    expect(text, 'the system was not recognised').toContain('SABRS');
+    const access = page.locator('#access');
+    await expect(access.getByRole('heading', { name: 'How to get access', level: 2 })).toBeVisible();
+    await expect(access).toContainText('Access comes through your command.');
+    await expect(access.getByRole('listitem')).toHaveCount(3);
+    await expect(access.getByRole('link', { name: 'Ask for help' })).toHaveAttribute('href', '/login?help');
+    await expect(page.getByRole('link', { name: /sign ?up|register|create an account|get started|free trial/i })).toHaveCount(0);
+    for (const name of ['What Vantage is', 'Who uses it', 'Security, privacy and accessibility', 'Questions']) {
+      await expect(page.getByRole('heading', { name, level: 2 }), name).toBeVisible();
+    }
+    for (const path of ['/security', '/privacy', '/accessibility', '/changes']) {
+      await expect(page.locator(`main a[href="${path}"]`).first(), path).toBeVisible();
+    }
   });
 
   test('every walkthrough offered on the landing page actually plays', async ({ page }) => {
@@ -137,7 +139,7 @@ test.describe('the public site', () => {
       expect(words, `${path} returned ${words} words of readable HTML before JavaScript`).toBeGreaterThan(400);
       expect(html, `${path} should tell caches it varies by cookie`).toBeTruthy();
       expect(res.headers().vary || '', `${path} must send Vary: Cookie`).toContain('Cookie');
-      expect(readable(html)).toContain('A clearer picture');
+      expect(readable(html)).toContain('Access comes through your command.');
     }
 
     // An application route is not content and must keep getting the shell.
@@ -159,14 +161,18 @@ test.describe('the public site', () => {
     }
   });
 
-  test('keeps its own light palette when the app itself is set to dark', async ({ page }) => {
+  test('follows the reader’s system light or dark setting, not the app’s saved theme', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('vantage.theme', 'dark'); } catch { /* ignore */ } });
-    await page.goto('/display', { waitUntil: 'networkidle' });
-    for (const name of [/See the work behind/, /Nothing important/, /Clear from/]) {
-      const color = await page.getByRole('heading', { name }).evaluate((el) => getComputedStyle(el).color);
+    const luminance = async (name: string) => {
+      const color = await page.getByRole('heading', { name, level: 2 }).evaluate((el) => getComputedStyle(el).color);
       const [r, g, b] = color.match(/\d+/g)!.map(Number);
-      expect((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255, `${name} is ${color}`).toBeLessThan(0.3);
-    }
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    };
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/display', { waitUntil: 'networkidle' });
+    for (const name of ['What Vantage is', 'Who uses it', 'How to get access']) expect(await luminance(name), `${name} in light`).toBeLessThan(0.3);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    for (const name of ['What Vantage is', 'Who uses it', 'How to get access']) expect(await luminance(name), `${name} in dark`).toBeGreaterThan(0.7);
   });
 
   test('keeps the signed-in application out of the index', async ({ page }) => {

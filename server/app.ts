@@ -183,7 +183,8 @@ function siteVerification({ googleVerification, bingVerification }: AppConfig['s
 
 /**
  * A document as a deployment without a public site serves it (MCEN, ADR-0007): nothing in it is published, so it keeps
- * no canonical address, link-preview card, structured data or search-engine directive from the public site's build.
+ * no canonical address, link-preview card, structured data or search-engine directive from the public site's build,
+ * and no link into the public page it does not have.
  */
 export function unpublished(html: string): string {
   return html
@@ -191,7 +192,9 @@ export function unpublished(html: string): string {
     .replace(/\s*<meta (?:property="og:|name="twitter:)[^>]*>/g, '')
     .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '')
     .replace(/<meta name="robots" content="[^"]*"/, '<meta name="robots" content="noindex, nofollow"')
-    .replace('<!--site-verification-->', '');
+    .replace('<!--site-verification-->', '')
+    // The plain-language pages hide their links into the public page, which is not there.
+    .replace(/<html(?=[\s>])/, '<html data-public-site="none"');
 }
 
 /** The brand images other sites legitimately embed: link previews, search results, bookmarks, email. */

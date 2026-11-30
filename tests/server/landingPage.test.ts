@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PROJECT_ROOT } from '../../server/config.ts';
+import { FAQS, OFFICIAL, contactHref, statementParagraphs } from '../../src/config/site.ts';
+
+// The public landing page (ADR-0055): an official information page, not a product page. These read the page as it is
+// prerendered, the way a crawler or a reader with scripts off gets it.
+const SAAS = /vantageusmc|sign[- ]?up|pricing|price|subscri|free trial|self[- ]host|your own network|per seat|buy now|\bwww\.|https?:|\.com\b/i;
+const APPROVAL = /\b(approved|accredit\w*|authori[sz]ed to operate|authority to operate|ATO|endorsed|certified)\b/i;
+const PLACEHOLDER = /\b(TBD|TODO|lorem|placeholder|XXX)\b|\[[^\]]*(name|contact|statement|email)[^\]]*\]/i;
+const BUILT = join(PROJECT_ROOT, 'dist/public.html');
+const needsBuild = { skip: !existsSync(BUILT) && 'needs npm run build' };
+
+function landing() {
+  const html = readFileSync(BUILT, 'utf8');
+  const body = html.slice(html.indexOf('<body'));
+  const text = body.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&#x27;|&#39;/g, '\'').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
+  return { html, body, text };
+}
+
+test('the landing page says what Vantage is, who uses it, how to get access, and links the trust pages', needsBuild, () => {
+  const { body, text } = landing();
+  for (const id of ['about', 'who', 'access', 'trust', 'faq']) assert.match(body, new RegExp(`id="${id}"`), `section #${id}`);
+  for (const heading of ['What Vantage is', 'Who uses it', 'How to get access', 'Security, privacy and accessibility', 'Questions']) {
+    assert.ok(text.includes(heading), heading);
+  }
+  assert.ok(text.includes('Access comes through your command.'));
+  for (const path of ['/security', '/privacy', '/accessibility', '/changes']) assert.match(body, new RegExp(`href="${path}"`), path);
+  assert.match(body, /href="\/login"/, 'a way to sign in');
+  assert.match(body, /href="\/login\?help"/, 'a way to ask for help that needs no account');
+  assert.equal((body.match(/<h1[\s>]/g) || []).length, 1, 'one h1');
+});
+
+test('the landing page carries no sales or sign-up wording and claims no approval', needsBuild, () => {
+  const { text } = landing();
+  const sales = text.match(SAAS);
+  assert.equal(sales, null, `sales wording near: ${sales ? text.slice(Math.max(0, sales.index! - 60), sales.index! + 40) : ''}`);
+  const approval = text.match(APPROVAL);
+  assert.equal(approval, null, `an approval claim near: ${approval ? text.slice(Math.max(0, approval.index! - 60), approval.index! + 40) : ''}`);
+  for (const [q, a] of FAQS) {
+    assert.doesNotMatch(`${q} ${a}`, SAAS, q);
+    assert.doesNotMatch(`${q} ${a}`, APPROVAL, q);
+  }
+});
+
+test('the statement and the contact are shown only once their words are supplied, and nothing stands in for them', needsBuild, () => {
+  const { body, text } = landing();
+  assert.doesNotMatch(text, PLACEHOLDER);
+  if (!statementParagraphs(OFFICIAL.statement).length) assert.doesNotMatch(body, /id="statement"/, 'no empty statement section');
+  if (!contactHref(OFFICIAL.contact)) assert.doesNotMatch(body, /href="mailto:/, 'no contact address nobody supplied');
+});
+
+test('a supplied statement keeps its paragraphs, and only a mail or https contact is linked', () => {
+  assert.deepEqual(statementParagraphs(null), []);
+  assert.deepEqual(statementParagraphs('  \n\n '), []);
+  assert.deepEqual(statementParagraphs('First line\nwrapped.\n\n  Second   paragraph. '), ['First line wrapped.', 'Second paragraph.']);
+  assert.equal(contactHref(null), null);
+  assert.equal(contactHref({ label: ' ', href: 'mailto:help@example.mil' }), null, 'a contact with no label is not shown');
+  assert.equal(contactHref({ label: 'Help desk', href: 'mailto:help@example.mil' }), 'mailto:help@example.mil');
+  assert.equal(contactHref({ label: 'Help desk', href: 'https://help.example.mil/vantage' }), 'https://help.example.mil/vantage');
+  assert.equal(contactHref({ label: 'Help desk', href: 'javascript:alert(1)' }), null);
+  assert.equal(contactHref({ label: 'Help desk', href: 'http://help.example.mil' }), null, 'plain http is not linked');
+  assert.equal(contactHref({ label: 'Help desk', href: 'mailto:not-an-address' }), null);
+});
+
+test('the Accessibility page does not claim the films have captions until they do', () => {
+  const source = readFileSync(join(PROJECT_ROOT, 'src/pages/public/TrustPages.tsx'), 'utf8');
+  assert.doesNotMatch(source, /films? (have|has|carry|carries) captions/i);
+  assert.match(source, /no caption track yet/);
+});
