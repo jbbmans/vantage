@@ -2029,3 +2029,51 @@ CREATE TABLE IF NOT EXISTS scheduled_maintenance (
 );
 CREATE INDEX IF NOT EXISTS idx_scheduled_maintenance_status ON scheduled_maintenance(status, starts_at);
 CREATE INDEX IF NOT EXISTS idx_scheduled_maintenance_created_by ON scheduled_maintenance(created_by);
+
+-- Each run of a scheduled job (ADR-0054), on its schedule or started by hand from the Vantage Administrator console:
+-- when, how long, whether it worked, the line it reports and the error it stopped with. Each server process writes the
+-- runs it made. A job keeps its newest 50 runs, and its failures and the runs started by hand from the last 30 days, 200
+-- at most. Kept with the host: a service archive leaves them out, and importing one starts the history again.
+CREATE TABLE IF NOT EXISTS job_runs (
+  id          TEXT PRIMARY KEY,
+  job         TEXT NOT NULL CHECK (length(job) BETWEEN 1 AND 64),
+  by_hand     INTEGER NOT NULL CHECK (by_hand IN (0, 1)),
+  actor_id    TEXT REFERENCES users(id),
+  started_at  TEXT NOT NULL,
+  finished_at TEXT NOT NULL,
+  ms          INTEGER NOT NULL CHECK (ms >= 0),
+  ok          INTEGER NOT NULL CHECK (ok IN (0, 1)),
+  summary     TEXT CHECK (summary IS NULL OR length(summary) <= 300),
+  error       TEXT CHECK (error IS NULL OR length(error) <= 300),
+  CHECK (by_hand = 1 OR actor_id IS NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_job_runs_job ON job_runs(job, started_at);
+CREATE INDEX IF NOT EXISTS idx_job_runs_actor ON job_runs(actor_id) WHERE actor_id IS NOT NULL;
+
+-- Each Unit Instance's counts day by day, the day as the deployment's time zone has it (ADR-0054), for its trend graphs.
+-- From its audit trail, exact for any day: the members who signed in that day and the entries its trail gained. As its
+-- tile counted them when the day was last counted, and null for a day before the counting began: its members and what
+-- its files take. Counts only, never what an entry says. Kept two years.
+CREATE TABLE IF NOT EXISTS instance_daily_counts (
+  org_id        TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  day           TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  signed_in     INTEGER NOT NULL CHECK (signed_in >= 0),
+  audit_entries INTEGER NOT NULL CHECK (audit_entries >= 0),
+  members       INTEGER CHECK (members IS NULL OR members >= 0),
+  files         INTEGER CHECK (files IS NULL OR files >= 0),
+  bytes         INTEGER CHECK (bytes IS NULL OR bytes >= 0),
+  counted_at    TEXT NOT NULL,
+  PRIMARY KEY (org_id, day)
+);
+
+-- The service's counts day by day, as for each Unit Instance: from the whole audit trail the people who signed in and
+-- the entries written, and as counted that day the active accounts, the Unit Instances and the database's size.
+CREATE TABLE IF NOT EXISTS service_daily_counts (
+  day            TEXT PRIMARY KEY CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  signed_in      INTEGER NOT NULL CHECK (signed_in >= 0),
+  audit_entries  INTEGER NOT NULL CHECK (audit_entries >= 0),
+  accounts       INTEGER CHECK (accounts IS NULL OR accounts >= 0),
+  instances      INTEGER CHECK (instances IS NULL OR instances >= 0),
+  database_bytes INTEGER CHECK (database_bytes IS NULL OR database_bytes >= 0),
+  counted_at     TEXT NOT NULL
+);

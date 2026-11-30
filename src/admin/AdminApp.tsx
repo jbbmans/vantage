@@ -1,4 +1,4 @@
-import { Activity, Archive, BarChart3, BookCheck, Building2, Database, Fingerprint, Gauge, GraduationCap, HeartPulse, KeyRound, Layers, Mail, Megaphone, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
+import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Database, Fingerprint, Gauge, GraduationCap, HardDrive, HeartPulse, KeyRound, Layers, Mail, Megaphone, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
 import { PrivacyConsole } from '@/components/GovernanceConsole';
 import { LINKS } from '@/lib/links';
@@ -11,6 +11,8 @@ import { SeparationOfDuties } from './separation';
 import { OfficialGuidance } from './guidance';
 import { CourseSources } from './courses';
 import { Limits } from './limits';
+import { Jobs } from './jobs';
+import { DatabasePage } from './database';
 import { AnnouncementsConsole } from '@/components/Announcements';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
@@ -19,12 +21,15 @@ import { AnnouncementBanner } from '@/components/AnnouncementBanner';
  * containers; seeing inside one takes its Lead Unit Managers' approval. Each page shows only to the staff roles that can use it.
  * The operations pages (ADR-0011) describe the service itself: its health, sign-in, feature flags and maintenance; Unit
  * Instance operations and Backup and restore (ADR-0014) describe each Unit Instance's upgrades, backups and restores.
+ * Jobs and Database (ADR-0054) gather each scheduled job's runs and everything about the database on one page each.
  */
 function sectionsFor(permissions: string[]): ConsoleSection[] {
   const can = (p: string) => permissions.includes(p);
   return [
     { path: '', label: 'Overview', icon: Gauge, title: 'The service', lede: 'Unit Instances, accounts, access, the database, email and the integrity of the audit chain at a glance.', render: () => <Sections.Overview />, hidden: !can('platform.view') },
     { path: 'operations', label: 'Operations', icon: HeartPulse, title: 'Operations', lede: 'Whether the service is healthy: every check, the build and schema it runs, its backups and its scheduled jobs.', render: () => <Operations />, hidden: !can('platform.view') },
+    { path: 'jobs', label: 'Jobs', icon: CalendarClock, title: 'Scheduled jobs', lede: 'What runs on a schedule in this server process, each run kept with its result, and Run now for the jobs that may be started by hand.', render: () => <Jobs />, hidden: !can('platform.view') },
+    { path: 'database', label: 'Database', icon: HardDrive, title: 'Database', lede: 'The database in one place: its size and how it grew, backups and restore drills, upkeep, the database tasks, its schema and each upgrade. Nothing here restores it or takes SQL.', render: () => <DatabasePage />, hidden: !can('platform.view') },
     { path: 'instances', label: 'Instance operations', icon: Layers, title: 'Unit Instance operations', lede: 'Each Unit Instance’s version, schema, last upgrade and whether it kept its rows, health, backup freshness, restores and withheld features.', render: () => <InstanceOperationsPage />, hidden: !can('platform.view') },
     { path: 'orgs', label: 'Unit Instances', icon: Building2, title: 'Unit Instances', lede: 'Every command on Vantage, its Lead Unit Managers and its state. What is inside one is its own.', render: () => <Organizations />, hidden: !can('platform.view') },
     { path: 'accounts', label: 'Accounts', icon: Users, title: 'Accounts', lede: 'Sign-in help for anyone on Vantage: unlocks, temporary passwords, second factors and sign-in details.', render: () => <Accounts />, hidden: !can('platform.accounts') },

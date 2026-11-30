@@ -155,9 +155,9 @@ export function platformWaiting(ctx: AppContext, user: Pick<SessionUser, 'id' | 
     if (open) items.push({ id: 'support', tone: 'warn', count: open, title: `${plural(open, 'support request')} open`, detail: 'In the support queue, in the app.', app: '/support' });
   }
   if (can('platform.maintenance')) {
-    // Only those Instance operations lists, where each is marked reviewed.
+    // Only those the Database page lists, where each is marked reviewed.
     const review = listedUpgrades(db).filter((u) => u.status !== 'verified' && !u.reviewed).length;
-    if (review) items.push({ id: 'upgrades', tone: 'warn', count: review, title: `${plural(review, 'upgrade')} to review`, detail: 'Failed, or left fewer rows. Mark each reviewed under Instance operations.', section: 'instances' });
+    if (review) items.push({ id: 'upgrades', tone: 'warn', count: review, title: `${plural(review, 'upgrade')} to review`, detail: 'Failed, or left fewer rows. Mark each reviewed on the Database page.', section: 'database' });
   }
   if (can('platform.orgs') || can('platform.managers')) {
     const leaderless = tiles.filter((t) => t.status === 'active' && t.leads === 0).length;

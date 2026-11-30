@@ -6,7 +6,7 @@ import PDFDocument from 'pdfkit';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startApp, enroll, fakeClamd, mockGenAi, unanswered, PASSWORD, type TestApp } from './helpers.ts';
+import { startApp, enroll, fakeClamd, mockGenAi, today, unanswered, PASSWORD, type TestApp } from './helpers.ts';
 import { issueToken } from '../../server/auth/tokens.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { assertConfirmedProof, createSession, invalidateUserSessions, liveSession, resolveSession, sessionDigest } from '../../server/auth/sessions.ts';
@@ -430,7 +430,7 @@ test('a file that waited in the export line, or while it was drawn, leaves only 
     const op = await on.setupOperator();
     const diaz = await person(on, op, 'diaz', [['G8']], { last_name: 'Diaz' });
     let sato = await person(on, op, 'sato', [['G8', 'snco']], { rank_id: 'SSgt', last_name: 'Sato' });
-    const act = await on.call('POST', '/api/records/activities', { token: diaz.token, body: { title: 'Reconciled 12 ULOs', date: '2026-09-01', visibility: 'unit', unit_id: 'G8' } });
+    const act = await on.call('POST', '/api/records/activities', { token: diaz.token, body: { title: 'Reconciled 12 ULOs', date: today(), visibility: 'unit', unit_id: 'G8' } });
     assert.equal(act.status, 201, JSON.stringify(act.body));
     const exportUrl = (format: string) => `/api/report-center/export?${new URLSearchParams({ type: 'unit', unit_id: 'G8', format })}`;
     const download = (token: string, path: string) => on.call('GET', path, { token, binary: true });
@@ -720,8 +720,9 @@ test('an export drawn for a unit and a team below it leaves only while its reade
     const diaz = await person(on, op, 'diaz', [['G8']], { last_name: 'Diaz' });
     const fiona = await person(on, op, 'fiona', [['FISCAL']], { last_name: 'Fiona' });
     const sato = await person(on, op, 'sato', [['G8', 'snco'], ['FISCAL', 'snco']], { rank_id: 'SSgt', last_name: 'Sato' });
+    // Dated today: the unit report reads the last 90 days, so a fixed date falls out of it as the calendar moves on.
     for (const [who, title, unit] of [[diaz, 'Reconciled 12 ULOs', 'G8'], [fiona, 'Closed out 7 MIPRs', 'FISCAL']] as const) {
-      const act = await on.call('POST', '/api/records/activities', { token: who.token, body: { title, date: '2026-09-01', visibility: 'unit', unit_id: unit } });
+      const act = await on.call('POST', '/api/records/activities', { token: who.token, body: { title, date: today(), visibility: 'unit', unit_id: unit } });
       assert.equal(act.status, 201, JSON.stringify(act.body));
     }
     const exportUrl = (format: string) => `/api/report-center/export?${new URLSearchParams({ type: 'unit', unit_id: 'G8', format })}`;

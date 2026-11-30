@@ -48,6 +48,12 @@
       "migration": "047_console_settings",
       "recordedAt": "2026-11-29T23:09:39.224Z",
       "from": "build"
+    },
+    "48": {
+      "fingerprint": "c86639ac53b3cd044a194f3abe556c2522ea8bb43b4b4aafeb7cdfc043dcd431",
+      "migration": "048_jobs_and_daily_counts",
+      "recordedAt": "2026-11-30T03:58:29.955Z",
+      "from": "build"
     }
   }
 }

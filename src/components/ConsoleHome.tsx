@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useQuery, type QueryKey } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, EyeOff, LayoutGrid, Pin, PinOff, RefreshCw, RotateCcw } from 'lucide-react';
 import { Badge, Button, EmptyState, Panel, Skeleton } from '@/components/ui/primitives';
 import { withSudo } from '@/components/SudoDialog';
@@ -30,7 +30,7 @@ export interface HomeTile {
 type Pause = 'sudo' | null;
 
 /** One home's data: read as the person first, then in the background every half minute while the tab is visible. */
-export function useLiveHome<T>(queryKey: QueryKey, read: (background: boolean, signal: AbortSignal) => Promise<T>) {
+export function useLiveHome<T>(queryKey: QueryKey, read: (background: boolean, signal: AbortSignal) => Promise<T>, { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   // The next read is the person's: the first one on opening the page, and Resume or Retry.
   const asPerson = useRef(true);
   const [paused, setPaused] = useState<Pause>(null);
@@ -57,6 +57,8 @@ export function useLiveHome<T>(queryKey: QueryKey, read: (background: boolean, s
     refetchInterval: paused ? false : HOME_REFRESH_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: !paused,
+    // A tile whose question changes (another window, another Unit Instance) keeps what it shows until the new answer comes.
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
   const { refetch } = query;
   /** Reads again as the person: Resume after a pause, Retry after a failure. */

@@ -255,7 +255,7 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
   app.ctx.db.prepare('UPDATE users SET locked_until = NULL WHERE id = ?').run(marine.id);
 });
 
-test('upgrades to review are those Instance operations lists, where each is marked reviewed', async () => {
+test('upgrades to review are those the Database page lists, where each is marked reviewed', async () => {
   const kept = (app.ctx.db.prepare("SELECT value FROM meta WHERE key = 'upgrade_history'").get() as { value: string } | undefined)?.value ?? null;
   const upgrade = (n: number, status: UpgradeRecord['status']): UpgradeRecord => ({
     id: `home-${n}`, at: new Date(Date.now() - (100 - n) * 60_000).toISOString(), kind: 'schema', version: 'test', schema: { from: n, to: n + 1 },
@@ -266,7 +266,7 @@ test('upgrades to review are those Instance operations lists, where each is mark
     // One that lost rows, then more verified ones than the page lists: it is off the page, so nothing waits.
     recordUpgrade(app.ctx.db, upgrade(0, 'changed'));
     for (let n = 1; n <= UPGRADES_LISTED; n += 1) recordUpgrade(app.ctx.db, upgrade(n, 'verified'));
-    const listed = (await get(op.token, '/api/platform/instances/operations')).body.service.upgrades as Array<{ id: string }>;
+    const listed = (await get(op.token, '/api/platform/database')).body.upgrades as Array<{ id: string }>;
     assert.equal(listed.length, UPGRADES_LISTED);
     assert.ok(!listed.some((u) => u.id === 'home-0'));
     assert.equal(await review(), 0);

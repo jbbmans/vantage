@@ -60,7 +60,9 @@ export const EXPORT_TABLES = [
   'personnel_roster', 'personnel_sync_runs',
   // Holds and schedules decide what may be destroyed; a moved instance that forgot them would destroy what is held.
   'legal_holds', 'retention_schedules', 'disposition_runs',
-  'audit_log', 'notifications', 'maradmins', 'maradmin_user_state', 'ai_usage_daily', 'product_events', 'email_log', 'meta',
+  'audit_log', 'notifications', 'maradmins', 'maradmin_user_state', 'ai_usage_daily', 'product_events', 'email_log',
+  // Each Unit Instance's counts and the service's, day by day (ADR-0054): a moved service keeps its graphs.
+  'instance_daily_counts', 'service_daily_counts', 'meta',
 ] as const;
 
 /**
@@ -80,9 +82,10 @@ const HOST_META = [
 /**
  * Tables left out of the archive on purpose: sign-ins, links, queued mail, support's approvals to change an account's
  * sign-in and the approvals to change a security-relevant limit, which belong to the old host. Each approval and its use
- * is in the audit trail, which moves, and a limit change also in its setting's history.
+ * is in the audit trail, which moves, and a limit change also in its setting's history. The scheduled jobs' runs are the
+ * old host's processes' (ADR-0054); a run started by hand is in the trail as job_run.
  */
-export const NOT_EXPORTED = ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'connector_auth_states', 'oidc_states', 'demo_workspaces', 'credential_approvals', 'limit_approvals'] as const;
+export const NOT_EXPORTED = ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'connector_auth_states', 'oidc_states', 'demo_workspaces', 'credential_approvals', 'limit_approvals', 'job_runs'] as const;
 
 export function exportInstance(ctx: AppContext) {
   const tables: Record<string, unknown[]> = {};

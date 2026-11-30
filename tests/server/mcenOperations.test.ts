@@ -160,7 +160,7 @@ test('a schema upgrade counts every Unit Instance’s rows before and after; one
   assert.equal(lost[1].category, 'enterprise');
   auditUpgrades(app.ctx);
   assert.equal(entries(app, 'upgrade_rows_lost').length, 2, 'audited once');
-  assert.equal(notes(app, staff.admin!.id, '/admin/instances').length, 1, 'Vantage staff are told');
+  assert.equal(notes(app, staff.admin!.id, '/admin/database').length, 1, 'Vantage staff are told');
   assert.equal(notes(app, op.id, '/console/operations').length, 1, 'and the Unit Instance’s Lead Unit Managers');
   assert.equal(notes(app, g1lead.id, '/console/operations').length, 0, 'not another Unit Instance’s');
 

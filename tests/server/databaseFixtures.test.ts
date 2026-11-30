@@ -37,8 +37,9 @@ function putBack(entry: FixtureEntry, path: string) {
 
 test('the fixtures are the release tag and the main builds frozen since, each the file its manifest records', () => {
   // The release tag and the two main builds the plan named, then main before migration 044 (the JEPES inputs), before
-  // 045 (the fitness reports), before 046 (team messages) and before 047 (setting history and announcements).
-  assert.deepEqual(manifest.fixtures.map((f) => [f.ref, f.schema]), [['v5.0.0', 14], ['2b2ccf2', 22], ['caebfab', 42], ['eb0f5ca', 43], ['7be00d3', 44], ['4594c2b', 45], ['4e14a97', 46]]);
+  // 045 (the fitness reports), before 046 (team messages), before 047 (setting history and announcements) and before 048
+  // (saved job runs and daily counts).
+  assert.deepEqual(manifest.fixtures.map((f) => [f.ref, f.schema]), [['v5.0.0', 14], ['2b2ccf2', 22], ['caebfab', 42], ['eb0f5ca', 43], ['7be00d3', 44], ['4594c2b', 45], ['4e14a97', 46], ['88b6c12', 47]]);
   for (const entry of manifest.fixtures) {
     assert.ok(fixtureIntact(entry), `${entry.file} is the file frozen from ${entry.ref}; fixtures are never written again`);
     assert.equal(statSync(join(FIXTURE_DIR, entry.file)).size, entry.bytes);

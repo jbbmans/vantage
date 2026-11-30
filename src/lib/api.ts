@@ -22,6 +22,7 @@ import type { NoticeGroup, NoticesResponse } from '../../shared/notifications';
 import type { SettingChange, SettingHistoryPage } from '../../shared/settings';
 import type { LimitGroup, LimitUnit } from '../../shared/limits';
 import type { Announcement, LiveNotices, ScheduledMaintenance } from '../../shared/announcements';
+import type { ActivityItem, InstanceDay, ServiceDay, Trend, TrendDays } from '../../shared/trends';
 import type { DiscussionEntry, RequestKind, RequestSummary, SpeakersResponse, Told } from '../../shared/workflowMessages';
 import type {
   ColumnRole, ComparisonResult, Drill, DrillGroup, DrillResult, ErrorReportChoices, ErrorReportLayout, ErrorReportPreview, ErrorReportsOverview, SeriesHistory, SnapshotSummary,
@@ -502,6 +503,14 @@ export const platformMaintenanceState = () => api.get('/platform/maintenance');
 export const platformMaintenanceStateBackground = () => request('GET', '/platform/maintenance', undefined, { headers: { 'x-vantage-background': '1' } });
 export const platformMaintenanceTask = (task: string) => api.post(`/platform/maintenance/tasks/${encodeURIComponent(task)}`);
 export const platformOperations = () => api.get('/platform/operations');
+// Scheduled jobs, the Database page, trends and the activity feed (ADR-0054). A home tile's refresh is a background read.
+export const platformJobs = () => api.get('/platform/jobs');
+export const platformJobRuns = (name: string) => api.get(`/platform/jobs/${enc(name)}/runs`);
+export const platformRunJob = (name: string) => api.post(`/platform/jobs/${enc(name)}/run`);
+export const platformDatabase = () => api.get('/platform/database');
+export const platformTrends = (days: TrendDays, background = false, signal?: AbortSignal) => homeRead(`/platform/trends?days=${days}`, background, signal) as Promise<Trend<ServiceDay>>;
+export const platformInstanceTrends = (orgId: string, days: TrendDays, background = false, signal?: AbortSignal) => homeRead(`/platform/orgs/${enc(orgId)}/trends?days=${days}`, background, signal) as Promise<Trend<InstanceDay>>;
+export const platformActivity = (background = false, signal?: AbortSignal) => homeRead('/platform/activity', background, signal) as Promise<{ items: ActivityItem[] }>;
 export const platformSignInHealth = () => api.get('/platform/sign-in-health');
 export const platformOidcCheck = () => api.post('/platform/sign-in-health/oidc-check');
 export const platformFlags = () => api.get('/platform/flags');
@@ -599,6 +608,8 @@ export const myOrgs = () => api.get('/orgs');
 export const orgOverview = (orgId: string) => api.get(orgPath(orgId, '/overview'));
 export const orgHome = (orgId: string, background = false, signal?: AbortSignal) => homeRead(orgPath(orgId, '/home'), background, signal);
 export const orgOperations = (orgId: string) => api.get(orgPath(orgId, '/operations'));
+export const orgTrends = (orgId: string, days: TrendDays, background = false, signal?: AbortSignal) => homeRead(orgPath(orgId, `/trends?days=${days}`), background, signal) as Promise<Trend<InstanceDay>>;
+export const orgActivity = (orgId: string, background = false, signal?: AbortSignal) => homeRead(orgPath(orgId, '/activity'), background, signal) as Promise<{ items: ActivityItem[] }>;
 export const orgUpdate = (orgId: string, body: unknown) => api.patch(orgPath(orgId), body);
 export const orgRoles = (orgId: string) => api.get(orgPath(orgId, '/roles'));
 export const orgGrantRole = (orgId: string, body: { user_id: string; role: string; expires_at?: string | null }) => api.post(orgPath(orgId, '/roles'), body);

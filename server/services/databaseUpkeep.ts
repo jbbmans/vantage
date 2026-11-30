@@ -140,7 +140,8 @@ function workOffThread(ctx: AppContext, timeoutMs: number): Promise<UpkeepWork |
   });
 }
 
-function describe(r: UpkeepRecord): string {
+/** A run in a sentence, as the trail and the job's history have it. */
+export function describeUpkeep(r: UpkeepRecord): string {
   const parts: string[] = [];
   if (r.outcome === 'failed') {
     parts.push(`It stopped: ${r.error}.`);
@@ -159,7 +160,7 @@ function describe(r: UpkeepRecord): string {
 
 function record(ctx: AppContext, r: UpkeepRecord) {
   metaSet(ctx.db, KEY, JSON.stringify(r));
-  audit(ctx, { actor_id: null, action: 'database_upkeep', entity: 'database', entity_id: r.outcome, detail: describe(r).slice(0, 900) });
+  audit(ctx, { actor_id: null, action: 'database_upkeep', entity: 'database', entity_id: r.outcome, detail: describeUpkeep(r).slice(0, 900) });
 }
 
 /**
