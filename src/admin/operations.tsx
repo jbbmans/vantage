@@ -15,7 +15,7 @@ import { platformHistory, useAdmin } from './sections';
 import { HistoryDisclosure, HistoryTable, useHistoryRefresh } from '@/components/SettingHistory';
 import { NOTICES_KEY } from '@/components/AnnouncementBanner';
 import { fromLocalInput, toLocalInput } from '@/components/Announcements';
-import type { ScheduledMaintenance, ScheduledMaintenanceState } from '../../shared/announcements';
+import { SCHEDULED_MAINTENANCE_MESSAGE, type ScheduledMaintenance, type ScheduledMaintenanceState } from '../../shared/announcements';
 import { usePlatformCan } from './people';
 import { NO_VALUE } from '../../shared/metrics';
 
@@ -670,7 +670,7 @@ function ScheduledWindows({ report, allowed, refresh }: { report: MaintenanceRep
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm text-ink"><Badge tone={WINDOW_STATE[w.status].tone} className="mr-2">{WINDOW_STATE[w.status].label}</Badge>{formatStamp(w.startsAt)} to {formatStamp(w.endsAt)}</p>
-          <p className="mt-1 break-words text-xs text-ink-2">Everyone is told: {w.message ?? 'Vantage closes for scheduled maintenance.'}</p>
+          <p className="mt-1 break-words text-xs text-ink-2">Everyone is told: {w.message ?? SCHEDULED_MAINTENANCE_MESSAGE}</p>
           <p className="break-words text-xs text-ink-3">Why: {w.reason}. Scheduled by {w.createdBy ?? 'Vantage'} {formatStamp(w.createdAt)}{w.updatedAt ? `; changed by ${w.updatedBy ?? 'Vantage'} ${formatStamp(w.updatedAt)}` : ''}{w.cancelledAt ? `; cancelled by ${w.cancelledBy ?? 'Vantage'} ${formatStamp(w.cancelledAt)}` : ''}{w.startedAt ? `; began ${formatStamp(w.startedAt)}` : ''}.</p>
         </div>
         {allowed && w.status === 'scheduled' && (

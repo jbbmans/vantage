@@ -2,7 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import {
-  ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_LONGEST_DAYS, ANNOUNCEMENT_MAX, ANNOUNCEMENTS_OPEN_MAX,
+  ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_LONGEST_DAYS, ANNOUNCEMENT_MAX, ANNOUNCEMENTS_OPEN_MAX, SCHEDULED_MAINTENANCE_MESSAGE,
   type Announcement, type AnnouncementState, type LiveNotice, type LiveNotices,
 } from '../../shared/announcements.ts';
 import { audit } from './audit.ts';
@@ -203,7 +203,15 @@ export function liveNotices(ctx: AppContext, reader: { userId: string | null; or
     if (row.ends_at) changes.push(row.ends_at);
     notices.push({ id: row.id, kind: 'announcement', orgId: row.org_id, orgName: row.org_name, message: row.message, startsAt: row.starts_at, endsAt: row.ends_at });
   }
+  // While a scheduled window holds the service closed, a signed-in page keeps it until the service opens again, with its
+  // planned end as it stands now. The sign-in page and the Vantage Administrator console say so in words of their own.
+  const held = ctx.runtime.maintenance ? ctx.runtime.maintenanceWindow : null;
+  if (held?.scheduledId && held.until && held.until > at && reader.userId && !reader.platformOnly) {
+    changes.push(held.until);
+    notices.push({ id: held.scheduledId, kind: 'maintenance', orgId: null, orgName: null, message: held.message || SCHEDULED_MAINTENANCE_MESSAGE, startsAt: held.startedAt, endsAt: held.until });
+  }
   for (const window of maintenance) {
+    if (window.id === held?.scheduledId) continue;
     // A start already passed is the sweep's to act on within the minute; the page does not wait on it again.
     if (window.startsAt > at) changes.push(window.startsAt);
     notices.push({ id: window.id, kind: 'maintenance', orgId: null, orgName: null, message: window.message, startsAt: window.startsAt, endsAt: window.endsAt });

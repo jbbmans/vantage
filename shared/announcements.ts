@@ -16,6 +16,8 @@ export const ANNOUNCEMENTS_OPEN_MAX = { platform: 10, org: 5 } as const;
 /** How far ahead maintenance may be scheduled, and the longest it may be planned to last (ADR-0011's week). */
 export const MAINTENANCE_AHEAD_DAYS = 30;
 export const MAINTENANCE_LONGEST_HOURS = 7 * 24;
+/** What a window says when it has no message of its own, ahead of its start and while it holds the service closed. */
+export const SCHEDULED_MAINTENANCE_MESSAGE = 'Vantage closes for scheduled maintenance.';
 
 export type AnnouncementState = 'scheduled' | 'showing' | 'ended' | 'withdrawn';
 

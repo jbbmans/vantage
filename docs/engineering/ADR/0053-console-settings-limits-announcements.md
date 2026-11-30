@@ -113,7 +113,9 @@ Read on `4e14a97`:
    staff and the trail (at least ten characters), a message for everyone (or the standard notice), a start at least a
    minute and at most 30 days ahead, and a planned end within a week of the start; never two overlapping.
 2. Everyone is told in advance, on every page and on the sign-in page, without the reason. Before it starts it may be
-   moved or cancelled (with a note), each in its history.
+   moved or cancelled (with a note), each in its history. Once it has closed the service, a signed-in page keeps it, with
+   its planned end as it stands, until the service opens again; the sign-in page and the Vantage Administrator console
+   say maintenance is on in their own words instead.
 3. **At its start the service closes on its own**, as a person would close it (ADR-0011): `maintenance_on` in the trail
    by the service, naming who scheduled it and why. A timer set to the second, with the one-minute sweep as a net, does
    it. If maintenance is on already, the window is marked started and the service stays as it was closed. A start that
@@ -159,7 +161,7 @@ carried out once by the one who asked, shortening idle sessions, lapsing after i
 announcement appears at its start and goes at its end, on the sign-in page and in each console; a background read
 leaves the session alone and is open during maintenance; a Unit Instance's reaches its members and role holders only;
 announcements and windows are checked; maintenance scheduled ahead is told without its reason, closes the service at its
-start, opens it at its planned end, keeps it closed when its end is moved, and never ends maintenance a person started;
+start, stays on a signed-in page until it opens again, opens it at its planned end, keeps it closed when its end is moved, and never ends maintenance a person started;
 the old announcement is carried over. `tests/server/migrations.test.ts`: 047 on a database from 046.
 
 `tests/browser/68-console-settings.spec.ts`: the pages open with no serious accessibility violation; a setting changed

@@ -1,7 +1,7 @@
 import type { AppContext, MaintenanceWindow, SessionUser } from '../context.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
-import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS, type ScheduledMaintenance } from '../../shared/announcements.ts';
+import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS, SCHEDULED_MAINTENANCE_MESSAGE, type ScheduledMaintenance } from '../../shared/announcements.ts';
 import { audit } from './audit.ts';
 import { notifyStaff } from './notifications.ts';
 import { stopDatabaseUpkeep } from './databaseUpkeep.ts';
@@ -59,7 +59,7 @@ export function scheduledMaintenanceList(ctx: AppContext): ScheduledMaintenance[
 /** What everyone is told ahead: each window still to come, with what it says. Never the reason. */
 export function upcomingMaintenance(ctx: AppContext): Array<{ id: string; message: string; startsAt: string; endsAt: string }> {
   const rows = ctx.db.prepare("SELECT id, message, starts_at, ends_at FROM scheduled_maintenance WHERE status = 'scheduled' AND ends_at > ? ORDER BY starts_at").all(now()) as Array<Pick<Row, 'id' | 'message' | 'starts_at' | 'ends_at'>>;
-  return rows.map((r) => ({ id: r.id, message: r.message || 'Vantage closes for scheduled maintenance.', startsAt: r.starts_at, endsAt: r.ends_at }));
+  return rows.map((r) => ({ id: r.id, message: r.message || SCHEDULED_MAINTENANCE_MESSAGE, startsAt: r.starts_at, endsAt: r.ends_at }));
 }
 
 export interface WindowInput { reason?: string; message?: string | null; startsAt?: string; endsAt?: string }
