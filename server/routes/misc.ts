@@ -7,7 +7,7 @@ import { requireAuth } from '../auth/middleware.ts';
 import { freshAuthority } from '../auth/fresh.ts';
 import { scopeFor, can, PERMISSIONS, detailUnitsFor, subjectUnits } from '../authz/scope.ts';
 import { buildReport, periodBounds, subjectWhere, trackOf } from '../services/reports.ts';
-import { metricsReport, metricsResponse, metricContributors, defaultPeriod } from '../services/metrics.ts';
+import { metricsReport, metricContributors, defaultPeriod } from '../services/metrics.ts';
 import { createDraft, listDrafts, readableDraft, listRevisions, getRevision, availableSources, saveRevision, revisionDrift, renderRevisionText, StaleSourceError } from '../services/reportStudio.ts';
 import { buildAnalysisReport } from '../services/analytics.ts';
 import { marineStatistics } from '../services/statistics.ts';
@@ -220,7 +220,7 @@ function metricTarget(req: Parameters<Parameters<typeof wrap>[0]>[0]) {
 miscRouter.get('/metrics', wrap((req, res) => {
   const { scope, opts } = metricTarget(req);
   // The figures go without the outcome ids behind them; a figure's outcomes are opened from /metrics/contributors.
-  res.json(metricsResponse(metricsReport(req.ctx, req.user, scope, opts)));
+  res.json(metricsReport(req.ctx, req.user, scope, opts));
 }));
 
 const contributorsQuery = z.object({ metric_id: z.string().max(200).optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Must be a month (YYYY-MM).').optional() });
