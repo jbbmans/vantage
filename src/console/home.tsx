@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { Building2, KeyRound, ShieldAlert, Users } from 'lucide-react';
 import { Badge, Panel, Stat } from '@/components/ui/primitives';
 import { ConsoleHome, HomeFailed, HomeLoading, LiveStatus, WaitingTile, useLiveHome, type HomeTile } from '@/components/ConsoleHome';
+import { ActivityTile, TrendTile } from '@/components/HomeTrends';
+import { INSTANCE_METRICS } from '../../shared/trends';
 import { BACKUP_STATE, StatusBadge } from '@/components/InstanceOperations';
 import { timeAgo } from '@/lib/utils';
 import * as api from '@/lib/api';
@@ -73,6 +75,15 @@ function Home({ orgId }: { orgId: string }) {
         </Panel>
       ),
     },
+    // The Unit Instance's counts day by day (ADR-0054).
+    {
+      id: 'trends', title: 'Trends', wide: true, render: () => (
+        <TrendTile metricsFor={() => INSTANCE_METRICS} queryKey={(_scope, days) => ['org', orgId, 'trends', days]}
+          read={(_scope, days, background, signal) => api.orgTrends(orgId, days, background, signal)} />
+      ),
+    },
+    // Its trail's newest entries, for the roles that read it.
+    ...(may.has('org.audit') ? [{ id: 'activity', title: 'Recent activity', render: () => <ActivityTile queryKey={['org', orgId, 'activity']} read={(background: boolean, signal: AbortSignal) => api.orgActivity(orgId, background, signal)} link={`/${orgId}/audit`} /> }] : []),
   ];
   return (
     <ConsoleHome homeKey="consoleHome" tiles={tiles} focusOnMount={home.retried}

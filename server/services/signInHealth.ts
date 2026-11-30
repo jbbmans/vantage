@@ -19,7 +19,7 @@ export const CRL_WARN_HOURS = 48;
 /** A trusted CA this close to expiring needs its replacement in the bundle. */
 export const CA_WARN_DAYS = 30;
 
-const SIGN_IN_ACTIONS = ['login', 'setup', 'register', 'invite_login', 'password_reset_login'] as const;
+export const SIGN_IN_ACTIONS = ['login', 'setup', 'register', 'invite_login', 'password_reset_login'] as const;
 const REFUSALS = { lockouts: 'login_lockout', cacRejected: 'cac_rejected', oidcRejected: 'oidc_rejected', consoleRefused: 'console_sign_in_refused', stepUpRefused: 'cac_step_up_refused' } as const;
 
 const worst = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');

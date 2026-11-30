@@ -3,6 +3,7 @@ import type { AppContext } from '../context.ts';
 import { AUDIT_CATEGORIES, auditActionsIn, auditCategoryOf } from '../../shared/auditCatalog.ts';
 import { maskEdipi } from '../../shared/counseling.ts';
 import { checkRange, rangeDay } from '../lib/dateRange.ts';
+import { ACTIVITY_FEED_SIZE, type ActivityItem } from '../../shared/trends.ts';
 
 /**
  * Reading one audit trail a page at a time: the platform's own (ADR-0011) or a Unit Instance's (ADR-0012). Each is
@@ -153,6 +154,22 @@ export function auditRows(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery
     if (trail.hideCacUsernames) withoutEdipis(row);
   }
   return rows;
+}
+
+/**
+ * The newest entries of a trail as a console's activity feed (ADR-0054): when, what, and who by name, with every EDIPI
+ * left out whoever reads it. A username Vantage made from a card is never shown, an EDIPI in the words or a name is
+ * masked to its last four digits, and the address, the account ids and the seals are not carried at all.
+ */
+export function activityFeed(ctx: AppContext, trail: AuditTrail, limit = ACTIVITY_FEED_SIZE): ActivityItem[] {
+  const rows = auditRows(ctx, { where: trail.where, params: trail.params, hideCacUsernames: true, columns: "u.first_name || ' ' || u.last_name AS actor_name" }, {}, limit);
+  const masked = (text: unknown) => (typeof text === 'string' && text.trim() ? text.replace(EDIPI_IN_WORDS, (d) => maskEdipi(d)) : null);
+  return rows.map((r) => ({
+    seq: r.seq, at: String(r.at), action: r.action, category: r.category,
+    actor: masked(r.actor_name) ?? masked(r.actor_username),
+    entity: typeof r.entity === 'string' ? r.entity : null,
+    detail: masked(r.detail)?.slice(0, 200) ?? null,
+  }));
 }
 
 /**

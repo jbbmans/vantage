@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, PROJECT_ROOT } from '../../server/config.ts';
-import { createApp, createContext } from '../../server/app.ts';
+import { createApp, createContext, registerJobs } from '../../server/app.ts';
 import { SCHEMA_VERSION } from '../../server/db/index.ts';
 import { drillHistory, recordDrill } from '../../server/services/drillLog.ts';
 import { VERSION } from '../../server/version.ts';
@@ -58,6 +58,7 @@ const config = loadConfig({
 } as NodeJS.ProcessEnv);
 const ctx = createContext(config);
 const app = createApp(ctx);
+let jobsRegistered = false;
 
 const server = createServer((req, res) => {
   if (req.url?.startsWith('/api/__test/mail')) {
@@ -102,6 +103,14 @@ const server = createServer((req, res) => {
       ctx.db.prepare('INSERT INTO duty_scoring_policies (id, org_id, version, effective_from, policy, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)')
         .run(`browser-test-scoring-${orgId}`, orgId, next, '2020-01-01', JSON.stringify({ rules: types.map((t) => ({ duty_type_id: t.id, method: 'fixed', points: 3, bands: null })), multipliers: [], combine: 'highest' }), 'Browser tests: three points a duty', new Date().toISOString());
     }
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+  // The test server runs no schedulers, so the Jobs page would list none. This registers the scheduled jobs without their
+  // timers, once, so a spec can start one by hand and read its run in the history (ADR-0054). Test server only.
+  if (req.method === 'POST' && req.url?.startsWith('/api/__test/jobs')) {
+    if (!jobsRegistered) { registerJobs(ctx); jobsRegistered = true; }
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ ok: true }));
     return;

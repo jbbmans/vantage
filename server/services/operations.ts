@@ -1,11 +1,12 @@
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { AppContext } from '../context.ts';
+import type { AppContext, SessionUser } from '../context.ts';
 import { AUDITED_FROM, metaGet, metaSet, migrationHistory, MIGRATION_CATALOG, NEW_DATABASE, SCHEMA_VERSION, timeframeViolations } from '../db/index.ts';
 import { databaseSize } from '../db/size.ts';
 import { lastUpkeep, problemCount } from './databaseUpkeep.ts';
 import { VERSION } from '../version.ts';
-import { now } from '../lib/ids.ts';
+import { newId, now } from '../lib/ids.ts';
+import { conflict, notFound } from '../lib/errors.ts';
 import { audit, recentChainCheck, type ChainCheck } from './audit.ts';
 import { auditForwardingStatus } from './auditSink.ts';
 import { backupHistory } from './backupLog.ts';
@@ -155,43 +156,146 @@ export interface JobState {
   name: string; label: string; everyMs: number; runs: number; failures: number; consecutiveFailures: number;
   running: boolean; skipped: number;
   lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; lastMs: number | null; registeredAt: string;
+  /** What the last run that worked said it did. */
+  lastSummary: string | null;
+  /** Whether a Vantage Administrator may start it by hand (ADR-0054). */
+  byHand: boolean;
 }
-const jobs = new WeakMap<AppContext, Map<string, JobState>>();
 
 /**
- * Wraps a scheduled job so the console can say when it last ran and whether it failed. A failure is logged as it always
- * was and kept, shortened, for the console; the job runs again on its next tick.
+ * How a job may be started by hand from the console (ADR-0054): its scheduled run unless `run` says otherwise (upkeep by
+ * hand runs whether it is due or not), and what refuses it now. A job without one runs only on its schedule.
  */
-export function trackedJob(ctx: AppContext, name: string, label: string, everyMs: number, fn: () => unknown): () => Promise<void> {
+export interface ByHand {
+  run?: () => unknown;
+  /** Why it cannot start by hand now, in a sentence for the console; null when it can. */
+  refuse?: () => string | null;
+}
+
+/** One run of a job, as job_runs keeps it. */
+export interface JobRun {
+  id: string; job: string; byHand: boolean; actorId: string | null; startedAt: string; finishedAt: string; ms: number;
+  ok: boolean; summary: string | null; error: string | null;
+}
+
+interface Job { state: JobState; fn: () => unknown; byHand: ByHand | null }
+const jobs = new WeakMap<AppContext, Map<string, Job>>();
+
+/** The newest runs each job keeps, and how many of its failures and runs by hand it keeps from the last 30 days. */
+export const JOB_RUNS_KEPT = 50;
+export const JOB_EXCEPTIONS_KEPT = 200;
+export const JOB_EXCEPTIONS_DAYS = 30;
+
+/**
+ * Wraps a scheduled job so the console can say when it last ran, what it did and whether it failed. A failure is logged as
+ * it always was and kept, shortened, for the console; the job runs again on its next tick. Each run is saved (job_runs),
+ * and a failed save never stops the job. What the job returns, when it is a sentence, is the run's result.
+ */
+export function trackedJob(ctx: AppContext, name: string, label: string, everyMs: number, fn: () => unknown, { byHand = null }: { byHand?: ByHand | null } = {}): () => Promise<void> {
   if (!jobs.has(ctx)) jobs.set(ctx, new Map());
-  const state: JobState = { name, label, everyMs, runs: 0, failures: 0, consecutiveFailures: 0, running: false, skipped: 0, lastRunAt: null, lastOkAt: null, lastError: null, lastMs: null, registeredAt: now() };
-  jobs.get(ctx)!.set(name, state);
-  return async () => {
-    // A slow mailbox, scan or feed must finish before another tick starts the same job in this process.
-    if (state.running) { state.skipped += 1; return; }
-    state.running = true;
-    const started = performance.now();
-    state.lastRunAt = now();
+  const state: JobState = { name, label, everyMs, runs: 0, failures: 0, consecutiveFailures: 0, running: false, skipped: 0, lastRunAt: null, lastOkAt: null, lastError: null, lastMs: null, registeredAt: now(), lastSummary: null, byHand: Boolean(byHand) };
+  const job: Job = { state, fn, byHand };
+  jobs.get(ctx)!.set(name, job);
+  return async () => { await runJob(ctx, job, fn, null); };
+}
+
+/** A job's result in one line: the sentence it returned, or nothing. */
+const resultOf = (value: unknown) => (typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : null);
+
+/**
+ * Runs a job once and saves the run. A slow mailbox, scan or feed finishes before another tick starts the same job in this
+ * process, so a run while one is going is skipped (null). Never throws.
+ */
+function runJob(ctx: AppContext, job: Job, fn: () => unknown, actorId: string | null): Promise<JobRun> | null {
+  const { state } = job;
+  if (state.running) { state.skipped += 1; return null; }
+  state.running = true;
+  const startedAt = now();
+  state.lastRunAt = startedAt;
+  const started = performance.now();
+  return (async () => {
+    let summary: string | null = null;
+    let error: string | null = null;
     try {
-      await fn();
+      summary = resultOf(await fn());
       state.lastOkAt = now();
       state.consecutiveFailures = 0;
       state.lastError = null;
-    } catch (error) {
+      state.lastSummary = summary;
+    } catch (e) {
       state.failures += 1;
       state.consecutiveFailures += 1;
-      state.lastError = String((error as Error)?.message || error).slice(0, 300);
-      console.warn(`${label} failed: ${state.lastError}`);
+      error = state.lastError = String((e as Error)?.message || e).slice(0, 300);
+      console.warn(`${state.label} failed: ${error}`);
     } finally {
       state.running = false;
       state.runs += 1;
       state.lastMs = Math.round(performance.now() - started);
     }
-  };
+    const run: JobRun = { id: newId(), job: state.name, byHand: actorId !== null, actorId, startedAt, finishedAt: now(), ms: state.lastMs ?? 0, ok: error === null, summary, error };
+    saveRun(ctx, run, state.label);
+    return run;
+  })();
+}
+
+/** Saves a run and keeps the job's history to its bounds. The job's own work is done either way. */
+function saveRun(ctx: AppContext, run: JobRun, label: string) {
+  try {
+    ctx.db.transaction(() => {
+      ctx.db.prepare('INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok, summary, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(run.id, run.job, run.byHand ? 1 : 0, run.actorId, run.startedAt, run.finishedAt, run.ms, run.ok ? 1 : 0, run.summary, run.error);
+      const since = new Date(Date.parse(run.startedAt) - JOB_EXCEPTIONS_DAYS * 86_400_000).toISOString();
+      ctx.db.prepare(`DELETE FROM job_runs WHERE job = ? AND id NOT IN (
+          SELECT id FROM (SELECT id FROM job_runs WHERE job = ? ORDER BY started_at DESC, rowid DESC LIMIT ${JOB_RUNS_KEPT})
+          UNION SELECT id FROM (SELECT id FROM job_runs WHERE job = ? AND (ok = 0 OR by_hand = 1) AND started_at >= ? ORDER BY started_at DESC, rowid DESC LIMIT ${JOB_EXCEPTIONS_KEPT}))`)
+        .run(run.job, run.job, run.job, since);
+    })();
+  } catch (e) { console.warn(`${label}: its run was not saved: ${(e as Error).message}`); }
+}
+
+export interface SavedRun extends JobRun { byName: string | null }
+
+/** A job's saved runs, newest first: those of every process that shares this database. */
+export function jobRuns(ctx: AppContext, name: string, limit = JOB_RUNS_KEPT): SavedRun[] {
+  const rows = ctx.db.prepare(`SELECT r.*, u.first_name || ' ' || u.last_name AS by_name FROM job_runs r LEFT JOIN users u ON u.id = r.actor_id
+     WHERE r.job = ? ORDER BY r.started_at DESC, r.rowid DESC LIMIT ?`).all(name, limit) as Array<Record<string, string | number | null>>;
+  return rows.map((r) => ({
+    id: String(r.id), job: String(r.job), byHand: r.by_hand === 1, actorId: (r.actor_id as string | null) ?? null, byName: (r.by_name as string | null) ?? null,
+    startedAt: String(r.started_at), finishedAt: String(r.finished_at), ms: Number(r.ms), ok: r.ok === 1,
+    summary: (r.summary as string | null) ?? null, error: (r.error as string | null) ?? null,
+  }));
+}
+
+/** How long a start by hand waits for its run before it answers that the run goes on. */
+export const BY_HAND_WAIT_MS = 10_000;
+
+/**
+ * Starts a job by hand (ADR-0054): the same guarded run as its schedule's, in this process, in the trail as job_run. Waits
+ * for the run up to `waitMs` and answers it, or answers that it is still going; either way it ends in the job's history.
+ * Refused with 404 for a job this process does not run and 409 for one that runs only on its schedule, one running now,
+ * and one its own rule refuses now.
+ */
+export async function runJobByHand(ctx: AppContext, user: SessionUser, name: string, ip: string | null, { waitMs = BY_HAND_WAIT_MS } = {}): Promise<{ run: JobRun } | { running: true; startedAt: string }> {
+  const job = jobs.get(ctx)?.get(name);
+  if (!job) throw notFound('This server process does not run that job.');
+  const { state } = job;
+  if (!job.byHand) throw conflict(`${state.label} runs only on its schedule.`, 'job_scheduled_only');
+  if (state.running) throw conflict(`${state.label} is running now. Its run goes in the history when it ends.`, 'job_running');
+  const refused = job.byHand.refuse?.() ?? null;
+  if (refused) throw conflict(refused, 'job_refused');
+  audit(ctx, { actor_id: user.id, action: 'job_run', entity: 'job', entity_id: name, detail: state.label, ip });
+  const running = runJob(ctx, job, job.byHand.run ?? job.fn, user.id)!;
+  const startedAt = state.lastRunAt!;
+  let timer: NodeJS.Timeout | undefined;
+  const waited = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), waitMs); timer.unref?.(); });
+  try {
+    const run = await Promise.race([running, waited]);
+    return run ? { run } : { running: true, startedAt };
+  } finally { clearTimeout(timer); }
 }
 
 export function jobStatus(ctx: AppContext, at = Date.now()) {
-  return [...(jobs.get(ctx)?.values() ?? [])].map((job) => {
+  return [...(jobs.get(ctx)?.values() ?? [])].map(({ state: job }) => {
     // Twice the interval and a minute's grace: a job later than that is not running.
     const due = Date.parse(job.lastRunAt ?? job.registeredAt) + job.everyMs * 2 + 60_000;
     const overdue = at > due;

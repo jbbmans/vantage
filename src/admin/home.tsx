@@ -5,6 +5,9 @@ import { Badge, Button, Input, Panel, Stat, Switch, type Tone } from '@/componen
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { ConsoleHome, HomeFailed, HomeLoading, LiveStatus, WaitingTile, useHomeLayout, useLiveHome, type HomeTile } from '@/components/ConsoleHome';
+import { ActivityTile, TrendTile } from '@/components/HomeTrends';
+import { useIdentity } from '@/lib/queries';
+import { INSTANCE_METRICS, SERVICE_METRICS } from '../../shared/trends';
 import { BACKUP_STATE, StatusBadge } from '@/components/InstanceOperations';
 import { appHref } from '@/lib/links';
 import { humanize, timeAgo } from '@/lib/utils';
@@ -41,8 +44,11 @@ const mb = (n: number | null | undefined) => (n == null ? NO_VALUE : n < 1_048_5
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
 const SECTION_LABEL: Record<string, string> = { accounts: 'Accounts', instances: 'Instance operations', orgs: 'Unit Instances', access: 'Vantage access' };
 
+const SERVICE_SCOPE = 'service';
+
 export default function AdminHome() {
   const home = useLiveHome<PlatformHome>(['admin', 'home'], (background, signal) => api.platformHome(background, signal));
+  const may = new Set(useIdentity().data?.platform?.permissions ?? []);
   if (home.isPending) return <HomeLoading />;
   if (!home.data) return <HomeFailed error={home.error} retry={() => { void home.retry(); }} />;
   const { overview: data, instances, jobs, waiting } = home.data;
@@ -57,6 +63,17 @@ export default function AdminHome() {
     { id: 'service', title: 'Service', render: () => <Service data={data} /> },
     { id: 'email', title: 'Email', render: () => <Email email={data.email} /> },
     ...(data.deployment ? [{ id: 'deployment', title: 'Deployment', wide: true, render: () => <Deployment posture={data.deployment!} /> }] : []),
+    // The service's counts day by day, or one Unit Instance's (ADR-0054). Last, so a layout arranged before keeps its order.
+    {
+      id: 'trends', title: 'Trends', wide: true, render: () => (
+        <TrendTile scopes={[{ id: SERVICE_SCOPE, label: 'The service' }, ...instances.map((i) => ({ id: i.id, label: i.name }))]}
+          metricsFor={(scope) => (scope === SERVICE_SCOPE ? SERVICE_METRICS : INSTANCE_METRICS)}
+          queryKey={(scope, days) => ['admin', 'trends', scope, days]}
+          read={(scope, days, background, signal) => (scope === SERVICE_SCOPE ? api.platformTrends(days, background, signal) : api.platformInstanceTrends(scope, days, background, signal))} />
+      ),
+    },
+    // The platform trail's newest entries, for those who read it: nobody else is offered a tile that would be refused.
+    ...(may.has('platform.audit') ? [{ id: 'activity', title: 'Recent activity', render: () => <ActivityTile queryKey={['admin', 'activity']} read={api.platformActivity} link="/audit" /> }] : []),
     // A Unit Instance pinned to the top: its own tile, out of the Unit Instances tile.
     ...instances.map((i) => ({ id: instanceTileId(i.id), title: i.name, pinOnly: true, render: () => <InstanceCard instance={i} standalone /> })),
   ];
@@ -95,12 +112,12 @@ function Counts({ data }: { data: PlatformOverview }) {
   );
 }
 
-/** The service's scheduled jobs as they stand; Operations has each one's last error. */
+/** The service's scheduled jobs as they stand; the Jobs page has each one's runs and last error. */
 function Jobs({ jobs }: { jobs: JobView[] }) {
   const every = (ms: number) => (ms >= 3_600_000 ? `every ${Math.round(ms / 3_600_000)} h` : `every ${Math.max(1, Math.round(ms / 60_000))} min`);
   const late = jobs.filter((j) => j.status !== 'ok').length;
   return (
-    <Panel title={<span className="flex items-center gap-2"><Clock className="h-4 w-4 text-ink-3" aria-hidden />Scheduled jobs</span>} subtitle={jobs.length ? `${jobs.length} in this process${late ? ` · ${late} need attention` : ''}` : undefined} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
+    <Panel title={<span className="flex items-center gap-2"><Clock className="h-4 w-4 text-ink-3" aria-hidden />Scheduled jobs</span>} subtitle={jobs.length ? `${jobs.length} in this process${late ? ` · ${late} need attention` : ''}` : undefined} action={<Link className="link text-sm" to="/jobs">Jobs</Link>}>
       {!jobs.length ? <p className="text-sm text-ink-3">No scheduled jobs run in this process.</p> : (
         <ul className="divide-y divide-line">
           {jobs.map((j) => (

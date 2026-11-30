@@ -599,6 +599,27 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     access: 'The person.',
     columns: { user_id: 'identifier', maradmin_id: 'technical', read_at: 'technical', saved_at: 'technical' },
   },
+  job_runs: {
+    purpose: 'Each run of a scheduled job: when, how long, whether it worked, the line it reported and its error, and who started it when a Vantage Administrator ran it by hand (ADR-0054). Never what a job read or wrote.',
+    authority: 'Operating the service: whether its scheduled work runs. Each job keeps its newest 50 runs, and its failures and runs by hand from the last 30 days.',
+    access: 'Vantage staff, on the Jobs and Database pages; who started a run by hand, for those who hold the backups or read the audit trail.',
+    columns: {
+      id: 'technical', job: 'none', by_hand: 'none', actor_id: 'identifier', started_at: 'technical', finished_at: 'technical', ms: 'none',
+      ok: 'none', summary: 'none', error: 'technical',
+    },
+  },
+  instance_daily_counts: {
+    purpose: 'Each Unit Instance’s counts day by day for its trend graphs: members who signed in, audit trail entries, members, files kept and the room they take (ADR-0054). Counts only.',
+    authority: 'Operating each Unit Instance and the service. Kept two years.',
+    access: 'Vantage staff; the Unit Instance’s Unit Managers, for its own.',
+    columns: { org_id: 'technical', day: 'technical', signed_in: 'none', audit_entries: 'none', members: 'none', files: 'none', bytes: 'none', counted_at: 'technical' },
+  },
+  service_daily_counts: {
+    purpose: 'The service’s counts day by day for its trend graphs: people who signed in, audit trail entries, active accounts, active Unit Instances and the database’s size (ADR-0054). Counts only.',
+    authority: 'Operating the service. Kept two years.',
+    access: 'Vantage staff.',
+    columns: { day: 'technical', signed_in: 'none', audit_entries: 'none', accounts: 'none', instances: 'none', database_bytes: 'none', counted_at: 'technical' },
+  },
   ai_usage_daily: {
     purpose: 'How many AI requests and tokens each person used per day, to enforce budgets. Never the prompt or the answer.',
     authority: 'Operational control of a metered service.',

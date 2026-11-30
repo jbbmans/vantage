@@ -98,6 +98,7 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   platform('PUT', '/runtime', 'platform.settings', writes('edit_configuration')),
   platform('POST', '/maintenance', 'platform.maintenance', writes('maintenance_on', 'maintenance_off')),
   platform('POST', '/maintenance/tasks/:task', 'platform.maintenance', writes('maintenance_task')),
+  platform('POST', '/jobs/:name/run', 'platform.maintenance', writes('job_run'), 'Only a job this process runs that may be started by hand, and not while it runs. Upkeep by hand runs whether due or not, never during maintenance.'),
   platform('POST', '/maintenance/schedule', 'platform.maintenance', writes('maintenance_scheduled'), 'At least a minute and at most 30 days ahead, planned to last a week at most, never overlapping another. At its start the service closes on its own, in the trail as maintenance_on by the service, and at its planned end it opens again as maintenance_off by the service.'),
   platform('PATCH', '/maintenance/schedule/:id', 'platform.maintenance', writes('maintenance_rescheduled'), 'Anything before it starts; while it holds the service closed, only its planned end, within a week of its start.'),
   platform('POST', '/maintenance/schedule/:id/cancel', 'platform.maintenance', writes('maintenance_window_cancelled'), 'Only while it has not started.'),

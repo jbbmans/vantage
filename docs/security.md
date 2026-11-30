@@ -686,6 +686,24 @@ An account is the person for a whole career; Unit Instances hold memberships to 
 - **Maintenance planned ahead** shows everyone its message, never its reason. It closes the service at its start and
   opens it at its planned end, each in the trail as the service; maintenance a person started still ends only by hand.
 
+## Jobs, trends, feeds and the Database page (ADR-0054)
+
+- **Starting a job is a maintenance act.** Run now takes `platform.maintenance`, step-up and an audit entry
+  (`job_run`), and runs the job through the same guard as its schedule, once, never beside a run already going. A job
+  that removes something kept, the digest and the demo purge run only on their schedules, so no button disposes of a
+  record or mails everyone. Upkeep by hand never runs during maintenance.
+- **A saved run carries no record.** A sentence of counts, a time and how long it took. Who started a run by hand is
+  named only to holders of `platform.data` or `platform.audit`; for others a failure's words name a path on the host by
+  its file name. Saved runs are not in the service archive.
+- **Counts, never words.** The daily counts are numbers per day: who signed in is a count of people, the trail a count
+  of entries. A Unit Instance's trend is read by its own roles (404 to anyone else) and by Vantage staff, never by
+  another Unit Instance.
+- **Feeds carry no EDIPI.** A feed is a trail's newest entries for those who already read that trail: no address, no
+  account or entity id, no seal, a card's username never shown, and an EDIPI in a name or the words masked to its last
+  four digits. A home offers the feed only to those who hold the permission, so it never makes a refused read.
+- **The Database page restores nothing.** It reads; it has no restore, import or download and takes no SQL. Its tasks
+  are the fixed list, each through its own audited route.
+
 ## Product analytics
 
 - The event catalog is closed. A client can only send names and properties declared in `server/services/telemetry.ts`; anything else is dropped with a reason.
