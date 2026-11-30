@@ -117,11 +117,11 @@ test('a Marine claims, researches, calculates, decides, hands off, and keeps a p
   await expect(page.getByText('Kept in your record as a private entry.')).toBeVisible();
 });
 
-test('personal value: quick capture, a goal update, and a career step', async ({ page }) => {
+test('personal value: an activity logged from Today, a goal update, and a career step', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('What did you do?').first().fill('Volunteered 4 hours at the base food pantry');
-  await page.getByRole('button', { name: 'Log it' }).click();
+  await page.getByRole('button', { name: 'Log activity' }).first().click();
   const log = page.getByRole('dialog', { name: 'Log activity' });
+  await log.getByLabel('What did you do?').fill('Volunteered 4 hours at the base food pantry');
   await log.getByRole('button', { name: 'Save activity' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
   await page.goto('/record/activities');

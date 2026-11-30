@@ -118,7 +118,7 @@ const ACCESSIBILITY: TrustPage = {
   eyebrow: 'Accessibility',
   heading: 'Usable by everyone who has to use it.',
   lede: 'Vantage aims to conform to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, which is also the standard Section 508 points to.',
-  updated: '2026-10-05',
+  updated: '2026-11-30',
   sections: [
     {
       id: 'testing', title: 'How it is tested',
@@ -143,7 +143,7 @@ const ACCESSIBILITY: TrustPage = {
     {
       id: 'display', title: 'Seeing it your way',
       body: <>
-        <p>Light and dark themes follow your device unless you choose one. Twelve colour palettes are available under Settings, each checked for contrast. Motion is turned off when your device asks for reduced motion, and every page is laid out for a phone as well as a desk. The films on this page have captions on by default.</p>
+        <p>Light and dark themes follow your device unless you choose one. Twelve colour palettes are available under Settings, each checked for contrast. Motion is turned off when your device asks for reduced motion, and every page is laid out for a phone as well as a desk. The films have no spoken words: what each one says is written on screen, and the same words are listed beside the player under “What the film says”.</p>
       </>,
     },
     {
@@ -151,7 +151,7 @@ const ACCESSIBILITY: TrustPage = {
       body: <>
         <ul>
           <li>Some dense tables (the queue, workload by person) scroll sideways on a narrow screen rather than reflowing.</li>
-          <li>The films have captions but no audio description.</li>
+          <li>The films have music under them but no caption track yet, and no audio description. Their words are on screen and listed beside each player.</li>
           <li>Generated PDFs are not tagged for screen readers; what they contain is always available as a page in the app.</li>
         </ul>
       </>,
@@ -255,11 +255,11 @@ export function trustPageFor(pathname: string): TrustPage | null {
 }
 
 
-/** The page's heading, set in the site's navy band. */
+/** The page's heading, set in the site's navy band above the piping. */
 export function TrustHero({ page }: { page: TrustPage }) {
   return (
     <div id="ps-content" className="ps-container ps-doc-hero">
-      <p className="ps-eyebrow ps-eyebrow-dark">{page.eyebrow}</p>
+      <p className="ps-eyebrow">{page.eyebrow}</p>
       <h1>{page.heading}</h1>
       <p className="ps-lede">{page.lede}</p>
       <p className="ps-doc-updated">Updated {longDate(page.updated)}</p>

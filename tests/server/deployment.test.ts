@@ -90,6 +90,7 @@ test('a document without a public site keeps nothing of the public build', () =>
   assert.doesNotMatch(out, /vantageusmc|canonical|og:|twitter:|ld\+json|site-verification/);
   assert.match(out, /<meta name="robots" content="noindex, nofollow"/);
   assert.match(out, /<title>Security<\/title>/);
+  assert.match(unpublished('<!doctype html>\n<html lang="en"><head></head></html>'), /<html data-public-site="none" lang="en">/);
 });
 
 const MCEN_TEST = { VANTAGE_DEPLOYMENT_PROFILE: 'mcen', VANTAGE_SELF_REGISTRATION: '' };
@@ -116,6 +117,9 @@ test('on MCEN there is no public site: / is the application, and nothing is publ
     assert.equal(security.status, 200, 'the plain-language pages stay for users and their ISSM');
     assert.equal(security.headers.get('x-robots-tag'), 'noindex, nofollow');
     assert.doesNotMatch(security.text, /<link rel="canonical"|og:url|vantageusmc/);
+    // Its links into the public page are there in the markup but hidden, because that page is not.
+    assert.match(security.text, /<html[^>]* data-public-site="none"/);
+    assert.match(security.text, /<a href="\/#access" data-landing="">/);
     assert.equal((await app.call('GET', '/api/health')).body.profile, 'mcen');
   } finally { await app.close(); }
 });

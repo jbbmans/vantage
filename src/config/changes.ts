@@ -8,6 +8,17 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-11-30',
+    title: 'Today lists what needs you in one order, and a new public page',
+    items: [
+      'Needs you, on Today, puts everything waiting on you in one list: what is overdue, then questions and reviews asked of you, then what is due soon, then the work and tasks you hold, then drafts you started. A leader’s Today opens on their section’s figures.',
+      'Duty returned to you for a correction, a goal closing, a career step falling due and a request of yours nobody can answer any more are on the same list, each linked to where you deal with it.',
+      'Log activity is at the top of every page and in the bar at the foot of a phone, so Today no longer repeats it.',
+      'The public page says what Vantage is, who uses it and how a person gets access through their command, with the security, privacy and accessibility pages and answers to common questions. It follows your device’s light or dark setting.',
+      'The Accessibility page now says the films have no caption track yet; their words are written on screen and listed beside each player.',
+    ],
+  },
+  {
+    date: '2026-11-30',
     title: 'Trends on the console homes, saved job runs and a Database page',
     items: [
       'Both console homes show trends: sign-ins, audit trail entries, members and storage day by day over 30 or 90 days, as a chart or a table. Today matches the tile beside it.',
