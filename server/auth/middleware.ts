@@ -5,6 +5,7 @@ import { limiters } from './limiter.ts';
 import { HttpError, unauthorized, forbidden } from '../lib/errors.ts';
 import type { PlatformPermission } from '../../shared/permissions.ts';
 import { maintenanceNotice } from '../services/maintenance.ts';
+import { limitOf } from '../services/limits.ts';
 import { restsOnInstanceAuthority, type Scope } from '../authz/scope.ts';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -23,7 +24,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!resolved) return next(unauthorized());
   if (!bearer && !SAFE.has(req.method) && !req.get('x-vantage-client')) return next(new HttpError(403, 'Request rejected: missing client header.', 'csrf'));
   if (!SAFE.has(req.method)) {
-    const limited = limiters.mutations.limited(resolved.user.id);
+    const limited = limiters.mutations.limited(resolved.user.id, limitOf(ctx, 'changesPer15Minutes'));
     if (limited) return next(new HttpError(429, 'Too many changes in a short period. Try again later.', 'mutation_throttled', { retryAfter: limited.retryAfter }));
     limiters.mutations.bump(resolved.user.id);
   }
@@ -32,7 +33,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     if (!allowed.includes(req.originalUrl.split('?')[0])) return next(new HttpError(403, 'Change the temporary password before using Vantage.', 'password_change_required'));
   }
   if (ctx.runtime.maintenance && !resolved.user.platform.length) {
-    const allowed = ['/api/me', '/api/auth/logout', '/api/auth/sudo'];
+    // Announcements stay readable, so the page can say when the service opens again (ADR-0053).
+    const allowed = ['/api/me', '/api/me/announcements', '/api/auth/logout', '/api/auth/sudo'];
     if (!allowed.includes(req.originalUrl.split('?')[0])) return next(new HttpError(503, maintenanceNotice(ctx), 'maintenance'));
   }
   req.user = resolved.user;
@@ -50,7 +52,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
  */
 export function limitConsoleReads(req: Request, _res: Response, next: NextFunction) {
   if (!SAFE.has(req.method) || !req.user) return next();
-  const limited = limiters.consoleReads.limited(req.user.id);
+  const limited = limiters.consoleReads.limited(req.user.id, limitOf(req.ctx, 'consoleReadsPer15Minutes'));
   if (limited) return next(new HttpError(429, 'Too many requests from this console in a short period. Wait a few minutes and try again.', 'reads_throttled', { retryAfter: limited.retryAfter }));
   limiters.consoleReads.bump(req.user.id);
   next();

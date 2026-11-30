@@ -6,6 +6,7 @@ import { seatedOrgRole } from '../authz/scope.ts';
 import { now } from '../lib/ids.ts';
 import { signInMethods } from './deployment.ts';
 import type { HealthCheck, HealthStatus } from './operations.ts';
+import { limitOf } from './limits.ts';
 
 /**
  * Authentication health for the Vantage Administrator console (ADR-0011): whether each way in this deployment accepts
@@ -145,7 +146,7 @@ export function signInHealth(ctx: AppContext, at = Date.now()) {
       lastSignIn: oidc.enabled ? lastSignIn(ctx, 'oidc') : null,
     },
     lockout: {
-      attempts: security.lockoutAttempts,
+      attempts: limitOf(ctx, 'lockoutAttempts'),
       minutes: security.lockoutMinutes,
       lockedNow: (ctx.db.prepare('SELECT COUNT(*) AS n FROM users WHERE locked_until > ?').get(t) as { n: number }).n,
     },

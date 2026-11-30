@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, ArrowLeftRight, BookCheck, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Archive, ArrowLeftRight, BookCheck, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
 import { PersonnelConsole, PrivacyConsole, RetentionConsole } from '@/components/GovernanceConsole';
 import { Select } from '@/components/ui/primitives';
@@ -12,6 +12,7 @@ import { ORG_ROLES, type OrgRole } from '../../shared/permissions';
 import * as Sections from './sections';
 import * as Config from './configuration';
 import { CaseGuidance } from './caseGuidance';
+import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
 /**
  * The Unit Manager console (ADR-0006, ADR-0010, ADR-0012): one Unit Instance at a time, for the people who hold its Unit Instance roles.
@@ -33,6 +34,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
     { path: 'training', label: 'Training', icon: GraduationCap, title: 'Training', lede: 'The training your Unit Instance requires of its Marines.', render: () => <Config.Training org={org} /> },
     { path: 'error-reports', label: 'Error reports', icon: FileWarning, title: 'Error reports', lede: 'The kinds of financial error report your units file and compare report to report.', render: () => <Config.ErrorReportTypes org={org} /> },
     { path: 'case-guidance', label: 'Case guidance', icon: BookCheck, title: 'Case guidance', lede: 'Your command’s approved SOPs and validated SME workflows, which the case diagnoser ranks above the training reference, and the past cases your unit leaders validated as examples.', render: () => <CaseGuidance org={org} /> },
+    { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for your Unit Instance’s members, in the app and in this console, each shown from its start to its end.', render: () => <Sections.Announcements org={org} /> },
     { path: 'work', label: 'Work and reports', icon: SlidersHorizontal, title: 'Work and reports', lede: 'How long a claim on queued work holds, and where reports open.', render: () => <Config.WorkAndReports org={org} /> },
     { path: 'data', label: 'Imports and exports', icon: ArrowLeftRight, title: 'Imports and exports', lede: 'Bring accounts and configuration in, and take structure, rosters, configuration and the audit trail out.', render: () => <Config.ImportsExports org={org} />, hidden: !['org.export', 'org.audit', 'org.members', 'org.personnel', 'org.config'].some(can) },
     { path: 'personnel', label: 'Personnel feed', icon: IdCard, title: 'Personnel feed', lede: 'The roster extract that keeps names, ranks and EAS dates current, and separates people who left.', render: () => <PersonnelConsole orgId={id} />, hidden: !can('org.personnel') },
@@ -41,11 +43,11 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
     { path: 'privacy', label: 'Privacy', icon: ShieldCheck, title: 'Privacy inventory', lede: 'What personal information your Unit Instance holds on Vantage, and why.', render: () => <PrivacyConsole orgId={id} />, hidden: !can('org.privacy') },
     { path: 'audit', label: 'Audit trail', icon: ScrollText, title: 'Audit trail', lede: 'Who did what in your Unit Instance, in a tamper-evident chain.', render: () => <Sections.AuditTrail orgId={id} />, hidden: !can('org.audit') },
     { path: 'operations', label: 'Operations', icon: HeartPulse, title: 'Operations', lede: 'The version of Vantage your Unit Instance runs, its last upgrade, its health, the backup that holds it, its last restore, and anything Vantage turned off for it.', render: () => <Sections.Operations orgId={id} /> },
-    { path: 'settings', label: 'Settings', icon: Settings2, title: 'Settings', lede: 'The Unit Instance’s name, whether Vantage support must ask before looking, and what Vantage sets for every Unit Instance.', render: () => <Sections.Settings org={org} extra={<Config.EnterpriseControlsPanel orgId={id} />} /> },
+    { path: 'settings', label: 'Settings', icon: Settings2, title: 'Settings', lede: 'The Unit Instance’s name, whether Vantage support must ask before looking, what Vantage sets for every Unit Instance, and every change to these.', render: () => <Sections.Settings org={org} extra={<Config.EnterpriseControlsPanel orgId={id} />} /> },
   ];
 }
 
-const SECTION_PATHS = new Set(['people', 'units', 'billets', 'unit-roles', 'duty', 'training', 'error-reports', 'case-guidance', 'work', 'data', 'personnel', 'retention', 'access', 'privacy', 'audit', 'operations', 'settings']);
+const SECTION_PATHS = new Set(['people', 'units', 'billets', 'unit-roles', 'duty', 'training', 'error-reports', 'case-guidance', 'announcements', 'work', 'data', 'personnel', 'retention', 'access', 'privacy', 'audit', 'operations', 'settings']);
 const STORE = 'vantage.console.org';
 
 function OrgConsole({ identity }: { identity: Identity }) {
@@ -78,7 +80,11 @@ function OrgConsole({ identity }: { identity: Identity }) {
       sections={sectionsFor(current)}
       prefix={`/${current.id}`}
       context={switcher}
-      banner={access ? <p className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-ink lg:px-8">You hold Vantage access into a Unit Instance, ending {remaining(identity.vantageAccess[0].expiresAt)}. <a className="link" href={adminHref('/access')}>Manage it</a></p> : undefined}
+      banner={<>
+        {access && <p className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-ink lg:px-8">You hold Vantage access into a Unit Instance, ending {remaining(identity.vantageAccess[0].expiresAt)}. <a className="link" href={adminHref('/access')}>Manage it</a></p>}
+        {/* The service's announcements and this Unit Instance's own (ADR-0053). */}
+        <AnnouncementBanner where={{ org: current.id }} variant="console" />
+      </>}
     />
   );
 }

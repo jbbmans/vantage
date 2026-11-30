@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
+import { HistoryTable, InlineSetting, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
+import type { AnnouncementSource } from '@/components/Announcements';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -28,24 +30,51 @@ export function useAdmin<T = any>(key: string, fn: () => Promise<T>) { return us
 // The Overview is the console home (ADR-0052).
 export { default as Overview } from './home';
 
+/** Each platform setting's history, as a history table or a "History" control reads it (ADR-0053). */
+export const platformHistory = (q: api.SettingHistoryFilter): HistorySource => ({
+  queryKey: ['platform', q.setting ?? null, q.prefix ?? null, q.item ?? null],
+  load: (before) => api.platformSettingHistory({ ...q, before }),
+});
+
+/** The newest change of each of these platform settings. */
+export function usePlatformLatest(settings: readonly string[]) {
+  return useQuery({ queryKey: [LATEST_KEY, 'platform', settings.join(',')], queryFn: () => withSudo(() => api.platformLatestChanges(settings)), retry: false });
+}
+
+/** The service's announcements, for the Announcements page (ADR-0053). */
+export const PLATFORM_ANNOUNCEMENTS: AnnouncementSource = {
+  key: ['platform'], list: api.platformAnnouncements, post: api.platformPostAnnouncement, edit: api.platformEditAnnouncement,
+  withdraw: api.platformWithdrawAnnouncement, history: platformHistory({ setting: 'announcement' }),
+};
+
+const IDENTITY_SETTINGS = ['displayName', 'organizationName', 'reportMarking'] as const;
+
 export function RuntimeSettings() {
   const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
+  const latest = usePlatformLatest(IDENTITY_SETTINGS);
   const toast = useToast(); const qc = useQueryClient();
-  const [form, setForm] = useState<{ displayName: string; announcement: string; reportMarking: string } | null>(null); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (data?.runtime && !form) setForm({ displayName: data.runtime.displayName, announcement: data.runtime.announcement, reportMarking: data.runtime.reportMarking || DEFAULT_REPORT_MARKING }); }, [data, form]);
-  if (isPending || !form) return <Skeleton className="h-64" />;
-  const save = async () => { setBusy(true); try { await withSudo(() => api.platformRuntime({ displayName: form.displayName, announcement: form.announcement, reportMarking: form.reportMarking })); qc.invalidateQueries({ queryKey: keys.me }); refetch(); toast.success('Settings saved.'); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
+  const refreshHistory = useHistoryRefresh();
+  if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
+  const last = latest.data?.latest ?? {};
+  const save = (setting: (typeof IDENTITY_SETTINGS)[number], label: string) => async (value: string) => {
+    await withSudo(() => api.platformRuntime({ [setting]: value }));
+    void qc.invalidateQueries({ queryKey: keys.me }); void refetch(); refreshHistory();
+    toast.success(`${label} saved.`);
+  };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel title="Identity" action={<Button size="sm" variant="primary" onClick={save} loading={busy}><Save className="h-4 w-4" />Save</Button>}>
-        <div className="space-y-3">
-          <Field label="Display name" hint="shown on the sign-in page and in authenticator apps"><Input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></Field>
-          <Field label="Announcement" hint="a banner for everyone, in every Unit Instance; blank hides it"><Textarea rows={2} value={form.announcement} onChange={(e) => setForm({ ...form, announcement: e.target.value })} maxLength={240} /></Field>
-          <Field label="Report handling line" hint="printed at the top and foot of every report page and on every report file; use the wording your command approves"><Input value={form.reportMarking} onChange={(e) => setForm({ ...form, reportMarking: e.target.value })} maxLength={120} /></Field>
+      <Panel title="Identity" subtitle="Each change takes effect at once, and its history keeps what it replaced">
+        <div className="divide-y divide-line">
+          <InlineSetting label="Display name" hint="Shown on the sign-in page and in authenticator apps." value={data.runtime.displayName} maxLength={40} editable onSave={save('displayName', 'Display name')} lastChange={last.displayName} history={platformHistory({ setting: 'displayName' })} />
+          <InlineSetting label="Organization name" hint="Shown in the app’s side bar before a unit is chosen; blank shows Workspace." value={data.runtime.organizationName ?? ''} maxLength={120} editable onSave={save('organizationName', 'Organization name')} lastChange={last.organizationName} history={platformHistory({ setting: 'organizationName' })} />
+          <InlineSetting label="Report handling line" hint="Printed at the top and foot of every report page and on every report file; use the wording your command approves." value={data.runtime.reportMarking || DEFAULT_REPORT_MARKING} maxLength={120} editable onSave={save('reportMarking', 'Report handling line')} lastChange={last.reportMarking} history={platformHistory({ setting: 'reportMarking' })} />
         </div>
       </Panel>
-      <Panel title="Switches and maintenance">
-        <p className="text-sm text-ink-2">Self-registration, self-service Unit Instances, attachments, the MARADMIN feed and AI are on <Link className="link" to="/flags">Feature flags</Link>, beside the flags set when the service is deployed. Maintenance mode, with its reason and the database tasks, is on <Link className="link" to="/maintenance">Maintenance</Link>.</p>
+      <Panel title="Elsewhere">
+        <p className="text-sm text-ink-2">Announcements, with their start and end, are on <Link className="link" to="/announcements">Announcements</Link>. Self-registration, self-service Unit Instances, attachments, the MARADMIN feed and AI are on <Link className="link" to="/flags">Feature flags</Link>, beside the flags set when the service is deployed. File sizes, AI budgets and session controls are on <Link className="link" to="/limits">Limits</Link>. Maintenance, now or scheduled ahead, is on <Link className="link" to="/maintenance">Maintenance</Link>.</p>
+      </Panel>
+      <Panel title="Every change" subtitle="Settings, switches, metrics, AI, limits, announcements and scheduled maintenance, newest first" className="lg:col-span-2">
+        <HistoryTable label="Platform settings history" {...platformHistory({})} />
       </Panel>
     </div>
   );
@@ -53,7 +82,7 @@ export function RuntimeSettings() {
 
 export function MetricsSettings() {
   const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
-  const toast = useToast(); const qc = useQueryClient();
+  const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const [form, setForm] = useState<MetricsConfig | null>(null); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false);
   useEffect(() => { if (data?.runtime?.metrics && !form) setForm(structuredClone(data.runtime.metrics)); }, [data, form]);
   if (isPending || !form) return <Skeleton className="h-64" />;
@@ -64,7 +93,7 @@ export function MetricsSettings() {
     try {
       const cleaned: MetricsConfig = { ...form, value_types: form.value_types.filter((t) => t.label.trim()).map((t) => ({ ...t, key: t.key || slug(t.label), label: t.label.trim(), verb: (t.verb || t.label).trim().toLowerCase(), definition: (t.definition || '').trim() })), categories: form.categories.filter((c) => c.name.trim()).map((c) => ({ ...c, name: c.name.trim() })), unit_suggestions: form.unit_suggestions.map((u) => u.trim()).filter(Boolean) };
       await withSudo(() => api.platformRuntime({ metrics: cleaned }));
-      qc.invalidateQueries({ queryKey: keys.me }); refetch(); setForm(cleaned); setDirty(false);
+      qc.invalidateQueries({ queryKey: keys.me }); refetch(); refreshHistory(); setForm(cleaned); setDirty(false);
       toast.success('Metrics saved. Forms and reports use the new definitions now.');
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
@@ -112,13 +141,16 @@ export function MetricsSettings() {
           <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-ink-2">Back to the G-8 comptroller defaults: dollars, five value types, ten categories.</p><Button onClick={() => { setForm(structuredClone(DEFAULT_METRICS)); setDirty(true); }}>Load defaults</Button></div>
         </Panel>
       </div>
+      <Panel title="History" subtitle="Each saved definition, with what it replaced" className="lg:col-span-2">
+        <HistoryTable label="Metrics history" showSetting={false} {...platformHistory({ setting: 'metrics' })} />
+      </Panel>
     </div>
   );
 }
 
 export function AiSettings() {
   const { data, isPending, refetch } = useAdmin('ai', api.platformAi);
-  const toast = useToast(); const qc = useQueryClient();
+  const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const [models, setModels] = useState<string[] | null>(null); const [def, setDef] = useState(''); const [enabled, setEnabled] = useState<boolean | null>(null); const [add, setAdd] = useState(''); const [discovered, setDiscovered] = useState<string[] | null>(null); const [busy, setBusy] = useState(false);
   const [probeKey, setProbeKey] = useState(''); const [probe, setProbe] = useState<{ tone: 'good' | 'bad' | 'warn'; text: string } | null>(null); const [probing, setProbing] = useState(false);
   useEffect(() => { if (data && models == null) { setModels(data.models); setDef(data.default_model); setEnabled(data.enabled); } }, [data, models]);
@@ -134,7 +166,7 @@ export function AiSettings() {
     } catch { setProbe({ tone: 'bad', text: 'This browser could not reach GenAI.mil at all: the network blocks it, or the gateway does not allow calls from web pages.' }); }
     finally { setProbing(false); }
   };
-  const save = async () => { setBusy(true); try { await withSudo(() => api.platformRuntime({ aiEnabled: Boolean(enabled), aiModels: models, aiDefaultModel: def })); qc.invalidateQueries({ queryKey: keys.me }); qc.invalidateQueries({ queryKey: keys.aiStatus }); refetch(); toast.success('AI settings saved.'); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
+  const save = async () => { setBusy(true); try { await withSudo(() => api.platformRuntime({ aiEnabled: Boolean(enabled), aiModels: models, aiDefaultModel: def })); qc.invalidateQueries({ queryKey: keys.me }); qc.invalidateQueries({ queryKey: keys.aiStatus }); refetch(); refreshHistory(); toast.success('AI settings saved.'); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel title="GenAI.mil" subtitle={data.configured ? `key ${data.key_fingerprint} · ${data.base_url}` : 'no key configured'} action={<Button size="sm" variant="primary" onClick={save} loading={busy}><Save className="h-4 w-4" />Save</Button>}>
@@ -165,6 +197,9 @@ export function AiSettings() {
         {!data.by_model_30d?.length ? <p className="text-sm text-ink-3">No requests yet.</p> : <Table label="Last 30 days by model" minWidth={320} head={<><th>Model</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Failures</th></>}>{data.by_model_30d.map((m: any) => <tr key={m.model}><td className="mono text-xs">{m.model}</td><td className="fig text-right">{m.requests}</td><td className="fig text-right">{Number(m.total_tokens).toLocaleString()}</td><td className="fig text-right">{m.failures}</td></tr>)}</Table>}
         {data.last_error_code && <p className="mt-3 text-xs text-warn">Last gateway error: {data.last_error_code} {timeAgo(data.last_error_at)}.</p>}
         <p className="mt-3 flex items-start gap-1.5 text-2xs text-ink-3"><Sparkles className="mt-0.5 h-3 w-3 shrink-0" />Workflows: {data.workflows.map((w: any) => w.label).join(', ')}.</p>
+      </Panel>
+      <Panel title="History" subtitle="AI on or off, the models offered and the default, with what each replaced. Budgets and rates are on Limits.">
+        <HistoryTable label="AI settings history" {...platformHistory({ prefix: 'ai' })} />
       </Panel>
     </div>
   );

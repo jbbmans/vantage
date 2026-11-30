@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { installTelemetry, track } from '@/lib/telemetry';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowUpRight, Bell, Building2, Check, ChevronDown, ChevronsLeft, ChevronsRight, ChevronsUpDown, CloudOff, FlaskConical, KeyRound, Keyboard, LifeBuoy, LogOut, Menu as MenuIcon, Moon,
+  ArrowUpRight, Bell, Building2, Check, ChevronDown, ChevronsLeft, ChevronsRight, ChevronsUpDown, CloudOff, FlaskConical, KeyRound, Keyboard, LifeBuoy, LogOut, Menu as MenuIcon, Moon,
   Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sun, Users, WifiOff, X,
 } from 'lucide-react';
 import { HOME, groupFor, pageFor, placeName, type Count, type NavGroup, type NavPage } from '@/config/nav';
@@ -24,6 +24,7 @@ import { ActivityBar } from '@/components/ui/motion';
 import SudoDialog, { type SudoRequest } from '@/components/SudoDialog';
 import IdleGuard from '@/components/IdleGuard';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import TabBar from '@/components/TabBar';
 import TutorialPanel from '@/components/TutorialPanel';
 import { TutorialProvider } from '@/lib/tutorials';
@@ -774,11 +775,8 @@ function Shell() {
                 <button type="button" className="rounded-[4px] bg-ink px-3.5 py-1.5 text-xs font-medium text-surface hover:brightness-125" onClick={() => { navigator.serviceWorker?.getRegistration().then((r) => r?.waiting?.postMessage('skip-waiting')); setTimeout(() => window.location.reload(), 300); }}>Reload</button>
               </div>
             )}
-            {identity?.instance.announcement && (
-              <div role="status" className="no-print page card mb-5 flex items-start gap-3 px-4 py-3 text-base text-ink">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-accent/10 text-accent"><AlertTriangle className="h-4 w-4" /></span><span className="pt-0.5">{identity.instance.announcement}</span>
-              </div>
-            )}
+            {/* The service's announcements and those of the person's Unit Instances, each shown and gone on time (ADR-0053). */}
+            {identity && <AnnouncementBanner variant="app" />}
             {sectionStrip}
             <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><Outlet /></div></ErrorBoundary>
             {/* Room to scroll the foot of a page out from under an open tutorial (--tutorial is its height, TutorialPanel). */}

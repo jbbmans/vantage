@@ -60,6 +60,7 @@ import { configurePasswordHashing } from './lib/crypto.ts';
 import { announcePublicPage, indexNowKey } from './services/indexNow.ts';
 import { applyRuntimeLocks, installTopologyGuard } from './services/deployment.ts';
 import { maintenanceNotice } from './services/maintenance.ts';
+import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance } from './services/maintenanceSchedule.ts';
 import { auditMigrations, recordRelease, trackedJob } from './services/operations.ts';
 import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, writeLineage } from './services/recovery.ts';
 export { loadRuntime };
@@ -583,6 +584,13 @@ export function startSchedulers(ctx: AppContext) {
     warnEndingAccess(ctx);
     if (r.accessExpired || r.unitRoles || r.orgRoles) console.log(`${now()} expiry sweep: ${r.accessExpired} access grants, ${r.unitRoles} unit roles, ${r.orgRoles} organization roles ended`);
   });
+  // Maintenance planned ahead closes the service at its start (ADR-0053): a timer to the second, and this sweep as the net
+  // for a start the timer missed (a restart, a clock change) and for telling the staff once its planned end has passed.
+  every('maintenance_schedule', 'Scheduled maintenance', 60_000, () => {
+    const r = sweepScheduledMaintenance(ctx);
+    if (r.started || r.missed) console.log(`${now()} scheduled maintenance: ${r.started} started, ${r.missed} missed`);
+  });
+  armMaintenanceTimer(ctx);
   every('stale_claims', 'Stale claim sweep', 60 * 60_000, () => { const n = releaseStaleClaims(ctx); if (n) console.log(`${now()} released ${n} stale work claims`); });
   every('case_anchor', 'Case history anchor', 24 * 60 * 60_000, () => { anchorCaseHeads(ctx); });
   // The audit chain's head, written into the chain and so forwarded off the host, each day something was written (ADR-0013).
@@ -628,5 +636,5 @@ export function startSchedulers(ctx: AppContext) {
     // or by drift), and that week's digest never goes; the six-day guard keeps the more frequent ticks to one send.
     every('digest', 'Digest tick', 15 * 60_000, async () => { const r = await runDigestTick(ctx); if (r.sent) console.log(`${now()} digest: sent ${r.sent}`); });
   }
-  return () => { timers.forEach((t) => clearInterval(t)); stopDatabaseUpkeep(ctx); };
+  return () => { timers.forEach((t) => clearInterval(t)); disarmMaintenanceTimer(ctx); stopDatabaseUpkeep(ctx); };
 }

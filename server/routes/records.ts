@@ -33,6 +33,7 @@ import {
 import { renderCounselingPdf } from '../lib/pdfCounseling.ts';
 import { databaseRoom } from '../db/size.ts';
 import { checkRange } from '../lib/dateRange.ts';
+import { limitOf } from '../services/limits.ts';
 
 export const recordsRouter = Router();
 recordsRouter.use(requireAuth);
@@ -193,7 +194,7 @@ recordsRouter.get('/counselings/:id/worksheet', wrap((req, res) => {
 // whoever may edit it may add one, correct what is said about one, and remove one. Nothing here asks for a permission
 // of its own: a file is exactly as reachable as the record it hangs on.
 const attachmentBody = (req: express.Request, res: express.Response, next: express.NextFunction) =>
-  express.raw({ type: () => true, limit: req.ctx.config.attachments.maxBytes })(req, res, next);
+  express.raw({ type: () => true, limit: limitOf(req.ctx, 'attachmentMaxBytes') })(req, res, next);
 
 function attachableRecord(req: express.Request, needEdit = false, again = false) {
   const table = tableParam(req);
@@ -251,7 +252,7 @@ recordsRouter.get('/:table/:id/attachments', wrap((req, res) => {
   const { table, row } = attachableRecord(req);
   const rows = req.ctx.db.prepare(`${ATTACHMENT_SELECT} WHERE a.record_table = ? AND a.record_id = ? AND a.deleted_at IS NULL ORDER BY a.created_at DESC, a.id`).all(table, row.id) as AttachmentRecord[];
   // On for this record only where the service has attachments on and Vantage has not turned them off for its Unit Instance (ADR-0014).
-  const body: AttachmentsResponse = { attachments: rows.map(attachmentMeta), enabled: featureOn(req.ctx, 'attachments', row.unit_id, row.user_id), maxBytes: req.ctx.config.attachments.maxBytes, maxPerRecord: req.ctx.config.attachments.maxPerRecord, allowedTypes: req.ctx.config.attachments.allowedTypes };
+  const body: AttachmentsResponse = { attachments: rows.map(attachmentMeta), enabled: featureOn(req.ctx, 'attachments', row.unit_id, row.user_id), maxBytes: limitOf(req.ctx, 'attachmentMaxBytes'), maxPerRecord: limitOf(req.ctx, 'attachmentsPerRecord'), allowedTypes: req.ctx.config.attachments.allowedTypes };
   res.json(body);
 }));
 
@@ -261,10 +262,10 @@ recordsRouter.post('/:table/:id/attachments', wrap((req, _res, next) => { upload
   const ctx = req.ctx;
   const { table, row } = uploadTarget(req);
   const details = uploadDetails(req, table);
-  const limit = ctx.config.attachments.maxPerRecord;
+  const limit = limitOf(ctx, 'attachmentsPerRecord');
   const full = () => conflict(`A record can hold at most ${limit} attachments.`, 'attachment_limit');
   if (liveCount(req, table, row.id) >= limit) throw full();
-  const inspected = inspectAttachment({ body: req.body, filename: filenameFromHeader(req.get('x-vantage-filename')), contentType: req.get('content-type'), allowedTypes: ctx.config.attachments.allowedTypes, maxBytes: ctx.config.attachments.maxBytes });
+  const inspected = inspectAttachment({ body: req.body, filename: filenameFromHeader(req.get('x-vantage-filename')), contentType: req.get('content-type'), allowedTypes: ctx.config.attachments.allowedTypes, maxBytes: limitOf(ctx, 'attachmentMaxBytes') });
   if (!inspected.ok) throw badRequest(inspected.error);
   if (inspected.size >= databaseRoom(ctx.db, ctx.config.limits.maxDatabaseBytes)) throw new HttpError(507, 'The database is too close to its safety threshold for that file.', 'database_capacity');
   // Evidence is scanned like any other upload: a rejected file is never stored, and the file keeps what the scan said.

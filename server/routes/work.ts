@@ -26,6 +26,7 @@ import { zoneOf } from '../lib/zone.ts';
 import { isoDate } from '../../shared/schemas.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
 import { BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
+import { limitOf } from '../services/limits.ts';
 
 export const workRouter = Router();
 workRouter.use(requireAuth);
@@ -42,7 +43,7 @@ workRouter.post('/bulk/candidates', wrap((req, res) => {
 }));
 
 const uploadBody: express.RequestHandler = (req, res, next) =>
-  express.raw({ type: () => true, limit: req.ctx.config.intake.maxBytes })(req, res, next);
+  express.raw({ type: () => true, limit: limitOf(req.ctx, 'intakeMaxBytes') })(req, res, next);
 
 workRouter.post('/sources', uploadBody, wrap(async (req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);

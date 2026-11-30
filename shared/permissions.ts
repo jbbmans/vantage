@@ -99,7 +99,7 @@ export const ROLE_TEMPLATE: RoleTemplate[] = [
 
 export const ORG_PERMISSION_LIST = [
   { key: 'org.view', label: 'Open the Unit Manager console', hint: 'See the Unit Instance’s overview and settings.' },
-  { key: 'org.settings', label: 'Unit Instance settings', hint: 'Rename the Unit Instance. Enterprise settings are not here: Vantage Administrators hold those.' },
+  { key: 'org.settings', label: 'Unit Instance settings', hint: 'Rename the Unit Instance and post announcements to its members. Enterprise settings are not here: Vantage Administrators hold those.' },
   { key: 'org.owners', label: 'Unit Instance roles and Vantage access policy', hint: 'Assign and remove Lead Unit Managers, Unit Managers, Records Officers and Unit Auditors, never your own role, and choose whether Vantage support needs approval to look.' },
   { key: 'org.members', label: 'Members', hint: 'Enroll, move and remove members anywhere in the Unit Instance; unlock and sign them out.' },
   { key: 'org.units', label: 'Units', hint: 'Create, rename, move and archive units, and transfer a unit’s leadership to someone else.' },
@@ -156,7 +156,7 @@ export const PLATFORM_PERMISSION_LIST = [
   { key: 'platform.view', label: 'Open the Vantage Administrator console', hint: 'See the service’s health and the Unit Instances on it.' },
   { key: 'platform.orgs', label: 'Unit Instances', hint: 'Create, rename, suspend and restore Unit Instances, and name the first Lead Unit Manager of one that has none, never yourself. Not their data.' },
   { key: 'platform.managers', label: 'Unit Manager assignment', hint: 'Add and remove Lead Unit Managers and Unit Managers in any Unit Instance, never yourself. Its Lead Unit Managers are told each time. Not its data.' },
-  { key: 'platform.settings', label: 'Platform settings', hint: 'The service’s name, sign-in announcement and feature flags; the official policy and system guidance the case diagnoser cites in every Unit Instance; and the approved course sources whose catalogs verify course values.' },
+  { key: 'platform.settings', label: 'Platform settings', hint: 'The service’s name, announcements, feature flags and operational limits; the official policy and system guidance the case diagnoser cites in every Unit Instance; and the approved course sources whose catalogs verify course values.' },
   { key: 'platform.maintenance', label: 'Controlled maintenance', hint: 'Start and end maintenance mode, with a reason, and run the database maintenance tasks. Every step is audited.' },
   { key: 'platform.accounts', label: 'Account support', hint: 'Find an account and help it sign in: unlock, sign out, temporary password, reset a second factor.' },
   { key: 'platform.staff', label: 'Vantage staff', hint: 'Grant and remove platform roles, never your own.' },

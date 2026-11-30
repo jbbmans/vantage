@@ -19,10 +19,31 @@ import type { BulkWorkInput, BulkWorkResponse, HandoffCandidate } from '../../sh
 import type { CourseEntry, CourseLookup, CourseSourceRecord } from '../../shared/courses';
 import type { DraftsResponse, FormDraft, FormDraftKind } from '../../shared/drafts';
 import type { NoticeGroup, NoticesResponse } from '../../shared/notifications';
+import type { SettingChange, SettingHistoryPage } from '../../shared/settings';
+import type { LimitGroup, LimitUnit } from '../../shared/limits';
+import type { Announcement, LiveNotices, ScheduledMaintenance } from '../../shared/announcements';
 import type { DiscussionEntry, RequestKind, RequestSummary, SpeakersResponse, Told } from '../../shared/workflowMessages';
 import type {
   ColumnRole, ComparisonResult, Drill, DrillGroup, DrillResult, ErrorReportChoices, ErrorReportLayout, ErrorReportPreview, ErrorReportsOverview, SeriesHistory, SnapshotSummary,
 } from '../../shared/errorReports';
+
+/** Which changes a history page reads: one setting, those under a prefix, one announcement or window, and from where. */
+export interface SettingHistoryFilter { setting?: string; prefix?: string; item?: string; before?: number | null }
+const historyQuery = (q: SettingHistoryFilter) => ({ setting: q.setting, prefix: q.prefix, item: q.item, before: q.before ?? undefined });
+
+/** One operational limit as the Limits page shows it (ADR-0053). */
+export interface LimitRow {
+  key: string; group: LimitGroup; label: string; hint: string; unit: LimitUnit; env: string; security: boolean; lowering: string | null;
+  floor: number; ceiling: number; set: number | null; value: number; held: boolean; lastChange: SettingChange | null;
+}
+export interface LimitApprovalRow {
+  id: string; setting: string; value: number | null; reason: string; requested_by: string; requested_by_name: string; requested_at: string;
+  status: 'pending' | 'approved' | 'denied' | 'used' | 'expired' | 'cancelled';
+  decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null; used_at: string | null; expires_at: string;
+}
+export interface LimitsResponse { limits: LimitRow[]; approvals: LimitApprovalRow[]; approvers: number; approvalHours: number }
+export interface AnnouncementsResponse { announcements: Announcement[]; most: number }
+export interface AnnouncementBody { message: string; startsAt?: string | null; endsAt?: string | null }
 
 /** A saved report as the library lists it: its name and choices, whose it is, and where it is shared. */
 export interface ReportDefinitionRow { id: string; user_id: string; name: string; type: string; params: Record<string, string>; visibility: 'private' | 'unit'; unit_id: string | null; owner_name: string | null; mine: boolean; created_at: string; updated_at: string }
@@ -141,6 +162,12 @@ export const api = {
 };
 
 export const setupStatus = () => api.get('/auth/setup');
+/**
+ * What this page shows now (ADR-0053): announcements and maintenance planned ahead, each with its end, and when that
+ * next changes. Always a background read: a banner on a page left open never keeps an idle session alive.
+ */
+export const liveNotices = (where: { org?: string; platform?: boolean } = {}, signal?: AbortSignal) =>
+  request<LiveNotices>('GET', `/me/announcements?${qs({ org: where.org, platform: where.platform ? '1' : undefined })}`, undefined, { signal, headers: { 'x-vantage-background': '1' } });
 export const runSetup = (payload: unknown) => api.post('/auth/setup', payload).then((r) => { markSignedIn(); return r; });
 export const register = (payload: unknown) => api.post('/auth/register', payload).then((r) => { markSignedIn(); return r; });
 export const login = (username: string, password: string) => api.post('/auth/login', { username, password }).then((r) => { if (r.ok) markSignedIn(); return r; });
@@ -471,11 +498,28 @@ export const platformRuntime = (patch: unknown) => api.put('/platform/runtime', 
 export type MaintenanceRequest = { enabled: true; reason: string; message?: string | null; until?: string | null } | { enabled: false; note?: string | null };
 export const platformMaintenance = (body: MaintenanceRequest) => api.post('/platform/maintenance', body);
 export const platformMaintenanceState = () => api.get('/platform/maintenance');
+/** The same, read in the background at the moment scheduled maintenance starts or ends (ADR-0053). */
+export const platformMaintenanceStateBackground = () => request('GET', '/platform/maintenance', undefined, { headers: { 'x-vantage-background': '1' } });
 export const platformMaintenanceTask = (task: string) => api.post(`/platform/maintenance/tasks/${encodeURIComponent(task)}`);
 export const platformOperations = () => api.get('/platform/operations');
 export const platformSignInHealth = () => api.get('/platform/sign-in-health');
 export const platformOidcCheck = () => api.post('/platform/sign-in-health/oidc-check');
 export const platformFlags = () => api.get('/platform/flags');
+// Each setting's history, operational limits, announcements and maintenance planned ahead (ADR-0053).
+export const platformSettingHistory = (q: SettingHistoryFilter = {}) => api.get<SettingHistoryPage>(`/platform/settings/history?${qs(historyQuery(q))}`);
+export const platformLatestChanges = (settings: readonly string[]) => api.get<{ latest: Record<string, SettingChange> }>(`/platform/settings/latest?${qs({ settings: settings.join(',') })}`);
+export const platformLimits = () => api.get<LimitsResponse>('/platform/limits');
+export const platformSetLimit = (key: string, value: number | null, approvalId?: string) => api.put<LimitsResponse & { changed: boolean; sessions: number }>(`/platform/limits/${enc(key)}`, { value, ...(approvalId ? { approvalId } : {}) });
+export const platformAskLimit = (key: string, value: number | null, reason: string) => api.post<{ approval: LimitApprovalRow }>(`/platform/limits/${enc(key)}/approvals`, { value, reason });
+export const platformAnswerLimit = (id: string, approve: boolean, note?: string) => api.post<{ approval: LimitApprovalRow }>(`/platform/limit-approvals/${enc(id)}/${approve ? 'approve' : 'deny'}`, note ? { note } : {});
+export const platformCancelLimit = (id: string) => api.post<{ approval: LimitApprovalRow }>(`/platform/limit-approvals/${enc(id)}/cancel`);
+export const platformAnnouncements = () => api.get<AnnouncementsResponse>('/platform/announcements');
+export const platformPostAnnouncement = (body: AnnouncementBody) => api.post<{ announcement: Announcement }>('/platform/announcements', body);
+export const platformEditAnnouncement = (id: string, body: Partial<AnnouncementBody>) => api.patch<{ announcement: Announcement }>(`/platform/announcements/${enc(id)}`, body);
+export const platformWithdrawAnnouncement = (id: string) => api.post<{ announcement: Announcement }>(`/platform/announcements/${enc(id)}/withdraw`);
+export const platformScheduleMaintenance = (body: { reason: string; message?: string | null; startsAt: string; endsAt: string }) => api.post<{ scheduled: ScheduledMaintenance }>('/platform/maintenance/schedule', body);
+export const platformRescheduleMaintenance = (id: string, body: { reason?: string; message?: string | null; startsAt?: string; endsAt?: string }) => api.patch<{ scheduled: ScheduledMaintenance }>(`/platform/maintenance/schedule/${enc(id)}`, body);
+export const platformCancelMaintenance = (id: string, note?: string) => api.post<{ scheduled: ScheduledMaintenance }>(`/platform/maintenance/schedule/${enc(id)}/cancel`, note ? { note } : {});
 // Official policy and official system guidance the case diagnoser cites for every Unit Instance (ADR-0022).
 export const platformCaseGuidance = () => api.get('/platform/case-guidance');
 export const platformAddCaseGuidance = (body: unknown) => api.post('/platform/case-guidance', body);
@@ -599,6 +643,13 @@ export const orgSaveErrorReportType = (orgId: string, body: unknown, id?: string
 export const orgAddStandardErrorReportTypes = (orgId: string) => api.post(orgPath(orgId, '/error-report-types/standard'));
 export const orgSaveTrainingRequirement = (orgId: string, body: unknown, id?: string) => (id ? api.patch(orgPath(orgId, `/training-requirements/${enc(id)}`), body) : api.post(orgPath(orgId, '/training-requirements'), body));
 export const orgSaveUnitSettings = (orgId: string, body: unknown) => api.patch(orgPath(orgId, '/configuration/settings'), body);
+// The Unit Instance's settings history and its own announcements (ADR-0053).
+export const orgSettingHistory = (orgId: string, q: SettingHistoryFilter = {}) => api.get<SettingHistoryPage>(orgPath(orgId, `/settings/history?${qs(historyQuery(q))}`));
+export const orgLatestChanges = (orgId: string, settings: readonly string[]) => api.get<{ latest: Record<string, SettingChange> }>(orgPath(orgId, `/settings/latest?${qs({ settings: settings.join(',') })}`));
+export const orgAnnouncements = (orgId: string) => api.get<AnnouncementsResponse>(orgPath(orgId, '/announcements'));
+export const orgPostAnnouncement = (orgId: string, body: AnnouncementBody) => api.post<{ announcement: Announcement }>(orgPath(orgId, '/announcements'), body);
+export const orgEditAnnouncement = (orgId: string, id: string, body: Partial<AnnouncementBody>) => api.patch<{ announcement: Announcement }>(orgPath(orgId, `/announcements/${enc(id)}`), body);
+export const orgWithdrawAnnouncement = (orgId: string, id: string) => api.post<{ announcement: Announcement }>(orgPath(orgId, `/announcements/${enc(id)}/withdraw`));
 export const orgConfigurationExportUrl = (orgId: string) => `/api${orgPath(orgId, '/configuration/export')}`;
 export const orgImportConfiguration = (orgId: string, file: unknown, apply: boolean) => api.post(orgPath(orgId, `/configuration/import${apply ? '?apply=1' : ''}`), file);
 // Duty scoring versions (ADR-0012): published once, withdrawn only before they take effect.

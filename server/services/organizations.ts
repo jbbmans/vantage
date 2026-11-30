@@ -10,6 +10,7 @@ import { orgCan, scopeFor, seatedOrgRole } from '../authz/scope.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { normalizeUnitSettings, type UnitSettings } from '../../shared/unitConfig.ts';
+import { recordChanges } from './settingHistory.ts';
 
 /**
  * Organizations: the tenants of the central service (ADR-0006). An organization is a tree of units with its own
@@ -118,13 +119,17 @@ export function updateOrganization(ctx: AppContext, actor: SessionUser, orgId: s
   const settings = { ...orgSettings(org), ...(patch.settings ?? {}) };
   if (!['approval', 'notify'].includes(settings.vantageAccess)) throw badRequest('Vantage access is approval or notify.');
   const shortName = patch.short_name === undefined ? org.short_name : (patch.short_name?.trim() || null);
+  const before = { name: org.name, shortName: org.short_name, vantageAccess: orgSettings(org).vantageAccess };
+  const after = { name, shortName, vantageAccess: settings.vantageAccess };
+  const changed = [patch.name !== undefined && 'name', patch.short_name !== undefined && 'short name', patch.settings && `settings (${Object.keys(patch.settings).join(', ')})`].filter(Boolean).join(', ');
   ctx.db.transaction(() => {
     ctx.db.prepare('UPDATE organizations SET name = ?, short_name = ?, settings = ?, updated_at = ? WHERE id = ?').run(name, shortName, JSON.stringify(settings), now(), orgId);
     // The root unit carries the organization's name; renaming one renames the other.
     if (org.root_unit_id) ctx.db.prepare('UPDATE units SET name = ?, short_name = ? WHERE id = ?').run(name, shortName, org.root_unit_id);
+    // Each one that changed, with its value before and after, in the Unit Instance's history (ADR-0053).
+    recordChanges(ctx, { scope: 'org', orgId, actorId: actor.id }, ['name', 'shortName', 'vantageAccess'], before, after);
+    audit(ctx, { actor_id: actor.id, action: 'organization_updated', category, entity: 'organization', entity_id: orgId, org_id: orgId, detail: changed, ip });
   })();
-  const changed = [patch.name !== undefined && 'name', patch.short_name !== undefined && 'short name', patch.settings && `settings (${Object.keys(patch.settings).join(', ')})`].filter(Boolean).join(', ');
-  audit(ctx, { actor_id: actor.id, action: 'organization_updated', category, entity: 'organization', entity_id: orgId, org_id: orgId, detail: changed, ip });
   return publicOrg(getOrg(ctx, orgId)!);
 }
 
