@@ -36,8 +36,9 @@ reads nothing new and lists nothing another page would not show the same person.
 5. **Started, not finished:** drafts waiting on their author, newest first, then readiness fields left empty.
 
 A career step with no date or one more than 14 days off is a plan, not something due, and stays in "Your record and
-development". What waits on someone else (a request they asked that can still be answered, work waiting or blocked,
-and work at verification with a review they asked for) stays in "Waiting on someone else" and is not counted.
+development", unless that same step is in the list. What waits on someone else (a request they asked that can still be
+answered, work waiting or blocked, work at verification with a review they asked for, and their own tasks marked
+waiting) stays in "Waiting on someone else" and is counted there, not in the list.
 
 The list shows its first 8 rows with Show all. Each stretch has a small heading. The masthead says how many things
 need the person and how many are overdue, and how many wait on others.

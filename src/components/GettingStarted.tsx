@@ -35,7 +35,7 @@ export default function GettingStarted() {
       { key: 'password', title: 'Your own password', hint: 'Set when you first signed in.', done: true, icon: KeyRound, action: 'Done' },
       { key: 'secure', title: 'Protect your sign-in', hint: 'Add a passkey or an authenticator app, so a password alone is never enough.', done: Boolean(user.passkeys || user.totp_enabled), icon: ShieldCheck, to: '/settings?tab=security', action: 'Secure' },
       { key: 'profile', title: 'Check your profile', hint: 'Rank, MOS and an email for reset links. Rank decides JEPES or FITREP.', done: Boolean(user.rank_id && user.mos && user.email), icon: UserRound, to: '/settings?tab=profile', action: 'Review' },
-      { key: 'first', title: 'Log your first activity', hint: `One sentence is enough. Choose Log activity at the top of the page, or the + at the foot of a narrow screen.${shortcuts ? ' Or press N anywhere.' : ''}`, done: Boolean(summary.data?.personal?.any_activity), icon: PenLine },
+      { key: 'first', title: 'Log your first activity', hint: `One sentence is enough. Choose Log activity, the + at the top of the page, or the + at the foot of a narrow screen.${shortcuts ? ' Or press N anywhere.' : ''}`, done: Boolean(summary.data?.personal?.any_activity), icon: PenLine },
       { key: 'team', title: view ? `Meet ${viewLabel(view)}` : 'Meet your team', hint: 'Who is on your team, and the goals it and its command are working toward.', done: teamSeen(user.id), icon: Users, to: '/team', action: 'Open' },
     ];
   }, [user, summary.data, view, shortcuts]);

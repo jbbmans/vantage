@@ -25,7 +25,7 @@ import { REQUEST_KIND_LABELS } from '../../shared/requestKinds';
 import type { RequestSummary } from '../../shared/workflowMessages';
 import { DEFAULT_PERIOD, rangeForPeriod, formatDate, formatNumber } from '../../shared/metrics';
 import { todayActions } from '../../shared/health';
-import { todayList, needsLede, type Need, type NeedTier, type TodayList } from '../../shared/today';
+import { todayList, needsLede, waitingCount, type Need, type NeedStep, type NeedTier, type TodayList } from '../../shared/today';
 import { goalPace } from '../../shared/metricEngine';
 import { cn, timeAgo, todayIso } from '@/lib/utils';
 import { useView } from '@/lib/view';
@@ -55,8 +55,10 @@ export default function Dashboard() {
   const drafts = useDrafts();
   const career = useCareer();
   const duty = useDutySummary();
-  const { data: goals } = useGoals();
-  const { data: readiness } = useReadiness();
+  const goalList = useGoals();
+  const goals = goalList.data;
+  const readinessRead = useReadiness();
+  const readiness = readinessRead.data;
   const track = useTrack();
   const summary = useRecordSummary({});
 
@@ -73,17 +75,24 @@ export default function Dashboard() {
     dutyReturned: duty.data?.mine.returned,
     actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end }),
   }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, readiness, track]);
-  const capped = (requests.data?.asked_of_you.length ?? 0) >= REQUESTS_LISTED || (requests.data?.you_asked.length ?? 0) >= REQUESTS_LISTED;
+  // A request list that came back at its length may have more. "You asked" lists open requests first, so only its open
+  // ones count; they feed both what needs the person (to withdraw) and what waits on others.
+  const openAsked = (requests.data?.you_asked || []).filter((r) => r.state === 'open').length;
+  const waitingCapped = openAsked >= REQUESTS_LISTED;
+  const capped = (requests.data?.asked_of_you.length ?? 0) >= REQUESTS_LISTED || waitingCapped;
   // The list waits for every read it is built from, so it does not settle in one order and then move. A read that fails
   // is said, and the list never claims nothing needs the person while part of it is missing.
-  const sources = [assigned, requests, taskList, drafts, career, duty];
+  const sources = [assigned, requests, taskList, drafts, career, duty, goalList, readinessRead];
   const loading = sources.some((q) => q.isPending);
   const failed = sources.some((q) => q.isError && !q.data);
   const retry = () => { for (const q of sources) if (q.isError) q.refetch(); };
-  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped });
+  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped, waitingCapped });
   const leader = view?.level === 'full';
   const holding = list.needs.some((n) => n.kind === 'work') || list.waiting.work.length > 0;
-  const stepListed = list.needs.some((n) => n.kind === 'step');
+  // The next career step is in "Your record and development" unless that same step is in the list.
+  const nextStep: NeedStep | null = (career.data?.steps || []).find((s: NeedStep) => s.status === 'in_progress' || s.status === 'planned') ?? null;
+  const stepListed = Boolean(nextStep && list.needs.some((n) => n.kind === 'step' && n.step.id === nextStep.id));
+  const waitingAny = waitingCount(list) > 0;
 
   return (
     <div className="page">
@@ -98,14 +107,18 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <NeedsYou list={list} loading={loading} failed={failed} onRetry={retry} />
+          <NeedsYou list={list} loading={loading} failed={failed} capped={capped} onRetry={retry} />
 
-          {(list.waiting.requests.length > 0 || list.waiting.work.length > 0) && (
+          {waitingAny && (
             <Panel title="Waiting on someone else" subtitle="Elapsed time, shown separately from work. Nothing here needs you until it moves." padded={false}>
               {list.waiting.requests.length > 0 && <RequestGroup title="You asked" rows={list.waiting.requests} />}
               {list.waiting.work.length > 0 && (<>
                 {list.waiting.requests.length > 0 && <SubHead>Work</SubHead>}
                 <ul className="divide-y divide-line">{list.waiting.work.map((item) => <WorkRow key={item.id} item={item} />)}</ul>
+              </>)}
+              {list.waiting.tasks.length > 0 && (<>
+                {(list.waiting.requests.length > 0 || list.waiting.work.length > 0) && <SubHead>Tasks</SubHead>}
+                <ul className="divide-y divide-line">{list.waiting.tasks.map((task) => <NeedItem key={task.id} need={{ key: `task:${task.id}`, tier: 'holding', kind: 'task', task }} />)}</ul>
               </>)}
             </Panel>
           )}
@@ -115,7 +128,7 @@ export default function Dashboard() {
 
         <div className="space-y-4">
           <Changes />
-          <PersonalPanel summary={summary.data} goals={ownGoals} hideStep={stepListed} />
+          <PersonalPanel summary={summary.data} goals={ownGoals} nextStep={nextStep} stepListed={stepListed} />
           <PickUp />
         </div>
       </div>
@@ -139,7 +152,7 @@ const TIER_HEADING: Record<NeedTier, string> = {
 };
 
 /** Everything that needs the person, in one order (shared/today.ts), under a heading for each stretch of it. */
-function NeedsYou({ list, loading, failed, onRetry }: { list: TodayList; loading: boolean; failed: boolean; onRetry: () => void }) {
+function NeedsYou({ list, loading, failed, capped, onRetry }: { list: TodayList; loading: boolean; failed: boolean; capped: boolean; onRetry: () => void }) {
   const [all, setAll] = useState(false);
   const listId = useId();
   const shown = all ? list.needs : list.needs.slice(0, NEEDS_SHOWN);
@@ -156,7 +169,7 @@ function NeedsYou({ list, loading, failed, onRetry }: { list: TodayList; loading
         <div className="min-w-0 flex-1 basis-32">
           <div className="flex items-baseline gap-2">
             <h2 id="needs-you" className="text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">Needs you</h2>
-            {!loading && list.needs.length > 0 && <span className="fig text-xs text-ink-3">{formatNumber(list.needs.length)}</span>}
+            {!loading && list.needs.length > 0 && <span className="fig text-xs text-ink-3">{formatNumber(list.needs.length)}{capped ? ' or more' : ''}</span>}
           </div>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-3">In the order to take it: what is overdue, what you are asked, what is due soon, what you hold, then what you started.</p>
         </div>
@@ -244,7 +257,7 @@ function NeedRow({ to, badge, tone = 'neutral', overdue = false, title, detail, 
             {overdue && <Badge tone="bad" className="shrink-0">Overdue</Badge>}
             <span className="line-clamp-2 min-w-0 text-sm font-medium text-ink sm:line-clamp-1" title={title}>{title}</span>
           </span>
-          {detail && <span className="mt-0.5 block text-xs text-ink-3">{detail}</span>}
+          {detail && <span className="mt-0.5 line-clamp-2 break-words text-xs text-ink-3">{detail}</span>}
         </span>
         {meta && <span className="shrink-0 text-xs text-ink-3">{meta}</span>}
       </Link>
@@ -407,10 +420,9 @@ function Changes() {
 /** The person's own figures and where their goals stand. Reminders with a date are in Needs you, so they are not here too. */
 type Goals = NonNullable<ReturnType<typeof useGoals>['data']>;
 
-function PersonalPanel({ summary, goals, hideStep }: { summary: any; goals: Goals; hideStep: boolean }) {
-  const career = useCareer();
+function PersonalPanel({ summary, goals, nextStep, stepListed }: { summary: any; goals: Goals; nextStep: NeedStep | null; stepListed: boolean }) {
   const active = goals.filter((g) => g.status === 'active').slice(0, 2);
-  const nextStep = hideStep ? null : (career.data?.steps || []).find((s: any) => s.status === 'in_progress' || s.status === 'planned');
+  const step = stepListed ? null : nextStep;
   return (
     // The ledger line opens the record, so the panel needs no second link to it.
     <Panel title="Your record and development">
@@ -436,12 +448,12 @@ function PersonalPanel({ summary, goals, hideStep }: { summary: any; goals: Goal
             </li>
           );
         })}
-        {nextStep && (
+        {step && (
           <li>
-            <Link to="/career" className="flex items-start gap-1.5 text-ink hover:underline"><GraduationCap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden /><span>Next career step: {nextStep.title}{nextStep.due_date ? <span className="text-ink-3"> · by <DateText value={nextStep.due_date} /></span> : null}</span></Link>
+            <Link to="/career" className="flex items-start gap-1.5 text-ink hover:underline"><GraduationCap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden /><span>Next career step: {step.title}{step.due_date ? <span className="text-ink-3"> · by <DateText value={step.due_date} /></span> : null}</span></Link>
           </li>
         )}
-        {!active.length && !nextStep && !hideStep && <li className="text-ink-3">Set a goal or a career step and it shows here.</li>}
+        {!active.length && !nextStep && <li className="text-ink-3">Set a goal or a career step and it shows here.</li>}
       </ul>
     </Panel>
   );

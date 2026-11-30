@@ -110,12 +110,17 @@ test('a request of theirs nobody can answer any more needs them, to withdraw it;
   assert.equal(list.waiting.requests.length, 0);
 });
 
-test('only their own open tasks are listed; completed and waiting ones are not', () => {
+test('only their own open tasks are listed; completed ones are not, and waiting ones wait on someone else', () => {
   const list = todayList({
     today: TODAY, me: ME,
-    tasks: [task('mine'), task('theirs', { user_id: ME, assignee_id: 'u-other' }), task('assigned', { user_id: 'u-lead', assignee_id: ME }), task('done', { status: 'completed' }), task('paused', { status: 'waiting' })],
+    tasks: [
+      task('mine'), task('theirs', { user_id: ME, assignee_id: 'u-other' }), task('assigned', { user_id: 'u-lead', assignee_id: ME }), task('done', { status: 'completed' }),
+      task('paused', { status: 'waiting' }), task('late pause', { status: 'waiting', due_date: '2026-11-01' }), task('their pause', { status: 'waiting', user_id: 'u-other', assignee_id: 'u-other' }),
+    ],
   });
   assert.deepEqual(keysOf(list), ['task:assigned', 'task:mine']);
+  assert.deepEqual(list.waiting.tasks.map((t) => t.id), ['late pause', 'paused'], 'their own waiting tasks, dated first, and nobody else\'s');
+  assert.equal(list.overdue, 0, 'a task waiting on someone else is not counted overdue');
   assert.deepEqual(keysOf(todayList({ today: TODAY, me: null, tasks: [task('mine')] })), [], 'nobody signed in, no tasks');
 });
 
@@ -148,4 +153,8 @@ test('the masthead says how many things need the person, how many are overdue, a
   });
   assert.equal(needsLede(more), '2 things need you. 1 is waiting on someone else.');
   assert.equal(needsLede(more, { capped: true }), '2 or more things need you. 1 is waiting on someone else.');
+  assert.equal(needsLede(more, { waitingCapped: true }), '2 things need you. 1 or more are waiting on someone else.');
+  const paused = todayList({ today: TODAY, me: ME, tasks: [task('p', { status: 'waiting' })] });
+  assert.equal(needsLede(paused), 'Nothing needs you right now. 1 is waiting on someone else.', 'a waiting task is counted as waiting');
+  assert.equal(needsLede(one, { capped: true }), '1 or more things need you, 1 of them overdue.');
 });

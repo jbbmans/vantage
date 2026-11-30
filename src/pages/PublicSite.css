@@ -173,7 +173,8 @@
 .ps-player { border-radius: 4px; overflow: hidden; background: rgb(12 25 48); box-shadow: 0 0 0 1px rgb(var(--ps-line)); }
 .ps-player video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; }
 .ps-video .mission-video-list { display: grid; gap: 6px; align-content: start; }
-.ps-video .mission-video-list { max-height: 22rem; overflow-y: auto; padding: 2px; }
+/* A scroll box clips at its padding edge, so it keeps room for a button's focus ring (2px wide, 2px out). */
+.ps-video .mission-video-list { max-height: 22rem; overflow-y: auto; padding: 4px; }
 @media (min-width: 1024px) { .ps-video .mission-video-list { max-height: 26rem; } }
 .ps-video .mission-video-list button {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px; text-align: left; cursor: pointer;
