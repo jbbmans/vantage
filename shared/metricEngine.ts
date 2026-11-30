@@ -97,8 +97,41 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function measuresOf(row: OutcomeRow, cfg: MetricsConfig = DEFAULT_METRICS): Measure[] {
-  const out: Measure[] = [];
+interface MoneyKind { metricId: string; metricLabel: string; unitKey: string; headline: boolean }
+interface UnitKind { unit: string; time: boolean; metricId: string; unitKey: string }
+
+/**
+ * What a value type and a unit name come to (the metric, its label and key, whether it is time or totals into the
+ * headline), worked out once for each different one in a read rather than once per entry.
+ */
+function kindsFor(cfg: MetricsConfig) {
+  const money = new Map<unknown, MoneyKind>();
+  const units = new Map<unknown, UnitKind>();
+  return {
+    money(type: string | null | undefined): MoneyKind {
+      let kind = money.get(type);
+      if (!kind) {
+        const typeKey = String(type ?? '').trim().toLowerCase();
+        const defined = cfg.value_types.find((t) => t.key.toLowerCase() === typeKey);
+        const label = defined?.label || (typeKey ? String(type) : cfg.currency_label);
+        kind = { metricId: moneyMetricId(type), metricLabel: `${cfg.currency_label}, ${label}`, unitKey: `money:${typeKey || 'unclassified'}`, headline: isSummable(type, cfg) };
+        money.set(type, kind);
+      }
+      return kind;
+    },
+    unit(label: string | null | undefined): UnitKind {
+      let kind = units.get(label);
+      if (!kind) {
+        const unit = (label || 'items').trim();
+        kind = { unit, time: isTimeUnit(unit), metricId: quantityMetricId(unit), unitKey: unitKeyOf(unit) };
+        units.set(label, kind);
+      }
+      return kind;
+    },
+  };
+}
+
+function measuresInto(out: Measure[], row: OutcomeRow, cfg: MetricsConfig, kinds: ReturnType<typeof kindsFor>) {
   const date = String(row.date || '').slice(0, 10);
   const dimensions: Record<string, string | null> = {
     category: row.category ?? null,
@@ -111,24 +144,22 @@ export function measuresOf(row: OutcomeRow, cfg: MetricsConfig = DEFAULT_METRICS
 
   const amount = num(row.dollar_amount);
   if (amount != null && amount !== 0) {
-    const typeKey = String(row.dollar_type ?? '').trim().toLowerCase();
-    const defined = cfg.value_types.find((t) => t.key.toLowerCase() === typeKey);
-    const label = defined?.label || (typeKey ? String(row.dollar_type) : cfg.currency_label);
+    const kind = kinds.money(row.dollar_type);
     out.push({
-      outcomeId: row.id, metricId: moneyMetricId(row.dollar_type), metricLabel: `${cfg.currency_label}, ${label}`,
-      kind: 'money', unit: cfg.currency_label, unitKey: `money:${typeKey || 'unclassified'}`,
-      value: amount, date, headline: isSummable(row.dollar_type, cfg), dimensions,
+      outcomeId: row.id, metricId: kind.metricId, metricLabel: kind.metricLabel,
+      kind: 'money', unit: cfg.currency_label, unitKey: kind.unitKey,
+      value: amount, date, headline: kind.headline, dimensions,
     });
   }
 
   const quantity = num(row.quantity);
-  const unit = (row.unit_label || 'items').trim();
+  const unit = kinds.unit(row.unit_label);
   const hoursField = num(row.hours);
-  const hours = hoursField != null && hoursField !== 0 ? hoursField : quantity != null && quantity !== 0 && isTimeUnit(unit) ? quantity : null;
-  if (quantity != null && quantity !== 0 && !isTimeUnit(unit)) {
+  const hours = hoursField != null && hoursField !== 0 ? hoursField : quantity != null && quantity !== 0 && unit.time ? quantity : null;
+  if (quantity != null && quantity !== 0 && !unit.time) {
     out.push({
-      outcomeId: row.id, metricId: quantityMetricId(unit), metricLabel: unit,
-      kind: 'quantity', unit, unitKey: unitKeyOf(unit),
+      outcomeId: row.id, metricId: unit.metricId, metricLabel: unit.unit,
+      kind: 'quantity', unit: unit.unit, unitKey: unit.unitKey,
       value: quantity, date, headline: true, dimensions,
     });
   }
@@ -140,12 +171,29 @@ export function measuresOf(row: OutcomeRow, cfg: MetricsConfig = DEFAULT_METRICS
       value: hours, date, headline: true, dimensions,
     });
   }
+}
 
+export function measuresOf(row: OutcomeRow, cfg: MetricsConfig = DEFAULT_METRICS): Measure[] {
+  const out: Measure[] = [];
+  measuresInto(out, row, cfg, kindsFor(cfg));
   return out;
 }
 
 export function measuresOfAll(rows: OutcomeRow[], cfg: MetricsConfig = DEFAULT_METRICS): Measure[] {
-  return rows.flatMap((r) => measuresOf(r, cfg));
+  const out: Measure[] = [];
+  const kinds = kindsFor(cfg);
+  for (const row of rows) measuresInto(out, row, cfg, kinds);
+  return out;
+}
+
+/** Each row's measures, row by row: what measuresOfAll gives, kept apart by the row each came from. */
+export function measuresByRow(rows: OutcomeRow[], cfg: MetricsConfig = DEFAULT_METRICS): Measure[][] {
+  const kinds = kindsFor(cfg);
+  return rows.map((row) => {
+    const out: Measure[] = [];
+    measuresInto(out, row, cfg, kinds);
+    return out;
+  });
 }
 
 export function dedupe(measures: Measure[]): Measure[] {
@@ -162,12 +210,16 @@ export function dedupe(measures: Measure[]): Measure[] {
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** One figure from its values in date order, as the aggregation reads them. */
+/**
+ * One figure from its values in date order, as the aggregation reads them. The largest and smallest are taken pairwise,
+ * which gives what Math.max(...values) gives without passing every value as an argument (that throws past about a
+ * hundred thousand).
+ */
 export function aggregateValues(aggregation: Aggregation, values: number[]): number {
   if (!values.length) return 0;
   switch (aggregation) {
-    case 'max': return Math.max(...values);
-    case 'min': return Math.min(...values);
+    case 'max': return values.reduce((a, b) => Math.max(a, b));
+    case 'min': return values.reduce((a, b) => Math.min(a, b));
     case 'average': return round(values.reduce((a, b) => a + b, 0) / values.length);
     case 'latest': return values[values.length - 1];
     case 'distinct': return values.length;
@@ -202,31 +254,47 @@ export function selectMeasures(measures: Measure[], opts: AggregateOptions = {})
   });
 }
 
-export function totals(measures: Measure[], opts: AggregateOptions = {}): MetricTotal[] {
-  const aggregation = opts.aggregation || 'sum';
+const byDate = (a: Measure, b: Measure) => a.date.localeCompare(b.date);
+
+/** Measures in date order; the sort is stable, so measures of one day keep the order they came in. */
+export const inDateOrder = (measures: Measure[]): Measure[] => [...measures].sort(byDate);
+
+/**
+ * One figure per metric from measures already chosen (selectMeasures), in a single pass: grouped by metric in the order
+ * each metric first appears, each group in date order. `dated` is the same measures already in date order (inDateOrder),
+ * which spares a sort per group and gives the same groups, since a stable sort of the whole keeps each group's ties in
+ * the order they came in. Outcome ids are gathered only when `ids` asks for them.
+ */
+export function figuresOf(chosen: Measure[], aggregation: Aggregation, opts: { dated?: Measure[]; ids: true }): MetricTotal[];
+export function figuresOf(chosen: Measure[], aggregation: Aggregation, opts?: { dated?: Measure[]; ids?: false }): MetricFigure[];
+export function figuresOf(chosen: Measure[], aggregation: Aggregation, { dated, ids = false }: { dated?: Measure[]; ids?: boolean } = {}): Array<MetricFigure | MetricTotal> {
   const groups = new Map<string, Measure[]>();
-  for (const m of selectMeasures(measures, opts)) {
-    const list = groups.get(m.metricId);
-    if (list) list.push(m); else groups.set(m.metricId, [m]);
-  }
-  const out: MetricTotal[] = [];
+  for (const m of chosen) if (!groups.has(m.metricId)) groups.set(m.metricId, []);
+  for (const m of dated ?? chosen) groups.get(m.metricId)!.push(m);
+  const out: Array<MetricFigure | MetricTotal> = [];
   for (const [metricId, list] of groups) {
-    const ordered = [...list].sort((a, b) => a.date.localeCompare(b.date));
+    const ordered = dated ? list : list.sort(byDate);
     const head = ordered[0];
-    out.push({
+    const outcomes = new Set(ordered.map((m) => m.outcomeId));
+    const figure: MetricFigure = {
       metricId, metricLabel: head.metricLabel, kind: head.kind, unit: head.unit, unitKey: head.unitKey,
       aggregation, value: aggregateValues(aggregation, ordered.map((m) => m.value)),
-      outcomes: new Set(ordered.map((m) => m.outcomeId)).size,
+      outcomes: outcomes.size,
       headline: head.headline,
-      contributors: [...new Set(ordered.map((m) => m.outcomeId))],
-    });
+    };
+    out.push(ids ? { ...figure, contributors: [...outcomes] } : figure);
   }
   return out.sort((a, b) => Number(b.headline) - Number(a.headline) || Math.abs(b.value) - Math.abs(a.value));
 }
 
+export function totals(measures: Measure[], opts: AggregateOptions = {}): MetricTotal[] {
+  return figuresOf(selectMeasures(measures, opts), opts.aggregation || 'sum', { ids: true });
+}
+
+/** One metric's total. Only that metric's measures are totalled: a metric's figure never depends on another's. */
 export function totalFor(measures: Measure[], metricId: string, opts: AggregateOptions = {}): MetricTotal | null {
   const id = canonicalMetricId(metricId);
-  return totals(measures, opts).find((t) => t.metricId === id) || null;
+  return totals(measures.filter((m) => m.metricId === id), opts)[0] || null;
 }
 
 export function headline(measures: Measure[], opts: AggregateOptions = {}): { headline: MetricTotal[]; tracked: MetricTotal[] } {
@@ -236,11 +304,36 @@ export function headline(measures: Measure[], opts: AggregateOptions = {}): { he
 
 export interface Bucket { key: string; from: string; to: string; label: string }
 
+/**
+ * Which buckets hold each measure, keeping the measures' own order inside each bucket. Buckets in order that do not
+ * touch (each ends before the next begins, as months do) hold a measure in at most one, found by binary search: the last
+ * bucket beginning on or before its day, if that bucket has not ended by then. Any other set of buckets is tested one
+ * bucket at a time, so a measure can be in several.
+ */
+export function bucketMeasures(measures: Measure[], buckets: Bucket[]): Measure[][] {
+  const held = buckets.map((): Measure[] => []);
+  const apart = buckets.every((b, i) => i === 0 || (buckets[i - 1].from < b.from && buckets[i - 1].to < b.from));
+  if (!apart) {
+    buckets.forEach((b, i) => { held[i] = measures.filter((m) => m.date >= b.from && m.date <= b.to); });
+    return held;
+  }
+  for (const m of measures) {
+    let lo = 0, hi = buckets.length - 1, at = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (buckets[mid].from <= m.date) { at = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    if (at >= 0 && m.date <= buckets[at].to) held[at].push(m);
+  }
+  return held;
+}
+
 export function series(measures: Measure[], metricId: string, buckets: Bucket[], opts: AggregateOptions = {}) {
   const id = canonicalMetricId(metricId);
   const selected = selectMeasures(measures, opts).filter((m) => m.metricId === id);
-  return buckets.map((b) => {
-    const inBucket = selected.filter((m) => m.date >= b.from && m.date <= b.to);
+  const held = bucketMeasures(selected, buckets);
+  return buckets.map((b, i) => {
+    const inBucket = held[i];
     return {
       key: b.key, label: b.label,
       value: aggregateValues(opts.aggregation || 'sum', inBucket.map((m) => m.value)),

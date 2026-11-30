@@ -1,0 +1,56 @@
+{
+  "scenarios": {
+    "handoff-candidates": {
+      "scale": "one case, a unit of 300 people (before: 2,120 statements, 14 ms)",
+      "ms": 40,
+      "statements": 20,
+      "stallMs": 40
+    },
+    "bulk-handoff-candidates": {
+      "scale": "100 cases, a unit of 300 people (before: 2,418 statements, 95 ms)",
+      "ms": 60,
+      "statements": 20,
+      "stallMs": 60
+    },
+    "goal-list": {
+      "scale": "60 goals over 9,000 entries (before: 471 statements, 347 ms)",
+      "ms": 200,
+      "statements": 24,
+      "stallMs": 200
+    },
+    "unit-metrics": {
+      "scale": "All time over 50,000 shared entries (before: 1,814 ms, all of it holding the loop)",
+      "ms": 900,
+      "statements": 18,
+      "stallMs": 900
+    },
+    "account-import": {
+      "scale": "500 accounts at 600,000 iterations; the suite imports 40 (before: the loop held for the whole import, about 40 s)",
+      "statements": 16133,
+      "stallMs": 1000
+    },
+    "password-change": {
+      "scale": "one change at 600,000 iterations (before: the loop held 85 ms)",
+      "statements": 19,
+      "stallMs": 40
+    }
+  },
+  "bundles": {
+    "index": {
+      "js": 292864,
+      "css": 25600
+    },
+    "public": {
+      "js": 107520,
+      "css": 6144
+    },
+    "console": {
+      "js": 316416,
+      "css": 25600
+    },
+    "admin": {
+      "js": 345088,
+      "css": 25600
+    }
+  }
+}

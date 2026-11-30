@@ -629,13 +629,14 @@ platformRouter.get('/accounts', requirePlatform('platform.accounts'), wrap((req,
   res.json({ accounts: rows });
 }));
 
-const accountTarget = (req: Request) => {
+/** The account a support action is on. `actor` is the staff member as they stand now, after a wait (ADR-0035). */
+const accountTarget = (req: Request, actor: SessionUser = req.user) => {
   const id = String(req.params.userId);
   const row = req.ctx.db.prepare('SELECT id, username, active FROM users WHERE id = ?').get(id) as { id: string; username: string; active: number } | undefined;
   if (!row) throw notFound('No such account.');
   // A staff member's account is recovered only by a Lead Vantage Administrator: support cannot take over the people above it.
   const theirRoles = platformRolesOf(req.ctx, id);
-  if (theirRoles.length && id !== req.user.id && !req.user.platformPermissions.includes('platform.staff')) throw forbidden('Only a Lead Vantage Administrator changes another staff member’s sign-in.', 'staff_account');
+  if (theirRoles.length && id !== actor.id && !actor.platformPermissions.includes('platform.staff')) throw forbidden('Only a Lead Vantage Administrator changes another staff member’s sign-in.', 'staff_account');
   return row;
 };
 
@@ -673,17 +674,21 @@ platformRouter.post('/accounts/:userId/logout', requirePlatform('platform.accoun
   res.json({ ok: true, sessionsRevoked: revoked });
 }));
 
-platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('platform.accounts'), wrap((req, res) => {
+platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('platform.accounts'), wrap(async (req, res) => {
   const ctx = req.ctx;
-  const target = accountTarget(req);
-  if (target.id === req.user.id) throw badRequest('Use Change password for your own account.');
+  if (accountTarget(req).id === req.user.id) throw badRequest('Use Change password for your own account.');
   const approvalId = approvalIdOf(req);
   const hex = randomBytes(10).toString('hex');
   const password = `${hex.slice(0, 8)}-${hex.slice(8, 16)}-${hex.slice(16)}`;
+  const hash = await hashPassword(password);
+  // Decided again once the hash is ready (ADR-0035): the session still live and confirmed, the staff member still holding
+  // the permission, and the account read as it stands, then the approval spent with the write.
+  const actor = freshPlatformAuthority(ctx, req.sessionId, req.user.id, 'platform.accounts');
+  const target = accountTarget(req, actor);
   const approval = ctx.db.transaction(() => {
-    const used = useApproval(ctx, req.user, target.id, 'temporary_password', approvalId);
+    const used = useApproval(ctx, actor, target.id, 'temporary_password', approvalId);
     // A new password is support's answer to a locked account, so it unlocks it too.
-    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, failed_sign_ins = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(hashPassword(password), now(), target.id);
+    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, failed_sign_ins = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(hash, now(), target.id);
     return used;
   })();
   const revoked = invalidateUserSessions(ctx, target.id);

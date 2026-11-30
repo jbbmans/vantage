@@ -106,9 +106,16 @@ export function restoreSignedInMarker(req: Request, res: Response): boolean {
   return true;
 }
 
-/** A hash made the old way is replaced while the password is in hand, so the instance moves to PBKDF2 as people sign in. */
-export function rehashIfOld(ctx: AppContext, userId: string, password: string, stored: string) {
-  if (needsRehash(stored)) ctx.db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(hashPassword(password), userId, stored);
+/**
+ * A hash made the old way is replaced while the password is in hand, so the instance moves to PBKDF2 as people sign in.
+ * The new hash is made first, off the event loop, and what comes back is the write, for the caller to make once it has
+ * read the account again (ADR-0035). It writes only while the stored hash is still the one the password was checked
+ * against, so a password changed meanwhile is never overwritten.
+ */
+export async function rehashIfOld(ctx: AppContext, userId: string, password: string, stored: string): Promise<() => void> {
+  if (!needsRehash(stored)) return () => undefined;
+  const hash = await hashPassword(password);
+  return () => { ctx.db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(hash, userId, stored); };
 }
 
 /** The notice to acknowledge before sign-in, if this instance shows one. */
@@ -160,7 +167,7 @@ authRouter.use((req, _res, next) => {
   next();
 });
 
-authRouter.post('/setup', wrap((req, res) => {
+authRouter.post('/setup', wrap(async (req, res) => {
   const ctx = req.ctx;
   const ip = clientIp(req);
   const limited = limiters.loginIp.limited(ip);
@@ -173,10 +180,13 @@ authRouter.post('/setup', wrap((req, res) => {
   const body = parse(setupSchema, req.body);
   const unitId = slug(body.unit_short_name || body.unit_name);
   if (!unitId) throw badRequest('That unit name produces an empty code.', { fieldErrors: { unit_name: 'Use letters or numbers.' } });
+  const hash = await hashPassword(body.password);
   const id = newId();
   ctx.db.transaction(() => {
+    // Counted again with the write: two set-ups sent together both pass the first count while their passwords hash.
+    if (userCount(ctx) > 0) throw conflict('Vantage is already set up.', 'already_setup');
     ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, body.username, body.email || null, hashPassword(body.password), body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
+      .run(id, body.username, body.email || null, hash, body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
     // The first account owns the service, and the first organization (its first unit founds it, ADR-0006).
     ctx.db.prepare("INSERT INTO platform_roles (user_id, role, granted_by, created_at) VALUES (?, 'owner', NULL, ?)").run(id, now());
     ctx.db.prepare('INSERT INTO units (id, code, name, short_name, echelon, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(unitId, unitId, body.unit_name, body.unit_short_name || null, 'command', now());
@@ -189,22 +199,28 @@ authRouter.post('/setup', wrap((req, res) => {
   return finishSignIn(req, res, user, 'password', 'setup');
 }));
 
-authRouter.post('/register', wrap((req, res) => {
+authRouter.post('/register', wrap(async (req, res) => {
   const ctx = req.ctx;
   const ip = clientIp(req);
-  assertPasswordsAccepted(ctx, 'Vantage requires a CAC here. Accounts are created from your Unit Instance’s personnel roster.');
-  if (!ctx.runtime.selfRegistration) throw notFound('Self-registration is not enabled. Ask a leader for an invitation.');
-  if (userCount(ctx) === 0) throw conflict('The deployment must be initialized before accounts can self-register.', 'setup_required');
+  const open = () => {
+    assertPasswordsAccepted(ctx, 'Vantage requires a CAC here. Accounts are created from your Unit Instance’s personnel roster.');
+    if (!ctx.runtime.selfRegistration) throw notFound('Self-registration is not enabled. Ask a leader for an invitation.');
+    if (userCount(ctx) === 0) throw conflict('The deployment must be initialized before accounts can self-register.', 'setup_required');
+  };
+  open();
   const limited = limiters.registerIp.limited(ip);
   if (limited) throw tooMany('Too many accounts were requested from this connection. Try again later.', limited.retryAfter, 'registration_throttled');
   limiters.registerIp.bump(ip);
   const body = parse(registrationSchema, req.body);
+  const hash = await hashPassword(body.password);
+  // Decided again after the hash (ADR-0035): registration turned off, or the address taken, meanwhile is seen.
+  open();
   if (body.rank_id && !ctx.db.prepare('SELECT 1 FROM ranks WHERE id = ?').get(body.rank_id)) throw badRequest('No such rank.', { fieldErrors: { rank_id: 'No such rank.' } });
   if (body.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(body.email)) throw badRequest('That email is already in use.', { fieldErrors: { email: 'Already in use.' } });
   const id = newId();
   try {
     ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, body.username, body.email || null, hashPassword(body.password), body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
+      .run(id, body.username, body.email || null, hash, body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw badRequest('That username is unavailable.', { fieldErrors: { username: 'That username is unavailable.' } });
     throw error;
@@ -245,6 +261,7 @@ authRouter.post('/login', wrap(async (req, res) => {
     if (recordFailure(ctx, row.id, { ip, where: 'password' })) assertNotLocked(ctx, row.id);
     throw unauthorized('Username or password is incorrect.', 'bad_credentials');
   }
+  const rehash = await rehashIfOld(ctx, row.id, password, row.password_hash);
   // The account as it stands now, not as it stood when the password began to be checked (ADR-0035): a reset, a session
   // wipe or a deactivation meanwhile ends this sign-in, and a second factor turned on meanwhile is asked for.
   const current = ctx.db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(row.id) as UserRow | undefined;
@@ -252,7 +269,7 @@ authRouter.post('/login', wrap(async (req, res) => {
     audit(ctx, { actor_id: null, action: 'login_failed', subject_id: row.id, ip, detail: 'password; the account changed while it was checked' });
     throw credentialsChanged();
   }
-  rehashIfOld(ctx, current.id, password, row.password_hash);
+  rehash();
   if (current.totp_enabled) {
     const mfaLimit = limiters.mfaUser.limited(current.id);
     if (mfaLimit) throw tooMany('Too many second-factor failures for this account. Try again later.', mfaLimit.retryAfter);
@@ -361,11 +378,12 @@ authRouter.post('/sudo', requireAuth, wrap(async (req, res) => {
     if (recordFailure(ctx, req.user.id, { ip: clientIp(req), where: 'step_up' })) assertNotLocked(ctx, req.user.id);
     throw forbidden('Current password is incorrect.', 'bad_password');
   }
+  const rehash = await rehashIfOld(ctx, req.user.id, password, row.password_hash);
   // Granted only to a session still live under the epoch the password was checked in (ADR-0035): a reset or a sign-out
   // everywhere while it hashed confirms nothing.
   const until = grantSudo(ctx, req.sessionId, row.auth_epoch);
   clearFailures(ctx, req.user.id);
-  rehashIfOld(ctx, req.user.id, password, row.password_hash);
+  rehash();
   record(ctx, 'security.step_up', { granted: true, method: 'password' }, { id: req.user.id });
   // In the trail as the card's is (ADR-0040). A wrong password is counted toward the lockout, which is audited, not here.
   audit(ctx, { actor_id: req.user.id, action: 'password_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip: clientIp(req), detail: `until ${until}` });
@@ -412,14 +430,19 @@ authRouter.get('/reset', wrap((req, res) => {
   });
 }));
 
-authRouter.post('/reset', wrap((req, res) => {
+authRouter.post('/reset', wrap(async (req, res) => {
   const ctx = req.ctx;
   const ip = clientIp(req);
   assertPasswordsAccepted(ctx);
   const { token, password } = parse(z.object({ token: z.string().max(200), password: passwordField }), req.body);
+  const invalid = () => badRequest('That reset link is invalid or has expired. Request a new one.');
+  // Looked at first, so a link that is no good costs no hash; spent only once the hash is ready, so a link used or
+  // replaced while it was made sets nothing.
+  if (!peekToken(ctx, 'reset', token)?.user_id) throw invalid();
+  const hash = await hashPassword(password);
   const pending = consumeToken(ctx, 'reset', token);
-  if (!pending?.user_id) throw badRequest('That reset link is invalid or has expired. Request a new one.');
-  ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hashPassword(password), now(), pending.user_id);
+  if (!pending?.user_id) throw invalid();
+  ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, now(), pending.user_id);
   // A reset link proves the mailbox, so it is also the way out of a lock somebody else's guesses put on the account.
   clearFailures(ctx, pending.user_id);
   invalidateUserSessions(ctx, pending.user_id);
@@ -442,7 +465,7 @@ authRouter.get('/invite', wrap((req, res) => {
   res.json({ valid: true, email: pending.email, unit: unit ? unit.short_name || unit.name : null, invitedBy: inviter ? `${inviter.first_name} ${inviter.last_name}` : null, suggested: pending.payload });
 }));
 
-authRouter.post('/invite/accept', wrap((req, res) => {
+authRouter.post('/invite/accept', wrap(async (req, res) => {
   const ctx = req.ctx;
   const ip = clientIp(req);
   // A new account here is a password account. Where only a card or the provider signs in, the invited person signs in
@@ -451,6 +474,9 @@ authRouter.post('/invite/accept', wrap((req, res) => {
   const body = parse(z.object({ token: z.string().max(200), username: usernameField, password: passwordField, first_name: z.string().trim().min(1).max(80), last_name: z.string().trim().min(1).max(80), rank_id: z.string().max(12).nullish(), mos: z.string().max(12).nullish(), email: emailField.optional() }), req.body);
   const pending = peekToken(ctx, 'invite', body.token);
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
+  // Hashed before the checks below, so they see the accounts as they are once it is ready (ADR-0035); the invitation is
+  // spent with the write, so one used meanwhile opens nothing.
+  const hash = await hashPassword(body.password);
   // Someone who already has an account keeps it: a second one would split their record and history in two (ADR-0009).
   // The invitation was sent to this address, so its holder already knows an account uses it.
   if (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email)) {
@@ -464,7 +490,7 @@ authRouter.post('/invite/accept', wrap((req, res) => {
     ctx.db.transaction(() => {
       if (!consumeToken(ctx, 'invite', body.token)) throw badRequest('That invitation was just used. Ask your leader for a new one.');
       ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, body.username, email, hashPassword(body.password), body.first_name, body.last_name, body.rank_id || null, body.mos || null, now(), now());
+        .run(id, body.username, email, hash, body.first_name, body.last_name, body.rank_id || null, body.mos || null, now(), now());
       const unitId = pending.payload.unit_id ? String(pending.payload.unit_id) : null;
       if (unitId && ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(unitId)) {
         addMember(ctx, id, unitId, { invitedBy: pending.created_by, primary: true, billet: pending.payload.billet ? String(pending.payload.billet) : null, reason: 'invitation' });

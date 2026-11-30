@@ -978,9 +978,19 @@
       "title": "Unit /metrics loads every shared row of the period and the period before into memory and freezes the whole server for 0.8 to 1.4 s at 50,000 records",
       "severity": "medium",
       "area": "Accessibility and performance",
-      "status": "open",
-      "evidence": [],
-      "note": "Reproduced at 50,000 shared entries: 0.8 to 1.1 s at All time, most of it the metrics engine filtering every entry again for each of the series' buckets. The window indexes now test both ends of a window (ADR-0042), so the read of the period before no longer visits the current period's rows (All time's earlier read went from 46 ms to 3 ms). Open for the single-pass read."
+      "status": "fixed",
+      "evidence": [
+        {
+          "file": "tests/server/perfBudgets.test.ts",
+          "test": "stays within its budget",
+          "note": "the unit-metrics scenario, Unit figures at All time over 50,000 shared entries, within 900 ms of held loop; 1,434 to 1,814 ms on c9bedc6"
+        },
+        {
+          "file": "tests/server/speedParity.test.ts",
+          "test": "the unit figures are the same figures, for every scope, window, aggregation and filter the page asks for"
+        }
+      ],
+      "note": "Reproduced at 50,000 shared entries: 0.8 to 1.8 s at All time, most of it the metrics engine filtering every entry again for each of the series' buckets. The window indexes test both ends of a window (ADR-0042), so the read of the period before no longer visits the current period's rows. The report now goes through its measures once (ADR-0056): about 0.3 s at All time, with the same figures as before. The window and the window before it are still read into memory; several hundred thousand entries would want an aggregate read in SQL."
     },
     {
       "id": "unit-export-unbounded",
