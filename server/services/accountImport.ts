@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import type { AppContext, SessionUser } from '../context.ts';
 import { readWorkbook, readDelimited, sniffDelimiter, WorkbookError, ZipError } from '../lib/workbook.ts';
-import { badRequest } from '../lib/errors.ts';
-import { hashPassword } from '../lib/crypto.ts';
+import { badRequest, conflict } from '../lib/errors.ts';
+import { hashPasswords } from '../lib/crypto.ts';
 import { newId, now, slug } from '../lib/ids.ts';
 import { passwordProblem } from '../../shared/password.ts';
 import { ROLE_TEMPLATE } from '../../shared/permissions.ts';
@@ -213,20 +213,35 @@ const passphrase = () => {
  * is held back (`withheld`) unless the importer could give it through the chain of command: these are accounts the
  * importer created, and none of them has signed in as its own yet (ADR-0013).
  */
-export function applyAccounts(ctx: AppContext, actor: SessionUser, orgId: string, rows: RosterRow[], ip?: string) {
-  const rootId = rootOf(ctx, orgId);
-  const plan = planAccounts(ctx, orgId, rows);
+export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgId: string, rows: RosterRow[], ip?: string, opts: {
+  /**
+   * Asked once the passwords are hashed, which takes a while for a long roster (ADR-0035): the importer as they stand
+   * now, or an error that stops the import with nothing written.
+   */
+  stillAllowed?: () => SessionUser;
+} = {}) {
   const byLine = new Map(rows.map((r) => [r.line, r.values]));
-  const unitIds = new Map<string, string>();
-  const generated: Array<{ username: string; password: string }> = [];
-  const hashes = new Map<number, string>();
-  for (const a of plan.accounts) {
+  const passwords = new Map<number, { username: string; password: string; given: boolean }>();
+  for (const a of planAccounts(ctx, orgId, rows).accounts) {
     if (a.status !== 'create') continue;
     const given = byLine.get(a.line)!.password;
-    const password = given || passphrase();
-    if (!given) generated.push({ username: a.username, password });
-    hashes.set(a.line, hashPassword(password));
+    passwords.set(a.line, { username: a.username, password: given || passphrase(), given: Boolean(given) });
   }
+  // Off the event loop, two at a time: a roster of 500 takes about half a minute to hash, and nobody else waits it out.
+  const hashed = await hashPasswords([...passwords.values()].map((p) => p.password));
+  const hashes = new Map([...passwords.keys()].map((line, i) => [line, hashed[i]]));
+
+  // Everything from here is decided as things stand once the hashes are ready, and written without another wait.
+  const actor = opts.stillAllowed ? opts.stillAllowed() : importer;
+  const rootId = rootOf(ctx, orgId);
+  const plan = planAccounts(ctx, orgId, rows);
+  // A row that would now be created was not hashed (an account named in it was removed meanwhile): import again.
+  if (plan.accounts.some((a) => a.status === 'create' && !hashes.has(a.line))) {
+    throw conflict('The accounts in this Unit Instance changed while the import ran. Import the file again.', 'import_changed');
+  }
+  const creating = new Set(plan.accounts.filter((a) => a.status === 'create').map((a) => a.line));
+  const generated = [...passwords].filter(([line, p]) => creating.has(line) && !p.given).map(([, p]) => ({ username: p.username, password: p.password }));
+  const unitIds = new Map<string, string>();
 
   const ensureUnit = (name: string, parentId: string | null): string => {
     const cacheKey = `${parentId || ''}/${key(name)}`;

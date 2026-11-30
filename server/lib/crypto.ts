@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, pbkdf2, pbkdf2Sync, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, pbkdf2, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 export const hmac = (key: string, value: string) => createHmac('sha256', key).update(value, 'utf8').digest('hex');
@@ -15,7 +15,7 @@ export function safeEqual(a: string, b: string): boolean {
  * with scrypt by earlier versions still verify, and are replaced with PBKDF2 the next time the person signs in.
  */
 let pbkdf2Iterations = 600_000;
-let dummyHash: string | null = null;
+let dummyHash: Promise<string> | null = null;
 
 /** Set from configuration at start-up. The test suite uses a low count so it is not dominated by hashing. */
 export function configurePasswordHashing(iterations: number) {
@@ -23,10 +23,37 @@ export function configurePasswordHashing(iterations: number) {
   dummyHash = null;
 }
 
-export function hashPassword(password: string): string {
+const derive = (password: string, salt: Buffer, iterations: number, length: number) =>
+  new Promise<Buffer>((resolve, reject) => pbkdf2(password, salt, iterations, length, 'sha256', (e, k) => (e ? reject(e) : resolve(k))));
+
+/**
+ * Hashes off the event loop, on the thread pool: at 600,000 iterations a hash takes about a tenth of a second, which
+ * every other request would otherwise wait out. What the caller read before the wait may have changed by the time the
+ * hash is ready, so a caller hashes before it reads what it decides on, or reads it again afterwards (ADR-0035).
+ */
+export async function hashPassword(password: string): Promise<string> {
+  const iterations = pbkdf2Iterations;
   const salt = randomBytes(16);
-  const key = pbkdf2Sync(password, salt, pbkdf2Iterations, 32, 'sha256');
-  return `pbkdf2-sha256$${pbkdf2Iterations}$${salt.toString('base64')}$${key.toString('base64')}`;
+  const key = await derive(password, salt, iterations, 32);
+  return `pbkdf2-sha256$${iterations}$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+
+/**
+ * Many passwords hashed, `at` a time, each answer in its password's place. The thread pool has four threads by default
+ * and also serves file reads and every sign-in's verification, so a long list (an account import) leaves it the rest.
+ */
+export async function hashPasswords(passwords: readonly string[], at = 2): Promise<string[]> {
+  const out = new Array<string>(passwords.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < passwords.length) {
+      const i = next;
+      next += 1;
+      out[i] = await hashPassword(passwords[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(at, passwords.length)) }, worker));
+  return out;
 }
 
 /** Verifies off the event loop: a hash takes about a tenth of a second, and nobody else should wait for it. */
@@ -36,7 +63,7 @@ export async function verifyPassword(password: string, stored: string | null | u
     if (parts[0] === 'pbkdf2-sha256') {
       const [, iterations, saltB64, keyB64] = parts;
       const expected = Buffer.from(keyB64, 'base64');
-      const actual = await new Promise<Buffer>((resolve, reject) => pbkdf2(password, Buffer.from(saltB64, 'base64'), Number(iterations), expected.length, 'sha256', (e, k) => (e ? reject(e) : resolve(k))));
+      const actual = await derive(password, Buffer.from(saltB64, 'base64'), Number(iterations), expected.length);
       return actual.length === expected.length && timingSafeEqual(actual, expected);
     }
     if (parts[0] === 'scrypt') {
@@ -58,7 +85,11 @@ export const needsRehash = (stored: string | null | undefined) => {
 };
 
 /** Spends the time a real verification would, so an unknown username answers no faster than a wrong password. */
-export const burnVerification = async (password: string) => { await verifyPassword(password || '', dummyHash ||= hashPassword(randomBytes(24).toString('base64url'))); };
+export const burnVerification = async (password: string) => {
+  // Made once, by the first caller; the rest wait on the same hash. A failure is not kept, so the next caller tries again.
+  dummyHash ||= hashPassword(randomBytes(24).toString('base64url')).catch((error: unknown) => { dummyHash = null; throw error; });
+  await verifyPassword(password || '', await dummyHash);
+};
 
 function derivedKey(secret: string): Buffer {
   return createHash('sha256').update(`vantage-aes:${secret}`).digest();

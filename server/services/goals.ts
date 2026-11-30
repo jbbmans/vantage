@@ -1,9 +1,9 @@
 import type { AppContext } from '../context.ts';
 import { badRequest } from '../lib/errors.ts';
-import { subjectMeasures, unitMeasures } from './metrics.ts';
-import { PERMISSIONS, can, scopeFor, subtreeIds, type Scope } from '../authz/scope.ts';
+import { measuresByWindow, type MeasureSource, type MeasureWindow } from './metrics.ts';
+import { PERMISSIONS, can, scopeFor, scopesFor, subtreeIds, unitTree, type Scope } from '../authz/scope.ts';
 import { canRead } from '../authz/records.ts';
-import { progress, totals, selectMeasures, moneyMetricId, quantityMetricId, durationMetricId, canonicalMetricId, type Direction, type Aggregation } from '../../shared/metricEngine.ts';
+import { progress, totals, selectMeasures, moneyMetricId, quantityMetricId, durationMetricId, canonicalMetricId, type Direction, type Aggregation, type Measure } from '../../shared/metricEngine.ts';
 import type { GoalProgress } from '../../shared/types.ts';
 
 export const DIRECTIONS: Direction[] = ['increase', 'decrease', 'threshold', 'completion'];
@@ -48,14 +48,17 @@ function goalWindow(goal: GoalRow): GoalWindow {
   return { from: window.from || '1970-01-01', to: window.to || '9999-12-31' };
 }
 
+type UnitTree = ReturnType<typeof unitTree>;
+
 /**
  * Whether a goal may read across its unit: only while the person who set it can view the unit's shared records. A
  * unit-wide measure with a person filter is otherwise a way to read entries the setter could never open directly
  * (titles and amounts through the contributors, a person's total through the progress), so without that permission
  * it reads nothing, including for a goal set before this was checked or by someone who has since lost the role.
+ * `setter` is the setter's scope when the caller has already built it.
  */
-export function measuresUnit(ctx: AppContext, goal: Pick<GoalRow, 'measure_scope' | 'unit_id' | 'user_id'>): boolean {
-  return goal.measure_scope === 'unit' && Boolean(goal.unit_id) && can(scopeFor(ctx, { id: goal.user_id }), PERMISSIONS.VIEW_RECORDS, goal.unit_id);
+export function measuresUnit(ctx: AppContext, goal: Pick<GoalRow, 'measure_scope' | 'unit_id' | 'user_id'>, setter?: Scope): boolean {
+  return goal.measure_scope === 'unit' && Boolean(goal.unit_id) && can(setter ?? scopeFor(ctx, { id: goal.user_id }), PERMISSIONS.VIEW_RECORDS, goal.unit_id);
 }
 
 /**
@@ -64,26 +67,35 @@ export function measuresUnit(ctx: AppContext, goal: Pick<GoalRow, 'measure_scope
  * its own unit alone. Its contributors, which name entries by title and amount, are also held to the units the person
  * reading them views.
  */
-function goalUnits(ctx: AppContext, goal: GoalRow, reader?: Scope): string[] {
-  const setter = scopeFor(ctx, { id: goal.user_id });
-  return subtreeIds(ctx, goal.unit_id!).filter((u) => can(setter, PERMISSIONS.VIEW_RECORDS, u) && (!reader || can(reader, PERMISSIONS.VIEW_RECORDS, u)));
+function goalUnits(ctx: AppContext, goal: GoalRow, reader?: Scope, setter = scopeFor(ctx, { id: goal.user_id }), tree?: UnitTree): string[] {
+  return subtreeIds(ctx, goal.unit_id!, tree).filter((u) => can(setter, PERMISSIONS.VIEW_RECORDS, u) && (!reader || can(reader, PERMISSIONS.VIEW_RECORDS, u)));
 }
 
-function measuresForGoal(ctx: AppContext, goal: GoalRow, reader?: Scope) {
-  const window = goalWindow(goal);
-  if (goal.measure_scope === 'unit' && goal.unit_id) return measuresUnit(ctx, goal) ? unitMeasures(ctx, goalUnits(ctx, goal, reader), window) : [];
-  return subjectMeasures(ctx, goal.assignee_id || goal.user_id, {
-    ...window,
-    unitId: goal.unit_id,
-    sharedOnly: goal.visibility === 'unit' && Boolean(goal.unit_id),
-  });
+/** Where a goal reads its entries, or null when it reads none (a unit-wide goal its setter may no longer read across). */
+function goalSource(ctx: AppContext, goal: GoalRow, reader?: Scope, setter?: Scope, tree?: UnitTree): MeasureSource | null {
+  if (goal.measure_scope === 'unit' && goal.unit_id) {
+    if (!measuresUnit(ctx, goal, setter)) return null;
+    return { unitIds: goalUnits(ctx, goal, reader, setter, tree) };
+  }
+  const sharedOnly = goal.visibility === 'unit' && Boolean(goal.unit_id);
+  return { subjectId: goal.assignee_id || goal.user_id, sharedIn: sharedOnly ? subtreeIds(ctx, goal.unit_id!, tree) : null };
 }
 
-export function goalProgressFor(ctx: AppContext, goal: GoalRow): GoalProgress {
-  const manual = goal.metric === 'manual' && !goal.metric_id;
-  const filters = { ...parseFilters(goal.filters), ...(goal.category && !goal.metric_id ? { category: goal.category } : {}) };
+function measuresForGoal(ctx: AppContext, goal: GoalRow, reader?: Scope): Measure[] {
+  const source = goalSource(ctx, goal, reader);
+  return source ? measuresByWindow(ctx, source, [goalWindow(goal)])[0] : [];
+}
+
+/** The metric a goal follows automatically, or null for one entered by hand or one that counts entries. */
+function trackedMetric(goal: GoalRow): string | null {
+  if (countsEntries(goal) || (goal.metric === 'manual' && !goal.metric_id)) return null;
   const saved = goal.metric_id || legacyMetricId(goal);
-  const metricId = saved ? canonicalMetricId(saved) : saved;
+  return saved ? canonicalMetricId(saved) || null : null;
+}
+
+function progressFrom(goal: GoalRow, measures: Measure[]): GoalProgress {
+  const filters = { ...parseFilters(goal.filters), ...(goal.category && !goal.metric_id ? { category: goal.category } : {}) };
+  const metricId = trackedMetric(goal);
   const direction = (DIRECTIONS.includes(goal.direction as Direction) ? goal.direction : 'increase') as Direction;
   const aggregation = (AGGREGATIONS.includes(goal.aggregation as Aggregation) ? goal.aggregation : 'sum') as Aggregation;
   const target = goal.target_value == null ? null : Number(goal.target_value);
@@ -103,7 +115,7 @@ export function goalProgressFor(ctx: AppContext, goal: GoalRow): GoalProgress {
     };
   }
 
-  if (manual || !metricId) {
+  if (!metricId) {
     const current = Number(goal.current_value) || 0;
     const met = direction === 'completion' ? Boolean(goal.completed_at)
       : direction === 'decrease' ? (target != null && current <= target)
@@ -122,30 +134,67 @@ export function goalProgressFor(ctx: AppContext, goal: GoalRow): GoalProgress {
   }
 
   const opts = goalWindow(goal);
-  const measures = measuresForGoal(ctx, goal);
   const result = progress({
     measures, metricId, direction, baseline, target, aggregation,
     from: opts.from, to: opts.to, filters,
     completed: Boolean(goal.completed_at),
   });
   const filterText = Object.entries(filters).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} is ${v ?? 'unset'}`).join(', ');
-  const counted = totals(measures, { filters, from: opts.from, to: opts.to });
+  const counted = (only?: string) => totals(only ? measures.filter((m) => m.metricId === only) : measures, { filters, from: opts.from, to: opts.to });
   let mismatch = '';
   if (result.outcomes === 0 && metricId.startsWith('quantity:')) {
-    const present = [...new Set(counted.filter((t) => t.kind === 'quantity').map((t) => t.unit))];
+    const present = [...new Set(counted().filter((t) => t.kind === 'quantity').map((t) => t.unit))];
     if (present.length) mismatch = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
   }
   return {
     ...result,
     basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${mismatch}`,
     auto: true, measuresEntries: false, metricId,
-    unit: counted.find((t) => t.metricId === metricId)?.unit ?? goal.unit_label,
+    // The figure of this metric alone is the one the totals of every metric hold for it.
+    unit: counted(metricId)[0]?.unit ?? goal.unit_label,
   };
 }
 
+/**
+ * Many goals' progress with a fixed number of reads, each exactly what goalProgressFor gives the goal alone: the scopes
+ * of everyone who set a unit-wide goal at once, the unit tree once, and each source's entries once (one person's own,
+ * what one person shared in a unit, or one set of units) over the widest window any of its goals asks for.
+ */
+export function goalsProgress(ctx: AppContext, goals: GoalRow[]): GoalProgress[] {
+  const reads = goals.map((g) => Boolean(trackedMetric(g)));
+  const unitWide = goals.filter((g, i) => reads[i] && g.measure_scope === 'unit' && g.unit_id);
+  const setters = unitWide.length ? scopesFor(ctx, unitWide.map((g) => g.user_id)) : new Map<string, Scope>();
+  const tree = goals.some((g, i) => reads[i] && g.unit_id && (g.measure_scope === 'unit' || g.visibility === 'unit')) ? unitTree(ctx) : undefined;
+  const sources = new Map<string, { source: MeasureSource; windows: Map<string, MeasureWindow>; goals: Array<[number, string]> }>();
+  goals.forEach((goal, i) => {
+    if (!reads[i]) return;
+    const source = goalSource(ctx, goal, undefined, setters.get(goal.user_id), tree);
+    if (!source) return;
+    const key = JSON.stringify(source);
+    const entry = sources.get(key) ?? { source, windows: new Map<string, MeasureWindow>(), goals: [] as Array<[number, string]> };
+    sources.set(key, entry);
+    const window = goalWindow(goal);
+    const at = `${window.from}\n${window.to}`;
+    entry.windows.set(at, window);
+    entry.goals.push([i, at]);
+  });
+  const measures: Measure[][] = goals.map(() => []);
+  for (const { source, windows, goals: members } of sources.values()) {
+    const read = measuresByWindow(ctx, source, [...windows.values()]);
+    const byWindow = new Map([...windows.keys()].map((at, j) => [at, read[j]]));
+    for (const [i, at] of members) measures[i] = byWindow.get(at)!;
+  }
+  return goals.map((goal, i) => progressFrom(goal, measures[i]));
+}
+
+export function goalProgressFor(ctx: AppContext, goal: GoalRow): GoalProgress {
+  return goalsProgress(ctx, [goal])[0];
+}
+
 export function withTypedProgress(ctx: AppContext, goals: GoalRow[]) {
-  return goals.map((g) => {
-    const p = goalProgressFor(ctx, g);
+  const all = goalsProgress(ctx, goals);
+  return goals.map((g, i) => {
+    const p = all[i];
     return { ...g, filters: parseFilters(g.filters), current_value: p.current, progress: p };
   });
 }

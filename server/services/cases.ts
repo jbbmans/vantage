@@ -1,7 +1,7 @@
 import type { AppContext, SessionUser } from '../context.ts';
 import { createHash } from 'node:crypto';
 import type { Scope } from '../authz/scope.ts';
-import { can, scopeFor, orgOfUnit, PERMISSIONS } from '../authz/scope.ts';
+import { can, scopeFor, scopesFor, orgOfUnit, PERMISSIONS } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
@@ -585,15 +585,36 @@ export function seedBody(field: { key: string; label: string; money?: boolean; a
   return { ...base, value_text: text, display: text };
 }
 
-export function handoffCandidates(ctx: AppContext, user: SessionUser, scope: Scope, id: string, scopes = new Map<string, Scope>()) {
+type RosterMember = SessionUser & { rank_abbr: string | null };
+
+/**
+ * A unit's active members in the order a handoff list shows them: by rank, then name, and people of the same rank and
+ * name in the order they joined.
+ */
+function handoffRoster(ctx: AppContext, unitId: string): RosterMember[] {
+  return ctx.db.prepare(
+    `SELECT u.* , r.abbr AS rank_abbr FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
+      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, um.rowid`
+  ).all(unitId) as RosterMember[];
+}
+
+/**
+ * Who may be handed each case: everyone in its unit but the person holding it who can open it and claim it. Each unit's
+ * roster is read once and everyone's scope is built at once (scopesFor), kept in `scopes` for the next call, rather than
+ * several statements for each person on each roster. The cases are ones the caller has already been allowed to hand off.
+ */
+export function handoffCandidatesFor(ctx: AppContext, rows: readonly WorkItemRow[], scopes = new Map<string, Scope>()) {
+  const rosters = new Map<string, RosterMember[]>();
+  for (const row of rows) if (row.unit_id && !rosters.has(row.unit_id)) rosters.set(row.unit_id, handoffRoster(ctx, row.unit_id));
+  const missing = [...rosters.values()].flat().map((m) => m.id).filter((id) => !scopes.has(id));
+  if (missing.length) for (const [id, s] of scopesFor(ctx, missing)) scopes.set(id, s);
+  return rows.map((row) => (row.unit_id ? rosters.get(row.unit_id)! : [])
+    .filter((m) => m.id !== (row.claimed_by || '') && readable(scopes.get(m.id)!, m, row) && mayClaim(scopes.get(m.id)!, m, row))
+    .map((m) => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, rank: m.rank_abbr })));
+}
+
+export function handoffCandidates(ctx: AppContext, user: SessionUser, scope: Scope, id: string) {
   const row = load(ctx, user, scope, id);
   if (row.claimed_by !== user.id && !mayReassign(scope, user, row)) throw forbidden('Only the person holding this work, or a leader who can reassign it, can hand it off.');
-  if (!row.unit_id) return [];
-  const members = ctx.db.prepare(
-    `SELECT u.* , r.abbr AS rank_abbr FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
-      WHERE um.unit_id = ? AND u.active = 1 AND u.id <> ? ORDER BY r.sort DESC, u.last_name`
-  ).all(row.unit_id, row.claimed_by || '') as Array<SessionUser & { rank_abbr: string | null }>;
-  return members
-    .filter((m) => { const s = scopes.get(m.id) ?? scopeFor(ctx, m); scopes.set(m.id, s); return readable(s, m, row) && mayClaim(s, m, row); })
-    .map((m) => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, rank: m.rank_abbr }));
+  return handoffCandidatesFor(ctx, [row])[0];
 }

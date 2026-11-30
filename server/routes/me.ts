@@ -185,7 +185,7 @@ meRouter.post('/password', wrap(async (req, res) => {
     throw forbidden('Current password is incorrect.', 'bad_password');
   }
   if (current_password === new_password) throw badRequest('Choose a different password.', { fieldErrors: { new_password: 'Choose a different password.' } });
-  const hash = hashPassword(new_password);
+  const hash = await hashPassword(new_password);
   // Written only while this session is live under the epoch the current password was checked in (ADR-0035): a reset,
   // a sign-out everywhere or a deactivation while it hashed leaves the password as that left it.
   const revoked = ctx.db.transaction(() => {
