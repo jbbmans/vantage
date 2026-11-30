@@ -97,7 +97,7 @@ services:
       - key: VANTAGE_GENAI_BASE_URL
         value: https://api.genai.mil/v1
       - key: VANTAGE_GENAI_MODELS
-        value: gemini-2.5-flash,gemini-2.5-pro
+        value: gemini-3.8-flash-withtools,gemini-4-argon-withtools
       - key: VANTAGE_M365_CLIENT_ID
         sync: false
       - key: VANTAGE_M365_CLIENT_SECRET

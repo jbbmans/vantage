@@ -159,10 +159,10 @@ test('a help request goes only to a unit the requester belongs to', async () => 
   assert.equal((await app.call('POST', '/api/support/tickets', { token, body: { subject: 'Hi', body: 'Help' } })).status, 201);
 });
 
-test('the browser may talk only to this server and the AI gateway the owner console checks', async () => {
+test('the browser may talk only to this server: the AI gateway takes no calls from a page', async () => {
   const r = await app.call('GET', '/api/health');
   const connect = /connect-src ([^;]*);/.exec(r.headers.get('content-security-policy') || '')?.[1].trim().split(/\s+/);
-  assert.deepEqual(connect, ["'self'", new URL(app.ctx.config.ai.baseUrl).origin]);
+  assert.deepEqual(connect, ["'self'"]);
 });
 
 test('email HTML cannot break out of an attribute', () => {

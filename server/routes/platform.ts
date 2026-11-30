@@ -18,6 +18,7 @@ import { anchorAuditChain, audit, auditHead, lastAuditAnchor, recentChainCheck, 
 import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, activityFeed, auditActions, auditCount, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
 import { aiStatus, discoverModels, unlockAi } from '../services/ai.ts';
+import { laneRefusal } from '../../shared/aiModels.ts';
 import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
 import { exportInstance, importInstance } from '../services/exports.ts';
 import { SCHEMA_VERSION, backupDatabase } from '../db/index.ts';
@@ -381,6 +382,9 @@ platformRouter.put('/runtime', requirePlatform('platform.settings'), wrap((req, 
   if (req.body && typeof req.body === 'object' && 'limits' in req.body) throw badRequest('Change limits from the Limits page.', { code: 'use_limits' });
   const patch = parse(runtimeSchema, req.body);
   assertRuntimePatchAllowed(ctx.config, patch);
+  // A model that would not read Vantage's drafting rules is never offered (shared/aiModels).
+  const undraftable = (patch.aiModels || []).map(laneRefusal).find(Boolean);
+  if (undraftable) throw badRequest(undraftable, { code: 'ai_model_lane' });
   const before = structuredClone(ctx.runtime) as unknown as Record<string, unknown>;
   const { metrics, ...rest } = patch;
   // The whole change is checked before any of it is in force: a refused save changes nothing, so nothing is in force
