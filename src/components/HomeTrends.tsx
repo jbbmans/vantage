@@ -21,16 +21,19 @@ type TrendDay = InstanceDay | ServiceDay;
 export interface TrendData { timezone: string; from: string; to: string; days: TrendDay[] }
 export interface TrendScope { id: string; label: string }
 
+const KB = 1024;
 const MB = 1_048_576;
+/** Storage as the homes' tiles show it: whole KB under a megabyte, MB to one place from there. */
+export const storageText = (bytes: number) => (bytes < MB ? `${Math.max(bytes ? 1 : 0, Math.round(bytes / KB))} KB` : `${(bytes / MB).toFixed(1)} MB`);
 /** A day as a column's label: 29 Nov. */
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-/** A figure as the graph draws it: storage in MB to two places, everything else as counted. Null where nothing was counted. */
-const figureOf = (metric: TrendMetric<string>, d: TrendDay) => {
+/** A day's figure as counted, or null where nothing was counted. */
+const countOf = (metric: TrendMetric<string>, d: TrendDay) => {
   const v: unknown = (d as unknown as Record<string, unknown>)[metric.key];
-  if (typeof v !== 'number') return null;
-  return metric.format === 'bytes' ? Math.round((v / MB) * 100) / 100 : v;
+  return typeof v === 'number' ? v : null;
 };
-const shown = (metric: TrendMetric<string>, v: number | null) => (v === null ? 'Not counted' : `${formatNumber(v)}${metric.format === 'bytes' ? ' MB' : ''}`);
+/** The table's cell: storage as the tiles show it, everything else as counted. */
+const shown = (metric: TrendMetric<string>, v: number | null) => (v === null ? 'Not counted' : metric.format === 'bytes' ? storageText(v) : formatNumber(v));
 
 /** A trend in a tile: whose counts (on the Vantage Administrator console), which figure, and 30 or 90 days. */
 export function TrendTile({ scopes, metricsFor, queryKey, read }: {
@@ -57,17 +60,20 @@ export function TrendTile({ scopes, metricsFor, queryKey, read }: {
   else if (!trend.data) body = <div className="space-y-2 text-sm"><p className="text-ink-2">{api.errorText(trend.error)}</p><Button size="sm" onClick={() => { void trend.retry(); }}>Retry</Button></div>;
   else {
     const data = trend.data;
-    const figures = data.days.map((d) => ({ day: d.day, value: figureOf(metric, d) }));
+    const figures = data.days.map((d) => ({ day: d.day, value: countOf(metric, d) }));
     const counted = figures.filter((f): f is { day: string; value: number } => f.value !== null);
+    // Storage is drawn in KB while the window's largest day is under a megabyte, and in MB to two places from there.
+    const unit = metric.format !== 'bytes' ? null : Math.max(0, ...counted.map((f) => f.value)) < MB ? 'KB' : 'MB';
+    const drawn = (v: number) => (unit === 'KB' ? Math.round(v / KB) : unit === 'MB' ? Math.round((v / MB) * 100) / 100 : v);
     const visual = visualOf({
-      id: `trend-${metric.key}`, question: metric.question, kind: 'columns', format: 'number', noun: metric.format === 'bytes' ? 'MB' : 'count',
-      level: metric.level, drill: false, axis: 'Day', buckets: counted.map((f) => ({ key: f.day, label: dayLabel(f.day), values: [f.value] })),
+      id: `trend-${metric.key}`, question: metric.question, kind: 'columns', format: 'number', noun: unit ?? 'count',
+      level: metric.level, drill: false, axis: 'Day', buckets: counted.map((f) => ({ key: f.day, label: dayLabel(f.day), values: [drawn(f.value)] })),
     });
     const missing = figures.length - counted.length;
     body = (
       <FigureFrame className="shadow-none" question={metric.question}
         summary={counted.length ? summaryOf(visual) : 'Nothing counted in this window yet.'}
-        note={<>Days in {data.timezone}. Today is counted as this tile reads it, earlier days as last counted.{missing ? ` ${missing} ${missing === 1 ? 'day' : 'days'} before the counting began ${missing === 1 ? 'is' : 'are'} left out of the chart.` : ''}{metric.format === 'bytes' ? ' In MB.' : ''}</>}
+        note={<>Days in {data.timezone}. Today is counted as this tile reads it, earlier days as last counted.{missing ? ` ${missing} ${missing === 1 ? 'day' : 'days'} before the counting began ${missing === 1 ? 'is' : 'are'} left out of the chart.` : ''}{unit ? ` The chart is in ${unit}.` : ''}</>}
         empty={counted.length ? undefined : <p className="text-sm text-ink-3">Nothing counted yet. The count runs every hour.</p>}
         chart={<ColumnChart visual={visual} />}
         table={(

@@ -71,10 +71,14 @@ test('the Database page brings the database together, runs a task, and offers no
   await expect(page.getByRole('textbox')).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
 
-  // The size graph's table lists today as the panel reads it.
+  // The size graph's table lists today, its newest row, as the panel reads it.
+  const sizeText = (await panel(page, 'Size').innerText()).match(/(\d+(?:\.\d)? [KM]B) of the .+ safety threshold/)?.[1];
+  expect(sizeText).toBeTruthy();
   const size = page.getByRole('figure', { name: 'How large was the database each day?' });
   await size.getByRole('tab', { name: 'Table' }).click();
-  await expect(size.getByRole('table', { name: 'Database size, day by day' }).getByRole('row')).not.toHaveCount(1);
+  const today = size.getByRole('table', { name: 'Database size, day by day' }).getByRole('row').nth(1);
+  await expect(today).toBeVisible();
+  await expect(today.getByRole('cell').last()).toHaveText(sizeText!);
 
   // A task runs from its own page and reports.
   await page.getByRole('button', { name: 'Run: Check the database for damage' }).click();
@@ -100,9 +104,14 @@ test("each home's trend shows the figure its tiles count, and the feed is the Un
   await expect(figure.getByRole('table', { name: 'Members, day by day' }).getByRole('row').nth(1).getByRole('cell')).toHaveText(members);
   await trends.getByRole('tab', { name: '90 days' }).click();
   await expect(figure.getByRole('table', { name: 'Members, day by day' }).getByRole('row')).toHaveCount(91);
+  // The feed is the Unit Instance's own trail, newest first: a job started on the service is not in it.
   const activity = page.locator('[data-tile="activity"]');
   await expect(activity.getByRole('heading', { name: 'Recent activity', level: 2 })).toBeVisible();
   await expect(activity.getByRole('link', { name: 'Audit trail' })).toHaveAttribute('href', /\/G8\/audit$/);
+  const own = (await (await page.request.get('/api/orgs/G8/activity', { headers: H })).json()).items as Array<{ at: string }>;
+  expect(own.length).toBeGreaterThan(0);
+  await expect(activity.getByRole('listitem').first().locator('time')).toHaveAttribute('datetime', own[0].at);
+  await expect(activity.getByRole('listitem').filter({ hasText: 'Job run' })).toHaveCount(0);
   await page.waitForLoadState('networkidle');
   expect(await axe(page)).toEqual([]);
 
@@ -115,8 +124,9 @@ test("each home's trend shows the figure its tiles count, and the feed is the Un
   await page.getByRole('option', { name: 'Active Unit Instances' }).click();
   const instances = service.getByRole('figure', { name: 'How many Unit Instances were active each day?' });
   await instances.getByRole('tab', { name: 'Table' }).click();
-  const active = (await (await page.request.get('/api/platform/trends', { headers: H })).json()).days.at(-1).instances;
-  await expect(instances.getByRole('table', { name: 'Active Unit Instances, day by day' }).getByRole('row').nth(1).getByRole('cell')).toHaveText(String(active));
+  // Today, the newest row, is the count the Counts tile shows.
+  const active = (await page.locator('[data-tile="counts"] .stat').filter({ has: page.locator('.stat-label', { hasText: /^Unit Instances$/ }) }).locator('.stat-value').innerText()).trim();
+  await expect(instances.getByRole('table', { name: 'Active Unit Instances, day by day' }).getByRole('row').nth(1).getByRole('cell')).toHaveText(active);
   await service.getByRole('combobox', { name: 'Whose counts' }).click();
   await page.getByRole('option', { name: OPERATOR.unit_name }).click();
   await expect(service.getByRole('combobox', { name: 'Which figure' })).toHaveText('Members who signed in');

@@ -64,8 +64,9 @@ Read on `88b6c12`:
    (`instanceTiles`, ADR-0052), and the service's active accounts, active Unit Instances and the database's size. A day
    before the counting began has none, and the graph leaves it out.
 4. **The hourly job** (`daily_counts`, first run 20 seconds after a start) counts today and yesterday again, any of the
-   last 30 days not yet counted, and today's standing figures, in one transaction. So the first run after this upgrade
-   fills the last 30 days from the trail. Rows older than two years (731 days) go. A Unit Instance's rows go with it.
+   last 30 days not counted since it ended (a day counted while it was still going, before the service stopped for a
+   day or more, is counted again), and today's standing figures, in one transaction. So the first run after this
+   upgrade fills the last 30 days from the trail. Rows older than two years (731 days) go. A Unit Instance's rows go with it.
 5. **Today is counted as the page reads it**, through the same functions, so a graph's last column is the tile's own
    figure. Earlier days are read as stored.
 6. Reading a day of the trail by time takes an index on `audit_log(at, org_id, unit_id)` (migration 048).

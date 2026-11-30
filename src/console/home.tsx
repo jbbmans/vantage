@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Building2, KeyRound, ShieldAlert, Users } from 'lucide-react';
 import { Badge, Panel, Stat } from '@/components/ui/primitives';
 import { ConsoleHome, HomeFailed, HomeLoading, LiveStatus, WaitingTile, useLiveHome, type HomeTile } from '@/components/ConsoleHome';
-import { ActivityTile, TrendTile } from '@/components/HomeTrends';
+import { ActivityTile, TrendTile, storageText as mb } from '@/components/HomeTrends';
 import { INSTANCE_METRICS } from '../../shared/trends';
 import { BACKUP_STATE, StatusBadge } from '@/components/InstanceOperations';
 import { timeAgo } from '@/lib/utils';
@@ -18,7 +18,6 @@ import type { OverviewData } from './sections';
 
 interface InstanceHome { at: string; overview: OverviewData; tile: InstanceTile; waiting: WaitingItem[] }
 
-const mb = (n: number) => (n < 1_048_576 ? `${Math.max(n ? 1 : 0, Math.round(n / 1024))} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
 const SECTION_LABEL: Record<string, string> = { people: 'People', units: 'Units and teams', personnel: 'Personnel feed', access: 'Vantage access' };
 

@@ -427,9 +427,9 @@ function schemaCheck(ctx: AppContext): HealthCheck {
 function upgradeCheck(ctx: AppContext): HealthCheck | null {
   const last = upgradeHistory(ctx.db).at(-1);
   if (!last || last.status === 'verified' || last.reviewed) return null;
-  if (last.status === 'failed') return { id: 'upgrade', label: 'Upgrade', status: 'warn', summary: `The upgrade of ${last.at.slice(0, 10)} failed at ${last.failed?.name ?? 'a migration'} and was rolled back: ${last.failed?.error ?? 'no error recorded'}. Review it under Unit Instance operations.` };
+  if (last.status === 'failed') return { id: 'upgrade', label: 'Upgrade', status: 'warn', summary: `The upgrade of ${last.at.slice(0, 10)} failed at ${last.failed?.name ?? 'a migration'} and was rolled back: ${last.failed?.error ?? 'no error recorded'}. Review it on the Database page.` };
   const tables = [...new Set([...last.service, ...last.instances.flatMap((i) => i.changes)].filter((c) => !c.intended).map((c) => c.table))];
-  return { id: 'upgrade', label: 'Upgrade', status: 'warn', summary: `The upgrade to schema ${last.schema.to} on ${last.at.slice(0, 10)} left fewer rows in ${tables.join(', ')}${last.instances.length ? `, in ${last.instances.length} Unit Instance${last.instances.length === 1 ? '' : 's'}` : ''}. Review it under Unit Instance operations.` };
+  return { id: 'upgrade', label: 'Upgrade', status: 'warn', summary: `The upgrade to schema ${last.schema.to} on ${last.at.slice(0, 10)} left fewer rows in ${tables.join(', ')}${last.instances.length ? `, in ${last.instances.length} Unit Instance${last.instances.length === 1 ? '' : 's'}` : ''}. Review it on the Database page.` };
 }
 
 /** A restore, or a database replaced outside the restore command, in the last two weeks (ADR-0014). */
