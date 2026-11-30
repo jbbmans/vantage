@@ -54,7 +54,7 @@ fails a contrast pair: ink on cards 14:1 or better, muted text 4.5:1 or better o
 colour 4.5:1 as text and under its own ink, the marker 3:1 on the rail. Nothing in a component may name
 a colour: tooltips, icon tiles, scrims, the marker and the glows read these tokens, so a palette reaches
 every pixel of the app. A server test checks the setting's list and the stylesheet's palettes agree.
-The public site keeps the brand palette.
+The public site keeps dress blues in both themes (below).
 
 Every muted tone clears WCAG AA on the darkest surface it can land on. Axe checks both themes on every
 core page, the case page, the Reference and the public page (`tests/browser/06-a11y.spec.ts`,
@@ -85,8 +85,8 @@ soft shadow, and buttons are flat with a darker underside. Inner elements use a 
 
 Motion uses one curve, `--ease-spring: cubic-bezier(.32,.72,0,1)`, and animates transform and opacity
 only. Pages rise in (`page-in`), sections stagger (`section-in`), menus pop (`pop-in`), drawers slide.
-`prefers-reduced-motion` turns all of it off. On the public page, reveal motion moves elements but
-never hides them: at rest everything is opaque (asserted by `20-public-site.spec.ts`).
+`prefers-reduced-motion` turns all of it off. The public page has no reveal motion: everything is
+there at rest (asserted by `20-public-site.spec.ts`).
 
 ## Shell
 
@@ -215,11 +215,16 @@ The analytics kit (`src/components/analytics/`) draws every chart outside the FM
 
 ## Public page
 
-Its own fixed palette (it has no stored preference to follow): deep navy hero and footer around a cool
-paper body, brand teal as the accent on dark and cobalt on light. A floating glass navigation pill,
-double-bezel frames around product stills (drawn in HTML, so they are crisp and readable to crawlers),
-an asymmetric bento, pill calls to action with a nested icon. It is prerendered to static HTML at build
-time and must stay whole without JavaScript.
+An official information page in dress blues (ADR-0055), not a product page. Its tokens are the app's dress-blues
+values, set on `.public-site` in `src/pages/PublicSite.css`, and it follows the device's light or dark setting
+(`prefers-color-scheme`), since a signed-out reader has no stored preference. A navy band carries the navigation and
+the heading, closed by the gold-over-scarlet piping once; sections below are ink on the paper canvas with a short gold
+rule over each heading; the footer is navy. The heading is the serif stack. Sections: what Vantage is, who uses it,
+how to get access through one's command, the films with their words written out, the security, privacy and
+accessibility pages, and questions. No sign-up, pricing, trial or approval wording (`tests/server/landingPage.test.ts`).
+An official statement and a contact show only when `OFFICIAL` in `src/config/site.ts` holds words supplied for them;
+until then the page shows nothing in their place. It is prerendered to static HTML at build time and must stay whole
+without JavaScript. The MCEN profile keeps signed-out `/` as sign-in.
 
 ## Not used
 

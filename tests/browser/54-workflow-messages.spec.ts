@@ -5,7 +5,7 @@ import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR } 
 /**
  * Workflow messages and notifications (ADR-0031). What is said is said on the record it is about: one Marine asks
  * another a question in a task's Discussion, choosing them from the people who can already read it. The person asked is
- * told in the bell, on Today and on the Notifications page under "Asked of you", answers on the record, and the asker
+ * told in the bell, on Today under "Needs you" and on the Notifications page under "Asked of you", answers on the record, and the asker
  * sees the answer and is told it came. A notice names the event, who and the record, never anybody's words. Discussion is
  * one of the three groups a person may turn off in Settings, and the choice holds. Every view reads cleanly to assistive
  * technology in both themes, including the open bell and the open person picker, and the Notifications page fits a phone.
@@ -131,9 +131,10 @@ test('a question asked through the picker reaches its person in the bell and Ask
   await logout(b);
   await loginAs(b, asked.username);
   await expect(b.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
-  const yours = b.getByRole('region', { name: 'Asked of you' });
-  await expect(yours).toContainText(title);
-  await expect(yours).toContainText(`Asked by LCpl ${asker.name}`);
+  const yours = b.getByRole('region', { name: 'Needs you' });
+  const row = yours.getByRole('listitem').filter({ hasText: title });
+  await expect(row).toContainText(`Asked by LCpl ${asker.name}`);
+  await expect(yours.getByRole('heading', { name: 'Questions and reviews' })).toBeVisible();
   const since = panel(b, 'Since you last looked');
   await expect(since.getByRole('link', { name: new RegExp(`${asker.name} asked you a question`) })).toContainText(title);
 

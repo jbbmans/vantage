@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, CalendarClock, CheckCircle2, FilePen, GraduationCap, Hand, History, Inbox, Plus, Sparkles, Target, TrendingUp, Users } from 'lucide-react';
-import { Badge, Button, EmptyState, Input, PageHeader, Panel, Progress, Skeleton } from '@/components/ui/primitives';
+import { Building2, CheckCircle2, GraduationCap, Hand, History, Inbox, Target, TrendingUp, Users } from 'lucide-react';
+import { Badge, Button, EmptyState, PageHeader, Panel, Progress, Skeleton, type Tone } from '@/components/ui/primitives';
 import { BarChart, FigureFrame, FigureTable, clientVisual } from '@/components/analytics';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import { DateText, DueText } from '@/components/common';
@@ -14,7 +14,7 @@ import { MetricTotalsGrid } from '@/components/MetricTotals';
 import { QueryFailure } from '@/components/QueryFailure';
 import { WorkRow } from '@/components/work';
 import {
-  keys, useAssignedWork, useCareer, useDrafts, useGoals, useIdentity, useMetricsReport, useMyRequests, usePrefs, useReadiness,
+  keys, useAssignedWork, useCareer, useDrafts, useDutySummary, useGoals, useIdentity, useMetricsReport, useMyRequests, usePrefs, useReadiness,
   useRecordSummary, useSavePrefs, useTasks, useTrack, useUnreadNotices, useWorkload,
 } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -25,6 +25,7 @@ import { REQUEST_KIND_LABELS } from '../../shared/requestKinds';
 import type { RequestSummary } from '../../shared/workflowMessages';
 import { DEFAULT_PERIOD, rangeForPeriod, formatDate, formatNumber } from '../../shared/metrics';
 import { todayActions } from '../../shared/health';
+import { todayList, needsLede, type Need, type NeedTier, type TodayList } from '../../shared/today';
 import { goalPace } from '../../shared/metricEngine';
 import { cn, timeAgo, todayIso } from '@/lib/utils';
 import { useView } from '@/lib/view';
@@ -32,8 +33,12 @@ import { UnitPulse, TeamStrip, useUnitOverview } from '@/components/UnitOverview
 import GettingStarted from '@/components/GettingStarted';
 import { CountUp } from '@/components/ui/motion';
 import { recentVisits } from '@/lib/recent';
-import { placeName } from '@/config/nav';
 
+/**
+ * Today (ADR-0055): one list of what needs the person, in the order to take it, then what waits on someone else. A leader's
+ * Today opens on their section's figures. Log activity is in the header on a desk and in the tab bar on a phone, so the page
+ * itself does not repeat it.
+ */
 export default function Dashboard() {
   const navigate = useNavigate();
   const { data: identity } = useIdentity();
@@ -41,129 +46,224 @@ export default function Dashboard() {
   const first = identity?.user.first_name;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const me = identity?.user.id;
+
   const assigned = useAssignedWork();
-  const { data: tasks } = useTasks();
+  const taskList = useTasks();
+  const tasks = taskList.data;
+  const requests = useMyRequests();
+  const drafts = useDrafts();
+  const career = useCareer();
+  const duty = useDutySummary();
+  const { data: goals } = useGoals();
+  const { data: readiness } = useReadiness();
+  const track = useTrack();
   const summary = useRecordSummary({});
 
-  const me = identity?.user.id;
-  const myTasks = useMemo(() => (tasks || []).filter((t) => (t.assignee_id || t.user_id) === me && t.status !== 'completed'), [tasks, me]);
-  const working = (assigned.data || []).filter((a) => !['waiting', 'blocked'].includes(a.stage));
-  const waiting = (assigned.data || []).filter((a) => ['waiting', 'blocked'].includes(a.stage));
-  // Questions and review requests still open: asked of you (yours to answer), and those you asked (waiting on others).
-  const requests = useMyRequests();
-  const askedOfYou = (requests.data?.asked_of_you || []).filter((r) => r.state === 'open');
-  const youAsked = (requests.data?.you_asked || []).filter((r) => r.state === 'open');
-  const waitingCount = waiting.length + youAsked.length;
-
-  const parts = [
-    askedOfYou.length ? `${askedPhrase(askedOfYou)} asked of you` : null,
-    working.length ? `${working.length} ${working.length === 1 ? 'item' : 'items'} in your hands` : null,
-    waitingCount ? `${youAsked.length >= REQUESTS_LISTED ? `${waitingCount} or more` : waitingCount} waiting on someone else` : null,
-    myTasks.length ? `${myTasks.length} ${myTasks.length === 1 ? 'task' : 'tasks'} open` : null,
-  ].filter(Boolean);
-  const lede = assigned.isPending ? '' : parts.length ? `${parts.join(', ')}.` : 'Nothing in your hands right now. Claim work from the queue, or log what you did.';
+  // Only the person's own goals remind them; a leader's list also holds the goals they set for others.
+  const ownGoals = useMemo(() => (goals || []).filter((g) => (g.assignee_id || g.user_id) === me), [goals, me]);
+  const today = todayIso();
+  const list = useMemo(() => todayList({
+    today, me,
+    requests: requests.data,
+    assigned: assigned.data,
+    tasks,
+    steps: career.data?.steps,
+    drafts: drafts.data?.items,
+    dutyReturned: duty.data?.mine.returned,
+    actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end }),
+  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, readiness, track]);
+  const capped = (requests.data?.asked_of_you.length ?? 0) >= REQUESTS_LISTED || (requests.data?.you_asked.length ?? 0) >= REQUESTS_LISTED;
+  // The list waits for every read it is built from, so it does not settle in one order and then move. A read that fails
+  // is said, and the list never claims nothing needs the person while part of it is missing.
+  const sources = [assigned, requests, taskList, drafts, career, duty];
+  const loading = sources.some((q) => q.isPending);
+  const failed = sources.some((q) => q.isError && !q.data);
+  const retry = () => { for (const q of sources) if (q.isError) q.refetch(); };
+  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped });
+  const leader = view?.level === 'full';
+  const holding = list.needs.some((n) => n.kind === 'work') || list.waiting.work.length > 0;
+  const stepListed = list.needs.some((n) => n.kind === 'step');
 
   return (
     <div className="page">
       <PageHeader eyebrow={`${greeting}, ${first ?? ''}`} title="Today" lede={lede}>
         <Button onClick={() => navigate('/work/queue')}><Inbox className="h-4 w-4" />Find work</Button>
-        {/* The header carries a labelled Log activity button from xl up; below that it is an icon, so this one stays. */}
-        <Button variant="signal" className="xl:hidden" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
       </PageHeader>
+
+      {/* A leader's Today opens on their section's figures; what needs them comes straight after. */}
+      {view && leader && <SectionFigures key={view.id} unitId={view.id} />}
 
       <GettingStarted />
 
-      {/* A leader's Today opens on their section. A Marine's opens on their own work; the team's pulse comes after it. */}
-      {view?.level === 'full' && <SectionOverview key={view.id} unitId={view.id} />}
-
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <Panel title="Your work" subtitle="What you are asked, what you hold, and the next useful step on each" padded={false} data-tutorial="today-your-work"
-            action={<Link to="/record" className="text-xs text-accent hover:underline">Your record</Link>}>
-            {askedOfYou.length > 0 && <RequestGroup title="Asked of you" side="asked_of_you" rows={askedOfYou} />}
-            {requests.isError && !requests.data && <RequestsFailed onRetry={() => requests.refetch()} />}
-            {assigned.isPending ? <Skeleton className="m-4 h-24" /> : working.length || myTasks.length ? (<>
-              {askedOfYou.length > 0 && <SubHead>In your hands</SubHead>}
-              <ul className="divide-y divide-line">
-                {working.map((item) => <WorkRow key={item.id} item={item} />)}
-                {myTasks.slice(0, 4).map((t) => (
-                  <li key={t.id}>
-                    <Link to={`/records/tasks/${t.id}`} className="flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3">
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start gap-2"><Badge tone={t.priority === 'high' || t.priority === 'critical' ? 'warn' : 'neutral'}>Task</Badge><span className="line-clamp-2 text-sm font-medium text-ink sm:line-clamp-1" title={t.title}>{t.title}</span></span>
-                        {t.notes && <span className="mt-0.5 block truncate text-xs text-ink-3">{t.notes}</span>}
-                      </span>
-                      {t.due_date && <span className={cn('shrink-0 text-xs', t.due_date < todayIso() ? 'text-bad' : 'text-ink-3')}><DueText value={t.due_date} /></span>}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </>) : <AvailableWork />}
-          </Panel>
+          <NeedsYou list={list} loading={loading} failed={failed} onRetry={retry} />
 
-          {waitingCount > 0 && (
+          {(list.waiting.requests.length > 0 || list.waiting.work.length > 0) && (
             <Panel title="Waiting on someone else" subtitle="Elapsed time, shown separately from work. Nothing here needs you until it moves." padded={false}>
-              {youAsked.length > 0 && <RequestGroup title="You asked" side="you_asked" rows={youAsked} />}
-              {waiting.length > 0 && (<>
-                {youAsked.length > 0 && <SubHead>Work</SubHead>}
-                <ul className="divide-y divide-line">{waiting.map((item) => <WorkRow key={item.id} item={item} />)}</ul>
+              {list.waiting.requests.length > 0 && <RequestGroup title="You asked" rows={list.waiting.requests} />}
+              {list.waiting.work.length > 0 && (<>
+                {list.waiting.requests.length > 0 && <SubHead>Work</SubHead>}
+                <ul className="divide-y divide-line">{list.waiting.work.map((item) => <WorkRow key={item.id} item={item} />)}</ul>
               </>)}
             </Panel>
           )}
 
-          {working.length > 0 && <AvailableWork compact />}
+          {!assigned.isPending && <AvailableWork holding={holding} />}
         </div>
 
         <div className="space-y-4">
-          <QuickCapture />
-          <PickUp />
-          <DraftsToday />
           <Changes />
-          <PersonalPanel summary={summary.data} />
+          <PersonalPanel summary={summary.data} goals={ownGoals} hideStep={stepListed} />
+          <PickUp />
         </div>
       </div>
 
-      {view && view.level !== 'full' && <div className="mt-6"><UnitPulse key={view.id} unitId={view.id} /></div>}
+      {view && leader && <SectionDetail key={view.id} unitId={view.id} />}
+      {view && !leader && <div className="mt-6"><UnitPulse key={view.id} unitId={view.id} /></div>}
 
       <Outcomes />
     </div>
   );
 }
 
-/** Work nobody holds yet, so a new Marine knows where to start. */
-function AvailableWork({ compact = false }: { compact?: boolean }) {
-  const list = useQuery({ queryKey: ['work-items', { claimed: 'nobody', state: 'open', limit: 5 }], queryFn: () => api.listWorkItems({ claimed: 'nobody', state: 'open', sort: 'due_date', limit: 5 }), staleTime: 15_000 });
-  const rows: any[] = list.data?.items || [];
-  const body = list.isPending ? <Skeleton className="m-4 h-16" /> : rows.length ? (
-    <ul className="divide-y divide-line">{rows.map((r) => <WorkRow key={r.id} item={r} trailing={<span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>} />)}</ul>
-  ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its items appear here." />;
-  if (compact) return <Panel title="Open to claim" subtitle="Unassigned work in your units, soonest due first" padded={false} action={<Link to="/work/queue?claimed=nobody" className="text-xs text-accent hover:underline">All open work</Link>}>{body}</Panel>;
+/** How many of the list Today shows before Show all. */
+const NEEDS_SHOWN = 8;
+const TIER_HEADING: Record<NeedTier, string> = {
+  overdue: 'Overdue',
+  asked: 'Questions and reviews',
+  soon: 'Due soon',
+  holding: 'In your hands',
+  upkeep: 'Started, not finished',
+};
+
+/** Everything that needs the person, in one order (shared/today.ts), under a heading for each stretch of it. */
+function NeedsYou({ list, loading, failed, onRetry }: { list: TodayList; loading: boolean; failed: boolean; onRetry: () => void }) {
+  const [all, setAll] = useState(false);
+  const listId = useId();
+  const shown = all ? list.needs : list.needs.slice(0, NEEDS_SHOWN);
+  const groups: Array<{ tier: NeedTier; needs: Need[] }> = [];
+  for (const need of shown) {
+    const last = groups[groups.length - 1];
+    if (last && last.tier === need.tier) last.needs.push(need);
+    else groups.push({ tier: need.tier, needs: [need] });
+  }
+  const more = list.needs.length - NEEDS_SHOWN;
   return (
-    <div>
-      <p className="border-b border-line px-4 py-3 text-sm text-ink-2">You are not holding anything. These are open to claim; claiming puts one on your list at once.</p>
-      {body}
-    </div>
+    <section aria-labelledby="needs-you" data-tutorial="today-needs-you" className="card min-w-0 scroll-mt-24">
+      <header className="panel-head flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5">
+        <div className="min-w-0 flex-1 basis-32">
+          <div className="flex items-baseline gap-2">
+            <h2 id="needs-you" className="text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">Needs you</h2>
+            {!loading && list.needs.length > 0 && <span className="fig text-xs text-ink-3">{formatNumber(list.needs.length)}</span>}
+          </div>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-3">In the order to take it: what is overdue, what you are asked, what is due soon, what you hold, then what you started.</p>
+        </div>
+      </header>
+      <div className="card-body" id={listId}>
+        {failed && <NeedsFailed onRetry={onRetry} />}
+        {loading ? <Skeleton className="m-4 h-24" /> : list.needs.length === 0 ? failed ? null : (
+          <p className="px-4 py-3 text-sm text-ink-2">Nothing needs you right now. When work comes to you, someone asks you something, or something you hold falls due, it is listed here first.</p>
+        ) : groups.map((g, i) => (
+          <div key={`${g.tier}-${i}`} className="border-line [&:not(:last-child)]:border-b">
+            <SubHead>{TIER_HEADING[g.tier]}</SubHead>
+            <ol className="divide-y divide-line">{g.needs.map((n) => <NeedItem key={n.key} need={n} />)}</ol>
+          </div>
+        ))}
+        {!loading && more > 0 && (
+          <div className="border-t border-line px-4 py-2">
+            <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} aria-controls={listId} className="tap inline-flex items-center text-xs font-medium text-accent hover:underline">
+              {all ? 'Show fewer' : `Show all ${formatNumber(list.needs.length)}`}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
-/** What the person started and has not finished, of every kind (ADR-0030): the newest three, each where it is finished. */
-function DraftsToday() {
-  const { data } = useDrafts();
-  const items = (data?.items || []).filter((d) => d.waiting).slice(0, 3);
-  if (!items.length) return null;
+const REMINDER_BADGE: Record<string, string> = { 'goals-due': 'Goals', 'fitrep-period': 'FITREP', readiness: 'Readiness' };
+const HIGH = new Set(['high', 'critical']);
+
+function NeedItem({ need }: { need: Need }) {
+  const overdue = need.tier === 'overdue';
+  switch (need.kind) {
+    case 'work':
+      return <WorkRow item={need.item} />;
+    case 'task': {
+      const t = need.task;
+      return (
+        <NeedRow to={`/records/tasks/${t.id}`} badge="Task" tone={HIGH.has(String(t.priority)) ? 'warn' : 'neutral'} overdue={overdue} title={t.title} detail={t.notes}
+          meta={t.due_date && <span className={cn(overdue && 'text-bad')}><DueText value={t.due_date} /></span>} />
+      );
+    }
+    case 'step': {
+      const s = need.step;
+      return (
+        <NeedRow to="/career" badge="Career step" overdue={overdue} title={s.title}
+          meta={s.due_date && <span className={cn(overdue && 'text-bad')}><DueText value={s.due_date} prefix="By " /></span>} />
+      );
+    }
+    case 'request': {
+      const r = need.request;
+      return <NeedRow to={r.url} badge={REQUEST_KIND_LABELS[r.kind]} tone={r.kind === 'review_request' ? 'info' : 'neutral'} title={r.label} detail={`Asked by ${r.author_name}`} meta={timeAgo(r.created_at)} />;
+    }
+    case 'withdraw': {
+      const r = need.request;
+      return (
+        <NeedRow to={r.url} badge={REQUEST_KIND_LABELS[r.kind]} title={r.label}
+          detail={`You asked ${r.addressee_name}, who can no longer answer it. You can withdraw it on the record.`} meta={timeAgo(r.created_at)} />
+      );
+    }
+    case 'duty':
+      return <NeedRow to="/record/duty?status=returned" badge="Duty" tone="warn" title={`${formatNumber(need.count)} returned to you to correct`} detail="A reviewer sent it back. Correct it and it goes for review again." />;
+    case 'draft': {
+      const d = need.draft;
+      return (
+        <NeedRow to={d.source === 'form' && !d.can_submit ? `/record/drafts?read=${encodeURIComponent(d.id)}` : d.href} badge="Draft" title={d.title}
+          detail={`${DRAFT_KIND_LABELS[d.kind].one}${d.about ? ` · for ${d.about}` : ''}`} meta={`saved ${timeAgo(d.updated_at)}`} />
+      );
+    }
+    case 'reminder': {
+      const a = need.action;
+      return <NeedRow to={a.to} badge={REMINDER_BADGE[a.key] ?? 'Reminder'} title={`${a.count === null ? '' : `${formatNumber(a.count)} `}${a.label}`} detail={a.detail} />;
+    }
+  }
+}
+
+function NeedRow({ to, badge, tone = 'neutral', overdue = false, title, detail, meta }: {
+  to: string; badge: string; tone?: Tone; overdue?: boolean; title: string; detail?: string | null; meta?: React.ReactNode;
+}) {
   return (
-    <Panel title="Your drafts" subtitle="Started and not finished" padded={false}
-      action={<Link to="/record/drafts" className="text-xs text-accent hover:underline">All {data!.waiting} in Drafts</Link>}>
-      <ul className="divide-y divide-line">
-        {items.map((d) => (
-          <li key={d.key}>
-            <Link to={d.source === 'form' && !d.can_submit ? `/record/drafts?read=${encodeURIComponent(d.id)}` : d.href} className="flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2">
-              <FilePen className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />
-              <span className="min-w-0 flex-1"><span className="block truncate text-ink">{d.title}</span><span className="block text-2xs text-ink-3">{DRAFT_KIND_LABELS[d.kind].one}{d.about ? ` · for ${d.about}` : ''} · saved {timeAgo(d.updated_at)}</span></span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <li>
+      <Link to={to} className="flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <Badge tone={tone} className="shrink-0">{badge}</Badge>
+            {overdue && <Badge tone="bad" className="shrink-0">Overdue</Badge>}
+            <span className="line-clamp-2 min-w-0 text-sm font-medium text-ink sm:line-clamp-1" title={title}>{title}</span>
+          </span>
+          {detail && <span className="mt-0.5 block text-xs text-ink-3">{detail}</span>}
+        </span>
+        {meta && <span className="shrink-0 text-xs text-ink-3">{meta}</span>}
+      </Link>
+    </li>
+  );
+}
+
+/** Work nobody holds yet. Someone who holds nothing is told where to start; someone who does sees it only when there is some. */
+function AvailableWork({ holding }: { holding: boolean }) {
+  const list = useQuery({ queryKey: ['work-items', { claimed: 'nobody', state: 'open', limit: 5 }], queryFn: () => api.listWorkItems({ claimed: 'nobody', state: 'open', sort: 'due_date', limit: 5 }), staleTime: 15_000 });
+  const rows: any[] = list.data?.items || [];
+  if (holding && !rows.length) return null;
+  return (
+    <Panel title="Open to claim" subtitle="Unassigned work in your units, soonest due first" padded={false}
+      action={<Link to="/work/queue?claimed=nobody" className="text-xs text-accent hover:underline">All open work</Link>}>
+      {!holding && rows.length > 0 && <p className="border-b border-line px-4 py-3 text-sm text-ink-2">You are not holding anything. Claiming one of these puts it on your list at once.</p>}
+      {list.isPending ? <Skeleton className="m-4 h-16" /> : rows.length ? (
+        <ul className="divide-y divide-line">{rows.map((r) => <WorkRow key={r.id} item={r} trailing={<span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>} />)}</ul>
+      ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its items appear here." />}
     </Panel>
   );
 }
@@ -190,43 +290,18 @@ function PickUp() {
   );
 }
 
-function QuickCapture() {
-  const [text, setText] = useState('');
-  const open = (seed: string) => { window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: seed })); setText(''); };
-  return (
-    <Panel title="Quick capture" subtitle="PT, volunteering, any work that did not start as a tasker">
-      <form onSubmit={(e) => { e.preventDefault(); open(text); }} className="flex gap-2">
-        <Input aria-label="What did you do?" placeholder="Volunteered 6 hours at the food pantry" value={text} onChange={(e) => setText(e.target.value)} />
-        <Button type="submit" variant="primary" aria-label="Log it"><Plus className="h-4 w-4" /></Button>
-      </form>
-      <p className="mt-2 text-xs text-ink-3">Work you do in Vantage is recorded for you. Courses, PME and qualifications have their own records in <Link to="/career/training" className="text-accent underline underline-offset-2">{placeName('/career/training')}</Link>, and awards in <Link to="/career/awards" className="text-accent underline underline-offset-2">{placeName('/career/awards')}</Link>. Press <kbd className="kbd">N</kbd> anywhere.</p>
-    </Panel>
-  );
-}
-
 /** The server lists at most this many requests each way, so a list this long may have more than it shows. */
 const REQUESTS_LISTED = 100;
-/** How many requests Today shows in each list; the rest are on the notifications page. */
+/** How many requests Today shows in a list; the rest are on the notifications page. */
 const REQUESTS_SHOWN = 5;
 const howMany = (n: number) => (n >= REQUESTS_LISTED ? `${REQUESTS_LISTED} or more` : String(n));
-
-/** "2 questions and 1 review request", for the lede. */
-function askedPhrase(rows: RequestSummary[]): string {
-  if (rows.length >= REQUESTS_LISTED) return `${REQUESTS_LISTED} or more questions and review requests`;
-  const questions = rows.filter((r) => r.kind === 'clarification_request').length;
-  const reviews = rows.length - questions;
-  return [
-    questions ? `${questions} ${questions === 1 ? 'question' : 'questions'}` : null,
-    reviews ? `${reviews} review ${reviews === 1 ? 'request' : 'requests'}` : null,
-  ].filter(Boolean).join(' and ');
-}
 
 function SubHead({ id, children }: { id?: string; children: React.ReactNode }) {
   return <h3 id={id} className="px-4 pb-1 pt-3 text-2xs font-semibold uppercase tracking-[0.12em] text-ink-3">{children}</h3>;
 }
 
-/** Open questions and review requests: asked of you (in "Your work"), or asked by you (in "Waiting on someone else"). */
-function RequestGroup({ title, side, rows }: { title: string; side: 'asked_of_you' | 'you_asked'; rows: RequestSummary[] }) {
+/** The questions and review requests the person asked that can still be answered: they wait on someone else. */
+function RequestGroup({ title, rows }: { title: string; rows: RequestSummary[] }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="border-line [&:not(:last-child)]:border-b">
@@ -234,9 +309,7 @@ function RequestGroup({ title, side, rows }: { title: string; side: 'asked_of_yo
         <SubHead id={id}>{title}</SubHead>
         <span className="fig text-2xs text-ink-3">{howMany(rows.length)} open</span>
         {rows.length > REQUESTS_SHOWN && (
-          <Link to="/notifications?tab=asked" className="tap ml-auto inline-flex items-center text-xs text-accent hover:underline">
-            {side === 'asked_of_you' ? `All ${howMany(rows.length)} asked of you` : `All ${howMany(rows.length)} you asked`}
-          </Link>
+          <Link to="/notifications?tab=asked" className="tap ml-auto inline-flex items-center text-xs text-accent hover:underline">All {howMany(rows.length)} you asked</Link>
         )}
       </div>
       <ul className="divide-y divide-line">
@@ -248,12 +321,7 @@ function RequestGroup({ title, side, rows }: { title: string; side: 'asked_of_yo
                   <Badge tone={r.kind === 'review_request' ? 'info' : 'neutral'} className="shrink-0">{REQUEST_KIND_LABELS[r.kind]}</Badge>
                   <span className="line-clamp-2 text-sm font-medium text-ink sm:line-clamp-1" title={r.label}>{r.label}</span>
                 </span>
-                <span className="mt-0.5 block text-xs text-ink-3">{side === 'asked_of_you' ? `Asked by ${r.author_name}` : `You asked ${r.addressee_name}`}</span>
-                {!r.can_answer && (
-                  <span className="mt-0.5 block text-xs text-ink-2">
-                    {side === 'asked_of_you' ? 'You can no longer answer this. Whoever asked can withdraw it.' : `${r.addressee_name} can no longer answer this. You can withdraw it on the record.`}
-                  </span>
-                )}
+                <span className="mt-0.5 block text-xs text-ink-3">You asked {r.addressee_name}</span>
               </span>
               <span className="shrink-0 text-xs text-ink-3">{timeAgo(r.created_at)}</span>
             </Link>
@@ -264,10 +332,10 @@ function RequestGroup({ title, side, rows }: { title: string; side: 'asked_of_yo
   );
 }
 
-function RequestsFailed({ onRetry }: { onRetry: () => void }) {
+function NeedsFailed({ onRetry }: { onRetry: () => void }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 py-3 text-sm text-ink-2">
-      Your questions and review requests could not load.
+    <p className="flex flex-wrap items-center gap-x-2 border-b border-line px-4 py-3 text-sm text-ink-2 [&:last-child]:border-b-0">
+      Part of what needs you could not load, so this list may be missing something.
       <button type="button" onClick={onRetry} className="tap inline-flex items-center text-sm font-medium text-accent hover:underline">Try again</button>
     </p>
   );
@@ -336,16 +404,15 @@ function Changes() {
   );
 }
 
-function PersonalPanel({ summary }: { summary: any }) {
-  const { data: goals } = useGoals();
+/** The person's own figures and where their goals stand. Reminders with a date are in Needs you, so they are not here too. */
+type Goals = NonNullable<ReturnType<typeof useGoals>['data']>;
+
+function PersonalPanel({ summary, goals, hideStep }: { summary: any; goals: Goals; hideStep: boolean }) {
   const career = useCareer();
-  const { data: readiness } = useReadiness();
-  const track = useTrack();
-  const { data: identity } = useIdentity();
-  const active = (goals || []).filter((g) => g.status === 'active' && (g.assignee_id || g.user_id) === identity?.user.id).slice(0, 2);
-  const nextStep = (career.data?.steps || []).find((s: any) => s.status === 'in_progress' || s.status === 'planned');
-  const reminders = useMemo(() => todayActions({ tasks: [], goals: goals || [], activities: [], profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end }).slice(0, 2), [goals, readiness, track]);
+  const active = goals.filter((g) => g.status === 'active').slice(0, 2);
+  const nextStep = hideStep ? null : (career.data?.steps || []).find((s: any) => s.status === 'in_progress' || s.status === 'planned');
   return (
+    // The ledger line opens the record, so the panel needs no second link to it.
     <Panel title="Your record and development">
       {summary && (
         // A ledger line across the panel's head, not a box in the box: three figures between hairline rules.
@@ -374,16 +441,14 @@ function PersonalPanel({ summary }: { summary: any }) {
             <Link to="/career" className="flex items-start gap-1.5 text-ink hover:underline"><GraduationCap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden /><span>Next career step: {nextStep.title}{nextStep.due_date ? <span className="text-ink-3"> · by <DateText value={nextStep.due_date} /></span> : null}</span></Link>
           </li>
         )}
-        {reminders.map((a) => (
-          <li key={a.key}><Link to={a.to} className="flex items-start gap-1.5 text-ink-2 hover:underline"><CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden /><span>{a.count === null ? '' : `${a.count} `}{a.label}{a.detail && a.key === 'readiness' ? <span className="text-ink-3"> · {a.detail}</span> : null}</span></Link></li>
-        ))}
-        {!active.length && !nextStep && !reminders.length && <li className="text-ink-3">Set a goal or a career step and it shows here.</li>}
+        {!active.length && !nextStep && !hideStep && <li className="text-ink-3">Set a goal or a career step and it shows here.</li>}
       </ul>
     </Panel>
   );
 }
 
-function SectionOverview({ unitId }: { unitId: string }) {
+/** The figures a leader opens Today on: what their section holds, by state and by procedure, and its teams. */
+function SectionFigures({ unitId }: { unitId: string }) {
   const w = useWorkload(unitId);
   if (w.isPending) return <Skeleton className="mb-6 h-40" />;
   if (w.isError || !w.data) return null;
@@ -391,14 +456,6 @@ function SectionOverview({ unitId }: { unitId: string }) {
   const unitLabel: string = w.data.unit_name || 'Your section';
   const teams: number = w.data.rolls_up || 0;
   const waitingBits = Object.entries(s.by_waiting as Record<string, { count: number; oldest_hours: number }>);
-  // The same figure as a chart and as a table, so it can be read either way and prints with its numbers.
-  const holders = clientVisual({
-    id: 'holders', kind: 'bars', format: 'number', noun: 'item', question: 'Who holds what',
-    buckets: (w.data.members_visible ? w.data.members : []).filter((m) => m.assigned || m.documents_researched).map((m) => ({
-      key: m.id, label: `${m.rank_abbr ? `${m.rank_abbr} ` : ''}${m.name}`, values: [m.assigned], counts: [m.assigned],
-      hint: `${m.assigned} held · ${m.documents_researched} documents researched${m.waiting ? `, ${m.waiting} waiting` : ''}${m.blocked ? `, ${m.blocked} blocked` : ''}`,
-    })),
-  });
   return (
     <section aria-labelledby="section-heading" className="mb-6">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -413,24 +470,40 @@ function SectionOverview({ unitId }: { unitId: string }) {
       </div>
       {Array.isArray(s.by_procedure) && s.by_procedure.some((p) => p.key !== 'none') && <ProcedureLedger rows={s.by_procedure} />}
       {teams > 0 && <CommandTeams unitId={unitId} />}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title="Needs a decision" subtitle="Blocked, overdue, or waiting on verification" padded={false}>
-          {w.data.attention.length === 0 ? <p className="px-4 py-3 text-sm text-ink-3">Nothing is stuck.</p> : (
-            <ul className="divide-y divide-line">{w.data.attention.slice(0, 5).map((item) => <WorkRow key={item.id} item={item} />)}</ul>
-          )}
-        </Panel>
-        <FigureFrame
-          question="Who holds what"
-          summary={`Open work held now, with documents researched since ${formatDate(w.data.window.from)}`}
-          note="Counts show what was recorded. They do not measure effort or quality, and zero recorded is not zero work."
-          chart={<BarChart visual={holders} />}
-          table={<FigureTable visual={holders} first="Marine" />}
-          empty={!w.data.members_visible ? <p className="text-sm text-ink-3">Your role shows section totals only.</p>
-            : !holders.buckets.length ? <p className="text-sm text-ink-3">Nobody holds open work, and nothing has been researched in this window.</p>
-            : undefined}
-        />
-      </div>
     </section>
+  );
+}
+
+/** Below a leader's own list: the section's stuck work and who holds what. The same workload read as the figures. */
+function SectionDetail({ unitId }: { unitId: string }) {
+  const w = useWorkload(unitId);
+  if (w.isPending || w.isError || !w.data) return null;
+  // The same figure as a chart and as a table, so it can be read either way and prints with its numbers.
+  const holders = clientVisual({
+    id: 'holders', kind: 'bars', format: 'number', noun: 'item', question: 'Who holds what',
+    buckets: (w.data.members_visible ? w.data.members : []).filter((m) => m.assigned || m.documents_researched).map((m) => ({
+      key: m.id, label: `${m.rank_abbr ? `${m.rank_abbr} ` : ''}${m.name}`, values: [m.assigned], counts: [m.assigned],
+      hint: `${m.assigned} held · ${m.documents_researched} documents researched${m.waiting ? `, ${m.waiting} waiting` : ''}${m.blocked ? `, ${m.blocked} blocked` : ''}`,
+    })),
+  });
+  return (
+    <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Panel title="Needs a decision" subtitle="Blocked, overdue, or waiting on verification in your section" padded={false}>
+        {w.data.attention.length === 0 ? <p className="px-4 py-3 text-sm text-ink-3">Nothing is stuck.</p> : (
+          <ul className="divide-y divide-line">{w.data.attention.slice(0, 5).map((item) => <WorkRow key={item.id} item={item} />)}</ul>
+        )}
+      </Panel>
+      <FigureFrame
+        question="Who holds what"
+        summary={`Open work held now, with documents researched since ${formatDate(w.data.window.from)}`}
+        note="Counts show what was recorded. They do not measure effort or quality, and zero recorded is not zero work."
+        chart={<BarChart visual={holders} />}
+        table={<FigureTable visual={holders} first="Marine" />}
+        empty={!w.data.members_visible ? <p className="text-sm text-ink-3">Your role shows section totals only.</p>
+          : !holders.buckets.length ? <p className="text-sm text-ink-3">Nobody holds open work, and nothing has been researched in this window.</p>
+          : undefined}
+      />
+    </div>
   );
 }
 
@@ -506,8 +579,7 @@ function Outcomes() {
           prior={report.data.priorHeadline}
           params={params}
           emptyTitle="No measured outcome in this period"
-          emptyDescription="Write what you did the way you would say it. Vantage pulls out the date, the quantity, the value, and the evaluation area."
-          emptyAction={<Button onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Sparkles className="h-4 w-4" />Log activity</Button>}
+          emptyDescription="Log activity takes what you did, written the way you would say it, and pulls out the date, the quantity, the value and the evaluation area."
         />
       )}
       {identity?.instance.aiEnabled && (
@@ -519,4 +591,3 @@ function Outcomes() {
     </section>
   );
 }
-

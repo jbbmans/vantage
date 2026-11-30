@@ -90,7 +90,7 @@ What main held before this Task (at `15e37d0`):
 
 | Action | Name | Where |
 | --- | --- | --- |
-| Quick capture, from anywhere (N) | **Log activity** | header pill, tab bar, empty states, Today, Records pages |
+| Quick capture, from anywhere (N) | **Log activity** | header pill, tab bar, empty states, Records pages (Today relies on the header and tab bar, ADR-0055) |
 | Create a record of a kind | **New …** (New activity, New award, New training, New counseling, New goal, New task, New report) | the page's header and its empty state; the dialog has the same title |
 | Bring data in | **Import …** naming what comes in (Import activities, Import work) | the page the data lands on, and ⌘K |
 | Take data out | **Export …** naming what goes out (Export activities, Export analysis PDF, Export JEPES input PDF) | the page it comes from, and ⌘K |
