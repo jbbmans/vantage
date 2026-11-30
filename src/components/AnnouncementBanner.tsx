@@ -58,8 +58,12 @@ export function useLiveNotices(where: NoticeWhere = {}) {
 const until = (n: LiveNotice) => (n.endsAt ? `until ${formatStamp(n.endsAt)}` : 'until withdrawn');
 
 function maintenanceText(n: LiveNotice, nowMs: number): string {
-  const when = Date.parse(n.startsAt) > nowMs ? `from ${formatStamp(n.startsAt)}` : 'now';
-  return `Scheduled maintenance ${when} ${n.endsAt ? `to ${formatStamp(n.endsAt)}` : ''}: ${n.message} Only Vantage staff can sign in then.`.replace(/\s+/g, ' ');
+  const end = n.endsAt ? formatStamp(n.endsAt) : '';
+  // A message written without a full stop still reads as its own sentence.
+  const said = /[.!?]$/.test(n.message) ? n.message : `${n.message}.`;
+  if (Date.parse(n.startsAt) > nowMs) return `Scheduled maintenance from ${formatStamp(n.startsAt)} ${end && `to ${end}`}: ${said} Only Vantage staff can sign in then.`.replace(/\s+/g, ' ');
+  // Begun: it stays until the service opens again, with the planned end as it stands.
+  return `Scheduled maintenance now${end && `, until ${end}`}: ${said} Only Vantage staff can use Vantage until it opens again.`.replace(/\s+/g, ' ');
 }
 
 /** The notices themselves, in the app's cards, a console's strip or the sign-in page's notices. */

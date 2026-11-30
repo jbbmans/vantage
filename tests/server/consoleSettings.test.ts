@@ -472,6 +472,16 @@ test('at its start the service closes on its own, and at its planned end it open
     const on = app.ctx.db.prepare("SELECT actor_id, entity_id, detail FROM audit_log WHERE action = 'maintenance_on' ORDER BY seq DESC LIMIT 1").get() as { actor_id: string | null; entity_id: string; detail: string };
     assert.deepEqual([on.actor_id, on.entity_id], [null, id]);
     assert.match(on.detail, /scheduled by Setadmin Marine: Upgrading the database engine/);
+    // A page already open keeps it, with its planned end, until the service opens again. The sign-in page and the
+    // Vantage Administrator console say maintenance is on in their own words, so it is not repeated there.
+    const running = async () => ((await get(marine.token, '/api/me/announcements', BACKGROUND)).body as { notices: Array<{ id: string; kind: string; endsAt: string; message: string }>; nextChangeAt: string | null });
+    let live = await running();
+    assert.deepEqual(live.notices.filter((n) => n.kind === 'maintenance').map((n) => [n.id, n.endsAt, n.message]), [[id, app.ctx.runtime.maintenanceWindow?.until, 'Vantage closes for scheduled maintenance.']], 'in the same words as before its start, so a screen reader is not told it twice');
+    assert.ok(live.nextChangeAt && live.nextChangeAt <= (app.ctx.runtime.maintenanceWindow?.until ?? ''), 'read again by its end');
+    assert.equal((await get(op.token, '/api/me/announcements?platform=1')).body.notices.filter((n: { kind: string }) => n.kind === 'maintenance').length, 0);
+    const signIn = (await get(undefined, '/api/auth/setup')).body;
+    assert.equal(signIn.announcements.notices.filter((n: { kind: string }) => n.kind === 'maintenance').length, 0);
+    assert.equal(signIn.maintenance, true);
 
     // While it runs only its planned end moves; moving it keeps the service closed until the new end.
     assert.equal((await patch(admin.token, `/api/platform/maintenance/schedule/${id}`, { reason: 'Changing the reason late' })).body.code, 'already_started');
@@ -479,6 +489,8 @@ test('at its start the service closes on its own, and at its planned end it open
     const moved = await patch(admin.token, `/api/platform/maintenance/schedule/${id}`, { endsAt: later });
     assert.equal(moved.status, 200, JSON.stringify(moved.body));
     assert.equal(app.ctx.runtime.maintenanceWindow?.until, new Date(later).toISOString());
+    live = await running();
+    assert.deepEqual(live.notices.filter((n) => n.kind === 'maintenance').map((n) => n.endsAt), [new Date(later).toISOString()], 'the open page reads the new end');
     assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 3 * HOUR + 1000).reopened, 0, 'the old end has no effect');
     assert.equal(app.ctx.runtime.maintenance, true);
     const history = (await get(op.token, `/api/platform/settings/history?setting=scheduledMaintenance&item=${id}`)).body.changes[0];
@@ -490,6 +502,7 @@ test('at its start the service closes on its own, and at its planned end it open
     assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 5 * HOUR + 1000).reopened, 1);
     assert.equal(app.ctx.runtime.maintenance, false);
     assert.equal(app.ctx.runtime.maintenanceWindow, null);
+    assert.equal((await running()).notices.filter((n) => n.kind === 'maintenance').length, 0, 'gone once it opens again');
     assert.ok(told() > was);
     const off = app.ctx.db.prepare("SELECT actor_id, entity_id, detail FROM audit_log WHERE action = 'maintenance_off' ORDER BY seq DESC LIMIT 1").get() as { actor_id: string | null; entity_id: string; detail: string };
     assert.deepEqual([off.actor_id, off.entity_id], [null, id]);
