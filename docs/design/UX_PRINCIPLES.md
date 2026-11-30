@@ -1,7 +1,9 @@
 # UX principles
 
-1. **Answer the screen's question first.** Today puts "your work" and "waiting" above everything else.
-   A leader's Today puts unassigned, overdue, blocked and waiting work first.
+1. **Answer the screen's question first.** Today is one list, Needs you, in the order to take it: overdue,
+   then questions and reviews, then due soon, then what the person holds, then what they started
+   (`shared/today.ts`, ADR-0055). What waits on someone else is kept apart. A leader's Today puts their
+   section's unassigned, overdue, blocked and waiting figures above it.
 2. **One next step, not a wizard.** A procedure case shows the current step's form. Every other step is
    one click away in the checklist, and "Add a finding / note / question / value" is always there for
    anything that does not fit.

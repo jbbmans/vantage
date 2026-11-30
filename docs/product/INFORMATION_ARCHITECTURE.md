@@ -36,7 +36,7 @@ A group appears only with a page the person may open; the server authorizes ever
 - **Import belongs beside what it fills** (Import activities on Activities, Import work on the Queue), and export
   beside what it takes out. Both are in ⌘K too.
 - Procedure help sits under the step it explains, behind "How to do this".
-- Quick capture ("Log activity") is available from every screen (header pill, tab bar and `N`) and on Today.
+- Quick capture ("Log activity") is available from every screen (header pill, tab bar and `N`); Today does not repeat it.
 - **Secondary controls fold.** On Activities, search, period and layout stay; the other filters fold behind
   "Filters" with a count, and open when a link sets one.
 

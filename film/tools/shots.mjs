@@ -1271,7 +1271,7 @@ async function trailer(browser) {
     const tk = take(page, F, 't-dashboard');
     await tk.start();
     tk.until(0.7);
-    const yours = page.getByRole('heading', { name: 'Your work' }).locator('xpath=ancestor::section[1]');
+    const yours = page.getByRole('region', { name: 'Needs you' });
     await tk.focus(yours, { zoom: 1.45, ease: 1.0, pad: 16 });
     tk.until(2.2);
     await tk.point(yours.getByText('Overdue', { exact: true }).first(), { travel: 0.6, scroll: false });
