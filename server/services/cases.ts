@@ -588,13 +588,13 @@ export function seedBody(field: { key: string; label: string; money?: boolean; a
 type RosterMember = SessionUser & { rank_abbr: string | null };
 
 /**
- * A unit's active members in the order a handoff list shows them: by rank, then name, and people of the same rank and
- * name in the order they joined.
+ * A unit's active members in the order a handoff list shows them: by rank, then last name, then first name, and people
+ * of the same rank and name in the order they joined. Every key is named, so the order never follows the query plan.
  */
 function handoffRoster(ctx: AppContext, unitId: string): RosterMember[] {
   return ctx.db.prepare(
     `SELECT u.* , r.abbr AS rank_abbr FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
-      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, um.rowid`
+      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, u.first_name, um.rowid`
   ).all(unitId) as RosterMember[];
 }
 

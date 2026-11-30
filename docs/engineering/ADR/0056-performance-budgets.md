@@ -51,8 +51,11 @@ kilobyte; a later change lowers them.
 
 `handoffCandidatesFor` reads each unit's roster once and builds every scope on it at once with `scopesFor`, which is
 parity-tested against `scopeFor`. The bulk list reads the selected cases in one statement. Who may be handed a case is
-still decided case by case, by the same `readable` and `mayClaim`. The roster's order gains a last key, the order
-people joined the unit, for people of the same rank and name, whose order was otherwise whatever the plan gave.
+still decided case by case, by the same `readable` and `mayClaim`. The roster's order now names every key: rank, last
+name, first name, then the order people joined the unit. The old statement sorted by rank and last name only, so people
+who shared both came in whatever order the plan gave (the order their accounts were made once the database had
+statistics, the order they joined before); they now go by first name. The bulk list sorts by full name, as before, so
+there only people with the very same name could change places.
 
 ### 3. Goal progress
 

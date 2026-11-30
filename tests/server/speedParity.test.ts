@@ -342,6 +342,24 @@ function refBulkHandoff(ctx: AppContext, user: SessionUser, scope: Scope, ids: s
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * A handoff list as it was, with people of the same rank and last name put by first name: the order the list now
+ * promises. The old statement sorted by rank and last name only and left the rest to the query plan.
+ */
+function byFirstNameWithinTies(list: ReadonlyArray<{ id: string; name: string; rank: string | null }>) {
+  const read = ctx.db.prepare('SELECT r.sort, u.last_name, u.first_name FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id = ?');
+  const keyed = list.map((person) => ({ person, key: read.get(person.id) as { sort: number | null; last_name: string; first_name: string } }));
+  const out: typeof list[number][] = [];
+  for (let i = 0; i < keyed.length;) {
+    let j = i + 1;
+    while (j < keyed.length && keyed[j].key.sort === keyed[i].key.sort && keyed[j].key.last_name === keyed[i].key.last_name) j += 1;
+    const tie = keyed.slice(i, j).sort((a, b) => (a.key.first_name < b.key.first_name ? -1 : a.key.first_name > b.key.first_name ? 1 : 0));
+    out.push(...tie.map((k) => k.person));
+    i = j;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Random entries, the same every run.
 // ---------------------------------------------------------------------------------------------------------------------
@@ -605,15 +623,48 @@ test('who a case can be handed to is who it was, for one case and for a bulk sel
     const scope = scopeFor(ctx, user);
     for (const id of [...items, 'no-such-item']) {
       let expected: unknown;
-      try { expected = refHandoff(ctx, user, scope, id); } catch (error) { expected = (error as Error).message; }
+      try { expected = byFirstNameWithinTies(refHandoff(ctx, user, scope, id)); } catch (error) { expected = (error as Error).message; }
       let actual: unknown;
       try { actual = handoffCandidates(ctx, user, scope, id); } catch (error) { actual = (error as Error).message; }
       assert.deepEqual(actual, expected, `${who} handing off ${id}`);
     }
+    // The bulk list sorts by full name, so only people with the very same name could come in another order, and those
+    // joined here in the order their accounts were made.
     for (const ids of [items, items.slice(0, 5), [...items].reverse(), ['no-such-item', ...items.slice(3, 9)]]) {
       assert.deepEqual(bulkHandoffCandidates(ctx, user, scope, ids), refBulkHandoff(ctx, user, scope, ids));
     }
   }
+});
+
+test('people of the same rank and last name are listed by first name, then in the order they joined, whatever the statistics', async () => {
+  const at = new Date().toISOString();
+  const firsts = ['Drew', 'Avery', 'Casey', 'Avery', 'Blake'];
+  const tied: string[] = firsts.map((first, i) => {
+    const id = newId();
+    ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, ?, 'x', ?, 'Tie', 'Sgt', 1, ?, ?)`)
+      .run(id, `tie${i}`, first, at, at);
+    return id;
+  });
+  // They join in the reverse of the order their accounts were made, so neither order can pass for the other.
+  for (const id of [...tied].reverse()) {
+    ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run('G8-B', id, at);
+    ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(id, 'G8-B:nco', 'G8-B', at);
+  }
+  ctx.db.exec('ANALYZE');
+  const res = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8-B', title: 'Tie order', reference: 'PARITY-TIE' } });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  // A sixth person in the unit holds the case and hands it off.
+  const holder = newId();
+  ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, 'tieholder', 'x', 'Jordan', 'Holder', 'SSgt', 1, ?, ?)`).run(holder, at, at);
+  ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run('G8-B', holder, at);
+  ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(holder, 'G8-B:nco', 'G8-B', at);
+  ctx.db.prepare('UPDATE work_items SET claimed_by = ? WHERE id = ?').run(holder, res.body.id);
+  const user = sessionUser(holder);
+  const all = handoffCandidates(ctx, user, scopeFor(ctx, user), res.body.id);
+  assert.equal(all.filter((p) => tied.includes(p.id)).length, tied.length, 'all five can take the case');
+  const listed = all.filter((p) => tied.includes(p.id)).map((p) => tied.indexOf(p.id));
+  // Avery (made fourth, joined second), Avery (made second, joined fourth), Blake, Casey, Drew.
+  assert.deepEqual(listed, [3, 1, 4, 2, 0]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
