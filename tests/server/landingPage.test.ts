@@ -16,7 +16,7 @@ const needsBuild = { skip: !existsSync(BUILT) && 'needs npm run build' };
 function landing() {
   const html = readFileSync(BUILT, 'utf8');
   const body = html.slice(html.indexOf('<body'));
-  const text = body.replace(/<script\b[\s\S]*?<\/script\s*>/gi, ' ').replace(/<style\b[\s\S]*?<\/style\s*>/gi, ' ').replace(/<[^>]+>/g, ' ')
+  const text = body.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;|&#39;/g, '\'').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
   return { html, body, text };
 }
