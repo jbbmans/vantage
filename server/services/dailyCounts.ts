@@ -75,16 +75,19 @@ const foundings = (ctx: AppContext) => (ctx.db.prepare('SELECT id, created_at FR
   .map((o) => ({ id: o.id, since: zonedDateOf(ctx.config.timezone, o.created_at) }));
 
 /**
- * The hourly count: today and yesterday again, any of the last 30 days not yet counted from the trail, and today's
- * standing figures. Days older than two years go. One transaction, so a graph never reads half a count.
+ * The hourly count: today and yesterday again, any of the last 30 days not counted since it ended, and today's standing
+ * figures. Days older than two years go. One transaction, so a graph never reads half a count.
  */
 export function countDays(ctx: AppContext, at = Date.now()): { days: number; instances: number } {
   const tz = ctx.config.timezone;
   const today = zonedDay(tz, 0, new Date(at));
   const yesterday = shiftDay(today, -1);
   const first = shiftDay(today, -(BACKFILL_DAYS - 1));
-  const counted = new Set((ctx.db.prepare('SELECT day FROM service_daily_counts WHERE day >= ?').all(first) as Array<{ day: string }>).map((r) => r.day));
-  const days = Array.from({ length: BACKFILL_DAYS }, (_, i) => shiftDay(first, i)).filter((d) => d === today || d === yesterday || !counted.has(d));
+  // A day is done once it was counted after it ended. One counted while it was still going (the service then stopped
+  // for a day or more) is counted again, from the whole of its trail.
+  const done = new Set((ctx.db.prepare('SELECT day, counted_at FROM service_daily_counts WHERE day >= ?').all(first) as Array<{ day: string; counted_at: string }>)
+    .filter((r) => r.counted_at > zonedDayBounds(tz, r.day, r.day)[1]).map((r) => r.day));
+  const days = Array.from({ length: BACKFILL_DAYS }, (_, i) => shiftDay(first, i)).filter((d) => d === today || d === yesterday || !done.has(d));
   const orgs = foundings(ctx);
   const t = now();
   const instanceRow = ctx.db.prepare(`INSERT INTO instance_daily_counts (org_id, day, signed_in, audit_entries, counted_at) VALUES (?, ?, ?, ?, ?)

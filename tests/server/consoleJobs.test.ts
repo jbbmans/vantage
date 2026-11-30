@@ -264,13 +264,36 @@ test("today's trend is what the trail and the Unit Instance's tile count now, an
   assert.equal((await get(marine.token, '/api/orgs/G8/trends')).status, 404);
 });
 
-test('the hourly count stores each day as the trail counts it, fills the last 30 days once, and keeps two years', async () => {
+test('the hourly count stores each day as the trail counts it, fills the last 30 days once, counts again a day counted before it ended, and keeps two years', async () => {
   const day = today();
   const tomorrow = Date.now() + 86_400_000;
-  app.ctx.db.prepare('INSERT INTO service_daily_counts (day, signed_in, audit_entries, counted_at) VALUES (?, 1, 1, ?)').run(shiftDay(day, -COUNTS_KEPT_DAYS - 3), new Date().toISOString());
-  assert.equal(countDays(app.ctx).days, BACKFILL_DAYS, 'the first count fills the last 30 days');
-  assert.equal(countDays(app.ctx).days, 2, 'later counts recount only today and yesterday');
-  assert.equal(count('SELECT COUNT(*) AS n FROM service_daily_counts WHERE day < ?', shiftDay(day, -COUNTS_KEPT_DAYS)), 0, 'older than two years goes');
+  const stamp = new Date().toISOString();
+  const kept = [shiftDay(day, -(COUNTS_KEPT_DAYS - 1)), shiftDay(day, -400)];
+  for (const d of [shiftDay(day, -COUNTS_KEPT_DAYS - 3), ...kept]) {
+    app.ctx.db.prepare('INSERT INTO service_daily_counts (day, signed_in, audit_entries, counted_at) VALUES (?, 1, 1, ?)').run(d, stamp);
+    app.ctx.db.prepare("INSERT INTO instance_daily_counts (org_id, day, signed_in, audit_entries, counted_at) VALUES ('G8', ?, 1, 1, ?)").run(d, stamp);
+  }
+  try {
+    assert.equal(countDays(app.ctx).days, BACKFILL_DAYS, 'the first count fills the last 30 days');
+    assert.equal(countDays(app.ctx).days, 2, 'later counts recount only today and yesterday');
+    // A day last counted while it was still going (the service then stopped for days) is counted again in full.
+    const early = shiftDay(day, -5);
+    app.ctx.db.prepare('UPDATE service_daily_counts SET audit_entries = 999999, counted_at = ? WHERE day = ?').run(zonedDayBounds(app.ctx.config.timezone, early, early)[0], early);
+    assert.equal(countDays(app.ctx).days, 3, 'today, yesterday and the day counted early');
+    assert.equal(count('SELECT audit_entries AS n FROM service_daily_counts WHERE day = ?', early), dayTotal(early));
+    assert.equal(countDays(app.ctx).days, 2, 'and then it is done');
+    assert.equal(count('SELECT COUNT(*) AS n FROM service_daily_counts WHERE day < ?', kept[0]), 0, 'older than two years goes');
+    assert.equal(count('SELECT COUNT(*) AS n FROM instance_daily_counts WHERE day < ?', kept[0]), 0, "and an instance's with it");
+    for (const d of kept) {
+      assert.equal(count('SELECT COUNT(*) AS n FROM service_daily_counts WHERE day = ?', d), 1, `${d} is kept`);
+      assert.equal(count("SELECT COUNT(*) AS n FROM instance_daily_counts WHERE org_id = 'G8' AND day = ?", d), 1, `${d} is kept for the instance`);
+    }
+  } finally {
+    for (const d of kept) {
+      app.ctx.db.prepare('DELETE FROM service_daily_counts WHERE day = ?').run(d);
+      app.ctx.db.prepare("DELETE FROM instance_daily_counts WHERE org_id = 'G8' AND day = ?").run(d);
+    }
+  }
   // An instance has no days before it was founded.
   assert.equal(count("SELECT COUNT(*) AS n FROM instance_daily_counts WHERE org_id = 'G1'"), 1);
   const stored = app.ctx.db.prepare("SELECT * FROM instance_daily_counts WHERE org_id = 'G8' AND day = ?").get(day) as Record<string, number>;
@@ -397,14 +420,17 @@ test('upkeep by hand runs whether due or not, never during maintenance, and the 
     const ran = await disk.call('POST', '/api/platform/jobs/database_upkeep/run', { token: owner.token });
     assert.equal(ran.status, 200, JSON.stringify(ran.body));
     assert.equal(ran.body.run.ok, true, JSON.stringify(ran.body));
-    // Again at once: not due, and it runs all the same.
+    const first = (await disk.call('GET', '/api/platform/database', { token: owner.token })).body.upkeep.last.at as string;
+    // Again at once: not due, and it does the work all the same, so its record is the new one.
     const again = await disk.call('POST', '/api/platform/jobs/database_upkeep/run', { token: owner.token });
     assert.equal(again.status, 200, JSON.stringify(again.body));
     assert.equal(again.body.run.ok, true);
+    assert.match(again.body.run.summary, /^No damage found\./);
     const page = await disk.call('GET', '/api/platform/database', { token: owner.token });
     assert.deepEqual(page.body.upkeep.runs.map((r: { id: string }) => r.id), [again.body.run.id, ran.body.run.id]);
     assert.equal(page.body.upkeep.job.name, 'database_upkeep');
     assert.equal(page.body.upkeep.last.outcome, 'done');
+    assert.ok(page.body.upkeep.last.at > first, 'the upkeep record is the second run\'s');
 
     assert.equal((await disk.call('POST', '/api/platform/maintenance', { token: owner.token, body: { enabled: true, reason: 'Testing upkeep by hand' } })).status, 200);
     const refused = await disk.call('POST', '/api/platform/jobs/database_upkeep/run', { token: owner.token });

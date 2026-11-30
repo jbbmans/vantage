@@ -366,7 +366,7 @@ the expiries of drafts, notices and team messages), the digest and the demo purg
 The **Daily counts** job counts, every hour, each Unit Instance's and the service's figures for today and yesterday in
 the deployment's time zone (`VANTAGE_TIMEZONE`): who signed in and how many entries each trail gained, read from the
 trail, and members, files and storage (or accounts, Unit Instances and the database's size), as the tiles count them.
-Its first run after a start fills any of the last 30 days not yet counted from the trail; members and storage start the
+Its first run after a start fills, from the trail, any of the last 30 days not counted since that day ended; members and storage start the
 day it first runs. Counts older than two years go. The **Trends** tile on each home draws them over 30 or 90 days, with
 today counted as the tile reads it, and the same figures as a table.
 
@@ -374,7 +374,8 @@ today counted as the tile reads it, and the same figures as a table.
 
 **Database** (`platform.view`) gathers the database in one place: its size against `VANTAGE_MAX_DB_BYTES` and the last
 90 days of it, its health checks, its backups and restore drills, upkeep with **Run upkeep now**, the database tasks, the
-schema and its migrations, and each schema upgrade with **Mark reviewed**. It restores, imports and downloads nothing
+schema and its migrations, and each schema upgrade with **Mark reviewed** (the home's waiting list and the notice of an
+upgrade that lost rows or failed both point here). It restores, imports and downloads nothing
 and takes no SQL: restoring is on the host ([Restoring from a backup](#restoring-from-a-backup)), and backups are
 downloaded under **Backup and restore**.
 

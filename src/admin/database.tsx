@@ -65,6 +65,8 @@ function SizeGraph({ days }: { days: DatabaseReport['sizeTrend'] }) {
 
 export function DatabasePage() {
   const { data, isPending, error, refetch } = useAdmin<DatabaseReport>('database', api.platformDatabase);
+  // Whether maintenance is on, from the read the console's banner keeps current, so turning it on or off anywhere shows here.
+  const state = useAdmin<{ maintenance: boolean }>('maintenance', api.platformMaintenanceState);
   const can = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient();
   const [allMigrations, setAllMigrations] = useState(false);
@@ -74,6 +76,7 @@ export function DatabasePage() {
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const { schema, backups, size, upkeep } = data;
+  const maintenance = state.data?.maintenance ?? data.maintenance;
   const migrations = allMigrations ? [...schema.catalog].reverse() : [...schema.catalog].reverse().slice(0, 6);
   const share = Math.round((size.bytes / size.maxBytes) * 100);
   const runTask = async (key: string) => {
@@ -121,8 +124,8 @@ export function DatabasePage() {
               <p className="text-sm text-ink-2">{last ? <>Last ran {timeAgo(last.at)}, in {last.ms < 1000 ? `${last.ms} ms` : `${(last.ms / 1000).toFixed(1)} s`}{last.outcome === 'done' ? `, and found no damage; statistics refreshed for ${plural(last.analyzed.length, 'table')}` : last.outcome === 'damaged' ? `, and SQLite's integrity check found damage: ${last.messages[0] ?? 'no message'}` : `, and stopped: ${last.error ?? 'no reason recorded'}`}.</> : 'It has not run yet.'} {upkeep.running ? 'It is running now.' : upkeep.due ? 'It is due.' : ''}</p>
               {data.canRun && (
                 <div className="mt-3">
-                  <Button size="sm" onClick={() => upkeepNow.run('database_upkeep')} loading={upkeepNow.running === 'database_upkeep'} disabled={Boolean(upkeepNow.running) || upkeep.running || data.maintenance} aria-label="Run upkeep now"><Play className="h-3.5 w-3.5" />Run upkeep now</Button>
-                  {data.maintenance && <span className="ml-2 text-xs text-ink-3">Upkeep waits for maintenance to end.</span>}
+                  <Button size="sm" onClick={() => upkeepNow.run('database_upkeep')} loading={upkeepNow.running === 'database_upkeep'} disabled={Boolean(upkeepNow.running) || upkeep.running || maintenance} aria-label="Run upkeep now"><Play className="h-3.5 w-3.5" />Run upkeep now</Button>
+                  {maintenance && <span className="ml-2 text-xs text-ink-3">Upkeep waits for maintenance to end.</span>}
                   <RunAnswerNote answer={upkeepNow.answers.database_upkeep} />
                 </div>
               )}
@@ -138,7 +141,7 @@ export function DatabasePage() {
         <ul className="divide-y divide-line">
           {data.tasks.map((t) => {
             const r = results[t.key];
-            const blocked = t.needsMaintenance && !data.maintenance;
+            const blocked = t.needsMaintenance && !maintenance;
             return (
               <li key={t.key} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-start justify-between gap-3">

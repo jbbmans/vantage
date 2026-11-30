@@ -5,7 +5,7 @@ import { Badge, Button, Input, Panel, Stat, Switch, type Tone } from '@/componen
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { ConsoleHome, HomeFailed, HomeLoading, LiveStatus, WaitingTile, useHomeLayout, useLiveHome, type HomeTile } from '@/components/ConsoleHome';
-import { ActivityTile, TrendTile } from '@/components/HomeTrends';
+import { ActivityTile, TrendTile, storageText } from '@/components/HomeTrends';
 import { useIdentity } from '@/lib/queries';
 import { INSTANCE_METRICS, SERVICE_METRICS } from '../../shared/trends';
 import { BACKUP_STATE, StatusBadge } from '@/components/InstanceOperations';
@@ -40,9 +40,9 @@ interface PlatformOverview {
 }
 interface PlatformHome { at: string; overview: PlatformOverview; instances: InstanceTile[]; jobs: JobView[]; waiting: WaitingItem[] }
 
-const mb = (n: number | null | undefined) => (n == null ? NO_VALUE : n < 1_048_576 ? `${Math.max(n ? 1 : 0, Math.round(n / 1024))} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
+const mb = (n: number | null | undefined) => (n == null ? NO_VALUE : storageText(n));
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
-const SECTION_LABEL: Record<string, string> = { accounts: 'Accounts', instances: 'Instance operations', orgs: 'Unit Instances', access: 'Vantage access' };
+const SECTION_LABEL: Record<string, string> = { accounts: 'Accounts', instances: 'Instance operations', orgs: 'Unit Instances', access: 'Vantage access', database: 'the Database page' };
 
 const SERVICE_SCOPE = 'service';
 
