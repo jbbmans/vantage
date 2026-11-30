@@ -430,6 +430,24 @@ authRouter.get('/reset', wrap((req, res) => {
   });
 }));
 
+/**
+ * The reset and invitation links whose password is being hashed right now. Such a link is spent only once its hash is
+ * ready, so a second request with it meanwhile is refused at once (asked to try again, for an invitation) rather than
+ * costing the server a hash of its own. A link therefore costs at most one hash at a time, however many requests carry
+ * it, and the checks made before the hash keep an answer that cannot succeed from costing one at all.
+ */
+const linksBeingHashed = new Set<string>();
+async function hashForLink(kind: 'reset' | 'invite', token: string, password: string, refusal: () => HttpError): Promise<string> {
+  const key = `${kind}:${sha256(token)}`;
+  if (linksBeingHashed.has(key)) throw refusal();
+  linksBeingHashed.add(key);
+  try {
+    return await hashPassword(password);
+  } finally {
+    linksBeingHashed.delete(key);
+  }
+}
+
 authRouter.post('/reset', wrap(async (req, res) => {
   const ctx = req.ctx;
   const ip = clientIp(req);
@@ -439,7 +457,7 @@ authRouter.post('/reset', wrap(async (req, res) => {
   // Looked at first, so a link that is no good costs no hash; spent only once the hash is ready, so a link used or
   // replaced while it was made sets nothing.
   if (!peekToken(ctx, 'reset', token)?.user_id) throw invalid();
-  const hash = await hashPassword(password);
+  const hash = await hashForLink('reset', token, password, invalid);
   const pending = consumeToken(ctx, 'reset', token);
   if (!pending?.user_id) throw invalid();
   ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, now(), pending.user_id);
@@ -474,16 +492,25 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
   const body = parse(z.object({ token: z.string().max(200), username: usernameField, password: passwordField, first_name: z.string().trim().min(1).max(80), last_name: z.string().trim().min(1).max(80), rank_id: z.string().max(12).nullish(), mos: z.string().max(12).nullish(), email: emailField.optional() }), req.body);
   const pending = peekToken(ctx, 'invite', body.token);
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
-  // Hashed before the checks below, so they see the accounts as they are once it is ready (ADR-0035); the invitation is
-  // spent with the write, so one used meanwhile opens nothing.
-  const hash = await hashPassword(body.password);
-  // Someone who already has an account keeps it: a second one would split their record and history in two (ADR-0009).
-  // The invitation was sent to this address, so its holder already knows an account uses it.
-  if (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email)) {
-    throw conflict('You already have a Vantage account. Sign in to it and accept the invitation there, so your record and history stay in one account.', 'account_exists');
-  }
-  if (ctx.db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(body.username)) throw badRequest('That username is taken.', { fieldErrors: { username: 'Unavailable.' } });
-  if (body.rank_id && !ctx.db.prepare('SELECT 1 FROM ranks WHERE id = ?').get(body.rank_id)) throw badRequest('No such rank.', { fieldErrors: { rank_id: 'No such rank.' } });
+  const refuse = () => {
+    // Someone who already has an account keeps it: a second one would split their record and history in two (ADR-0009).
+    // The invitation was sent to this address, so its holder already knows an account uses it.
+    if (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email)) {
+      throw conflict('You already have a Vantage account. Sign in to it and accept the invitation there, so your record and history stay in one account.', 'account_exists');
+    }
+    // An invitation link sent to no address takes the address its holder gives, which no other account may have.
+    if (!pending.email && body.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(body.email)) {
+      throw badRequest('That username or email is already in use.', { fieldErrors: { email: 'Unavailable.' } });
+    }
+    if (ctx.db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(body.username)) throw badRequest('That username is taken.', { fieldErrors: { username: 'Unavailable.' } });
+    if (body.rank_id && !ctx.db.prepare('SELECT 1 FROM ranks WHERE id = ?').get(body.rank_id)) throw badRequest('No such rank.', { fieldErrors: { rank_id: 'No such rank.' } });
+  };
+  // Checked before the hash, so an answer that cannot succeed costs nothing and an invitation link cannot be used to
+  // make hash after hash; checked again once it is ready, against the accounts as they are then (ADR-0035). The
+  // invitation is spent with the write, so one used meanwhile opens nothing.
+  refuse();
+  const hash = await hashForLink('invite', body.token, body.password, () => badRequest('That invitation is being accepted right now. Wait a moment, then try again.'));
+  refuse();
   const email = pending.email || body.email || null;
   const id = newId();
   try {

@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENARIOS, accountImport, BUNDLE_DOCUMENTS, built, firstLoad, readBudget } from './perfHarness.ts';
+import { SCENARIOS, accountImport, BUNDLE_DOCUMENTS, built, firstLoad, limitFor, readBudget } from './perfHarness.ts';
 
 const budget = readBudget();
 
@@ -16,11 +16,11 @@ test('every scenario has a budget, and every budget a scenario', () => {
 });
 
 for (const scenario of SCENARIOS) {
-  // Five hundred accounts are half a minute of hashing; the suite imports forty against the same budget, which is
-  // about how long the loop is held, not how long the import takes.
+  // Five hundred accounts are half a minute of hashing; the suite imports forty, against the same stall budget (how long
+  // the loop is held, not how long the import takes) and the statements the budget allows forty rows.
   const run = scenario.name === 'account-import' ? accountImport(40) : scenario;
   test(`${scenario.name} stays within its budget: ${run.what}`, async () => {
-    const limit = budget.scenarios[scenario.name];
+    const limit = limitFor(budget, run)!;
     const measured = await run.run({ runs: 3 });
     for (const key of ['statements', 'stallMs', 'ms'] as const) {
       if (limit[key] !== undefined) assert.ok(measured[key] <= limit[key]!, `${key} was ${measured[key]}, over its budget of ${limit[key]}`);

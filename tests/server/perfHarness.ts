@@ -17,7 +17,11 @@ export const ROOT = join(import.meta.dirname, '..', '..');
 export const BUDGET_FILE = join(ROOT, 'scripts', 'perf-budget.json');
 
 export interface Measurement { ms: number; statements: number; stallMs: number }
-export interface ScenarioBudget { scale: string; ms?: number; statements?: number; stallMs?: number }
+/**
+ * A scenario's budget. One that scales with rows (an import) names the rows it is set for and the statements each row
+ * adds, so a smaller run is held to the same ceiling at its own size.
+ */
+export interface ScenarioBudget { scale: string; ms?: number; statements?: number; stallMs?: number; rows?: number; statementsPerRow?: number }
 export interface BundleBudget { js: number; css: number }
 export interface PerfBudget { scenarios: Record<string, ScenarioBudget>; bundles: Record<string, BundleBudget> }
 
@@ -45,15 +49,21 @@ async function countingStatements<T>(db: Database, work: () => Promise<T>): Prom
 export async function measure(app: TestApp, work: () => Promise<unknown>): Promise<Measurement> {
   const loop = monitorEventLoopDelay({ resolution: 1 });
   loop.enable();
-  const started = performance.now();
-  const { statements } = await countingStatements(app.ctx.db, async () => { await work(); });
-  const ms = performance.now() - started;
-  loop.disable();
-  return { ms: round(ms), statements, stallMs: round(loop.max / 1e6) };
+  try {
+    const started = performance.now();
+    const { statements } = await countingStatements(app.ctx.db, async () => { await work(); });
+    const ms = performance.now() - started;
+    return { ms: round(ms), statements, stallMs: round(loop.max / 1e6) };
+  } finally { loop.disable(); }
 }
 
-/** The median of `runs` measurements, figure by figure; statements are the same every run. */
+/**
+ * The median of `runs` measurements, figure by figure, after one run that is not measured: it prepares the statements
+ * and touches the session, which a slow machine's seeding could otherwise leave to the first measured run. Statements
+ * are the most any run ran.
+ */
 export async function measureMedian(app: TestApp, runs: number, work: () => Promise<unknown>): Promise<Measurement> {
+  await work();
   const all: Measurement[] = [];
   for (let i = 0; i < runs; i += 1) all.push(await measure(app, work));
   const mid = (pick: (m: Measurement) => number) => { const s = all.map(pick).sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
@@ -93,6 +103,8 @@ export interface Scenario {
   name: string;
   /** What a person waits on, in a line. */
   what: string;
+  /** The rows it makes, for a scenario whose budget scales with them. */
+  rows?: number;
   run: (opts: { runs: number }) => Promise<Measurement>;
 }
 
@@ -199,6 +211,7 @@ export function accountImport(rows: number): Scenario {
   return {
     name: 'account-import',
     what: `Import ${rows} accounts at 600,000 PBKDF2 iterations`,
+    rows,
     async run() {
       const app = await startApp({ VANTAGE_PBKDF2_ITERATIONS: String(ITERATIONS) });
       try {
@@ -237,11 +250,20 @@ const passwordChange: Scenario = {
 
 export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, goalList, unitMetrics, accountImport(500), passwordChange];
 
+/** A scenario's budget at the size it runs: a budget set for some rows moves its statements by the statements a row adds. */
+export function limitFor(budget: PerfBudget, scenario: Scenario): ScenarioBudget | undefined {
+  const limit = budget.scenarios[scenario.name];
+  if (!limit || scenario.rows === undefined || limit.rows === undefined || limit.rows === scenario.rows || limit.statements === undefined) return limit;
+  if (limit.statementsPerRow === undefined) throw new Error(`${scenario.name} runs ${scenario.rows} rows; its budget is set for ${limit.rows} and names no statements a row`);
+  return { ...limit, statements: limit.statements - limit.statementsPerRow * (limit.rows - scenario.rows) };
+}
+
 /** What each document loads before it draws: its entry script, the chunks it preloads and its stylesheets, gzipped. */
 export function firstLoad(document: string): { js: number; css: number; files: string[] } {
   const dist = join(ROOT, 'dist');
   const html = readFileSync(join(dist, `${document}.html`), 'utf8');
   const files = [...new Set([...html.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="\/(assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]))];
+  if (!files.some((f) => f.endsWith('.js')) || !files.some((f) => f.endsWith('.css'))) throw new Error(`${document}.html names no script or no stylesheet the budget can read`);
   let js = 0, css = 0;
   for (const file of files) {
     const size = gzipSync(readFileSync(join(dist, file)), { level: 9 }).length;
