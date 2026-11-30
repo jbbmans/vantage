@@ -82,6 +82,11 @@ function validate(ctx: AppContext, input: { reason: string; message: string | nu
   const endsAt = new Date(end).toISOString();
   const overlap = ctx.db.prepare("SELECT starts_at, ends_at FROM scheduled_maintenance WHERE status = 'scheduled' AND id IS NOT ? AND starts_at < ? AND ends_at > ?").get(except, endsAt, startsAt) as { starts_at: string; ends_at: string } | undefined;
   if (overlap) throw conflict(`Maintenance is already scheduled from ${overlap.starts_at} to ${overlap.ends_at}. Change that one, or pick a time that does not overlap it.`, 'maintenance_overlap');
+  // The window holding the service closed now counts too, to its planned end.
+  const held = ctx.runtime.maintenance ? ctx.runtime.maintenanceWindow : null;
+  if (held?.scheduledId && held.scheduledId !== except && held.until && startsAt < held.until) {
+    throw conflict(`Scheduled maintenance is running until ${held.until}. Start this one then or later, or move that end first.`, 'maintenance_overlap');
+  }
   return { reason, message, startsAt, endsAt };
 }
 
@@ -146,14 +151,23 @@ function moveRunningEnd(ctx: AppContext, actor: SessionUser, row: Row, input: Wi
   if (end > startedAt + MAINTENANCE_LONGEST_HOURS * HOUR) throw badRequest('Plan the end within a week of the start.', { fieldErrors: { endsAt: 'Within a week of the start.' } });
   const endsAt = new Date(end).toISOString();
   if (endsAt === row.ends_at) return view(row);
+  // Never past the start of the next window, which would then find the service closed and leave it to this end.
+  const next = ctx.db.prepare("SELECT starts_at FROM scheduled_maintenance WHERE status = 'scheduled' AND starts_at < ? ORDER BY starts_at LIMIT 1").get(endsAt) as { starts_at: string } | undefined;
+  if (next) throw conflict(`Maintenance is scheduled from ${next.starts_at}. End this one by then, or change that one first.`, 'maintenance_overlap');
   const at = now();
   const window = ctx.runtime.maintenanceWindow;
-  ctx.db.transaction(() => {
-    ctx.db.prepare("UPDATE scheduled_maintenance SET ends_at = ?, updated_by = ?, updated_at = ? WHERE id = ? AND status = 'started'").run(endsAt, actor.id, at, row.id);
-    if (window) { ctx.runtime.maintenanceWindow = { ...window, until: endsAt }; ctx.saveRuntime(); }
-    recordChange(ctx, { scope: 'platform', setting: 'scheduledMaintenance', itemId: row.id, before: shape(row), after: { ...shape(row), endsAt }, actorId: actor.id, at });
-    audit(ctx, { actor_id: actor.id, action: 'maintenance_rescheduled', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: row.id, detail: `while running: planned end ${row.ends_at} → ${endsAt}`, ip });
-  })();
+  try {
+    ctx.db.transaction(() => {
+      ctx.db.prepare("UPDATE scheduled_maintenance SET ends_at = ?, updated_by = ?, updated_at = ? WHERE id = ? AND status = 'started'").run(endsAt, actor.id, at, row.id);
+      if (window) { ctx.runtime.maintenanceWindow = { ...window, until: endsAt }; ctx.saveRuntime(); }
+      recordChange(ctx, { scope: 'platform', setting: 'scheduledMaintenance', itemId: row.id, before: shape(row), after: { ...shape(row), endsAt }, actorId: actor.id, at });
+      audit(ctx, { actor_id: actor.id, action: 'maintenance_rescheduled', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: row.id, detail: `while running: planned end ${row.ends_at} → ${endsAt}`, ip });
+    })();
+  } catch (error) {
+    // The saved settings roll back with the transaction; the ones in memory do not.
+    ctx.runtime.maintenanceWindow = window;
+    throw error;
+  }
   notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${nameOf(actor)} moved the end of maintenance`, message: `Vantage now opens again at ${endsAt}.`, actionUrl: '/admin/maintenance' }, actor.id);
   rearm(ctx);
   return view(load(ctx, row.id));
@@ -194,8 +208,21 @@ export function sweepScheduledMaintenance(ctx: AppContext, at = Date.now()) {
     }
     if (!ctx.db.prepare("UPDATE scheduled_maintenance SET status = 'started', started_at = ? WHERE id = ? AND status = 'scheduled'").run(moment, row.id).changes) continue;
     result.started += 1;
+    const held = ctx.runtime.maintenance ? ctx.runtime.maintenanceWindow : null;
+    if (held?.scheduledId) {
+      // The window before it still holds the service closed (back to back, or both passed while the service was down):
+      // this one takes over, so the service stays closed to its own planned end rather than opening at the other's.
+      ctx.runtime.maintenanceWindow = {
+        reason: row.reason, message: row.message, until: held.until && held.until > row.ends_at ? held.until : row.ends_at, startedAt: held.startedAt,
+        startedBy: row.created_by, startedByName: `the schedule ${row.created_name?.trim() || 'a Vantage Administrator'} set`, scheduledId: row.id,
+      };
+      ctx.saveRuntime();
+      audit(ctx, { actor_id: null, action: 'maintenance_window_started', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: row.id, detail: `${describe({ startsAt: row.starts_at, endsAt: row.ends_at })}; took over from the scheduled maintenance before it, so the service stays closed` });
+      notifyStaff(ctx, 'platform.view', { kind: 'system', title: 'Scheduled maintenance continues', message: `${row.reason} The next scheduled window began as the last one ended. Vantage opens again on its own at ${ctx.runtime.maintenanceWindow.until}.`, actionUrl: '/admin/maintenance' });
+      continue;
+    }
     if (ctx.runtime.maintenance) {
-      // Somebody closed the service already: it stays as they closed it.
+      // Somebody closed the service by hand already: it stays as they closed it, to end when they end it.
       audit(ctx, { actor_id: null, action: 'maintenance_window_started', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: row.id, detail: `${describe({ startsAt: row.starts_at, endsAt: row.ends_at })}; maintenance was already on` });
       continue;
     }
@@ -231,8 +258,12 @@ const timers = new WeakMap<AppContext, NodeJS.Timeout | null>();
 /** setTimeout holds at most about 24.8 days; a start further off is reached in steps. */
 const LONGEST_WAIT = 2 ** 31 - 1;
 
-/** Sets a timer for the next scheduled start or planned end, to the second, so the service closes and opens on time. */
-export function armMaintenanceTimer(ctx: AppContext) {
+/**
+ * Sets a timer for the next scheduled start or planned end, to the second, so the service closes and opens on time. Once
+ * a sweep has run, a moment still past means it could not act (a write refused, say): the timer waits half a minute
+ * rather than firing again at once, and the minute sweep stays the net.
+ */
+export function armMaintenanceTimer(ctx: AppContext, afterSweep = false) {
   const previous = timers.get(ctx);
   if (previous) clearTimeout(previous);
   const start = (ctx.db.prepare("SELECT MIN(starts_at) AS at FROM scheduled_maintenance WHERE status = 'scheduled'").get() as { at: string | null }).at;
@@ -241,10 +272,11 @@ export function armMaintenanceTimer(ctx: AppContext) {
   const end = window?.scheduledId && window.until ? window.until : null;
   const next = [start, end].filter((t): t is string => Boolean(t)).sort()[0];
   if (!next) { timers.set(ctx, null); return; }
-  const wait = Math.min(Math.max(0, Date.parse(next) - Date.now()), LONGEST_WAIT);
+  const due = Date.parse(next) - Date.now();
+  const wait = Math.min(due > 0 ? due : afterSweep ? 30_000 : 0, LONGEST_WAIT);
   const timer = setTimeout(() => {
-    try { sweepScheduledMaintenance(ctx); } catch (error) { console.warn(`Scheduled maintenance did not start: ${(error as Error).message}`); }
-    armMaintenanceTimer(ctx);
+    try { sweepScheduledMaintenance(ctx); } catch (error) { console.warn(`Scheduled maintenance could not act: ${(error as Error).message}`); }
+    armMaintenanceTimer(ctx, true);
   }, wait);
   timer.unref?.();
   timers.set(ctx, timer);

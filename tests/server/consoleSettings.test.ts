@@ -520,6 +520,73 @@ test('maintenance a person started is never ended by a schedule, and a start mis
   } finally { assert.equal((await post(op.token, '/api/platform/maintenance', { enabled: false })).status, 200); }
 });
 
+test('back-to-back windows keep the service closed from the first start to the last planned end, and none overlaps the one running', async () => {
+  const schedule = (reason: string, from: number, to: number) => post(admin.token, '/api/platform/maintenance/schedule', { reason, startsAt: ahead(from), endsAt: ahead(to) });
+  const first = (await schedule('Upgrading the database engine', 10 * HOUR, 11 * HOUR)).body.scheduled.id;
+  const second = (await schedule('Moving the files to the new volume', 11 * HOUR, 12 * HOUR)).body.scheduled.id;
+  const ids = [first, second];
+  try {
+    assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 10 * HOUR + 1000).started, 1);
+    // While the first runs, nothing may be scheduled inside it, and its end may not pass the next start.
+    const inside = await schedule('Another window inside the first', 2 * HOUR, 12 * HOUR + 30 * 60_000);
+    assert.equal(inside.status, 409);
+    assert.equal(inside.body.code, 'maintenance_overlap');
+    const late = await patch(admin.token, `/api/platform/maintenance/schedule/${first}`, { endsAt: ahead(11 * HOUR + 30 * 60_000) });
+    assert.equal(late.status, 409);
+    assert.equal(late.body.code, 'maintenance_overlap');
+    assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, first);
+
+    // At the first one's end the second begins: the service never opens between them.
+    const told = count("SELECT COUNT(*) AS n FROM notifications WHERE title = 'Scheduled maintenance continues'");
+    const swept = sweepScheduledMaintenance(app.ctx, Date.now() + 11 * HOUR + 1000);
+    assert.deepEqual(swept, { started: 1, missed: 0, reopened: 0 });
+    assert.equal(app.ctx.runtime.maintenance, true);
+    assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, second);
+    assert.equal(app.ctx.runtime.maintenanceWindow?.reason, 'Moving the files to the new volume');
+    assert.ok(count("SELECT COUNT(*) AS n FROM notifications WHERE title = 'Scheduled maintenance continues'") > told);
+    assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'maintenance_off' AND entity_id = ?", first), 0);
+    assert.match((app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'maintenance_window_started' AND entity_id = ?").get(second) as { detail: string }).detail, /took over/);
+    // Its own end can be moved now, and it opens the service at that end.
+    assert.equal((await patch(admin.token, `/api/platform/maintenance/schedule/${second}`, { endsAt: ahead(12 * HOUR + 30 * 60_000) })).status, 200);
+    assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 12 * HOUR + 1000).reopened, 0);
+    assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 12 * HOUR + 31 * 60_000).reopened, 1);
+    assert.equal(app.ctx.runtime.maintenance, false);
+    assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'maintenance_off' AND entity_id = ?", second), 1);
+  } finally {
+    if (app.ctx.runtime.maintenance) await post(admin.token, '/api/platform/maintenance', { enabled: false });
+    for (const id of ids) await post(admin.token, `/api/platform/maintenance/schedule/${id}/cancel`, {});
+  }
+});
+
+test('after a restart past the first window\'s end, the next window takes over and the service stays closed', async () => {
+  const schedule = (reason: string, from: number, to: number) => post(admin.token, '/api/platform/maintenance/schedule', { reason, startsAt: ahead(from), endsAt: ahead(to) });
+  const first = (await schedule('Upgrading the database engine', 20 * HOUR, 21 * HOUR)).body.scheduled.id;
+  const second = (await schedule('Moving the files to the new volume', 21 * HOUR + 6 * 60_000, 22 * HOUR)).body.scheduled.id;
+  try {
+    assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 20 * HOUR + 1000).started, 1);
+    // Down from before the first end until after the second start: the first sweep back finds both moments past.
+    assert.deepEqual(sweepScheduledMaintenance(app.ctx, Date.now() + 21 * HOUR + 12 * 60_000), { started: 1, missed: 0, reopened: 0 });
+    assert.equal(app.ctx.runtime.maintenance, true);
+    assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, second);
+    assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 22 * HOUR + 1000).reopened, 1);
+  } finally {
+    if (app.ctx.runtime.maintenance) await post(admin.token, '/api/platform/maintenance', { enabled: false });
+    for (const id of [first, second]) await post(admin.token, `/api/platform/maintenance/schedule/${id}/cancel`, {});
+  }
+});
+
+test('a limit of one session per person keeps only the newest', async () => {
+  const person = await app.register('setonesession');
+  app.ctx.runtime.limits = { ...app.ctx.runtime.limits, sessionsPerPerson: 1 };
+  try {
+    const earlier = await login('setonesession');
+    const later = await login('setonesession');
+    assert.equal(count('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', person.id), 1);
+    assert.equal((await get(earlier, '/api/me')).status, 401);
+    assert.equal((await get(later, '/api/me')).status, 200);
+  } finally { delete app.ctx.runtime.limits.sessionsPerPerson; }
+});
+
 // Carried over
 
 test('an announcement from an earlier build is carried into the table with no end, and an empty one is dropped', () => {

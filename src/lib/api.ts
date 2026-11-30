@@ -498,6 +498,8 @@ export const platformRuntime = (patch: unknown) => api.put('/platform/runtime', 
 export type MaintenanceRequest = { enabled: true; reason: string; message?: string | null; until?: string | null } | { enabled: false; note?: string | null };
 export const platformMaintenance = (body: MaintenanceRequest) => api.post('/platform/maintenance', body);
 export const platformMaintenanceState = () => api.get('/platform/maintenance');
+/** The same, read in the background at the moment scheduled maintenance starts or ends (ADR-0053). */
+export const platformMaintenanceStateBackground = () => request('GET', '/platform/maintenance', undefined, { headers: { 'x-vantage-background': '1' } });
 export const platformMaintenanceTask = (task: string) => api.post(`/platform/maintenance/tasks/${encodeURIComponent(task)}`);
 export const platformOperations = () => api.get('/platform/operations');
 export const platformSignInHealth = () => api.get('/platform/sign-in-health');

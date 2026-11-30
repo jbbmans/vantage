@@ -43,7 +43,8 @@ export function createSession(ctx: AppContext, userId: string, { ip, userAgent, 
   db.transaction(() => {
     const account = db.prepare('SELECT active, auth_epoch FROM users WHERE id = ?').get(userId) as { active: number; auth_epoch: number } | undefined;
     if (!account || account.active !== 1 || (epoch != null && account.auth_epoch !== epoch)) throw credentialsChanged();
-    const keep = Math.max(1, maxActive - 1);
+    // Room for the new one: a limit of one keeps none of the others.
+    const keep = Math.max(0, maxActive - 1);
     // The oldest go when a sign-in would pass the limit, each in the trail under its own id (ADR-0040).
     const evicted = db.prepare(`SELECT id FROM sessions WHERE user_id = ? AND id NOT IN (SELECT id FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC LIMIT ?)`).all(userId, userId, keep) as Array<{ id: string }>;
     for (const s of evicted) {

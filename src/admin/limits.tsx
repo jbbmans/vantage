@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Gauge, X } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Textarea } from '@/components/ui/primitives';
@@ -37,7 +37,7 @@ const shown = (key: string, value: number | null) => {
 type Approval = api.LimitApprovalRow;
 
 function LimitItem({ row, approvals, editable, me, approvers, approvalHours, changed }: {
-  row: api.LimitRow; approvals: Approval[]; editable: boolean; me: string | undefined; approvers: number; approvalHours: number; changed: () => void;
+  row: api.LimitRow; approvals: Approval[]; editable: boolean; me: string | undefined; approvers: number; approvalHours: number; changed: () => Promise<unknown>;
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
@@ -47,17 +47,39 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
   const [approving, setApproving] = useState<Approval | null>(null);
   const [denying, setDenying] = useState<Approval | null>(null);
   const [note, setNote] = useState('');
+  const [denyError, setDenyError] = useState<string | null>(null);
+  const item = useRef<HTMLLIElement>(null);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
   const open = approvals.filter((a) => a.status === 'pending' || a.status === 'approved');
   const mineOpen = open.some((a) => a.requested_by === me);
   const unit = UNIT_WORD[row.unit];
+  // With nobody else to approve it, a security control cannot be changed here, so it is not offered.
+  const changeable = editable && !(row.security && (mineOpen || approvers === 0));
+  // What is set here, or what is in force when it follows the deployment; typed unchanged, the exact value is kept.
+  const current = row.set ?? row.value;
+  const prefill = toInput(row.unit, current);
+  const next = draft === null ? null : draft.trim() === prefill ? current : fromInput(row.unit, draft);
+  const unchanged = next === current;
+  const editing = draft !== null;
+  // Back to Change once the form closes, or to the limit itself where Change is no longer offered.
+  useEffect(() => {
+    if (wasEditing.current && !editing) (changeButton.current ?? item.current)?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  /** Runs one action; once the page has read the limit again, focus goes where it can stay. */
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true); setError(null);
-    try { await withSudo(fn); toast.success(done); setDraft(null); setReason(''); changed(); return true; }
-    catch (e) { setError(api.errorText(e)); if (draft === null) toast.error(api.errorText(e)); return false; }
+    try {
+      await withSudo(fn); toast.success(done); setDraft(null); setReason('');
+      await changed();
+      requestAnimationFrame(() => { if (!item.current?.contains(document.activeElement)) (changeButton.current ?? item.current)?.focus(); });
+      return true;
+    } catch (e) { setError(api.errorText(e)); if (draft === null) toast.error(api.errorText(e)); return false; }
     finally { setBusy(false); }
   };
   const submit = async (follow: boolean) => {
-    const value = follow ? null : fromInput(row.unit, draft ?? '');
+    const value = follow ? null : next;
     if (!follow && value === null) { setError(row.unit === 'bytes' ? 'A size in MB.' : 'A whole number.'); return; }
     if (row.security) {
       await run(() => api.platformAskLimit(row.key, value, reason.trim()), `Asked. Another Vantage Administrator answers within ${approvalHours} hours.`);
@@ -65,13 +87,20 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
     }
     await run(() => api.platformSetLimit(row.key, value), follow ? `${row.label} follows the deployment again.` : `${row.label} set to ${shown(row.key, value)}.`);
   };
+  const deny = async () => {
+    if (!denying) return;
+    setBusy(true); setDenyError(null);
+    try { await withSudo(() => api.platformAnswerLimit(denying.id, false, note.trim())); toast.success('Denied.'); setDenying(null); await changed(); requestAnimationFrame(() => item.current?.focus()); }
+    catch (e) { setDenyError(api.errorText(e)); }
+    finally { setBusy(false); }
+  };
   const apply = (a: Approval) => run(async () => {
     const r = await api.platformSetLimit(row.key, a.value, a.id);
     if (r.sessions) toast.success(`${r.sessions} open session${r.sessions === 1 ? '' : 's'} shortened to match.`);
     return r;
   }, `${row.label} set to ${shown(row.key, a.value)}.`);
   return (
-    <li className="py-4 first:pt-0 last:pb-0" data-limit={row.key}>
+    <li ref={item} tabIndex={-1} className="py-4 outline-none first:pt-0 last:pb-0" data-limit={row.key}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">{row.label}{row.security && <Badge tone="warn" className="ml-2">Two people</Badge>}</p>
@@ -101,7 +130,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
                 {mine && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => api.platformCancelLimit(a.id), 'Request withdrawn.')}>Withdraw the request</Button>}
                 {!mine && a.status === 'pending' && <>
                   <Button size="sm" variant="primary" onClick={() => setApproving(a)}><Check className="h-3.5 w-3.5" aria-hidden />Approve</Button>
-                  <Button size="sm" variant="ghost" onClick={() => { setNote(''); setDenying(a); }}><X className="h-3.5 w-3.5" aria-hidden />Deny</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setNote(''); setDenyError(null); setDenying(a); }}><X className="h-3.5 w-3.5" aria-hidden />Deny</Button>
                 </>}
               </div>
             )}
@@ -109,10 +138,10 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
         );
       })}
 
-      {editable && !(row.security && mineOpen) && (draft === null ? (
+      {editable && row.security && approvers === 0 && <p className="mt-2 text-xs text-ink-3">No other Vantage Administrator holds Platform settings, so nobody can approve a change to it.</p>}
+      {changeable && (draft === null ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => { setDraft(toInput(row.unit, row.value)); setError(null); }} aria-label={`Change ${row.label.toLowerCase()}`}>Change</Button>
-          {row.security && approvers === 0 && <p className="text-xs text-ink-3">No other Vantage Administrator holds Platform settings, so nobody can approve a change.</p>}
+          <Button ref={changeButton} size="sm" variant="ghost" onClick={() => { setDraft(prefill); setError(null); }} aria-label={`Change ${row.label.toLowerCase()}`}>Change</Button>
         </div>
       ) : (
         <form className="mt-2 space-y-2 rounded-md border border-line p-3" onSubmit={(e) => { e.preventDefault(); void submit(false); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setDraft(null); } }}>
@@ -126,8 +155,8 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
             </Field>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" variant="primary" loading={busy} disabled={row.security && (reason.trim().length < 10 || approvers === 0)}>{row.security ? 'Ask for approval' : 'Save'}</Button>
-            {row.set !== null && <Button type="button" size="sm" variant="ghost" disabled={busy || (row.security && (reason.trim().length < 10 || approvers === 0))} onClick={() => void submit(true)}>{row.security ? 'Ask to follow the deployment' : 'Follow the deployment'}</Button>}
+            <Button type="submit" size="sm" variant="primary" loading={busy} disabled={unchanged || (row.security && reason.trim().length < 10)}>{row.security ? 'Ask for approval' : 'Save'}</Button>
+            {row.set !== null && <Button type="button" size="sm" variant="ghost" disabled={busy || (row.security && reason.trim().length < 10)} onClick={() => void submit(true)}>{row.security ? 'Ask to follow the deployment' : 'Follow the deployment'}</Button>}
             <Button type="button" size="sm" variant="ghost" onClick={() => { setDraft(null); setError(null); }}>Cancel</Button>
           </div>
         </form>
@@ -139,8 +168,8 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
         body={approving ? <><p>{approving.requested_by_name} asked: {approving.reason}</p><p className="mt-2 text-ink-3">They apply it themselves, once, for exactly this value, within {approvalHours} hours of asking. {row.lowering ?? ''}</p></> : null}
         onConfirm={async () => { if (approving) await run(() => api.platformAnswerLimit(approving.id, true), 'Approved. They can apply it now.'); setApproving(null); }} />
       <Dialog open={Boolean(denying)} onOpenChange={(o) => { if (!o) setDenying(null); }} title="Deny this request?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setDenying(null)}>Cancel</Button><Button variant="danger" loading={busy} disabled={!note.trim()} onClick={async () => { if (denying) await run(() => api.platformAnswerLimit(denying.id, false, note.trim()), 'Denied.'); setDenying(null); }}>Deny</Button></>}>
-        <Field label="Why" required hint="the one who asked reads this"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Keep it at the command’s policy" /></Field>
+        footer={<><Button variant="ghost" onClick={() => setDenying(null)}>Cancel</Button><Button variant="danger" loading={busy} disabled={!note.trim()} onClick={() => void deny()}>Deny</Button></>}>
+        <Field label="Why" required hint="the one who asked reads this" error={denyError}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Keep it at the command’s policy" /></Field>
       </Dialog>
     </li>
   );
@@ -158,7 +187,7 @@ export function Limits() {
   if (error || !data) return <div className="card"><EmptyState icon={Gauge} title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const editable = can('platform.settings');
   // The Overview's Waiting on you counts requests to answer.
-  const changed = () => { void refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: ['admin'] }); };
+  const changed = async () => { refreshHistory(); void qc.invalidateQueries({ queryKey: ['admin'], refetchType: 'none' }); await refetch(); };
   const closed = data.approvals.filter((a) => a.status !== 'pending' && a.status !== 'approved');
   return (
     <div className="space-y-4">
