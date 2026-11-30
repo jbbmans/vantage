@@ -42,6 +42,12 @@
       "migration": "046_team_messages",
       "recordedAt": "2026-11-26T10:05:56.573Z",
       "from": "build"
+    },
+    "47": {
+      "fingerprint": "e2803f56853c21ffd4b8d220b059ce0d4f42c5d39b85a29df665871f2bead3ef",
+      "migration": "047_console_settings",
+      "recordedAt": "2026-11-29T23:09:39.224Z",
+      "from": "build"
     }
   }
 }

@@ -220,10 +220,13 @@ test('operator console: runtime settings, users, lifecycle, export/import, backu
   const overview = await app.call('GET', '/api/platform/overview', { token: opToken });
   assert.equal(overview.status, 200);
   assert.ok(overview.body.users >= 5);
-  const rt = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { announcement: 'Drill weekend', aiModels: ['model-fast', 'model-large'], aiDefaultModel: 'model-large' } });
+  const rt = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { aiModels: ['model-fast', 'model-large'], aiDefaultModel: 'model-large' } });
   assert.equal(rt.status, 200);
   assert.equal(rt.body.aiDefaultModel, 'model-large');
-  assert.equal((await app.call('GET', '/api/auth/setup')).body.announcement, 'Drill weekend');
+  const posted = await app.call('POST', '/api/platform/announcements', { token: opToken, body: { message: 'Drill weekend' } });
+  assert.equal(posted.status, 201);
+  assert.deepEqual((await app.call('GET', '/api/auth/setup')).body.announcements.notices.map((n: { message: string }) => n.message), ['Drill weekend'], 'the sign-in page shows the service’s announcement');
+  assert.equal((await app.call('POST', `/api/platform/announcements/${posted.body.announcement.id}/withdraw`, { token: opToken })).status, 200);
   assert.equal((await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { aiModels: ['bad model!'] } })).status, 400);
   const users = await app.call('GET', '/api/platform/accounts', { token: opToken });
   assert.ok(users.body.accounts.some((u: any) => u.username === 'other'));

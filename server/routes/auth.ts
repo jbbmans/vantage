@@ -18,6 +18,7 @@ import { record } from '../services/telemetry.ts';
 import { facesOf } from '../lib/hosts.ts';
 import { audit } from '../services/audit.ts';
 import { maintenanceNotice, publicMaintenance } from '../services/maintenance.ts';
+import { liveNotices } from '../services/announcements.ts';
 import { RESET_SUBJECT, resetMessage } from '../services/mailMessages.ts';
 import { newId, now } from '../lib/ids.ts';
 import { claimUnit, addMember, guardSelfReach, mayCarryRole } from '../services/org.ts';
@@ -140,7 +141,8 @@ authRouter.get('/setup', wrap((req, res) => {
     sso: { enabled: ctx.config.oidc.enabled, label: ctx.config.oidc.label, exclusive: ctx.config.oidc.exclusive },
     emailEnabled: ctx.mailer.enabled,
     displayName: ctx.runtime.displayName,
-    announcement: ctx.runtime.announcement,
+    // The service's announcements and maintenance planned ahead, nothing of a Unit Instance's (ADR-0053).
+    announcements: liveNotices(ctx, { userId: null }),
     maintenance: ctx.runtime.maintenance,
     // What the sign-in page tells everyone while maintenance is on; the reason stays with Vantage staff (ADR-0011).
     maintenanceNotice: publicMaintenance(ctx),

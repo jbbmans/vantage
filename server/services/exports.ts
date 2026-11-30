@@ -8,7 +8,7 @@ import { loadRuntime } from '../runtime.ts';
 import { appendRestore, chainPoint } from './restoreLog.ts';
 import { dataExportProblem } from '../../shared/dataTransfer.ts';
 import { writeLineage } from './recovery.ts';
-import { auditAppendOnlyTriggers, dropAuditAppendOnlyTriggers, dropInstanceBoundaryTriggers, dropMembershipHistoryTriggers, dropPersonnelHistoryTriggers, foundOrganizations, instanceBoundaryTriggers, instanceBoundaryViolations, membershipHistoryTriggers, metaSet, openMissingMembershipPeriods, personnelHistoryTriggers, stampAttachmentUnits, backfillAwardRecorders, linkBilletsByTitle, dropTimeframeTriggers, timeframeTriggers, timeframeViolations, grantDutyReviewToStandardRoles, backfillWorkflowMessages, SCHEMA_VERSION } from '../db/index.ts';
+import { auditAppendOnlyTriggers, dropAuditAppendOnlyTriggers, dropInstanceBoundaryTriggers, dropMembershipHistoryTriggers, dropPersonnelHistoryTriggers, foundOrganizations, instanceBoundaryTriggers, instanceBoundaryViolations, membershipHistoryTriggers, metaSet, openMissingMembershipPeriods, personnelHistoryTriggers, stampAttachmentUnits, backfillAwardRecorders, linkBilletsByTitle, dropTimeframeTriggers, timeframeTriggers, timeframeViolations, grantDutyReviewToStandardRoles, backfillWorkflowMessages, carryLegacyAnnouncement, SCHEMA_VERSION } from '../db/index.ts';
 import { sealBacklog } from './caseSeal.ts';
 import { loadChainKey, resealStoredSecrets, secretsOf } from '../lib/keys.ts';
 
@@ -54,6 +54,9 @@ export const EXPORT_TABLES = [
   'attachments', 'comments', 'unit_invites', 'unit_invite_uses', 'support_tickets', 'support_messages',
   // A leader's messages to a unit, who each went to and the files they carried (ADR-0049): kept 180 days wherever it runs.
   'team_messages', 'team_message_recipients', 'team_message_files',
+  // Each setting's history, the announcements and the maintenance planned ahead (ADR-0053): a moved service keeps who
+  // changed what, and still says what it was to say.
+  'setting_changes', 'announcements', 'scheduled_maintenance',
   'personnel_roster', 'personnel_sync_runs',
   // Holds and schedules decide what may be destroyed; a moved instance that forgot them would destroy what is held.
   'legal_holds', 'retention_schedules', 'disposition_runs',
@@ -75,10 +78,11 @@ const HOST_META = [
 ] as const;
 
 /**
- * Tables left out of the archive on purpose: sign-ins, links, queued mail and support's approvals to change an account's
- * sign-in, which belong to the old host. Each approval and its use is in the audit trail, which moves.
+ * Tables left out of the archive on purpose: sign-ins, links, queued mail, support's approvals to change an account's
+ * sign-in and the approvals to change a security-relevant limit, which belong to the old host. Each approval and its use
+ * is in the audit trail, which moves, and a limit change also in its setting's history.
  */
-export const NOT_EXPORTED = ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'connector_auth_states', 'oidc_states', 'demo_workspaces', 'credential_approvals'] as const;
+export const NOT_EXPORTED = ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'connector_auth_states', 'oidc_states', 'demo_workspaces', 'credential_approvals', 'limit_approvals'] as const;
 
 export function exportInstance(ctx: AppContext) {
   const tables: Record<string, unknown[]> = {};
@@ -189,6 +193,8 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
       if (unlinked) linkBilletsByTitle(ctx.db);
       if (unreviewed) grantDutyReviewToStandardRoles(ctx.db);
       if (unmessaged) backfillWorkflowMessages(ctx.db);
+      // An archive from before announcements had their own table brings its one announcement in its settings.
+      carryLegacyAnnouncement(ctx.db);
       // An archive from before the history opens a period for each membership it holds, as migration 018 does.
       openMissingMembershipPeriods(ctx.db);
       membershipHistoryTriggers(ctx.db);

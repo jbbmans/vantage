@@ -16,6 +16,7 @@ import { diagnosisForBrief } from '../../shared/caseDiagnosis.ts';
 import { periodClause } from './timeframes.ts';
 import { rangeProblems } from '../../shared/dateRange.ts';
 import { readableSubtree } from './dashboard.ts';
+import { limitOf } from './limits.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const state = { lockedAt: null as string | null, unlockUrl: null as string | null, lastErrorAt: null as string | null, lastErrorCode: null as string | number | null };
@@ -231,15 +232,15 @@ function preflight(ctx: AppContext, userId: string) {
   if (!ctx.runtime.aiEnabled) throw new AiError('AI assistance is turned off on Vantage.', 503, 'ai_disabled');
   if (!ctx.config.ai.apiKey) throw new AiError('GenAI.mil is not set up on Vantage.', 503, 'ai_not_configured');
   if (state.lockedAt) throw new AiError('GenAI.mil is temporarily locked. Vantage staff must unlock the API key.', 503, 'ai_key_locked');
-  const g = limiters.aiGlobal.limited('global');
+  const g = limiters.aiGlobal.limited('global', limitOf(ctx, 'aiRequestsPerMinute'));
   if (g) throw new AiError('AI request limit reached. Try again shortly.', 429, 'rate_limit', { retryAfter: g.retryAfter });
-  const u = limiters.aiUser.limited(userId);
+  const u = limiters.aiUser.limited(userId, limitOf(ctx, 'aiRequestsPerUserPerMinute'));
   if (u) throw new AiError('Your AI request limit is reached. Try again shortly.', 429, 'rate_limit', { retryAfter: u.retryAfter });
   const day = zonedDay(ctx.config.timezone);
   const total = (ctx.db.prepare('SELECT COALESCE(SUM(total_tokens), 0) AS t FROM ai_usage_daily WHERE day = ?').get(day) as { t: number }).t;
   const mine = (ctx.db.prepare('SELECT COALESCE(SUM(total_tokens), 0) AS t FROM ai_usage_daily WHERE day = ? AND user_id = ?').get(day, userId) as { t: number }).t;
-  if (total >= ctx.config.ai.dailyTokenBudget) throw new AiError('The Vantage daily AI budget has been reached.', 429, 'daily_limit');
-  if (mine >= ctx.config.ai.perUserDailyTokens) throw new AiError('Your daily AI budget has been reached.', 429, 'daily_limit');
+  if (total >= limitOf(ctx, 'aiDailyTokens')) throw new AiError('The Vantage daily AI budget has been reached.', 429, 'daily_limit');
+  if (mine >= limitOf(ctx, 'aiDailyTokensPerUser')) throw new AiError('Your daily AI budget has been reached.', 429, 'daily_limit');
   limiters.aiGlobal.bump('global');
   limiters.aiUser.bump(userId);
 }
@@ -398,14 +399,14 @@ export function aiStatus(ctx: AppContext, { operator = false, userId = null as s
   const base = {
     enabled: ctx.runtime.aiEnabled, configured: Boolean(ctx.config.ai.apiKey), available: Boolean(ctx.runtime.aiEnabled && ctx.config.ai.apiKey && !state.lockedAt), locked: Boolean(state.lockedAt),
     provider: 'GenAI.mil', models, default_model: resolveModel(ctx, null), workflows: AI_WORKFLOWS,
-    daily: mine ? { used_tokens: Number(mine.total_tokens), requests: Number(mine.requests), limit_tokens: ctx.config.ai.perUserDailyTokens } : undefined,
+    daily: mine ? { used_tokens: Number(mine.total_tokens), requests: Number(mine.requests), limit_tokens: limitOf(ctx, 'aiDailyTokensPerUser') } : undefined,
     notice: 'AI suggestions may be incomplete or wrong. Verify every fact before using or saving the result.',
   };
   if (!operator) return base;
   const totals = ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens, COALESCE(SUM(failures), 0) AS failures FROM ai_usage_daily WHERE day = ?').get(day) as Record<string, number>;
   const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
   return {
-    ...base, daily: { ...totals, budget_tokens: ctx.config.ai.dailyTokenBudget }, by_model_30d: byModel,
+    ...base, daily: { ...totals, budget_tokens: limitOf(ctx, 'aiDailyTokens') }, by_model_30d: byModel,
     locked_at: state.lockedAt, unlock_url: state.unlockUrl, last_error_at: state.lastErrorAt, last_error_code: state.lastErrorCode,
     key_fingerprint: ctx.config.ai.apiKey ? createHash('sha256').update(ctx.config.ai.apiKey).digest('hex').slice(0, 10) : null,
     base_url: ctx.config.ai.baseUrl,

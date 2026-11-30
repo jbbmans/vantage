@@ -143,6 +143,11 @@ export function platformWaiting(ctx: AppContext, user: Pick<SessionUser, 'id' | 
         AND (? OR NOT EXISTS (SELECT 1 FROM platform_roles p WHERE p.user_id = a.target_user_id))`).get(atIso, user.id, user.id, can('platform.staff') ? 1 : 0) as { n: number }).n;
     if (asked) items.push({ id: 'approvals', tone: 'warn', count: asked, title: asked === 1 ? 'A credential change waits for a second staff member' : `${asked} credential changes wait for a second staff member`, detail: 'Approve or deny each under Accounts.', section: 'accounts' });
   }
+  if (can('platform.settings')) {
+    // A change to a security-relevant limit another Vantage Administrator asked for (ADR-0053). Never their own.
+    const limits = (db.prepare("SELECT COUNT(*) AS n FROM limit_approvals WHERE status = 'pending' AND expires_at > ? AND requested_by <> ?").get(atIso, user.id) as { n: number }).n;
+    if (limits) items.push({ id: 'limit_approvals', tone: 'warn', count: limits, title: limits === 1 ? 'A limit change waits for a second Vantage Administrator' : `${limits} limit changes wait for a second Vantage Administrator`, detail: 'Approve or deny each under Limits.', section: 'limits' });
+  }
   if (can('platform.support')) {
     // Never one the reader raised themselves, which waits on someone else; one raised without signing in counts.
     const open = (db.prepare(`SELECT COUNT(*) AS n FROM support_tickets WHERE state IN ('open', 'in_progress') AND unit_id IS NULL AND deleted_at IS NULL

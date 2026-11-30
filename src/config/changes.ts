@@ -7,6 +7,17 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-11-29',
+    title: 'Announcements on time, and settings with their history',
+    items: [
+      'Announcements now have a start and an end. They appear and go at those times on pages already open, in the app, in both consoles and on the sign-in page.',
+      'Lead Unit Managers and Unit Managers post announcements to their own Unit Instance. Only its members and its console roles see them.',
+      'Maintenance can be scheduled ahead. Everyone is told in advance, Vantage closes at the start and opens again at the planned end.',
+      'Console settings are changed in place, and each shows who changed it last. History lists every change with the value before and after.',
+      'Vantage Administrators can lower limits such as file sizes and AI budgets below what the deployment allows, never above it. Session and sign-in controls take a second Vantage Administrator.',
+    ],
+  },
+  {
     date: '2026-11-28',
     title: 'Console homes you arrange',
     items: [

@@ -1,4 +1,4 @@
-import { Activity, Archive, BarChart3, BookCheck, Building2, Database, Fingerprint, Gauge, GraduationCap, HeartPulse, KeyRound, Layers, Mail, Scale, ScrollText, Settings2, ShieldCheck, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
+import { Activity, Archive, BarChart3, BookCheck, Building2, Database, Fingerprint, Gauge, GraduationCap, HeartPulse, KeyRound, Layers, Mail, Megaphone, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
 import { PrivacyConsole } from '@/components/GovernanceConsole';
 import { LINKS } from '@/lib/links';
@@ -10,6 +10,9 @@ import { FeatureFlags, InstanceOperationsPage, Maintenance, MaintenanceBanner, O
 import { SeparationOfDuties } from './separation';
 import { OfficialGuidance } from './guidance';
 import { CourseSources } from './courses';
+import { Limits } from './limits';
+import { AnnouncementsConsole } from '@/components/Announcements';
+import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
 /**
  * The Vantage Administrator console (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear here as
@@ -29,7 +32,9 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
     { path: 'staff', label: 'Staff', icon: UserCog, title: 'Vantage staff', lede: 'Who runs the service, and with which role.', render: () => <Staff />, hidden: !can('platform.view') },
     { path: 'sign-in', label: 'Sign-in health', icon: Fingerprint, title: 'Sign-in health', lede: 'Whether each way in still lets people in: revocation lists, trusted CAs, organization sign-in, lockouts and second factors.', render: () => <SignInHealth />, hidden: !can('platform.view') },
     { path: 'flags', label: 'Feature flags', icon: ToggleRight, title: 'Feature flags', lede: 'The service’s switches: the ones changed here, and the ones set when it is deployed.', render: () => <FeatureFlags />, hidden: !can('platform.view') },
-    { path: 'settings', label: 'Settings', icon: Settings2, title: 'Platform settings', lede: 'What everyone sees: the service name and the announcement.', render: () => <Sections.RuntimeSettings />, hidden: !can('platform.settings') },
+    { path: 'settings', label: 'Settings', icon: Settings2, title: 'Platform settings', lede: 'What everyone sees: the service’s names and the report handling line, each changed in place, and every change to the service’s settings.', render: () => <Sections.RuntimeSettings />, hidden: !can('platform.settings') },
+    { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for everyone, in the app, both consoles and on the sign-in page, each shown from its start to its end.', render: () => <AnnouncementsConsole source={Sections.PLATFORM_ANNOUNCEMENTS} canEdit={can('platform.settings')} audience="everyone, in the app, both consoles and on the sign-in page" readOnly="Posting an announcement takes Platform settings." />, hidden: !can('platform.view') },
+    { path: 'limits', label: 'Limits', icon: SlidersHorizontal, title: 'Limits', lede: 'File sizes, AI budgets and session controls, lowered here below what the deployment allows. Session and sign-in controls take a second Vantage Administrator.', render: () => <Limits />, hidden: !can('platform.view') },
     { path: 'metrics', label: 'Metrics', icon: BarChart3, title: 'Metrics', lede: 'The value types and categories every record is counted in.', render: () => <Sections.MetricsSettings />, hidden: !can('platform.settings') },
     { path: 'guidance', label: 'Official guidance', icon: BookCheck, title: 'Official guidance', lede: 'Official policy and official system guidance the case diagnoser cites in every Unit Instance, ranked above a command’s SOP and the training reference.', render: () => <OfficialGuidance canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
     { path: 'courses', label: 'Course sources', icon: GraduationCap, title: 'Approved course sources', lede: 'The authoritative sources whose published catalogs verify the course code, title, provider, hours and CEUs on a training. Vantage fetches no course list; anything a catalog does not list is kept as manual.', render: () => <CourseSources canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
@@ -64,7 +69,7 @@ export default function AdminApp() {
           eyebrow="Vantage Administrator"
           headerLabel={<>Vantage staff · {identity.platform.roles.map((r) => PLATFORM_ROLES[r as PlatformRole]?.label ?? r).join(', ')}</>}
           sections={sectionsFor(identity.platform.permissions)}
-          banner={<MaintenanceBanner />}
+          banner={<><MaintenanceBanner /><AnnouncementBanner where={{ platform: true }} variant="console" /></>}
         />
       )}
     </ConsoleFrame>

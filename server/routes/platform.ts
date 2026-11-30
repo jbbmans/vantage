@@ -49,6 +49,14 @@ import { assertRuntimePatchAllowed, deploymentPosture } from '../services/deploy
 import { backupStatus, healthReport, jobStatus, migrationStatus, versionStatus } from '../services/operations.ts';
 import { endMaintenance, maintenanceState, runMaintenanceTask, startMaintenance } from '../services/maintenance.ts';
 import { featureFlags } from '../services/featureFlags.ts';
+import { latestChanges, recordChanges, settingHistory } from '../services/settingHistory.ts';
+import { cancelLimitApproval, decideLimitApproval, limitsView, requestLimitApproval, setLimit } from '../services/limits.ts';
+import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
+import { cancelScheduledMaintenance, rescheduleMaintenance, scheduleMaintenance } from '../services/maintenanceSchedule.ts';
+import { isLimitKey, type LimitKey } from '../../shared/limits.ts';
+import { RUNTIME_HISTORY_KEYS } from '../../shared/settings.ts';
+import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
+import { announcementEditSchema, announcementSchema, approvalNoteSchema, latestSettingsQuery, limitApprovalSchema, limitChangeSchema, scheduledMaintenanceEditSchema, scheduledMaintenanceSchema, settingHistoryQuery } from '../../shared/schemas.ts';
 import { addEnterpriseGuidance, enterpriseGuidance, retireEnterpriseGuidance } from '../services/caseGuidance.ts';
 import { guidanceInputSchema, retireSchema, type GuidanceInput } from '../../shared/caseGuidance.ts';
 import { applyCatalog, browseCatalog, discardCatalog, listCourseSources, registerCourseSource, stageCatalog, withdrawCourseSource } from '../services/courseCatalog.ts';
@@ -251,7 +259,6 @@ platformRouter.put('/orgs/:orgId/features/:flag', requirePlatform('platform.sett
 const runtimeSchema = z.object({
   displayName: z.string().trim().min(1).max(40).optional(),
   organizationName: z.string().trim().max(120).optional(),
-  announcement: z.string().max(240).optional(),
   selfRegistration: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
   aiModels: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{1,99}$/)).max(30).optional(),
@@ -286,8 +293,11 @@ function describeChange(before: Record<string, unknown>, after: Record<string, u
 
 platformRouter.put('/runtime', requirePlatform('platform.settings'), wrap((req, res) => {
   const ctx = req.ctx;
-  // Maintenance has its own controls, with a reason and its own permission (ADR-0011).
+  // Maintenance has its own controls, with a reason and its own permission (ADR-0011); announcements have a start and an
+  // end, and limits their ceilings and approvals (ADR-0053).
   if (req.body && typeof req.body === 'object' && 'maintenance' in req.body) throw badRequest('Start and end maintenance from the Maintenance page.', { code: 'use_maintenance' });
+  if (req.body && typeof req.body === 'object' && 'announcement' in req.body) throw badRequest('Post announcements from the Announcements page.', { code: 'use_announcements' });
+  if (req.body && typeof req.body === 'object' && 'limits' in req.body) throw badRequest('Change limits from the Limits page.', { code: 'use_limits' });
   const patch = parse(runtimeSchema, req.body);
   assertRuntimePatchAllowed(ctx.config, patch);
   const before = structuredClone(ctx.runtime) as unknown as Record<string, unknown>;
@@ -302,16 +312,24 @@ platformRouter.put('/runtime', requirePlatform('platform.settings'), wrap((req, 
     if (!metrics.value_types.some((t) => t.summable)) throw badRequest('At least one value type must count toward the headline total.');
   }
   Object.assign(ctx.runtime, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
-  if (metrics) {
-    ctx.runtime.metrics = normalizeMetrics(metrics);
-    setCurrencySymbol(ctx.runtime.metrics.currency_symbol);
-  }
+  if (metrics) ctx.runtime.metrics = normalizeMetrics(metrics);
   if (!ctx.runtime.aiModels.length) ctx.runtime.aiModels = [...ctx.config.ai.models];
   if (!ctx.runtime.aiModels.includes(ctx.runtime.aiDefaultModel)) ctx.runtime.aiDefaultModel = ctx.runtime.aiModels[0];
-  ctx.saveRuntime();
+  const after = ctx.runtime as unknown as Record<string, unknown>;
   // entity_id names the settings that changed, runtime keys alone, so Feature flags can say who last changed each one.
-  const change = describeChange(before, ctx.runtime as unknown as Record<string, unknown>);
-  audit(ctx, { actor_id: req.user.id, action: 'edit_configuration', entity: 'platform', entity_id: change.keys.join(',') || null, detail: change.detail, ip: ip(req) });
+  const change = describeChange(before, after);
+  try {
+    // The settings, each changed one's history with its values whole (ADR-0053), and the trail commit together.
+    ctx.db.transaction(() => {
+      ctx.saveRuntime();
+      recordChanges(ctx, { scope: 'platform', actorId: req.user.id }, RUNTIME_HISTORY_KEYS, before, after);
+      audit(ctx, { actor_id: req.user.id, action: 'edit_configuration', entity: 'platform', entity_id: change.keys.join(',') || null, detail: change.detail, ip: ip(req) });
+    })();
+  } catch (error) {
+    Object.assign(ctx.runtime, before);
+    throw error;
+  }
+  setCurrencySymbol(ctx.runtime.metrics.currency_symbol);
   res.json(ctx.runtime);
 }));
 
@@ -337,6 +355,78 @@ platformRouter.post('/maintenance', requirePlatform('platform.maintenance'), wra
 
 platformRouter.post('/maintenance/tasks/:task', requirePlatform('platform.maintenance'), wrap((req, res) => {
   res.json(runMaintenanceTask(req.ctx, req.user, String(req.params.task), ip(req)));
+}));
+
+// Maintenance planned ahead (ADR-0053): everyone is told before it, and the service closes on its own at the start.
+platformRouter.post('/maintenance/schedule', requirePlatform('platform.maintenance'), wrap((req, res) => {
+  res.status(201).json({ scheduled: scheduleMaintenance(req.ctx, req.user, parse(scheduledMaintenanceSchema, req.body), ip(req)) });
+}));
+platformRouter.patch('/maintenance/schedule/:id', requirePlatform('platform.maintenance'), wrap((req, res) => {
+  res.json({ scheduled: rescheduleMaintenance(req.ctx, req.user, String(req.params.id), parse(scheduledMaintenanceEditSchema, req.body ?? {}), ip(req)) });
+}));
+platformRouter.post('/maintenance/schedule/:id/cancel', requirePlatform('platform.maintenance'), wrap((req, res) => {
+  const { note } = parse(approvalNoteSchema, req.body ?? {});
+  res.json({ scheduled: cancelScheduledMaintenance(req.ctx, req.user, String(req.params.id), note ?? null, ip(req)) });
+}));
+
+// Each setting's history (ADR-0053): who changed it, when, and what it held before and after, read by every member of
+// Vantage staff as "last changed by" is.
+platformRouter.get('/settings/history', requirePlatform('platform.view'), wrap((req, res) => {
+  const q = parse(settingHistoryQuery, req.query);
+  res.json(settingHistory(req.ctx, 'platform', null, { setting: q.setting, prefix: q.prefix, itemId: q.item, before: q.before }));
+}));
+platformRouter.get('/settings/latest', requirePlatform('platform.view'), wrap((req, res) => {
+  const { settings } = parse(latestSettingsQuery, req.query);
+  res.json({ latest: latestChanges(req.ctx, 'platform', null, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) });
+}));
+
+// Operational limits (ADR-0053): lowered here, never past the deployment's value; the security-relevant ones with a
+// second Vantage Administrator's approval.
+const limitKeyOf = (req: Request): LimitKey => {
+  const key = String(req.params.key);
+  if (!isLimitKey(key)) throw notFound('No such limit.');
+  return key;
+};
+platformRouter.get('/limits', requirePlatform('platform.view'), wrap((req, res) => {
+  const view = limitsView(req.ctx, req.user);
+  // Why somebody asked is for those who may answer or ask.
+  res.json(req.user.platformPermissions.includes('platform.settings') ? view : { ...view, approvals: [] });
+}));
+platformRouter.put('/limits/:key', requirePlatform('platform.settings'), wrap((req, res) => {
+  const key = limitKeyOf(req);
+  const body = parse(limitChangeSchema, req.body);
+  const result = setLimit(req.ctx, req.user, key, body.value, body.approvalId, ip(req));
+  res.json({ ...result, ...limitsView(req.ctx, req.user) });
+}));
+platformRouter.post('/limits/:key/approvals', requirePlatform('platform.settings'), wrap((req, res) => {
+  const key = limitKeyOf(req);
+  const body = parse(limitApprovalSchema, req.body);
+  res.status(201).json({ approval: requestLimitApproval(req.ctx, req.user, key, { value: body.value, reason: body.reason }, ip(req)) });
+}));
+platformRouter.post('/limit-approvals/:id/approve', requirePlatform('platform.settings'), wrap((req, res) => {
+  const { note } = parse(approvalNoteSchema, req.body ?? {});
+  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) });
+}));
+platformRouter.post('/limit-approvals/:id/deny', requirePlatform('platform.settings'), wrap((req, res) => {
+  const { note } = parse(approvalNoteSchema, req.body ?? {});
+  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) });
+}));
+platformRouter.post('/limit-approvals/:id/cancel', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json({ approval: cancelLimitApproval(req.ctx, req.user, String(req.params.id), ip(req)) });
+}));
+
+// The service's announcements (ADR-0053): in the app, both consoles and on the sign-in page, from a start to an end.
+platformRouter.get('/announcements', requirePlatform('platform.view'), wrap((req, res) => {
+  res.json({ announcements: listAnnouncements(req.ctx, null), most: ANNOUNCEMENTS_OPEN_MAX.platform });
+}));
+platformRouter.post('/announcements', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req)) });
+}));
+platformRouter.patch('/announcements/:id', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json({ announcement: editAnnouncement(req.ctx, req.user, null, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) });
+}));
+platformRouter.post('/announcements/:id/withdraw', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, null, String(req.params.id), ip(req)) });
 }));
 
 platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json(aiStatus(req.ctx, { operator: true, userId: req.user.id }))));

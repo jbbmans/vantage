@@ -35,6 +35,8 @@ import { demoStatus } from '../services/demo.ts';
 import { listNotices, markAllRead } from '../services/notifications.ts';
 import { myRequests } from '../services/comments.ts';
 import { NOTICE_GROUPS } from '../../shared/notifications.ts';
+import { limitOf } from '../services/limits.ts';
+import { liveNotices } from '../services/announcements.ts';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -83,8 +85,19 @@ meRouter.get('/', wrap((req, res) => {
     exportUnits: unitsWith(scope, PERMISSIONS.EXPORT_DATA),
     session: { id: req.sessionId.slice(0, 12), method: req.sessionRow.method, sudoUntil: req.sessionRow.sudo_until, stepUp },
     demo: ctx.config.accessMode === 'demo' ? demoStatus(ctx, req.user.id) : null,
-    instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, announcement: ctx.runtime.announcement, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone },
+    instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone },
   });
+}));
+
+/**
+ * What this page shows now (ADR-0053): the service's announcements, those of the Unit Instances the person belongs to,
+ * and maintenance planned ahead, each with its end and the next moment any of it changes. A console names its Unit
+ * Instance (`org`) to be sent only its own, or `platform=1` for the service's alone. Read in the background, so it never
+ * keeps an idle session alive, and open during maintenance.
+ */
+meRouter.get('/announcements', wrap((req, res) => {
+  const q = parse(z.object({ org: z.string().trim().min(1).max(64).optional(), platform: z.enum(['1']).optional() }), req.query);
+  res.json(liveNotices(req.ctx, { userId: req.user.id, orgId: q.org, platformOnly: q.platform === '1' }));
 }));
 
 meRouter.get('/org', wrap((req, res) => {
@@ -228,7 +241,7 @@ meRouter.get('/export', requireSudo, wrap((req, res) => {
 // Importing their own records (ADR-0019): upload, review, correct, import, undo
 
 const importBody: express.RequestHandler = (req, res, next) =>
-  express.raw({ type: () => true, limit: req.ctx.config.recordImports.maxBytes })(req, res, next);
+  express.raw({ type: () => true, limit: limitOf(req.ctx, 'recordImportMaxBytes') })(req, res, next);
 
 meRouter.post('/imports', importBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);

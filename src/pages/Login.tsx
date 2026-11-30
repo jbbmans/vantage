@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { startAuthentication } from '@simplewebauthn/browser';
 import {
@@ -27,6 +27,8 @@ import { passwordProblem, passwordStrength, MIN_PASSWORD_LENGTH } from '../../sh
 import { applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
 import { VERSION } from '@/lib/version';
 import { cn } from '@/lib/utils';
+import { NoticeList, useOnTime } from '@/components/AnnouncementBanner';
+import type { LiveNotices } from '../../shared/announcements';
 import { LINKS, appHref, siteHref } from '@/lib/links';
 
 type Mode = 'login' | 'mfa' | 'setup' | 'register' | 'forgot' | 'reset' | 'invite' | 'help';
@@ -40,7 +42,8 @@ interface Status {
   sso?: { enabled: boolean; label: string; exclusive: boolean };
   emailEnabled: boolean;
   displayName: string;
-  announcement: string;
+  /** The service's announcements and maintenance planned ahead, each with its end (ADR-0053). Older servers do not send it. */
+  announcements?: LiveNotices;
   maintenance: boolean;
   /** What everyone is told while maintenance is on, and when it should end (ADR-0011). Older servers do not send it. */
   maintenanceNotice?: { message: string; until: string | null } | null;
@@ -103,6 +106,8 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const toast = useToast();
   const ranks = useRanks();
   const [status, setStatus] = useState<Status | null>(null);
+  const [statusAt, setStatusAt] = useState(0);
+  const keepStatus = useCallback((s: Status) => { setStatus(s); setStatusAt(Date.now()); }, []);
   const [statusError, setStatusError] = useState('');
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const path = window.location.pathname;
@@ -153,11 +158,20 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
     }
 
     api.setupStatus().then((s: Status) => {
-      setStatus(s);
+      keepStatus(s);
       if (s.needsSetup && mode === 'login' && !owners) setMode('setup');
     }).catch((e) => setStatusError(api.errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Announcements and maintenance planned ahead show and go on time here too: read again at the next start, and each
+  // minute while the page is in view, so one withdrawn meanwhile goes (ADR-0053).
+  const reloadStatus = useCallback(() => { api.setupStatus().then(keepStatus).catch(() => undefined); }, [keepStatus]);
+  const { notices, nowMs: noticesAt } = useOnTime(status?.announcements, statusAt, reloadStatus);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') reloadStatus(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [reloadStatus]);
 
   useEffect(() => {
     const token = params.get('token') || '';
@@ -359,13 +373,16 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
               <p>{heading[mode][2]}</p>
             </div>
 
-            {status?.announcement && <div className="auth-notice accent">{status.announcement}</div>}
+            <NoticeList notices={notices} nowMs={noticesAt} variant="auth" />
             {owners && status?.needsSetup && <div className="auth-notice accent">Vantage is not set up yet. <a className="link" href={appHref('/setup')}>Set it up in the app</a>, then come back here.</div>}
-            {status?.maintenance && <div className="auth-notice warn">{status.maintenanceNotice?.message ?? 'Vantage is in maintenance.'} Only Vantage staff can sign in right now.</div>}
+            {/* Always on the page, so a screen reader hears it when scheduled maintenance closes the service while it is open. */}
+            <div aria-live="polite">
+              {status?.maintenance && <div className="auth-notice warn">{status.maintenanceNotice?.message ?? 'Vantage is in maintenance.'} Only Vantage staff can sign in right now.</div>}
+            </div>
             {(serverError || statusError) && (
               <div className="auth-notice error">
                 <WifiOff /><span>{serverError || statusError}</span>
-                <Button size="xs" onClick={() => { setStatusError(''); onRetry(); api.setupStatus().then(setStatus).catch((e) => setStatusError(api.errorText(e))); }}>Retry</Button>
+                <Button size="xs" onClick={() => { setStatusError(''); onRetry(); api.setupStatus().then(keepStatus).catch((e) => setStatusError(api.errorText(e))); }}>Retry</Button>
               </div>
             )}
             {error && <div role="alert" className="auth-notice error compact">{error}</div>}
