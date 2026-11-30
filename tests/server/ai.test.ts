@@ -1,18 +1,26 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, enroll, mockGenAi, type TestApp, today } from './helpers.ts';
+import { startApp, enroll, mockGenAi, type TestApp, type GenAiAnswer, today } from './helpers.ts';
 import { resetAiState } from '../../server/services/ai.ts';
 import { zonedDay } from '../../server/lib/clock.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
 let mock: Awaited<ReturnType<typeof mockGenAi>>;
-let mode: 'ok' | 'locked' | 'garbage' | 'rate' | 'blocked' = 'ok';
+let mode: 'ok' | 'locked' | 'garbage' | 'rate' | 'blocked' | 'no_schema' | 'busy' | 'spent' | 'retired' | 'retiring' = 'ok';
+let busyOnce = false;
 before(async () => {
-  mock = await mockGenAi((body) => {
+  mock = await mockGenAi((body): GenAiAnswer => {
     if (mode === 'blocked') return { status: 503, html: '<!doctype html><html><head><title>Unauthorized Access - GenAI.mil</title></head><body>You have reached this page because you are not authorized to visit GenAI.mil from outside of DoW networks.</body></html>' };
     if (mode === 'locked') return { status: 401, json: { error: { message: 'locked', unlock_url: 'https://genai.mil/unlock/abc' } } };
     if (mode === 'rate') return { status: 429, json: { error: { retry_after_seconds: 7 } } };
+    if (mode === 'no_schema' && body.response_format) return { status: 400, json: { error: { message: 'response_format is not supported' } }, headers: { 'x-request-id': 'req-schema-0001' } };
+    if (mode === 'no_schema') return { json: { model: body.model, choices: [{ message: { content: '{"draft":"x","alternatives":[],"facts_used":[],"cautions":[]}' } }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } } };
+    if (mode === 'busy' && !busyOnce) { busyOnce = true; return { status: 429, headers: { 'retry-after': '1', 'x-ratelimit-limit-concurrent': '20', 'x-ratelimit-remaining-concurrent': '0' }, json: { error: { type: 'too_many_concurrent_requests', code: 'too_many_concurrent_requests', retry_after_seconds: 1 } } }; }
+    if (mode === 'busy') return { json: { model: body.model, choices: [{ message: { content: '{"draft":"x","alternatives":[],"facts_used":[],"cautions":[]}' } }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } } };
+    if (mode === 'spent') return { status: 429, headers: { 'retry-after': '3600', 'x-ratelimit-limit-credits-day': '2000000', 'x-ratelimit-remaining-credits-day': '0', 'x-request-id': 'req-spent-0001' }, json: { error: { type: 'credit_limit_exceeded', code: 'credit_quota_exhausted', retry_after_seconds: 3600 } } };
+    if (mode === 'retired') return { status: 410, headers: { link: '</v1/models/model-large>; rel="successor-version"' }, json: { error: { type: 'model_retired_error', code: 'model_retired', details: { deprecated_model: body.model, replacement_model: 'model-large', retired_at: '2026-11-25T00:00:00Z' } } } };
+    if (mode === 'retiring') return { headers: { deprecation: 'true', sunset: 'Wed, 25 Nov 2026 00:00:00 GMT', link: '</v1/models/model-large>; rel="successor-version"' }, json: { model: body.model, choices: [{ message: { content: '{"draft":"x","alternatives":[],"facts_used":[],"cautions":[]}' } }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } } };
     if (mode === 'garbage') return { json: { choices: [{ message: { content: 'not json at all' } }], usage: { prompt_tokens: 5, completion_tokens: 1 } } };
     return { json: { model: body.model, choices: [{ message: { content: '```json\n{"title":"Reconciled 30 ULOs","action_amount":30,"action_unit":"ULOs","transaction_value":1118.38,"dollar_type":"reconciled","category":"Fiscal & Financial","evaluation_area":"MOS / Mission Accomplishment","confidence":0.9,"warnings":[]}\n```' } }], usage: { prompt_tokens: 120, completion_tokens: 60, total_tokens: 180 } } };
   });
@@ -163,4 +171,87 @@ test('a case brief reads only what stands on a case the person can open, under t
   await app.register('outsider');
   const denied = await app.call('POST', '/api/ai/assist', { token: (await app.login('outsider')).body.token, body: { workflow: 'case_brief', input: { item_id: id } } });
   assert.equal(denied.status, 403, 'nobody is briefed on a case they could not open');
+});
+
+test('a draft is asked for in a strict schema, with room to answer, and without the schema from a model that refuses one', async () => {
+  resetAiState();
+  const ask = () => app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' }, model: 'model-large' } });
+  assert.equal((await ask()).status, 200);
+  const sent = mock.calls.at(-1)!.body;
+  assert.equal(sent.response_format.type, 'json_schema');
+  assert.equal(sent.response_format.json_schema.strict, true);
+  assert.deepEqual(sent.response_format.json_schema.schema.required, ['draft', 'alternatives', 'facts_used', 'cautions']);
+  assert.equal(sent.response_format.json_schema.schema.additionalProperties, false);
+  assert.ok(sent.max_tokens >= 1000, 'the gateway asks for 500 to 1,000 tokens of room at the least');
+  assert.equal(sent.messages[0].role, 'system', 'the drafting rules go as the system message');
+
+  mode = 'no_schema';
+  try {
+    const before = mock.calls.length;
+    const first = await ask();
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(mock.calls.length - before, 2, 'refused with the schema, asked again without it');
+    assert.ok(!mock.calls.at(-1)!.body.response_format);
+    assert.equal((await ask()).status, 200);
+    assert.equal(mock.calls.length - before, 3, 'and that model is asked plainly from then on');
+  } finally { mode = 'ok'; resetAiState(); }
+});
+
+test('a brief throttle is waited out once; a spent credit allowance is said as that, with the gateway request id for staff', async () => {
+  mode = 'busy'; busyOnce = false;
+  try {
+    const res = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' } } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    mode = 'spent';
+    const spent = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' } } });
+    assert.equal(spent.status, 429);
+    assert.equal(spent.body.code, 'upstream_credit_limit');
+    assert.equal(spent.headers.get('retry-after'), '3600');
+    const status = await app.call('GET', '/api/platform/ai', { token: op.token });
+    assert.equal(status.body.last_error_code, 'credit_quota_exhausted');
+    assert.equal(status.body.last_error_request_id, 'req-spent-0001');
+    assert.deepEqual({ limit: status.body.gateway_credits.limit, remaining: status.body.gateway_credits.remaining }, { limit: 2_000_000, remaining: 0 });
+    assert.ok(!('gateway_credits' in (await app.call('GET', '/api/ai/status', { token: op.token })).body), 'the allowance is staff’s to see');
+  } finally { mode = 'ok'; resetAiState(); }
+});
+
+test('a model the gateway is retiring, or has retired, is named to staff with its successor', async () => {
+  const ask = () => app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' }, model: 'model-alt' } });
+  const notices = async () => (await app.call('GET', '/api/platform/ai', { token: op.token })).body.model_notices;
+  try {
+    mode = 'retiring';
+    assert.equal((await ask()).status, 200);
+    assert.deepEqual((await notices()).map((n: any) => [n.model, n.status, n.successor]), [['model-alt', 'deprecated', 'model-large']]);
+    mode = 'retired';
+    const gone = await ask();
+    assert.equal(gone.status, 503);
+    assert.equal(gone.body.code, 'ai_model_retired');
+    assert.deepEqual((await notices()).map((n: any) => [n.model, n.status, n.successor, n.sunset]), [['model-alt', 'retired', 'model-large', '2026-11-25T00:00:00Z']]);
+  } finally { mode = 'ok'; resetAiState(); }
+});
+
+test('an assist-lane or embedding model is never drafted with: it drops the rules a draft is written under', async () => {
+  for (const id of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-embedding-2']) {
+    const refused = await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { aiModels: ['model-fast', id] } });
+    assert.equal(refused.status, 400, id);
+    assert.equal(refused.body.code, 'ai_model_lane');
+  }
+  assert.equal((await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { aiModels: ['model-fast', 'gemini-4-argon-withtools'] } })).status, 200);
+  const saved = [...app.ctx.runtime.aiModels];
+  try {
+    // A list saved before the gateway had lanes, or set in the environment.
+    app.ctx.runtime.aiModels = ['gemini-2.5-flash', 'gemini-4-argon-withtools'];
+    const status = await app.call('GET', '/api/ai/status', { token: op.token });
+    assert.deepEqual(status.body.models, ['gemini-4-argon-withtools'], 'a reader is offered only what drafts');
+    assert.deepEqual((await app.call('GET', '/api/platform/ai', { token: op.token })).body.models, ['gemini-2.5-flash', 'gemini-4-argon-withtools'], 'staff see the whole list');
+    const res = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' }, model: 'gemini-2.5-flash' } });
+    assert.equal(res.body.model, 'gemini-4-argon-withtools');
+    app.ctx.runtime.aiModels = ['gemini-2.5-flash'];
+    const before = mock.calls.length;
+    const none = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' } } });
+    assert.equal(none.status, 503);
+    assert.equal(none.body.code, 'ai_no_model');
+    assert.equal(mock.calls.length, before, 'nothing is sent');
+    assert.equal((await app.call('GET', '/api/ai/status', { token: op.token })).body.available, false);
+  } finally { app.ctx.runtime.aiModels = saved; }
 });
