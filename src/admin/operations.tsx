@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Fingerprint, Play, Power, RefreshCw, Wrench } from 'lucide-react';
+import { CalendarClock, Fingerprint, Power, RefreshCw, Wrench } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Stat, Switch, Textarea, useRefusal, type Tone } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
-import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE, plural, type CountChange, type HealthCheck, type HealthStatus, type InstanceOperations, type UpgradeStatus, type WithheldFlag } from '@/components/InstanceOperations';
+import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE, type CountChange, type HealthCheck, type HealthStatus, type InstanceOperations, type UpgradeStatus, type WithheldFlag } from '@/components/InstanceOperations';
 import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
@@ -24,21 +24,21 @@ import { NO_VALUE } from '../../shared/metrics';
  * flags and controlled maintenance. Each describes the service; none shows what a Unit Instance keeps.
  */
 
-const mb = (bytes: number | null | undefined) => (bytes == null ? NO_VALUE : bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
-const every = (ms: number) => (ms >= 86_400_000 ? `every ${ms / 86_400_000} d` : ms >= 3_600_000 ? `every ${ms / 3_600_000} h` : `every ${Math.round(ms / 60_000)} min`);
+export const mb = (bytes: number | null | undefined) => (bytes == null ? NO_VALUE : bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
+export const every = (ms: number) => (ms >= 86_400_000 ? `every ${ms / 86_400_000} d` : ms >= 3_600_000 ? `every ${ms / 3_600_000} h` : `every ${Math.round(ms / 60_000)} min`);
 const uptime = (s: number) => (s >= 86_400 ? `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`);
 
-function Failed({ error, retry }: { error: unknown; retry: () => void }) {
+export function Failed({ error, retry }: { error: unknown; retry: () => void }) {
   return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={retry}>Retry</Button>} /></div>;
 }
 
 // Operations
 
-interface MigrationRun { id: number; name: string; at: string; ms: number; version: string }
-interface BackupRecord { at: string; method: 'browser' | 'server'; bytes: number | null; by: string | null; file: string | null; sha256?: string | null; verified?: boolean; trail?: 'verified' | 'broken' | 'not_checked' }
-interface DrillRecord { id: string; at: string; ok: boolean; failure: string | null; refused?: string | null; stopped?: boolean; backup: { file: string } }
-interface JobState { name: string; label: string; everyMs: number; runs: number; failures: number; consecutiveFailures: number; lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; lastMs: number | null; overdue: boolean; status: HealthStatus }
-interface OperationsReport {
+export interface MigrationRun { id: number; name: string; at: string; ms: number; version: string }
+export interface BackupRecord { at: string; method: 'browser' | 'server'; bytes: number | null; by: string | null; file: string | null; sha256?: string | null; verified?: boolean; trail?: 'verified' | 'broken' | 'not_checked' }
+export interface DrillRecord { id: string; at: string; ok: boolean; failure: string | null; refused?: string | null; stopped?: boolean; backup: { file: string } }
+export interface JobState { name: string; label: string; everyMs: number; runs: number; failures: number; consecutiveFailures: number; lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; lastMs: number | null; overdue: boolean; status: HealthStatus }
+export interface OperationsReport {
   health: { checkedAt: string; status: HealthStatus; checks: HealthCheck[]; process: { uptime: number; rssBytes: number; heapUsedBytes: number } };
   version: { version: string; build: string; client: string | null; node: string; startedAt: string | null; uptime: number; releases: Array<{ version: string; build: string; client: string | null; firstStartedAt: string }> };
   schema: { code: number; database: number; state: 'current' | 'behind' | 'ahead'; historySince: { at: string; schema: number } | null; catalog: Array<{ id: number; name: string; applied: boolean; run: MigrationRun | null }>; notes: string[] };
@@ -46,17 +46,14 @@ interface OperationsReport {
   jobs: JobState[];
 }
 
-const SCHEMA_TONE: Record<OperationsReport['schema']['state'], Tone> = { current: 'good', behind: 'bad', ahead: 'warn' };
-const BACKUP_TONE: Record<OperationsReport['backups']['state'], Tone> = { fresh: 'good', stale: 'warn', never: 'warn' };
+export const SCHEMA_TONE: Record<OperationsReport['schema']['state'], Tone> = { current: 'good', behind: 'bad', ahead: 'warn' };
+export const BACKUP_TONE: Record<OperationsReport['backups']['state'], Tone> = { fresh: 'good', stale: 'warn', never: 'warn' };
 
 export function Operations() {
   const { data, isPending, error, refetch, isFetching } = useAdmin<OperationsReport>('operations', api.platformOperations);
-  const can = usePlatformCan();
-  const [allMigrations, setAllMigrations] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const { health, version, schema, backups, jobs } = data;
-  const migrations = allMigrations ? [...schema.catalog].reverse() : [...schema.catalog].reverse().slice(0, 6);
   return (
     <div className="space-y-4">
       <Panel title="Health" subtitle={`Checked ${formatStamp(health.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={health.status} /><Button size="sm" variant="ghost" onClick={() => refetch()} loading={isFetching}><RefreshCw className="h-3.5 w-3.5" />Check again</Button></span>}>
@@ -79,39 +76,12 @@ export function Operations() {
           )}
         </Panel>
 
-        <Panel title="Schema and migrations" subtitle={`This build needs schema ${schema.code}; the database is at ${schema.database}`} action={<Badge tone={SCHEMA_TONE[schema.state]}>{humanize(schema.state)}</Badge>}>
-          {schema.notes.length > 0 && <ul className="mb-3 space-y-1 text-xs text-ink-2">{schema.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-          <Table label="Schema and migrations" minWidth={420} head={<><th className="w-10">#</th><th>Migration</th><th>Ran</th><th className="text-right">Took</th></>}>
-            {migrations.map((m) => (
-              <tr key={m.id}>
-                <td className="fig text-xs text-ink-3">{m.id}</td>
-                <td className="mono text-2xs">{m.name}</td>
-                <td className="text-xs">{m.run ? <span title={`under Vantage ${m.run.version}`}>{formatStamp(m.run.at)}</span> : m.applied ? <span className="text-ink-3">before the history began</span> : <Badge tone="warn">Not run</Badge>}</td>
-                <td className="fig text-right text-xs text-ink-3">{m.run ? `${m.run.ms} ms` : ''}</td>
-              </tr>
-            ))}
-          </Table>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
-            <span>{schema.historySince ? `History kept since ${formatStamp(schema.historySince.at)}, from schema ${schema.historySince.schema}.` : ''}</span>
-            {schema.catalog.length > 6 && <button type="button" className="link" onClick={() => setAllMigrations(!allMigrations)}>{allMigrations ? 'Show the latest' : `Show all ${schema.catalog.length}`}</button>}
-          </div>
+        <Panel title="Database" subtitle="Its size, backups, drills, upkeep, tasks, schema and upgrades">
+          <p className="text-sm text-ink-2">This build needs schema {schema.code}; the database is at {schema.database} <Badge tone={SCHEMA_TONE[schema.state]}>{humanize(schema.state)}</Badge>. Last backup {backups.last ? timeAgo(backups.last.at) : 'never recorded'}{backups.drills[0] ? `, last restore drill ${timeAgo(backups.drills[0].at)}` : ''}.</p>
+          <p className="mt-2 text-sm"><Link className="link" to="/database">Open the Database page</Link></p>
         </Panel>
 
-        <Panel title="Backups" subtitle={`Expected every ${backups.maxAgeHours} hours (VANTAGE_BACKUP_MAX_AGE_HOURS)`} action={<Badge tone={BACKUP_TONE[backups.state]}>{backups.state === 'never' ? 'None recorded' : humanize(backups.state)}</Badge>}>
-          {backups.last
-            ? <p className="text-sm text-ink-2">Last backup {timeAgo(backups.last.at)}, {backups.last.method === 'server' ? 'taken on the server' : 'downloaded from this console'}{backups.last.bytes ? `, ${mb(backups.last.bytes)}` : ''}{backups.last.by ? `, by ${backups.last.by}` : ''}{backups.last.verified ? `; it passed its check${backups.last.trail === 'broken' ? ', but its audit trail does not verify' : ''}` : '; taken before backups were checked'}.{backups.last.sha256 && <> SHA-256 <span className="mono text-xs" title={backups.last.sha256}>{backups.last.sha256.slice(0, 12)}</span>.</>}</p>
-            : <p className="text-sm text-ink-2">Vantage has no record of a backup. Run <span className="mono">node scripts/backup.ts /path/to/copy.db</span> on the server.</p>}
-          <p className="mt-2 text-sm text-ink-2">{backups.drills[0] ? <>Last restore drill {timeAgo(backups.drills[0].at)}, of <span className="mono text-xs">{backups.drills[0].backup.file}</span>: {backups.drills[0].ok ? 'passed' : backups.drills[0].refused ? 'refused before the backup was rehearsed' : backups.drills[0].stopped ? <span className="text-warn">stopped before it finished; drill it again</span> : <span className="text-bad">failed</span>}.</> : <>No restore drill recorded. Run <span className="mono">node scripts/restore.ts DRILL --from &lt;backup.db&gt;</span> on the server; it runs with the service up.</>}</p>
-          <p className="mt-2 text-xs text-ink-3">Vantage records backups taken on the server with the backup script and downloads from this console. Snapshots the hosting environment takes on its own do not pass through Vantage and are not listed.</p>
-          {backups.history.length > 1 && (
-            <Table label="Recent backups" className="scroll-x mt-3" minWidth={420} head={<><th>When</th><th>How</th><th>Check</th><th className="text-right">Size</th></>}>
-              {backups.history.slice(0, 10).map((b) => <tr key={b.at}><td className="fig text-xs">{formatStamp(b.at)}</td><td className="text-xs">{b.method === 'server' ? 'Server' : 'Browser'}{b.by ? ` · ${b.by}` : ''}</td><td className="text-xs">{b.verified ? (b.trail === 'broken' ? <Badge tone="warn">Trail broken</Badge> : <span title={b.sha256 ? `SHA-256 ${b.sha256}` : undefined}><Badge tone="good">Checked</Badge></span>) : <span className="text-ink-3">Not checked</span>}</td><td className="fig text-right text-xs text-ink-3">{mb(b.bytes)}</td></tr>)}
-            </Table>
-          )}
-          <p className="mt-3 text-xs text-ink-3">Service archive: last exported {backups.lastArchiveExport ? timeAgo(backups.lastArchiveExport) : 'never'}, last imported {backups.lastArchiveImport ? timeAgo(backups.lastArchiveImport) : 'never'}.{can('platform.data') && <> <Link className="link" to="/data">Backup and restore</Link></>}</p>
-        </Panel>
-
-        <Panel title="Scheduled jobs" subtitle="In this server process">
+        <Panel title="Scheduled jobs" subtitle="In this server process" action={<Link className="link text-sm" to="/jobs">Runs and Run now</Link>}>
           {!jobs.length ? <p className="text-sm text-warn">No scheduled jobs are running in this process.</p> : (
             <Table label="Scheduled jobs" minWidth={460} head={<><th>Job</th><th>Last run</th><th className="text-right">Runs</th><th>State</th></>}>
               {jobs.map((j) => (
@@ -132,7 +102,7 @@ export function Operations() {
 
 // Unit Instance operations (ADR-0014)
 
-interface UpgradeRecordView {
+export interface UpgradeRecordView {
   id: string; at: string; version: string; schema: { from: number; to: number }; status: UpgradeStatus; ms: number; migrations: number[];
   failed?: { id: number; name: string; error: string }; service: CountChange[]; instances: Array<{ org_id: string; changes: CountChange[] }>; checked: number;
   reviewed?: { at: string; by: string; byName: string; note: string } | null;
@@ -144,18 +114,17 @@ interface InstanceOperationsReport {
   canReview: boolean;
 }
 
-const UPGRADE_RESULT: Record<UpgradeStatus, { label: string; tone: Tone }> = { verified: { label: 'Rows kept', tone: 'good' }, changed: { label: 'Rows changed', tone: 'warn' }, failed: { label: 'Failed', tone: 'bad' } };
+export const UPGRADE_RESULT: Record<UpgradeStatus, { label: string; tone: Tone }> = { verified: { label: 'Rows kept', tone: 'good' }, changed: { label: 'Rows changed', tone: 'warn' }, failed: { label: 'Failed', tone: 'bad' } };
 const needsAttention = (i: InstanceOperations) => i.health.status === 'warn' || i.health.status === 'fail' || i.upgrade.state !== 'current' || i.backup.state !== 'fresh';
 
 export function InstanceOperationsPage() {
   const { data, isPending, error, refetch, isFetching } = useAdmin<InstanceOperationsReport>('instance-operations', api.platformInstanceOperations);
-  const toast = useToast(); const qc = useQueryClient();
   const [query, setQuery] = useState(''); const [onlyAttention, setOnlyAttention] = useState(false);
   // A Unit Instance's tile on the home opens its operations here (?open=), and closing them leaves the address clean.
   const [params, setParams] = useSearchParams();
   const openId = params.get('open');
   const setOpenId = (id: string | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('open', id); else next.delete('open'); return next; }, { replace: true });
-  const [reviewing, setReviewing] = useState<UpgradeRecordView | null>(null); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState<UpgradeRecordView | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const { service, instances, summary, canReview } = data;
@@ -166,14 +135,8 @@ export function InstanceOperationsPage() {
   const toReview = service.upgrades.filter((u) => u.status !== 'verified' && !u.reviewed);
   const attention = (summary.health.warn ?? 0) + (summary.health.fail ?? 0);
   const notFresh = summary.instances - (summary.backup.fresh ?? 0);
-  const review = async () => {
-    if (!reviewing) return;
-    setBusy(true);
-    try { await withSudo(() => api.platformReviewUpgrade(reviewing.id, note.trim())); toast.success('Marked reviewed.'); setReviewing(null); setNote(''); refetch(); qc.invalidateQueries({ queryKey: ['admin'] }); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
-  };
   const reviewButton = (u: UpgradeRecordView | undefined) => (u && canReview && u.status !== 'verified' && !u.reviewed
-    ? <Button size="sm" onClick={() => { setNote(''); setReviewing(u); }}>Mark reviewed</Button> : null);
+    ? <Button size="sm" onClick={() => setReviewing(u)}>Mark reviewed</Button> : null);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -185,24 +148,7 @@ export function InstanceOperationsPage() {
 
       <Panel title="The service they run on" subtitle={`Checked ${formatStamp(service.health.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={service.health.status} /><Button size="sm" variant="ghost" onClick={() => refetch()} loading={isFetching}><RefreshCw className="h-3.5 w-3.5" />Check again</Button></span>}>
         <p className="text-sm text-ink-2">Every Unit Instance here runs Vantage {service.version.version} at schema {service.schema.database}{service.schema.state !== 'current' ? `, while this build needs ${service.schema.code}` : ''}, so they upgrade together. What differs is what each one went through and holds.</p>
-        <p className="mt-2 text-xs text-ink-3">A dedicated deployment is a service of its own with its own console; <span className="mono">node scripts/operations-report.ts</span> on its host prints the same view for it. <Link className="link" to="/operations">Operations</Link> has the service’s own checks.</p>
-      </Panel>
-
-      <Panel title="Schema upgrades" subtitle="Each counted, table by table and Unit Instance by Unit Instance, before and after">
-        {!service.upgrades.length ? <p className="text-sm text-ink-3">None recorded. Vantage counts rows from the first upgrade this database runs after this release.</p> : (
-          <Table label="Schema upgrades" minWidth={640} head={<><th>When</th><th>Schema</th><th>Release</th><th>Result</th><th>Unit Instances with fewer rows</th><th /></>}>
-            {service.upgrades.map((u) => (
-              <tr key={u.id}>
-                <td className="fig text-xs">{formatStamp(u.at)}<span className="block text-2xs text-ink-3">{u.ms} ms</span></td>
-                <td className="fig text-xs">{u.schema.from} to {u.schema.to}<span className="block text-2xs text-ink-3">{plural(u.migrations.length, 'migration')}</span></td>
-                <td className="fig text-xs">{u.version}</td>
-                <td className="text-xs"><Badge tone={UPGRADE_RESULT[u.status].tone}>{UPGRADE_RESULT[u.status].label}</Badge>{u.failed && <span className="mono block text-2xs text-ink-3">{u.failed.name}</span>}{u.reviewed && <span className="block text-2xs text-ink-3">reviewed by {u.reviewed.byName}</span>}</td>
-                <td className="text-xs">{u.instances.length ? u.instances.map((i) => names.get(i.org_id) ?? 'a Unit Instance since removed').join(', ') : <span className="text-ink-3">none</span>}</td>
-                <td className="text-right">{reviewButton(u)}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
+        <p className="mt-2 text-xs text-ink-3">A dedicated deployment is a service of its own with its own console; <span className="mono">node scripts/operations-report.ts</span> on its host prints the same view for it. <Link className="link" to="/operations">Operations</Link> has the service’s own checks, and the <Link className="link" to="/database">Database page</Link> each schema upgrade, table by table.</p>
       </Panel>
 
       <Panel title="Unit Instances" subtitle="Open one for its checks, upgrades, backup and restores"
@@ -228,19 +174,36 @@ export function InstanceOperationsPage() {
         {open && <InstanceOperationsDetail instance={open} audience="staff" reviewAction={<div className="mt-3">{reviewButton(service.upgrades.find((u) => u.id === open.upgrade.record?.id))}</div>} />}
       </Dialog>
 
-      <Dialog open={Boolean(reviewing)} onOpenChange={(o) => { if (!o) setReviewing(null); }} title="Mark this upgrade reviewed" size="md"
-        footer={<><Button variant="ghost" onClick={() => setReviewing(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={note.trim().length < 10} onClick={review}>Mark reviewed</Button></>}>
-        {reviewing && (
-          <div className="space-y-3 text-sm">
-            <p className="text-ink-2">The upgrade from schema {reviewing.schema.from} to {reviewing.schema.to} on {formatStamp(reviewing.at)} {reviewing.status === 'failed' ? `failed${reviewing.failed ? ` at ${reviewing.failed.name}` : ''} and was rolled back` : 'left fewer rows than before'}. Say what you found; it goes in the platform audit trail, and each affected Unit Instance stops showing it as needing attention.</p>
-            {reviewing.failed && <p className="mono break-words text-2xs text-ink-3">{reviewing.failed.error}</p>}
-            {reviewing.service.length > 0 && <div><h3 className="text-xs font-semibold text-ink-2">Across the service</h3><RowChanges changes={reviewing.service} /></div>}
-            {reviewing.instances.map((i) => <div key={i.org_id}><h3 className="text-xs font-semibold text-ink-2">{names.get(i.org_id) ?? 'A Unit Instance since removed'}</h3><RowChanges changes={i.changes} /></div>)}
-            <Field label="What you found" required hint="ten to 500 characters"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="The migration folded duplicate entries; the counts match the release notes" /></Field>
-          </div>
-        )}
-      </Dialog>
+      <ReviewUpgradeDialog upgrade={reviewing} names={names} onClose={() => setReviewing(null)} onDone={() => refetch()} />
     </div>
+  );
+}
+
+/** Marking an upgrade that failed or lost rows reviewed, with what was found: from Instance operations and the Database page. */
+export function ReviewUpgradeDialog({ upgrade, names, onClose, onDone }: { upgrade: UpgradeRecordView | null; names: Map<string, string>; onClose: () => void; onDone: () => void }) {
+  const toast = useToast(); const qc = useQueryClient();
+  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const reviewing = upgrade;
+  useEffect(() => { setNote(''); }, [upgrade?.id]);
+  const review = async () => {
+    if (!reviewing) return;
+    setBusy(true);
+    try { await withSudo(() => api.platformReviewUpgrade(reviewing.id, note.trim())); toast.success('Marked reviewed.'); onClose(); onDone(); qc.invalidateQueries({ queryKey: ['admin'] }); }
+    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open={Boolean(reviewing)} onOpenChange={(o) => { if (!o) onClose(); }} title="Mark this upgrade reviewed" size="md"
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={note.trim().length < 10} onClick={review}>Mark reviewed</Button></>}>
+      {reviewing && (
+        <div className="space-y-3 text-sm">
+          <p className="text-ink-2">The upgrade from schema {reviewing.schema.from} to {reviewing.schema.to} on {formatStamp(reviewing.at)} {reviewing.status === 'failed' ? `failed${reviewing.failed ? ` at ${reviewing.failed.name}` : ''} and was rolled back` : 'left fewer rows than before'}. Say what you found; it goes in the platform audit trail, and each affected Unit Instance stops showing it as needing attention.</p>
+          {reviewing.failed && <p className="mono break-words text-2xs text-ink-3">{reviewing.failed.error}</p>}
+          {reviewing.service.length > 0 && <div><h3 className="text-xs font-semibold text-ink-2">Across the service</h3><RowChanges changes={reviewing.service} /></div>}
+          {reviewing.instances.map((i) => <div key={i.org_id}><h3 className="text-xs font-semibold text-ink-2">{names.get(i.org_id) ?? 'A Unit Instance since removed'}</h3><RowChanges changes={i.changes} /></div>)}
+          <Field label="What you found" required hint="ten to 500 characters"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="The migration folded duplicate entries; the counts match the release notes" /></Field>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -464,7 +427,7 @@ function InstanceFlags({ report, editable, refresh }: { report: InstanceFlagRepo
 // Controlled maintenance
 
 interface MaintenanceWindow { reason: string; message: string | null; until: string | null; startedAt: string; startedBy: string; startedByName: string; scheduledId?: string | null }
-interface TaskResult { task: string; label: string; ok: boolean; summary: string; detail: string[]; ms: number; at: string }
+export interface TaskResult { task: string; label: string; ok: boolean; summary: string; detail: string[]; ms: number; at: string }
 interface MaintenanceReport {
   maintenance: boolean; window: MaintenanceWindow | null; notice: string | null; overrun: boolean; maxHours: number;
   /** Maintenance planned ahead (ADR-0053), and how far ahead and how long it may be. */
@@ -488,7 +451,7 @@ export function Maintenance() {
   const [ending, setEnding] = useState(false); const [note, setNote] = useState('');
   const [moving, setMoving] = useState(false); const [newEnd, setNewEnd] = useState(''); const [endError, setEndError] = useState<string | null>(null);
   const refreshHistory = useHistoryRefresh();
-  const [results, setResults] = useState<Record<string, TaskResult>>({}); const [running, setRunning] = useState(''); const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const allowed = can('platform.maintenance');
@@ -513,11 +476,6 @@ export function Maintenance() {
     setBusy(true); setEndError(null);
     try { await withSudo(() => api.platformRescheduleMaintenance(id, { endsAt: fromLocalInput(newEnd) ?? '' })); toast.success('Moved. Vantage opens again at the new end.'); setMoving(false); refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); }
     catch (e) { setEndError(api.errorText(e)); } finally { setBusy(false); }
-  };
-  const run = async (key: string) => {
-    setRunning(key);
-    try { const r = await withSudo(() => api.platformMaintenanceTask(key)) as TaskResult; setResults((all) => ({ ...all, [key]: r })); refetch(); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setRunning(''); }
   };
   const w = data.window;
   return (
@@ -550,27 +508,8 @@ export function Maintenance() {
 
       <ScheduledWindows report={data} allowed={allowed} refresh={refresh} />
 
-      <Panel title="Database tasks" subtitle="An allowlist; each run is recorded in the platform audit trail">
-        <ul className="divide-y divide-line">
-          {data.tasks.map((t) => {
-            const r = results[t.key];
-            const blocked = t.needsMaintenance && !data.maintenance;
-            return (
-              <li key={t.key} className="py-3 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1"><p className="text-sm font-medium text-ink">{t.label}{t.needsMaintenance && <Badge className="ml-2" tone="warn">During maintenance</Badge>}</p><p className="text-xs text-ink-3">{t.hint}</p></div>
-                  {allowed && <Button size="sm" onClick={() => run(t.key)} loading={running === t.key} disabled={Boolean(running) || blocked} aria-label={`Run: ${t.label}`}><Play className="h-3.5 w-3.5" />Run</Button>}
-                </div>
-                {r && (
-                  <div role="status" className={`mt-2 rounded-md border px-3 py-2 text-sm text-ink ${r.ok ? 'border-good/40 bg-good/10' : 'border-warn/40 bg-warn/10'}`}>
-                    <p>{r.summary} <span className="fig text-xs text-ink-3">({r.ms} ms)</span></p>
-                    {r.detail.length > 0 && <ul className="mt-1 space-y-0.5 font-mono text-2xs text-ink-2">{r.detail.map((d) => <li key={d}>{d}</li>)}</ul>}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+      <Panel title="Database tasks" subtitle="On the Database page">
+        <p className="text-sm text-ink-2">The allowlisted database tasks, upkeep and Run upkeep now are on the <Link className="link" to="/database">Database page</Link>. Compact needs maintenance on.</p>
       </Panel>
 
       <Panel title="Recent maintenance" subtitle="From the platform audit trail">

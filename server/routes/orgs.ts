@@ -29,7 +29,7 @@ import { latestChanges, settingHistory } from '../services/settingHistory.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
 import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
-import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, auditActions, auditCount, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, activityFeed, auditActions, auditCount, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
 import {
   addStandardDutyTypes, addStandardErrorReportTypes, applyConfigurationImport, exportUnitConfiguration, planConfigurationImport, saveBillet, saveDutyType,
   saveErrorReportType, saveTrainingRequirement, unitConfiguration, updateUnitSettings, type UnitConfigurationFile,
@@ -42,6 +42,7 @@ import { addOrgGuidance, orgGuidance, retireOrgGuidance } from '../services/case
 import { guidanceInputSchema, retireSchema, type GuidanceInput } from '../../shared/caseGuidance.ts';
 import { cachedServiceStatus, instanceOperations } from '../services/instanceOperations.ts';
 import { instanceTiles, instanceWaiting } from '../services/consoleHome.ts';
+import { instanceTrend, trendQuery } from '../services/dailyCounts.ts';
 import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
@@ -425,6 +426,17 @@ function instanceChain(req: Request, trail: AuditTrail) {
   const { n } = req.ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log al WHERE ${trail.where}`).get(...trail.params) as { n: number };
   return { ok, count: n, ...(ok ? {} : { reason: 'An entry in the audit trail does not match the chain' }) };
 }
+
+// The Unit Instance's newest trail entries for the home's Recent activity tile (ADR-0054): no EDIPI, no address.
+orgsRouter.get('/:orgId/activity', inOrg('org.audit'), wrap((req, res) => {
+  const own = orgAuditWhere(req.ctx, orgOf(req).id);
+  res.json({ items: activityFeed(req.ctx, own) });
+}));
+
+// The Unit Instance's counts day by day for the home's Trends tile (ADR-0054). Counts and dates only.
+orgsRouter.get('/:orgId/trends', inOrg('org.view'), wrap((req, res) => {
+  res.json(instanceTrend(req.ctx, orgOf(req).id, parse(trendQuery, req.query).days));
+}));
 
 orgsRouter.get('/:orgId/audit', inOrg('org.audit'), wrap((req, res) => {
   const q = parse(orgAuditQuery, req.query);

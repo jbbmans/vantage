@@ -1,6 +1,35 @@
 # Progress
 
-_Updated 2026-11-29_
+_Updated 2026-11-30_
+
+## What changed (2026-11-30: owner and admin dashboard, part 3, jobs, graphs and the Database page)
+
+**In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
+
+Round 2, from `88b6c12` ([ADR-0054](engineering/ADR/0054-jobs-trends-database-page.md)). Migration
+`048_jobs_and_daily_counts`.
+
+- **Saved job runs** (`server/services/operations.ts`, `job_runs`): every run of every scheduled job, on its schedule
+  or by hand, with its result in a sentence, how long it took and why it failed; the newest 50 a job, and failures and
+  runs by hand from 30 days. `GET /api/platform/jobs` and `/jobs/:name/runs` (`platform.view`).
+- **Run now** (`POST /api/platform/jobs/:name/run`, `platform.maintenance`, audited `job_run`): once, as the schedule
+  would, answered within ten seconds or as still running; refused for a job not run here (404), one only on its schedule,
+  one running and one its rule refuses (409). Jobs that remove something kept, the digest and the demo purge run only on
+  their schedules. Upkeep by hand runs whether due or not, never during maintenance.
+- **Daily counts and trends** (`server/services/dailyCounts.ts`, `instance_daily_counts`, `service_daily_counts`,
+  `idx_audit_at`): an hourly job counts today and yesterday per Unit Instance and for the service, from the trail and as
+  the tiles count, filling the last 30 days on its first run and keeping two years. `GET /api/platform/trends`,
+  `/api/platform/orgs/:orgId/trends` (`platform.view`) and `/api/orgs/:orgId/trends` (`org.view`), 30 or 90 days, today
+  counted live. A Trends tile on both homes (`src/components/HomeTrends.tsx`).
+- **Activity feeds** (`activityFeed`, `server/services/auditQuery.ts`): `GET /api/platform/activity` (`platform.audit`)
+  and `/api/orgs/:orgId/activity` (`org.audit`), a trail's twelve newest entries with no EDIPI, address or id. A Recent
+  activity tile on both homes, for those who hold the permission.
+- **Jobs and Database pages** (`src/admin/jobs.tsx`, `src/admin/database.tsx`, `GET /api/platform/database`): the
+  Database page gathers size and its graph, checks, backups and drills, upkeep, the tasks, schema and migrations and the
+  upgrades, from Operations, Unit Instance operations and Maintenance, each of which links there. No restore, import,
+  download or SQL.
+- **Tests:** `tests/server/consoleJobs.test.ts`, the 048 migration test, `tests/browser/69-console-jobs-database.spec.ts`;
+  specs 32, 37 and 55 follow the panels that moved.
 
 ## What changed (2026-11-29: owner and admin dashboard, part 2, settings, limits and announcements)
 

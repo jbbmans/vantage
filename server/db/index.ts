@@ -665,6 +665,15 @@ const MIGRATIONS: Migration[] = [
     // restoring the pre-upgrade copy with the previous build.
     run: (db) => carryLegacyAnnouncement(db),
   },
+  {
+    id: 48,
+    name: '048_jobs_and_daily_counts',
+    // Each scheduled job's runs, and each Unit Instance's and the service's counts day by day (ADR-0054). The three tables
+    // and their indexes come from schema.sql, which is safe to replay. The index on when each audit entry was written
+    // keeps a day's count a read of that day's entries. Nothing already written is read, moved or reshaped: the first
+    // count fills the last 30 days from the trail. Rolled back by restoring the pre-upgrade copy with the previous build.
+    run: (db) => db.exec('CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at, org_id, unit_id)'),
+  },
 ];
 
 /**

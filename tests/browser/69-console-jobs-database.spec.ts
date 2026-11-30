@@ -1,0 +1,139 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
+
+/**
+ * Jobs, trends and the Database page (ADR-0054): a job started by hand answers its result and heads its history, a job
+ * that runs only on its schedule offers no Run now, the homes' trends show the figures their tiles count, the feeds name
+ * no EDIPI, and the Database page brings the database together with no restore, import or download and no SQL. Each
+ * reads cleanly to assistive technology.
+ */
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+test.beforeEach(async ({ request }) => {
+  await ensureSetup(request);
+  // The test server runs no schedulers; this registers its jobs, without their timers, once.
+  expect((await request.post('/api/__test/jobs')).ok()).toBeTruthy();
+});
+
+const H = { 'x-vantage-client': '1' };
+const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
+const axe = async (page: Page) => serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations);
+const panel = (page: Page, name: string) => page.locator('section').filter({ has: page.getByRole('heading', { name, level: 2, exact: true }) });
+
+async function openAdmin(page: Page, path: string, heading: string) {
+  await page.goto(`/admin/${path}`);
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+}
+
+test('a job started by hand answers its result and heads its history; one that runs only on its schedule offers no Run now', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'jobs', 'Scheduled jobs');
+  const list = panel(page, 'Scheduled jobs');
+  const sessions = list.getByRole('listitem').filter({ hasText: 'Session prune' });
+  await expect(sessions).toBeVisible();
+  // A purge removes records: it runs only on its schedule.
+  const purge = list.getByRole('listitem').filter({ hasText: /^Purge/ });
+  await expect(purge).toContainText('only on its schedule');
+  await expect(purge.getByRole('button', { name: /^Run now/ })).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+
+  await sessions.getByRole('button', { name: 'Run now: Session prune' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(sessions.getByRole('status')).toContainText(/Ran in \d+ ms: \d+ expired sessions? removed\./);
+  // Its history opens, the run by hand first, with who started it.
+  const history = panel(page, 'History: Session prune');
+  await expect(history).toBeVisible();
+  const first = history.getByRole('row').nth(1);
+  await expect(first).toContainText('By hand');
+  await expect(first).toContainText(`${OPERATOR.first_name} ${OPERATOR.last_name}`);
+  await expect(first).toContainText(/expired sessions? removed/);
+  expect(await axe(page)).toEqual([]);
+
+  // The service's feed has the start, as the trail does.
+  await page.goto('/admin');
+  await confirmSudoIfAsked(page);
+  const feed = page.getByRole('list', { name: 'Recent activity' });
+  await expect(feed.getByRole('listitem').filter({ hasText: 'Job run' }).first()).toContainText(`${OPERATOR.first_name} ${OPERATOR.last_name}`);
+});
+
+test('the Database page brings the database together, runs a task, and offers no restore, import, download or SQL', async ({ page }) => {
+  expect((await page.request.post('/api/__test/drills')).ok()).toBeTruthy();
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'database', 'Database');
+  for (const name of ['Size', 'Checks', 'Backups and drills', 'Upkeep', 'Database tasks', 'Schema and migrations', 'Schema upgrades']) await expect(panel(page, name), name).toBeVisible();
+  await expect(panel(page, 'Size')).toContainText(/MB of the .+ safety threshold/);
+  // The test server's database is in memory, which has no upkeep.
+  await expect(panel(page, 'Upkeep')).toContainText('This service’s database is in memory, so it has none.');
+  await expect(panel(page, 'Backups and drills').getByRole('table', { name: 'Recent restore drills' })).toContainText('nightly.db');
+  await expect(page.getByRole('button', { name: /restore|import|download|\bsql\b/i })).toHaveCount(0);
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+
+  // The size graph's table lists today as the panel reads it.
+  const size = page.getByRole('figure', { name: 'How large was the database each day?' });
+  await size.getByRole('tab', { name: 'Table' }).click();
+  await expect(size.getByRole('table', { name: 'Database size, day by day' }).getByRole('row')).not.toHaveCount(1);
+
+  // A task runs from its own page and reports.
+  await page.getByRole('button', { name: 'Run: Check the database for damage' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(panel(page, 'Database tasks').getByRole('status').filter({ hasText: 'No damage found.' })).toBeVisible();
+  // Compacting needs maintenance, which is off.
+  await expect(page.getByRole('button', { name: 'Run: Compact the database' })).toBeDisabled();
+});
+
+test("each home's trend shows the figure its tiles count, and the feed is the Unit Instance's own", async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto(`/console/${OPERATOR.unit_short_name}`);
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 1 })).toBeVisible();
+  const trends = page.locator('[data-tile="trends"]');
+  await expect(trends.getByRole('heading', { name: 'Trends', level: 2 })).toBeVisible();
+  await trends.getByRole('combobox', { name: 'Which figure' }).click();
+  await page.getByRole('option', { name: 'Members', exact: true }).click();
+  const figure = trends.getByRole('figure', { name: 'How many members did it have each day?' });
+  await figure.getByRole('tab', { name: 'Table' }).click();
+  const members = (await page.locator('[data-tile="counts"] a').filter({ hasText: 'Members' }).locator('.stat-value').innerText()).trim();
+  // Today, the newest row, is the count the tile shows.
+  await expect(figure.getByRole('table', { name: 'Members, day by day' }).getByRole('row').nth(1).getByRole('cell')).toHaveText(members);
+  await trends.getByRole('tab', { name: '90 days' }).click();
+  await expect(figure.getByRole('table', { name: 'Members, day by day' }).getByRole('row')).toHaveCount(91);
+  const activity = page.locator('[data-tile="activity"]');
+  await expect(activity.getByRole('heading', { name: 'Recent activity', level: 2 })).toBeVisible();
+  await expect(activity.getByRole('link', { name: 'Audit trail' })).toHaveAttribute('href', /\/G8\/audit$/);
+  await page.waitForLoadState('networkidle');
+  expect(await axe(page)).toEqual([]);
+
+  // The Vantage Administrator home reads the service's trend, or any instance's.
+  await page.goto('/admin');
+  await confirmSudoIfAsked(page);
+  const service = page.locator('[data-tile="trends"]');
+  await expect(service.getByRole('combobox', { name: 'Whose counts' })).toBeVisible();
+  await service.getByRole('combobox', { name: 'Which figure' }).click();
+  await page.getByRole('option', { name: 'Active Unit Instances' }).click();
+  const instances = service.getByRole('figure', { name: 'How many Unit Instances were active each day?' });
+  await instances.getByRole('tab', { name: 'Table' }).click();
+  const active = (await (await page.request.get('/api/platform/trends', { headers: H })).json()).days.at(-1).instances;
+  await expect(instances.getByRole('table', { name: 'Active Unit Instances, day by day' }).getByRole('row').nth(1).getByRole('cell')).toHaveText(String(active));
+  await service.getByRole('combobox', { name: 'Whose counts' }).click();
+  await page.getByRole('option', { name: OPERATOR.unit_name }).click();
+  await expect(service.getByRole('combobox', { name: 'Which figure' })).toHaveText('Members who signed in');
+  await page.waitForLoadState('networkidle');
+  expect(await axe(page)).toEqual([]);
+});
+
+test('the Jobs and Database pages fit tablet and phone widths without sideways scrolling', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  for (const [w, h] of [[768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const [path, heading] of [['jobs', 'Scheduled jobs'], ['database', 'Database']]) {
+      await openAdmin(page, path, heading);
+      await page.waitForLoadState('networkidle');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `/admin/${path} at ${w}px`).toBeLessThanOrEqual(1);
+    }
+  }
+});

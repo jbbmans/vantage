@@ -7,6 +7,16 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-11-30',
+    title: 'Trends on the console homes, saved job runs and a Database page',
+    items: [
+      'Both console homes show trends: sign-ins, audit trail entries, members and storage day by day over 30 or 90 days, as a chart or a table. Today matches the tile beside it.',
+      'Recent activity on each home lists the newest entries of the audit trail you read, with every EDIPI left out.',
+      'Jobs, in the Vantage Administrator console, keeps every scheduled job’s runs with what each did. Vantage Administrators can run most jobs now; jobs that remove records run only on their schedule.',
+      'Database brings together the database’s size and how it grew, backups and restore drills, upkeep with Run upkeep now, the database tasks, the schema and each upgrade. It restores nothing and takes no commands.',
+    ],
+  },
+  {
     date: '2026-11-29',
     title: 'Announcements on time, and settings with their history',
     items: [
