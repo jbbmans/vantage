@@ -3,10 +3,10 @@ import type { Scope } from '../authz/scope.ts';
 import { readableClause } from '../authz/records.ts';
 import { subtreeIds } from '../authz/scope.ts';
 import { zonedDay } from '../lib/clock.ts';
-import { periodClause } from './timeframes.ts';
+import { periodClause, coveredDaysSql } from './timeframes.ts';
 import {
-  measuresOfAll, totals, headline, series, catalog, selectMeasures, canonicalMetricId, aggregateValues,
-  type Measure, type MetricTotal, type MetricFigure, type MetricPoint, type Bucket, type Aggregation, type AggregateOptions,
+  measuresOfAll, measuresByRow, catalog, selectMeasures, canonicalMetricId, aggregateValues, figuresOf, inDateOrder, bucketMeasures,
+  type Measure, type MetricFigure, type MetricPoint, type Bucket, type Aggregation, type AggregateOptions,
 } from '../../shared/metricEngine.ts';
 import { DRILL_LIMIT } from '../../shared/unitAnalytics.ts';
 import { badRequest } from '../lib/errors.ts';
@@ -63,11 +63,12 @@ type RowLoader = (table: 'activities' | 'trainings', columns: string) => SourceR
  */
 const counted = (rows: SourceRow[], from: string): SourceRow[] => rows.map((r) => (r.date < from ? { ...r, date: from } : r));
 
+/** Both tables' rows, each id prefixed with its table. The rows are the read's own objects, so the id is set in place. */
 function collectRows(load: RowLoader): SourceRow[] {
-  return [
-    ...load('activities', ACTIVITY_COLUMNS).map((r) => ({ ...r, id: `activities:${r.id}` })),
-    ...load('trainings', TRAINING_COLUMNS).map((r) => ({ ...r, id: `trainings:${r.id}` })),
-  ];
+  const rows = load('activities', ACTIVITY_COLUMNS);
+  for (const r of rows) r.id = `activities:${r.id}`;
+  for (const r of load('trainings', TRAINING_COLUMNS)) { r.id = `trainings:${r.id}`; rows.push(r); }
+  return rows;
 }
 
 function sourceRows(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions): SourceRow[] {
@@ -90,26 +91,85 @@ function sourceRows(ctx: AppContext, user: SessionUser, scope: Scope, opts: Metr
   });
 }
 
-export function subjectMeasures(ctx: AppContext, subjectId: string, opts: { from: string; to: string; unitId?: string | null; sharedOnly?: boolean }): Measure[] {
-  const rows = collectRows((table, columns) => {
-    const period = periodClause(table, 't', opts.from, opts.to);
-    const where = ['t.deleted_at IS NULL', 't.user_id = ?', period.sql];
-    const params: unknown[] = [subjectId, ...period.params];
-    if (opts.sharedOnly && opts.unitId) { where.push("t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(subtreeIds(ctx, opts.unitId))); }
-    return ctx.db.prepare(`SELECT ${columns} FROM ${table} t WHERE ${where.join(' AND ')}`).all(...params) as SourceRow[];
-  });
-  return measuresOfAll(counted(rows, opts.from) as never, ctx.runtime.metrics);
+/**
+ * Where a goal's entries come from: one person's records (only those they shared with the units in `sharedIn`, when it
+ * is given), or the shared records of a set of units. The caller decides which units may be read.
+ */
+export type MeasureSource = { subjectId: string; sharedIn?: readonly string[] | null } | { unitIds: readonly string[] };
+
+export interface MeasureWindow { from: string; to: string }
+
+/**
+ * One person's records are found by their own date index and put in the order one unit's records come in by
+ * BY_LAST_DAY: by the last day each covers, then its first day, then the order they were made. Left to choose, the
+ * planner read a wide window by scanning the table and a narrow one, or one with statistics, by one index or another,
+ * so the order of entries counted on one day (which decides a "latest" figure, the order of contributors and the last
+ * digits of a sum) followed the window and the statistics. Named, it follows neither.
+ */
+const BY_PERSON = {
+  activities: 'INDEXED BY idx_activities_user_date',
+  trainings: 'INDEXED BY idx_trainings_user_date',
+} as const;
+const PERSON_ORDER = 'ORDER BY covered_last, covered_first, t.rowid';
+/** A unit's records in the order BY_LAST_DAY keeps them, so the index gives it without a sort and no plan changes it. */
+const UNIT_ORDER = 'ORDER BY t.unit_id, covered_last, covered_first, t.rowid';
+
+/**
+ * Text in SQLite's order (BINARY compares the UTF-8 bytes), which is JavaScript's own for any string without UTF-16
+ * surrogates or characters from U+E000 up. Values of other types compare as SQLite does: a number before any text, a
+ * blob after it, and NULL never.
+ */
+const BEYOND_BMP_ORDER = /[\uD800-￿]/;
+function textCompare(a: string, b: string): number {
+  if (BEYOND_BMP_ORDER.test(a) || BEYOND_BMP_ORDER.test(b)) return Buffer.compare(Buffer.from(a), Buffer.from(b));
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function sqlCompare(value: unknown, text: string): number | null {
+  if (value == null) return null;
+  if (typeof value === 'string') return textCompare(value, text);
+  return typeof value === 'number' || typeof value === 'bigint' ? -1 : 1;
 }
 
-/** The shared records of the units given, as measures. The caller decides which units the reader may read. */
-export function unitMeasures(ctx: AppContext, unitIds: readonly string[], opts: { from: string; to: string }): Measure[] {
+interface CoveredRow extends SourceRow { covered_first: unknown; covered_last: unknown }
+
+/**
+ * A source's measures for each of several windows, from one read over the widest of them: for each window, exactly
+ * what reading that window alone gives. Every read names its order (a unit's by UNIT_ORDER, a person's by
+ * PERSON_ORDER), so the rows a narrower window keeps come in the order reading it alone gives; a row is kept when the
+ * first and last day the statement computes for it fall as its period clause would place them; and a row that began
+ * before the window is counted from the window's first day.
+ */
+export function measuresByWindow(ctx: AppContext, source: MeasureSource, windows: readonly MeasureWindow[]): Measure[][] {
+  if (!windows.length) return [];
+  const units = 'unitIds' in source ? source.unitIds : source.sharedIn;
+  if (units && !units.length) return windows.map(() => []);
+  const from = windows.reduce((a, w) => (textCompare(w.from, a) < 0 ? w.from : a), windows[0].from);
+  const to = windows.reduce((a, w) => (textCompare(w.to, a) > 0 ? w.to : a), windows[0].to);
   const rows = collectRows((table, columns) => {
-    const period = periodClause(table, 't', opts.from, opts.to);
-    return ctx.db.prepare(
-      `SELECT ${columns} FROM ${table} t ${BY_LAST_DAY[table]} WHERE t.deleted_at IS NULL AND t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?)) AND ${period.sql}`
-    ).all(JSON.stringify(unitIds), ...period.params) as SourceRow[];
+    const period = periodClause(table, 't', from, to);
+    const covered = coveredDaysSql(table, 't');
+    const select = `${columns}, ${covered.first} AS covered_first, ${covered.last} AS covered_last`;
+    if ('unitIds' in source) {
+      return ctx.db.prepare(
+        `SELECT ${select} FROM ${table} t ${BY_LAST_DAY[table]} WHERE t.deleted_at IS NULL AND t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?)) AND ${period.sql} ${UNIT_ORDER}`
+      ).all(JSON.stringify(source.unitIds), ...period.params) as SourceRow[];
+    }
+    const where = ['t.deleted_at IS NULL', 't.user_id = ?', period.sql];
+    const params: unknown[] = [source.subjectId, ...period.params];
+    if (source.sharedIn) { where.push("t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(source.sharedIn)); }
+    return ctx.db.prepare(`SELECT ${select} FROM ${table} t ${BY_PERSON[table]} WHERE ${where.join(' AND ')} ${PERSON_ORDER}`).all(...params) as SourceRow[];
+  }) as CoveredRow[];
+  const byRow = measuresByRow(rows as never, ctx.runtime.metrics);
+  return windows.map((w) => {
+    const out: Measure[] = [];
+    const counted = w.from.slice(0, 10);
+    rows.forEach((row, i) => {
+      if (!((sqlCompare(row.covered_first, w.to) ?? 1) <= 0 && (sqlCompare(row.covered_last, w.from) ?? -1) >= 0)) return;
+      if (row.date < w.from) for (const m of byRow[i]) out.push({ ...m, date: counted });
+      else for (const m of byRow[i]) out.push(m);
+    });
+    return out;
   });
-  return measuresOfAll(counted(rows, opts.from) as never, ctx.runtime.metrics);
 }
 
 export function measuresFor(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions): Measure[] {
@@ -153,80 +213,88 @@ function shiftBack(from: string, to: string): { from: string; to: string } {
   };
 }
 
-export interface MetricBreakdown { dimension: string; value: string; totals: MetricTotal[] }
+export interface MetricBreakdown { dimension: string; value: string; totals: MetricFigure[] }
 
+/**
+ * The report as /metrics answers it: every figure without the outcome ids behind it. The page opens a figure's outcomes
+ * through /metrics/contributors, a page at a time, so the report stays the size of its figures however many records
+ * they count.
+ */
 export interface MetricsReport {
   period: { from: string; to: string };
   prior: { from: string; to: string };
-  headline: MetricTotal[];
-  tracked: MetricTotal[];
-  priorHeadline: MetricTotal[];
-  monthly: Array<{ metricId: string; metricLabel: string; unit: string; points: ReturnType<typeof series> }>;
+  headline: MetricFigure[];
+  tracked: MetricFigure[];
+  priorHeadline: MetricFigure[];
+  monthly: Array<{ metricId: string; metricLabel: string; unit: string; points: MetricPoint[] }>;
   byCategory: MetricBreakdown[];
   byArea: MetricBreakdown[];
   catalog: ReturnType<typeof catalog>;
   outcomesWithMeasures: number;
 }
 
+/**
+ * The figures of a window and the window before it. The measures are chosen once and put in date order once; each then
+ * goes to its figure, its category's figures, its area's figures and its month of a series in one pass. The cost is the
+ * same however many months, categories or areas the report draws, where it used to filter every measure again for each
+ * one (unit-metrics-stall: up to 240 months for each of four series). Every value and count is what the per-figure
+ * totals and series give (tests/server/speedParity.test.ts keeps that code as the reference).
+ */
 export function metricsReport(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions): MetricsReport {
   const measures = measuresFor(ctx, user, scope, opts);
   const prior = shiftBack(opts.from, opts.to);
   const priorMeasures = measuresFor(ctx, user, scope, { ...opts, ...prior });
+  const aggregation = opts.aggregation || 'sum';
   const base: AggregateOptions = { aggregation: opts.aggregation, filters: opts.filters };
-  const { headline: head, tracked } = headline(measures, base);
+  const chosen = selectMeasures(measures, base);
+  const dated = inDateOrder(chosen);
+  const figures = figuresOf(chosen, aggregation, { dated });
+  const head = figures.filter((t) => t.headline);
   const buckets = monthlyBuckets(opts.from, opts.to);
 
-  const dimensionTotals = (dimension: string): MetricBreakdown[] => {
+  const breakdown = (dimension: string): MetricBreakdown[] => {
     // No value and the literal "Unassigned" (what an unknown area is saved as) are one bucket, so the rows sum to the headline.
     const valueOf = (m: Measure) => m.dimensions[dimension] ?? 'Unassigned';
-    const values = new Set(selectMeasures(measures, base).map(valueOf));
-    return [...values].sort().map((value) => ({
+    const chosenBy = new Map<string, Measure[]>();
+    const datedBy = new Map<string, Measure[]>();
+    for (const m of chosen) {
+      const value = valueOf(m);
+      const list = chosenBy.get(value);
+      if (list) list.push(m); else { chosenBy.set(value, [m]); datedBy.set(value, []); }
+    }
+    for (const m of dated) datedBy.get(valueOf(m))!.push(m);
+    return [...chosenBy.keys()].sort().map((value) => ({
       dimension, value,
-      totals: totals(measures.filter((m) => valueOf(m) === value), base),
+      totals: figuresOf(chosenBy.get(value)!, aggregation, { dated: datedBy.get(value) }),
     })).filter((b) => b.totals.length);
   };
+
+  // The four headline series, each measure placed in its month by bucketMeasures, in the order it was chosen.
+  const shown = head.slice(0, 4);
+  const seriesOf = new Map<string, Measure[]>(shown.map((t) => [canonicalMetricId(t.metricId), []]));
+  for (const m of chosen) seriesOf.get(m.metricId)?.push(m);
 
   return {
     period: { from: opts.from, to: opts.to },
     prior,
     headline: head,
-    tracked,
-    priorHeadline: headline(priorMeasures, base).headline,
-    monthly: head.slice(0, 4).map((t) => ({
-      metricId: t.metricId, metricLabel: t.metricLabel, unit: t.unit,
-      points: series(measures, t.metricId, buckets, base),
-    })),
-    byCategory: dimensionTotals('category'),
-    byArea: dimensionTotals('area'),
+    tracked: figures.filter((t) => !t.headline),
+    priorHeadline: figuresOf(selectMeasures(priorMeasures, base), aggregation).filter((t) => t.headline),
+    monthly: shown.map((t) => {
+      const held = bucketMeasures(seriesOf.get(canonicalMetricId(t.metricId))!, buckets);
+      return {
+        metricId: t.metricId, metricLabel: t.metricLabel, unit: t.unit,
+        points: buckets.map((b, i) => ({
+          key: b.key, label: b.label,
+          value: aggregateValues(aggregation, held[i].map((m) => m.value)),
+          outcomes: new Set(held[i].map((m) => m.outcomeId)).size,
+        })),
+      };
+    }),
+    byCategory: breakdown('category'),
+    byArea: breakdown('area'),
     catalog: catalog(measures),
-    outcomesWithMeasures: new Set(selectMeasures(measures, base).map((m) => m.outcomeId)).size,
-  };
-}
-
-/**
- * The report as /metrics answers it: every figure without the outcome ids behind it. Those ids are kept on the server,
- * where goal progress uses them; the page opens a figure's outcomes through /metrics/contributors, a page at a time,
- * so the report stays the size of its figures however many records they count.
- */
-export interface MetricsResponse extends Omit<MetricsReport, 'headline' | 'tracked' | 'priorHeadline' | 'monthly' | 'byCategory' | 'byArea'> {
-  headline: MetricFigure[];
-  tracked: MetricFigure[];
-  priorHeadline: MetricFigure[];
-  monthly: Array<{ metricId: string; metricLabel: string; unit: string; points: MetricPoint[] }>;
-  byCategory: Array<{ dimension: string; value: string; totals: MetricFigure[] }>;
-  byArea: Array<{ dimension: string; value: string; totals: MetricFigure[] }>;
-}
-
-const figure = ({ contributors: _ids, ...rest }: MetricTotal): MetricFigure => rest;
-const point = ({ contributors: _ids, ...rest }: ReturnType<typeof series>[number]): MetricPoint => rest;
-const breakdown = (b: MetricBreakdown) => ({ dimension: b.dimension, value: b.value, totals: b.totals.map(figure) });
-
-export function metricsResponse(r: MetricsReport): MetricsResponse {
-  return {
-    ...r,
-    headline: r.headline.map(figure), tracked: r.tracked.map(figure), priorHeadline: r.priorHeadline.map(figure),
-    monthly: r.monthly.map((m) => ({ ...m, points: m.points.map(point) })),
-    byCategory: r.byCategory.map(breakdown), byArea: r.byArea.map(breakdown),
+    outcomesWithMeasures: new Set(chosen.map((m) => m.outcomeId)).size,
   };
 }
 

@@ -1,8 +1,9 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import type { SessionUser } from '../context.ts';
 import express from 'express';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { badRequest, forbidden, notFound } from '../lib/errors.ts';
+import { HttpError, badRequest, forbidden, notFound, unauthorized } from '../lib/errors.ts';
 import { limitConsoleReads, requireAuth, requireSudo } from '../auth/middleware.ts';
 import { scopeFor, orgCan, type Scope } from '../authz/scope.ts';
 import { ORG_PERMISSION_LIST, ORG_ROLES, ORG_ROLE_KEYS, ROLE_TEMPLATE, type OrgPermission, type OrgRole } from '../../shared/permissions.ts';
@@ -19,7 +20,7 @@ import { buildInventory, inventoryMarkdown } from '../services/privacyInventory.
 import { readRoster, planAccounts, applyAccounts } from '../services/accountImport.ts';
 import { signInAudience, sendSignInDetails, MAX_SIGN_IN_BATCH } from '../services/signInMail.ts';
 import { explainAccess } from '../services/explain.ts';
-import { invalidateUserSessions } from '../auth/sessions.ts';
+import { currentSessionUser, invalidateUserSessions, liveSession } from '../auth/sessions.ts';
 import { unlockAccount } from '../auth/lockout.ts';
 import { now } from '../lib/ids.ts';
 import { notify } from '../services/notifications.ts';
@@ -245,7 +246,23 @@ orgsRouter.delete('/:orgId/members/:userId', inOrg('org.members'), wrap((req, re
 }));
 
 const accountRoster = express.raw({ type: () => true, limit: '5mb' });
-orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, wrap((req, res) => {
+/**
+ * inOrg and the console's confirmation asked again after a wait (ADR-0035): the session still live and confirmed, the
+ * Unit Instance still there, and the caller still holding one of the permissions in it. The caller as they stand now.
+ */
+function stillInOrg(req: Request, ...permissions: OrgPermission[]): SessionUser {
+  const live = liveSession(req.ctx, req.sessionId, req.user.id);
+  const user = live ? currentSessionUser(req.ctx, req.user.id) : null;
+  if (!live || !user) throw unauthorized();
+  if (!live.sudoUntil || new Date(live.sudoUntil).getTime() < Date.now()) throw new HttpError(403, 'Confirm your password to continue.', 'sudo_required');
+  const orgId = String(req.params.orgId);
+  const scope = scopeFor(req.ctx, user);
+  if (!getOrg(req.ctx, orgId) || !scope.orgs[orgId]) throw notFound('No such Unit Instance.');
+  if (!permissions.some((p) => orgCan(scope, p, orgId))) throw forbidden('Your access changed while this was being prepared. Try again.', 'access_changed');
+  return user;
+}
+
+orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, wrap(async (req, res) => {
   const org = orgOf(req);
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!buffer.length) throw badRequest('Choose a roster file.');
@@ -254,7 +271,7 @@ orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, 
   try { filename = decodeURIComponent(filename); } catch {}
   const rows = readRoster(buffer, filename.slice(0, 200));
   if (req.query.apply !== '1') return res.json(planAccounts(req.ctx, org.id, rows));
-  const result = applyAccounts(req.ctx, req.user, org.id, rows, ip(req));
+  const result = await applyAccounts(req.ctx, req.user, org.id, rows, ip(req), { stillAllowed: () => stillInOrg(req, 'org.members') });
   audit(req.ctx, { actor_id: req.user.id, action: 'accounts_imported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${result.created} created; ${result.counts.exists} already existed; ${result.counts.error} skipped; ${result.counts.new_units} new units; ${result.withheld.length} roles held back until the account signs in as its own`, ip: ip(req) });
   res.json(result);
 }));

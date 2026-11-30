@@ -4,8 +4,8 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { scopeFor, orgOfUnit, type Scope } from '../authz/scope.ts';
 import { HttpError, badRequest } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
-import { getItem, readable, mayClaim, mayReassign, claimItem, releaseItem } from './work.ts';
-import { handOff, handoffCandidates } from './cases.ts';
+import { getItem, readable, mayClaim, mayReassign, claimItem, releaseItem, type WorkItemRow } from './work.ts';
+import { handOff, handoffCandidatesFor } from './cases.ts';
 import { notify } from './notifications.ts';
 import { whoActs } from './comments.ts';
 import { replayedWorkRequest } from './workRequests.ts';
@@ -130,12 +130,11 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
 }
 
 export function bulkHandoffCandidates(ctx: AppContext, user: SessionUser, scope: Scope, ids: string[]): HandoffCandidate[] {
+  // One read of the cases, then the cases this person may hand off, each unit's roster once and every scope at once.
+  const found = new Map((ctx.db.prepare('SELECT * FROM work_items WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL').all(JSON.stringify(ids)) as WorkItemRow[]).map((r) => [r.id, r]));
+  const rows = ids.flatMap((id) => found.get(id) ?? [])
+    .filter((row) => readable(scope, user, row) && (row.claimed_by === user.id || mayReassign(scope, user, row)));
   const people = new Map<string, HandoffCandidate>();
-  const scopes = new Map<string, Scope>();
-  for (const id of ids) {
-    const row = getItem(ctx, id);
-    if (!row || !readable(scope, user, row) || (row.claimed_by !== user.id && !mayReassign(scope, user, row))) continue;
-    for (const person of handoffCandidates(ctx, user, scope, id, scopes)) people.set(person.id, person);
-  }
+  for (const list of handoffCandidatesFor(ctx, rows)) for (const person of list) people.set(person.id, person);
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

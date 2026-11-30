@@ -84,6 +84,8 @@ if (!flags.has('--no-backup') && db.name !== ':memory:') {
 
 const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('meta', 'ranks') AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>).map((t) => t.name);
 const adminId = newId();
+// Hashed before the erase begins: the transaction below runs without a wait.
+const adminHash = await hashPassword(password);
 db.pragma('foreign_keys = OFF');
 try {
   db.transaction(() => {
@@ -94,7 +96,7 @@ try {
     db.prepare("DELETE FROM meta WHERE key = 'audit_head'").run();
     auditAppendOnlyTriggers(db);
     db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(adminId, username, hashPassword(password), firstName, lastName, now(), now());
+      .run(adminId, username, adminHash, firstName, lastName, now(), now());
     db.prepare("INSERT INTO platform_roles (user_id, role, granted_by, created_at) VALUES (?, 'owner', NULL, ?)").run(adminId, now());
     // The first unit founds the first organization; its leader owns it.
     db.prepare('INSERT INTO units (id, code, name, short_name, echelon, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(unitId, unitId, unitName, unitShort, 'command', now());
@@ -112,7 +114,7 @@ console.log(`Erased all accounts, units and records. ${username} is Lead Vantage
 
 if (roster.length) {
   const admin = withPlatform(ctx, db.prepare('SELECT * FROM users WHERE id = ?').get(adminId) as SessionUser);
-  const result = applyAccounts(ctx, admin, unitId, roster, 'shell');
+  const result = await applyAccounts(ctx, admin, unitId, roster, 'shell');
   audit(ctx, { actor_id: adminId, action: 'accounts_imported', category: 'enterprise', entity: 'instance', detail: `${result.created} created; ${result.counts.error} skipped; ${result.counts.new_units} new units; from the shell` });
   console.log(`Imported ${result.created} accounts. New units: ${result.units.filter((u) => !u.exists).map((u) => (u.parent ? `${u.parent} > ${u.name}` : u.name)).join(', ') || 'none'}.`);
   for (const a of result.accounts) {
