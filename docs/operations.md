@@ -41,7 +41,7 @@ no longer the bytes its `.sha256` names. Keep the `.sha256` with the copy when i
 Each backup taken either way is recorded in the database it copied: when, how, its size, file name and newest audit
 entry, its SHA-256 and that it passed its check, and for a download, who took it. A download is audited as it happens; a backup taken with `node scripts/backup.ts` is
 audited by the running service within five minutes, or at its next start, because the script does not hold the key
-the audit trail is sealed with. **Operations → Backups** shows the last 20 and whether the newest is fresh. One older
+the audit trail is sealed with. **Database → Backups and drills** shows the last ten and whether the newest is fresh. One older
 than `VANTAGE_BACKUP_MAX_AGE_HOURS` (default 168, a week) or none at all needs attention on the console's health check.
 **Unit Instance operations** says, for each Unit Instance, whether the newest backup holds it at all (one created after
 it is in no backup yet) and how many of its audited actions came after it. If the script cannot record the backup, the
@@ -66,7 +66,7 @@ service writes it into the platform audit trail (`restore_drill`) within five mi
 of a backup that is not there among them, tells the Vantage staff who hold the backups. A drill that stops on an error
 before it finishes is recorded as stopped, and staff are told to drill again once that is put right, since it says
 nothing yet about the backup. A drill stopped for too little room is recorded as refused and tells no one.
-**Backup and restore → Restore drills** lists them, and **Operations → Backups** shows the last one; a stopped drill
+**Backup and restore → Restore drills** lists them, and **Database → Backups and drills** shows the last one; a stopped drill
 shows as stopped, not failed. The live database keeps every drill until the service has audited it (up to 200), then
 the last twenty. Who ran each, as which account on the host, and the name a refused dry run gave are shown only to
 staff who hold the backups or read the audit trail; other staff see a path on the host in a drill's message by its file
@@ -131,7 +131,7 @@ A start that migrates the database counts every table's rows, and each Unit Inst
 (ADR-0014). An upgrade that leaves fewer rows anywhere, which no migration declared, is recorded as having changed
 rows: the start logs it, writes `upgrade_rows_lost` into the platform trail and each affected Unit Instance's, and
 tells Vantage staff and that Unit Instance's Lead Unit Managers. A migration that fails is rolled back, recorded and
-audited as `upgrade_failed`, and the start stops. **Unit Instance operations → Schema upgrades** lists the last ten;
+audited as `upgrade_failed`, and the start stops. **Database → Schema upgrades** lists the last ten;
 a Vantage Administrator marks a changed or failed one reviewed with what they found (`upgrade_reviewed`). Until then,
 each affected Unit Instance shows it as needing attention.
 
@@ -301,7 +301,7 @@ it. Two windows never overlap.
 
 ### Database tasks
 
-**Maintenance → Database tasks** runs a fixed list of tasks, never a statement typed in. Each run is audited as `maintenance_task` with its result, which is counts and table names only.
+**Database → Database tasks** runs a fixed list of tasks, never a statement typed in (it was under Maintenance before ADR-0054). Each run is audited as `maintenance_task` with its result, which is counts and table names only.
 
 | Task | What it runs | When |
 |---|---|---|
@@ -330,9 +330,9 @@ during maintenance or for a database held in memory. It:
   or a reader in the log, leaves the step for the next run. They took 45 ms for 40 stale tables in a 126 MB database
   in the container.
 
-People keep working while it runs. Each run is audited as `database_upkeep`, with no actor, and shows under
-**Maintenance** as "Scheduled upkeep", under the scheduled jobs on **Operations**, and as the **Database upkeep** health
-check. Damage it finds tells the Vantage staff who view the platform and fails the health check until a later run finds
+People keep working while it runs. Each run is audited as `database_upkeep`, with no actor, and shows under **Upkeep**
+on the **Database** page with its recent runs, on the **Jobs** page, and as the **Database upkeep** health check.
+**Run upkeep now** (`platform.maintenance`) runs it whether due or not, never during maintenance or beside a run going. Damage it finds tells the Vantage staff who view the platform and fails the health check until a later run finds
 none: restore from the last good backup and raise it with the hosting team. Damage that stops the check (a schema
 SQLite cannot read, a header that is not a database) counts as damage too. A run that stops is recorded the same way,
 and the next waits its interval; when the last run found damage, the health check keeps failing until one finds none.
@@ -348,6 +348,36 @@ longer.
 Deleted text is overwritten where it lay (`secure_delete`), so a record removed from the recycle bin is not left
 readable on a free page of the database or of a copy taken from it. What was deleted before this release stays on free
 pages until the database is compacted.
+
+## Scheduled jobs
+
+**Jobs** lists each scheduled job of this server process (ADR-0054): its interval, when it last ran and how long it
+took, what it did, and whether it is late or failing. **History** opens its saved runs, newest first, from every process
+on the database: when, on its schedule or by hand (and by whom, for staff who read the trail), how long, and the result
+or why it failed. Each job keeps its newest 50 runs, and its failures and runs by hand from the last 30 days.
+
+**Run now** (`platform.maintenance`) runs a job once in this process, as its schedule would, and is audited as
+`job_run`. It answers within ten seconds, or says the run goes on and puts it in the history when it ends. It is refused
+while the job runs, and for upkeep during maintenance. The jobs that remove something kept (the purge, the prunes and
+the expiries of drafts, notices and team messages), the digest and the demo purge run only on their schedules.
+
+## Daily counts and trends
+
+The **Daily counts** job counts, every hour, each Unit Instance's and the service's figures for today and yesterday in
+the deployment's time zone (`VANTAGE_TIMEZONE`): who signed in and how many entries each trail gained, read from the
+trail, and members, files and storage (or accounts, Unit Instances and the database's size), as the tiles count them.
+Its first run after a start fills, from the trail, any of the last 30 days not counted since that day ended; members and storage start the
+day it first runs. Counts older than two years go. The **Trends** tile on each home draws them over 30 or 90 days, with
+today counted as the tile reads it, and the same figures as a table.
+
+## The Database page
+
+**Database** (`platform.view`) gathers the database in one place: its size against `VANTAGE_MAX_DB_BYTES` and the last
+90 days of it, its health checks, its backups and restore drills, upkeep with **Run upkeep now**, the database tasks, the
+schema and its migrations, and each schema upgrade with **Mark reviewed** (the home's waiting list and the notice of an
+upgrade that lost rows or failed both point here). It restores, imports and downloads nothing
+and takes no SQL: restoring is on the host ([Restoring from a backup](#restoring-from-a-backup)), and backups are
+downloaded under **Backup and restore**.
 
 ## Settings, limits and announcements
 

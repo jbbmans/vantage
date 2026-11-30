@@ -133,6 +133,8 @@ const ENTERPRISE = [
   // Settings, sign-in, email, AI and maintenance.
   'edit_configuration', 'oidc_checked', 'email_setup_checked', 'ai_unlocked', 'sync_maradmins', 'maintenance_on',
   'maintenance_off', 'maintenance_task', 'database_upkeep', 'purge_deleted', 'drafts_expired', 'notifications_expired', 'team_messages_expired',
+  // A scheduled job started by hand from the Vantage Administrator console (ADR-0054).
+  'job_run',
   // Operational limits and the second Vantage Administrator's approval of a security-relevant one, the service's
   // announcements, and maintenance planned ahead (ADR-0053).
   'limit_changed', 'limit_change_requested', 'limit_change_approved', 'limit_change_denied', 'limit_change_cancelled',

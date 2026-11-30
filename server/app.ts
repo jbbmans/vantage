@@ -12,7 +12,8 @@ import { attachContext } from './auth/middleware.ts';
 import { HttpError, forbidden } from './lib/errors.ts';
 import { anchorAuditChainIfChanged, audit } from './services/audit.ts';
 import { checkTrailOf } from './services/backupCheck.ts';
-import { databaseUpkeepTick, stopDatabaseUpkeep } from './services/databaseUpkeep.ts';
+import { databaseUpkeepTick, describeUpkeep, runDatabaseUpkeep, stopDatabaseUpkeep, upkeepRunning } from './services/databaseUpkeep.ts';
+import { countDays } from './services/dailyCounts.ts';
 import { hostPlan, facesOf, linksMeta, type Face, type HostPlan } from './lib/hosts.ts';
 import { clientIp, sendError } from './lib/http.ts';
 import { VERSION } from './version.ts';
@@ -61,7 +62,7 @@ import { announcePublicPage, indexNowKey } from './services/indexNow.ts';
 import { applyRuntimeLocks, installTopologyGuard } from './services/deployment.ts';
 import { maintenanceNotice } from './services/maintenance.ts';
 import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance } from './services/maintenanceSchedule.ts';
-import { auditMigrations, recordRelease, trackedJob } from './services/operations.ts';
+import { auditMigrations, recordRelease, trackedJob, type ByHand } from './services/operations.ts';
 import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, writeLineage } from './services/recovery.ts';
 export { loadRuntime };
 
@@ -568,57 +569,115 @@ export function createApp(ctx: AppContext) {
   return app;
 }
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A scheduled job: what it is called, how often it runs, its run, and whether it may be started by hand (ADR-0054). */
+export interface ScheduledJob {
+  name: string;
+  label: string;
+  everyMs: number;
+  /** Returns what it did in a sentence, the run's result in the job's history. */
+  run: () => unknown;
+  /** Absent for a job that runs only on its schedule: one that removes something kept, sends the digest, or purges demos. */
+  byHand?: ByHand;
+  /** A first run this long after the start, as well as every `everyMs`. */
+  firstAfterMs?: number;
+}
+
+/**
+ * The service's scheduled jobs. Each is tracked for the Vantage Administrator console (ADR-0011) and each run saved
+ * (ADR-0054). A job that removes something on its schedule (the recycle bin, sources, imports, catalogs, saved drafts,
+ * notices, team messages, product events), the digest, which mails each person at their own hour, and the demo purge run
+ * only on their schedules; every other job may also be started by hand, as its schedule would run it.
+ */
+export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
+  const job = (name: string, label: string, everyMs: number, run: () => unknown, byHand?: ByHand, firstAfterMs?: number): ScheduledJob => ({ name, label, everyMs, run, byHand, firstAfterMs });
+  const sessions = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
+  const jobs: ScheduledJob[] = [
+    job('sessions', 'Session prune', 15 * 60_000, () => { const before = sessions(); pruneLimiters(); pruneSessions(ctx); return `${plural(before - sessions(), 'expired session')} removed.`; }, {}),
+    job('recycle_bin', 'Purge', 6 * 60 * 60_000, () => {
+      const r = purgeDeleted(ctx);
+      if (r.records) console.log(`${now()} purged ${r.records} records from the recycle bin`);
+      return r.blocked ? 'Nothing purged: a legal hold covers every Unit Instance.' : `${plural(r.records, 'record')}, ${plural(r.attachments, 'file')} and ${plural(r.comments, 'comment')} purged${r.held ? `; ${r.held} kept under a legal hold` : ''}.`;
+    }),
+    // Time-bound authority ends on time: expired roles and Vantage access leave the tables and enter the audit trail.
+    job('expiries', 'Expiry sweep', 60_000, () => {
+      const r = sweepExpiries(ctx);
+      const warned = warnEndingAccess(ctx);
+      if (r.accessExpired || r.unitRoles || r.orgRoles) console.log(`${now()} expiry sweep: ${r.accessExpired} access grants, ${r.unitRoles} unit roles, ${r.orgRoles} organization roles ended`);
+      return `Ended ${plural(r.accessExpired, 'Vantage access grant')}, ${plural(r.unitRoles, 'unit role')} and ${plural(r.orgRoles, 'Unit Instance role')}; ${plural(r.accessLapsed, 'access request')} lapsed; ${warned} told their access ends soon.`;
+    }, {}),
+    // Maintenance planned ahead closes the service at its start (ADR-0053): a timer to the second, and this sweep as the net
+    // for a start the timer missed (a restart, a clock change) and for telling the staff once its planned end has passed.
+    job('maintenance_schedule', 'Scheduled maintenance', 60_000, () => {
+      const r = sweepScheduledMaintenance(ctx);
+      if (r.started || r.missed) console.log(`${now()} scheduled maintenance: ${r.started} started, ${r.missed} missed`);
+      return `Planned maintenance: ${r.started} started, ${r.missed} missed, ${r.reopened} opened again at its end.`;
+    }, {}),
+    job('stale_claims', 'Stale claim sweep', 60 * 60_000, () => { const n = releaseStaleClaims(ctx); if (n) console.log(`${now()} released ${n} stale work claims`); return `${plural(n, 'stale work claim')} released.`; }, {}),
+    job('case_anchor', 'Case history anchor', 24 * 60 * 60_000, () => `Anchored the histories of ${plural(anchorCaseHeads(ctx).cases, 'case')}.`, {}),
+    // The audit chain's head, written into the chain and so forwarded off the host, each day something was written (ADR-0013).
+    job('audit_anchor', 'Audit chain anchor', 24 * 60 * 60_000, () => { const head = anchorAuditChainIfChanged(ctx); return head ? `Anchored the chain at entry ${head.seq}.` : 'Nothing written since the last anchor.'; }, {}),
+    // A backup taken on the server and a restore drill run beside the service go in the audit trail (ADR-0014, ADR-0041),
+    // and the lineage beside the database keeps up with them.
+    job('backup_audit', 'Backup audit', 5 * 60_000, () => {
+      const n = auditServerBackups(ctx);
+      const d = auditDrills(ctx);
+      if (n || d) console.log(`${now()} audited ${n} server backups and ${d} restore drills`);
+      return `${plural(n, 'server backup')} and ${plural(d, 'restore drill')} entered in the trail.`;
+    }, {}),
+    job('lineage', 'Database lineage', 60_000, () => (writeLineage(ctx) ? 'Lineage brought up to date.' : 'Nothing new to write.'), {}),
+  ];
+  // The database checked for damage, its statistics refreshed and its log emptied, on a thread of its own (ADR-0042). By
+  // hand it runs whether due or not, never during maintenance and never beside a run already going.
+  if (ctx.db.name !== ':memory:') {
+    jobs.push(job('database_upkeep', 'Database upkeep', 60 * 60_000, async () => { const r = await databaseUpkeepTick(ctx); return r ? describeUpkeep(r) : 'Not due.'; }, {
+      run: async () => { const r = await runDatabaseUpkeep(ctx); return r ? describeUpkeep(r) : 'Not run: maintenance began.'; },
+      refuse: () => (ctx.runtime.maintenance ? 'Upkeep does not run during maintenance. It runs once maintenance ends.' : upkeepRunning(ctx) ? 'Upkeep is running now.' : null),
+    }));
+  }
+  jobs.push(
+    job('event_prune', 'Event prune', 24 * 60 * 60_000, () => { const removed = pruneEvents(ctx); if (removed) console.log(`${now()} pruned ${removed} product events past the retention window`); return `${plural(removed, 'product event')} past the retention window removed.`; }),
+    job('source_prune', 'Source prune', 24 * 60 * 60_000, () => { const released = pruneSources(ctx); if (released) console.log(`${now()} released the bytes of ${released} source files past the retention window`); return `Released the bytes of ${plural(released, 'source file')} past the retention window.`; }),
+    job('record_import_prune', 'Import prune', 60 * 60_000, () => { const expired = pruneStagedImports(ctx); if (expired) console.log(`${now()} released the files of ${expired} imports left waiting past ${ctx.config.recordImports.stagedHours} hours`); return `Released the files of ${plural(expired, 'import')} left waiting past ${ctx.config.recordImports.stagedHours} hours.`; }),
+    // Saved forms left 90 days are removed, except under a legal hold (ADR-0030).
+    job('form_drafts_expire', 'Saved draft expiry', 6 * 60 * 60_000, () => { const removed = expireFormDrafts(ctx); if (removed) console.log(`${now()} removed ${removed} saved drafts not saved again in ${DRAFT_KEPT_DAYS} days`); return `${plural(removed, 'saved draft')} not saved again in ${DRAFT_KEPT_DAYS} days removed.`; }),
+    // Notices are kept 180 days, read or not, unless a legal hold keeps them (ADR-0031).
+    job('notifications_expire', 'Notice expiry', 6 * 60 * 60_000, () => { const r = expireNotifications(ctx); if (r.expired) console.log(`${now()} removed ${r.expired} notices older than ${NOTICE_RETENTION_DAYS} days`); return r.blocked ? 'Nothing removed: a legal hold covers every Unit Instance.' : `${plural(r.expired, 'notice')} older than ${NOTICE_RETENTION_DAYS} days removed${r.held ? `; ${r.held} kept under a legal hold` : ''}.`; }),
+    job('team_messages_expire', 'Team message expiry', 6 * 60 * 60_000, () => { const r = expireTeamMessages(ctx); if (r.expired) console.log(`${now()} removed ${r.expired} team messages older than ${TEAM_MESSAGE_RETENTION_DAYS} days`); return r.blocked ? 'Nothing removed: a legal hold covers every Unit Instance.' : `${plural(r.expired, 'team message')} older than ${TEAM_MESSAGE_RETENTION_DAYS} days removed${r.held ? `; ${r.held} kept under a legal hold` : ''}.`; }),
+    job('course_catalog_prune', 'Course catalog prune', 60 * 60_000, () => { const discarded = pruneStagedCatalogs(ctx); if (discarded) console.log(`${now()} discarded ${discarded} course catalogs left waiting past ${STAGED_CATALOG_HOURS} hours`); return `${plural(discarded, 'course catalog')} left waiting past ${STAGED_CATALOG_HOURS} hours discarded.`; }),
+  );
+  if (ctx.config.accessMode === 'demo') jobs.push(job('demo_purge', 'Demo purge', 10 * 60_000, () => { const n = purgeExpired(ctx); if (n) console.log(`${now()} removed ${n} expired demo workspaces`); return `${plural(n, 'expired demo workspace')} removed.`; }));
+  if (!ctx.config.test) {
+    // By hand it fetches the feed whether or not the last fetch is fresh, as Settings' refresh does.
+    const said = (r: Awaited<ReturnType<typeof syncMaradmins>>) => ('disabled' in r ? 'The MARADMIN feed is off.' : 'fresh' in r ? `Fresh: fetched ${r.fetchedAt ?? 'earlier'}.` : `${plural(r.inserted, 'new MARADMIN')} of ${r.updated} read.`);
+    jobs.push(job('maradmins', 'MARADMIN refresh', 5 * 60_000, async () => said(await syncMaradmins(ctx)), { run: async () => said(await syncMaradmins(ctx, { force: true })) }, 3_000));
+  }
+  jobs.push(job('mail_retry', 'Mail retry', 60_000, async () => { const r = await ctx.mailer.retryQueued(); if (r.sent || r.failed) console.log(`${now()} mail retry: ${r.sent} delivered, ${r.failed} given up, ${r.waiting} waiting`); return `${r.sent} delivered, ${r.failed} given up, ${r.waiting} waiting.`; }, {}));
+  if (!ctx.config.test) {
+    // Each Marine's slot is one local hour. An hourly timer started at boot can step over an hour (after a deploy,
+    // or by drift), and that week's digest never goes; the six-day guard keeps the more frequent ticks to one send.
+    jobs.push(job('digest', 'Digest tick', 15 * 60_000, async () => { const r = await runDigestTick(ctx); if (r.sent) console.log(`${now()} digest: sent ${r.sent}`); return `${plural(r.sent, 'digest')} sent${r.skipped ? `: ${r.skipped}` : ''}.`; }));
+  }
+  // Each Unit Instance's counts and the service's, day by day, for the trend graphs (ADR-0054). The first run after a start
+  // fills the last 30 days from the trail.
+  jobs.push(job('daily_counts', 'Daily counts', 60 * 60_000, () => { const r = countDays(ctx); return `Counted ${plural(r.days, 'day')} for the service and ${plural(r.instances, 'Unit Instance')}.`; }, {}, ctx.config.test ? undefined : 20_000));
+  return jobs;
+}
+
+/** Registers the scheduled jobs without their timers: test servers, whose jobs run only when started by hand. */
+export function registerJobs(ctx: AppContext) {
+  return scheduledJobs(ctx).map((j) => trackedJob(ctx, j.name, j.label, j.everyMs, j.run, { byHand: j.byHand ?? null }));
+}
+
 export function startSchedulers(ctx: AppContext) {
   const timers: NodeJS.Timeout[] = [];
-  // Each job is tracked for the Vantage Administrator console's Operations page; a failure is logged and kept there (ADR-0011).
-  const every = (name: string, label: string, ms: number, fn: () => unknown) => {
-    const run = trackedJob(ctx, name, label, ms, fn);
-    const t = setInterval(() => { void run(); }, ms); t.unref?.(); timers.push(t);
-    return run;
-  };
-  every('sessions', 'Session prune', 15 * 60_000, () => { pruneLimiters(); pruneSessions(ctx); });
-  every('recycle_bin', 'Purge', 6 * 60 * 60_000, () => { const r = purgeDeleted(ctx); if (r.records) console.log(`${now()} purged ${r.records} records from the recycle bin`); });
-  // Time-bound authority ends on time: expired roles and Vantage access leave the tables and enter the audit trail.
-  every('expiries', 'Expiry sweep', 60_000, () => {
-    const r = sweepExpiries(ctx);
-    warnEndingAccess(ctx);
-    if (r.accessExpired || r.unitRoles || r.orgRoles) console.log(`${now()} expiry sweep: ${r.accessExpired} access grants, ${r.unitRoles} unit roles, ${r.orgRoles} organization roles ended`);
-  });
-  // Maintenance planned ahead closes the service at its start (ADR-0053): a timer to the second, and this sweep as the net
-  // for a start the timer missed (a restart, a clock change) and for telling the staff once its planned end has passed.
-  every('maintenance_schedule', 'Scheduled maintenance', 60_000, () => {
-    const r = sweepScheduledMaintenance(ctx);
-    if (r.started || r.missed) console.log(`${now()} scheduled maintenance: ${r.started} started, ${r.missed} missed`);
-  });
-  armMaintenanceTimer(ctx);
-  every('stale_claims', 'Stale claim sweep', 60 * 60_000, () => { const n = releaseStaleClaims(ctx); if (n) console.log(`${now()} released ${n} stale work claims`); });
-  every('case_anchor', 'Case history anchor', 24 * 60 * 60_000, () => { anchorCaseHeads(ctx); });
-  // The audit chain's head, written into the chain and so forwarded off the host, each day something was written (ADR-0013).
-  every('audit_anchor', 'Audit chain anchor', 24 * 60 * 60_000, () => { anchorAuditChainIfChanged(ctx); });
-  // A backup taken on the server and a restore drill run beside the service go in the audit trail (ADR-0014, ADR-0041),
-  // and the lineage beside the database keeps up with them.
-  every('backup_audit', 'Backup audit', 5 * 60_000, () => {
-    const n = auditServerBackups(ctx);
-    const d = auditDrills(ctx);
-    if (n || d) console.log(`${now()} audited ${n} server backups and ${d} restore drills`);
-  });
-  every('lineage', 'Database lineage', 60_000, () => { writeLineage(ctx); });
-  // The database checked for damage, its statistics refreshed and its log emptied, on a thread of its own (ADR-0042).
-  if (ctx.db.name !== ':memory:') every('database_upkeep', 'Database upkeep', 60 * 60_000, () => databaseUpkeepTick(ctx));
-  every('event_prune', 'Event prune', 24 * 60 * 60_000, () => { const removed = pruneEvents(ctx); if (removed) console.log(`${now()} pruned ${removed} product events past the retention window`); });
-  every('source_prune', 'Source prune', 24 * 60 * 60_000, () => { const released = pruneSources(ctx); if (released) console.log(`${now()} released the bytes of ${released} source files past the retention window`); });
-  every('record_import_prune', 'Import prune', 60 * 60_000, () => { const expired = pruneStagedImports(ctx); if (expired) console.log(`${now()} released the files of ${expired} imports left waiting past ${ctx.config.recordImports.stagedHours} hours`); });
-  // Saved forms left 90 days are removed, except under a legal hold (ADR-0030).
-  every('form_drafts_expire', 'Saved draft expiry', 6 * 60 * 60_000, () => { const removed = expireFormDrafts(ctx); if (removed) console.log(`${now()} removed ${removed} saved drafts not saved again in ${DRAFT_KEPT_DAYS} days`); });
-  // Notices are kept 180 days, read or not, unless a legal hold keeps them (ADR-0031).
-  every('notifications_expire', 'Notice expiry', 6 * 60 * 60_000, () => { const r = expireNotifications(ctx); if (r.expired) console.log(`${now()} removed ${r.expired} notices older than ${NOTICE_RETENTION_DAYS} days`); });
-  every('team_messages_expire', 'Team message expiry', 6 * 60 * 60_000, () => { const r = expireTeamMessages(ctx); if (r.expired) console.log(`${now()} removed ${r.expired} team messages older than ${TEAM_MESSAGE_RETENTION_DAYS} days`); });
-  every('course_catalog_prune', 'Course catalog prune', 60 * 60_000, () => { const discarded = pruneStagedCatalogs(ctx); if (discarded) console.log(`${now()} discarded ${discarded} course catalogs left waiting past ${STAGED_CATALOG_HOURS} hours`); });
-  if (ctx.config.accessMode === 'demo') every('demo_purge', 'Demo purge', 10 * 60_000, () => { const n = purgeExpired(ctx); if (n) console.log(`${now()} removed ${n} expired demo workspaces`); });
-  if (!ctx.config.test) {
-    const run = every('maradmins', 'MARADMIN refresh', 5 * 60_000, () => syncMaradmins(ctx));
-    const first = setTimeout(() => { void run(); }, 3_000); first.unref?.(); timers.push(first);
+  for (const j of scheduledJobs(ctx)) {
+    const run = trackedJob(ctx, j.name, j.label, j.everyMs, j.run, { byHand: j.byHand ?? null });
+    const t = setInterval(() => { void run(); }, j.everyMs); t.unref?.(); timers.push(t);
+    if (j.firstAfterMs !== undefined) { const first = setTimeout(() => { void run(); }, j.firstAfterMs); first.unref?.(); timers.push(first); }
   }
+  armMaintenanceTimer(ctx);
   if (ctx.config.search.indexNow && !ctx.config.test) {
     // Wait until this release is the one serving traffic, so the engines fetch the new page, not the old one.
     const announce = setTimeout(() => {
@@ -630,11 +689,5 @@ export function startSchedulers(ctx: AppContext) {
     }, 5 * 60_000);
     announce.unref?.(); timers.push(announce);
   }
-  every('mail_retry', 'Mail retry', 60_000, async () => { const r = await ctx.mailer.retryQueued(); if (r.sent || r.failed) console.log(`${now()} mail retry: ${r.sent} delivered, ${r.failed} given up, ${r.waiting} waiting`); });
-  if (!ctx.config.test) {
-    // Each Marine's slot is one local hour. An hourly timer started at boot can step over an hour (after a deploy,
-    // or by drift), and that week's digest never goes; the six-day guard keeps the more frequent ticks to one send.
-    every('digest', 'Digest tick', 15 * 60_000, async () => { const r = await runDigestTick(ctx); if (r.sent) console.log(`${now()} digest: sent ${r.sent}`); });
-  }
-  return () => { timers.forEach((t) => clearInterval(t)); disarmMaintenanceTimer(ctx); stopDatabaseUpkeep(ctx); };
+  return () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); disarmMaintenanceTimer(ctx); stopDatabaseUpkeep(ctx); };
 }

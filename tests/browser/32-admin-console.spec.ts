@@ -36,13 +36,15 @@ test('the operations pages open for Vantage staff and have no serious accessibil
     const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
     expect(serious(results.violations), `/admin/${path}`).toEqual([]);
   }
-  // The operations page shows the build, the schema and the scheduled jobs of this server.
+  // The operations page shows the scheduled jobs of this server and sends the database to its own page.
   await openAdmin(page, 'operations', 'Operations');
+  await expect(page.getByRole('heading', { name: 'Scheduled jobs' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open the Database page' }).click();
+  await expect(page.getByRole('heading', { name: 'Database', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Schema and migrations' })).toBeVisible();
   // The newest migrations are listed by name, whichever they are.
   await expect(page.getByText(/This build needs schema \d+; the database is at \d+/)).toBeVisible();
   await expect(page.getByRole('cell', { name: /^0\d\d_[a-z_]+$/ }).first()).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Scheduled jobs' })).toBeVisible();
 });
 
 test('maintenance is started with a reason, stops everyone else with its message, and is ended from the console', async ({ page, browser }) => {
@@ -74,10 +76,14 @@ test('maintenance is started with a reason, stops everyone else with its message
     await marinePage.goto('/login');
     await expect(marinePage.getByText('Vantage is being restored. Try again shortly. Only Vantage staff can sign in right now.')).toBeVisible();
 
-    // A database task runs and reports.
+    // A database task runs and reports, from the Database page.
+    await page.getByRole('link', { name: 'Database page', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Database', level: 1 })).toBeVisible();
+    await expect(banner).toBeVisible();
     await page.getByRole('button', { name: 'Run: Check the database for damage' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'No damage found.' })).toBeVisible();
 
+    await openAdmin(page, 'maintenance', 'Maintenance');
     await page.getByRole('button', { name: 'End maintenance' }).click();
     const end = page.getByRole('dialog', { name: 'End maintenance and open Vantage again?' });
     await end.getByLabel('Note').fill('Restore verified');

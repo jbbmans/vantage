@@ -51,7 +51,7 @@ export function auditUpgrades(ctx: AppContext) {
     }).immediate();
     if (record.status === 'verified') continue;
     const title = record.status === 'failed' ? `An upgrade of Vantage failed at ${record.failed?.name ?? 'a migration'}` : `The upgrade to schema ${record.schema.to} left fewer rows`;
-    notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: 'Review it under Unit Instance operations before relying on the data.', actionUrl: '/admin/instances', dedupeKey: `upgrade:${record.id}` });
+    notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: 'Review it on the Database page before relying on the data.', actionUrl: '/admin/database', dedupeKey: `upgrade:${record.id}` });
     for (const instance of record.instances) {
       notifyOrg(ctx, instance.org_id, 'org.owners', { kind: 'system', title: 'A Vantage upgrade changed your Unit Instance’s records', message: `Some tables hold fewer rows than before the upgrade to schema ${record.schema.to}. Vantage staff have been told.`, actionUrl: '/console/operations', dedupeKey: `upgrade:${record.id}:${instance.org_id}` });
     }

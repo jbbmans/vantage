@@ -1,0 +1,66 @@
+/**
+ * The consoles' trend graphs and activity feeds (ADR-0054): a Unit Instance's and the service's counts day by day, and
+ * the newest entries of an audit trail with every EDIPI left out. Counts and dates, never a record (ADR-0010).
+ */
+
+/** The windows a trend graph offers, in days, today last. */
+export const TREND_DAYS = [30, 90] as const;
+export type TrendDays = (typeof TREND_DAYS)[number];
+
+/** One day of a Unit Instance. Null where nothing was counted for that day: before the count began, or before it was founded. */
+export interface InstanceDay {
+  day: string;
+  signedIn: number | null;
+  auditEntries: number | null;
+  members: number | null;
+  files: number | null;
+  bytes: number | null;
+}
+
+/** One day of the service. */
+export interface ServiceDay {
+  day: string;
+  signedIn: number | null;
+  auditEntries: number | null;
+  accounts: number | null;
+  instances: number | null;
+  databaseBytes: number | null;
+}
+
+export interface Trend<D> { timezone: string; from: string; to: string; days: D[] }
+
+export type TrendFormat = 'number' | 'bytes';
+export interface TrendMetric<K extends string> { key: K; label: string; question: string; format: TrendFormat; level: boolean }
+
+/** What a Unit Instance's graph can show. A level is the day's standing figure; the others are what happened that day. */
+export const INSTANCE_METRICS: ReadonlyArray<TrendMetric<Exclude<keyof InstanceDay, 'day'>>> = [
+  { key: 'signedIn', label: 'Members who signed in', question: 'How many members signed in each day?', format: 'number', level: false },
+  { key: 'auditEntries', label: 'Audit trail entries', question: 'How many entries did the audit trail gain each day?', format: 'number', level: false },
+  { key: 'members', label: 'Members', question: 'How many members did it have each day?', format: 'number', level: true },
+  { key: 'files', label: 'Files kept', question: 'How many files did it keep each day?', format: 'number', level: true },
+  { key: 'bytes', label: 'Storage', question: 'How much room did its files take each day?', format: 'bytes', level: true },
+];
+
+export const SERVICE_METRICS: ReadonlyArray<TrendMetric<Exclude<keyof ServiceDay, 'day'>>> = [
+  { key: 'signedIn', label: 'People who signed in', question: 'How many people signed in each day?', format: 'number', level: false },
+  { key: 'auditEntries', label: 'Audit trail entries', question: 'How many audit trail entries were written each day?', format: 'number', level: false },
+  { key: 'accounts', label: 'Active accounts', question: 'How many active accounts were there each day?', format: 'number', level: true },
+  { key: 'instances', label: 'Active Unit Instances', question: 'How many Unit Instances were active each day?', format: 'number', level: true },
+  { key: 'databaseBytes', label: 'Database size', question: 'How large was the database each day?', format: 'bytes', level: true },
+];
+
+/** How many entries an activity feed shows. */
+export const ACTIVITY_FEED_SIZE = 12;
+
+/** One entry of an activity feed: who, what and when, with no address, no account id and no EDIPI. */
+export interface ActivityItem {
+  seq: number;
+  at: string;
+  action: string;
+  category: string | null;
+  /** The person's name, or their username when it is not one Vantage made from a card; null for the service. */
+  actor: string | null;
+  entity: string | null;
+  /** The entry's words, cut short, with every EDIPI masked to its last four digits. */
+  detail: string | null;
+}

@@ -15,7 +15,7 @@ import { notify, notifyOrg, notifyStaff } from '../services/notifications.ts';
 import { limitConsoleReads, requireAuth, requirePlatform, requireSudo } from '../auth/middleware.ts';
 import { freshPlatformAuthority } from '../auth/fresh.ts';
 import { anchorAuditChain, audit, auditHead, lastAuditAnchor, recentChainCheck, verifyAuditAnchor, verifyAuditChain, type AuditAnchor } from '../services/audit.ts';
-import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, auditActions, auditCount, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, activityFeed, auditActions, auditCount, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
 import { aiStatus, discoverModels, unlockAi } from '../services/ai.ts';
 import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
@@ -46,8 +46,10 @@ import { accessForPlatform, endAccess, requestAccess, ACCESS_DEFAULT_MINUTES, AC
 import { platformRolesOf } from '../authz/platform.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import { assertRuntimePatchAllowed, deploymentPosture } from '../services/deployment.ts';
-import { backupStatus, healthReport, jobStatus, migrationStatus, versionStatus } from '../services/operations.ts';
-import { endMaintenance, maintenanceState, runMaintenanceTask, startMaintenance } from '../services/maintenance.ts';
+import { JOB_EXCEPTIONS_DAYS, JOB_EXCEPTIONS_KEPT, JOB_RUNS_KEPT, backupStatus, healthReport, jobRuns, jobStatus, migrationStatus, runJobByHand, versionStatus, type SavedRun } from '../services/operations.ts';
+import { instanceTrend, serviceTrend, trendQuery } from '../services/dailyCounts.ts';
+import { lastUpkeep, upkeepDue, upkeepRunning } from '../services/databaseUpkeep.ts';
+import { MAINTENANCE_TASKS, endMaintenance, maintenanceState, runMaintenanceTask, startMaintenance } from '../services/maintenance.ts';
 import { featureFlags } from '../services/featureFlags.ts';
 import { latestChanges, recordChanges, settingHistory } from '../services/settingHistory.ts';
 import { cancelLimitApproval, decideLimitApproval, limitsView, requestLimitApproval, setLimit } from '../services/limits.ts';
@@ -154,21 +156,100 @@ platformRouter.get('/home', requirePlatform('platform.view'), wrap((req, res) =>
 const withoutHostPaths = (text: string) =>
   text.replace(/(^|[\s('"`=:])(\/[^\s'"`()]+)/g, (_, before: string, path: string) => `${before}${path.split('/').filter(Boolean).at(-1) ?? ''}`);
 
+/** Who did what on the host, and the host's paths, are for the staff who hold the backups or read the audit trail. */
+const namedViewer = (req: Request) => req.user.platformPermissions.includes('platform.data') || req.user.platformPermissions.includes('platform.audit');
+
+/** The backups and drills as a viewer may read them: Operations and the Database page show the same. */
+function backupsFor(req: Request) {
+  const backups = backupStatus(req.ctx);
+  // Which Lead Vantage Administrator took each backup is for those who hold the backups or read the audit trail.
+  const named = namedViewer(req);
+  const anonymous = <T extends { by: string | null }>(b: T): T => (named ? b : { ...b, by: null });
+  // A drill names who authorized a dry run and the host account that ran it: for the same staff as who took a backup.
+  // Who ran a drill, as whom on the host, and the name a refused dry run gave are for those who hold the backups or read the trail.
+  // A failure's text can name paths on the host, a home directory among them: those viewers see each by its file name.
+  return { ...backups, last: backups.last && anonymous(backups.last), history: backups.history.map(anonymous), drills: backups.drills.map((d) => (named ? d : { ...d, by: null, hostUser: null, failure: d.refused === 'authorization' ? 'The person named as authorizing it is not an active Lead Vantage Administrator.' : d.failure && withoutHostPaths(d.failure) })) };
+}
+
 platformRouter.get('/operations', requirePlatform('platform.view'), wrap((req, res) => {
   const ctx = req.ctx;
-  const backups = backupStatus(ctx);
-  // Which Lead Vantage Administrator took each backup is for those who hold the backups or read the audit trail.
-  const named = req.user.platformPermissions.includes('platform.data') || req.user.platformPermissions.includes('platform.audit');
-  const anonymous = <T extends { by: string | null }>(b: T): T => (named ? b : { ...b, by: null });
   res.json({
     health: healthReport(ctx),
     version: versionStatus(ctx),
     schema: migrationStatus(ctx),
-    // A drill names who authorized a dry run and the host account that ran it: for the same staff as who took a backup.
-    // Who ran a drill, as whom on the host, and the name a refused dry run gave are for those who hold the backups or read the trail.
-    // A failure's text can name paths on the host, a home directory among them: those viewers see each by its file name.
-    backups: { ...backups, last: backups.last && anonymous(backups.last), history: backups.history.map(anonymous), drills: backups.drills.map((d) => (named ? d : { ...d, by: null, hostUser: null, failure: d.refused === 'authorization' ? 'The person named as authorizing it is not an active Lead Vantage Administrator.' : d.failure && withoutHostPaths(d.failure) })) },
+    backups: backupsFor(req),
     jobs: jobStatus(ctx),
+  });
+}));
+
+// Scheduled jobs (ADR-0054): each job's state in this process, the runs every process saved, and a run started by hand.
+
+/** A saved run as a viewer may read it: who started it by hand, and the paths an error names, as for a drill. */
+const runFor = (named: boolean) => (r: SavedRun): SavedRun => (named ? r : { ...r, actorId: null, byName: null, error: r.error && withoutHostPaths(r.error) });
+
+platformRouter.get('/jobs', requirePlatform('platform.view'), wrap((req, res) => {
+  const named = namedViewer(req);
+  res.json({
+    jobs: jobStatus(req.ctx).map((j) => (named ? j : { ...j, lastError: j.lastError && withoutHostPaths(j.lastError) })),
+    canRun: req.user.platformPermissions.includes('platform.maintenance'),
+    kept: { newest: JOB_RUNS_KEPT, exceptions: JOB_EXCEPTIONS_KEPT, days: JOB_EXCEPTIONS_DAYS },
+  });
+}));
+
+platformRouter.get('/jobs/:name/runs', requirePlatform('platform.view'), wrap((req, res) => {
+  res.json({ runs: jobRuns(req.ctx, String(req.params.name).slice(0, 64)).map(runFor(namedViewer(req))) });
+}));
+
+/** Runs a job now, in this process: its answer is the run, or 202 while it goes on past ten seconds. */
+platformRouter.post('/jobs/:name/run', requirePlatform('platform.maintenance'), wrap(async (req, res) => {
+  const result = await runJobByHand(req.ctx, req.user, String(req.params.name).slice(0, 64), ip(req));
+  if ('run' in result) res.json(result);
+  else res.status(202).json(result);
+}));
+
+// Trends (ADR-0054): the service's counts day by day, and each Unit Instance's. Counts and dates only.
+
+platformRouter.get('/trends', requirePlatform('platform.view'), wrap((req, res) => {
+  res.json(serviceTrend(req.ctx, parse(trendQuery, req.query).days));
+}));
+
+platformRouter.get('/orgs/:orgId/trends', requirePlatform('platform.view'), wrap((req, res) => {
+  const org = getOrg(req.ctx, String(req.params.orgId));
+  if (!org) throw notFound('No such Unit Instance.');
+  res.json(instanceTrend(req.ctx, org.id, parse(trendQuery, req.query).days));
+}));
+
+/**
+ * The Database page (ADR-0054): the database's size and its graph, its backups and drills, its upkeep, the allowlisted
+ * tasks, its schema and its upgrades, from the four pages that showed them. Nothing here restores, imports, downloads or
+ * takes SQL: a restore is run on the host (ADR-0014), and each task is one of a fixed list.
+ */
+const DATABASE_CHECKS = new Set(['database', 'disk', 'upkeep', 'backup', 'schema', 'upgrade']);
+platformRouter.get('/database', requirePlatform('platform.view'), wrap((req, res) => {
+  const ctx = req.ctx;
+  const named = namedViewer(req);
+  const may = req.user.platformPermissions.includes('platform.maintenance');
+  const upgrades = listedUpgrades(ctx.db);
+  const ids = [...new Set(upgrades.flatMap((u) => u.instances.map((i) => i.org_id)))];
+  const names = ids.length ? ctx.db.prepare(`SELECT id, name FROM organizations WHERE id IN (${ids.map(() => '?').join(', ')})`).all(...ids) as Array<{ id: string; name: string }> : [];
+  const upkeepJob = jobStatus(ctx).find((j) => j.name === 'database_upkeep') ?? null;
+  res.json({
+    checks: healthReport(ctx).checks.filter((c) => DATABASE_CHECKS.has(c.id)),
+    size: { ...databaseSize(ctx.db), maxBytes: ctx.config.limits.maxDatabaseBytes },
+    sizeTrend: serviceTrend(ctx, 90).days.map((d) => ({ day: d.day, bytes: d.databaseBytes })),
+    backups: backupsFor(req),
+    upkeep: {
+      last: lastUpkeep(ctx), due: upkeepDue(ctx), running: upkeepRunning(ctx) || Boolean(upkeepJob?.running),
+      everyHours: ctx.config.operations.upkeepHours, job: upkeepJob && (named ? upkeepJob : { ...upkeepJob, lastError: upkeepJob.lastError && withoutHostPaths(upkeepJob.lastError) }),
+      runs: jobRuns(ctx, 'database_upkeep', 10).map(runFor(named)),
+    },
+    maintenance: ctx.runtime.maintenance,
+    tasks: Object.entries(MAINTENANCE_TASKS).map(([key, t]) => ({ key, label: t.label, hint: t.hint, needsMaintenance: t.needsMaintenance })),
+    schema: migrationStatus(ctx),
+    upgrades,
+    instanceNames: Object.fromEntries(names.map((n) => [n.id, n.name])),
+    canRun: may,
+    canReview: may,
   });
 }));
 
@@ -789,6 +870,11 @@ platformRouter.post('/access/:id/end', requirePlatform('platform.access'), wrap(
  */
 /** The platform's own entries: those that name no Unit Instance and no unit. */
 const PLATFORM_TRAIL: AuditTrail = { where: 'al.org_id IS NULL AND al.unit_id IS NULL', params: [] };
+
+// The platform trail's newest entries for the home's Recent activity tile (ADR-0054), with every EDIPI left out.
+platformRouter.get('/activity', requirePlatform('platform.audit'), wrap((req, res) => {
+  res.json({ items: activityFeed(req.ctx, PLATFORM_TRAIL) });
+}));
 
 platformRouter.get('/audit', requirePlatform('platform.audit'), wrap((req, res) => {
   const q = parse(auditQuery, req.query);

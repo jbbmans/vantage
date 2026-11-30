@@ -21,7 +21,7 @@ const APP = ['/', '/record', '/record/activities', '/record/duty', '/record/draf
   '/work/error-reports', '/work/correspondence', '/reports', '/reports/analysis', '/reports/statistics', '/reports/library', '/notifications', '/settings',
   '/settings?tab=security', '/help', '/reference'];
 const CONSOLE = ['/console/G8', '/console/G8/people', '/console/G8/units', '/console/G8/audit', '/console/G8/operations'];
-const ADMIN = ['/admin', '/admin/orgs', '/admin/accounts', '/admin/operations', '/admin/audit'];
+const ADMIN = ['/admin', '/admin/orgs', '/admin/accounts', '/admin/operations', '/admin/jobs', '/admin/database', '/admin/audit'];
 
 const failures = (violations: Array<{ id: string; impact?: string | null; nodes: Array<{ target: unknown }> }>) =>
   violations.map((v) => `${v.id} [${v.impact}] ${v.nodes.slice(0, 3).map((n) => JSON.stringify(n.target)).join(' ')}`);

@@ -1403,3 +1403,37 @@ test('047 adds the settings history, limit requests, announcements and planned m
     again.close();
   } finally { cleanup(); }
 });
+
+test('048 adds the saved job runs and the daily counts, empty, and the index the daily count reads the trail by', () => {
+  const at = '2026-11-30T12:00:00.000Z';
+  const { path, cleanup } = atVersion(47, (db) => {
+    // The database as 047 left it: no run was saved and nothing was counted day by day.
+    db.exec('DROP TABLE job_runs; DROP TABLE instance_daily_counts; DROP TABLE service_daily_counts; DROP INDEX IF EXISTS idx_audit_at');
+    db.prepare("INSERT INTO users (id, username, email, password_hash, first_name, last_name, created_at, updated_at) VALUES ('u1', 'u1', 'u1@example.mil', 'x', 'Una', 'One', ?, ?)").run(at, at);
+    db.prepare("INSERT INTO organizations (id, slug, name, created_at, updated_at) VALUES ('o1', 'org-one', 'Org One', ?, ?)").run(at, at);
+  });
+  try {
+    const db = openDatabase(path);
+    assert.ok(migrationHistory(db).some((m) => m.id === 48 && m.name === '048_jobs_and_daily_counts'));
+    for (const t of ['job_runs', 'instance_daily_counts', 'service_daily_counts']) assert.equal((db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n, 0, `${t} starts empty: no run or count is invented`);
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_audit_at'").get());
+    const plan = (db.prepare('EXPLAIN QUERY PLAN SELECT COUNT(*) FROM audit_log al WHERE al.at >= ? AND al.at <= ?').all('a', 'b') as Array<{ detail: string }>).map((r) => r.detail).join(' | ');
+    assert.match(plan, /idx_audit_at/, 'a day of the trail is read by its time, not by walking the whole log');
+    db.prepare("INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok, summary) VALUES ('r1', 'sessions', 1, 'u1', ?, ?, 4, 1, 'Done.')").run(at, at);
+    db.prepare("INSERT INTO instance_daily_counts (org_id, day, signed_in, audit_entries, counted_at) VALUES ('o1', '2026-11-30', 1, 5, ?)").run(at);
+    db.prepare("INSERT INTO service_daily_counts (day, signed_in, audit_entries, counted_at) VALUES ('2026-11-30', 1, 5, ?)").run(at);
+    for (const [sql, why] of [
+      ["INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok) VALUES ('r2', 'sessions', 0, 'u1', 'x', 'x', 1, 1)", 'a scheduled run that names a person'],
+      ["INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok) VALUES ('r3', '', 0, NULL, 'x', 'x', 1, 1)", 'a run of no job'],
+      ["INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok) VALUES ('r4', 'sessions', 0, NULL, 'x', 'x', -1, 1)", 'a run that took less than nothing'],
+      ["INSERT INTO instance_daily_counts (org_id, day, signed_in, audit_entries, counted_at) VALUES ('o1', '30 Nov', 1, 5, 'x')", 'a day that is not a calendar day'],
+      ["INSERT INTO service_daily_counts (day, signed_in, audit_entries, counted_at) VALUES ('2026-11-29', -1, 5, 'x')", 'a count below zero'],
+    ] as const) assert.throws(() => db.prepare(sql).run(), /CHECK/, `refused: ${why}`);
+    db.prepare("DELETE FROM organizations WHERE id = 'o1'").run();
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM instance_daily_counts').get() as { n: number }).n, 0, "a Unit Instance's counts go with it");
+    db.close();
+    const again = openDatabase(path);
+    assert.equal(migrationHistory(again).filter((m) => m.id === 48).length, 1, 'a second boot runs it once');
+    again.close();
+  } finally { cleanup(); }
+});
