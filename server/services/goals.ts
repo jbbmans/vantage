@@ -35,8 +35,6 @@ export function legacyMetricId(goal: Pick<GoalRow, 'metric' | 'unit_label'>): st
 
 export const countsEntries = (goal: Pick<GoalRow, 'metric' | 'metric_id'>) => !goal.metric_id && goal.metric === 'activity_count';
 
-export type { GoalProgress };
-
 function windowFor(goal: GoalRow): { from: string | null; to: string | null } {
   return { from: goal.period_start || null, to: goal.period_end || null };
 }

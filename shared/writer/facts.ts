@@ -1,6 +1,6 @@
 import {
   ANNUAL_TRAINING, AREA_FOR_KIND, CLICHE, FILLER, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
-  PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SPECULATIVE, SUPERLATIVE, VAGUE, VERB_BY_LEMMA, VERB_FORMS,
+  PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SPECULATIVE, SUPERLATIVE, VAGUE, VERB_FORMS,
   WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, type VerbEntry,
 } from './lexicon.ts';
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
@@ -443,5 +443,3 @@ export const clauseOf = (f: Pick<Fact, 'opener' | 'rest'>) => clean(`${f.opener}
 
 /** A unit's identity for grouping: "ULOs" and "ulo" are one unit. */
 export const unitIdentity = (unit: string) => unitKeyOf(unit);
-
-export { VERB_BY_LEMMA };

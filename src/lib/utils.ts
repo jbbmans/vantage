@@ -48,8 +48,6 @@ export const formatStamp = (iso?: string | null) => (iso ? formatDate(iso, 'dd M
 /** YYYY-MM-DD on the viewer's own calendar. toISOString gives the UTC day, which is already tomorrow every US evening. */
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const todayIso = () => isoDay(new Date());
-/** The last `days` calendar days, today included. */
-export { lastDays } from './periodParams';
 
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => (typeof window === 'undefined' ? false : window.matchMedia?.(query).matches ?? false));

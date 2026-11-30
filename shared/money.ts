@@ -1,8 +1,3 @@
-export const CURRENCY = 'USD' as const;
-export type Currency = typeof CURRENCY;
-
-export interface Money { cents: number; currency: Currency }
-
 const MAX_CENTS = Number.MAX_SAFE_INTEGER;
 
 export function parseMoney(input: unknown): { ok: true; cents: number } | { ok: false; error: string } {

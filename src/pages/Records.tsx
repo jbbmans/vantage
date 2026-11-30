@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import RecordDialog, { missing } from '@/components/RecordDialog';
 import CsvImportDialog from '@/components/CsvImportDialog';
 import MoveRecordDialog from '@/components/MoveRecordDialog';
-import { ActivityFields, emptyActivity, toActivityDraft, activityPayload, type ActivityDraft } from '@/components/ActivityForm';
+import { ActivityFields, emptyActivity, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { DateText, CategoryDot, useParam, Table, PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
 import { usePeriodParam } from '@/lib/usePeriodParam';
@@ -291,5 +291,3 @@ function MoveSuggestions({ userId, onMove }: { userId: string; onMove: (c: MoveC
 function RestoreHint() {
   return <p className="mt-4 flex items-center gap-1.5 text-2xs text-ink-3"><RotateCcw className="h-3 w-3" />Deleted entries can be restored from their page for 30 days.</p>;
 }
-
-export { activityPayload };

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { formatDate, formatNumber, NO_VALUE } from '../../../shared/metrics';
 import { counted, formatFigure, rateOf, summaryOf, visualOf, type Bucket, type DrillRecord, type FigureFormat, type SeriesTone, type Visual, type VisualSeries } from '../../../shared/unitAnalytics';
 
-export { counted, formatFigure, summaryOf };
+export { summaryOf };
 
 /**
  * The analytics kit (ADR-0028): KPI tiles, bars, columns over time and a rate, each in a frame that asks its

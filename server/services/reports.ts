@@ -11,8 +11,6 @@ import { caseworkFor } from './record.ts';
 import type { Density, Format } from '../../shared/writer/realize.ts';
 import { worksheetBlocks } from '../../shared/writer/worksheet.ts';
 
-export interface ReportScope { userId: string; unitId?: string | null }
-
 /** A unit a report about another Marine was drawn from. */
 export interface ReportUnit { id: string; name: string; short_name: string | null }
 

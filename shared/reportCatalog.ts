@@ -237,7 +237,6 @@ export const CUSTOM_DATASETS: Record<string, CustomDataset> = {
     groups: ['procedure', 'stage', 'holder'], measures: ['amount'], sorts: ['due_date', 'amount', 'age_days', 'reference'],
   },
 };
-export const isCustomDataset = (v: unknown): v is keyof typeof CUSTOM_DATASETS => typeof v === 'string' && Object.prototype.hasOwnProperty.call(CUSTOM_DATASETS, v);
 
 /** The longest a printed or filed table runs before it says how many more there were. */
 export const REPORT_ROW_LIMIT = 5000;
