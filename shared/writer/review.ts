@@ -7,8 +7,6 @@ import { piecesOf } from './edited.ts';
 import { TRACKS } from '../evaluationTracks.ts';
 import { DEFAULT_METRICS, type MetricsConfig } from '../constants.ts';
 
-export type { ReviewPart } from './grade.ts';
-
 export type FindingTone = 'fix' | 'consider' | 'good';
 
 /**

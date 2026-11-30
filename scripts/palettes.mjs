@@ -116,5 +116,3 @@ if (process.argv.includes('--write')) {
   writeFileSync(CSS, src.replace(re, css));
   console.log(`palettes: ${Object.keys(PALETTES).length} written, every contrast pair passes`);
 } else console.log(css);
-
-export const PALETTE_IDS = Object.keys(PALETTES);

@@ -284,7 +284,6 @@ export const importActivities = (rows: unknown[]) => api.post('/records/activiti
 // read; an amendment says why; its history and worksheet are read from what is stored, and the PDF is drawn from it.
 export type CounselingStep = 'share' | 'withdraw' | 'finalize' | 'acknowledge';
 export const counselingStep = (id: string, step: CounselingStep, version: number) => api.post<RecordRows['counselings']>(`/records/counselings/${encodeURIComponent(id)}/${step}`, { version });
-export const acknowledgeCounseling = (id: string, version: number) => counselingStep(id, 'acknowledge', version);
 export type CounselingAmendment = Partial<Record<CounselingField, string | null>> & { version: number; reason: string };
 export const amendCounseling = (id: string, body: CounselingAmendment) => api.post<RecordRows['counselings']>(`/records/counselings/${encodeURIComponent(id)}/amend`, body);
 export const counselingRevisions = (id: string) => api.get<{ revision: number; revisions: CounselingRevision[] }>(`/records/counselings/${encodeURIComponent(id)}/revisions`);
@@ -306,7 +305,6 @@ export const updateAttachment = (store: Store, id: string, attachmentId: string,
 export const deleteAttachment = (store: Store, id: string, attachmentId: string) => api.del(`/records/${store}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`);
 export const attachmentUrl = (store: Store, id: string, attachmentId: string) => `/api/records/${store}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
 
-export const comments = (store: Store, id: string) => api.get(`/records/${store}/${encodeURIComponent(id)}/comments`);
 // Moving an entry to the record type it belongs in, and back (ADR-0015). Its owner's alone.
 export const moveRecord = (store: MovableTable, id: string, body: { to: LineageTable; fields?: Record<string, unknown>; reason?: string | null; version?: number }) =>
   api.post<{ table: LineageTable; id: string; lineage_id: string; record: Record<string, unknown> }>(`/records/${store}/${encodeURIComponent(id)}/move`, body);
@@ -453,7 +451,6 @@ export const myExportUrl = (format: 'zip' | 'json' | 'xlsx' | 'csv', sections?: 
 export const stageRecordImport = (file: File) =>
   request<ImportReview>('POST', '/me/imports', file, { headers: { 'content-type': file.type || 'application/octet-stream', 'x-filename': file.name.replace(/[^\x20-\x7e]/g, '_').slice(0, 255) } });
 export const recordImports = () => api.get<{ imports: ImportSummary[] }>('/me/imports');
-export const recordImport = (id: string) => api.get<ImportReview>(`/me/imports/${encodeURIComponent(id)}`);
 export const planRecordImport = (id: string, plan: ImportPlanBody) => api.put<ImportReview>(`/me/imports/${encodeURIComponent(id)}`, plan);
 export const commitRecordImport = (id: string, plan: ImportPlanBody & { expected?: { new: number; update: number } }) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/commit`, plan);
 export const undoRecordImport = (id: string) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/undo`);
@@ -490,7 +487,6 @@ export const search = (q: string) => api.get(`/search?q=${encodeURIComponent(q)}
 
 // Vantage Administrator console (/api/platform): the service, for Vantage staff
 const enc = encodeURIComponent;
-export const platformMe = () => api.get('/platform/me');
 export const platformOverview = () => api.get('/platform/overview');
 /** A console home's read (ADR-0052). A refresh is a background read: it never keeps an idle session alive. */
 const homeRead = (path: string, background: boolean, signal?: AbortSignal) => request('GET', path, undefined, { signal, ...(background ? { headers: { 'x-vantage-background': '1' } } : {}) });
@@ -568,7 +564,6 @@ export const platformEmailTest = (to?: string) => api.post('/platform/email/test
 export const platformOrgs = () => api.get('/platform/orgs');
 export const platformOrg = (orgId: string) => api.get(`/platform/orgs/${enc(orgId)}`);
 export const platformCreateOrg = (body: unknown) => api.post('/platform/orgs', body);
-export const platformUpdateOrg = (orgId: string, body: unknown) => api.patch(`/platform/orgs/${enc(orgId)}`, body);
 export const platformOrgStatus = (orgId: string, status: string, reason?: string) => api.post(`/platform/orgs/${enc(orgId)}/status`, { status, reason });
 export const platformNameOwner = (orgId: string, userId: string) => api.post(`/platform/orgs/${enc(orgId)}/owner`, { user_id: userId });
 export const platformAssignManager = (orgId: string, userId: string, role: UnitManagerRole) => api.post(`/platform/orgs/${enc(orgId)}/managers`, { user_id: userId, role });
@@ -605,7 +600,6 @@ export const platformImport = (archive: unknown) => api.post('/platform/import',
 
 // Unit Manager console (/api/orgs/:orgId): one Unit Instance, for the people who hold its roles
 const orgPath = (orgId: string, path = '') => `/orgs/${enc(orgId)}${path}`;
-export const myOrgs = () => api.get('/orgs');
 export const orgOverview = (orgId: string) => api.get(orgPath(orgId, '/overview'));
 export const orgHome = (orgId: string, background = false, signal?: AbortSignal) => homeRead(orgPath(orgId, '/home'), background, signal);
 export const orgOperations = (orgId: string) => api.get(orgPath(orgId, '/operations'));
@@ -791,7 +785,6 @@ export const createCareerStep = (body: Record<string, unknown>) => api.post('/re
 export const updateCareerStep = (id: string, body: Record<string, unknown>) => api.put(`/record/career/steps/${encodeURIComponent(id)}`, body);
 export const deleteCareerStep = (id: string) => api.del(`/record/career/steps/${encodeURIComponent(id)}`);
 
-export const demoStatus = () => api.get('/demo/status');
 export const demoStart = () => api.post('/demo/start').then((r) => { markSignedIn(); return r; });
 export const demoPersona = (persona: 'marine' | 'leader') => api.post('/demo/persona', { persona }).then((r) => { markSignedIn(); return r; });
 export const demoReset = () => api.post('/demo/reset').then((r) => { markSignedIn(); return r; });

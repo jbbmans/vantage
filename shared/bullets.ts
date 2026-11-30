@@ -17,7 +17,7 @@ export interface BulletSource {
 
 export { unitFor } from './writer/units.ts';
 export { STRENGTH_MAX, STRENGTH_POINTS, STRENGTH_TOOLTIP } from './writer/strength.ts';
-export type { PackageGroup, PackageBullet, PackageHeld } from './writer/package.ts';
+export type { PackageGroup } from './writer/package.ts';
 
 /**
  * One entry as a bullet, from the narrative writer (shared/writer), so an entry reads the same in Quick Log, on its

@@ -111,12 +111,6 @@ export function rangeForPeriod(key: PeriodKey | string, ref = new Date()): DateR
   }
 }
 
-export function inPeriod(value: unknown, range: DateRange | null | undefined): boolean {
-  const d = toDate(value);
-  if (!d || !range) return false;
-  return d >= range.start && d <= range.end;
-}
-
 /** The entries with any day in the range: one begun before it and still going counts (ADR-0018). */
 export function activitiesInRange<T extends { date?: string | null; end_date?: string | null; ongoing?: number | boolean | null }>(list: T[] = [], range?: DateRange | null): T[] {
   if (!range) return list;

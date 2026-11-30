@@ -187,9 +187,6 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
   );
 }
 
-/** The name the app has long used for this panel. */
-export const Comments = Discussion;
-
 function EntryItem({ entry: e, answers, host, me, canModerate, between, say, refresh, onRemove }: {
   entry: DiscussionEntry; answers: DiscussionEntry[]; host: api.DiscussionHost; me: string | undefined; canModerate: boolean; between?: string;
   say: Say; refresh: Refresh; onRemove: (e: DiscussionEntry) => void;

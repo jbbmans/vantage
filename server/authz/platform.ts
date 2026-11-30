@@ -8,7 +8,6 @@ export function platformRolesOf(ctx: AppContext, userId: string): PlatformRole[]
     .filter((r) => PLATFORM_ROLE_KEYS.includes(r));
 }
 
-export const isStaff = (user: Pick<SessionUser, 'platform'>) => user.platform.length > 0;
 export const platformCan = (user: Pick<SessionUser, 'platformPermissions'>, permission: PlatformPermission) => user.platformPermissions.includes(permission);
 
 export function withPlatform<T extends { id: string }>(ctx: AppContext, user: T): T & { platform: PlatformRole[]; platformPermissions: PlatformPermission[] } {

@@ -5,7 +5,6 @@ export const KSD_GROUPS = [
   { key: 'receipt', label: 'Receipt and acceptance', proves: 'That the goods or services were actually received and accepted.' },
   { key: 'payment', label: 'Payment', proves: 'That payment was made, and against what.' },
 ] as const;
-export type KsdGroup = (typeof KSD_GROUPS)[number]['key'];
 
 export const AUDIT_READINESS = {
   definition: 'Records are accurate, supported, reconciled, and available for examination.',

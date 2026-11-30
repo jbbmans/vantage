@@ -20,8 +20,6 @@ export const RUNTIME_FLAGS: RuntimeFlagSpec[] = [
   { key: 'aiEnabled', label: 'AI assistance', hint: 'Drafting and analysis with the configured model. Models and limits are on the AI page.', settings: ['VANTAGE_AI_ENABLED'], outbound: 'genai' },
 ];
 
-export const RUNTIME_FLAG_KEYS = RUNTIME_FLAGS.map((f) => f.key);
-
 /** Why a runtime flag cannot be turned on here, if it cannot. */
 function blockedBy(ctx: AppContext, key: RuntimeFlagKey): string | null {
   const locked = lockedRuntime(ctx.config)[key as keyof RuntimeSettings];

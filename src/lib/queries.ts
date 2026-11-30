@@ -126,7 +126,6 @@ export const useGoals = () => useRecords('goals');
 export const useTrainings = () => useRecords('trainings');
 export const useAwards = () => useRecords('awards');
 export const useCounselings = () => useRecords('counselings');
-export const useDuties = () => useRecords('duties');
 /** A counseling's amendment history (ADR-0027): what it said before each amendment, who amended it and why. */
 export const useCounselingRevisions = (id: string | null, enabled = true) => useQuery({ queryKey: ['counseling-revisions', id], queryFn: () => api.counselingRevisions(id!), enabled: Boolean(id) && enabled });
 /**
