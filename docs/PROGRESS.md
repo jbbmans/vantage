@@ -7,25 +7,33 @@ _Updated 2026-11-30_
 **In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
 
 Round 2, from `c9bedc6` ([ADR-0056](engineering/ADR/0056-performance-budgets.md)). No migration. Nothing on screen
-changes; every figure, list and order stays what it was.
+changes. Every figure and list is what it was, and so is every order but two that used to follow the query plan:
+people who share a rank and last name on a handoff list now go by first name, and a person's goal over entries counted
+on one day takes them by the last day each covers, as one unit's entries go (the one that runs latest is the latest).
 
 - **Budgets** (`tests/server/perfHarness.ts`, `scripts/perf.ts`, `scripts/perf-budget.json`, `npm run perf`): six
   scenarios timed through their real routes, with the statements they run and the longest the event loop was held, and
-  a gzipped first-load budget for each page. Every budget fails on `c9bedc6` and passes now.
+  a gzipped first-load budget for each page. Every scenario fails on `c9bedc6` and passes now; the import's statement
+  budget scales with its rows, 32 a row.
 - **Handoff candidates** (`server/services/cases.ts`, `bulkWork.ts`): one roster read a unit and every scope built at
   once. One case in a unit of 300 went from 2,120 statements to 20; a bulk selection of 100 from 2,418 to 20.
 - **Goal progress** (`server/services/goals.ts`, `server/services/metrics.ts`): each source of entries read once for
-  all the goals that use it. Sixty goals went from 471 statements and 347 ms to 24 statements and about 85 ms.
+  all the goals that use it, in an order the statement names. Sixty goals went from 471 statements and 347 ms to 24
+  statements and about 80 ms.
 - **Password hashing off the event loop** (`server/lib/crypto.ts`): every hash runs on the thread pool, two at a time
   for an import. Each route that now waits decides again after the hash: setup, registration, an invitation, a reset,
   the rehash at sign-in and step-up, a temporary password from support and the account import (`import_changed`
-  when the Unit Instance's accounts changed meanwhile). A password change holds the server 2 ms instead of 85 ms.
+  when the Unit Instance's accounts changed meanwhile). An invitation answer that cannot succeed (an address or
+  username in use, an unknown rank) is refused before the hash, and a reset or invitation link costs at most one hash
+  at a time however often it is sent. A password change
+  holds the server 2 ms instead of 85 ms.
 - **Unit figures in one pass** (`shared/metricEngine.ts`, `metricsReport`): the readiness gate's
   `unit-metrics-stall` is closed; All time over 50,000 entries went from 1.8 s of held server to about 0.3 s. The
   largest and smallest of a long series no longer throw past a hundred thousand values.
 - **Tests:** `tests/server/perfBudgets.test.ts`, `tests/server/speedParity.test.ts` (the replaced code kept as the
-  reference: measures, totals, series, progress, the unit report, goals and handoff lists on random entries, and the
-  routes that wait on a hash sent twice at once).
+  reference: measures, totals, series, progress, the unit report, goals and handoff lists on random entries; named
+  orders checked with SQLite reversing every order left to the plan; and the routes that wait on a hash, sent several
+  times at once or changed while they wait, at the production cost where the timing is the point).
 
 ## What changed (2026-11-30: a new home page, Today and the public page)
 

@@ -26,7 +26,9 @@
     },
     "account-import": {
       "scale": "500 accounts at 600,000 iterations; the suite imports 40 (before: the loop held for the whole import, about 40 s)",
+      "rows": 500,
       "statements": 16133,
+      "statementsPerRow": 32,
       "stallMs": 1000
     },
     "password-change": {

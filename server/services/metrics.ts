@@ -100,14 +100,19 @@ export type MeasureSource = { subjectId: string; sharedIn?: readonly string[] | 
 export interface MeasureWindow { from: string; to: string }
 
 /**
- * One person's records read by their own date index, so the rows come in one order (by day, then as they were made)
- * whatever the window. Left to choose, the planner reads a wide window by scanning the table and a narrow one by an index,
- * and the order of one day's entries, which decides a "latest" figure and the last digits of a sum, followed the window.
+ * One person's records are found by their own date index and put in the order one unit's records come in by
+ * BY_LAST_DAY: by the last day each covers, then its first day, then the order they were made. Left to choose, the
+ * planner read a wide window by scanning the table and a narrow one, or one with statistics, by one index or another,
+ * so the order of entries counted on one day (which decides a "latest" figure, the order of contributors and the last
+ * digits of a sum) followed the window and the statistics. Named, it follows neither.
  */
 const BY_PERSON = {
   activities: 'INDEXED BY idx_activities_user_date',
   trainings: 'INDEXED BY idx_trainings_user_date',
 } as const;
+const PERSON_ORDER = 'ORDER BY covered_last, covered_first, t.rowid';
+/** A unit's records in the order BY_LAST_DAY keeps them, so the index gives it without a sort and no plan changes it. */
+const UNIT_ORDER = 'ORDER BY t.unit_id, covered_last, covered_first, t.rowid';
 
 /**
  * Text in SQLite's order (BINARY compares the UTF-8 bytes), which is JavaScript's own for any string without UTF-16
@@ -129,9 +134,10 @@ interface CoveredRow extends SourceRow { covered_first: unknown; covered_last: u
 
 /**
  * A source's measures for each of several windows, from one read over the widest of them: for each window, exactly
- * what reading that window alone gives. The read is the same statement by the same index, so the rows a narrower window
- * keeps come in the same order; a row is kept when the first and last day the statement computes for it fall as its
- * period clause would place them; and a row that began before the window is counted from the window's first day.
+ * what reading that window alone gives. Every read names its order (a unit's by UNIT_ORDER, a person's by
+ * PERSON_ORDER), so the rows a narrower window keeps come in the order reading it alone gives; a row is kept when the
+ * first and last day the statement computes for it fall as its period clause would place them; and a row that began
+ * before the window is counted from the window's first day.
  */
 export function measuresByWindow(ctx: AppContext, source: MeasureSource, windows: readonly MeasureWindow[]): Measure[][] {
   if (!windows.length) return [];
@@ -145,13 +151,13 @@ export function measuresByWindow(ctx: AppContext, source: MeasureSource, windows
     const select = `${columns}, ${covered.first} AS covered_first, ${covered.last} AS covered_last`;
     if ('unitIds' in source) {
       return ctx.db.prepare(
-        `SELECT ${select} FROM ${table} t ${BY_LAST_DAY[table]} WHERE t.deleted_at IS NULL AND t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?)) AND ${period.sql}`
+        `SELECT ${select} FROM ${table} t ${BY_LAST_DAY[table]} WHERE t.deleted_at IS NULL AND t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?)) AND ${period.sql} ${UNIT_ORDER}`
       ).all(JSON.stringify(source.unitIds), ...period.params) as SourceRow[];
     }
     const where = ['t.deleted_at IS NULL', 't.user_id = ?', period.sql];
     const params: unknown[] = [source.subjectId, ...period.params];
     if (source.sharedIn) { where.push("t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(source.sharedIn)); }
-    return ctx.db.prepare(`SELECT ${select} FROM ${table} t ${BY_PERSON[table]} WHERE ${where.join(' AND ')}`).all(...params) as SourceRow[];
+    return ctx.db.prepare(`SELECT ${select} FROM ${table} t ${BY_PERSON[table]} WHERE ${where.join(' AND ')} ${PERSON_ORDER}`).all(...params) as SourceRow[];
   }) as CoveredRow[];
   const byRow = measuresByRow(rows as never, ctx.runtime.metrics);
   return windows.map((w) => {

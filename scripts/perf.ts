@@ -7,7 +7,7 @@
  *   node scripts/perf.ts --runs 9             the median of nine runs (default five)
  *   node scripts/perf.ts --json               the figures as JSON
  */
-import { SCENARIOS, BUNDLE_DOCUMENTS, built, firstLoad, readBudget, type Measurement } from '../tests/server/perfHarness.ts';
+import { SCENARIOS, BUNDLE_DOCUMENTS, built, firstLoad, limitFor, readBudget, type Measurement } from '../tests/server/perfHarness.ts';
 
 process.env.NODE_ENV = 'test';
 const args = process.argv.slice(2);
@@ -25,7 +25,7 @@ if (named.length && chosen.length !== named.length) {
 const results: Record<string, Measurement & { over: string[] }> = {};
 let over = 0;
 for (const scenario of chosen) {
-  const limit = budget.scenarios[scenario.name];
+  const limit = limitFor(budget, scenario);
   if (!limit) { console.error(`${scenario.name} has no budget in scripts/perf-budget.json`); process.exit(2); }
   const m = await scenario.run({ runs });
   const breaches = (['ms', 'statements', 'stallMs'] as const).filter((k) => limit[k] !== undefined && m[k] > limit[k]!);

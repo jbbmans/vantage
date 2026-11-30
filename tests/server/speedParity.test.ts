@@ -1,9 +1,12 @@
 /**
- * The speed work of ADR-0056 changes how figures are worked out, never what they are. Each rewrite is checked here against
+ * The speed work of ADR-0056 changes how figures are worked out, not what they are. Each rewrite is checked here against
  * the code it replaced (main at c9bedc6), kept below as the reference: the metric engine and the unit figures, goal
  * progress read once per source, and the handoff lists built with every scope at once. Random entries (spans, ongoing,
  * undated, deleted, private and shared, several units, every aggregation, filters, windows that cut a span) give
- * identical answers. Password hashing leaves the event loop, and what each route decides is decided after the hash.
+ * identical answers. Two orders the old statements left to the query plan are now named, and the reference names them
+ * too: a person's entries counted on one day, and people of the same rank and last name in a handoff list; the tests of
+ * each show the plan no longer decides them. Password hashing leaves the event loop, and what each route decides is
+ * decided after the hash.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,9 +16,11 @@ import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { newId } from '../../server/lib/ids.ts';
 import { seedRoles } from '../../server/services/org.ts';
 import { scopeFor, subtreeIds, can, PERMISSIONS, type Scope } from '../../server/authz/scope.ts';
-import { currentSessionUser } from '../../server/auth/sessions.ts';
-import { periodClause } from '../../server/services/timeframes.ts';
-import { metricsReport, measuresFor, monthlyBuckets, BY_LAST_DAY, type MetricScopeOptions } from '../../server/services/metrics.ts';
+import { readableClause } from '../../server/authz/records.ts';
+import { currentSessionUser, sessionDigest } from '../../server/auth/sessions.ts';
+import { issueToken, peekToken } from '../../server/auth/tokens.ts';
+import { periodClause, coveredDaysSql } from '../../server/services/timeframes.ts';
+import { metricsReport, measuresByWindow, monthlyBuckets, BY_LAST_DAY, type MetricScopeOptions } from '../../server/services/metrics.ts';
 import { goalsProgress, goalProgressFor, legacyMetricId, countsEntries, DIRECTIONS, AGGREGATIONS, type GoalRow } from '../../server/services/goals.ts';
 import { handoffCandidates } from '../../server/services/cases.ts';
 import { bulkHandoffCandidates } from '../../server/services/bulkWork.ts';
@@ -180,9 +185,9 @@ function shiftBack(from: string, to: string) {
 
 /** The unit figures as /metrics answered them: the old report, then the old response that dropped the outcome ids. */
 function refReport(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions) {
-  const measures = measuresFor(ctx, user, scope, opts);
+  const measures = refMeasuresFor(ctx, user, scope, opts);
   const prior = shiftBack(opts.from, opts.to);
-  const priorMeasures = measuresFor(ctx, user, scope, { ...opts, ...prior });
+  const priorMeasures = refMeasuresFor(ctx, user, scope, { ...opts, ...prior });
   const base: AggregateOptions = { aggregation: opts.aggregation, filters: opts.filters };
   const { headline: head, tracked } = refHeadline(measures, base);
   const buckets = monthlyBuckets(opts.from, opts.to);
@@ -221,22 +226,52 @@ const refCollect = (load: Load): Row[] => [
 ];
 const refCounted = (rows: Row[], from: string) => rows.map((r) => (r.date < from ? { ...r, date: from } : r));
 
+/** The rows the unit figures read, as the old sourceRows read them (one person's by no named index or order). */
+function refSourceRows(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions): Row[] {
+  return refCollect((table, columns) => {
+    const period = periodClause(table, 't', opts.from, opts.to);
+    if (opts.subjectId && opts.subjectUnitIds) {
+      return ctx.db.prepare(`SELECT ${columns} FROM ${table} t WHERE t.deleted_at IS NULL AND t.user_id = ? AND t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit' AND ${period.sql}`)
+        .all(opts.subjectId, JSON.stringify(opts.subjectUnitIds), ...period.params) as Row[];
+    }
+    const { clause, params } = readableClause(ctx, scope, user.id, 't');
+    const where = ['t.deleted_at IS NULL', clause, period.sql];
+    params.push(...period.params);
+    if (opts.unitId) { where.push("t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit'"); params.push(JSON.stringify(subtreeIds(ctx, opts.unitId))); }
+    if (opts.subjectId) { where.push('t.user_id = ?'); params.push(opts.subjectId); }
+    if (opts.mineOnly) { where.push('t.user_id = ?'); params.push(user.id); }
+    const by = opts.unitId && !opts.subjectId && !opts.mineOnly ? ` ${BY_LAST_DAY[table]}` : '';
+    return ctx.db.prepare(`SELECT ${columns} FROM ${table} t${by} WHERE ${where.join(' AND ')}`).all(...params) as Row[];
+  });
+}
+/** The old measuresFor. monthlyBuckets, which the report also uses, is not changed by this work and is imported. */
+const refMeasuresFor = (ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions): Measure[] =>
+  refMeasuresOfAll(refCounted(refSourceRows(ctx, user, scope, opts), opts.from), ctx.runtime.metrics);
+
 /**
- * One person's entries in one window, as goals read them. The statement is the old one with the person's date index
- * named, which this change adds: without it the planner reads a wide window by a scan and a narrow one by an index, so
- * the order of one day's entries (and with it a "latest" figure) followed the window. The test below shows the index
- * changes the order alone, never which rows are read.
+ * One person's entries in one window, as goals read them: the old statement, which named no order, so the plan decided
+ * the order of entries counted on one day (and with it a "latest" figure, the order of contributors and the last digits
+ * of a sum), and it followed the window and the statistics. `ordered` adds the order goals now name, a unit's own: the
+ * last day each entry covers, its first day, then the order entries were made. The tests below show the old statement
+ * and the new read find the same entries, and that the plan no longer moves them.
  */
-const PERSON_INDEX = { activities: 'INDEXED BY idx_activities_user_date', trainings: 'INDEXED BY idx_trainings_user_date' } as const;
-function refSubjectMeasures(ctx: AppContext, subjectId: string, opts: { from: string; to: string; unitId?: string | null; sharedOnly?: boolean }, hinted = true): Measure[] {
+function refSubjectMeasures(ctx: AppContext, subjectId: string, opts: { from: string; to: string; unitId?: string | null; sharedOnly?: boolean }, ordered = true): Measure[] {
   const rows = refCollect((table, columns) => {
     const period = periodClause(table, 't', opts.from, opts.to);
+    const covered = coveredDaysSql(table, 't');
     const where = ['t.deleted_at IS NULL', 't.user_id = ?', period.sql];
     const params: unknown[] = [subjectId, ...period.params];
     if (opts.sharedOnly && opts.unitId) { where.push("t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(subtreeIds(ctx, opts.unitId))); }
-    return ctx.db.prepare(`SELECT ${columns} FROM ${table} t ${hinted ? PERSON_INDEX[table] : ''} WHERE ${where.join(' AND ')}`).all(...params) as Row[];
+    const order = ordered ? ` ORDER BY ${covered.last}, ${covered.first}, t.rowid` : '';
+    return ctx.db.prepare(`SELECT ${columns} FROM ${table} t WHERE ${where.join(' AND ')}${order}`).all(...params) as Row[];
   });
   return refMeasuresOfAll(refCounted(rows, opts.from), ctx.runtime.metrics);
+}
+
+/** `read` with SQLite told to return in reverse whatever order the statement leaves to the plan. */
+function reversedPlan<T>(read: () => T): T {
+  ctx.db.pragma('reverse_unordered_selects = ON');
+  try { return read(); } finally { ctx.db.pragma('reverse_unordered_selects = OFF'); }
 }
 function refUnitMeasures(ctx: AppContext, unitIds: readonly string[], opts: { from: string; to: string }): Measure[] {
   const rows = refCollect((table, columns) => {
@@ -386,6 +421,10 @@ let ctx: AppContext;
 let op: { token: string; id: string };
 let people: string[] = [];
 const items: string[] = [];
+/** Five people of one rank and last name in G8-T, a sixth who holds a case there, and that case. */
+let tied: string[] = [];
+let tieHolder = '';
+let tieCase = '';
 
 function addUnit(id: string, parent: string) {
   ctx.db.prepare('INSERT INTO units (id, code, name, echelon, parent_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, id, `Unit ${id}`, 'section', parent, new Date().toISOString());
@@ -454,6 +493,26 @@ before(async () => {
     items.push(res.body.id);
     if (r.chance(0.4)) ctx.db.prepare('UPDATE work_items SET claimed_by = ? WHERE id = ?').run(r.pick(people), res.body.id);
   }
+  // People of one rank and last name, made in one order and seated in G8-T in the reverse, and a sixth who holds a case
+  // there; the case is opened here for the same reason as those above.
+  addUnit('G8-T', 'G8');
+  const at = new Date().toISOString();
+  const seat = (id: string, username: string, first: string, last: string, rank: string) => {
+    ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, ?, 'x', ?, ?, ?, 1, ?, ?)`).run(id, username, first, last, rank, at, at);
+  };
+  const enlist = (id: string) => {
+    ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run('G8-T', id, at);
+    ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(id, 'G8-T:nco', 'G8-T', at);
+  };
+  tied = ['Drew', 'Avery', 'Casey', 'Avery', 'Blake'].map((first, i) => { const id = newId(); seat(id, `tie${i}`, first, 'Tie', 'Sgt'); return id; });
+  for (const id of [...tied].reverse()) enlist(id);
+  tieHolder = newId();
+  seat(tieHolder, 'tieholder', 'Jordan', 'Holder', 'SSgt');
+  enlist(tieHolder);
+  const tieRes = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8-T', title: 'Tie order', reference: 'PARITY-TIE' } });
+  assert.equal(tieRes.status, 201, JSON.stringify(tieRes.body));
+  tieCase = tieRes.body.id;
+  ctx.db.prepare('UPDATE work_items SET claimed_by = ? WHERE id = ?').run(tieHolder, tieCase);
   seedEntries(r, 2500);
 });
 after(async () => { await app.close(); });
@@ -584,15 +643,77 @@ test('every goal\'s progress is what one read per goal gave, however many goals 
   assert.ok(all.filter((p) => p.outcomes > 0).length > goals.length / 4, 'enough goals count entries for the comparison to mean something');
 });
 
-test('a person\'s goals read the same entries by their date index as without it, in one order whatever the window', () => {
+/** Each measure in a line, in order: what an order check compares first, so a failure shows a diff it can print. */
+const orderOf = (ms: Measure[]) => ms.map((m) => `${m.outcomeId} ${m.metricId} ${m.date} ${m.value}`);
+
+test('a person\'s goals read the entries the old statement found, in an order the plan no longer decides', () => {
+  const ids = (ms: Measure[]) => orderOf(ms).sort();
+  let counted = 0;
   for (const subject of [op.id, ...people.slice(0, 5)]) {
     for (const window of [{ from: '1970-01-01', to: '9999-12-31' }, { from: dayAt(-30), to: dayAt(30) }, { from: dayAt(-400), to: dayAt(-100) }]) {
       for (const shared of [false, true]) {
-        const opts = { ...window, unitId: 'G8', sharedOnly: shared };
-        const ids = (ms: Measure[]) => ms.map((m) => `${m.outcomeId} ${m.metricId} ${m.date} ${m.value}`).sort();
-        assert.deepEqual(ids(refSubjectMeasures(ctx, subject, opts, true)), ids(refSubjectMeasures(ctx, subject, opts, false)));
+        const source = { subjectId: subject, sharedIn: shared ? subtreeIds(ctx, 'G8') : null };
+        const read = () => measuresByWindow(ctx, source, [window])[0];
+        const measures = read();
+        counted += measures.length;
+        assert.deepEqual(ids(measures), ids(refSubjectMeasures(ctx, subject, { ...window, unitId: 'G8', sharedOnly: shared }, false)), 'the same entries as the old statement');
+        const reversed = reversedPlan(read);
+        assert.deepEqual(orderOf(reversed), orderOf(measures), 'in the same order when SQLite reverses what the plan decides');
+        assert.deepEqual(reversed, measures);
       }
     }
+  }
+  assert.ok(counted > 1000, 'the people above have entries enough for the comparison to mean something');
+});
+
+test('a unit\'s goals read the entries in the order the old statement gave them, and the plan no longer decides it', () => {
+  let counted = 0;
+  for (const unitIds of [subtreeIds(ctx, 'G8'), ['G8-A1'], [...UNITS].reverse()]) {
+    for (const window of [{ from: '1970-01-01', to: '9999-12-31' }, { from: dayAt(-30), to: dayAt(30) }, { from: dayAt(-400), to: dayAt(-100) }]) {
+      const read = () => measuresByWindow(ctx, { unitIds }, [window])[0];
+      const measures = read();
+      counted += measures.length;
+      const old = refUnitMeasures(ctx, unitIds, window);
+      assert.deepEqual(orderOf(measures), orderOf(old), 'the same entries in the same order as the old statement');
+      assert.deepEqual(measures, old);
+      const reversed = reversedPlan(read);
+      assert.deepEqual(orderOf(reversed), orderOf(measures), 'in the same order when SQLite reverses what the plan decides');
+      assert.deepEqual(reversed, measures);
+    }
+  }
+  assert.ok(counted > 1000, 'the units above have entries enough for the comparison to mean something');
+});
+
+test('entries counted on one day go in a unit\'s order: of two spans or two courses, the one that runs latest is the latest', () => {
+  // The holder of the tie case below has no other entries; G8-T is outside the units the random entries use.
+  const person = tieHolder;
+  const at = new Date().toISOString();
+  const activity = ctx.db.prepare(`INSERT INTO activities (id, user_id, unit_id, date, end_date, ongoing, title, quantity, unit_label, status, visibility, created_at, updated_at, version)
+    VALUES (?, ?, 'G8-T', ?, ?, 0, ?, ?, 'ULOs', 'completed', 'private', ?, ?, 1)`);
+  const training = ctx.db.prepare(`INSERT INTO trainings (id, user_id, unit_id, date, end_date, ongoing, title, hours, status, visibility, created_at, updated_at, version)
+    VALUES (?, ?, 'G8-T', ?, ?, 0, ?, ?, 'completed', 'unit', ?, ?, 1)`);
+  // Two spans that began before June and run into it, so both are counted on June 1. A was made first but began later.
+  activity.run('order-A', person, '2025-05-20', '2025-06-10', 'Span A', 5, at, at);
+  activity.run('order-B', person, '2025-05-10', '2025-06-15', 'Span B', 7, at, at);
+  // Two courses on one day, shared with G8-T: C (made first) ran ten days, D one.
+  training.run('order-C', person, '2025-06-03', '2025-06-13', 'Course C', 3, at, at);
+  training.run('order-D', person, '2025-06-03', null, 'Course D', 5, at, at);
+  ctx.db.exec('ANALYZE');
+  const goal = (over: Partial<GoalRow>) => ({
+    id: newId(), user_id: person, assignee_id: null, unit_id: null, visibility: 'private', title: 'June', description: null, type: 'quarterly',
+    category: null, metric: 'manual', metric_id: 'quantity:ulo', direction: 'increase', baseline_value: 0, aggregation: 'latest', filters: '{}',
+    measure_scope: 'subject', current_value: 0, target_value: 100, unit_label: 'ULOs', status: 'active', period_start: '2025-06-01',
+    period_end: '2025-06-30', completed_at: null, version: 1, created_at: at, updated_at: at, ...over,
+  }) as GoalRow;
+  const spans = goal({});
+  const sharedCourses = goal({ metric_id: 'duration:hours', unit_label: 'hours', visibility: 'unit', unit_id: 'G8-T', target_value: 10 });
+  const unitCourses = goal({ user_id: op.id, metric_id: 'duration:hours', unit_label: 'hours', visibility: 'unit', unit_id: 'G8-T', measure_scope: 'unit', target_value: 10 });
+  for (const progress of [goalsProgress(ctx, [spans, sharedCourses, unitCourses]), reversedPlan(() => goalsProgress(ctx, [spans, sharedCourses, unitCourses]))]) {
+    // On main the spans gave 7 by every plan seen; the courses gave 5 hours or 3 by the plan the statistics chose.
+    assert.deepEqual([progress[0].current, progress[0].contributors], [7, ['activities:order-A', 'activities:order-B']]);
+    assert.deepEqual([progress[1].current, progress[1].contributors], [3, ['trainings:order-D', 'trainings:order-C']]);
+    // A unit's read of the same two courses agrees.
+    assert.deepEqual([progress[2].current, progress[2].contributors], [3, ['trainings:order-D', 'trainings:order-C']]);
   }
 });
 
@@ -636,35 +757,14 @@ test('who a case can be handed to is who it was, for one case and for a bulk sel
   }
 });
 
-test('people of the same rank and last name are listed by first name, then in the order they joined, whatever the statistics', async () => {
-  const at = new Date().toISOString();
-  const firsts = ['Drew', 'Avery', 'Casey', 'Avery', 'Blake'];
-  const tied: string[] = firsts.map((first, i) => {
-    const id = newId();
-    ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, ?, 'x', ?, 'Tie', 'Sgt', 1, ?, ?)`)
-      .run(id, `tie${i}`, first, at, at);
-    return id;
-  });
-  // They join in the reverse of the order their accounts were made, so neither order can pass for the other.
-  for (const id of [...tied].reverse()) {
-    ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run('G8-B', id, at);
-    ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(id, 'G8-B:nco', 'G8-B', at);
-  }
+test('people of the same rank and last name are listed by first name, then in the order they joined, whatever the plan', () => {
+  const user = sessionUser(tieHolder);
+  const order = () => handoffCandidates(ctx, user, scopeFor(ctx, user), tieCase).map((p) => tied.indexOf(p.id));
   ctx.db.exec('ANALYZE');
-  const res = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8-B', title: 'Tie order', reference: 'PARITY-TIE' } });
-  assert.equal(res.status, 201, JSON.stringify(res.body));
-  // A sixth person in the unit holds the case and hands it off.
-  const holder = newId();
-  ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, 'tieholder', 'x', 'Jordan', 'Holder', 'SSgt', 1, ?, ?)`).run(holder, at, at);
-  ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run('G8-B', holder, at);
-  ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(holder, 'G8-B:nco', 'G8-B', at);
-  ctx.db.prepare('UPDATE work_items SET claimed_by = ? WHERE id = ?').run(holder, res.body.id);
-  const user = sessionUser(holder);
-  const all = handoffCandidates(ctx, user, scopeFor(ctx, user), res.body.id);
-  assert.equal(all.filter((p) => tied.includes(p.id)).length, tied.length, 'all five can take the case');
-  const listed = all.filter((p) => tied.includes(p.id)).map((p) => tied.indexOf(p.id));
+  const listed = order();
   // Avery (made fourth, joined second), Avery (made second, joined fourth), Blake, Casey, Drew.
   assert.deepEqual(listed, [3, 1, 4, 2, 0]);
+  assert.deepEqual(reversedPlan(order), listed, 'the same when SQLite reverses what the plan decides');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -706,25 +806,33 @@ test('two set-ups sent together make one owner: the count is taken again with th
   } finally { await fresh.close(); }
 });
 
-test('a reset link sent twice at once sets one password: it is spent once the hash is ready', async () => {
-  const fresh = await startApp();
-  try {
-    const owner = await fresh.setupOperator();
-    assert.equal((await fresh.call('POST', '/api/auth/forgot', { body: { identifier: 'boletz' } })).status, 200);
-    const mail = fresh.ctx.mailer.outbox.find((m) => m.kind === 'reset');
+test('a reset link sent several times at once sets one password and costs one hash: it is spent once the hash is ready', async () => {
+  await atFullStrength(async (strong) => {
+    const owner = await strong.setupOperator();
+    assert.equal((await strong.call('POST', '/api/auth/forgot', { body: { identifier: 'boletz' } })).status, 200);
+    const mail = strong.ctx.mailer.outbox.find((m) => m.kind === 'reset');
     assert.ok(mail, 'the reset email is sent');
     const link = decodeURIComponent(/token=([^\s&"]+)/.exec(mail.text)![1]);
-    const [a, b] = await Promise.all([
-      fresh.call('POST', '/api/auth/reset', { body: { token: link, password: 'harbor-quartz-willow-4821' } }),
-      fresh.call('POST', '/api/auth/reset', { body: { token: link, password: 'ember-kestrel-summit-9932' } }),
-    ]);
-    assert.deepEqual([a.status, b.status].sort(), [200, 400]);
-    const stored = (fresh.ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(owner.id) as { password_hash: string }).password_hash;
-    const winner = a.status === 200 ? 'harbor-quartz-willow-4821' : 'ember-kestrel-summit-9932';
-    assert.ok(await verifyPassword(winner, stored));
-    const bad = await fresh.call('POST', '/api/auth/reset', { body: { token: 'not-a-token', password: 'harbor-quartz-willow-4821' } });
-    assert.equal(bad.status, 400);
-  } finally { await fresh.close(); }
+    const passwords = ['harbor-quartz-willow-4821', 'ember-kestrel-summit-9932', 'cinder-lagoon-maple-3307', 'violet-anvil-prairie-6610', 'tundra-copper-saffron-2295', 'osprey-garnet-meadow-7148'];
+    const sent = Promise.all(passwords.map((password) => timed(() => strong.call('POST', '/api/auth/reset', { body: { token: link, password } }))));
+    // A hash at this cost takes a tenth of a second; well inside it, the link is still there to be spent.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.ok(peekToken(strong.ctx, 'reset', link), 'the link is not spent while its hash is made');
+    const answers = await sent;
+    const statuses = answers.map((a) => a.result.status);
+    assert.deepEqual([...statuses].sort(), [200, 400, 400, 400, 400, 400]);
+    assert.equal(peekToken(strong.ctx, 'reset', link), null, 'the link is spent once the password is set');
+    // The answers that lost were refused without a hash of their own.
+    const won = answers[statuses.indexOf(200)];
+    for (const lost of answers.filter((a) => a.result.status !== 200)) {
+      assert.ok(lost.ms < won.ms / 2, `a refused reset took ${Math.round(lost.ms)} ms, the one that set the password ${Math.round(won.ms)} ms`);
+    }
+    const stored = (strong.ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(owner.id) as { password_hash: string }).password_hash;
+    assert.ok(await verifyPassword(passwords[statuses.indexOf(200)], stored));
+    const bad = await timed(() => strong.call('POST', '/api/auth/reset', { body: { token: 'not-a-token', password: 'harbor-quartz-willow-4821' } }));
+    assert.equal(bad.result.status, 400);
+    assert.ok(bad.ms < won.ms / 2, 'a link that is no good costs no hash');
+  });
 });
 
 test('an import decides again once its passwords are hashed: a refusal then writes nothing, and a changed roster is not half applied', async () => {
@@ -769,8 +877,113 @@ test('a hash is made off the event loop: the loop keeps turning while one is mad
   try {
     let turns = 0;
     const timer = setInterval(() => { turns += 1; }, 5);
-    await hashPassword('a-password-at-full-strength');
-    clearInterval(timer);
+    try { await hashPassword('a-password-at-full-strength'); } finally { clearInterval(timer); }
     assert.ok(turns >= 3, `the loop turned ${turns} times while the hash was made`);
   } finally { configurePasswordHashing(ctx.config.security.passwordIterations); }
+});
+
+/** An app hashing at the production cost; the shared one's cost is put back once it closes. */
+async function atFullStrength(work: (app: TestApp) => Promise<void>) {
+  const strong = await startApp({ VANTAGE_PBKDF2_ITERATIONS: '600000' });
+  try { await work(strong); } finally {
+    await strong.close();
+    const { configurePasswordHashing } = await import('../../server/lib/crypto.ts');
+    configurePasswordHashing(ctx.config.security.passwordIterations);
+  }
+}
+
+/** How long `work` took, with what it gave. */
+async function timed<T>(work: () => Promise<T>): Promise<{ result: T; ms: number }> {
+  const started = performance.now();
+  const result = await work();
+  return { result, ms: performance.now() - started };
+}
+
+test('an invitation answer that cannot succeed costs no hash, and one link costs at most one hash at a time', async () => {
+  await atFullStrength(async (strong) => {
+    const owner = await strong.setupOperator();
+    const invitation = (email: string | null = null) => issueToken(strong.ctx, 'invite', { email, ttlMinutes: 60, createdBy: owner.id, payload: { unit_id: 'G8' } }).token;
+    const accept = (token: string, over: Record<string, unknown> = {}) => strong.call('POST', '/api/auth/invite/accept', {
+      body: { token, username: `invited.${newId().slice(0, 8)}`, password: 'harbor-quartz-willow-4821', first_name: 'Pat', last_name: 'Invited', rank_id: 'Cpl', ...over },
+    });
+    // One hash at this cost: what every refusal below would take if it hashed first.
+    const { ms: hashMs } = await timed(() => hashPassword('a-password-at-full-strength'));
+
+    const link = invitation();
+    const refusals: Array<{ why: string; status: number; ms: number }> = [];
+    const refused = async (why: string, answer: () => ReturnType<typeof accept>) => {
+      const { result, ms } = await timed(answer);
+      refusals.push({ why, status: result.status, ms });
+    };
+    for (let i = 0; i < 3; i += 1) {
+      await refused('username taken', () => accept(link, { username: 'boletz' }));
+      await refused('unknown rank', () => accept(link, { rank_id: 'zzz' }));
+      // A link sent to no address takes the one its holder gives, which no other account may have.
+      await refused('address in use', () => accept(link, { email: 'BOLETZ@example.mil' }));
+      await refused('invited address has an account', () => accept(invitation('boletz@example.mil')));
+    }
+    assert.deepEqual(refusals.map((r) => r.status), Array(3).fill([400, 400, 400, 409]).flat());
+    for (const r of refusals) assert.ok(r.ms < hashMs / 2, `${r.why}: refused in ${Math.round(r.ms)} ms; one hash takes ${Math.round(hashMs)} ms`);
+
+    // An account opened with the invited address while the answer's hash is made: the answer is refused after the hash.
+    // Four other hashes hold the thread pool first, so the answer is still waiting on its own when the account appears.
+    const busy = Array.from({ length: 4 }, () => hashPassword('a-password-holding-the-pool'));
+    const late = timed(() => accept(invitation('late@example.mil')));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const at = new Date().toISOString();
+    strong.ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, created_at, updated_at) VALUES (?, 'late.holder', 'late@example.mil', 'x', 'Late', 'Holder', ?, ?)`).run(newId(), at, at);
+    const lateAnswer = await late;
+    await Promise.all(busy);
+    assert.deepEqual([lateAnswer.result.status, lateAnswer.result.body?.code], [409, 'account_exists']);
+    assert.ok(lateAnswer.ms > hashMs, `the refusal came after the hash (${Math.round(lateAnswer.ms)} ms; one hash ${Math.round(hashMs)} ms)`);
+
+    // Five answers with one link at once: one opens the account; the rest are refused without a hash of their own.
+    const answers = await Promise.all(Array.from({ length: 5 }, () => timed(() => accept(link))));
+    const statuses = answers.map((a) => a.result.status);
+    assert.deepEqual([...statuses].sort(), [200, 400, 400, 400, 400]);
+    const winner = answers[statuses.indexOf(200)];
+    for (const loser of answers.filter((a) => a.result.status !== 200)) {
+      assert.ok(loser.ms < winner.ms / 2, `a refused answer took ${Math.round(loser.ms)} ms, the one that opened the account ${Math.round(winner.ms)} ms`);
+    }
+    assert.equal(strong.ctx.db.prepare("SELECT COUNT(*) FROM users WHERE last_name = 'Invited'").pluck().get(), 1);
+  });
+});
+
+test('an account import asks again for the session, its confirmation and the permission once its passwords are hashed', async () => {
+  await atFullStrength(async (strong) => {
+    const owner = await strong.setupOperator();
+    const db = strong.ctx.db;
+    const roster = (tag: string) => Buffer.from(['Rank,First Name,Last Name,L2 Command,Fire Team,Username,Email,Temporary Password,Role,Billet',
+      ...Array.from({ length: 24 }, (_, i) => `Cpl,Avery${i},Stone${i},Recheck Command,Team ${i % 3},${tag}${i},,QuartzHarborLane${i}!,Marine,`)].join('\n'));
+    const imported = (tag: string) => db.prepare('SELECT COUNT(*) FROM users WHERE username LIKE ?').pluck().get(`${tag}%`) as number;
+    const signIn = async () => { const res = await strong.login('boletz'); assert.equal(res.status, 200); return res.body.token as string; };
+    // Each import starts, and while it is hashing something changes; the answer comes only after the hashes.
+    const attempt = (token: string, tag: string, change: () => void) => timed(async () => {
+      const answer = strong.call('POST', '/api/orgs/G8/accounts/import?apply=1', { token, raw: roster(tag), headers: { 'content-type': 'text/csv', 'x-vantage-filename': 'roster.csv' } });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      change();
+      const res = await answer;
+      return { status: res.status, code: res.body?.code as string | undefined };
+    });
+    const { ms: hashMs } = await timed(() => hashPassword('a-password-at-full-strength'));
+
+    const ended = await attempt(owner.token, 'ended.', () => db.prepare('UPDATE sessions SET expires_at = ? WHERE id = ?').run(new Date(Date.now() - 60_000).toISOString(), sessionDigest(owner.token)));
+    const lapsedToken = await signIn();
+    const lapsed = await attempt(lapsedToken, 'lapsed.', () => db.prepare('UPDATE sessions SET sudo_until = ? WHERE id = ?').run(new Date(Date.now() - 60_000).toISOString(), sessionDigest(lapsedToken)));
+    const roles = db.prepare('SELECT * FROM org_roles WHERE user_id = ?').all(owner.id) as Array<Record<string, unknown>>;
+    const expired = new Date(Date.now() - 60_000).toISOString();
+    const removed = await attempt(await signIn(), 'removed.', () => db.prepare('UPDATE org_roles SET expires_at = ? WHERE user_id = ?').run(expired, owner.id));
+    assert.deepEqual([ended.result.status, lapsed.result.status, lapsed.result.code], [401, 403, 'sudo_required']);
+    assert.ok([403, 404].includes(removed.result.status), `refused once the Unit Instance role has ended: ${removed.result.status}`);
+    for (const [tag, refused] of [['ended.', ended], ['lapsed.', lapsed], ['removed.', removed]] as const) {
+      assert.equal(imported(tag), 0, `${tag} nothing is written`);
+      assert.ok(refused.ms > hashMs * 3, `${tag} the refusal came after the hashes (${Math.round(refused.ms)} ms; one hash ${Math.round(hashMs)} ms)`);
+    }
+
+    // The control: with nothing changed, the same import is made.
+    for (const role of roles) db.prepare('UPDATE org_roles SET expires_at = ? WHERE org_id = ? AND user_id = ? AND role = ?').run(role.expires_at ?? null, role.org_id, owner.id, role.role);
+    const made = await attempt(await signIn(), 'made.', () => {});
+    assert.equal(made.result.status, 200, JSON.stringify(made.result));
+    assert.equal(imported('made.'), 24);
+  });
 });
