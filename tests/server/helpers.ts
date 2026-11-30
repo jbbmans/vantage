@@ -90,7 +90,7 @@ export async function enroll(app: TestApp, operatorToken: string, unitId: string
   if (roleKey) app.ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(userId, `${unitId}:${roleKey}`, unitId, new Date().toISOString());
 }
 
-type GenAiAnswer = { status?: number; json?: unknown; html?: string };
+export type GenAiAnswer = { status?: number; json?: unknown; html?: string; headers?: Record<string, string> };
 /** A stand-in for the GenAI provider. A handler may answer later (a Promise), as a slow provider would. */
 export function mockGenAi(handler: (body: any, url: string) => GenAiAnswer | Promise<GenAiAnswer>): Promise<{ url: string; close: () => void; calls: any[] }> {
   const calls: any[] = [];
@@ -102,7 +102,7 @@ export function mockGenAi(handler: (body: any, url: string) => GenAiAnswer | Pro
       calls.push({ url: req.url, auth: req.headers.authorization, body });
       void Promise.resolve(handler(body, req.url || '')).then((out) => {
         if (out.html != null) { res.writeHead(out.status || 200, { 'content-type': 'text/html; charset=UTF-8' }); res.end(out.html); return; }
-        res.writeHead(out.status || 200, { 'content-type': 'application/json' });
+        res.writeHead(out.status || 200, { 'content-type': 'application/json', ...out.headers });
         res.end(JSON.stringify(out.json));
       });
     });

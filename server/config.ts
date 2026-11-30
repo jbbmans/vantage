@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAllowedDomains } from './lib/recipientDomains.ts';
 import { pdfDraws } from './lib/winAnsi.ts';
 import type { DeploymentProfile, InstanceTopology } from '../shared/api/platform.ts';
+import { AI_DEFAULT_MODEL } from '../shared/aiModels.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -523,7 +524,7 @@ export function loadConfig(env = process.env): AppConfig {
     throw new Error(`VANTAGE_EMAIL_ALLOWED_DOMAINS: ${named} ${allowed.problems.length === 1 ? 'is not a domain' : 'are not domains'}. List domains separated by commas, such as usmc.mil, mail.mil, or *.usmc.mil for every subdomain of one.`);
   }
 
-  const models = envList(env, 'VANTAGE_GENAI_MODELS', ['gemini-2.5-flash']);
+  const models = envList(env, 'VANTAGE_GENAI_MODELS', [AI_DEFAULT_MODEL]);
   const baseUrl = String(env.VANTAGE_GENAI_BASE_URL || 'https://api.genai.mil/v1').replace(/\/$/, '');
   if (production && !/^https:\/\/([a-z0-9-]+\.)*genai\.mil(\/.*)?$/i.test(baseUrl)) {
     throw new Error('VANTAGE_GENAI_BASE_URL must point at GenAI.mil in production.');
@@ -620,10 +621,11 @@ export function loadConfig(env = process.env): AppConfig {
       defaultModel: env.VANTAGE_GENAI_DEFAULT_MODEL || models[0],
       maxOutputTokens: envInt(env, 'VANTAGE_GENAI_MAX_OUTPUT_TOKENS', 2000, 1, 1_000_000),
       timeoutMs: envInt(env, 'VANTAGE_GENAI_TIMEOUT_MS', 45000, 1000, 600_000),
-      requestsPerMinute: envInt(env, 'VANTAGE_GENAI_REQUESTS_PER_MINUTE', 100, 1, 100_000),
+      // The gateway's default tier: 60 requests a minute and 2,000,000 credits in 24 hours. A token costs a credit or more.
+      requestsPerMinute: envInt(env, 'VANTAGE_GENAI_REQUESTS_PER_MINUTE', 60, 1, 100_000),
       perUserRequestsPerMinute: envInt(env, 'VANTAGE_GENAI_PER_USER_REQUESTS_PER_MINUTE', 12, 1, 10_000),
       // A budget of 0 spends nothing: the assistant answers that the day's budget is used.
-      dailyTokenBudget: envInt(env, 'VANTAGE_GENAI_DAILY_TOKEN_BUDGET', 45_000_000, 0, 1_000_000_000_000),
+      dailyTokenBudget: envInt(env, 'VANTAGE_GENAI_DAILY_TOKEN_BUDGET', 2_000_000, 0, 1_000_000_000_000),
       perUserDailyTokens: envInt(env, 'VANTAGE_GENAI_PER_USER_DAILY_TOKENS', 250_000, 0, 1_000_000_000_000),
     },
     email: {

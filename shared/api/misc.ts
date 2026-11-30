@@ -172,6 +172,12 @@ export interface AiOperatorStatus extends Omit<AiStatus, 'daily'> {
   daily: { requests: number; total_tokens: number; failures: number; budget_tokens: number };
   by_model_30d: AiModelUsage[];
   locked_at: string | null; unlock_url: string | null; last_error_at: string | null; last_error_code: string | number | null;
+  /** The gateway's x-request-id on the last failure, for its support desk. */
+  last_error_request_id: string | null;
+  /** The gateway's 24-hour credit window, as its last answer reported it. */
+  gateway_credits: { limit: number | null; remaining: number; at: string } | null;
+  /** Listed models the gateway is retiring (Deprecation and Sunset headers) or has retired (410), with the successor. */
+  model_notices: Array<{ model: string; status: 'deprecated' | 'retired'; successor: string | null; sunset: string | null; at: string }>;
   key_fingerprint: string | null; base_url: string;
 }
 
