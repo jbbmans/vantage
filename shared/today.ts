@@ -15,8 +15,9 @@ import type { RequestSummary } from './workflowMessages.ts';
  *      tasks (high and critical first);
  *   5. upkeep: drafts they started and have not finished (newest first), then readiness fields left empty.
  *
- * What waits on someone else (a request they asked that can still be answered, work waiting or blocked, and work at
- * verification with a review they asked for) is kept apart: none of it needs them until it moves.
+ * What waits on someone else (a request they asked that can still be answered, work waiting or blocked, work at
+ * verification with a review they asked for, and their own tasks marked waiting) is kept apart: none of it needs them
+ * until it moves.
  */
 
 export type NeedTier = 'overdue' | 'asked' | 'soon' | 'holding' | 'upkeep';
@@ -56,8 +57,8 @@ export interface TodayInput {
 
 export interface TodayList {
   needs: Need[];
-  /** What waits on someone else: their open requests still answerable, and work waiting, blocked or out for review. */
-  waiting: { requests: RequestSummary[]; work: AssignedItem[] };
+  /** What waits on someone else: their open requests still answerable, work waiting, blocked or out for review, and their own tasks marked waiting. */
+  waiting: { requests: RequestSummary[]; work: AssignedItem[]; tasks: NeedTask[] };
   /** How many needs are past due. */
   overdue: number;
 }
@@ -114,7 +115,11 @@ export function todayList(input: TodayInput): TodayList {
   const assigned = input.assigned || [];
   const waitingWork = assigned.filter((a) => a.stage === 'waiting' || a.stage === 'blocked' || outForReview(a, youAsked));
   const holding = assigned.filter((a) => !waitingWork.includes(a));
-  const tasks = (input.tasks || []).filter((t) => me && (t.assignee_id || t.user_id) === me && t.status !== 'completed' && t.status !== 'waiting');
+  const ownTasks = (input.tasks || []).filter((t) => me && (t.assignee_id || t.user_id) === me && t.status !== 'completed');
+  const tasks = ownTasks.filter((t) => t.status !== 'waiting');
+  // A task its owner marked waiting waits on someone else, the earliest due first.
+  const waitingTasks = ownTasks.filter((t) => t.status === 'waiting')
+    .sort((a, b) => (a.due_date === b.due_date ? byText(a.title, b.title) : !a.due_date ? 1 : !b.due_date ? -1 : a.due_date < b.due_date ? -1 : 1));
   const steps = (input.steps || []).filter((s) => s.status === 'in_progress' || s.status === 'planned');
 
   const dated: Need[] = [];
@@ -164,15 +169,22 @@ export function todayList(input: TodayInput): TodayList {
     ...drafts,
     ...reminders(['readiness'], 'upkeep'),
   ];
-  return { needs, waiting: { requests: youAsked.filter((r) => r.can_answer), work: waitingWork }, overdue: overdue.length };
+  return { needs, waiting: { requests: youAsked.filter((r) => r.can_answer), work: waitingWork, tasks: waitingTasks }, overdue: overdue.length };
 }
 
-/** "3 things need you, 1 of them overdue." for the masthead; the count is what the list holds. */
-export function needsLede(list: TodayList, { capped = false }: { capped?: boolean } = {}): string {
+/**
+ * "3 things need you, 1 of them overdue." for the masthead; the count is what the list holds. `capped` says the list may
+ * hold fewer than there are (a request list came back at its length), and `waitingCapped` says the same of what waits.
+ */
+export function needsLede(list: TodayList, { capped = false, waitingCapped = false }: { capped?: boolean; waitingCapped?: boolean } = {}): string {
   const n = list.needs.length;
-  const waiting = list.waiting.requests.length + list.waiting.work.length;
+  const waiting = waitingCount(list);
   const first = n
-    ? `${capped ? `${n} or more` : n} ${n === 1 ? 'thing needs' : 'things need'} you${list.overdue ? `, ${list.overdue} of them overdue` : ''}.`
+    ? `${capped ? `${n} or more` : n} ${n === 1 && !capped ? 'thing needs' : 'things need'} you${list.overdue ? `, ${list.overdue} of them overdue` : ''}.`
     : 'Nothing needs you right now.';
-  return waiting ? `${first} ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting on someone else.` : first;
+  if (!waiting) return first;
+  return waitingCapped ? `${first} ${waiting} or more are waiting on someone else.` : `${first} ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting on someone else.`;
 }
+
+/** How many things wait on someone else. */
+export const waitingCount = (list: TodayList) => list.waiting.requests.length + list.waiting.work.length + list.waiting.tasks.length;

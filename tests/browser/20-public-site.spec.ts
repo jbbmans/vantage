@@ -7,12 +7,20 @@ test.describe('the public site', () => {
     await page.goto('/display', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Vantage', level: 1, exact: true })).toBeVisible();
 
+    // Every section and heading is opaque and visible at rest, so nothing waits on a scroll to fade in.
     const invisible = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('[data-reveal]'))
-        .filter((el) => Number(getComputedStyle(el).opacity) < 0.99)
-        .map((el) => el.className || el.tagName));
-
-    expect(invisible, `sections still transparent at rest: ${invisible.join(', ')}`).toEqual([]);
+      Array.from(document.querySelectorAll('main section, main h2, main h3, main p'))
+        .filter((el) => {
+          for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (Number(style.opacity) < 0.99 || style.visibility !== 'visible' || (style.transform !== 'none' && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(style.transform))) return true;
+          }
+          return false;
+        })
+        .filter((el) => !el.closest('details:not([open])'))
+        .map((el) => el.id || el.className || el.tagName));
+    expect(await page.locator('main section').count(), 'the page has its sections').toBeGreaterThan(4);
+    expect(invisible, `still hidden at rest: ${invisible.join(', ')}`).toEqual([]);
   });
 
   test('carries its substance in the first render, not after a scroll', async ({ page }) => {

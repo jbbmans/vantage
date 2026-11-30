@@ -10,7 +10,8 @@ Round 2, from `3892579` ([ADR-0055](engineering/ADR/0055-today-and-public-page.m
 
 - **Needs you** (`shared/today.ts`, `src/pages/Dashboard.tsx`): Today's one list of what needs the person, in the order
   to take it: overdue, questions and reviews (with duty returned to them and requests nobody can answer any more), due
-  within 14 days, held work and tasks, then drafts and readiness gaps. What waits on someone else stays apart. The list
+  within 14 days, held work and tasks, then drafts and readiness gaps. What waits on someone else (including the
+  person's own tasks marked waiting) stays apart. The list
   waits for every read it uses and says when one failed. A leader's section figures come first; Needs a decision and
   Who holds what follow the list. Today no longer repeats Log activity; Quick capture is gone.
 - **The public page** (`src/pages/PublicSite.tsx`, `PublicSite.css`, `src/config/site.ts`): an information page in dress
@@ -20,7 +21,8 @@ Round 2, from `3892579` ([ADR-0055](engineering/ADR/0055-today-and-public-page.m
   Where there is no public page (MCEN), the trust pages hide their links into it (`unpublished`, `data-public-site`).
 - **Accessibility page:** the films have no caption track yet; it now says so.
 - **Tests:** `tests/server/today.test.ts`, `tests/server/landingPage.test.ts`, `tests/browser/70-home-pages.spec.ts`
-  (axe at 320, 390, 768 and 1280 px, light and dark); specs 06, 20, 22 and 54, `publicSeo` and `deployment` follow.
+  (the order, eight rows and Show all, axe at 320, 390, 768 and 1280 px, light and dark, for the public page, the trust
+  pages and Today); specs 06, 20, 22 and 54, `publicSeo` and `deployment` follow.
 
 ## What changed (2026-11-30: owner and admin dashboard, part 3, jobs, graphs and the Database page)
 
