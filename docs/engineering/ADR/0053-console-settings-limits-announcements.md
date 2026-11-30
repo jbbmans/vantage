@@ -77,8 +77,8 @@ Read on `4e14a97`:
    hours after it was asked. The ceiling and floor are checked when it is asked and again when it is carried out. Only the
    one who asked carries it out, for exactly the value approved, once: the approval is used up inside the transaction
    that saves the limit, so the two commit or roll back together. The holders who may answer are told without the
-   reason, it waits for them under Waiting on you, and only holders of `platform.settings` read why somebody asked.
-   Every step is audited as enterprise (`limit_change_requested`, `_approved`, `_denied`, `_cancelled`,
+   reason, and it waits for them under Waiting on you. On the Limits page only holders of `platform.settings` read why
+   somebody asked; the reason is also kept in the audit trail, as a credential change's is (ADR-0013). Every step is audited as enterprise (`limit_change_requested`, `_approved`, `_denied`, `_cancelled`,
    `limit_changed`), and the change's history row names the approver.
 6. `PUT /api/platform/runtime` refuses `limits` (`use_limits`) and `announcement` (`use_announcements`).
 

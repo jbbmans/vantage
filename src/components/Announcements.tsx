@@ -57,7 +57,13 @@ function AnnouncementForm({ initial, submitLabel, onSubmit, onCancel }: {
   const submit = async () => {
     setBusy(true); setErrors({}); setProblem(null);
     try {
-      await onSubmit({ message, ...(startFixed ? {} : { startsAt: fromLocalInput(starts) }), endsAt: fromLocalInput(ends) });
+      // A time left as it was is not sent again: in the hour a clock repeats, the typed time could read as the other one.
+      const same = (typed: string, was: string | null | undefined) => Boolean(initial) && typed === toLocalInput(was);
+      await onSubmit({
+        message,
+        ...(startFixed || same(starts, initial?.startsAt) ? {} : { startsAt: fromLocalInput(starts) }),
+        ...(same(ends, initial?.endsAt) ? {} : { endsAt: fromLocalInput(ends) }),
+      });
       if (!initial) { setMessage(''); setStarts(''); setEnds(''); }
     } catch (e) {
       const fieldErrors = e instanceof api.ApiError ? e.fieldErrors || {} : {};
@@ -119,33 +125,40 @@ export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { 
   const [editing, setEditing] = useState<Announcement | null>(null);
   const [withdrawing, setWithdrawing] = useState<Announcement | null>(null);
   const [busy, setBusy] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
   if (q.isPending) return <Skeleton className="h-64" />;
   if (q.error || !q.data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} /></div>;
-  const refresh = () => { void q.refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); };
+  const refresh = async () => { refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); await q.refetch(); };
   const open = q.data.announcements.filter((a) => a.state === 'showing' || a.state === 'scheduled');
   const closed = q.data.announcements.filter((a) => a.state === 'ended' || a.state === 'withdrawn');
   const full = open.length >= q.data.most;
   const post = async (body: api.AnnouncementBody) => {
     await withSudo(() => source.post(body));
     toast.success(body.startsAt && Date.parse(body.startsAt) > Date.now() ? 'Scheduled. It appears on its own at the start.' : 'Posted. It shows now.');
-    refresh();
+    void refresh();
   };
   const edit = async (body: api.AnnouncementBody) => {
     if (!editing) return;
     await withSudo(() => source.edit(editing.id, body));
-    toast.success('Announcement changed.'); setEditing(null); refresh();
+    toast.success('Announcement changed.'); setEditing(null); void refresh();
   };
   const withdraw = async () => {
     if (!withdrawing) return;
     setBusy(true);
-    try { await withSudo(() => source.withdraw(withdrawing.id)); toast.success('Withdrawn. It is gone from every page.'); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); setWithdrawing(null); }
+    try {
+      await withSudo(() => source.withdraw(withdrawing.id)); toast.success('Withdrawn. It is gone from every page.');
+      await refresh();
+      // Its row has moved with its buttons: once the dialog has closed, focus goes to the list it was in.
+      window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) list.current?.focus(); }, 300);
+    } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); setWithdrawing(null); }
   };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel title="Showing and scheduled" subtitle={`Shown to ${audience}`} className="lg:col-span-2">
-        {open.length ? <ul className="divide-y divide-line">{open.map((a) => <AnnouncementRow key={a.id} a={a} canEdit={canEdit} onEdit={() => setEditing(a)} onWithdraw={() => setWithdrawing(a)} />)}</ul>
-          : <p className="text-sm text-ink-3">Nothing shows now, and nothing is scheduled.</p>}
+        <div ref={list} tabIndex={-1} role="group" aria-label="Announcements showing and scheduled" className="outline-none">
+          {open.length ? <ul className="divide-y divide-line">{open.map((a) => <AnnouncementRow key={a.id} a={a} canEdit={canEdit} onEdit={() => setEditing(a)} onWithdraw={() => setWithdrawing(a)} />)}</ul>
+            : <p className="text-sm text-ink-3">Nothing shows now, and nothing is scheduled.</p>}
+        </div>
       </Panel>
       {canEdit ? (
         <Panel title="New announcement" subtitle={full ? `${q.data.most} are showing or scheduled, the most at once. Withdraw one first.` : `Up to ${q.data.most} may show or wait to at once`}>

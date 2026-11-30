@@ -678,7 +678,8 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   window, sessions per person, failed sign-ins before a lock and the two request rate limits change only with a second
   holder of `platform.settings`'s approval of exactly that value: never the one who asked, carried out once by the one who
   asked within 24 hours, used up in the transaction that saves it. The ceiling is checked again then. Lowering a session
-  limit shortens open sessions at once. Approvers are told without the reason; only holders of `platform.settings` read it.
+  limit shortens open sessions at once. Approvers are told without the reason. On the Limits page only holders of
+  `platform.settings` read it; it is kept in the audit trail, as a credential change's reason is.
 - **Announcements carry no record.** A message, a start and an end. A Unit Instance's goes only to its members and the
   holders of a role there, never to the sign-in page or another Unit Instance. The read that shows them is a background
   read, so a page left open never keeps an idle session alive, and it stays open during maintenance.

@@ -119,12 +119,12 @@ test('a limit above what the deployment allows is refused at its field, and a lo
     await toast(page, 'Largest attachment follows the deployment again.');
     await expect(item).toContainText('Follows the deployment');
 
-    // A security control asks a second Vantage Administrator instead of saving.
+    // A security control takes a second Vantage Administrator. With nobody else holding the permission, the page says so
+    // and offers no change it could never carry out.
     const idle = page.locator('[data-limit="idleMinutes"]');
     await expect(idle).toContainText('Two people');
-    await idle.getByRole('button', { name: 'Change idle sign-out' }).click();
-    await expect(idle.getByRole('button', { name: 'Ask for approval' })).toBeDisabled();
-    await idle.getByRole('button', { name: 'Cancel' }).click();
+    await expect(idle).toContainText('nobody can approve a change to it');
+    await expect(idle.getByRole('button', { name: 'Change idle sign-out' })).toHaveCount(0);
   } finally {
     await page.request.put('/api/platform/limits/attachmentMaxBytes', { headers: H, data: { value: null } });
   }

@@ -375,7 +375,10 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
 
             <NoticeList notices={notices} nowMs={noticesAt} variant="auth" />
             {owners && status?.needsSetup && <div className="auth-notice accent">Vantage is not set up yet. <a className="link" href={appHref('/setup')}>Set it up in the app</a>, then come back here.</div>}
-            {status?.maintenance && <div className="auth-notice warn">{status.maintenanceNotice?.message ?? 'Vantage is in maintenance.'} Only Vantage staff can sign in right now.</div>}
+            {/* Always on the page, so a screen reader hears it when scheduled maintenance closes the service while it is open. */}
+            <div aria-live="polite">
+              {status?.maintenance && <div className="auth-notice warn">{status.maintenanceNotice?.message ?? 'Vantage is in maintenance.'} Only Vantage staff can sign in right now.</div>}
+            </div>
             {(serverError || statusError) && (
               <div className="auth-notice error">
                 <WifiOff /><span>{serverError || statusError}</span>

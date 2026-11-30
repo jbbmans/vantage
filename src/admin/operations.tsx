@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Fingerprint, Play, Power, RefreshCw, Wrench } from 'lucide-react';
@@ -487,6 +487,7 @@ export function Maintenance() {
   const [confirmStart, setConfirmStart] = useState(false);
   const [ending, setEnding] = useState(false); const [note, setNote] = useState('');
   const [moving, setMoving] = useState(false); const [newEnd, setNewEnd] = useState(''); const [endError, setEndError] = useState<string | null>(null);
+  const refreshHistory = useHistoryRefresh();
   const [results, setResults] = useState<Record<string, TaskResult>>({}); const [running, setRunning] = useState(''); const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
@@ -510,7 +511,7 @@ export function Maintenance() {
     const id = data?.window?.scheduledId;
     if (!id) return;
     setBusy(true); setEndError(null);
-    try { await withSudo(() => api.platformRescheduleMaintenance(id, { endsAt: fromLocalInput(newEnd) ?? '' })); toast.success('Moved. Vantage opens again at the new end.'); setMoving(false); refresh(); }
+    try { await withSudo(() => api.platformRescheduleMaintenance(id, { endsAt: fromLocalInput(newEnd) ?? '' })); toast.success('Moved. Vantage opens again at the new end.'); setMoving(false); refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); }
     catch (e) { setEndError(api.errorText(e)); } finally { setBusy(false); }
   };
   const run = async (key: string) => {
@@ -585,7 +586,7 @@ export function Maintenance() {
         body={<><p>People signed in are stopped at their next request, and nobody else can sign in until maintenance ends. Every other Vantage staff member is told.</p><p className="mt-2 text-ink-3">Reason: {draft.reason.trim()}</p></>}
         confirmLabel="Start maintenance" onConfirm={start} />
       <Dialog open={moving} onOpenChange={setMoving} title="Move the planned end?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setMoving(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!newEnd} onClick={moveEnd}>Move it</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setMoving(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!newEnd || newEnd === toLocalInput(data.window?.until)} onClick={moveEnd}>Move it</Button></>}>
         <Field label="Opens again" hint={`in your browser’s time zone, within ${Math.round(data.scheduleLimits.longestHours / 24)} days of the start`} error={endError}><Input type="datetime-local" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} /></Field>
       </Dialog>
       <Dialog open={ending} onOpenChange={setEnding} title="End maintenance and open Vantage again?" size="sm"
@@ -602,7 +603,8 @@ const WINDOW_STATE: Record<ScheduledMaintenanceState, { label: string; tone: Ton
 type WindowDraft = { reason: string; message: string; startsAt: string; endsAt: string };
 const draftOf = (w?: ScheduledMaintenance | null): WindowDraft => ({ reason: w?.reason ?? '', message: w?.message ?? '', startsAt: toLocalInput(w?.startsAt), endsAt: toLocalInput(w?.endsAt) });
 
-function WindowForm({ initial, limits, submitLabel, onSubmit, onCancel }: { initial?: ScheduledMaintenance; limits: MaintenanceReport['scheduleLimits']; submitLabel: string; onSubmit: (body: { reason: string; message: string | null; startsAt: string; endsAt: string }) => Promise<void>; onCancel?: () => void }) {
+type WindowBody = { reason: string; message: string | null; startsAt?: string; endsAt?: string };
+function WindowForm({ initial, limits, submitLabel, onSubmit, onCancel }: { initial?: ScheduledMaintenance; limits: MaintenanceReport['scheduleLimits']; submitLabel: string; onSubmit: (body: WindowBody) => Promise<void>; onCancel?: () => void }) {
   const [draft, setDraft] = useState<WindowDraft>(() => draftOf(initial));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -614,7 +616,9 @@ function WindowForm({ initial, limits, submitLabel, onSubmit, onCancel }: { init
   const submit = async () => {
     setBusy(true); setErrors({}); setProblem(null);
     try {
-      await onSubmit({ reason: draft.reason.trim(), message: draft.message.trim() || null, startsAt: fromLocalInput(draft.startsAt) ?? '', endsAt: fromLocalInput(draft.endsAt) ?? '' });
+      // A time left as it was is not sent again: in the hour a clock repeats, the typed time could read as the other one.
+      const kept = (typed: string, was: string | undefined) => (initial && was !== undefined && typed === toLocalInput(was) ? undefined : fromLocalInput(typed) ?? '');
+      await onSubmit({ reason: draft.reason.trim(), message: draft.message.trim() || null, startsAt: kept(draft.startsAt, initial?.startsAt), endsAt: kept(draft.endsAt, initial?.endsAt) });
       if (!initial) setDraft(draftOf(null));
     } catch (e) {
       const fieldErrors = e instanceof api.ApiError ? e.fieldErrors || {} : {};
@@ -646,15 +650,20 @@ function ScheduledWindows({ report, allowed, refresh }: { report: MaintenanceRep
   const refreshHistory = useHistoryRefresh();
   const [editing, setEditing] = useState<ScheduledMaintenance | null>(null);
   const [cancelling, setCancelling] = useState<ScheduledMaintenance | null>(null);
-  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false); const [cancelError, setCancelError] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const after = () => { refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); };
   const upcoming = report.scheduled.filter((w) => w.status === 'scheduled');
   const past = report.scheduled.filter((w) => w.status !== 'scheduled');
   const cancel = async () => {
     if (!cancelling) return;
-    setBusy(true);
-    try { await withSudo(() => api.platformCancelMaintenance(cancelling.id, note.trim() || undefined)); toast.success('Cancelled. Nobody is told of it any more.'); setNote(''); after(); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); setCancelling(null); }
+    setBusy(true); setCancelError(null);
+    try {
+      await withSudo(() => api.platformCancelMaintenance(cancelling.id, note.trim() || undefined));
+      toast.success('Cancelled. Nobody is told of it any more.'); setNote(''); setCancelling(null); after();
+      // Its row is gone with its buttons: focus goes to the list it was in.
+      window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) list.current?.focus(); }, 300);
+    } catch (e) { setCancelError(api.errorText(e)); } finally { setBusy(false); }
   };
   const row = (w: ScheduledMaintenance) => (
     <li key={w.id} className="py-3 first:pt-0 last:pb-0" data-window={w.status}>
@@ -667,7 +676,7 @@ function ScheduledWindows({ report, allowed, refresh }: { report: MaintenanceRep
         {allowed && w.status === 'scheduled' && (
           <div className="flex gap-1">
             <Button size="sm" variant="ghost" onClick={() => setEditing(w)} aria-label={`Change the maintenance scheduled for ${formatStamp(w.startsAt)}`}>Change</Button>
-            <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => setCancelling(w)} aria-label={`Cancel the maintenance scheduled for ${formatStamp(w.startsAt)}`}>Cancel</Button>
+            <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => { setCancelError(null); setCancelling(w); }} aria-label={`Cancel the maintenance scheduled for ${formatStamp(w.startsAt)}`}>Cancel</Button>
           </div>
         )}
       </div>
@@ -676,11 +685,13 @@ function ScheduledWindows({ report, allowed, refresh }: { report: MaintenanceRep
   return (
     <>
       <Panel title="Scheduled ahead" subtitle="Everyone is told in advance; Vantage closes on its own at the start and opens again at the planned end">
-        {upcoming.length ? <ul className="divide-y divide-line">{upcoming.map(row)}</ul> : <p className="text-sm text-ink-3">Nothing is scheduled.</p>}
+        <div ref={list} tabIndex={-1} aria-label="Maintenance scheduled ahead" role="group" className="outline-none">
+          {upcoming.length ? <ul className="divide-y divide-line">{upcoming.map(row)}</ul> : <p className="text-sm text-ink-3">Nothing is scheduled.</p>}
+        </div>
         {allowed ? (
           <div className="mt-4 border-t border-line pt-4">
             <h3 className="mb-2 text-sm font-semibold text-ink">Schedule maintenance</h3>
-            <WindowForm limits={report.scheduleLimits} submitLabel="Schedule" onSubmit={async (body) => { await withSudo(() => api.platformScheduleMaintenance(body)); toast.success('Scheduled. Everyone is told from now on.'); after(); }} />
+            <WindowForm limits={report.scheduleLimits} submitLabel="Schedule" onSubmit={async (body) => { await withSudo(() => api.platformScheduleMaintenance({ ...body, startsAt: body.startsAt ?? '', endsAt: body.endsAt ?? '' })); toast.success('Scheduled. Everyone is told from now on.'); after(); }} />
           </div>
         ) : <p className="mt-3 text-sm text-ink-2">Scheduling maintenance takes Controlled maintenance, which Vantage Administrators hold.</p>}
         {past.length > 0 && (
@@ -700,7 +711,7 @@ function ScheduledWindows({ report, allowed, refresh }: { report: MaintenanceRep
       <Dialog open={Boolean(cancelling)} onOpenChange={(o) => { if (!o) setCancelling(null); }} title="Cancel this scheduled maintenance?" size="sm"
         footer={<><Button variant="ghost" onClick={() => setCancelling(null)}>Keep it</Button><Button variant="danger" loading={busy} onClick={cancel}>Cancel it</Button></>}>
         {cancelling && <p className="text-sm text-ink-2">{formatStamp(cancelling.startsAt)} to {formatStamp(cancelling.endsAt)}. Vantage will not close then, and the notice goes from every page.</p>}
-        <Field label="Note" hint="optional; goes in the audit trail" className="mt-3"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="The move is postponed a week" /></Field>
+        <Field label="Note" hint="optional; goes in the audit trail" className="mt-3" error={cancelError}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="The move is postponed a week" /></Field>
       </Dialog>
     </>
   );
@@ -708,7 +719,27 @@ function ScheduledWindows({ report, allowed, refresh }: { report: MaintenanceRep
 
 /** Across every page of the console while maintenance is on, so nobody forgets it. */
 export function MaintenanceBanner() {
-  const { data } = useAdmin<MaintenanceReport>('maintenance', api.platformMaintenanceState);
+  const { data, dataUpdatedAt } = useAdmin<MaintenanceReport>('maintenance', api.platformMaintenanceState);
+  const qc = useQueryClient();
+  // The service closes and opens on its own at a scheduled start and planned end: the console reads its state again
+  // then, in the background, so it never keeps an idle session alive or asks for step-up by itself.
+  const nextMoment = data ? [
+    ...data.scheduled.filter((w) => w.status === 'scheduled').map((w) => w.startsAt),
+    ...(data.maintenance && data.window?.scheduledId && data.window.until ? [data.window.until] : []),
+  ].sort()[0] ?? null : null;
+  useEffect(() => {
+    if (!nextMoment) return;
+    const due = Date.parse(nextMoment) - Date.now();
+    // Past and still not acted on: the service acts within the minute, so look again shortly, for ten minutes at most.
+    if (due < -10 * 60_000) return;
+    const wait = due > 0 ? Math.min(due + 1_500, 2 ** 31 - 1) : 15_000;
+    const timer = window.setTimeout(() => {
+      api.platformMaintenanceStateBackground()
+        .then((fresh) => qc.setQueryData(['admin', 'maintenance'], fresh))
+        .catch(() => undefined);
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [nextMoment, dataUpdatedAt, qc]);
   if (!data?.maintenance) return null;
   return (
     <div role="status" className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-sm text-ink lg:px-8">
