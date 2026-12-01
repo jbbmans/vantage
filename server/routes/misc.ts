@@ -1,10 +1,12 @@
 import { Router } from 'express';
+import type { AppContext } from '../context.ts';
 import { z } from 'zod';
 import { ingest, record } from '../services/telemetry.ts';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { freshAuthority } from '../auth/fresh.ts';
+import { sendExport, type Authority } from '../services/exportLane.ts';
 import { scopeFor, can, PERMISSIONS, detailUnitsFor, subjectUnits } from '../authz/scope.ts';
 import { buildReport, periodBounds, subjectWhere, trackOf } from '../services/reports.ts';
 import { metricsReport, metricContributors, defaultPeriod } from '../services/metrics.ts';
@@ -85,16 +87,16 @@ function reportTarget(req: Parameters<Parameters<typeof wrap>[0]>[0]) {
 }
 
 /**
- * After a PDF is drawn, and before it is sent (ADR-0035): the reader's session must still be live and, for another
- * Marine's report, the reader must still open that Marine's records in every unit it was drawn from, both read afresh.
+ * When a report's file has its turn in the export lane, and again once it is drawn (ADR-0035): for another Marine's
+ * report, the reader must still open that Marine's records in every unit it was decided on, and for their records as a
+ * spreadsheet, still hold the export permission in each, all read afresh. Their own report needs only their session,
+ * which the lane asks for.
  */
-function stillReportable(req: Parameters<Parameters<typeof wrap>[0]>[0], userId: string, unitIds: string[]) {
-  const { scope } = freshAuthority(req.ctx, req.sessionId, req.user.id);
-  if (userId === req.user.id) return;
-  const units = detailUnitsFor(req.ctx, scope, userId);
-  if (!unitIds.length || !unitIds.every((u) => units.includes(u))) {
-    throw forbidden('Your access changed while the file was being drawn. Run the report again.', 'access_changed');
-  }
+function stillReportable(ctx: AppContext, now: Authority, userId: string, unitIds: string[], { exporting = false } = {}) {
+  if (userId === now.user.id) return;
+  const units = detailUnitsFor(ctx, now.scope, userId);
+  const still = unitIds.length > 0 && unitIds.every((u) => units.includes(u) && (!exporting || can(now.scope, PERMISSIONS.EXPORT_DATA, u)));
+  if (!still) throw forbidden('Your access changed while the file was being prepared. Run the report again.', 'access_changed');
 }
 
 // The period's days stay plain text here, so a bad one reaches the range rule, which names its field (ADR-0039).
@@ -166,16 +168,24 @@ miscRouter.get('/studio/reports/:id/revisions/:revision', wrap((req, res) => {
   res.json({ draft, revision, drift: revisionDrift(req.ctx, draft.id, revision.revision, revision) });
 }));
 
-miscRouter.get('/studio/reports/:id/revisions/:revision/export.txt', wrap((req, res) => {
-  const scope = scopeFor(req.ctx, req.user, req);
-  const draft = readableDraft(req.ctx, req.user, scope, String(req.params.id));
+miscRouter.get('/studio/reports/:id/revisions/:revision/export.txt', wrap(async (req, res) => {
+  const id = String(req.params.id);
   const revision = Number(req.params.revision);
-  const text = renderRevisionText(req.ctx, draft.id, revision);
-  audit(req.ctx, { actor_id: req.user.id, action: 'export_report_revision', entity: 'report_revisions', entity_id: `${draft.id}:${revision}`, subject_id: draft.subject_id, unit_id: draft.unit_id, ip: clientIp(req), privateEntry: draft.visibility === 'private' });
-  res.setHeader('content-type', 'text/plain; charset=utf-8');
-  res.setHeader('content-disposition', `attachment; filename="vantage-report-r${revision}.txt"`);
-  record(req.ctx, 'report.exported', { revision, format: 'txt' }, { id: req.user.id });
-  res.send(text);
+  readableDraft(req.ctx, req.user, scopeFor(req.ctx, req.user, req), id);
+  renderRevisionText(req.ctx, id, revision);
+  await sendExport(req, res, {
+    authority: 'session',
+    draw: async (spool, turn) => {
+      const draft = readableDraft(req.ctx, turn.user, turn.scope, id);
+      await spool.write(renderRevisionText(req.ctx, draft.id, revision));
+      return {
+        filename: `vantage-report-r${revision}.txt`, contentType: 'text/plain; charset=utf-8',
+        stillHeld: (after) => { readableDraft(req.ctx, after.user, after.scope, id); },
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_report_revision', entity: 'report_revisions', entity_id: `${draft.id}:${revision}`, subject_id: draft.subject_id, unit_id: draft.unit_id, ip: clientIp(req), privateEntry: draft.visibility === 'private' }),
+        sent: () => record(req.ctx, 'report.exported', { revision, format: 'txt' }, { id: req.user.id }),
+      };
+    },
+  });
 }));
 
 // A window is a preset by name, or two real days in order and two years at most (ADR-0038). All time is asked for by
@@ -284,49 +294,67 @@ miscRouter.get('/statistics', wrap((req, res) => {
 
 miscRouter.get('/reports/analysis.pdf', wrap(async (req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
-  const report = buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track });
-  const base = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
-  // Its handling line is the one every report carries (ADR-0020).
-  const pdf = await renderAnalysisPdf({ report, narrative: withEdits(base.narrative, q.narrative), pkg: base.pkg, classification: req.ctx.runtime.reportMarking });
-  stillReportable(req, userId, unitIds);
-  audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `analysis; ${report.label}`, ip: clientIp(req) });
-  const file = `vantage-analysis-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`;
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
-  res.send(pdf);
+  await sendExport(req, res, {
+    authority: 'session',
+    draw: async (spool, turn) => {
+      stillReportable(req.ctx, turn, userId, unitIds);
+      const report = buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track });
+      const base = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
+      // Its handling line is the one every report carries (ADR-0020).
+      await spool.write(await renderAnalysisPdf({ report, narrative: withEdits(base.narrative, q.narrative), pkg: base.pkg, classification: req.ctx.runtime.reportMarking }));
+      return {
+        filename: `vantage-analysis-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`, contentType: 'application/pdf',
+        stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds),
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `analysis; ${report.label}`, ip: clientIp(req) }),
+      };
+    },
+  });
 }));
 
 miscRouter.get('/reports/pdf', wrap(async (req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
-  const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
-  const title = `${report.track === 'fitrep' ? 'FITREP' : 'JEPES'} input`;
-  const pdf = await renderReportPdf({
-    title, subject: report.subject, unitLine: report.units.map((u) => u.short_name || u.name).join(', '), period: report.label, track: report.track,
-    generatedAt: report.generatedAt, narrative: withEdits(report.narrative, q.narrative), pkg: report.pkg, metrics: report.metrics, counts: report.counts, awards: report.awards, trainings: report.trainings, worksheet: report.worksheet,
+  await sendExport(req, res, {
+    authority: 'session',
+    draw: async (spool, turn) => {
+      stillReportable(req.ctx, turn, userId, unitIds);
+      const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
+      const title = `${report.track === 'fitrep' ? 'FITREP' : 'JEPES'} input`;
+      await spool.write(await renderReportPdf({
+        title, subject: report.subject, unitLine: report.units.map((u) => u.short_name || u.name).join(', '), period: report.label, track: report.track,
+        generatedAt: report.generatedAt, narrative: withEdits(report.narrative, q.narrative), pkg: report.pkg, metrics: report.metrics, counts: report.counts, awards: report.awards, trainings: report.trainings, worksheet: report.worksheet,
+      }));
+      return {
+        filename: `vantage-${report.track}-input-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`, contentType: 'application/pdf',
+        stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds),
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: report.label, ip: clientIp(req) }),
+      };
+    },
   });
-  stillReportable(req, userId, unitIds);
-  audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: report.label, ip: clientIp(req) });
-  const file = `vantage-${report.track}-input-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`;
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
-  res.send(pdf);
 }));
 
-miscRouter.get('/reports/csv', wrap((req, res) => {
+miscRouter.get('/reports/csv', wrap(async (req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
   // The file holds every unit read, so it leaves only with the export permission in each of them.
   const scope = scopeFor(req.ctx, req.user, req);
   if (userId !== req.user.id && !(unitIds.length && unitIds.every((u) => can(scope, PERMISSIONS.EXPORT_DATA, u)))) throw forbidden('Exporting another Marine’s records needs the export permission in every unit it reads.');
-  const { where, params } = subjectWhere(userId, unitIds);
-  // Every entry with a day in the period, one that began before it and ran into it included (ADR-0018). All time with
-  // no days given is every entry, undated ones too.
-  const bounds = q.period === 'all' && !q.from ? null : periodBounds(q.period, q.from, q.to, zoneOf(req.ctx, req.user));
-  const period = periodClause('activities', 'activities', bounds?.from, bounds?.to);
-  const rows = (req.ctx.db.prepare(`SELECT * FROM activities WHERE ${where} AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC`).all(...params, ...period.params) as Array<Record<string, unknown>>).map((r) => hydrate(r, 'activities')!);
-  audit(req.ctx, { actor_id: req.user.id, action: 'export_csv', entity: 'activities', subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `${rows.length} rows; ${bounds ? bounds.label : 'All time'}`, ip: clientIp(req) });
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="vantage-activities-${now().slice(0, 10)}.csv"`);
-  res.send(`\uFEFF${rowsToCsv(rows.map(activityToCsvRow), ACTIVITY_CSV_COLUMNS.map((c) => c.header))}`);
+  await sendExport(req, res, {
+    authority: 'session',
+    draw: async (spool, turn) => {
+      stillReportable(req.ctx, turn, userId, unitIds, { exporting: true });
+      const { where, params } = subjectWhere(userId, unitIds);
+      // Every entry with a day in the period, one that began before it and ran into it included (ADR-0018). All time with
+      // no days given is every entry, undated ones too.
+      const bounds = q.period === 'all' && !q.from ? null : periodBounds(q.period, q.from, q.to, zoneOf(req.ctx, turn.user));
+      const period = periodClause('activities', 'activities', bounds?.from, bounds?.to);
+      const rows = (req.ctx.db.prepare(`SELECT * FROM activities WHERE ${where} AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC`).all(...params, ...period.params) as Array<Record<string, unknown>>).map((r) => hydrate(r, 'activities')!);
+      await spool.write(`\uFEFF${rowsToCsv(rows.map(activityToCsvRow), ACTIVITY_CSV_COLUMNS.map((c) => c.header))}`);
+      return {
+        filename: `vantage-activities-${now().slice(0, 10)}.csv`, contentType: 'text/csv; charset=utf-8',
+        stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds, { exporting: true }),
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_csv', entity: 'activities', subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `${rows.length} rows; ${bounds ? bounds.label : 'All time'}`, ip: clientIp(req) }),
+      };
+    },
+  });
 }));
 
 miscRouter.get('/ai/status', wrap((req, res) => res.json(aiStatus(req.ctx, { userId: req.user.id }))));

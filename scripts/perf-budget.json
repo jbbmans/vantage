@@ -24,6 +24,12 @@
       "statements": 18,
       "stallMs": 900
     },
+    "unit-export": {
+      "scale": "every date over 50,000 shared entries, about 30 MB (before: the loop held 360 to 430 ms while the whole file was built in memory)",
+      "ms": 2000,
+      "statements": 160,
+      "stallMs": 150
+    },
     "account-import": {
       "scale": "500 accounts at 600,000 iterations; the suite imports 40 (before: the loop held for the whole import, about 40 s)",
       "rows": 500,

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { HttpError, badRequest, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { requireAuth, stepUpOnInstanceAuthority, assertSudo } from '../auth/middleware.ts';
-import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, visibleUserIds, detailUnitsFor, unitsWith, membersAcross, sameInstance, orgOfUnit, orgCan } from '../authz/scope.ts';
+import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, visibleUserIds, detailUnitsFor, unitsWith, sameInstance, orgOfUnit, orgCan } from '../authz/scope.ts';
 import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, type RoleRow } from '../services/org.ts';
 import { explainAccess } from '../services/explain.ts';
 import { audit } from '../services/audit.ts';
@@ -21,7 +21,6 @@ import { withCourseDetail } from '../services/courses.ts';
 import { canRead, type RecordRow } from '../authz/records.ts';
 import { newId, now } from '../lib/ids.ts';
 import { readableSubtree, unitDashboard, unitOverview } from '../services/dashboard.ts';
-import { recordPeriodClause } from '../services/timeframes.ts';
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
 import { listPermissions, NAMED_ONLY_BITS, RECORD_READING_BITS, ROLE_TEMPLATE } from '../../shared/permissions.ts';
@@ -42,6 +41,8 @@ import { withCounselingDetail } from '../services/counselings.ts';
 import { addResponsibility, assignmentSchema, bulkPersonnel, bulkSchema, changeAssignment, endResponsibility, personnelAccess, personnelRecord, personnelRoster, profileUnitsFor, responsibilitySchema, supervisorCandidates, withPersonnelNote } from '../services/personnelRecords.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
 import { limitOf } from '../services/limits.ts';
+import { sendExport } from '../services/exportLane.ts';
+import { unitExport } from '../services/unitExport.ts';
 
 export const orgRouter = Router();
 orgRouter.use(requireAuth);
@@ -169,30 +170,8 @@ orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
   res.json({ unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null });
 }));
 
-orgRouter.get('/units/:unitId/export', wrap((req, res) => {
-  const unitId = String(req.params.unitId);
-  const scope = scopeFor(req.ctx, req.user, req);
-  const unit = getUnit(req.ctx, unitId);
-  if (!unit) throw notFound('No such unit.');
-  // Exporting a unit's shared records is reading them: the units it holds are those the exporter reads in their own
-  // right and may export, as the dashboard and the report center decide it (readableSubtree). A role that does not reach
-  // down (position 0) exports its own unit alone, and exporting needs View shared records as well as Export data.
-  if (!can(scope, PERMISSIONS.EXPORT_DATA, unitId) || !can(scope, PERMISSIONS.VIEW_RECORDS, unitId)) throw forbidden('You cannot export that unit.');
-  // Two days hold only the records in them, each by the days it covers (ADR-0018), a task by its due day; neither day,
-  // every shared record, as the export has always held (ADR-0039). The roster is the unit's today either way.
-  const range = checkRange(req.query);
-  const unitIds = readableSubtree(req.ctx, scope, unitId).units.filter((u) => can(scope, PERMISSIONS.EXPORT_DATA, u));
-  const members = membersAcross(req.ctx, unitIds).map((m) => ({ id: m.id, first_name: m.first_name, last_name: m.last_name, mos: m.mos, billet: m.billet, rank_abbr: m.rank_abbr, unit_id: m.unit_id, team: m.team }));
-  const out: Record<string, unknown> = { unit: { id: unit.id, name: unit.name }, units: unitIds, range, generated_at: now(), members };
-  const counts: string[] = [];
-  for (const table of ['activities', 'projects', 'tasks', 'goals', 'trainings', 'awards', 'duties'] as const) {
-    const span = recordPeriodClause(table, table, range?.from, range?.to);
-    const rows = (req.ctx.db.prepare(`SELECT * FROM ${table} WHERE deleted_at IS NULL AND visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?)) AND ${span.sql} ORDER BY created_at DESC`).all(JSON.stringify(unitIds), ...span.params) as Array<Record<string, unknown>>).map((r) => hydrate(r, table));
-    out[table] = rows;
-    counts.push(`${rows.length} ${table}`);
-  }
-  audit(req.ctx, { actor_id: req.user.id, action: 'export', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${range ? `${range.from}..${range.to}` : 'every date'}; ${counts.join(', ')}`, ip: clientIp(req) });
-  res.json(out);
+orgRouter.get('/units/:unitId/export', wrap(async (req, res) => {
+  await sendExport(req, res, unitExport(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.unitId), req.query, clientIp(req)));
 }));
 
 /** How many people the enroll search offers, how many it reads at a time, and the most it reads before it says there are more. */

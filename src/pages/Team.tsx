@@ -22,7 +22,7 @@ import * as api from '@/lib/api';
 import { PERMISSIONS, PERMISSION_LIST, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../shared/permissions';
 import { ECHELONS } from '../../shared/constants';
 import { formatDate, formatDollars, NO_VALUE } from '../../shared/metrics';
-import { copyToClipboard, cn, downloadText, formatRange, formatStamp, fullName, humanize, isoDay, todayIso, useMediaQuery } from '@/lib/utils';
+import { copyToClipboard, cn, formatRange, formatStamp, fullName, humanize, isoDay, todayIso, useMediaQuery } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu';
 import { readWindow, windowDays, windowLink } from '@/lib/periodParams';
@@ -675,8 +675,7 @@ function UnitDashboard({ unitId, unitLabel, canExport, canDetail }: { unitId: st
   // The export holds the dates on screen, or every date: what it held before dates could be chosen (ADR-0039).
   const exportJson = async (days: { from: string; to: string } | null) => {
     try {
-      const r = await api.unitExport(unitId, days ?? undefined);
-      downloadText(days ? `vantage-${unitId}-${days.from}-to-${days.to}.json` : `vantage-${unitId}-${todayIso()}.json`, JSON.stringify(r, null, 2), 'application/json');
+      await api.downloadFile(api.unitExportUrl(unitId, days ?? undefined), days ? `vantage-${unitId}-${days.from}-to-${days.to}.json` : `vantage-${unitId}-${todayIso()}.json`);
       toast.success(days ? `Unit export for ${formatRange(days.from, days.to)} downloaded.` : 'Unit export of every date downloaded.');
     } catch (e) { toast.error(api.errorText(e)); }
   };

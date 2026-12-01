@@ -1,0 +1,115 @@
+import { createReadStream, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
+import type { ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+
+/** What a spool holds in memory before it moves to a file of its own. */
+export const SPOOL_IN_MEMORY = 8 * 1024 * 1024;
+/** Once on disk, how much it gathers before each write. */
+const SPOOL_FLUSH = 1024 * 1024;
+/** The directories spools are written in; a backup's copy is drawn under another prefix (vantage-backup-). */
+export const SPOOL_PREFIX = 'vantage-export-';
+
+/** A turn of the event loop: a long read or write gives way here, so other requests are answered meanwhile. */
+export const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * A file being drawn for download (ADR-0057). It is held in memory up to SPOOL_IN_MEMORY, then written to a file in a
+ * directory only this service can open, and sent from there with backpressure. Its length is known before the first byte
+ * leaves, so a download cut short is never saved as a whole file. Discarding it removes the file and its directory.
+ */
+export class Spool {
+  /** Every byte written so far. */
+  bytes = 0;
+  #chunks: Buffer[] = [];
+  #held = 0;
+  #dir: string | null = null;
+  #path: string | null = null;
+  #file: FileHandle | null = null;
+
+  async write(data: string | Uint8Array): Promise<void> {
+    const chunk = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.isBuffer(data) ? data : Buffer.from(data);
+    if (!chunk.length) return;
+    this.#chunks.push(chunk);
+    this.#held += chunk.length;
+    this.bytes += chunk.length;
+    if (this.#file ? this.#held >= SPOOL_FLUSH : this.bytes > SPOOL_IN_MEMORY) await this.#flush();
+  }
+
+  /** Whether it moved to disk. */
+  get onDisk() { return this.#path !== null; }
+
+  async #flush(): Promise<void> {
+    if (!this.#held) return;
+    if (!this.#file) {
+      // mkdtemp makes the directory 0700; the file in it is 0600 and created anew.
+      this.#dir = await mkdtemp(join(tmpdir(), SPOOL_PREFIX));
+      this.#path = join(this.#dir, 'file');
+      this.#file = await open(this.#path, 'wx', 0o600);
+    }
+    const data = this.#chunks.length === 1 ? this.#chunks[0] : Buffer.concat(this.#chunks, this.#held);
+    this.#chunks = [];
+    this.#held = 0;
+    for (let at = 0; at < data.length;) at += (await this.#file.write(data, at, data.length - at)).bytesWritten;
+  }
+
+  /** Everything written is on disk, or in memory, and the file is closed. */
+  async finish(): Promise<void> {
+    if (!this.#file) return;
+    await this.#flush();
+    await this.#file.close();
+    this.#file = null;
+  }
+
+  /** Sends what it holds as the response body. A reader who leaves partway ends the send; nothing more is written. */
+  async send(res: ServerResponse): Promise<void> {
+    await this.finish();
+    if (!this.#path) {
+      res.end(this.#chunks.length === 1 ? this.#chunks[0] : Buffer.concat(this.#chunks, this.#held));
+      return;
+    }
+    try {
+      await pipeline(createReadStream(this.#path), res);
+    } catch (error) {
+      if (!res.headersSent) throw error;
+      // Part of it left: the connection is ended, so the reader's copy is short of its stated length and is not saved whole.
+      res.destroy();
+    }
+  }
+
+  /** Drops what it holds, its file and its directory with it. */
+  async discard(): Promise<void> {
+    this.#chunks = [];
+    this.#held = 0;
+    const file = this.#file;
+    this.#file = null;
+    if (file) await file.close().catch(() => undefined);
+    const dir = this.#dir;
+    this.#dir = null;
+    this.#path = null;
+    if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * Removes spools a stopped process left behind: a crash between drawing a file and discarding it would otherwise leave a
+ * copy of someone's records in the temporary directory. Only those older than `olderThanMs` go, so a spool another
+ * process is drawing now stays. Returns how many it removed.
+ */
+export function sweepSpools(olderThanMs = 60 * 60_000, root = tmpdir()): number {
+  let removed = 0;
+  let names: string[] = [];
+  try { names = readdirSync(root); } catch { return 0; }
+  for (const name of names) {
+    if (!name.startsWith(SPOOL_PREFIX)) continue;
+    const path = join(root, name);
+    try {
+      if (Date.now() - statSync(path).mtimeMs < olderThanMs) continue;
+      rmSync(path, { recursive: true, force: true });
+      removed += 1;
+    } catch { /* gone already, or not ours to remove */ }
+  }
+  return removed;
+}

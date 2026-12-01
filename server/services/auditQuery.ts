@@ -4,6 +4,9 @@ import { AUDIT_CATEGORIES, auditActionsIn, auditCategoryOf } from '../../shared/
 import { maskEdipi } from '../../shared/counseling.ts';
 import { checkRange, rangeDay } from '../lib/dateRange.ts';
 import { ACTIVITY_FEED_SIZE, type ActivityItem } from '../../shared/trends.ts';
+import { rowsToCsv } from '../../shared/csv.ts';
+import { badRequest } from '../lib/errors.ts';
+import { nextTurn, type Spool } from '../lib/spool.ts';
 
 /**
  * Reading one audit trail a page at a time: the platform's own (ADR-0011) or a Unit Instance's (ADR-0012). Each is
@@ -183,6 +186,45 @@ export function auditCount(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuer
     return { params, sql: `SELECT 1 FROM audit_log al${indexed(t)} ${q.q ? JOINS : ''} WHERE ${where}` };
   });
   return (ctx.db.prepare(`SELECT COUNT(*) AS n FROM (${parts.map((p) => p.sql).join(' UNION ALL ')} LIMIT ?)`).get(...parts.flatMap((p) => p.params), cap) as { n: number }).n;
+}
+
+/** How many entries an exported file reads at a time, with a turn of the event loop between reads. */
+export const AUDIT_EXPORT_PAGE = 1_000;
+
+/**
+ * Refuses a file of more than AUDIT_EXPORT_MAX entries, counted before any is read: a file is complete or not made,
+ * never cut short. `q.before`, when given, is where the file ends.
+ */
+export function assertAuditExportFits(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery, 'limit'>) {
+  if (auditCount(ctx, trail, q, AUDIT_EXPORT_MAX + 1) > AUDIT_EXPORT_MAX) throw badRequest(`More than ${AUDIT_EXPORT_MAX.toLocaleString('en-US')} entries match. Narrow the dates and export each range.`, { code: 'export_too_large' });
+}
+
+/**
+ * A trail's entries for a filter as an exported file (ADR-0057), drawn into its spool a page at a time: every entry the
+ * trail held when the file's turn came, newest first, each with its seals. An entry written while it is drawn, its own
+ * audit entry among them, is in the next file. A CSV has the columns given; JSON is `head` with the entries as its
+ * `rows`. Returns how many entries the file holds.
+ */
+export async function drawAuditFile(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery, 'limit' | 'before'>, spool: Spool, file: { format: 'csv' | 'json'; columns: string[]; head: Record<string, unknown> }): Promise<number> {
+  const top = (ctx.db.prepare('SELECT MAX(seq) AS top FROM audit_log').get() as { top: number | null }).top ?? 0;
+  let before = top + 1;
+  // Counted again at its turn: the trail grew while the file waited.
+  assertAuditExportFits(ctx, trail, { ...q, before });
+  const header = rowsToCsv([], file.columns);
+  await spool.write(file.format === 'csv' ? header : `${JSON.stringify(file.head).slice(0, -1)},"rows":[`);
+  let written = 0;
+  for (;;) {
+    const page = auditRows(ctx, trail, { ...q, before }, AUDIT_EXPORT_PAGE, { seals: true });
+    if (page.length) {
+      await spool.write(file.format === 'csv' ? rowsToCsv(page, file.columns).slice(header.length) : `${written ? ',' : ''}${page.map((row) => JSON.stringify(row)).join(',')}`);
+      written += page.length;
+    }
+    if (page.length < AUDIT_EXPORT_PAGE) break;
+    before = page.at(-1)!.seq;
+    await nextTurn();
+  }
+  if (file.format === 'json') await spool.write(']}');
+  return written;
 }
 
 /** Whether a request is a trail's first page with no filter at all, one person included. */
