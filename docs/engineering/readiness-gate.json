@@ -997,9 +997,23 @@
       "title": "The unit JSON export builds every shared record in one synchronous response (31.65 MB at 50,000 activities) outside the export queue",
       "severity": "low",
       "area": "Accessibility and performance",
-      "status": "open",
-      "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "status": "fixed",
+      "evidence": [
+        {
+          "file": "tests/server/perfBudgets.test.ts",
+          "test": "stays within its budget",
+          "note": "the unit-export scenario, every date over 50,000 shared entries, within 150 ms of held loop; 358 to 433 ms on af84e48"
+        },
+        {
+          "file": "tests/server/exportLane.test.ts",
+          "test": "every bulk download waits its turn in the one export line, and leaves with its length and one audit entry"
+        },
+        {
+          "file": "tests/server/exportLane.test.ts",
+          "test": "a unit export is read in batches into the same JSON it always was, and a record made private after its ids were taken is left out"
+        }
+      ],
+      "note": "Reproduced at 50,000 shared activities: 34.08 MB, the loop held 358 to 433 ms, outside the export line and with no fresh decision. It now goes through the export lane (ADR-0057): drawn in its turn, each table's ids taken once and its records read 500 at a time into a spool that moves to a private file past 8 MB, decided again before it leaves, and sent with its length; the same JSON value as before. About 65 ms of held loop at 50,000 entries."
     },
     {
       "id": "archive-newer-schema-silent-loss",

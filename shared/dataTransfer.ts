@@ -8,7 +8,8 @@
  *   use: a structure file, a roster, a configuration, a report, a spreadsheet to import. None of them is a backup, and
  *   none restores anything.
  *
- * tests/server/dataTransfer.test.ts holds this list to the routers: every bulk download and every import route is here.
+ * tests/server/mcenOperations.test.ts holds this list to the routers: every bulk download and every import route is here,
+ * and tests/server/exportLane.test.ts sends every bulk download but the database backup through the export lane.
  * The import routes refuse an infrastructure backup, and the service archive import refuses a data export, with a message
  * saying which is which.
  */
