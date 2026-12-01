@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createReadStream, readdirSync, rmSync, statSync } from 'node:fs';
 import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
@@ -11,6 +12,13 @@ export const SPOOL_IN_MEMORY = 8 * 1024 * 1024;
 const SPOOL_FLUSH = 1024 * 1024;
 /** The directories spools are written in; a backup's copy is drawn under another prefix (vantage-backup-). */
 export const SPOOL_PREFIX = 'vantage-export-';
+/**
+ * What this run of the service puts after the prefix: its process number and a mark of its own, so a sweep knows a spool
+ * a stopped process left (its process is gone, or the number is this one's but the mark is not) from one being drawn.
+ */
+export const SPOOL_OWNER = `${process.pid}-${randomBytes(4).toString('hex')}`;
+/** The directories of this process's spools that are being drawn or sent now: a sweep never removes one of them. */
+const live = new Set<string>();
 
 /** A turn of the event loop: a long read or write gives way here, so other requests are answered meanwhile. */
 export const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -45,7 +53,8 @@ export class Spool {
     if (!this.#held) return;
     if (!this.#file) {
       // mkdtemp makes the directory 0700; the file in it is 0600 and created anew.
-      this.#dir = await mkdtemp(join(tmpdir(), SPOOL_PREFIX));
+      this.#dir = await mkdtemp(join(tmpdir(), `${SPOOL_PREFIX}${SPOOL_OWNER}-`));
+      live.add(this.#dir);
       this.#path = join(this.#dir, 'file');
       this.#file = await open(this.#path, 'wx', 0o600);
     }
@@ -89,14 +98,35 @@ export class Spool {
     const dir = this.#dir;
     this.#dir = null;
     this.#path = null;
-    if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    if (dir) {
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      live.delete(dir);
+    }
   }
 }
 
 /**
- * Removes spools a stopped process left behind: a crash between drawing a file and discarding it would otherwise leave a
- * copy of someone's records in the temporary directory. Only those older than `olderThanMs` go, so a spool another
- * process is drawing now stays. Returns how many it removed.
+ * Whether the run that wrote a spool has stopped: another run of the service under this process's number, or a process
+ * that is no longer running. A spool of this run that is not live here (its directory made a moment before it was
+ * marked live) is never taken for a stopped one; nor is one whose process cannot be asked.
+ */
+function ownerStopped(name: string): boolean {
+  const owner = /^(\d+)-([0-9a-f]+)-/.exec(name.slice(SPOOL_PREFIX.length));
+  if (!owner) return false;
+  if (Number(owner[1]) === process.pid) return `${owner[1]}-${owner[2]}` !== SPOOL_OWNER;
+  try {
+    process.kill(Number(owner[1]), 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
+  }
+}
+
+/**
+ * Removes spools a stopped process left behind: a crash or a forced stop between drawing a file and discarding it would
+ * otherwise leave a copy of someone's records in the temporary directory. Run when the server starts and every hour. A
+ * spool whose run has stopped goes at once; any other goes once older than `olderThanMs`, unless this process is drawing
+ * or sending it now, so a spool another running process is drawing stays. Returns how many it removed.
  */
 export function sweepSpools(olderThanMs = 60 * 60_000, root = tmpdir()): number {
   let removed = 0;
@@ -105,8 +135,9 @@ export function sweepSpools(olderThanMs = 60 * 60_000, root = tmpdir()): number 
   for (const name of names) {
     if (!name.startsWith(SPOOL_PREFIX)) continue;
     const path = join(root, name);
+    if (live.has(path)) continue;
     try {
-      if (Date.now() - statSync(path).mtimeMs < olderThanMs) continue;
+      if (!ownerStopped(name) && Date.now() - statSync(path).mtimeMs < olderThanMs) continue;
       rmSync(path, { recursive: true, force: true });
       removed += 1;
     } catch { /* gone already, or not ours to remove */ }

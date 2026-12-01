@@ -52,6 +52,7 @@ import { configureLimits, configureAiLimits, pruneLimiters } from './auth/limite
 import { syncMaradmins } from './services/maradmins.ts';
 import { runDigestTick } from './services/digest.ts';
 import { now } from './lib/ids.ts';
+import { sweepSpools } from './lib/spool.ts';
 import { purgeDeleted } from './services/records.ts';
 import { releaseStaleClaims } from './services/work.ts';
 import { sealBacklog, anchorCaseHeads } from './services/caseSeal.ts';
@@ -587,7 +588,7 @@ export interface ScheduledJob {
 /**
  * The service's scheduled jobs. Each is tracked for the Vantage Administrator console (ADR-0011) and each run saved
  * (ADR-0054). A job that removes something on its schedule (the recycle bin, sources, imports, catalogs, saved drafts,
- * notices, team messages, product events), the digest, which mails each person at their own hour, and the demo purge run
+ * notices, team messages, product events, export files a stopped process left), the digest, which mails each person at their own hour, and the demo purge run
  * only on their schedules; every other job may also be started by hand, as its schedule would run it.
  */
 export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
@@ -613,6 +614,9 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
       if (r.started || r.missed) console.log(`${now()} scheduled maintenance: ${r.started} started, ${r.missed} missed`);
       return `Planned maintenance: ${r.started} started, ${r.missed} missed, ${r.reopened} opened again at its end.`;
     }, {}),
+    // A file being drawn for download that a stopped process left in the temporary directory (ADR-0057); the server's
+    // start sweeps them too. It removes files, so it runs only on its schedule.
+    job('export_spools', 'Export file sweep', 60 * 60_000, () => { const n = sweepSpools(); if (n) console.log(`${now()} removed ${n} export files a stopped process left`); return `${plural(n, 'export file')} a stopped process left removed.`; }),
     job('stale_claims', 'Stale claim sweep', 60 * 60_000, () => { const n = releaseStaleClaims(ctx); if (n) console.log(`${now()} released ${n} stale work claims`); return `${plural(n, 'stale work claim')} released.`; }, {}),
     job('case_anchor', 'Case history anchor', 24 * 60 * 60_000, () => `Anchored the histories of ${plural(anchorCaseHeads(ctx).cases, 'case')}.`, {}),
     // The audit chain's head, written into the chain and so forwarded off the host, each day something was written (ADR-0013).

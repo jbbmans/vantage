@@ -194,8 +194,10 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     trackEvent('ai.accepted', { workflow: 'quick_log', edited: false });
   };
 
-  // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed.
-  const coaching = useAfterPage(loadCoach);
+  // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed. A
+  // load that failed is tried again each time Log activity opens, and the dialog says so while it is missing.
+  const [coachFailed, setCoachFailed] = useState(false);
+  const coaching = useAfterPage(loadCoach, open, () => setCoachFailed(true));
   const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
   const s = coach?.strength.points ?? 0;
   const offline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -250,6 +252,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
                 </div>
               )}
             </div>
+            {!coaching && coachFailed && <p role="status" className="text-xs leading-relaxed text-ink-3">The bullet preview could not load. It comes back once you are online; the activity saves as usual.</p>}
             {(coach || record!.dollar_amount) ? <div className="card p-4">
               {coach && (
                 <>
