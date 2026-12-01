@@ -198,6 +198,8 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
   // load that failed is tried again each time Log activity opens, and the dialog says so while it is missing.
   const [coachFailed, setCoachFailed] = useState(false);
   const coaching = useAfterPage(loadCoach, open, () => setCoachFailed(true));
+  // A failure is this opening's: closed, the dialog forgets it, and opening tries again before saying anything.
+  useEffect(() => { if (!open) setCoachFailed(false); }, [open]);
   const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
   const s = coach?.strength.points ?? 0;
   const offline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -252,7 +254,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
                 </div>
               )}
             </div>
-            {!coaching && coachFailed && <p role="status" className="text-xs leading-relaxed text-ink-3">The bullet preview could not load. It comes back once you are online; the activity saves as usual.</p>}
+            {!coaching && coachFailed && <p role="status" className="text-xs leading-relaxed text-ink-3">The bullet preview could not load. {offline ? 'It comes back once you are online' : 'Open Log activity again, or reload, to try again'}; the activity saves as usual.</p>}
             {(coach || record!.dollar_amount) ? <div className="card p-4">
               {coach && (
                 <>

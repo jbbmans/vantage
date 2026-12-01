@@ -5,10 +5,20 @@ import { Button } from '@/components/ui/primitives';
 
 interface State { error: Error | null }
 
+/**
+ * Errors caught while the browser was offline. Whether a page's code would not load because the browser was offline is
+ * decided when it fails, not when the message is drawn again: React.lazy throws the same error on a later visit.
+ */
+const offlineErrors = new WeakSet<object>();
+
 export default class ErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string; full?: boolean }, State> {
   state: State = { error: null };
-  static getDerivedStateFromError(error: Error): State { return { error }; }
-  componentDidUpdate(prev: { resetKey?: string }) { if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null }); }
+  static getDerivedStateFromError(error: Error): State {
+    if (error && typeof error === 'object' && typeof navigator !== 'undefined' && navigator.onLine === false) offlineErrors.add(error);
+    return { error };
+  }
+  // A new page clears an error the last one left; an error the new page itself throws stays, so it is caught once.
+  componentDidUpdate(prev: { resetKey?: string }, prevState: State) { if (prev.resetKey !== this.props.resetKey && prevState.error && this.state.error) this.setState({ error: null }); }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Vantage page error', error, info.componentStack);
     track('reliability.client_error', { surface: surfaceOf(window.location.pathname), recovered: false });
@@ -17,8 +27,8 @@ export default class ErrorBoundary extends React.Component<{ children: React.Rea
     if (!this.state.error) return this.props.children;
     const message = this.state.error.message || String(this.state.error);
     const unloaded = /dynamically imported module|Loading chunk|Importing a module script failed|error loading dynamically/i.test(message);
-    // A page's code that would not load is a newer version published meanwhile, unless the browser is offline.
-    const offline = unloaded && typeof navigator !== 'undefined' && navigator.onLine === false;
+    // A page's code that would not load is a newer version published meanwhile, unless the browser was offline then.
+    const offline = unloaded && offlineErrors.has(this.state.error);
     const stale = unloaded && !offline;
     return (
       <div className={this.props.full ? 'flex min-h-screen items-center justify-center bg-canvas p-6' : 'page'}>

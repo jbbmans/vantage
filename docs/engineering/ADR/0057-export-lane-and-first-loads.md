@@ -62,7 +62,9 @@ authority it needs, and the drawing done at its turn.
   the run of the service that drew it, so a spool a stopped run left (a crash, or a stop that did not wait for a
   download) is removed when the server starts and by the hourly Export file sweep; any other spool older than an hour
   goes too, unless this process is drawing or sending it. A crash does not leave someone's records in the temporary
-  directory for longer than that.
+  directory for longer than that. The sweep removes only what a spool is, a directory of the service's account that no
+  other account may open: a link, a file or another account's directory with the name is left alone, so another account
+  on the host cannot steer the removal at the service's own files.
 
 Every route keeps its file name, type, body, audit action and detail. The database backup keeps its own streamed and
 checked path ([ADR-0041](0041-verified-backups-and-safer-upgrades.md)): it is drawn from a page copy, checked on its own thread and must not hold the line for minutes.
@@ -88,14 +90,16 @@ not be one; it is then written table by table with turns between, its format mar
 
 - Each console draws its home and the maintenance banner with the page; every other section loads its code when it is
   opened, under the placeholder `ConsoleFrame` already shows. A load that fails is tried once more; if it fails again
-  the page says so (that it could not load offline, when the browser is offline), and every other page still opens.
+  the page says so (that it could not load offline, when the browser was offline as it failed), and every other page
+  still opens.
 - The guidance pages read the diagnoser's sections, issue types and authorities from `shared/diagnosisTerms.ts`, so the
   diagnoser loads only where a case is diagnosed.
 - The tracks, their areas and the day count move to `shared/evaluationTracks.ts`, so no first load pulls in the writer.
 - In the app, the command palette and the tutorial panel load right after the page has drawn and are kept, so they open
   at once and are in the offline cache; a load that fails says so and closes.
 - Log activity still draws with the page, so it opens offline; its bullet preview (the writer) loads after it, is
-  tried again each time Log activity opens, and while it is missing the dialog says so. Its day reading no longer needs
+  tried again each time Log activity opens and when the browser is back online, and while it is missing the dialog
+  says so. Its day reading no longer needs
   date-fns `parse`. A test compares every day of every month in two years with the old
   reading.
 

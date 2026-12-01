@@ -24,20 +24,27 @@ test('a console page whose code would not load is tried once more, says so offli
   await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
   expect(asked, 'its code was asked for twice').toBe(2);
 
-  // Offline, a page whose code was never fetched says so, not that Vantage was updated.
+  // Offline, a page whose code was never fetched says so, not that Vantage was updated, and is caught once.
+  const caught: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error' && m.text().startsWith('Vantage page error')) caught.push(m.text()); });
   await context.setOffline(true);
   await rail.getByRole('link', { name: 'Units and teams', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'This page could not load offline', level: 1 })).toBeVisible();
   await expect(page.getByText('Vantage was updated')).toHaveCount(0);
+  expect(caught, 'one failure is caught once').toHaveLength(1);
 
   // Back online, another page opens: the error was that page's alone.
   await context.setOffline(false);
   await rail.getByRole('link', { name: 'Operations', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'This page could not load offline' })).toHaveCount(0);
+  // The page that failed offline still says why when it is opened again, online.
+  await rail.getByRole('link', { name: 'Units and teams', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'This page could not load offline', level: 1 })).toBeVisible();
+  await expect(page.getByText('Vantage was updated')).toHaveCount(0);
 });
 
-test('a bullet preview that would not load says so, and is tried again each time Log activity opens', async ({ page }) => {
+test('a bullet preview that would not load says so, and is tried again each time Log activity opens or the browser is back online', async ({ page, context }) => {
   let blocked = true;
   let asked = 0;
   await page.route(/\/assets\/coach-[^/]+\.js$/, (route) => { asked += 1; return blocked ? route.abort() : route.continue(); });
@@ -52,17 +59,24 @@ test('a bullet preview that would not load says so, and is tried again each time
     await expect(log).toBeVisible();
     await log.getByLabel('What did you do?').fill('Reconciled 30 ULOs totaling $1,118.38 in DAI yesterday');
   };
+  const failed = log.getByText(/^The bullet preview could not load\./);
+  const preview = log.getByText('Bullet preview', { exact: true });
+
+  // Online, a load that fails is tried when Log activity opens; the dialog says how to try again, and still saves.
   await write();
-  await expect(log.getByText(/^The bullet preview could not load\. It comes back once you are online/)).toBeVisible();
-  await expect(log.getByText('Bullet preview', { exact: true })).toHaveCount(0);
+  await expect(failed).toHaveText(/Open Log activity again, or reload, to try again; the activity saves as usual\.$/);
+  await expect(preview).toHaveCount(0);
   expect(asked, 'opening Log activity asked for it again').toBeGreaterThan(before);
   await expect(log.getByRole('button', { name: 'Save activity' })).toBeEnabled();
-
-  // Once it can load, opening Log activity again brings the preview.
-  blocked = false;
   await page.keyboard.press('Escape');
   await expect(log).toBeHidden();
+
+  // Offline, it says the preview comes back online, and it does, with the dialog still open.
+  await context.setOffline(true);
+  blocked = false;
   await write();
-  await expect(log.getByText('Bullet preview', { exact: true })).toBeVisible();
-  await expect(log.getByText(/^The bullet preview could not load/)).toHaveCount(0);
+  await expect(failed).toHaveText(/It comes back once you are online; the activity saves as usual\.$/);
+  await context.setOffline(false);
+  await expect(preview).toBeVisible();
+  await expect(failed).toHaveCount(0);
 });
