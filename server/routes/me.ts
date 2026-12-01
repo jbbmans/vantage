@@ -17,6 +17,7 @@ import { registrationOptions, completeRegistration, listPasskeys, deletePasskey 
 import { issueToken, consumeToken, peekToken } from '../auth/tokens.ts';
 import { mailAllowance } from '../auth/limiter.ts';
 import { audit } from '../services/audit.ts';
+import { sendExport } from '../services/exportLane.ts';
 import { auditQuery, auditRows, withoutEdipis, type AuditTrail } from '../services/auditQuery.ts';
 import { EMAIL_CHANGE_SUBJECT, emailChangeMessage } from '../services/mailMessages.ts';
 import { notSentMessage } from '../services/email.ts';
@@ -210,32 +211,36 @@ function exportSections(req: express.Request): string[] | null {
   return keys;
 }
 
-meRouter.get('/export', requireSudo, wrap((req, res) => {
+meRouter.get('/export', requireSudo, wrap(async (req, res) => {
   const ctx = req.ctx;
   const format = ['json', 'xlsx', 'csv'].includes(String(req.query.format)) ? String(req.query.format) as 'json' | 'xlsx' | 'csv' : 'zip';
   const sections = exportSections(req);
   const what = sections ? `sections ${sections.join(',')}; ` : '';
-  const send = (body: Buffer | string, filename: string, type: string, counts: unknown) => {
-    audit(ctx, { actor_id: req.user.id, action: 'export_personal', entity: 'user', entity_id: req.user.id, detail: `${format}; ${what}${JSON.stringify(counts)}`.slice(0, 900), ip: clientIp(req) });
-    res.setHeader('Content-Type', type);
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(body);
-  };
-  if (format === 'json') {
-    const { _files, ...archive } = buildPersonalExport(ctx, req.user.id, { attachments: false, sections });
-    void _files;
-    send(JSON.stringify(archive, null, 2), `vantage-${req.user.username}-${archive.exported_at.slice(0, 10)}${sections ? '-selected' : ''}.json`, 'application/json; charset=utf-8', archive.counts);
-    return;
-  }
-  if (format === 'csv') {
-    // A CSV holds one record type: one category, or the profile.
-    if (sections?.length !== 1) throw badRequest('A CSV holds one record type. Choose one category, or download a ZIP or a workbook.', { code: 'csv_one_category' });
-    const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections[0]);
-    send(text, filename, 'text/csv; charset=utf-8', counts);
-    return;
-  }
-  const { buffer, filename, counts } = format === 'xlsx' ? buildPersonalExportWorkbook(ctx, req.user.id, { sections }) : buildPersonalExportZip(ctx, req.user.id, { sections });
-  send(buffer, filename, format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip', counts);
+  // A CSV holds one record type: one category, or the profile.
+  if (format === 'csv' && sections?.length !== 1) throw badRequest('A CSV holds one record type. Choose one category, or download a ZIP or a workbook.', { code: 'csv_one_category' });
+  // One's own data, behind a step-up: at its turn, and once drawn, the session must still be live and still confirmed.
+  await sendExport(req, res, {
+    authority: 'confirmed',
+    draw: async (spool) => {
+      let file: { body: Buffer | string; filename: string; type: string; counts: unknown };
+      if (format === 'json') {
+        const { _files, ...archive } = buildPersonalExport(ctx, req.user.id, { attachments: false, sections });
+        void _files;
+        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${req.user.username}-${archive.exported_at.slice(0, 10)}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
+      } else if (format === 'csv') {
+        const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections![0]);
+        file = { body: text, filename, type: 'text/csv; charset=utf-8', counts };
+      } else {
+        const { buffer, filename, counts } = format === 'xlsx' ? buildPersonalExportWorkbook(ctx, req.user.id, { sections }) : buildPersonalExportZip(ctx, req.user.id, { sections });
+        file = { body: buffer, filename, type: format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip', counts };
+      }
+      await spool.write(file.body);
+      return {
+        filename: file.filename, contentType: file.type,
+        audit: () => audit(ctx, { actor_id: req.user.id, action: 'export_personal', entity: 'user', entity_id: req.user.id, detail: `${format}; ${what}${JSON.stringify(file.counts)}`.slice(0, 900), ip: clientIp(req) }),
+      };
+    },
+  });
 }));
 
 // Importing their own records (ADR-0019): upload, review, correct, import, undo

@@ -10,7 +10,7 @@ import { startApp, enroll, fakeClamd, mockGenAi, today, unanswered, PASSWORD, ty
 import { issueToken } from '../../server/auth/tokens.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { assertConfirmedProof, createSession, invalidateUserSessions, liveSession, resolveSession, sessionDigest } from '../../server/auth/sessions.ts';
-import { inExportLine } from '../../server/services/reportCenter.ts';
+import { inExportLine } from '../../server/services/exportLane.ts';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
 
 /**

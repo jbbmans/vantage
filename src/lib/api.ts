@@ -395,7 +395,8 @@ export const unitAudit = (id: string, before?: number | null, person?: string) =
   return api.get<AccessLogPage<UnitAccessRow> & { unit_id: string }>(`/org/units/${encodeURIComponent(id)}/audit${query ? `?${query}` : ''}`);
 };
 /** A unit's shared work: the records in two days, or every date with none (ADR-0039). */
-export const unitExport = (id: string, range?: { from: string; to: string }) => api.get(`/org/units/${encodeURIComponent(id)}/export${range ? `?${qs(range)}` : ''}`);
+/** A unit's shared records as one JSON file, the dates given or every date (ADR-0039), downloaded with downloadFile. */
+export const unitExportUrl = (id: string, range?: { from: string; to: string }) => `/api/org/units/${encodeURIComponent(id)}/export${range ? `?${qs(range)}` : ''}`;
 /** "Why can they?": every grant behind someone's authority, in the units the caller manages. */
 export const whyCan = (userId: string) => api.get(`/org/team/${encodeURIComponent(userId)}/why`);
 

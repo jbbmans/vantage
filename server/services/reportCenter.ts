@@ -1,11 +1,11 @@
 import type { AppContext, SessionUser } from '../context.ts';
-import { badRequest, forbidden, notFound, tooMany } from '../lib/errors.ts';
+import { badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { audit } from './audit.ts';
-import { freshAuthority } from '../auth/fresh.ts';
+import type { ExportJob } from './exportLane.ts';
 import { PERMISSIONS, can, membersAcross, orgOfUnit, subjectUnits, subtreeIds, unitTree, type Scope } from '../authz/scope.ts';
 import { getUnit, primaryOrgOf } from './org.ts';
 import { periodBounds } from './reports.ts';
@@ -1630,23 +1630,6 @@ export function runReport(ctx: AppContext, user: SessionUser, scope: Scope, q: R
  */
 export interface ReportFile { body: Buffer | string; contentType: string; filename: string; rows?: { shown: number; total: number } }
 
-/**
- * How many exports may wait while one is drawn. A report's file is read and drawn in long synchronous stretches, so
- * exports run one at a time in a process, and past this many waiting a reader is asked to try again shortly.
- */
-export const EXPORTS_WAITING = 8;
-let exportTail: Promise<unknown> = Promise.resolve();
-let exportsInLine = 0;
-
-/** Runs one export after those already in line, or refuses it when the line is full. */
-export function inExportLine<T>(work: () => Promise<T>): Promise<T> {
-  if (exportsInLine > EXPORTS_WAITING) throw tooMany('Vantage is drawing other reports’ files. Try again in a few seconds.', 5, 'exports_busy');
-  exportsInLine += 1;
-  const run = exportTail.then(work);
-  exportTail = run.catch(() => undefined);
-  return run.finally(() => { exportsInLine -= 1; });
-}
-
 /** The target a report is drawn for, and the file it may leave as, or a refusal. */
 function exportTarget(ctx: AppContext, user: SessionUser, scope: Scope, q: ReportQuery, format: ReportFileFormat): ReportTarget {
   const t = resolveTarget(ctx, user, scope, q);
@@ -1664,36 +1647,39 @@ const covers = (current: ReportTarget, drawn: ReportTarget) =>
   && drawn.unitIds.every((u) => current.unitIds.includes(u)) && drawn.detailUnits.every((u) => current.detailUnits.includes(u));
 
 /**
- * A report as a file. Whether the reader may take it away is decided before anything is read, and decided again when
- * its turn in the export line comes and once more when the file is drawn, each time on the session, the account and the
- * scope as they are then (ADR-0035). The line can hold a request for seconds; a role, a membership, a session or an
- * account ended meanwhile ends the export, no file leaves, and nothing is audited as exported. `abandoned` says the
- * reader has gone (their connection closed): such an export is skipped, or its file dropped unsent and unaudited, and
- * the answer is null.
+ * A report as a file, sent through the export lane (ADR-0057). Whether the reader may take it away is decided here, before
+ * it waits, and decided again when its turn comes and once more when the file is drawn, each time on the session, the
+ * account and the scope as they are then (ADR-0035). The line can hold a request for seconds; a role, a membership, a
+ * session or an account ended meanwhile ends the export, no file leaves, and nothing is audited as exported. At its turn
+ * the report is drawn for what the reader reads then, so a unit they left meanwhile is left out of it.
  */
-export async function exportReport(ctx: AppContext, user: SessionUser, scope: Scope, q: ReportQuery, format: ReportFileFormat, sessionId: string | null, ip?: string, abandoned: () => boolean = () => false): Promise<ReportFile | null> {
+export function reportExport(ctx: AppContext, user: SessionUser, scope: Scope, q: ReportQuery, format: ReportFileFormat, ip?: string): ExportJob {
   exportTarget(ctx, user, scope, q, format);
-  const drawnFor = await inExportLine(async () => {
-    // A reader who left while it waited is not drawn a file, and nothing is audited as exported to them.
-    if (abandoned()) return null;
-    const turn = freshAuthority(ctx, sessionId, user.id);
-    const target = exportTarget(ctx, turn.user, turn.scope, q, format);
-    const built = buildReportDocument(ctx, turn.user, turn.scope, q, target);
-    const drawn = await renderFile(built, format);
-    // Drawing a file awaits; before any of it leaves, the reader must still hold everything it holds.
-    const after = freshAuthority(ctx, sessionId, user.id);
-    if (!covers(exportTarget(ctx, after.user, after.scope, q, format), target)) throw forbidden('Your access changed while the file was being drawn. Run the report again.', 'access_changed');
-    return { doc: built, file: drawn, t: target };
-  });
-  if (!drawnFor || abandoned()) return null;
-  const { doc, file, t } = drawnFor;
-  for (const unit of auditUnits(t)) {
-    audit(ctx, {
-      actor_id: user.id, action: 'export_report', entity: 'report', entity_id: q.type,
-      subject_id: t.subject === 'member' ? t.userId : null, unit_id: unit, detail: auditDetail(doc, format.toUpperCase()), ip,
-    });
-  }
-  return file;
+  return {
+    authority: 'session',
+    draw: async (spool, turn) => {
+      const target = exportTarget(ctx, turn.user, turn.scope, q, format);
+      const doc = buildReportDocument(ctx, turn.user, turn.scope, q, target);
+      const file = await renderFile(doc, format);
+      await spool.write(file.body);
+      return {
+        filename: file.filename, contentType: file.contentType,
+        // A CSV has nowhere of its own to say it was cut, so the response says how many of the table's rows it holds.
+        ...(file.rows ? { headers: { 'X-Vantage-Rows': `${file.rows.shown}/${file.rows.total}` } } : {}),
+        stillHeld: (after) => {
+          if (!covers(exportTarget(ctx, after.user, after.scope, q, format), target)) throw forbidden('Your access changed while the file was being drawn. Run the report again.', 'access_changed');
+        },
+        audit: () => {
+          for (const unit of auditUnits(target)) {
+            audit(ctx, {
+              actor_id: user.id, action: 'export_report', entity: 'report', entity_id: q.type,
+              subject_id: target.subject === 'member' ? target.userId : null, unit_id: unit, detail: auditDetail(doc, format.toUpperCase()), ip,
+            });
+          }
+        },
+      };
+    },
+  };
 }
 
 /** The tables a document holds fewer rows of than there were (REPORT_ROW_LIMIT). */

@@ -4,7 +4,7 @@ import { wrap, clientIp, parse } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { sessionStands } from '../auth/sessions.ts';
-import { freshAuthority } from '../auth/fresh.ts';
+import { sendExport } from '../services/exportLane.ts';
 import { PERMISSIONS, can, scopeFor } from '../authz/scope.ts';
 import { canEdit, canRead, unfinalized } from '../authz/records.ts';
 import { isRecordTable, listRecords, createRecord, updateRecord, deleteRecord, restoreRecord, readableRecord, importActivities, getRecord, withGoalProgress, withRecorderNames } from '../services/records.ts';
@@ -102,28 +102,44 @@ const edipiPrinted = (doc: { edipi: { reported: boolean; senior: boolean } }) =>
  */
 recordsRouter.get('/:table/:id/export', wrap(async (req, res) => {
   const table = tableParam(req);
+  const id = String(req.params.id);
   if (table === 'counselings' && req.query.format === 'pdf') {
     const revision = req.query.revision === undefined ? null : Number(req.query.revision);
-    const doc = counselingWorksheet(req.ctx, req.user, String(req.params.id), { revision, purpose: 'pdf' }, req, clientIp(req));
-    const pdf = await renderCounselingPdf(doc);
-    // Drawing the worksheet awaits; before it is sent, its reader must still be signed in and still able to open it (ADR-0035).
-    assertCounselingStillReadable(req.ctx, freshAuthority(req.ctx, req.sessionId, req.user.id).user, doc.id);
-    const subject = getRecord(req.ctx, 'counselings', doc.id, { includeDeleted: true });
-    audit(req.ctx, { actor_id: req.user.id, action: 'export_record', entity: table, entity_id: doc.id, subject_id: subject && subject.user_id !== req.user.id ? subject.user_id : null, unit_id: subject?.unit_id ?? null, detail: `pdf; revision ${doc.revision}${doc.stage === 'final' ? '' : `; ${doc.stage}`}${edipiPrinted(doc)}`, ip: clientIp(req) });
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${worksheetFileName(doc)}"`);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(pdf);
+    counselingWorksheet(req.ctx, req.user, id, { revision, purpose: 'pdf' }, req, clientIp(req));
+    await sendExport(req, res, {
+      authority: 'session',
+      // At its turn the worksheet is read for the reader as they are then; a counseling they can no longer open is not drawn.
+      draw: async (spool, turn) => {
+        const doc = counselingWorksheet(req.ctx, turn.user, id, { revision, purpose: 'pdf' }, {}, clientIp(req));
+        await spool.write(await renderCounselingPdf(doc));
+        return {
+          filename: worksheetFileName(doc), contentType: 'application/pdf', headers: { 'X-Content-Type-Options': 'nosniff' },
+          // Drawing the worksheet awaits; before it is sent, its reader must still be signed in and still able to open it (ADR-0035).
+          stillHeld: (after) => assertCounselingStillReadable(req.ctx, after.user, doc.id),
+          audit: () => {
+            const subject = getRecord(req.ctx, 'counselings', doc.id, { includeDeleted: true });
+            audit(req.ctx, { actor_id: req.user.id, action: 'export_record', entity: table, entity_id: doc.id, subject_id: subject && subject.user_id !== req.user.id ? subject.user_id : null, unit_id: subject?.unit_id ?? null, detail: `pdf; revision ${doc.revision}${doc.stage === 'final' ? '' : `; ${doc.stage}`}${edipiPrinted(doc)}`, ip: clientIp(req) });
+          },
+        };
+      },
+    });
     return;
   }
-  const row = readableRecord(req.ctx, req.user, table, String(req.params.id), req);
+  readableRecord(req.ctx, req.user, table, id, req);
   const format = req.query.format === 'csv' ? 'csv' : req.query.format === 'zip' ? 'zip' : 'json';
-  const out = buildRecordExport(req.ctx, table, row as Record<string, unknown>, format, { files: isAttachable(table) });
-  audit(req.ctx, { actor_id: req.user.id, action: 'export_record', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `${format}${out.attachments ? `; ${out.attachments} files` : ''}`, ip: clientIp(req) });
-  res.setHeader('Content-Type', out.contentType);
-  res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.send(out.body);
+  await sendExport(req, res, {
+    authority: 'session',
+    draw: async (spool, turn) => {
+      const row = readableRecord(req.ctx, turn.user, table, id, {});
+      const out = buildRecordExport(req.ctx, table, row as Record<string, unknown>, format, { files: isAttachable(table) });
+      await spool.write(out.body);
+      return {
+        filename: out.filename, contentType: out.contentType, headers: { 'X-Content-Type-Options': 'nosniff' },
+        stillHeld: (after) => { readableRecord(req.ctx, after.user, table, id, {}); },
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_record', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `${format}${out.attachments ? `; ${out.attachments} files` : ''}`, ip: clientIp(req) }),
+      };
+    },
+  });
 }));
 
 recordsRouter.post('/:table', wrap((req, res) => {

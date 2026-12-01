@@ -30,7 +30,8 @@ import { latestChanges, settingHistory } from '../services/settingHistory.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
 import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
-import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, activityFeed, auditActions, auditCount, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
+import { sendExport } from '../services/exportLane.ts';
 import {
   addStandardDutyTypes, addStandardErrorReportTypes, applyConfigurationImport, exportUnitConfiguration, planConfigurationImport, saveBillet, saveDutyType,
   saveErrorReportType, saveTrainingRequirement, unitConfiguration, updateUnitSettings, type UnitConfigurationFile,
@@ -476,28 +477,40 @@ orgsRouter.get('/:orgId/audit', inOrg('org.audit'), wrap((req, res) => {
 
 const ORG_AUDIT_CSV_COLUMNS = AUDIT_CSV_COLUMNS.flatMap((c) => (c === 'entity_id' ? [c, 'unit_id'] : [c]));
 /** The Unit Instance's trail as a file, for its commander or an inspector. Downloading it is itself in the trail. */
-orgsRouter.get('/:orgId/audit/export', inOrg('org.audit'), wrap((req, res) => {
+orgsRouter.get('/:orgId/audit/export', inOrg('org.audit'), wrap(async (req, res) => {
   const org = orgOf(req);
   const format = String(req.query.format || 'csv') === 'json' ? 'json' : 'csv';
   const q = parse(orgAuditQuery.omit({ before: true, limit: true }), req.query);
   const trail = orgTrail(req, q.unit);
-  // Counted before anything is read, so a file too large is refused without holding its entries in memory first.
-  if (auditCount(req.ctx, trail, q, AUDIT_EXPORT_MAX + 1) > AUDIT_EXPORT_MAX) throw badRequest(`More than ${AUDIT_EXPORT_MAX.toLocaleString('en-US')} entries match. Narrow the dates and export each range.`, { code: 'export_too_large' });
-  const rows = auditRows(req.ctx, trail, q, AUDIT_EXPORT_MAX, { seals: true });
+  // Counted before it waits, so a file too large is refused at once, and counted again at its turn.
+  assertAuditExportFits(req.ctx, trail, q);
   // One person is named by their id, never a name or a username: a username Vantage made from a card is an EDIPI.
   const filter = auditFilterLabel({ action: q.action, category: q.category, q: q.q, from: q.from, to: q.to, unit: q.unit, person: q.person });
-  audit(req.ctx, { actor_id: req.user.id, action: 'organization_audit_exported', entity: 'audit_log', org_id: org.id, detail: `${rows.length} rows as ${format}${filter ? `; ${filter}` : ''}`, ip: ip(req) });
-  res.setHeader('Content-Disposition', `attachment; filename="vantage-${org.slug.toLowerCase()}-audit-${now().slice(0, 10)}.${format}"`);
-  if (format === 'json') return res.json({ exportedAt: now(), organization: { id: org.id, name: org.name }, filter: q, rows });
-  res.type('text/csv').send(rowsToCsv(rows, ORG_AUDIT_CSV_COLUMNS));
+  await sendExport(req, res, {
+    authority: { org: org.id, permissions: ['org.audit'] },
+    draw: async (spool) => {
+      const rows = await drawAuditFile(req.ctx, trail, q, spool, { format, columns: ORG_AUDIT_CSV_COLUMNS, head: { exportedAt: now(), organization: { id: org.id, name: org.name }, filter: q } });
+      return {
+        filename: `vantage-${org.slug.toLowerCase()}-audit-${now().slice(0, 10)}.${format}`,
+        contentType: format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'organization_audit_exported', entity: 'audit_log', org_id: org.id, detail: `${rows} rows as ${format}${filter ? `; ${filter}` : ''}`, ip: ip(req) }),
+      };
+    },
+  });
 }));
 
-orgsRouter.get('/:orgId/export', inOrg('org.export'), wrap((req, res) => {
+orgsRouter.get('/:orgId/export', inOrg('org.export'), wrap(async (req, res) => {
   const org = orgOf(req);
-  const out = exportOrganization(req.ctx, org.id);
-  audit(req.ctx, { actor_id: req.user.id, action: 'organization_export', entity: 'organization', entity_id: org.id, org_id: org.id, ip: ip(req) });
-  res.setHeader('Content-Disposition', `attachment; filename="vantage-${org.slug.toLowerCase()}-${now().slice(0, 10)}.json"`);
-  res.json(out);
+  await sendExport(req, res, {
+    authority: { org: org.id, permissions: ['org.export'] },
+    draw: async (spool) => {
+      await spool.write(JSON.stringify(exportOrganization(req.ctx, org.id)));
+      return {
+        filename: `vantage-${org.slug.toLowerCase()}-${now().slice(0, 10)}.json`, contentType: 'application/json; charset=utf-8',
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'organization_export', entity: 'organization', entity_id: org.id, org_id: org.id, ip: ip(req) }),
+      };
+    },
+  });
 }));
 
 /** A username Vantage made from a card is the person's EDIPI (server/auth/cac.ts); exports leave it out. */
@@ -507,20 +520,27 @@ const CAC_USERNAME = /^edipi-\d+$/i;
  * The Unit Instance's roster as a spreadsheet, for its S-1: who serves where, in which billet and with which roles. No
  * EDIPI, no email address, and nothing anyone recorded. Downloading it is in the trail.
  */
-orgsRouter.get('/:orgId/roster.csv', inOrg('org.export'), wrap((req, res) => {
+orgsRouter.get('/:orgId/roster.csv', inOrg('org.export'), wrap(async (req, res) => {
   const org = orgOf(req);
-  const holders = orgRoleHolders(req.ctx, org.id);
-  const rows = allOrgMembers(req.ctx, org.id).flatMap((m) => {
-    const person = m as unknown as { username: string; first_name: string; last_name: string; rank_abbr: string | null; active: number; units: Array<{ unit_id: string; unit: string; billet: string | null; is_primary: number; roles: string | null }> };
-    const instanceRoles = holders.filter((h) => h.user_id === m.id).map((h) => ORG_ROLES[h.role].label).join('; ');
-    const base = { last_name: person.last_name, first_name: person.first_name, rank: person.rank_abbr ?? '', username: CAC_USERNAME.test(person.username) ? '' : person.username, status: person.active ? 'active' : 'off', unit_instance_roles: instanceRoles };
-    return person.units.length
-      ? person.units.map((u) => ({ ...base, unit_id: u.unit_id, unit: u.unit, billet: u.billet ?? '', primary: u.is_primary ? 'yes' : '', unit_roles: u.roles ?? '' }))
-      : [{ ...base, unit_id: '', unit: '', billet: '', primary: '', unit_roles: '' }];
+  await sendExport(req, res, {
+    authority: { org: org.id, permissions: ['org.export'] },
+    draw: async (spool) => {
+      const holders = orgRoleHolders(req.ctx, org.id);
+      const rows = allOrgMembers(req.ctx, org.id).flatMap((m) => {
+        const person = m as unknown as { username: string; first_name: string; last_name: string; rank_abbr: string | null; active: number; units: Array<{ unit_id: string; unit: string; billet: string | null; is_primary: number; roles: string | null }> };
+        const instanceRoles = holders.filter((h) => h.user_id === m.id).map((h) => ORG_ROLES[h.role].label).join('; ');
+        const base = { last_name: person.last_name, first_name: person.first_name, rank: person.rank_abbr ?? '', username: CAC_USERNAME.test(person.username) ? '' : person.username, status: person.active ? 'active' : 'off', unit_instance_roles: instanceRoles };
+        return person.units.length
+          ? person.units.map((u) => ({ ...base, unit_id: u.unit_id, unit: u.unit, billet: u.billet ?? '', primary: u.is_primary ? 'yes' : '', unit_roles: u.roles ?? '' }))
+          : [{ ...base, unit_id: '', unit: '', billet: '', primary: '', unit_roles: '' }];
+      });
+      await spool.write(rowsToCsv(rows, ['last_name', 'first_name', 'rank', 'username', 'status', 'unit_id', 'unit', 'billet', 'primary', 'unit_roles', 'unit_instance_roles']));
+      return {
+        filename: `vantage-${org.slug.toLowerCase()}-roster-${now().slice(0, 10)}.csv`, contentType: 'text/csv; charset=utf-8',
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'organization_roster_exported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${rows.length} rows`, ip: ip(req) }),
+      };
+    },
   });
-  audit(req.ctx, { actor_id: req.user.id, action: 'organization_roster_exported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${rows.length} rows`, ip: ip(req) });
-  res.setHeader('Content-Disposition', `attachment; filename="vantage-${org.slug.toLowerCase()}-roster-${now().slice(0, 10)}.csv"`);
-  res.type('text/csv').send(rowsToCsv(rows, ['last_name', 'first_name', 'rank', 'username', 'status', 'unit_id', 'unit', 'billet', 'primary', 'unit_roles', 'unit_instance_roles']));
 }));
 
 // Unit roles: defined and granted through /api/org, listed here across the whole Unit Instance
@@ -632,12 +652,19 @@ orgsRouter.post('/:orgId/case-guidance/:id/retire', inOrg('org.config'), wrap((r
   res.json(retireOrgGuidance(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(retireSchema, req.body).reason, ip(req)));
 }));
 
-orgsRouter.get('/:orgId/configuration/export', inOrg('org.export'), wrap((req, res) => {
+orgsRouter.get('/:orgId/configuration/export', inOrg('org.export'), wrap(async (req, res) => {
   const org = orgOf(req);
-  const out = exportUnitConfiguration(req.ctx, org.id);
-  audit(req.ctx, { actor_id: req.user.id, action: 'unit_configuration_exported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${out.billets.length} billets, ${out.dutyTypes.length} duty types, ${out.trainingRequirements.length} training requirements, ${out.errorReportTypes?.length ?? 0} error report types, ${out.scoringPolicies?.length ?? 0} duty scoring versions`, ip: ip(req) });
-  res.setHeader('Content-Disposition', `attachment; filename="vantage-${org.slug.toLowerCase()}-configuration-${now().slice(0, 10)}.json"`);
-  res.json(out);
+  await sendExport(req, res, {
+    authority: { org: org.id, permissions: ['org.export'] },
+    draw: async (spool) => {
+      const out = exportUnitConfiguration(req.ctx, org.id);
+      await spool.write(JSON.stringify(out));
+      return {
+        filename: `vantage-${org.slug.toLowerCase()}-configuration-${now().slice(0, 10)}.json`, contentType: 'application/json; charset=utf-8',
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'unit_configuration_exported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${out.billets.length} billets, ${out.dutyTypes.length} duty types, ${out.trainingRequirements.length} training requirements, ${out.errorReportTypes?.length ?? 0} error report types, ${out.scoringPolicies?.length ?? 0} duty scoring versions`, ip: ip(req) }),
+      };
+    },
+  });
 }));
 
 /** A configuration file, as exported here or from another Unit Instance: read, bounded, and nothing else trusted. */

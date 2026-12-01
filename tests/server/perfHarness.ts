@@ -183,20 +183,44 @@ const unitMetrics: Scenario = {
     const app = await startApp();
     try {
       const op = await app.setupOperator();
-      const people = seatPeople(app.ctx.db, 'G8', 100, 'metric');
-      const at = new Date().toISOString();
-      const categories = ['Fiscal & Financial', 'Training & Education', 'Readiness', 'Administration'];
-      const areas = ['MOS / Mission Accomplishment', 'Leadership', 'Individual Character'];
-      const entry = app.ctx.db.prepare(`INSERT INTO activities (id, user_id, unit_id, date, title, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, status, visibility, created_at, updated_at, version)
-                                       VALUES (?, ?, 'G8', ?, ?, ?, ?, ?, ?, ?, ?, 'completed', 'unit', ?, ?, 1)`);
-      app.ctx.db.transaction(() => {
-        for (let i = 0; i < 50_000; i += 1) {
-          entry.run(newId(), people[i % people.length], dayBefore((i * 7) % 1460), `Reconciled obligations ${i}`, categories[i % 4], areas[i % 3],
-            (i % 50) + 1, ['ULOs', 'documents', 'claims'][i % 3], ((i * 137) % 100_000) / 10, ['obligated', 'reviewed', 'saved'][i % 3], at, at);
-        }
-      })();
-      app.ctx.db.exec('ANALYZE');
+      sharedEntries(app.ctx.db, seatPeople(app.ctx.db, 'G8', 100, 'metric'), 50_000);
       return await measureMedian(app, runs, () => ok(app.call('GET', '/api/metrics?unit_id=G8&period=all', { token: op.token })));
+    } finally { await app.close(); }
+  },
+};
+
+/** `count` shared entries in G8 by `people`, over four years, as a unit's figures and its export read them. */
+function sharedEntries(db: Database, people: string[], count: number) {
+  const at = new Date().toISOString();
+  const categories = ['Fiscal & Financial', 'Training & Education', 'Readiness', 'Administration'];
+  const areas = ['MOS / Mission Accomplishment', 'Leadership', 'Individual Character'];
+  const entry = db.prepare(`INSERT INTO activities (id, user_id, unit_id, date, title, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, status, visibility, created_at, updated_at, version)
+                            VALUES (?, ?, 'G8', ?, ?, ?, ?, ?, ?, ?, ?, 'completed', 'unit', ?, ?, 1)`);
+  db.transaction(() => {
+    for (let i = 0; i < count; i += 1) {
+      entry.run(newId(), people[i % people.length], dayBefore((i * 7) % 1460), `Reconciled obligations ${i}`, categories[i % 4], areas[i % 3],
+        (i % 50) + 1, ['ULOs', 'documents', 'claims'][i % 3], ((i * 137) % 100_000) / 10, ['obligated', 'reviewed', 'saved'][i % 3], at, at);
+    }
+  })();
+  db.exec('ANALYZE');
+}
+
+/**
+ * A unit's shared records as one file, every date, over 50,000 shared entries (about 30 MB): read in batches into a spool
+ * and streamed from disk. The longest the loop is held is the snapshot of one table's ids.
+ */
+const unitExport: Scenario = {
+  name: 'unit-export',
+  what: 'A unit export of every date over 50,000 shared entries',
+  async run({ runs }) {
+    const app = await startApp();
+    try {
+      const op = await app.setupOperator();
+      sharedEntries(app.ctx.db, seatPeople(app.ctx.db, 'G8', 100, 'export'), 50_000);
+      return await measureMedian(app, runs, async () => {
+        const file = await app.call('GET', '/api/org/units/G8/export', { token: op.token, binary: true });
+        if (file.status !== 200 || file.buffer!.length !== Number(file.headers.get('content-length'))) throw new Error(`expected the whole file, got ${file.status} with ${file.buffer!.length} bytes`);
+      });
     } finally { await app.close(); }
   },
 };
@@ -248,7 +272,7 @@ const passwordChange: Scenario = {
   },
 };
 
-export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, goalList, unitMetrics, accountImport(500), passwordChange];
+export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, goalList, unitMetrics, unitExport, accountImport(500), passwordChange];
 
 /** A scenario's budget at the size it runs: a budget set for some rows moves its statements by the statements a row adds. */
 export function limitFor(budget: PerfBudget, scenario: Scenario): ScenarioBudget | undefined {
