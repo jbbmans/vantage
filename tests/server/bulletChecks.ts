@@ -1,7 +1,8 @@
 import { NOT_VERBS, VERB_FORMS } from '../../shared/writer/lexicon.ts';
 import { readEntry, unitIdentity, type EntryInput } from '../../shared/writer/facts.ts';
 import { bulletFor } from '../../shared/writer/coach.ts';
-import { narrativeConfig, type Track } from '../../shared/evaluation.ts';
+import { narrativeConfig } from '../../shared/evaluation.ts';
+import { type Track } from '../../shared/evaluationTracks.ts';
 import type { WrittenNarrative } from '../../shared/writer/compose.ts';
 
 /**

@@ -1,19 +1,33 @@
 import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Database, Fingerprint, Gauge, GraduationCap, HardDrive, HeartPulse, KeyRound, Layers, Mail, Megaphone, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
-import { PrivacyConsole } from '@/components/GovernanceConsole';
+import { lazyNamed } from '@/lib/later';
 import { LINKS } from '@/lib/links';
 import { PLATFORM_ROLES, type PlatformRole } from '../../shared/permissions';
 import type { Identity } from '@/lib/queries';
-import * as Sections from './sections';
-import { Access, Accounts, Organizations, PlatformHolds, Staff } from './people';
-import { FeatureFlags, InstanceOperationsPage, Maintenance, MaintenanceBanner, Operations, SignInHealth } from './operations';
-import { SeparationOfDuties } from './separation';
-import { OfficialGuidance } from './guidance';
-import { CourseSources } from './courses';
-import { Limits } from './limits';
-import { Jobs } from './jobs';
-import { DatabasePage } from './database';
-import { AnnouncementsConsole } from '@/components/Announcements';
+import Overview from './home';
+import { MaintenanceBanner } from './maintenanceBanner';
+
+// The home and the maintenance banner draw with the console; every other page loads its code when it is opened.
+const sections = () => import('./sections');
+const people = () => import('./people');
+const operations = () => import('./operations');
+const Sections = {
+  Overview,
+  RuntimeSettings: lazyNamed(sections, 'RuntimeSettings'), MetricsSettings: lazyNamed(sections, 'MetricsSettings'), AiSettings: lazyNamed(sections, 'AiSettings'),
+  EmailConsole: lazyNamed(sections, 'EmailConsole'), UsageConsole: lazyNamed(sections, 'UsageConsole'), AuditLog: lazyNamed(sections, 'AuditLog'), DataAdmin: lazyNamed(sections, 'DataAdmin'),
+  PlatformAnnouncements: lazyNamed(sections, 'PlatformAnnouncements'),
+};
+const Access = lazyNamed(people, 'Access'); const Accounts = lazyNamed(people, 'Accounts'); const Organizations = lazyNamed(people, 'Organizations');
+const PlatformHolds = lazyNamed(people, 'PlatformHolds'); const Staff = lazyNamed(people, 'Staff');
+const FeatureFlags = lazyNamed(operations, 'FeatureFlags'); const InstanceOperationsPage = lazyNamed(operations, 'InstanceOperationsPage');
+const Maintenance = lazyNamed(operations, 'Maintenance'); const Operations = lazyNamed(operations, 'Operations'); const SignInHealth = lazyNamed(operations, 'SignInHealth');
+const SeparationOfDuties = lazyNamed(() => import('./separation'), 'SeparationOfDuties');
+const OfficialGuidance = lazyNamed(() => import('./guidance'), 'OfficialGuidance');
+const CourseSources = lazyNamed(() => import('./courses'), 'CourseSources');
+const Limits = lazyNamed(() => import('./limits'), 'Limits');
+const Jobs = lazyNamed(() => import('./jobs'), 'Jobs');
+const DatabasePage = lazyNamed(() => import('./database'), 'DatabasePage');
+const PrivacyConsole = lazyNamed(() => import('@/components/GovernanceConsole'), 'PrivacyConsole');
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
 /**
@@ -38,7 +52,7 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
     { path: 'sign-in', label: 'Sign-in health', icon: Fingerprint, title: 'Sign-in health', lede: 'Whether each way in still lets people in: revocation lists, trusted CAs, organization sign-in, lockouts and second factors.', render: () => <SignInHealth />, hidden: !can('platform.view') },
     { path: 'flags', label: 'Feature flags', icon: ToggleRight, title: 'Feature flags', lede: 'The service’s switches: the ones changed here, and the ones set when it is deployed.', render: () => <FeatureFlags />, hidden: !can('platform.view') },
     { path: 'settings', label: 'Settings', icon: Settings2, title: 'Platform settings', lede: 'What everyone sees: the service’s names and the report handling line, each changed in place, and every change to the service’s settings.', render: () => <Sections.RuntimeSettings />, hidden: !can('platform.settings') },
-    { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for everyone, in the app, both consoles and on the sign-in page, each shown from its start to its end.', render: () => <AnnouncementsConsole source={Sections.PLATFORM_ANNOUNCEMENTS} canEdit={can('platform.settings')} audience="everyone, in the app, both consoles and on the sign-in page" readOnly="Posting an announcement takes Platform settings." />, hidden: !can('platform.view') },
+    { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for everyone, in the app, both consoles and on the sign-in page, each shown from its start to its end.', render: () => <Sections.PlatformAnnouncements canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
     { path: 'limits', label: 'Limits', icon: SlidersHorizontal, title: 'Limits', lede: 'File sizes, AI budgets and session controls, lowered here below what the deployment allows. Session and sign-in controls take a second Vantage Administrator.', render: () => <Limits />, hidden: !can('platform.view') },
     { path: 'metrics', label: 'Metrics', icon: BarChart3, title: 'Metrics', lede: 'The value types and categories every record is counted in.', render: () => <Sections.MetricsSettings />, hidden: !can('platform.settings') },
     { path: 'guidance', label: 'Official guidance', icon: BookCheck, title: 'Official guidance', lede: 'Official policy and official system guidance the case diagnoser cites in every Unit Instance, ranked above a command’s SOP and the training reference.', render: () => <OfficialGuidance canEdit={can('platform.settings')} />, hidden: !can('platform.view') },

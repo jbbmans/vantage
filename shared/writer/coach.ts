@@ -2,7 +2,7 @@ import { readEntry, type EntryInput, type Fact, type Issue } from './facts.ts';
 import { plain, sentenceFor, spellOut, type Track } from './realize.ts';
 import { strengthOf, type Strength } from './strength.ts';
 import { JEPES_CORE, type MetricsConfig } from '../constants.ts';
-import { areaAmong } from '../evaluation.ts';
+import { areaAmong } from '../evaluationTracks.ts';
 import { FITREP_AREAS, FITREP_NAMES } from './attributes.ts';
 
 const ORDER: Issue['code'][] = ['annual_training', 'rs_judgment', 'billet', 'outcome', 'vague', 'unmeasured', 'weak_verb', 'no_verb', 'superlative', 'cliche', 'speculative', 'passive', 'long'];

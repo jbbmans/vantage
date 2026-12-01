@@ -8,12 +8,12 @@ import { keys, useActivities, useFitnessReports, useIdentity, useReadiness, useT
 import * as api from '@/lib/api';
 import { ARQ_BANDS, recommend, fitnessClass, EFFORT_ORDER } from '../../shared/jepes';
 import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS, MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
-import { fitrepEvidence, inPeriod, recommendFitrep, daysUntil, annualEnd, EVIDENCE_LEVELS, FITREP_SECTIONS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
+import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, EVIDENCE_LEVELS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
 import { STRENGTH_MAX } from '../../shared/writer/strength';
 import { EVAL_REFERENCES, EVAL_VERIFIED, REC_KINDS } from '../../shared/evalRefs';
 import { RIFLE_QUALS, MCMAP_BELTS, DEGREES, PME_STATUS } from '../../shared/constants';
 import { areaBalance } from '../../shared/narrative';
-import { areasFor, areaAmong } from '../../shared/evaluation';
+import { areaAmong, areasFor, daysUntil, FITREP_SECTIONS } from '../../shared/evaluationTracks';
 import { EstimateBreakdown, EstimateSources, EstimateTotal, showRange, totalText } from '@/components/JepesEstimate';
 import { humanize } from '@/lib/utils';
 import { usePlace } from '@/lib/place';

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SECTIONS } from '../../shared/diagnosisTerms.ts';
 import {
-  DIAGNOSIS_ENGINE, SECTIONS, STATEMENT_LABELS, diagnoseCase, diagnosisForBrief, issueReading, orderStatements, summarize,
+  DIAGNOSIS_ENGINE, STATEMENT_LABELS, diagnoseCase, diagnosisForBrief, issueReading, orderStatements, summarize,
   type CaseDiagnosis, type DiagnosisInput, type GuidanceEntry, type Statement,
 } from '../../shared/caseDiagnosis.ts';
 import { FORMULAS, PROCEDURES } from '../../shared/procedures.ts';

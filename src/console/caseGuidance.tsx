@@ -5,7 +5,7 @@ import { Button, Panel, Skeleton } from '@/components/ui/primitives';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
 import type { OrgSummary } from '@/lib/tenancy';
-import { UNIT_GUIDANCE_AUTHORITIES } from '../../shared/caseDiagnosis';
+import { UNIT_GUIDANCE_AUTHORITIES } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 import { Failed, useAct, useOrg } from './sections';
 

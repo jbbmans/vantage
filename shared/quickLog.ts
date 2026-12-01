@@ -1,5 +1,5 @@
 import { suggestCategory, suggestEvalArea, UNIT_SUGGESTIONS } from './constants.ts';
-import { subDays, startOfDay, parse, isValid } from 'date-fns';
+import { subDays, startOfDay } from 'date-fns';
 
 const STOPWORDS = new Set([
   'and', 'or', 'the', 'a', 'an', 'of', 'to', 'for', 'with', 'in', 'on', 'at', 'by', 'from', 'totaling', 'totalling', 'worth',
@@ -25,10 +25,16 @@ const MONTH_FIRST = new RegExp(`\\b(${MONTH})\\b\\.?\\s+(\\d{1,2})(?:st|nd|rd|th
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WEEKDAY = new RegExp(`\\b(?:last\\s+)?(${WEEKDAYS.join('|')})\\b`, 'i');
 
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
 function dayMonth(day: string, month: string, year4: string | undefined, year2: string | undefined, now: Date): Date | null {
-  const year = year4 || (year2 ? `20${year2}` : String(now.getFullYear()));
-  const d = parse(`${day} ${month.slice(0, 3)} ${year}`, 'd MMM yyyy', new Date());
-  return isValid(d) ? startOfDay(latest(d, now, Boolean(year4 || year2))) : null;
+  const year = Number(year4 || (year2 ? `20${year2}` : now.getFullYear()));
+  const m = MONTH_KEYS.indexOf(month.slice(0, 3).toLowerCase());
+  const n = Number(day);
+  const d = new Date(year, m, n);
+  // A day the month does not have ("31 Feb", "0 Mar") is no date at all, not a day in the next or last month.
+  if (m < 0 || d.getMonth() !== m || d.getDate() !== n) return null;
+  return startOfDay(latest(d, now, Boolean(year4 || year2)));
 }
 
 function parseWhen(text: string, now: Date): { date: Date; matched: string | null } {

@@ -14,7 +14,7 @@ import { can, unitsWith, useDeleteRecord, useRestoreRecord, useGoals, useIdentit
 import * as api from '@/lib/api';
 import { GOAL_TYPES, GOAL_STATUS, categoryNames } from '../../shared/constants';
 import { DEFAULT_PERIOD, formatNumber, formatDollars, rangeForPeriod, dayKey } from '../../shared/metrics';
-import { daysUntil } from '../../shared/evaluation';
+import { daysUntil } from '../../shared/evaluationTracks';
 import { quantityMetricId, canonicalMetricId, goalPace, type Pace } from '../../shared/metricEngine';
 import { PERMISSIONS } from '../../shared/permissions';
 import { humanize, cn, todayIso } from '@/lib/utils';

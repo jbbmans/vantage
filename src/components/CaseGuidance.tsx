@@ -4,7 +4,7 @@ import { Plus, Save } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { formatStamp } from '@/lib/utils';
-import { ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/caseDiagnosis';
+import { ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 

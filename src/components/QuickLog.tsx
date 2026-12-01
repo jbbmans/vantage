@@ -9,10 +9,9 @@ import { useToast } from '@/components/ui/toast';
 import { parseQuickLog, primaryQuantity } from '../../shared/quickLog';
 import { EVAL_AREAS, categoryNames, categoryColor, valueType } from '../../shared/constants';
 import { formatDollarsExact } from '../../shared/metrics';
-import { STRENGTH_MAX, STRENGTH_TOOLTIP } from '../../shared/bullets';
+import { STRENGTH_MAX, STRENGTH_TOOLTIP } from '../../shared/writer/strength';
 import { MOVABLE_LABELS, kindText, movedFields, recordKindOf } from '../../shared/recordKinds';
-import { coachEntry } from '../../shared/writer/coach';
-import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluation';
+import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { KindNote } from '@/components/KindNote';
 import { AiAction, ModelPicker } from '@/components/AiPanel';
@@ -20,9 +19,13 @@ import { useCreateRecord, useDeleteRecord, useIdentity, usePrefs, useTrack, useM
 import { draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { errorText, isOffline } from '@/lib/api';
 import { outbox } from '@/lib/outbox';
-import { OutboxContext } from '@/components/AppShell';
+import { OutboxContext } from '@/components/outboxContext';
 import { cn } from '@/lib/utils';
+import { useAfterPage } from '@/lib/later';
 import { placeName } from '@/config/nav';
+
+// The bullet preview's coaching is the writer: it loads after the page, so Log activity itself opens with the page, offline too.
+const loadCoach = () => import('../../shared/writer/coach');
 
 const offlineNote = (to: 'awards' | 'trainings') => `You are offline, and only activities wait to sync. Keep it as an activity, or save it as ${to === 'awards' ? 'an award' : 'training'} once you are back online.`;
 
@@ -192,7 +195,8 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
   };
 
   // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed.
-  const coach = useMemo(() => (record ? coachEntry(record, track, cfg) : null), [record, track, cfg]);
+  const coaching = useAfterPage(loadCoach);
+  const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
   const s = coach?.strength.points ?? 0;
   const offline = typeof navigator !== 'undefined' && !navigator.onLine;
   const reading = useMemo(() => (record && !kept ? recordKindOf(kindText('activities', record)) : null), [record, kept]);
@@ -246,17 +250,21 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
                 </div>
               )}
             </div>
-            <div className="card p-4">
-              <div className="mb-2 flex items-center justify-between"><span className="eyebrow">Bullet preview</span><span className="flex items-center gap-1" role="img" aria-label={`Strength ${s} of ${STRENGTH_MAX}`} title={STRENGTH_TOOLTIP}>{Array.from({ length: STRENGTH_MAX }, (_, i) => <span key={i} className={cn('h-1.5 w-5 rounded-full', i < s ? 'bg-accent' : 'bg-surface-3')} />)}<span className="fig ml-1 text-2xs text-ink-3" aria-hidden>{s}/{STRENGTH_MAX}</span></span></div>
-              <p className="flex items-start gap-2 text-base leading-relaxed text-ink"><Dot color={categoryColor(record!.category, cfg)} className="mt-2" /><span>{coach!.bullet}</span></p>
-              {coach!.held && <p className="mt-2 rounded-md bg-warn/10 px-2.5 py-1.5 text-xs leading-relaxed text-ink">{coach!.held} It is saved to your record, and held out of your evaluation input.</p>}
-              {coach!.notes.length > 0 && (
-                <ul className="mt-2 space-y-1 text-xs leading-relaxed text-ink-3">
-                  {coach!.notes.slice(0, 3).map((n) => <li key={n.code} className="flex items-start gap-1.5"><Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-accent" aria-hidden /><span><span className="font-medium text-ink-2">{n.message}.</span> {n.advice}</span></li>)}
-                </ul>
+            {(coach || record!.dollar_amount) ? <div className="card p-4">
+              {coach && (
+                <>
+                  <div className="mb-2 flex items-center justify-between"><span className="eyebrow">Bullet preview</span><span className="flex items-center gap-1" role="img" aria-label={`Strength ${s} of ${STRENGTH_MAX}`} title={STRENGTH_TOOLTIP}>{Array.from({ length: STRENGTH_MAX }, (_, i) => <span key={i} className={cn('h-1.5 w-5 rounded-full', i < s ? 'bg-accent' : 'bg-surface-3')} />)}<span className="fig ml-1 text-2xs text-ink-3" aria-hidden>{s}/{STRENGTH_MAX}</span></span></div>
+                  <p className="flex items-start gap-2 text-base leading-relaxed text-ink"><Dot color={categoryColor(record!.category, cfg)} className="mt-2" /><span>{coach.bullet}</span></p>
+                  {coach.held && <p className="mt-2 rounded-md bg-warn/10 px-2.5 py-1.5 text-xs leading-relaxed text-ink">{coach.held} It is saved to your record, and held out of your evaluation input.</p>}
+                  {coach.notes.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-xs leading-relaxed text-ink-3">
+                      {coach.notes.slice(0, 3).map((n) => <li key={n.code} className="flex items-start gap-1.5"><Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-accent" aria-hidden /><span><span className="font-medium text-ink-2">{n.message}.</span> {n.advice}</span></li>)}
+                    </ul>
+                  )}
+                </>
               )}
               {record!.dollar_amount ? <p className="fig mt-2 text-2xs text-ink-3">Recorded to the cent as {formatDollarsExact(Number(String(record!.dollar_amount).replace(/[$,]/g, '')) || 0)}</p> : null}
-            </div>
+            </div> : null}
           </>
         )}
       </div>
