@@ -5,6 +5,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { newId, now } from '../lib/ids.ts';
+import { sha256 } from '../lib/crypto.ts';
 import { readZip, ZipError } from '../lib/zip.ts';
 import { readWorkbook, WorkbookError } from '../lib/workbook.ts';
 import { orgOfUnit, scopeFor, type Scope } from '../authz/scope.ts';
@@ -132,7 +133,6 @@ interface Source {
   notImported: ImportReview['notImported'];
 }
 
-const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const str = (v: unknown) => (v == null ? '' : String(v));
 
 /** What kind of file this is, refusing an infrastructure backup and the other data exports before anything is read. */
@@ -1042,7 +1042,7 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   ctx.db.transaction(() => {
     ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
     ctx.db.prepare('INSERT INTO record_imports (id, user_id, status, source_kind, filename, size_bytes, sha256, content, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, user.id, 'staged', found.kind, filename, buffer.length, sha(buffer), buffer, JSON.stringify({ scanned }), at, at);
+      .run(id, user.id, 'staged', found.kind, filename, buffer.length, sha256(buffer), buffer, JSON.stringify({ scanned }), at, at);
   })();
   audit(ctx, { actor_id: user.id, action: 'record_import_staged', entity: 'record_imports', entity_id: id, detail: `${filename} (${found.kind}, ${buffer.length} bytes)`, ip });
   return reviewStaged(ctx, user, importRow(ctx, user.id, id), reqKey);

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppContext, SessionUser } from '../context.ts';
+import { whoActs } from '../context.ts';
 import { RECORD_SCHEMAS, type RecordTable } from '../../shared/schemas.ts';
 import { withTypedProgress, validateTypedGoal } from './goals.ts';
 import { PERMISSIONS, can, scopeFor, type Scope, isMember, detailUnitsFor, assertSameInstance, sameInstance, orgOfUnit } from '../authz/scope.ts';
@@ -403,8 +404,6 @@ function assignmentNoteOf(table: RecordTable, body: unknown): string | null {
 
 const noAssignmentForNote = () => badRequest('A note goes with assigning this to someone else.', { fieldErrors: { assignment_note: 'Choose someone to assign it to first.' } });
 
-const whoDid = (user: SessionUser) => `${user.first_name} ${user.last_name}`.trim() || user.username;
-
 export function createRecord(ctx: AppContext, user: SessionUser, table: RecordTable, body: unknown, reqKey: object, ip?: string, opts: CreateOptions = {}) {
   const spec = TABLES[table];
   const assignmentNote = assignmentNoteOf(table, body);
@@ -512,10 +511,10 @@ export function createRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   }
   // Each notice names its record, whose name is read when the notice is (ADR-0031): none of them holds what it says.
   if (table === 'awards' && onBehalf) {
-    notify(ctx, ownerId, { kind: 'award', title: `${whoDid(user)} recommended you for an award`, actionUrl: `/career/awards?open=${id}`, dedupeKey: `award:${id}`, entity: 'awards', entityId: id, actorId: user.id });
+    notify(ctx, ownerId, { kind: 'award', title: `${whoActs(user)} recommended you for an award`, actionUrl: `/career/awards?open=${id}`, dedupeKey: `award:${id}`, entity: 'awards', entityId: id, actorId: user.id });
   }
   if (table === 'duties' && onBehalf && !opts.review) {
-    notify(ctx, ownerId, { kind: 'duty', title: `${whoDid(user)} recorded duty for you`, actionUrl: `/record/duty?open=${id}`, dedupeKey: `duty:${id}`, entity: 'duties', entityId: id, actorId: user.id });
+    notify(ctx, ownerId, { kind: 'duty', title: `${whoActs(user)} recorded duty for you`, actionUrl: `/record/duty?open=${id}`, dedupeKey: `duty:${id}`, entity: 'duties', entityId: id, actorId: user.id });
   }
   // Its Marine is told once it is final, or shared with them to review; a draft is its counselor's alone.
   if (table === 'counselings' && counselorId && stage === 'final') tellFinal(ctx, user, ownerId, id);
@@ -529,7 +528,7 @@ export function createRecord(ctx: AppContext, user: SessionUser, table: RecordTa
 /** A task or goal given to someone: told once for each time it is given to them, never silenced by an earlier one. */
 function tellAssigned(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, assigneeId: string, version: number) {
   notify(ctx, assigneeId, {
-    kind: 'assignment', title: `${whoDid(user)} assigned you ${table === 'tasks' ? 'a task' : 'a goal'}`, actionUrl: `/records/${table}/${id}`,
+    kind: 'assignment', title: `${whoActs(user)} assigned you ${table === 'tasks' ? 'a task' : 'a goal'}`, actionUrl: `/records/${table}/${id}`,
     dedupeKey: `assignment:${table}:${id}:${assigneeId}:v${version}`, entity: table as 'tasks' | 'goals', entityId: id, actorId: user.id,
   });
 }
@@ -641,15 +640,15 @@ export function updateRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   if (newAssignee) tellAssigned(ctx, user, table, id, newAssignee, version);
   // Whoever it was given to before hears that it moved, with no record named: it may no longer be theirs to open.
   if (reassigned && row.assignee_id && row.assignee_id !== user.id && row.assignee_id !== row.user_id) {
-    notify(ctx, String(row.assignee_id), { kind: 'work_moved', title: `${whoDid(user)} gave ${table === 'tasks' ? 'a task' : 'a goal'} you were assigned to someone else`, dedupeKey: `unassigned:${table}:${id}:${row.assignee_id}:v${version}`, actorId: user.id, orgId: orgOfUnit(ctx, finalUnit) });
+    notify(ctx, String(row.assignee_id), { kind: 'work_moved', title: `${whoActs(user)} gave ${table === 'tasks' ? 'a task' : 'a goal'} you were assigned to someone else`, dedupeKey: `unassigned:${table}:${id}:${row.assignee_id}:v${version}`, actorId: user.id, orgId: orgOfUnit(ctx, finalUnit) });
   }
   // A task its assignee or anyone else set done tells the person who set it.
   if (table === 'tasks' && data.status === 'completed' && row.status !== 'completed') {
-    notify(ctx, row.user_id, { kind: 'task_done', title: `${whoDid(user)} completed a task you set`, actionUrl: `/records/tasks/${id}`, dedupeKey: `task-done:${id}:v${version}`, entity: 'tasks', entityId: id, actorId: user.id });
+    notify(ctx, row.user_id, { kind: 'task_done', title: `${whoActs(user)} completed a task you set`, actionUrl: `/records/tasks/${id}`, dedupeKey: `task-done:${id}:v${version}`, entity: 'tasks', entityId: id, actorId: user.id });
   }
   // An award recommendation moved on by someone else tells its Marine: approved, presented, declined and the rest.
   if (table === 'awards' && data.status !== undefined && data.status !== row.status) {
-    notify(ctx, row.user_id, { kind: 'award', title: `${whoDid(user)} marked your award ${String(data.status)}`, actionUrl: `/career/awards?open=${id}`, dedupeKey: `award:${id}:${String(data.status)}:v${version}`, entity: 'awards', entityId: id, actorId: user.id });
+    notify(ctx, row.user_id, { kind: 'award', title: `${whoActs(user)} marked your award ${String(data.status)}`, actionUrl: `/career/awards?open=${id}`, dedupeKey: `award:${id}:${String(data.status)}:v${version}`, entity: 'awards', entityId: id, actorId: user.id });
   }
   return readBack(ctx, table, id, user.id);
 }

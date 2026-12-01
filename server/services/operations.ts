@@ -6,6 +6,7 @@ import { databaseSize } from '../db/size.ts';
 import { lastUpkeep, problemCount } from './databaseUpkeep.ts';
 import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
+import { parseJson } from '../lib/json.ts';
 import { conflict, notFound } from '../lib/errors.ts';
 import { audit, recentChainCheck, type ChainCheck } from './audit.ts';
 import { auditForwardingStatus } from './auditSink.ts';
@@ -25,8 +26,8 @@ import { seatedOrgRole } from '../authz/scope.ts';
 export type HealthStatus = 'ok' | 'warn' | 'fail' | 'info';
 export interface HealthCheck { id: string; label: string; status: HealthStatus; summary: string }
 
-const worst = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');
-const parse = <T>(raw: string | null, fallback: T): T => { try { return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; } };
+/** The worst of several checks: any failure fails, then any warning warns; info alone is ok. */
+export const worstStatus = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');
 
 // Releases
 
@@ -51,7 +52,7 @@ export function recordRelease(ctx: AppContext, { build, client }: { build: strin
 }
 
 export function releaseHistory(ctx: AppContext): Release[] {
-  const list = parse<unknown>(metaGet(ctx.db, 'release_history'), []);
+  const list = parseJson<unknown>(metaGet(ctx.db, 'release_history'), []);
   return Array.isArray(list) ? (list as Release[]) : [];
 }
 
@@ -75,9 +76,9 @@ export function migrationStatus(ctx: AppContext) {
   const database = Number(metaGet(ctx.db, 'schema_version') || 0);
   const history = migrationHistory(ctx.db);
   const byId = new Map(history.map((run) => [run.id, run]));
-  const since = parse<{ at: string; schema: number } | null>(metaGet(ctx.db, 'migration_history_since'), null);
-  const orgs = parse<{ at?: string; organizations?: number } | null>(metaGet(ctx.db, 'org_migration'), null);
-  const boundary = parse<{ at?: string; found?: Record<string, number> } | null>(metaGet(ctx.db, 'instance_boundary_violations'), null);
+  const since = parseJson<{ at: string; schema: number } | null>(metaGet(ctx.db, 'migration_history_since'), null);
+  const orgs = parseJson<{ at?: string; organizations?: number } | null>(metaGet(ctx.db, 'org_migration'), null);
+  const boundary = parseJson<{ at?: string; found?: Record<string, number> } | null>(metaGet(ctx.db, 'instance_boundary_violations'), null);
   const notes: string[] = [];
   if (orgs?.at) notes.push(`Unit Instances were introduced on ${orgs.at.slice(0, 10)}; ${orgs.organizations ?? 0} were made from the units that existed then.`);
   if (boundary?.found && Object.keys(boundary.found).length) {
@@ -450,7 +451,7 @@ export function healthReport(ctx: AppContext, at = Date.now(), { chain }: { chai
   const memory = process.memoryUsage();
   return {
     checkedAt: new Date(at).toISOString(),
-    status: worst(checks.map((c) => c.status)),
+    status: worstStatus(checks.map((c) => c.status)),
     checks: checks.map((c, i) => ({ c, i })).sort((a, b) => rank[a.c.status] - rank[b.c.status] || a.i - b.i).map(({ c }) => c),
     process: { uptime: Math.round(process.uptime()), rssBytes: memory.rss, heapUsedBytes: memory.heapUsed },
   };

@@ -17,6 +17,7 @@ import type { Scope } from '../authz/scope.ts';
 import { can, PERMISSIONS } from '../authz/scope.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
+import { parseJson } from '../lib/json.ts';
 import { sameReport } from './intake.ts';
 import { caseEventsOf, eventsFor, procedureOf, stageOf, type EventRow } from './cases.ts';
 import type { WorkItemRow } from './work.ts';
@@ -27,20 +28,16 @@ import {
 
 const SHEET_FIELDS = new Set<string>(['commitment', 'obligation', 'delivered', 'paid', 'purchase_method', 'error_text']);
 
-const json = <T>(text: string | null | undefined, fallback: T): T => {
-  try { return text ? (JSON.parse(text) as T) : fallback; } catch { return fallback; }
-};
-
 /** The cells the import's column mapping gave a financial meaning. `mappings` caches a job's mapping across rows. */
 function sheetOf(ctx: AppContext, row: WorkItemRow, mappings = new Map<string, Record<string, string>>()): NonNullable<DiagnosisInput['sheet']> {
   if (!row.import_job_id) return [];
   let mapping = mappings.get(row.import_job_id);
   if (!mapping) {
     const job = ctx.db.prepare('SELECT mapping FROM import_jobs WHERE id = ?').get(row.import_job_id) as { mapping: string } | undefined;
-    mapping = json<Record<string, string>>(job?.mapping, {});
+    mapping = parseJson<Record<string, string>>(job?.mapping, {});
     mappings.set(row.import_job_id, mapping);
   }
-  const data = json<Record<string, string>>(row.data, {});
+  const data = parseJson<Record<string, string>>(row.data, {});
   const out: NonNullable<DiagnosisInput['sheet']> = [];
   for (const [column, target] of Object.entries(mapping)) {
     if (SHEET_FIELDS.has(target) && Object.prototype.hasOwnProperty.call(data, column)) out.push({ field: target as SheetField, column, value: String(data[column] ?? '') });
@@ -62,9 +59,9 @@ export function reportFactsFor(ctx: AppContext, scope: Scope, row: WorkItemRow):
       ORDER BY s.as_of DESC, s.filed_at DESC`
   ).all(row.unit_id, row.natural_key) as Array<{ snapshot_id: string; type_id: string; as_of: string; source_row: number; status: string | null; closed: number; amount_cents: number | null; age_days: number | null; data: string }>;
   if (!hits.length) return [];
-  const caseColumns = Object.keys(json<Record<string, string>>(row.data, {}));
+  const caseColumns = Object.keys(parseJson<Record<string, string>>(row.data, {}));
   const newest = new Map<string, (typeof hits)[number]>();
-  for (const h of hits) if (!newest.has(h.type_id) && sameReport(caseColumns, Object.keys(json<Record<string, string>>(h.data, {})))) newest.set(h.type_id, h);
+  for (const h of hits) if (!newest.has(h.type_id) && sameReport(caseColumns, Object.keys(parseJson<Record<string, string>>(h.data, {})))) newest.set(h.type_id, h);
   const out: ReportFact[] = [];
   for (const [typeId, h] of newest) {
     const latest = ctx.db.prepare(
@@ -97,7 +94,7 @@ function filenameOf(ctx: AppContext, row: WorkItemRow, files = new Map<string, s
 function itemOf(row: WorkItemRow, filename: string | null): DiagnosisInput['item'] {
   return {
     title: row.title, reference: row.reference, due_date: row.due_date, created_at: row.created_at, stage: stageOf(row),
-    filename, source_row: row.source_row, cells: Object.values(json<Record<string, string>>(row.data, {})).map(String),
+    filename, source_row: row.source_row, cells: Object.values(parseJson<Record<string, string>>(row.data, {})).map(String),
   };
 }
 

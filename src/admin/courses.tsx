@@ -8,7 +8,7 @@ import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { formatStamp, todayIso } from '@/lib/utils';
-import { formatNumber } from '../../shared/metrics';
+import { formatNumber, pluralFormatted } from '../../shared/metrics';
 import { CATALOG_FIELD_LABELS, CATALOG_HEADERS, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, STAGED_CATALOG_HOURS, type CatalogField, type CatalogLoadRecord, type CourseSourceRecord } from '../../shared/courses';
 import { useAdmin } from './useAdmin';
 
@@ -88,13 +88,13 @@ function SourceCard({ source: s, canEdit, onLoad, onWithdraw, onBrowse, onApply,
       {s.staged && <StagedLoad load={s.staged} canEdit={canEdit} onApply={onApply} onDiscard={onDiscard} onBrowse={() => onBrowse(s.staged!)} />}
       <div className="mt-3 text-sm">
         {s.current ? (
-          <p className="text-ink-2">{s.withdrawn_at ? <Badge tone="neutral">Verifies nothing now</Badge> : <Badge tone="good">In use</Badge>} <span className="ml-1">{s.withdrawn_at ? 'Its last catalog, as of' : 'Catalog as of'} {s.current.as_of}: {count(s.current.courses, 'course')}, from {s.current.file_name}, applied by {s.current.applied_by_name ?? 'a former member'} {formatStamp(s.current.applied_at)}.</span>{' '}
+          <p className="text-ink-2">{s.withdrawn_at ? <Badge tone="neutral">Verifies nothing now</Badge> : <Badge tone="good">In use</Badge>} <span className="ml-1">{s.withdrawn_at ? 'Its last catalog, as of' : 'Catalog as of'} {s.current.as_of}: {pluralFormatted(s.current.courses, 'course')}, from {s.current.file_name}, applied by {s.current.applied_by_name ?? 'a former member'} {formatStamp(s.current.applied_at)}.</span>{' '}
             <Button size="xs" variant="ghost" onClick={() => onBrowse(s.current!)}>Browse</Button></p>
         ) : <p className="text-ink-3">No catalog applied yet: it answers no lookup.</p>}
         {s.history.length > 0 && (
           <details className="mt-2"><summary className="cursor-pointer text-xs text-ink-3">Earlier catalogs ({formatNumber(s.history_total)}{s.history_total > s.history.length ? `, the latest ${formatNumber(s.history.length)} shown` : ''})</summary>
             <ul className="mt-1 space-y-1 text-xs text-ink-3">{s.history.map((h) => (
-              <li key={h.id}>As of {h.as_of}: {count(h.courses, 'course')}, {h.file_name}, applied {formatStamp(h.applied_at)}, replaced {formatStamp(h.superseded_at)}. <Button size="xs" variant="ghost" onClick={() => onBrowse(h)}>Browse</Button></li>
+              <li key={h.id}>As of {h.as_of}: {pluralFormatted(h.courses, 'course')}, {h.file_name}, applied {formatStamp(h.applied_at)}, replaced {formatStamp(h.superseded_at)}. <Button size="xs" variant="ghost" onClick={() => onBrowse(h)}>Browse</Button></li>
             ))}</ul>
           </details>
         )}
@@ -104,8 +104,6 @@ function SourceCard({ source: s, canEdit, onLoad, onWithdraw, onBrowse, onApply,
 }
 
 const COLUMN_ORDER = Object.keys(CATALOG_FIELD_LABELS) as CatalogField[];
-/** "1 course", "2 courses". */
-const count = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: CatalogLoadRecord; canEdit: boolean; onApply?: (l: CatalogLoadRecord) => void; onDiscard?: (l: CatalogLoadRecord) => void; onBrowse: () => void }) {
   const p = load.preview;
@@ -119,8 +117,8 @@ function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: Cat
         {canEdit && <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => onApply?.(load)}>Apply it</Button><Button size="sm" variant="ghost" onClick={() => onDiscard?.(load)}>Discard</Button></div>}
       </div>
       <p className="mt-2 text-sm text-ink-2">
-        {count(p.courses, 'course')} from {count(p.rows, 'row')}{p.sheet ? ` on the sheet “${p.sheet}”` : ''}. Against the catalog in use: {formatNumber(p.added)} added, {formatNumber(p.changed)} changed, {formatNumber(p.unchanged)} unchanged, {formatNumber(p.removed)} no longer listed.
-        {p.left_out > 0 && <> <strong className="text-warn">{count(p.left_out, 'row')} left out.</strong></>}
+        {pluralFormatted(p.courses, 'course')} from {pluralFormatted(p.rows, 'row')}{p.sheet ? ` on the sheet “${p.sheet}”` : ''}. Against the catalog in use: {formatNumber(p.added)} added, {formatNumber(p.changed)} changed, {formatNumber(p.unchanged)} unchanged, {formatNumber(p.removed)} no longer listed.
+        {p.left_out > 0 && <> <strong className="text-warn">{pluralFormatted(p.left_out, 'row')} left out.</strong></>}
         {' '}<Button size="xs" variant="ghost" onClick={onBrowse}>Browse</Button>
       </p>
       <p className="mt-1 text-xs text-ink-3">Columns read: {COLUMN_ORDER.filter((f) => p.columns[f]).map((f) => `${CATALOG_FIELD_LABELS[f]} from “${p.columns[f]}”`).join(', ')}.{p.ignored_columns.length ? ` Not used: ${p.ignored_columns.join(', ')}.` : ''}</p>
@@ -203,7 +201,7 @@ function BrowseDialog({ target, onClose }: { target: { source: CourseSourceRecor
   const data = query.data;
   return (
     <Dialog open={Boolean(target)} onOpenChange={(o) => { if (!o) close(); }} size="xl" title={target ? `${target.source.name}, catalog as of ${target.load.as_of}` : ''}
-      description={target ? `${count(target.load.courses, 'course')} from ${target.load.file_name}${target.load.status === 'staged' ? ', not applied yet' : target.load.status === 'superseded' ? ', since replaced' : ''}.` : undefined}>
+      description={target ? `${pluralFormatted(target.load.courses, 'course')} from ${target.load.file_name}${target.load.status === 'staged' ? ', not applied yet' : target.load.status === 'superseded' ? ', since replaced' : ''}.` : undefined}>
       <div className="space-y-3">
         <Field label="Find a course" hint="by code or name"><Input value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} maxLength={200} /></Field>
         {query.isPending ? <Skeleton className="h-40" /> : query.isError ? <p className="text-sm text-bad">{api.errorText(query.error)}</p> : !data?.entries.length ? <EmptyState title="No course matches" /> : (

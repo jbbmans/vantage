@@ -17,7 +17,7 @@ import { DEFAULT_PERIOD, formatNumber, formatDollars, rangeForPeriod, dayKey } f
 import { daysUntil } from '../../shared/evaluationTracks';
 import { quantityMetricId, canonicalMetricId, goalPace, type Pace } from '../../shared/metricEngine';
 import { PERMISSIONS } from '../../shared/permissions';
-import { humanize, cn, todayIso } from '@/lib/utils';
+import { humanize, cn, shortName, todayIso } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
 import { usePlace } from '@/lib/place';
 
@@ -71,7 +71,7 @@ export default function Goals() {
   const { data: team } = useTeam(Boolean(identity?.canLead));
   const roster: any[] = team?.roster || [];
   const canAssign = unitsWith(identity, PERMISSIONS.CREATE_SHARED_GOALS).length > 0;
-  const nameOf = (id: string) => { const p = roster.find((r) => r.id === id); return p ? `${p.rank_abbr || ''} ${p.last_name}`.trim() : 'a teammate'; };
+  const nameOf = (id: string) => { const p = roster.find((r) => r.id === id); return p ? shortName(p) : 'a teammate'; };
 
   const yearParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD); return { from: dayKey(r.start), to: dayKey(r.end), scope: 'me' }; }, []);
   const catalogQuery = useMetricsReport(yearParams);

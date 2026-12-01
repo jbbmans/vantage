@@ -6,7 +6,7 @@ import {
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
 import { isTimeUnit, unitKeyOf } from '../metricEngine.ts';
 import { DEFAULT_METRICS, isSummable, type MetricsConfig } from '../constants.ts';
-import { formatNumber } from '../metrics.ts';
+import { capitalize, formatNumber } from '../metrics.ts';
 import { unitFor } from './units.ts';
 
 /** One logged entry, as the writer receives it. */
@@ -90,7 +90,6 @@ function outcomeText(result: unknown): string {
   return text && !placeholder(text) ? text : '';
 }
 const stripEnd = (s: string) => s.replace(/[\s.;,:]+$/, '');
-const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // A word that opens a phrase is lowercase mid-sentence even before a name: "on SYN-LC-1", "all Marines", "the Basic
 // School". A name, an acronym and "Marines" keep their case.
 const OPENING_WORD = /^(?:On|In|At|For|To|From|With|By|The|An|After|Before|During|All|Each|Every|Both|Zero|No)\s/;

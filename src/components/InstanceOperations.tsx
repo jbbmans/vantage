@@ -1,6 +1,7 @@
 import { Badge, Panel, type Tone } from '@/components/ui/primitives';
 import { Table } from '@/components/common';
 import { formatStamp, timeAgo } from '@/lib/utils';
+import { plural } from '../../shared/metrics';
 
 /**
  * One Unit Instance's operations (ADR-0014), for the Vantage Administrator console's Unit Instance operations page and the
@@ -81,7 +82,7 @@ const RESTORE_METHOD: Record<'script' | 'archive' | 'detected', string> = {
 };
 
 const short = (build: string) => (build.length > 12 ? build.slice(0, 12) : build);
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export { plural };
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5"><dt className="text-ink-3">{label}</dt><dd className="min-w-0 text-right text-ink">{children}</dd></div>;

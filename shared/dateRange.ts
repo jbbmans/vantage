@@ -39,6 +39,9 @@ export function spanDays(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
+/** The YYYY-MM-DD day `n` days after `day`, or before it when `n` is negative. Counted in UTC, so no clock change moves it. */
+export const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 export const RANGE_TEXT = {
   notDate: 'Must be a date (YYYY-MM-DD).',
   notReal: 'Not a real calendar date.',

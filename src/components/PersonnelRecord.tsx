@@ -11,7 +11,7 @@ import type { DraftRef } from '@/lib/api';
 import { invalidateDomains, keys } from '@/lib/queries';
 import { DraftStrip, LeaveDialog, LostDraft, ResumedNote, lostFrom, useResumeDraft, type Lost } from '@/components/FormDrafts';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
-import { formatStamp, fullName } from '@/lib/utils';
+import { formatStamp, fullName, shortName } from '@/lib/utils';
 import { formatDate } from '../../shared/metrics';
 import type { AssignmentDraftPayload, FormDraft } from '../../shared/drafts';
 import type { AccountStatus, MembershipPeriod, PersonnelAssignment, PersonnelEvent, PersonnelInstance, PersonnelPersonRef, PersonnelRecordResponse } from '../../shared/types';
@@ -40,7 +40,6 @@ const SOURCES: Record<string, string> = { self: 'by themselves', leader: 'by a l
 /** What a change saved, in the words a toast uses, in the order the dialog asks. */
 const CHANGE_WORDS: Record<string, string> = { billet: 'billet', billet_id: 'billet', primary: 'primary unit', assignment_start: 'assignment start', assignment_end: 'assignment end', supervisor: 'supervisor', checked_in: 'check-in' };
 
-const shortName = (p: { rank_abbr?: string | null; last_name: string }) => `${p.rank_abbr || ''} ${p.last_name}`.trim();
 const unitName = (a: Pick<PersonnelAssignment, 'unit_short' | 'unit_name'>) => a.unit_short || a.unit_name;
 
 /** "Billet and supervisor saved for LCpl Okafor." from what the server says it changed. */

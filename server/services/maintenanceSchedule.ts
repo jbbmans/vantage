@@ -1,4 +1,5 @@
 import type { AppContext, MaintenanceWindow, SessionUser } from '../context.ts';
+import { whoActs } from '../context.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS, SCHEDULED_MAINTENANCE_MESSAGE, type ScheduledMaintenance } from '../../shared/announcements.ts';
@@ -40,8 +41,6 @@ function view(row: Row): ScheduledMaintenance {
 
 /** What the history keeps of a window: when, and what everyone is told. The reason is in the audit trail. */
 const shape = (row: Pick<Row, 'message' | 'starts_at' | 'ends_at'>) => ({ message: row.message, startsAt: row.starts_at, endsAt: row.ends_at });
-
-const nameOf = (user: SessionUser) => `${user.first_name} ${user.last_name}`.trim() || user.username;
 
 function load(ctx: AppContext, id: string): Row {
   const row = ctx.db.prepare(`${SELECT} WHERE m.id = ?`).get(id) as Row | undefined;
@@ -102,7 +101,7 @@ export function scheduleMaintenance(ctx: AppContext, actor: SessionUser, input: 
     recordChange(ctx, { scope: 'platform', setting: 'scheduledMaintenance', itemId: id, before: null, after: { message: kept.message, startsAt: kept.startsAt, endsAt: kept.endsAt }, actorId: actor.id, at });
     audit(ctx, { actor_id: actor.id, action: 'maintenance_scheduled', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: id, detail: describe(kept).slice(0, 900), ip });
   })();
-  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${nameOf(actor)} scheduled maintenance`, message: `${kept.reason} Vantage closes to everyone but Vantage staff at the start.`, actionUrl: '/admin/maintenance' }, actor.id);
+  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${whoActs(actor)} scheduled maintenance`, message: `${kept.reason} Vantage closes to everyone but Vantage staff at the start.`, actionUrl: '/admin/maintenance' }, actor.id);
   rearm(ctx);
   return view(load(ctx, id));
 }
@@ -168,7 +167,7 @@ function moveRunningEnd(ctx: AppContext, actor: SessionUser, row: Row, input: Wi
     ctx.runtime.maintenanceWindow = window;
     throw error;
   }
-  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${nameOf(actor)} moved the end of maintenance`, message: `Vantage now opens again at ${endsAt}.`, actionUrl: '/admin/maintenance' }, actor.id);
+  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${whoActs(actor)} moved the end of maintenance`, message: `Vantage now opens again at ${endsAt}.`, actionUrl: '/admin/maintenance' }, actor.id);
   rearm(ctx);
   return view(load(ctx, row.id));
 }
@@ -183,7 +182,7 @@ export function cancelScheduledMaintenance(ctx: AppContext, actor: SessionUser, 
     recordChange(ctx, { scope: 'platform', setting: 'scheduledMaintenance', itemId: id, before: shape(row), after: null, actorId: actor.id, at });
     audit(ctx, { actor_id: actor.id, action: 'maintenance_window_cancelled', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: id, detail: `${describe({ startsAt: row.starts_at, endsAt: row.ends_at })}${note?.trim() ? `; ${note.trim()}` : ''}`.slice(0, 900), ip });
   })();
-  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${nameOf(actor)} cancelled scheduled maintenance`, message: note?.trim() || null, actionUrl: '/admin/maintenance' }, actor.id);
+  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${whoActs(actor)} cancelled scheduled maintenance`, message: note?.trim() || null, actionUrl: '/admin/maintenance' }, actor.id);
   rearm(ctx);
   return view(load(ctx, id));
 }

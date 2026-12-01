@@ -6,6 +6,7 @@ import {
 import { CAREER_CATEGORIES, CAREER_STATUSES } from './record.ts';
 import { isDrawnFromWork, trainingType } from './recordKinds.ts';
 import { timeframeProblems, isTimeframed, TIMEFRAMES } from './timeframe.ts';
+import { capitalize } from './metrics.ts';
 import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { DUTY_STATUSES } from './duty.ts';
 import { goalSchema } from './schemas.ts';
@@ -462,7 +463,6 @@ export function readRow(table: ImportTable, row: Record<string, string>, mapping
   return { record, problem: first ? `${columns.find((c) => c.key === first[0])?.header ?? first[0]}: ${first[1]}` : null, fieldErrors, inferred };
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const cell = (row: Record<string, string>, header: string) => unprotectCell(String(row[header] ?? '').trim());
 
 export function readCell(column: TransferColumn, raw: string): { value: unknown; error?: string } {

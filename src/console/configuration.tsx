@@ -16,6 +16,7 @@ import { ECHELONS } from '../../shared/constants';
 import { PERMISSIONS, PERMISSION_LIST, RECORD_READING_BITS, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../shared/permissions';
 import { TEAM_ECHELONS, type Billet, type DutyType, type TrainingRequirement, type UnitSettings } from '../../shared/unitConfig';
 import { formatDate, type PeriodKey } from '../../shared/metrics';
+import { shiftDay } from '../../shared/dateRange';
 import type { ErrorReportType } from '../../shared/errorReports';
 import {
   SCORING_COMBINE, SCORING_CONDITIONS, SCORING_LIMITS, SCORING_METHODS, calculatePoints, describeRule, scoringPolicyProblems,
@@ -573,7 +574,6 @@ const STATUS_BADGE: Record<ScoringPolicyStatus, React.ReactNode> = {
 };
 /** A number typed into a box; an empty box is no number, not zero. */
 const typed = (s: string) => (s.trim() === '' ? Number.NaN : Number(s));
-const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const conditionLabel = (key: string) => SCORING_CONDITIONS.find((c) => c.key === key)?.label ?? humanize(key);
 const describeMultipliers = (p: ScoringPolicyContent) => (!p.multipliers.length ? 'No multipliers.'
   : `${p.multipliers.map((m) => `${conditionLabel(m.condition)} ×${m.factor}`).join(', ')}${p.multipliers.length > 1 ? `; when several apply, ${p.combine === 'multiply' ? 'all of them multiplied' : 'the highest one'}` : ''}.`);
@@ -633,7 +633,7 @@ function DutyScoring({ org, data }: { org: OrgSummary; data: Configuration }) {
   const standing = policies.filter((p) => !p.withdrawn_at);
   const latest = standing.reduce<ScoringPolicy | null>((a, p) => (!a || p.effective_from > a.effective_from ? p : a), null);
   // Tomorrow at the soonest, and after the latest version standing (the server holds it to the same).
-  const earliest = dayAfter(latest && latest.effective_from > today ? latest.effective_from : today);
+  const earliest = shiftDay(latest && latest.effective_from > today ? latest.effective_from : today, 1);
   const inForce = policies.find((p) => p.id === current) ?? null;
   const content = draft ? contentOf(draft) : null;
   const problems = draft && content ? [

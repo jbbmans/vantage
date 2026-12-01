@@ -8,6 +8,7 @@ import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { FITREP_ATTRIBUTES, FITREP_METHOD, OCCASIONS, OCCASION_NAMES, REPORT_TYPES, REPORT_TYPE_NAMES, type Occasion, type ReportType, type Third } from '../../shared/fitrepMethod';
 import { averageOfMarks, fig, methodOn, profileKey, project, standingDay, standingOf, summarize, thirdLabel, type ReportStanding } from '../../shared/fitrepStanding';
+import { shiftDay } from '../../shared/dateRange';
 
 /**
  * The fitness reports a Marine received and where each stands (ADR-0047): the Fitness Report Average, the place in the
@@ -20,11 +21,7 @@ export const GRADES = ['E-5', 'E-6', 'E-7', 'E-8', 'E-9', 'W-1', 'W-2', 'W-3', '
 const ABBRS = FITREP_ATTRIBUTES.map((a) => a.abbr).join(' ');
 
 /** The day after a date, so the coming report's period starts where the last one entered ended. */
-export function dayAfter(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
+export const dayAfter = (day: string) => shiftDay(day, 1);
 
 /** The end of the latest report the Marine entered, or null. */
 export const lastPeriodEnd = (reports: api.FitnessReport[] = []) => reports.reduce<string | null>((m, r) => (!m || r.period_to > m ? r.period_to : m), null);

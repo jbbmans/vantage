@@ -22,6 +22,7 @@ export const CA_WARN_DAYS = 30;
 export const SIGN_IN_ACTIONS = ['login', 'setup', 'register', 'invite_login', 'password_reset_login'] as const;
 const REFUSALS = { lockouts: 'login_lockout', cacRejected: 'cac_rejected', oidcRejected: 'oidc_rejected', consoleRefused: 'console_sign_in_refused', stepUpRefused: 'cac_step_up_refused' } as const;
 
+// The same as worstStatus in operations.ts, which imports this module: importing it back would make a cycle.
 const worst = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');
 
 export interface CrlStatus extends CrlValidity { status: HealthStatus }

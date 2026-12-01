@@ -6,7 +6,7 @@ import { now } from '../lib/ids.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import { backupHistory } from './backupLog.ts';
 import { restoreHistory, type RestoreRecord } from './restoreLog.ts';
-import { healthReport, releaseHistory, versionStatus, type HealthCheck, type HealthStatus } from './operations.ts';
+import { healthReport, releaseHistory, versionStatus, worstStatus, type HealthCheck, type HealthStatus } from './operations.ts';
 import { withheldFlags, type WithheldFlag } from './instanceFlags.ts';
 
 /**
@@ -18,7 +18,6 @@ import { withheldFlags, type WithheldFlag } from './instanceFlags.ts';
  * Counts and dates only: nothing here reads a Unit Instance's records.
  */
 
-const worst = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : 'an unknown day');
 /** How long a restore or a replacement of the database shows in the health checks. */
 export const RECENT_RESTORE_DAYS = 14;
@@ -150,7 +149,7 @@ export function instanceOperations(ctx: AppContext, { at = Date.now(), service, 
         } : null,
         record: record ? { id: record.id, at: record.at, status: record.status, changes, failed: record.failed ?? null, reviewed: record.reviewed ?? null } : null,
       },
-      health: { status: worst(checks.map((c) => c.status)), checks },
+      health: { status: worstStatus(checks.map((c) => c.status)), checks },
       backup: { state: backupState, last: newestBackup && ageHours !== null ? { at: newestBackup.at, method: newestBackup.method, ageHours } : null, maxAgeHours, changesSince },
       restore: {
         last: restore ? {

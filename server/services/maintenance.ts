@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import { databaseSize } from '../db/size.ts';
 import type { AppContext, MaintenanceWindow, SessionUser } from '../context.ts';
+import { whoActs } from '../context.ts';
 import { badRequest, conflict } from '../lib/errors.ts';
 import { now } from '../lib/ids.ts';
-import { pruneSessions } from '../auth/sessions.ts';
+import { pruneSessions, sessionCount } from '../auth/sessions.ts';
 import { audit, verifyAuditChain } from './audit.ts';
 import { verifyAllCases } from './caseSeal.ts';
 import { notifyStaff } from './notifications.ts';
@@ -13,6 +14,7 @@ import { installTopologyGuard } from './deployment.ts';
 import { stopDatabaseUpkeep, upkeepRunning } from './databaseUpkeep.ts';
 import { scheduledMaintenanceList } from './maintenanceSchedule.ts';
 import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS } from '../../shared/announcements.ts';
+import { plural } from '../../shared/metrics.ts';
 
 /**
  * Controlled maintenance (ADR-0011): closing the service to everyone but Vantage staff, always with a reason, and the
@@ -25,8 +27,6 @@ import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS } from '../../shared/
 export const MAINTENANCE_MAX_HOURS = 7 * 24;
 
 export interface MaintenanceStart { reason: string; message?: string | null; until?: string | null }
-
-const nameOf = (user: SessionUser) => `${user.first_name} ${user.last_name}`.trim() || user.username;
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
@@ -60,7 +60,7 @@ export function startMaintenance(ctx: AppContext, actor: SessionUser, input: Mai
     if (at > Date.now() + MAINTENANCE_MAX_HOURS * 3_600_000) throw badRequest('Plan the end within a week. Maintenance stays on until somebody ends it, whatever the plan said.', { fieldErrors: { until: 'Within a week.' } });
     until = new Date(at).toISOString();
   }
-  const window: MaintenanceWindow = { reason, message: input.message?.trim() || null, until, startedAt: now(), startedBy: actor.id, startedByName: nameOf(actor) };
+  const window: MaintenanceWindow = { reason, message: input.message?.trim() || null, until, startedAt: now(), startedBy: actor.id, startedByName: whoActs(actor) };
   ctx.runtime.maintenance = true;
   ctx.runtime.maintenanceWindow = window;
   ctx.saveRuntime();
@@ -81,7 +81,7 @@ export function endMaintenance(ctx: AppContext, actor: SessionUser, note: string
   ctx.saveRuntime();
   const said = note?.trim() || null;
   audit(ctx, { actor_id: actor.id, action: 'maintenance_off', entity: 'platform', detail: [minutes === null ? null : `after ${minutes} min`, said].filter(Boolean).join('; ') || null, ip });
-  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${nameOf(actor)} opened Vantage again`, message: said ?? (minutes === null ? null : `Maintenance lasted ${minutes} minute${minutes === 1 ? '' : 's'}.`), actionUrl: '/admin/maintenance' }, actor.id);
+  notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${whoActs(actor)} opened Vantage again`, message: said ?? (minutes === null ? null : `Maintenance lasted ${minutes} minute${minutes === 1 ? '' : 's'}.`), actionUrl: '/admin/maintenance' }, actor.id);
   return { changed: true, minutes };
 }
 
@@ -94,8 +94,6 @@ interface MaintenanceTask {
   needsMaintenance: boolean;
   run: (ctx: AppContext) => TaskResult;
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The only work the console runs on the database: an allowlist, never a statement typed in. Each reports what it found
@@ -145,10 +143,9 @@ export const MAINTENANCE_TASKS: Record<string, MaintenanceTask> = {
     hint: 'Removes sessions and one-time links that have expired. Nobody who is signed in is signed out.',
     needsMaintenance: false,
     run: (ctx) => {
-      const count = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
-      const before = count();
+      const before = sessionCount(ctx);
       pruneSessions(ctx);
-      return { ok: true, summary: `${plural(before - count(), 'expired session')} removed.`, detail: [] };
+      return { ok: true, summary: `${plural(before - sessionCount(ctx), 'expired session')} removed.`, detail: [] };
     },
   },
   verify_integrity: {

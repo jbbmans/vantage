@@ -190,7 +190,8 @@ export function counted(n: number, noun: string): string {
   return `${formatNumber(n)} ${n === 1 ? noun : many}`;
 }
 
-const valueOf = (v: Visual, b: Bucket, i?: number) => formatFigure(i == null ? b.value : b.values[i], b.format || v.format);
+/** A bucket's figure as a chart labels it: its own value, or series `i`'s, in the bucket's format or the visual's. */
+export const bucketFigure = (v: Visual, b: Bucket, i?: number) => formatFigure(i == null ? b.value : b.values[i], b.format || v.format);
 const multi = (v: Visual) => v.series.length > 1;
 const largest = (v: Visual) => v.buckets.reduce<Bucket | null>((top, b) => (!top || b.value > top.value ? b : top), null);
 
@@ -216,7 +217,7 @@ export function summaryOf(v: Visual): string {
     const of = (b: Bucket) => at.reduce((n, i) => n + b.values[i], 0);
     const top = v.buckets.reduce<Bucket | null>((t, b) => (of(b) > (t ? of(t) : 0) ? b : t), null);
     const what = at.map((i) => v.series[i].label.toLowerCase()).join(' or ');
-    return top ? `${top.label} has the most at ${what}: ${formatFigure(of(top), v.format)} of ${valueOf(v, top)}.` : `None at ${what}.`;
+    return top ? `${top.label} has the most at ${what}: ${formatFigure(of(top), v.format)} of ${bucketFigure(v, top)}.` : `None at ${what}.`;
   }
   if (v.kind === 'columns') {
     const first = v.buckets[0]?.label; const last = v.buckets.at(-1)?.label;
@@ -226,7 +227,7 @@ export function summaryOf(v: Visual): string {
     return `${formatFigure(v.value, v.format)} ${span}; the most was ${top.label}, at ${formatFigure(top.value, v.format)}.`;
   }
   const top = largest(v)!;
-  return `${top.label} is the largest, at ${valueOf(v, top)} of ${formatFigure(v.value, v.format)}.`;
+  return `${top.label} is the largest, at ${bucketFigure(v, top)} of ${formatFigure(v.value, v.format)}.`;
 }
 
 // Months

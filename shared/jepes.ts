@@ -1,5 +1,5 @@
 import type { Recommendation } from './evaluation.ts';
-import { jepesLevers, type EstimateOptions } from './jepesEstimate.ts';
+import { entered, jepesLevers, type EstimateOptions } from './jepesEstimate.ts';
 
 export const ARQ_BANDS = [
   { qual: 'Expert', band: '43 to 50 destroys, plus one iteration of all three drills' },
@@ -16,9 +16,6 @@ export function fitnessClass(score: unknown): string | null {
   if (n >= 150) return '3rd class';
   return 'below 3rd class';
 }
-
-/** A value the Marine entered: blank, missing or spaces only is not one. */
-const entered = (v: unknown) => !(v === null || v === undefined || String(v).trim() === '');
 
 const rec = (o: Partial<Recommendation> & { id: string; title: string; detail: string; priority: number }): Recommendation => ({ effort: 'medium', category: 'General', kind: 'heuristic', ...o });
 
