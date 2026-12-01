@@ -90,8 +90,8 @@ not be one; it is then written table by table with turns between, its format mar
 
 - Each console draws its home and the maintenance banner with the page; every other section loads its code when it is
   opened, under the placeholder `ConsoleFrame` already shows. A load that fails is tried once more; if it fails again
-  the page says so (that it could not load offline, when the browser was offline as it failed), and every other page
-  still opens.
+  the page says so (that it could not load offline, when the browser was offline as it first failed), and every other
+  page still opens.
 - The guidance pages read the diagnoser's sections, issue types and authorities from `shared/diagnosisTerms.ts`, so the
   diagnoser loads only where a case is diagnosed.
 - The tracks, their areas and the day count move to `shared/evaluationTracks.ts`, so no first load pulls in the writer.
@@ -105,9 +105,9 @@ not be one; it is then written table by table with turns between, its format mar
 
 | Page | Before | Now | Budget |
 |---|---|---|---|
-| App | 285.6 KB | 252.2 KB | 253.0 KB |
-| Unit Manager console | 308.4 KB | 202.5 KB | 203.5 KB |
-| Vantage Administrator console | 336.5 KB | 206.9 KB | 208.0 KB |
+| App | 285.6 KB | 252.6 KB | 253.0 KB |
+| Unit Manager console | 308.4 KB | 202.7 KB | 203.5 KB |
+| Vantage Administrator console | 336.5 KB | 207.1 KB | 208.0 KB |
 | Public page | 104.8 KB | 104.8 KB | 105.0 KB |
 
 `tests/server/startupBundle.test.ts` holds each page to what it may load: the app without the writer, the palette, the

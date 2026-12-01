@@ -44,6 +44,38 @@ test('a console page whose code would not load is tried once more, says so offli
   await expect(page.getByText('Vantage was updated')).toHaveCount(0);
 });
 
+test('a console page whose code would not load online is described as updated, even when it is opened again offline', async ({ page, context }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'This Unit Instance', level: 2 })).toBeVisible();
+  const rail = page.getByRole('navigation', { name: 'Sections' });
+  const units = rail.getByRole('link', { name: 'Units and teams', exact: true });
+  const updated = page.getByRole('heading', { name: 'Vantage was updated', level: 1 });
+  const offline = page.getByRole('heading', { name: 'This page could not load offline' });
+
+  // Online, its code is gone (a newer version was published): both tries fail and the page says Vantage was updated.
+  await page.route(/\/assets\/configuration-[^/]+\.js$/, (route) => route.abort());
+  await units.click();
+  await expect(updated).toBeVisible();
+
+  // Opened again offline, the same failure is caught again; how it first failed still decides what the page says.
+  await rail.getByRole('link', { name: 'People', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
+  await context.setOffline(true);
+  await units.click();
+  await expect(updated).toBeVisible();
+  await expect(offline).toHaveCount(0);
+
+  // And again once back online.
+  await context.setOffline(false);
+  await rail.getByRole('link', { name: 'People', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
+  await units.click();
+  await expect(updated).toBeVisible();
+  await expect(offline).toHaveCount(0);
+});
+
 test('a bullet preview that would not load says so, and is tried again each time Log activity opens or the browser is back online', async ({ page, context }) => {
   let blocked = true;
   let asked = 0;

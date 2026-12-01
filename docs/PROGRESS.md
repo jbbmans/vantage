@@ -22,7 +22,7 @@ turn and can be refused at it, as the report center's always could.
   time, into the same JSON. At 50,000 shared entries it holds the server about 65 ms instead of about 400 ms; the
   readiness gate's `unit-export-unbounded` is closed. The audit exports page back from the newest entry at their turn;
   the service archive is written table by table.
-- **First loads** (gzipped): the app 286 KB to 252 KB, the Unit Manager console 308 KB to 203 KB, the Vantage
+- **First loads** (gzipped): the app 286 KB to 253 KB, the Unit Manager console 308 KB to 203 KB, the Vantage
   Administrator console 337 KB to 207 KB. Console sections, the command palette, the tutorial panel, the writer and the
   case diagnoser load when needed; Log activity still opens offline. A console page whose code will not load is tried
   once more, says so (offline, when it is), and leaves the other pages working; the bullet preview is tried again each
