@@ -24,7 +24,7 @@ import { coachEntry } from '../../shared/writer/coach';
 import { spellOut } from '../../shared/writer/realize';
 import { formatDollars, formatNumber } from '../../shared/metrics';
 import { valueType } from '../../shared/constants';
-import { mapAreaToTrack, trackMeta } from '../../shared/evaluation';
+import { mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import { isDrawnFromWork } from '../../shared/recordKinds';
 import { copyToClipboard, cn, formatStamp } from '@/lib/utils';
 

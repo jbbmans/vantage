@@ -1,6 +1,6 @@
 import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, dayKey, type MetricSource } from './metrics.ts';
 import { JEPES_CORE, DEFAULT_METRICS, categoryNames, type MetricsConfig } from './constants.ts';
-import { areaAmong } from './evaluation.ts';
+import { areaAmong } from './evaluationTracks.ts';
 import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
 

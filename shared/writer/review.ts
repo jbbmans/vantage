@@ -4,7 +4,7 @@ import type { Held, Sentence } from './compose.ts';
 import { strengthOf } from './strength.ts';
 import { gradeOf, type Grade, type Reading, type ReviewPart } from './grade.ts';
 import { piecesOf } from './edited.ts';
-import { TRACKS } from '../evaluation.ts';
+import { TRACKS } from '../evaluationTracks.ts';
 import { DEFAULT_METRICS, type MetricsConfig } from '../constants.ts';
 
 export type { ReviewPart } from './grade.ts';

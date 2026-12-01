@@ -5,7 +5,7 @@ import { formatDate, formatDollars } from '../../shared/metrics';
 import { categoryColor } from '../../shared/constants';
 import { useMetrics } from '@/lib/queries';
 import { humanize, cn, useOverflow } from '@/lib/utils';
-import { daysUntil } from '../../shared/evaluation';
+import { daysUntil } from '../../shared/evaluationTracks';
 
 const STATUS_TONES: Record<string, Tone> = {
   completed: 'good', achieved: 'good', approved: 'good', presented: 'good', active: 'accent', in_progress: 'accent', submitted: 'info', recommended: 'info',

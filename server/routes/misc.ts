@@ -17,7 +17,7 @@ import { comparePeriods } from '../../shared/delta.ts';
 import { DEFAULT_PERIOD, dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 import { rangeOfDays } from '../../shared/dateRange.ts';
 import { checkRange, periodField, rangeDay, rangeFields } from '../lib/dateRange.ts';
-import { areasFor } from '../../shared/evaluation.ts';
+import { areasFor } from '../../shared/evaluationTracks.ts';
 import { printable } from '../../shared/writer/realize.ts';
 import { rowsToCsv, ACTIVITY_CSV_COLUMNS, activityToCsvRow } from '../../shared/csv.ts';
 import { hydrate } from '../services/records.ts';

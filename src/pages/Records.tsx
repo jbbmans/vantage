@@ -19,7 +19,7 @@ import { can, useActivities, useRecords, useDeleteRecord, useIdentity, usePrefs,
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
 import { categoryNames } from '../../shared/constants';
-import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluation';
+import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import { DEFAULT_PERIOD, formatDollars, formatNumber, aggregateMetrics } from '../../shared/metrics';
 import { inPeriod } from '../../shared/timeframe';
 import { findDuplicates } from '../../shared/duplicates';

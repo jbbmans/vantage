@@ -1,7 +1,7 @@
 /** What guidance on file accepts from a request, and how it is shown (ADR-0022). Kept apart from caseDiagnosis.ts, whose
     labels the browser imports, so the browser bundle does not carry the validation library it never runs. */
 import { z } from 'zod';
-import { GUIDANCE_SECTIONS, ISSUE_KEYS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from './caseDiagnosis.ts';
+import { GUIDANCE_SECTIONS, ISSUE_KEYS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from './diagnosisTerms.ts';
 
 const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
 const required = (max: number, message = 'Required.') => text(max).min(1, message);

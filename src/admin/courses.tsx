@@ -10,7 +10,7 @@ import * as api from '@/lib/api';
 import { formatStamp, todayIso } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { CATALOG_FIELD_LABELS, CATALOG_HEADERS, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, STAGED_CATALOG_HOURS, type CatalogField, type CatalogLoadRecord, type CourseSourceRecord } from '../../shared/courses';
-import { useAdmin } from './sections';
+import { useAdmin } from './useAdmin';
 
 /**
  * Approved course sources (ADR-0029): the authoritative sources whose published catalogs verify the course values

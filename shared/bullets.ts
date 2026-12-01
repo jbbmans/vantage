@@ -1,6 +1,6 @@
 import { formatDTG } from './metrics.ts';
 import { JEPES_CORE, DEFAULT_METRICS, type MetricsConfig } from './constants.ts';
-import { areaAmong } from './evaluation.ts';
+import { areaAmong } from './evaluationTracks.ts';
 import type { AreaNames, EntryInput } from './writer/facts.ts';
 import { bulletFor, entryStrength, resumeFor } from './writer/coach.ts';
 import { writePackage, type PackageGroup } from './writer/package.ts';

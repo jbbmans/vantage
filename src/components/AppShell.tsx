@@ -18,7 +18,7 @@ import * as Popover from '@radix-ui/react-popover';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import QuickLog from '@/components/QuickLog';
 import OutboxDialog from '@/components/OutboxDialog';
-import CommandPalette, { type PaletteAction } from '@/components/CommandPalette';
+import type { PaletteAction } from '@/components/CommandPalette';
 import ShortcutsDialog from '@/components/ShortcutsDialog';
 import { ActivityBar } from '@/components/ui/motion';
 import SudoDialog, { type SudoRequest } from '@/components/SudoDialog';
@@ -26,9 +26,10 @@ import IdleGuard from '@/components/IdleGuard';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import TabBar from '@/components/TabBar';
-import TutorialPanel from '@/components/TutorialPanel';
 import { TutorialProvider } from '@/lib/tutorials';
 import { useTutorials } from '@/lib/tutorialContext';
+import { useAfterPage } from '@/lib/later';
+import { OutboxContext } from '@/components/outboxContext';
 import { useIdentity, useNotifications, useSavePrefs, signOutEverywhere, keys, invalidateDomains, useTasks, useThreads, useDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
@@ -151,7 +152,9 @@ function ViewSwitcher({ mobile }: { mobile: boolean }) {
   );
 }
 
-export const OutboxContext = React.createContext<{ pending: number; flush: () => Promise<void> }>({ pending: 0, flush: async () => {} });
+// The command palette and the tutorial panel are drawn only once opened: their code loads after the page.
+const loadPalette = () => import('@/components/CommandPalette');
+const loadTutorialPanel = () => import('@/components/TutorialPanel');
 
 /** Where a notice opens: its own link when it is one of ours, otherwise the notifications page, where it is listed. */
 const noticeHref = (n: NoticeRow) => (n.action_url && n.action_url.startsWith('/') && !n.action_url.startsWith('//') ? n.action_url : '/notifications');
@@ -473,6 +476,10 @@ function Shell() {
   };
 
   const tutorials = useTutorials();
+  const paletteCode = useAfterPage(loadPalette, palette, () => { setPalette(false); toast.error('Search could not load. Try again once you are online.'); });
+  const tutorialCode = useAfterPage(loadTutorialPanel, Boolean(tutorials?.active), () => { tutorials?.close(); toast.error('The tutorial could not load. Try again once you are online.'); });
+  const CommandPalette = paletteCode?.default;
+  const TutorialPanel = tutorialCode?.default;
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); savePrefs.mutate({ theme: next }); };
   // What ⌘K can do besides go somewhere: the things people otherwise hunt through menus for.
   const paletteActions: PaletteAction[] = [
@@ -791,10 +798,10 @@ function Shell() {
         <TabBar hidden={drawer || quickLog || palette} leads={teams.has('workload')} onLog={() => openQuickLog('')} onMore={openDrawer} />
         <QuickLog open={quickLog} onOpenChange={setQuickLog} initialText={quickLogSeed} />
         {userId && <OutboxDialog open={queueOpen} onOpenChange={setQueueOpen} userId={userId} onRetry={flush} />}
-        <CommandPalette open={palette} onOpenChange={setPalette} onQuickLog={openQuickLog} nav={visibleNav} extra={paletteActions} />
+        {CommandPalette && <CommandPalette open={palette} onOpenChange={setPalette} onQuickLog={openQuickLog} nav={visibleNav} extra={paletteActions} />}
         <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} nav={visibleNav} groups={groups} views={(identity?.views?.length || 0) > 1} />
         <WhatsNewDialog open={whatsNew} onOpenChange={setWhatsNew} />
-        <TutorialPanel />
+        {TutorialPanel && <TutorialPanel />}
         {!demo && <IdleGuard onSignOut={idleSignOut} />}
         <SudoDialog open={Boolean(sudoOpen)} onOpenChange={(o) => { if (!o) { sudoOpen?.cancel(); setSudoOpen(null); } }} onConfirmed={() => { const req = sudoOpen; setSudoOpen(null); req?.confirm(); }} />
       </div>

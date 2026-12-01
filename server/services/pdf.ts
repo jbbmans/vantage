@@ -4,7 +4,7 @@ import type { Narrative } from '../../shared/narrative.ts';
 import type { Metrics } from '../../shared/metrics.ts';
 import { formatDollarsExact, formatNumber } from '../../shared/metrics.ts';
 import { drawMark } from '../lib/pdfMark.ts';
-import { FITREP_SECTIONS } from '../../shared/evaluation.ts';
+import { FITREP_SECTIONS } from '../../shared/evaluationTracks.ts';
 import type { WorksheetBlocks } from '../../shared/writer/worksheet.ts';
 import { formatTimeframe } from '../../shared/timeframe.ts';
 
