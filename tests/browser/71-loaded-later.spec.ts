@@ -1,0 +1,68 @@
+import { test, expect } from '@playwright/test';
+import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
+
+/**
+ * Code a page loads after it draws (ADR-0057): a console page whose code would not load is tried once more, says so when
+ * the browser is offline, and leaves every other page working; Log activity's bullet preview that would not load says so
+ * and is tried again each time Log activity opens. The service worker is kept out so each request reaches the network.
+ */
+
+test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+
+test('a console page whose code would not load is tried once more, says so offline, and the other pages still open', async ({ page, context }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'This Unit Instance', level: 2 })).toBeVisible();
+  const rail = page.getByRole('navigation', { name: 'Sections' });
+
+  // One dropped request: the page opens on its second try.
+  let asked = 0;
+  await page.route(/\/assets\/sections-[^/]+\.js$/, (route) => (asked++ === 0 ? route.abort() : route.continue()));
+  await rail.getByRole('link', { name: 'People', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
+  expect(asked, 'its code was asked for twice').toBe(2);
+
+  // Offline, a page whose code was never fetched says so, not that Vantage was updated.
+  await context.setOffline(true);
+  await rail.getByRole('link', { name: 'Units and teams', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'This page could not load offline', level: 1 })).toBeVisible();
+  await expect(page.getByText('Vantage was updated')).toHaveCount(0);
+
+  // Back online, another page opens: the error was that page's alone.
+  await context.setOffline(false);
+  await rail.getByRole('link', { name: 'Operations', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This page could not load offline' })).toHaveCount(0);
+});
+
+test('a bullet preview that would not load says so, and is tried again each time Log activity opens', async ({ page }) => {
+  let blocked = true;
+  let asked = 0;
+  await page.route(/\/assets\/coach-[^/]+\.js$/, (route) => { asked += 1; return blocked ? route.abort() : route.continue(); });
+  await loginAs(page, OPERATOR.username);
+  // It is asked for once the page has drawn.
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  const before = asked;
+
+  const log = page.getByRole('dialog', { name: 'Log activity' });
+  const write = async () => {
+    await page.getByRole('button', { name: 'Log activity' }).first().click();
+    await expect(log).toBeVisible();
+    await log.getByLabel('What did you do?').fill('Reconciled 30 ULOs totaling $1,118.38 in DAI yesterday');
+  };
+  await write();
+  await expect(log.getByText(/^The bullet preview could not load\. It comes back once you are online/)).toBeVisible();
+  await expect(log.getByText('Bullet preview', { exact: true })).toHaveCount(0);
+  expect(asked, 'opening Log activity asked for it again').toBeGreaterThan(before);
+  await expect(log.getByRole('button', { name: 'Save activity' })).toBeEnabled();
+
+  // Once it can load, opening Log activity again brings the preview.
+  blocked = false;
+  await page.keyboard.press('Escape');
+  await expect(log).toBeHidden();
+  await write();
+  await expect(log.getByText('Bullet preview', { exact: true })).toBeVisible();
+  await expect(log.getByText(/^The bullet preview could not load/)).toHaveCount(0);
+});

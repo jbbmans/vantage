@@ -115,22 +115,27 @@ export async function sendExport(req: Request, res: Response, job: ExportJob): P
       if (gone) return null;
       const file = await job.draw(spool, authorityNow(req, job.authority));
       await spool.finish();
-      // Drawing awaits; before any of it leaves, the reader must still hold everything it holds.
-      file.stillHeld?.(authorityNow(req, job.authority));
+      // Drawing awaits, so before any of it leaves the reader is asked again: for the authority the route needs, for every
+      // export, and by the job's own rule for everything the file holds.
+      const after = authorityNow(req, job.authority);
+      file.stillHeld?.(after);
       return file;
     }, req.user.id);
     if (!drawn || gone) { res.end(); return; }
-    res.setHeader('Content-Type', drawn.contentType);
-    res.setHeader('Content-Disposition', fileDisposition(drawn.filename));
-    res.setHeader('Content-Length', String(spool.bytes));
-    for (const [name, value] of Object.entries(drawn.headers ?? {})) res.setHeader(name, value);
+    // Audited before any of the file's headers is set, so an entry that cannot be written answers as a plain error.
     drawn.audit();
     drawn.sent?.();
+    const headers: Record<string, string> = { 'Content-Type': drawn.contentType, 'Content-Disposition': fileDisposition(drawn.filename), 'Content-Length': String(spool.bytes), ...drawn.headers };
+    const had = Object.keys(headers).map((name) => [name, res.getHeader(name)] as const);
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
     try {
       await spool.send(res);
     } catch (error) {
-      // Nothing left: the answer is an error, carrying none of the file's headers.
-      for (const name of ['Content-Type', 'Content-Disposition', 'Content-Length', ...Object.keys(drawn.headers ?? {})]) res.removeHeader(name);
+      // Nothing left: the answer is an error, carrying none of the file's headers and every header it had before.
+      for (const [name, value] of had) {
+        if (value === undefined) res.removeHeader(name);
+        else res.setHeader(name, value);
+      }
       throw error;
     }
   } finally {

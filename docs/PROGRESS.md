@@ -16,19 +16,24 @@ turn and can be refused at it, as the report center's always could.
   backup waits its turn in one line, is decided again at its turn and once drawn on the session, confirmation and
   permissions as they are then (`freshConfirmedAuthority`, `freshOrgAuthority` beside the existing two), is audited
   once just before it leaves, and is sent with its length from a spool that moves to a private file past 8 MB. A reader
-  who left is skipped or their file dropped. Spools a stopped process left are swept at start.
+  who left is skipped or their file dropped. A report about another Marine enters the units' access logs only when its
+  file leaves. Spools a stopped run left are swept at start and by the hourly Export file sweep.
 - **The unit export bounded** (`server/services/unitExport.ts`): each table's ids taken once, then 500 records at a
   time, into the same JSON. At 50,000 shared entries it holds the server about 65 ms instead of about 400 ms; the
   readiness gate's `unit-export-unbounded` is closed. The audit exports page back from the newest entry at their turn;
   the service archive is written table by table.
 - **First loads** (gzipped): the app 286 KB to 252 KB, the Unit Manager console 308 KB to 203 KB, the Vantage
   Administrator console 337 KB to 207 KB. Console sections, the command palette, the tutorial panel, the writer and the
-  case diagnoser load when needed; Log activity still opens offline. Budgets lowered to the new sizes.
+  case diagnoser load when needed; Log activity still opens offline. A console page whose code will not load is tried
+  once more, says so (offline, when it is), and leaves the other pages working; the bullet preview is tried again each
+  time Log activity opens. Budgets lowered to the new sizes.
 - **One PDF kit** (`server/lib/pdfDocument.ts`): the four PDF builders share their setup, palette, bytes, page furniture,
   handling line, mark and text fitting. Twelve PDFs are held to digests taken on the old builders, and draw the same.
 - **Dead code** gone (21 exported values, 13 types and the re-exports nobody used) and about twenty helpers kept once.
-- **Tests:** `tests/server/exportLane.test.ts` (every download in the line, refusals after a wait, the per-person bound,
-  the unit export's batches and a record made private mid-export, the spool on disk, the archive's value and import),
+- **Tests:** `tests/server/exportLane.test.ts` (every download in the line, refusals after a wait and while drawn, the
+  per-person bound, reads logged only when a report's file leaves, an audit entry that cannot be written, the unit
+  export's batches and a record made private mid-export, the spool on disk and the sweep, the archive's value and
+  import), `tests/browser/71-loaded-later.spec.ts` (a page's code that will not load),
   `tests/server/pdfParity.test.ts`, `tests/server/pdfDocument.test.ts`, `tests/server/helpers.test.ts`, the
   `unit-export` scenario in `npm run perf`, and new startup-graph checks in `tests/server/startupBundle.test.ts`.
 

@@ -1,8 +1,11 @@
 import { lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 
-/** A named export of a module, loaded the first time it renders (React.lazy takes only a default export). */
+/**
+ * A named export of a module, loaded the first time it renders (React.lazy takes only a default export). A load that
+ * fails is tried once more, so one dropped request does not leave the page unable to draw.
+ */
 export function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K): M[K] {
-  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType<unknown> }))) as unknown as M[K];
+  return lazy(() => load().catch(() => load()).then((m) => ({ default: m[name] as unknown as ComponentType<unknown> }))) as unknown as M[K];
 }
 
 /**

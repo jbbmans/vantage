@@ -66,7 +66,12 @@ const withEdits = <T extends { text: string; length: number; limit: number; fits
   return { ...n, text, length: text.length, fits: text.length <= n.limit, omitted: 0 };
 };
 
-function reportTarget(req: Parameters<Parameters<typeof wrap>[0]>[0]) {
+/**
+ * Whom a report is about and which units it reads. A read of another Marine is written to each unit's access log
+ * (build_report): at once for a report answered now, and for a file only once it leaves the export lane, so a file
+ * refused or left behind in the line is no read (`auditNow: false`, then `auditRead` from the file's audit).
+ */
+function reportTarget(req: Parameters<Parameters<typeof wrap>[0]>[0], { auditNow = true } = {}) {
   const parsed = parse(reportQuery, req.query);
   // Both days or neither, real ones, in order, two years at most (ADR-0038). Two days win over a preset, as links send them.
   const range = checkRange(parsed);
@@ -80,10 +85,15 @@ function reportTarget(req: Parameters<Parameters<typeof wrap>[0]>[0]) {
     // instance of the unit asked for (subjectUnits). Private entries are never read.
     ({ unitId, unitIds } = subjectUnits(req.ctx, scope, q.user_id, q.unit_id, 'You cannot build a report for that Marine.'));
     userId = q.user_id;
-    // Each unit read keeps the read in its own access log.
-    for (const unit of unitIds) audit(req.ctx, { actor_id: req.user.id, action: 'build_report', entity: 'user', entity_id: userId, subject_id: userId, unit_id: unit, ip: clientIp(req) });
   }
-  return { q, userId, unitId, unitIds };
+  const subject = userId;
+  // Each unit read keeps the read in its own access log. One's own report is no read of another, and writes none.
+  const auditRead = () => {
+    if (subject === req.user.id) return;
+    for (const unit of unitIds) audit(req.ctx, { actor_id: req.user.id, action: 'build_report', entity: 'user', entity_id: subject, subject_id: subject, unit_id: unit, ip: clientIp(req) });
+  };
+  if (auditNow) auditRead();
+  return { q, userId, unitId, unitIds, auditRead };
 }
 
 /**
@@ -293,7 +303,7 @@ miscRouter.get('/statistics', wrap((req, res) => {
 }));
 
 miscRouter.get('/reports/analysis.pdf', wrap(async (req, res) => {
-  const { q, userId, unitId, unitIds } = reportTarget(req);
+  const { q, userId, unitId, unitIds, auditRead } = reportTarget(req, { auditNow: false });
   await sendExport(req, res, {
     authority: 'session',
     draw: async (spool, turn) => {
@@ -305,14 +315,14 @@ miscRouter.get('/reports/analysis.pdf', wrap(async (req, res) => {
       return {
         filename: `vantage-analysis-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`, contentType: 'application/pdf',
         stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds),
-        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `analysis; ${report.label}`, ip: clientIp(req) }),
+        audit: () => { auditRead(); audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `analysis; ${report.label}`, ip: clientIp(req) }); },
       };
     },
   });
 }));
 
 miscRouter.get('/reports/pdf', wrap(async (req, res) => {
-  const { q, userId, unitId, unitIds } = reportTarget(req);
+  const { q, userId, unitId, unitIds, auditRead } = reportTarget(req, { auditNow: false });
   await sendExport(req, res, {
     authority: 'session',
     draw: async (spool, turn) => {
@@ -326,14 +336,14 @@ miscRouter.get('/reports/pdf', wrap(async (req, res) => {
       return {
         filename: `vantage-${report.track}-input-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`, contentType: 'application/pdf',
         stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds),
-        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: report.label, ip: clientIp(req) }),
+        audit: () => { auditRead(); audit(req.ctx, { actor_id: req.user.id, action: 'export_pdf', entity: 'user', entity_id: userId, subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: report.label, ip: clientIp(req) }); },
       };
     },
   });
 }));
 
 miscRouter.get('/reports/csv', wrap(async (req, res) => {
-  const { q, userId, unitId, unitIds } = reportTarget(req);
+  const { q, userId, unitId, unitIds, auditRead } = reportTarget(req, { auditNow: false });
   // The file holds every unit read, so it leaves only with the export permission in each of them.
   const scope = scopeFor(req.ctx, req.user, req);
   if (userId !== req.user.id && !(unitIds.length && unitIds.every((u) => can(scope, PERMISSIONS.EXPORT_DATA, u)))) throw forbidden('Exporting another Marine’s records needs the export permission in every unit it reads.');
@@ -351,7 +361,7 @@ miscRouter.get('/reports/csv', wrap(async (req, res) => {
       return {
         filename: `vantage-activities-${now().slice(0, 10)}.csv`, contentType: 'text/csv; charset=utf-8',
         stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds, { exporting: true }),
-        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_csv', entity: 'activities', subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `${rows.length} rows; ${bounds ? bounds.label : 'All time'}`, ip: clientIp(req) }),
+        audit: () => { auditRead(); audit(req.ctx, { actor_id: req.user.id, action: 'export_csv', entity: 'activities', subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `${rows.length} rows; ${bounds ? bounds.label : 'All time'}`, ip: clientIp(req) }); },
       };
     },
   });

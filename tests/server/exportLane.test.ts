@@ -7,14 +7,17 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { startApp, enroll, type TestApp } from './helpers.ts';
+import { scheduledJobs } from '../../server/app.ts';
 import { DATA_TRANSFERS, infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { EXPORTS_PER_PERSON, inExportLine } from '../../server/services/exportLane.ts';
 import { UNIT_EXPORT_BATCH, UNIT_EXPORT_TABLES, unitExport } from '../../server/services/unitExport.ts';
 import { drawInstanceArchive, exportInstance } from '../../server/services/exports.ts';
-import { SPOOL_IN_MEMORY, SPOOL_PREFIX, Spool, sweepSpools } from '../../server/lib/spool.ts';
+import { SPOOL_IN_MEMORY, SPOOL_OWNER, SPOOL_PREFIX, Spool, sweepSpools } from '../../server/lib/spool.ts';
 import { sessionDigest, currentSessionUser } from '../../server/auth/sessions.ts';
 import { scopeFor } from '../../server/authz/scope.ts';
 import { hydrate } from '../../server/services/records.ts';
+import { audit } from '../../server/services/audit.ts';
+import { AUDIT_EXPORT_PAGE } from '../../server/services/auditQuery.ts';
 import { newId } from '../../server/lib/ids.ts';
 
 /**
@@ -194,6 +197,123 @@ test('a confirmation that lapsed, or a console permission taken away, while a do
   for (const g of grants) app.ctx.db.prepare(`INSERT INTO member_roles (${Object.keys(g).join(', ')}) VALUES (${Object.keys(g).map(() => '?').join(', ')})`).run(...Object.values(g) as never[]);
 });
 
+const lastSeq = () => (app.ctx.db.prepare('SELECT MAX(seq) AS seq FROM audit_log').get() as { seq: number }).seq;
+const putBack = (table: string, rows: Array<Record<string, unknown>>) => {
+  for (const r of rows) app.ctx.db.prepare(`INSERT INTO ${table} (${Object.keys(r).join(', ')}) VALUES (${Object.keys(r).map(() => '?').join(', ')})`).run(...Object.values(r) as never[]);
+};
+
+/**
+ * Asks for a file and, once its turn has come and it is being drawn, ends what `end` ends: queued before its turn, `end`
+ * runs at the first turn the drawing gives way, after the check at its turn has passed.
+ */
+async function endedWhileDrawn(token: string, path: string, end: () => void) {
+  const line = holdLine();
+  const asked = download(token, path);
+  assert.equal(await waiting(asked), true, `${path} waits its turn`);
+  let ended = false;
+  setImmediate(() => { end(); ended = true; });
+  await line.release();
+  const answer = await asked;
+  assert.equal(ended, true, `${path}: it ended while the file was drawn`);
+  return answer;
+}
+
+test('a session, confirmation or console permission that ends while a file is drawn ends it before any of it leaves, and nothing is audited', async () => {
+  // Enough entries in the service's trail and in G-8's that each trail file is read in several pages, a turn between each.
+  app.ctx.db.transaction(() => {
+    for (let i = 0; i < AUDIT_EXPORT_PAGE * 2 + 50; i += 1) {
+      audit(app.ctx, { actor_id: op.id, action: 'login', ip: '127.0.0.1' });
+      audit(app.ctx, { actor_id: op.id, action: 'login', unit_id: 'G8', ip: '127.0.0.1' });
+    }
+  })();
+
+  // The control: with nothing ended, the file is drawn across its pages and leaves.
+  const sent = audited('platform_audit_exported');
+  const whole = await endedWhileDrawn(op.token, '/api/platform/audit/export?format=json', () => undefined);
+  assert.equal(whole.status, 200);
+  assert.ok(JSON.parse(whole.buffer!.toString('utf8')).rows.length > AUDIT_EXPORT_PAGE * 2, 'it was read in several pages');
+  assert.equal(audited('platform_audit_exported'), sent + 1);
+
+  const ends: Array<[string, () => void, number, string]> = [
+    ['the session ended', () => app.ctx.db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionDigest(op.token)), 401, 'unauthenticated'],
+    ['the confirmation lapsed', () => app.ctx.db.prepare('UPDATE sessions SET sudo_until = NULL WHERE id = ?').run(sessionDigest(op.token)), 403, 'sudo_required'],
+  ];
+  for (const [what, end, status, code] of ends) {
+    const before = audited('platform_audit_exported');
+    const refused = await endedWhileDrawn(op.token, '/api/platform/audit/export?format=json', end);
+    assert.equal(refused.status, status, what);
+    assert.equal(JSON.parse(refused.buffer!.toString('utf8')).code, code, what);
+    assert.equal(refused.headers.get('content-disposition'), null, `${what}: no file`);
+    assert.equal(audited('platform_audit_exported'), before, `${what}: nothing audited as exported`);
+    op.token = await login('boletz');
+  }
+
+  // A Unit Manager whose Unit Instance role ends while the trail is drawn: no trail.
+  const manager = await app.register('lanetrailmanager');
+  await enroll(app, op.token, 'G8', manager.id);
+  assert.equal((await app.call('POST', '/api/orgs/G8/roles', { token: op.token, body: { user_id: manager.id, role: 'admin' } })).status, 201);
+  manager.token = await login('lanetrailmanager');
+  const roles = app.ctx.db.prepare('SELECT * FROM org_roles WHERE user_id = ?').all(manager.id) as Array<Record<string, unknown>>;
+  const before = audited('organization_audit_exported');
+  const refused = await endedWhileDrawn(manager.token, '/api/orgs/G8/audit/export?format=json', () => app.ctx.db.prepare('DELETE FROM org_roles WHERE user_id = ?').run(manager.id));
+  assert.equal(refused.status, 403);
+  assert.equal(JSON.parse(refused.buffer!.toString('utf8')).code, 'access_changed');
+  assert.equal(audited('organization_audit_exported'), before, 'nothing audited as exported');
+  putBack('org_roles', roles);
+  const kept = await download(manager.token, '/api/orgs/G8/audit/export?format=json');
+  assert.equal(kept.status, 200, 'the control: with their role, the trail exports');
+});
+
+test('a report about another Marine is in the access log of the units it read once its file leaves, and not for a file refused or still waiting', async () => {
+  const reader = await app.register('lanereader', { rank_id: 'SSgt' });
+  await enroll(app, op.token, 'G8', reader.id, 'snco');
+  reader.token = await login('lanereader');
+  const reads = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'build_report' AND actor_id = ?").get(reader.id) as { n: number }).n;
+  const about = `user_id=${marine.id}&period=all`;
+  const files: Array<[string, string]> = [[`/api/reports/pdf?${about}`, 'export_pdf'], [`/api/reports/analysis.pdf?${about}`, 'export_pdf'], [`/api/reports/csv?${about}`, 'export_csv']];
+
+  const line = holdLine();
+  const waitingFiles = files.slice(0, EXPORTS_PER_PERSON).map(([path]) => download(reader.token, path));
+  for (const asked of waitingFiles) assert.equal(await waiting(asked), true);
+  assert.equal((await download(reader.token, files[EXPORTS_PER_PERSON][0])).status, 429, 'one more is refused at once');
+  assert.equal(reads(), 0, 'no read is logged for a file waiting, or for one refused at once');
+  const grants = app.ctx.db.prepare('SELECT * FROM member_roles WHERE user_id = ?').all(reader.id) as Array<Record<string, unknown>>;
+  app.ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ?').run(reader.id);
+  await line.release();
+  for (const asked of waitingFiles) assert.equal((await asked).status, 403);
+  assert.equal(reads(), 0, 'nor for one refused at its turn');
+  putBack('member_roles', grants);
+
+  // A file that leaves logs the read in the unit it read, then its own export entry.
+  for (const [path, action] of files) {
+    const from = lastSeq();
+    const file = await download(reader.token, path);
+    assert.equal(file.status, 200, path);
+    const entries = app.ctx.db.prepare('SELECT action, unit_id, subject_id FROM audit_log WHERE actor_id = ? AND seq > ? ORDER BY seq').all(reader.id, from) as Array<{ action: string; unit_id: string | null; subject_id: string | null }>;
+    assert.deepEqual(entries.map((e) => e.action), ['build_report', action], path);
+    assert.deepEqual([entries[0].unit_id, entries[0].subject_id], ['G8', marine.id], path);
+  }
+  // A report answered now logs the read as it is made, as before.
+  const from = lastSeq();
+  assert.equal((await app.call('GET', `/api/reports?${about}`, { token: reader.token })).status, 200);
+  assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'build_report' AND actor_id = ? AND seq > ?").get(reader.id, from) as { n: number }).n, 1);
+});
+
+test('a file whose audit entry cannot be written is not sent, and its error carries none of the file\'s headers', async () => {
+  app.ctx.db.exec("CREATE TEMP TRIGGER lane_audit_down BEFORE INSERT ON audit_log WHEN NEW.action = 'export_record' BEGIN SELECT RAISE(ABORT, 'the audit trail cannot be written'); END");
+  try {
+    const failed = await download(op.token, `/api/records/activities/${activityId}/export?format=csv`);
+    assert.equal(failed.status, 500);
+    assert.equal(failed.headers.get('content-disposition'), null, 'no file name');
+    assert.match(failed.headers.get('content-type') || '', /^application\/json/);
+    assert.equal(failed.headers.get('x-content-type-options'), 'nosniff', 'the header every answer carries is kept');
+    assert.ok(JSON.parse(failed.buffer!.toString('utf8')).error, 'an error, not the file');
+  } finally {
+    app.ctx.db.exec('DROP TRIGGER lane_audit_down');
+  }
+  assert.equal((await download(op.token, `/api/records/activities/${activityId}/export?format=csv`)).status, 200, 'the control: once the trail is written, the file leaves');
+});
+
 test(`a person has at most ${EXPORTS_PER_PERSON} files in the line: one more is refused at once, and another person still queues`, async () => {
   const line = holdLine();
   const mine = Array.from({ length: EXPORTS_PER_PERSON }, () => download(op.token, '/api/orgs/G8/roster.csv'));
@@ -304,20 +424,52 @@ test('a file past what a spool holds in memory is written to a private file, str
   app.ctx.db.prepare("DELETE FROM activities WHERE title LIKE 'Large export %'").run();
 });
 
-test('spools a stopped process left behind are swept, and one being drawn now is kept', () => {
+test('spools a stopped process left behind are swept, and one being drawn now is kept', async () => {
   const root = join(ROOT, 'sweep');
   mkdirSync(root);
+  const of = (owner: string) => join(root, `${SPOOL_PREFIX}${owner}-Ab12Cd`);
   const stale = join(root, `${SPOOL_PREFIX}stale`);
   const fresh = join(root, `${SPOOL_PREFIX}fresh`);
+  // An earlier run of the service under this process's number (its mark is longer than any run's), a process no longer
+  // running (past the largest process number Linux gives), a process running now, and this run.
+  const earlierRun = of(`${process.pid}-ffffffffff`);
+  const stopped = of('4194305-0a0b0c0d');
+  const running = of(`${process.ppid}-0a0b0c0d`);
+  const thisRun = of(SPOOL_OWNER);
   const other = join(root, 'vantage-backup-keep');
-  for (const dir of [stale, fresh, other]) mkdirSync(dir);
+  for (const dir of [stale, fresh, earlierRun, stopped, running, thisRun, other]) mkdirSync(dir);
   const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000);
   utimesSync(stale, twoHoursAgo, twoHoursAgo);
   utimesSync(other, twoHoursAgo, twoHoursAgo);
-  assert.equal(sweepSpools(60 * 60_000, root), 1);
-  assert.equal(existsSync(stale), false);
+  assert.equal(sweepSpools(60 * 60_000, root), 3);
+  assert.equal(existsSync(stale), false, 'one older than an hour goes');
+  assert.equal(existsSync(earlierRun), false, 'one an earlier run left goes at once');
+  assert.equal(existsSync(stopped), false, 'as does one whose process has stopped');
   assert.equal(existsSync(fresh), true);
+  assert.equal(existsSync(running), true, 'one a running process may be drawing stays until it is old');
+  assert.equal(existsSync(thisRun), true, 'as does a new one of this run');
   assert.equal(existsSync(other), true, 'nothing but a spool is touched');
+
+  // One this process is drawing stays, however old.
+  const spool = new Spool();
+  try {
+    const piece = 'x'.repeat(1024 * 1024);
+    for (let i = 0; i * piece.length <= SPOOL_IN_MEMORY; i += 1) await spool.write(piece);
+    const [name] = readdirSync(ROOT).filter((n) => n.startsWith(SPOOL_PREFIX));
+    assert.ok(name.startsWith(`${SPOOL_PREFIX}${SPOOL_OWNER}-`), `${name} is named for this run`);
+    utimesSync(join(ROOT, name), twoHoursAgo, twoHoursAgo);
+    assert.equal(sweepSpools(60 * 60_000, ROOT), 0);
+    assert.equal(existsSync(join(ROOT, name)), true, 'the spool being drawn is kept');
+  } finally {
+    await spool.discard();
+  }
+
+  // The hourly job sweeps the same way, on its schedule alone.
+  const job = scheduledJobs(app.ctx).find((j) => j.name === 'export_spools')!;
+  assert.deepEqual([job.everyMs, job.byHand], [60 * 60_000, undefined]);
+  mkdirSync(join(ROOT, `${SPOOL_PREFIX}4194305-0a0b0c0d-Ab12Cd`));
+  assert.equal(job.run(), '1 export file a stopped process left removed.');
+  assert.equal(spoolsLeft(), 0);
 });
 
 test('the service archive is written table by table into the same value, its format mark first, and imports back', async () => {

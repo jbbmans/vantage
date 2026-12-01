@@ -49,13 +49,20 @@ authority it needs, and the drawing done at its turn.
   for a spreadsheet), the draft still readable, the unit still theirs to export.
 - **Drawing** goes into a spool (`server/lib/spool.ts`): memory up to 8 MB, then a file in a `vantage-export-*`
   directory only the service can open (0700, the file 0600). Long reads give way between pages.
-- **Once drawn** the lane asks again, and the job checks that the reader still holds everything the file holds. A reader
-  who left is skipped at their turn, or their file dropped. Either refusal sends no file and audits nothing.
-- **Leaving.** The file's audit entry is written once, just before it leaves; then anything else it does (the archive
-  tells the other Lead Vantage Administrators). It is sent with `Content-Length` and one Content-Disposition rule (the
-  plain form for the names Vantage makes, the RFC 8187 form otherwise), from memory or streamed from disk with
-  backpressure. The spool is removed once sent, refused or dropped, and spools older than an hour are swept when the
-  server starts, so a crash does not leave someone's records in the temporary directory.
+- **Once drawn** the lane asks again for that authority, for every export, and the job checks that the reader still
+  holds everything the file holds. A reader who left is skipped at their turn, or their file dropped. Either refusal
+  sends no file and audits nothing.
+- **Leaving.** The file's audit entry is written once, just before it leaves, and before any of its headers is set,
+  so an entry that cannot be written answers as a plain error and no file leaves; then anything else it does (the
+  archive tells the other Lead Vantage Administrators). A report about another Marine enters each unit's access log
+  (`build_report`) here too, so a file that waited, was refused or was left behind is no read. It is sent with
+  `Content-Length` and one Content-Disposition rule (the plain form for the names Vantage makes, the RFC 8187 form
+  otherwise), from memory or streamed from disk with backpressure.
+- **Spools left behind.** The spool is removed once sent, refused or dropped. Its directory is named for the process and
+  the run of the service that drew it, so a spool a stopped run left (a crash, or a stop that did not wait for a
+  download) is removed when the server starts and by the hourly Export file sweep; any other spool older than an hour
+  goes too, unless this process is drawing or sending it. A crash does not leave someone's records in the temporary
+  directory for longer than that.
 
 Every route keeps its file name, type, body, audit action and detail. The database backup keeps its own streamed and
 checked path ([ADR-0041](0041-verified-backups-and-safer-upgrades.md)): it is drawn from a page copy, checked on its own thread and must not hold the line for minutes.
@@ -80,14 +87,16 @@ not be one; it is then written table by table with turns between, its format mar
 ### 3. First loads hold only what they draw
 
 - Each console draws its home and the maintenance banner with the page; every other section loads its code when it is
-  opened, under the placeholder `ConsoleFrame` already shows.
+  opened, under the placeholder `ConsoleFrame` already shows. A load that fails is tried once more; if it fails again
+  the page says so (that it could not load offline, when the browser is offline), and every other page still opens.
 - The guidance pages read the diagnoser's sections, issue types and authorities from `shared/diagnosisTerms.ts`, so the
   diagnoser loads only where a case is diagnosed.
 - The tracks, their areas and the day count move to `shared/evaluationTracks.ts`, so no first load pulls in the writer.
 - In the app, the command palette and the tutorial panel load right after the page has drawn and are kept, so they open
   at once and are in the offline cache; a load that fails says so and closes.
-- Log activity still draws with the page, so it opens offline; its bullet preview (the writer) loads after it, and its
-  day reading no longer needs date-fns `parse`. A test compares every day of every month in two years with the old
+- Log activity still draws with the page, so it opens offline; its bullet preview (the writer) loads after it, is
+  tried again each time Log activity opens, and while it is missing the dialog says so. Its day reading no longer needs
+  date-fns `parse`. A test compares every day of every month in two years with the old
   reading.
 
 | Page | Before | Now | Budget |
