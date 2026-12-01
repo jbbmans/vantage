@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { createReadStream, readdirSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, lstatSync, readdirSync, rmSync } from 'node:fs';
 import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -126,7 +126,10 @@ function ownerStopped(name: string): boolean {
  * Removes spools a stopped process left behind: a crash or a forced stop between drawing a file and discarding it would
  * otherwise leave a copy of someone's records in the temporary directory. Run when the server starts and every hour. A
  * spool whose run has stopped goes at once; any other goes once older than `olderThanMs`, unless this process is drawing
- * or sending it now, so a spool another running process is drawing stays. Returns how many it removed.
+ * or sending it now, so a spool another running process is drawing stays. Only what a spool is, a directory of this
+ * account's that no other account may open (as mkdtemp makes it), is ever removed: anything else with the name, a link,
+ * a file or another account's directory, is left alone, so no other account can steer what the removal reaches.
+ * Returns how many it removed.
  */
 export function sweepSpools(olderThanMs = 60 * 60_000, root = tmpdir()): number {
   let removed = 0;
@@ -137,7 +140,9 @@ export function sweepSpools(olderThanMs = 60 * 60_000, root = tmpdir()): number 
     const path = join(root, name);
     if (live.has(path)) continue;
     try {
-      if (!ownerStopped(name) && Date.now() - statSync(path).mtimeMs < olderThanMs) continue;
+      const entry = lstatSync(path);
+      if (!entry.isDirectory() || entry.uid !== process.getuid?.() || (entry.mode & 0o077) !== 0) continue;
+      if (!ownerStopped(name) && Date.now() - entry.mtimeMs < olderThanMs) continue;
       rmSync(path, { recursive: true, force: true });
       removed += 1;
     } catch { /* gone already, or not ours to remove */ }

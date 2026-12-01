@@ -1,6 +1,6 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,13 +38,19 @@ const login = async (username: string) => (await app.login(username)).body.token
 const audited = (action: string) => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get(action) as { n: number }).n;
 const download = (token: string, path: string) => app.call('GET', path, { token, binary: true });
 
+/** Lines a test holds, released after it whether it passed or not, so one failure does not leave the next waiting. */
+const heldLines = new Set<() => Promise<void>>();
+
 /** Holds the line: whatever is asked for next waits behind this until `release`. */
 function holdLine() {
   let release!: () => void;
   const blocker = new Promise<void>((r) => { release = r; });
   const held = inExportLine(() => blocker);
-  return { release: async () => { release(); await held; } };
+  const done = async () => { release(); heldLines.delete(done); await held; };
+  heldLines.add(done);
+  return { release: done };
 }
+afterEach(async () => { for (const done of [...heldLines]) await done(); });
 
 /** Whether a request is still waiting after a pause many times longer than a small export takes. */
 async function waiting(request: Promise<unknown>) {
@@ -437,10 +443,22 @@ test('spools a stopped process left behind are swept, and one being drawn now is
   const running = of(`${process.ppid}-0a0b0c0d`);
   const thisRun = of(SPOOL_OWNER);
   const other = join(root, 'vantage-backup-keep');
-  for (const dir of [stale, fresh, earlierRun, stopped, running, thisRun, other]) mkdirSync(dir);
+  // A spool is a directory of this account's that no other account may open, as mkdtemp makes it.
+  for (const dir of [stale, fresh, earlierRun, stopped, running, thisRun, other]) { mkdirSync(dir); chmodSync(dir, 0o700); }
+  // Named as a stopped run's spool but not one: a directory others may open, a link to a directory, a plain file.
+  const open = of('4194306-0a0b0c0d');
+  mkdirSync(open);
+  chmodSync(open, 0o755);
+  const target = join(ROOT, 'not-a-spool');
+  mkdirSync(target);
+  chmodSync(target, 0o700);
+  writeFileSync(join(target, 'kept'), 'kept');
+  const link = of('4194307-0a0b0c0d');
+  symlinkSync(target, link);
+  const plain = of('4194308-0a0b0c0d');
+  writeFileSync(plain, 'kept', { mode: 0o600 });
   const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000);
-  utimesSync(stale, twoHoursAgo, twoHoursAgo);
-  utimesSync(other, twoHoursAgo, twoHoursAgo);
+  for (const path of [stale, other, open, target]) utimesSync(path, twoHoursAgo, twoHoursAgo);
   assert.equal(sweepSpools(60 * 60_000, root), 3);
   assert.equal(existsSync(stale), false, 'one older than an hour goes');
   assert.equal(existsSync(earlierRun), false, 'one an earlier run left goes at once');
@@ -449,6 +467,10 @@ test('spools a stopped process left behind are swept, and one being drawn now is
   assert.equal(existsSync(running), true, 'one a running process may be drawing stays until it is old');
   assert.equal(existsSync(thisRun), true, 'as does a new one of this run');
   assert.equal(existsSync(other), true, 'nothing but a spool is touched');
+  assert.equal(existsSync(open), true, 'a directory others may open is not a spool');
+  assert.equal(lstatSync(link).isSymbolicLink(), true, 'a link is left as it is');
+  assert.equal(existsSync(join(target, 'kept')), true, 'and what it points at is never reached');
+  assert.equal(existsSync(plain), true, 'a plain file is left as it is');
 
   // One this process is drawing stays, however old.
   const spool = new Spool();
@@ -467,7 +489,7 @@ test('spools a stopped process left behind are swept, and one being drawn now is
   // The hourly job sweeps the same way, on its schedule alone.
   const job = scheduledJobs(app.ctx).find((j) => j.name === 'export_spools')!;
   assert.deepEqual([job.everyMs, job.byHand], [60 * 60_000, undefined]);
-  mkdirSync(join(ROOT, `${SPOOL_PREFIX}4194305-0a0b0c0d-Ab12Cd`));
+  mkdirSync(join(ROOT, `${SPOOL_PREFIX}4194305-0a0b0c0d-Ab12Cd`), { mode: 0o700 });
   assert.equal(job.run(), '1 export file a stopped process left removed.');
   assert.equal(spoolsLeft(), 0);
 });
