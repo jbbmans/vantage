@@ -1,0 +1,142 @@
+import PDFDocument from 'pdfkit';
+import { pdfText } from './winAnsi.ts';
+
+/**
+ * What the four PDF builders share (ADR-0020): the palette, the document and its properties, its bytes, the page
+ * furniture and the mark. What differs between them (margins, covers, tables, charts, footers) stays in each builder.
+ * Every font, colour and line width call writes an operator into the page, so a helper here makes no call its caller
+ * does not need; tests/server/pdfParity.test.ts holds every PDF to its digest.
+ */
+
+/** The report palette: the analysis PDF's, which the report center's took over. The counseling worksheet keeps its own. */
+export const INK = '#111827';
+export const INK2 = '#4b5563';
+export const MUTED = '#6b7280';
+export const RULE = '#d1d5db';
+export const SOFT = '#f3f4f6';
+export const ACCENT = '#9f1d22';
+/** Every other row of a table. */
+export const ZEBRA = '#fafafa';
+/** The line under each row of a report table. */
+export const HAIRLINE = '#eceff3';
+
+interface PdfSetup {
+  margins: { top: number; bottom: number; left: number; right: number };
+  layout?: 'portrait' | 'landscape';
+  /** Every page kept until the end, so a footer can say which page of how many it is on. */
+  bufferPages?: boolean;
+  title: string;
+  subject: string;
+  keywords?: string;
+  /** A fixed creation date, so one record draws the same bytes each time. Without it PDFKit writes the time it draws. */
+  created?: Date;
+}
+
+/**
+ * A Letter document by Vantage. Its Info keys go in one order, and one not given is left out: the order is part of the
+ * file and of its ID, and PDFKit cannot write an undefined value.
+ */
+export function newPdf(setup: PdfSetup): PDFKit.PDFDocument {
+  return new PDFDocument({
+    size: 'LETTER', layout: setup.layout ?? 'portrait', margins: setup.margins, bufferPages: setup.bufferPages ?? false,
+    info: {
+      Title: setup.title, Author: 'Vantage', Subject: setup.subject,
+      ...(setup.keywords === undefined ? {} : { Keywords: setup.keywords }),
+      ...(setup.created === undefined ? {} : { CreationDate: setup.created }),
+    },
+  });
+}
+
+/**
+ * Draws the document, ends it and resolves with its bytes once it has ended. It ends through doc.end(), so a test that
+ * holds that call holds the file. A draw that throws rejects with its own error.
+ */
+export async function pdfBytes(doc: PDFKit.PDFDocument, draw: () => void | Promise<void>): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  const done = new Promise<Buffer>((resolve, reject) => {
+    doc.on('data', (c: Buffer) => chunks.push(c));
+    doc.on('error', reject);
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+  try {
+    await draw();
+  } catch (err) {
+    // The drawing failed, so the file's own failure, if any, has nobody to hear it.
+    done.catch(() => undefined);
+    throw err;
+  }
+  doc.end();
+  return done;
+}
+
+/** The width between the page's side margins. */
+export const textWidth = (doc: PDFKit.PDFDocument) => doc.page.width - doc.page.margins.left - doc.page.margins.right;
+export const pageBottom = (doc: PDFKit.PDFDocument) => doc.page.height - doc.page.margins.bottom;
+/** A new page unless this much fits under the cursor. */
+export const ensureRoom = (doc: PDFKit.PDFDocument, height: number) => { if (doc.y + height > pageBottom(doc)) doc.addPage(); };
+
+/** A rule across the text, with room above and below it in lines. */
+export function hrule(doc: PDFKit.PDFDocument, x: number, width: number, space: { before: number; after: number }) {
+  doc.moveDown(space.before);
+  doc.strokeColor(RULE).lineWidth(0.6).moveTo(x, doc.y).lineTo(x + width, doc.y).stroke();
+  doc.moveDown(space.after);
+}
+
+/** Columns across a width in proportion to their weights; a column with none weighs `fallback`. */
+export function columnWidths(cols: ReadonlyArray<{ width?: number }>, width: number, fallback = 10): number[] {
+  const total = cols.reduce((n, c) => n + (c.width || fallback), 0);
+  return cols.map((c) => ((c.width || fallback) / total) * width);
+}
+
+/**
+ * Draws on every page kept, once the content is laid out, with the page's number and the count. The top and bottom
+ * margins are 0 meanwhile, so a line drawn in a margin never starts a page of its own.
+ */
+export function eachPage(doc: PDFKit.PDFDocument, draw: (n: number, count: number) => void) {
+  const range = doc.bufferedPageRange();
+  for (let i = range.start; i < range.start + range.count; i++) {
+    doc.switchToPage(i);
+    const { top, bottom } = doc.page.margins;
+    doc.page.margins.top = 0; doc.page.margins.bottom = 0;
+    draw(i - range.start + 1, range.count);
+    doc.page.margins.top = top; doc.page.margins.bottom = bottom;
+  }
+}
+export const pageOf = (n: number, count: number) => `Page ${n} of ${count}`;
+
+/** The handling line, in bold on one line centred across its width, cut short when it must be. */
+export function handlingLine(doc: PDFKit.PDFDocument, marking: string, at: { x: number; y: number; width: number; size: number; color: string }) {
+  doc.font('Helvetica-Bold').fontSize(at.size).fillColor(at.color).text(pdfText(marking), at.x, at.y, { width: at.width, align: 'center', lineBreak: false, ellipsis: true });
+}
+
+/**
+ * Text cut to fit a width, with an ellipsis: the longest start of it that fits with the ellipsis after it, and never less
+ * than its first character. Found by halving rather than by dropping one character at a time, since every measure is a
+ * call into the font and a long ledger measures thousands of cells; the width of a start only grows as it lengthens, so
+ * the answer is the one the one-at-a-time cut gives.
+ */
+export function fitText(text: string, w: number, width: (s: string) => number): string {
+  if (width(text) <= w) return text;
+  let lo = 1; let hi = text.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (width(`${text.slice(0, mid)}…`) <= w) lo = mid; else hi = mid - 1;
+  }
+  return `${text.slice(0, Math.max(1, lo)).trimEnd()}…`;
+}
+
+/** Vantage's mark, `size` points square, its top left corner at x, y. */
+export function drawMark(doc: PDFKit.PDFDocument, x: number, y: number, size: number) {
+  const s = size / 120;
+  const path = (points: string, color: string) => {
+    const translated = points.replace(/([ML])\s*([0-9.]+)\s+([0-9.]+)/g, (_m, cmd, px, py) => `${cmd} ${x + Number(px) * s} ${y + Number(py) * s}`);
+    doc.path(translated).fill(color);
+  };
+
+  doc.save();
+  path('M 7 34 L 35 34 L 60 77 L 85 34 L 113 34 L 60 118 L 7 34 Z', '#0B2D5B');
+  path('M 60 2 L 90 32 L 74 48 L 60 34 L 46 48 L 30 32 L 60 2 Z', '#14B8A6');
+  path('M 60 33 L 82 58 L 60 90 L 38 58 L 60 33 Z', '#FFFFFF');
+  path('M 60 43 L 72 58 L 60 78 L 48 58 L 60 43 Z', '#2563EB');
+  doc.restore();
+}

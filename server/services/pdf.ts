@@ -1,14 +1,13 @@
-import PDFDocument from 'pdfkit';
 import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import type { Narrative } from '../../shared/narrative.ts';
 import type { Metrics } from '../../shared/metrics.ts';
 import { formatDollarsExact, formatNumber } from '../../shared/metrics.ts';
-import { drawMark } from '../lib/pdfMark.ts';
+import { INK, MUTED, drawMark, hrule, newPdf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
 import { FITREP_SECTIONS } from '../../shared/evaluationTracks.ts';
 import type { WorksheetBlocks } from '../../shared/writer/worksheet.ts';
 import { formatTimeframe } from '../../shared/timeframe.ts';
 
-export interface ReportPdfInput {
+interface ReportPdfInput {
   title: string; subject: string; unitLine: string; period: string; track: string; generatedAt: string;
   narrative: Narrative; pkg: PackageGroup[]; metrics: Metrics; counts: { activities: number; awards: number; trainingHours: number };
   awards?: Array<{ name: string; period_start?: string | null; date: string | null; status: string }>;
@@ -17,20 +16,11 @@ export interface ReportPdfInput {
   trainings?: Array<{ title: string; date: string | null; end_date?: string | null; start_time?: string | null; end_time?: string | null; ongoing?: number; hours: number | null }>;
 }
 
-const INK = '#111827';
-const MUTED = '#6b7280';
-const RULE = '#d1d5db';
-
 export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'LETTER', margins: { top: 54, bottom: 54, left: 54, right: 54 }, info: { Title: input.title, Author: 'Vantage', Subject: input.subject } });
-    const chunks: Buffer[] = [];
-    doc.on('data', (c: Buffer) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-
-    const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const rule = () => { doc.moveDown(0.4); doc.strokeColor(RULE).lineWidth(0.6).moveTo(doc.x, doc.y).lineTo(doc.x + width, doc.y).stroke(); doc.moveDown(0.6); };
+  const doc = newPdf({ margins: { top: 54, bottom: 54, left: 54, right: 54 }, title: input.title, subject: input.subject });
+  return pdfBytes(doc, () => {
+    const width = textWidth(doc);
+    const rule = () => hrule(doc, doc.x, width, { before: 0.4, after: 0.6 });
     const h2 = (t: string) => { doc.moveDown(0.6); doc.font('Helvetica-Bold').fontSize(11).fillColor(INK).text(t.toUpperCase(), { characterSpacing: 0.8 }); doc.moveDown(0.25); };
     const body = (t: string, opts: PDFKit.Mixins.TextOptions = {}) => doc.font('Helvetica').fontSize(10).fillColor(INK).text(t, { lineGap: 2.2, ...opts });
     const meta = (t: string) => doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(t);
@@ -112,6 +102,5 @@ export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
     doc.moveDown(1);
     rule();
     meta('Source-backed input prepared in Vantage. Every figure traces to a logged record. Official evaluations are written and recorded by the chain of command on MOL.');
-    doc.end();
   });
 }
