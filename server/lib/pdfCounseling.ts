@@ -1,5 +1,5 @@
-import PDFDocument from 'pdfkit';
-import { pdfText } from './pdfReport.ts';
+import { eachPage, handlingLine, newPdf, pageOf, pdfBytes } from './pdfDocument.ts';
+import { pdfText } from './winAnsi.ts';
 import {
   WORKSHEET_COLUMNS, amendmentLine, dayOf, documentBand, signatureNotes,
   type CounselingDocument, type WorksheetBox, type WorksheetSection,
@@ -47,7 +47,7 @@ const PAD = 4;
 /** Courier is monospaced: a line holds a fixed number of characters at a size, so narrative wraps exactly. */
 const charsPerLine = (size: number, width: number) => Math.max(10, Math.floor(width / (size * 0.6)));
 const lineHeight = (size: number) => size * 1.22;
-export function wrapCourier(text: string, max: number): string[] {
+function wrapCourier(text: string, max: number): string[] {
   const out: string[] = [];
   for (const raw of text.split('\n')) {
     let line = raw.replace(/\s+$/, '');
@@ -72,22 +72,15 @@ const sectionHeight = (key: WorksheetSection['key'], lines: number, size: number
   Math.max(tight ? Math.min(H.sections[key], lineHeight(size) * 4 + PAD * 2 + 2) : H.sections[key], lines * lineHeight(size) + PAD * 2 + 2);
 
 export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({
-      size: 'LETTER', layout: 'portrait', margins: { top: 0, bottom: 0, left: LEFT, right: LEFT }, bufferPages: true,
-      info: {
-        // Who it is about stays out of the file's properties; it is in the worksheet, under its handling line.
-        Title: pdfText(`Counseling worksheet · ${form.type_label}${form.date ? ` · ${form.date}` : ''}`), Author: 'Vantage',
-        Subject: 'COUNSELING WORKSHEET (NAVMC 2795)', Keywords: 'counseling',
-        // Fixed, so the same revision draws the same file.
-        CreationDate: new Date(form.finalized.at || '2000-01-01T00:00:00.000Z'),
-      },
-    });
-    const chunks: Buffer[] = [];
-    doc.on('data', (c: Buffer) => chunks.push(c));
-    doc.on('error', reject);
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-
+  const doc = newPdf({
+    margins: { top: 0, bottom: 0, left: LEFT, right: LEFT }, bufferPages: true,
+    // Who it is about stays out of the file's properties; it is in the worksheet, under its handling line.
+    title: pdfText(`Counseling worksheet · ${form.type_label}${form.date ? ` · ${form.date}` : ''}`),
+    subject: 'COUNSELING WORKSHEET (NAVMC 2795)', keywords: 'counseling',
+    // Fixed, so the same revision draws the same file.
+    created: new Date(form.finalized.at || '2000-01-01T00:00:00.000Z'),
+  });
+  return pdfBytes(doc, () => {
     // The form's fields are typed in Courier at a fixed size: the form's default ("fit the box") would draw a typed EDIPI
     // as tall as its box. PDFKit writes each field the moment it is made, so what it has no option for (the longest
     // value, the tooltip, the size, a signature field's type) is merged into the field as it is built.
@@ -246,21 +239,18 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     }
 
     // The handling line at the top and foot of every page, and where the page comes from
-    const range = doc.bufferedPageRange();
     const zone = form.generated.zone;
     const status = [
       form.finalized.at ? `finalized ${dayOf(form.finalized.at, zone)}${form.finalized.by ? ` by ${form.finalized.by}` : ''}` : null,
       form.acknowledgement.at ? `acknowledged ${dayOf(form.acknowledgement.at, zone)}` : null,
     ].filter(Boolean).join('  ·  ');
-    for (let i = range.start; i < range.start + range.count; i++) {
-      doc.switchToPage(i);
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(INK).text(pdfText(form.marking), LEFT, 14, { width: WIDTH, align: 'center', lineBreak: false, ellipsis: true });
+    eachPage(doc, (n, count) => {
+      handlingLine(doc, form.marking, { x: LEFT, y: 14, width: WIDTH, size: 7.5, color: INK });
       const foot = PAGE.height - 34;
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(INK).text(pdfText(form.marking), LEFT, foot, { width: WIDTH, align: 'center', lineBreak: false, ellipsis: true });
+      handlingLine(doc, form.marking, { x: LEFT, y: foot, width: WIDTH, size: 7.5, color: INK });
       doc.font('Helvetica').fontSize(6.3).fillColor(MUTED);
       doc.text(pdfText(`Vantage record ${form.id.slice(0, 8)}  ·  revision ${form.revision}${status ? `  ·  ${status}` : ''}  ·  generated ${form.generated.on} by ${form.generated.by}`), LEFT, foot + 11, { width: WIDTH * 0.82, lineBreak: false, ellipsis: true });
-      doc.text(`Page ${i - range.start + 1} of ${range.count}`, LEFT + WIDTH * 0.82, foot + 11, { width: WIDTH * 0.18, align: 'right', lineBreak: false });
-    }
-    doc.end();
+      doc.text(pageOf(n, count), LEFT + WIDTH * 0.82, foot + 11, { width: WIDTH * 0.18, align: 'right', lineBreak: false });
+    });
   });
 }
