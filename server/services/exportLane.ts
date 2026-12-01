@@ -18,7 +18,7 @@ import { attachmentDisposition } from './attachments.ts';
  * in a process, and past this many waiting a reader is asked to try again shortly.
  */
 export const EXPORTS_WAITING = 8;
-/** How many of one person's files may be in the line at once: one more waits for one of these to be drawn. */
+/** How many of one person's files may be in the line at once: one more is refused at once (429 `exports_busy`) until one of these is drawn. */
 export const EXPORTS_PER_PERSON = 2;
 
 let exportTail: Promise<unknown> = Promise.resolve();

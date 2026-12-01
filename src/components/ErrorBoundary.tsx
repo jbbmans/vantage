@@ -6,15 +6,16 @@ import { Button } from '@/components/ui/primitives';
 interface State { error: Error | null }
 
 /**
- * Errors caught while the browser was offline. Whether a page's code would not load because the browser was offline is
- * decided when it fails, not when the message is drawn again: React.lazy throws the same error on a later visit.
+ * Whether the browser was offline the first time each error was caught. Whether a page's code would not load because the
+ * browser was offline is decided when it first fails, not when it is caught or drawn again: React.lazy throws the same
+ * error on every later visit, online or not.
  */
-const offlineErrors = new WeakSet<object>();
+const offlineErrors = new WeakMap<object, boolean>();
 
 export default class ErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string; full?: boolean }, State> {
   state: State = { error: null };
   static getDerivedStateFromError(error: Error): State {
-    if (error && typeof error === 'object' && typeof navigator !== 'undefined' && navigator.onLine === false) offlineErrors.add(error);
+    if (error && typeof error === 'object' && !offlineErrors.has(error)) offlineErrors.set(error, typeof navigator !== 'undefined' && navigator.onLine === false);
     return { error };
   }
   // A new page clears an error the last one left; an error the new page itself throws stays, so it is caught once.
@@ -28,7 +29,7 @@ export default class ErrorBoundary extends React.Component<{ children: React.Rea
     const message = this.state.error.message || String(this.state.error);
     const unloaded = /dynamically imported module|Loading chunk|Importing a module script failed|error loading dynamically/i.test(message);
     // A page's code that would not load is a newer version published meanwhile, unless the browser was offline then.
-    const offline = unloaded && offlineErrors.has(this.state.error);
+    const offline = unloaded && offlineErrors.get(this.state.error) === true;
     const stale = unloaded && !offline;
     return (
       <div className={this.props.full ? 'flex min-h-screen items-center justify-center bg-canvas p-6' : 'page'}>
