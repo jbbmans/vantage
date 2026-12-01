@@ -9,8 +9,9 @@
  * catalog in use, which is kept, entries and all, so a training verified against it can always say what the source said.
  * Nothing here is ever edited: a source is withdrawn with a reason, a catalog replaced by a later one.
  */
-import { createHash } from 'node:crypto';
+import { sha256 } from '../lib/crypto.ts';
 import type { AppContext, SessionUser } from '../context.ts';
+import { whoActs } from '../context.ts';
 import { audit } from './audit.ts';
 import { notifyStaff } from './notifications.ts';
 import { classifyUpload } from './intake.ts';
@@ -56,8 +57,6 @@ export const CATALOG_PAGE = 100;
 /** How far down a sheet its header row may be: a title or a note above it is passed over. */
 const HEADER_SEARCH_ROWS = 10;
 const HOURS_MAX = 10_000;
-
-const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 const sourceRow = (ctx: AppContext, id: string) => ctx.db.prepare('SELECT * FROM course_sources WHERE id = ?').get(id) as SourceRow | undefined;
 const loadRow = (ctx: AppContext, sourceId: string, id: string) => ctx.db.prepare('SELECT * FROM course_catalog_loads WHERE id = ? AND source_id = ?').get(id, sourceId) as LoadRow | undefined;
@@ -111,7 +110,6 @@ function notOnLaterDay(ctx: AppContext, actor: SessionUser, day: string, field: 
 function tellOthers(ctx: AppContext, actor: SessionUser, title: string, message: string) {
   notifyStaff(ctx, 'platform.settings', { kind: 'system', title, message, actionUrl: '/admin/courses' }, actor.id);
 }
-const actorName = (a: SessionUser) => `${a.first_name} ${a.last_name}`.trim() || a.username;
 
 /** Register an approved source, with the authorization that approves it. Two sources in use never share a name. */
 export function registerCourseSource(ctx: AppContext, actor: SessionUser, input: CourseSourceInput, ip?: string): CourseSourceRecord {
@@ -124,7 +122,7 @@ export function registerCourseSource(ctx: AppContext, actor: SessionUser, input:
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, input.name, input.authority, input.approval_reference, input.approved_by, input.approved_on, input.notes ?? null, actor.id, now());
     audit(ctx, { actor_id: actor.id, action: 'course_source_registered', entity: 'course_sources', entity_id: id, detail: `${input.name} (${input.authority}), approved by ${input.approved_by} on ${input.approved_on}: ${input.approval_reference}`.slice(0, 1000), ip });
   })();
-  tellOthers(ctx, actor, `${actorName(actor)} registered a course source`, `${input.name} (${input.authority}), approved by ${input.approved_by} on ${input.approved_on}: ${input.approval_reference}.`);
+  tellOthers(ctx, actor, `${whoActs(actor)} registered a course source`, `${input.name} (${input.authority}), approved by ${input.approved_by} on ${input.approved_on}: ${input.approval_reference}.`);
   return sourceRecord(ctx, id);
 }
 
@@ -144,7 +142,7 @@ export function withdrawCourseSource(ctx: AppContext, actor: SessionUser, id: st
     if (!done) throw conflict('That source is already withdrawn.', 'source_withdrawn');
     audit(ctx, { actor_id: actor.id, action: 'course_source_withdrawn', entity: 'course_sources', entity_id: id, detail: `${s.name}: ${reason}`.slice(0, 1000), ip });
   })();
-  tellOthers(ctx, actor, `${actorName(actor)} withdrew a course source`, `${s.name}: ${reason}. Its catalog no longer verifies any course value.`);
+  tellOthers(ctx, actor, `${whoActs(actor)} withdrew a course source`, `${s.name}: ${reason}. Its catalog no longer verifies any course value.`);
   return sourceRecord(ctx, id);
 }
 
@@ -351,7 +349,7 @@ export async function stageCatalog(ctx: AppContext, actor: SessionUser, sourceId
     const waiting = ctx.db.prepare("SELECT id FROM course_catalog_loads WHERE source_id = ? AND status = 'staged'").get(sourceId) as { id: string } | undefined;
     if (waiting) discardLoad(ctx, waiting.id, at);
     ctx.db.prepare(`INSERT INTO course_catalog_loads (id, source_id, status, as_of, file_name, file_sha256, byte_size, entry_count, preview, staged_by, staged_at)
-      VALUES (?, ?, 'staged', ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, sourceId, input.as_of, filename, sha(buffer), buffer.length, read.entries.length, JSON.stringify(preview), actor.id, at);
+      VALUES (?, ?, 'staged', ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, sourceId, input.as_of, filename, sha256(buffer), buffer.length, read.entries.length, JSON.stringify(preview), actor.id, at);
     const insert = ctx.db.prepare(`INSERT INTO course_catalog_entries (id, load_id, line, code, code_key, name, provider, description, hours, ceus, category, requirements, ranks, mos)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const e of read.entries) insert.run(newId(), id, e.line, e.code, e.code_key, e.name, e.provider, e.description, e.hours, e.ceus, e.category, e.requirements, e.ranks, e.mos);
@@ -386,7 +384,7 @@ export function applyCatalog(ctx: AppContext, actor: SessionUser, sourceId: stri
     if (!done) throw conflict('That catalog file is no longer waiting to be applied.', 'catalog_closed');
     audit(ctx, { actor_id: actor.id, action: 'course_catalog_applied', entity: 'course_catalog_loads', entity_id: loadId, detail: `${s.name}: ${l.file_name}, as of ${l.as_of}, ${l.entry_count} courses (${p.added} added, ${p.changed} changed, ${p.removed} no longer listed)`.slice(0, 1000), ip });
   })();
-  tellOthers(ctx, actor, `${actorName(actor)} applied a course catalog`, `${s.name}, as of ${l.as_of}: ${l.entry_count} courses (${p.added} added, ${p.changed} changed, ${p.removed} no longer listed).`);
+  tellOthers(ctx, actor, `${whoActs(actor)} applied a course catalog`, `${s.name}, as of ${l.as_of}: ${l.entry_count} courses (${p.added} added, ${p.changed} changed, ${p.removed} no longer listed).`);
   return sourceRecord(ctx, sourceId);
 }
 

@@ -1,4 +1,5 @@
 import { AWARD_NAMES, type AWARD_TYPES, type TRAINING_TYPES } from './constants.ts';
+import { escapeRe } from './metrics.ts';
 
 /**
  * Where each kind of record Vantage knows lives, who writes it, who may correct it, and which system outside Vantage
@@ -98,8 +99,6 @@ export type TrainingType = (typeof TRAINING_TYPES)[number];
 export type KindReading =
   | { kind: 'award'; type: AwardType; name: string | null; why: string }
   | { kind: 'training'; type: TrainingType; why: string };
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const AWARD_ABBREVIATIONS: Record<string, string> = {
   NAM: 'Navy and Marine Corps Achievement Medal', NMCAM: 'Navy and Marine Corps Achievement Medal',

@@ -2,8 +2,8 @@ import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, mockGenAi, type TestApp } from './helpers.ts';
 import { zonedDay } from '../../server/lib/clock.ts';
-import { CUSTOM_PERIOD, MAX_RANGE_DAYS, RANGE_TEXT, customSeed, isRangeDay, presetDays, rangeLabel, rangeOfDays, rangeProblems, spanDays } from '../../shared/dateRange.ts';
-import { DEFAULT_PERIOD } from '../../shared/metrics.ts';
+import { CUSTOM_PERIOD, MAX_RANGE_DAYS, RANGE_TEXT, customSeed, isRangeDay, presetDays, rangeLabel, rangeOfDays, rangeProblems, shiftDay, spanDays } from '../../shared/dateRange.ts';
+import { DEFAULT_PERIOD, isoDay } from '../../shared/metrics.ts';
 import { lastDays, metricsPeriod, periodDays, periodQuery, readPeriod, readWindow, windowDays, windowLink, writePeriod, writeWindow } from '../../src/lib/periodParams.ts';
 import { DASHBOARD_WINDOW, RECORD_WINDOW, WORKLOAD_WINDOW, windowSeed } from '../../src/lib/windows.ts';
 
@@ -76,6 +76,27 @@ test('custom dates start from the period chosen before, and a range reads as its
   assert.equal(r.start.getDate(), 1);
   assert.equal(r.end.getDate(), 31);
   assert.equal(r.end.getHours(), 23, 'the last day counts whole');
+});
+
+test('a day moves by whole calendar days across months, years and leap days, and reads off local fields', () => {
+  assert.equal(shiftDay('2026-01-31', 1), '2026-02-01');
+  assert.equal(shiftDay('2026-03-01', -1), '2026-02-28');
+  assert.equal(shiftDay('2028-02-28', 1), '2028-02-29', 'a leap year has 29 February');
+  assert.equal(shiftDay('2028-03-01', -1), '2028-02-29');
+  assert.equal(shiftDay('2026-12-31', 1), '2027-01-01');
+  assert.equal(shiftDay('2027-01-01', -1), '2026-12-31');
+  assert.equal(shiftDay('2026-06-15', 0), '2026-06-15');
+  assert.equal(shiftDay('2026-06-15', -730), '2024-06-15');
+  // A clock change is no day shorter or longer: the shift is counted in UTC.
+  assert.equal(shiftDay('2026-03-07', 1), '2026-03-08');
+  assert.equal(shiftDay('2026-11-01', 7), '2026-11-08');
+  assert.equal(shiftDay('2026-02-30', 1), '2026-03-03', 'a day past the month end rolls over, as it always has');
+  assert.throws(() => shiftDay('2026-13-01', 1), RangeError);
+  assert.equal(spanDays('2026-06-15', shiftDay('2026-06-15', 30)), 31);
+
+  assert.equal(isoDay(new Date(2026, 0, 5, 23, 59)), '2026-01-05', 'the local day, never the UTC one');
+  assert.equal(isoDay(new Date(2026, 11, 31)), '2026-12-31');
+  assert.equal(isoDay(new Date(Number.NaN)), 'NaN-NaN-NaN');
 });
 
 test('a page keeps its period in its address, written as one change', () => {

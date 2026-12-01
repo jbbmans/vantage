@@ -22,7 +22,7 @@ import * as api from '@/lib/api';
 import { PERMISSIONS, PERMISSION_LIST, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../shared/permissions';
 import { ECHELONS } from '../../shared/constants';
 import { formatDate, formatDollars, NO_VALUE } from '../../shared/metrics';
-import { copyToClipboard, cn, formatRange, formatStamp, fullName, humanize, isoDay, todayIso, useMediaQuery } from '@/lib/utils';
+import { copyToClipboard, cn, formatRange, formatStamp, fullName, humanize, isoDay, shortName, todayIso, useMediaQuery } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu';
 import { readWindow, windowDays, windowLink } from '@/lib/periodParams';
@@ -165,7 +165,6 @@ function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { unit: st
   const [moving, setMoving] = useState<{ person: MovePerson; from: string } | null>(null);
   const [removing, setRemoving] = useState<{ person: PersonnelRosterRow; unit: string } | null>(null);
   const toast = useToast(); const qc = useQueryClient();
-  const nameOf = (p: Pick<PersonnelRosterRow, 'rank_abbr' | 'last_name'>) => `${p.rank_abbr || ''} ${p.last_name}`.trim();
   const refresh = () => { qc.invalidateQueries({ queryKey: ['personnel'] }); qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: ['unit-overview'] }); };
   const remove = async () => {
     if (!removing) return;
@@ -173,7 +172,7 @@ function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { unit: st
       const r = await api.removeMember(removing.unit, removing.person.id);
       const parts = [r.recordsFrozen && `${r.recordsFrozen} shared ${r.recordsFrozen === 1 ? 'record is' : 'records are'} now read-only`, r.claimsReleased && `${r.claimsReleased} held ${r.claimsReleased === 1 ? 'item is' : 'items are'} back in the queue`,
         r.responsibilitiesEnded && `${r.responsibilitiesEnded} ${r.responsibilitiesEnded === 1 ? 'responsibility' : 'responsibilities'} ended`, r.supervisionsEnded && `${r.supervisionsEnded} ${r.supervisionsEnded === 1 ? 'Marine needs' : 'Marines need'} a new supervisor`].filter(Boolean);
-      toast.success(`${nameOf(removing.person)} left ${unitLabel(removing.unit)}.${parts.length ? ` ${parts.join('; ')}.` : ''}`);
+      toast.success(`${shortName(removing.person)} left ${unitLabel(removing.unit)}.${parts.length ? ` ${parts.join('; ')}.` : ''}`);
       setSelected((s) => { const n = new Set(s); n.delete(removing.person.id); return n; });
       refresh();
     } catch (e) { toast.error(api.errorText(e)); }
@@ -195,13 +194,13 @@ function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { unit: st
   const allShown = shownSelectable.length > 0 && shownSelectable.every((r) => selected.has(r.id));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleShown = () => setSelected((s) => { const n = new Set(s); for (const r of shownSelectable) { if (allShown) n.delete(r.id); else n.add(r.id); } return n; });
-  const edit = (r: PersonnelRosterRow) => setEditing({ userId: r.id, name: nameOf(r), assignment: r.assignment, unitLabel: unitLabel(r.assignment.unit_id), supervisor: r.supervisor, checked_in_on: r.checked_in_on, billets: data?.billets || [] });
+  const edit = (r: PersonnelRosterRow) => setEditing({ userId: r.id, name: shortName(r), assignment: r.assignment, unitLabel: unitLabel(r.assignment.unit_id), supervisor: r.supervisor, checked_in_on: r.checked_in_on, billets: data?.billets || [] });
   const initialsOf = (p: PersonnelRosterRow) => (p.first_name[0] || '') + (p.last_name[0] || '');
   const roles = (p: PersonnelRosterRow) => p.roles.map((r) => <RoleBadge key={r.id} color={r.color}>{r.name}</RoleBadge>);
   const status = (p: PersonnelRosterRow) => (p.status && p.status !== 'active' ? <Badge tone={ACCOUNT_STATUS[p.status].tone}>{ACCOUNT_STATUS[p.status].label}</Badge> : null);
   const dates = (p: PersonnelRosterRow) => [p.checked_in_on && `In ${formatDate(p.checked_in_on)}`, p.assignment.assignment_end && `Ends ${formatDate(p.assignment.assignment_end)}`].filter(Boolean).join(' · ');
   // The box sits in a label a finger can hit (44 px), as the rest of the row's controls are.
-  const checkbox = (p: PersonnelRosterRow, className: string) => (selectable(p) ? <label className={cn('inline-flex shrink-0 cursor-pointer items-center justify-center', className)}><input type="checkbox" data-tutorial="roster-select" className="h-4 w-4 accent-accent" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Select ${nameOf(p)}`} /></label> : null);
+  const checkbox = (p: PersonnelRosterRow, className: string) => (selectable(p) ? <label className={cn('inline-flex shrink-0 cursor-pointer items-center justify-center', className)}><input type="checkbox" data-tutorial="roster-select" className="h-4 w-4 accent-accent" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Select ${shortName(p)}`} /></label> : null);
   // The same controls in the table and in the phone list, so the two never offer different things.
   const actions = (p: PersonnelRosterRow) => {
     const m = p.assignment;
@@ -250,7 +249,7 @@ function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { unit: st
               {checkbox(p, '-m-1 h-11 w-11') ?? <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-bold text-ink" aria-hidden>{initialsOf(p)}</span>}
               <span className="min-w-0 flex-1">
                 <span className="block font-medium text-ink">{p.rank_abbr || ''} {p.last_name}, {p.first_name}</span>
-                <span className="block text-xs text-ink-3">{[p.assignment.billet, p.mos, rollup ? p.team_label : p.assignment.is_primary ? null : 'secondary', p.supervisor && `under ${nameOf(p.supervisor)}`, dates(p)].filter(Boolean).join(' · ')}</span>
+                <span className="block text-xs text-ink-3">{[p.assignment.billet, p.mos, rollup ? p.team_label : p.assignment.is_primary ? null : 'secondary', p.supervisor && `under ${shortName(p.supervisor)}`, dates(p)].filter(Boolean).join(' · ')}</span>
                 <span className="mt-1.5 flex flex-wrap gap-1">{status(p)}{roles(p)}</span>
               </span>
               <span className="shrink-0">{actions(p)}</span>
@@ -265,7 +264,7 @@ function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { unit: st
                 <td><span className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-bold text-ink">{initialsOf(p)}</span><span className="min-w-0"><span className="block font-medium text-ink">{p.rank_abbr || ''} {p.last_name}, {p.first_name}</span><span className="block text-xs text-ink-3">{[p.mos, rollup ? null : `${p.team_label}${p.assignment.is_primary ? '' : ' (secondary)'}`].filter(Boolean).join(' · ')}</span></span></span></td>
                 {rollup && <td className="text-xs text-ink-2">{p.team_label}{p.assignment.is_primary ? '' : ' (secondary)'}</td>}
                 <td className="text-xs text-ink-2"><span className="block">{p.assignment.billet || ''}</span>{p.responsibilities.length > 0 && <span className="block text-2xs text-ink-3">{p.responsibilities.join(', ')}</span>}</td>
-                <td className="text-xs text-ink-2">{p.supervisor ? nameOf(p.supervisor) : ''}</td>
+                <td className="text-xs text-ink-2">{p.supervisor ? shortName(p.supervisor) : ''}</td>
                 <td className="text-xs text-ink-3">{dates(p)}</td>
                 <td><span className="flex flex-wrap gap-1">{status(p)}{roles(p)}</span></td>
                 <td className="text-right">{actions(p)}</td>
@@ -288,7 +287,7 @@ function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { unit: st
       <PersonnelBulkDialog open={bulk} onOpenChange={setBulk} unitId={unit} unitLabel={unitLabel(unit)} rows={chosen} billets={data?.billets || []} moveTargets={moveTargets.filter((t) => subtree.includes(t.id))} onDone={() => { setSelected(new Set()); refresh(); }} />
       <ConfirmDialog
         open={Boolean(removing)} onOpenChange={(o) => { if (!o) setRemoving(null); }}
-        title={removing ? `Remove ${nameOf(removing.person)} from ${unitLabel(removing.unit)}?` : ''} confirmLabel="Remove"
+        title={removing ? `Remove ${shortName(removing.person)} from ${unitLabel(removing.unit)}?` : ''} confirmLabel="Remove"
         body="Their account, private entries and history stay with them. What they shared with this unit becomes read-only, work they were holding here goes back to the queue, their roles here end, and they are signed out everywhere. If it was their last unit in this command, their supervisor, check-in and responsibilities here end too. To keep them in the command, move them instead."
         onConfirm={remove}
       />

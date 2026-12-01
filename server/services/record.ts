@@ -7,7 +7,8 @@ import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { draftCount } from './drafts.ts';
 import { RESEARCH_KINDS, describeEvent, humanKey, type Stage } from '../../shared/caseModel.ts';
-import { PROCEDURES, progress, stepObject, actedOn } from '../../shared/procedures.ts';
+import { PROCEDURES, progress, stepObject, actedOn, midSentence } from '../../shared/procedures.ts';
+import { capitalize } from '../../shared/metrics.ts';
 import { CONTRIBUTION_DEFINITIONS, WORKLOAD_LIMITATIONS } from '../../shared/record.ts';
 import { draftUpdateSchema } from '../../shared/recordSchemas.ts';
 import { parse } from '../lib/http.ts';
@@ -337,8 +338,6 @@ function factsFor(item: ItemRow, events: ReturnType<typeof eventsFor>, userId: s
   const superseded = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
   const procedure = procedureOf(item).procedure;
   const stepTitle = (key: string | null) => procedure?.steps.find((s) => s.key === key)?.title || humanKey(key);
-  const lower = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
-  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const facts: Fact[] = [];
   for (const e of events) {
     if (e.actor_id !== userId || superseded.has(e.id)) continue;
@@ -347,15 +346,15 @@ function factsFor(item: ItemRow, events: ReturnType<typeof eventsFor>, userId: s
     const source = { kind: e.kind, event_id: e.id };
     const push = (text: string) => facts.push({ text, date, source });
     if (e.kind === 'observation') push(`Recorded ${String(body.label || humanKey(body.field)).toLowerCase()}: ${body.display}${body.system ? ` (${body.system})` : ''}`);
-    else if (e.kind === 'calculation') push(`Calculated ${lower(String(body.title || 'the candidate figure'))}: ${body.display}`);
+    else if (e.kind === 'calculation') push(`Calculated ${midSentence(String(body.title || 'the candidate figure'))}: ${body.display}`);
     else if (e.kind === 'decision') {
       const choice = procedure?.steps.find((s) => s.decision?.key === body.decision)?.decision?.choices.find((c) => c.key === body.choice)?.label;
-      push(`Decided ${choice ? lower(choice) : `${humanKey(body.decision).toLowerCase()}: ${humanKey(body.choice).toLowerCase()}`}`);
-    } else if (e.kind === 'action_prepared') push(`${cap(actedOn('prepared', stepTitle(e.step)))}${body.reference ? ` (${body.reference})` : ''}`);
-    else if (e.kind === 'action_submitted') push(`${cap(actedOn('submitted', stepTitle(e.step)))}${body.reference ? ` (${body.reference})` : ''}`);
+      push(`Decided ${choice ? midSentence(choice) : `${humanKey(body.decision).toLowerCase()}: ${humanKey(body.choice).toLowerCase()}`}`);
+    } else if (e.kind === 'action_prepared') push(`${capitalize(actedOn('prepared', stepTitle(e.step)))}${body.reference ? ` (${body.reference})` : ''}`);
+    else if (e.kind === 'action_submitted') push(`${capitalize(actedOn('submitted', stepTitle(e.step)))}${body.reference ? ` (${body.reference})` : ''}`);
     else if (e.kind === 'funds_check') push(`Recorded a funds check: ${body.result}`);
-    else if (e.kind === 'external_event') push(`Confirmed ${lower(stepObject(stepTitle(body.step || e.step)))} ${body.event}${body.system ? ` in ${body.system}` : ''}`);
-    else if (e.kind === 'verification' && body.result === 'verified') push(`Verified ${lower(stepTitle(e.step)).replace(/^verify (that )?/, '')} (${body.reference})`);
+    else if (e.kind === 'external_event') push(`Confirmed ${midSentence(stepObject(stepTitle(body.step || e.step)))} ${body.event}${body.system ? ` in ${body.system}` : ''}`);
+    else if (e.kind === 'verification' && body.result === 'verified') push(`Verified ${midSentence(stepTitle(e.step)).replace(/^verify (that )?/, '')} (${body.reference})`);
     else if (e.kind === 'finding') push(`Finding: ${body.text}`);
     else if (e.kind === 'action_recorded') push(`Recorded work: ${body.action}${body.text ? `, ${body.text}` : ''}`);
     else if (e.kind === 'resolved') push('Resolved the work item');

@@ -1,4 +1,5 @@
 import type { AppContext, SessionUser } from '../context.ts';
+import { whoActs } from '../context.ts';
 import { now } from '../lib/ids.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { upgradeHistory, updateUpgrade, type UpgradeRecord } from '../db/upgrades.ts';
@@ -64,7 +65,7 @@ export function reviewUpgrade(ctx: AppContext, user: SessionUser, id: string, no
   if (!record) throw notFound('No such upgrade.');
   if (record.status === 'verified') throw badRequest('That upgrade lost nothing; there is nothing to review.', { code: 'upgrade_verified' });
   if (record.reviewed) throw conflict('That upgrade was already reviewed.', 'upgrade_reviewed');
-  const byName = `${user.first_name} ${user.last_name}`.trim() || user.username;
+  const byName = whoActs(user);
   let updated: UpgradeRecord | null = null;
   ctx.db.transaction(() => {
     updated = updateUpgrade(ctx.db, id, (r) => ({ ...r, reviewed: { at: now(), by: user.id, byName, note } }));

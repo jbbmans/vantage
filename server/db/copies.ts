@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fchmodSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { databaseSize } from './size.ts';
+import { metaGet } from './upgrades.ts';
 
 type Db = Database.Database;
 
@@ -136,7 +137,7 @@ export function databaseState(db: Db): DatabaseState {
   }
   let newest: { seq: number; entry_hash: string | null } | undefined;
   try { newest = hasTable(db, 'audit_log') ? db.prepare('SELECT seq, entry_hash FROM audit_log ORDER BY seq DESC LIMIT 1').get() as typeof newest : undefined; } catch { newest = undefined; }
-  return { databaseId: metaRead(db, 'database_id'), schema: metaRead(db, 'schema_version'), seq: newest?.seq ?? null, hash: newest?.entry_hash ?? null, rows, contents: contents.digest('hex') };
+  return { databaseId: metaGet(db, 'database_id'), schema: metaGet(db, 'schema_version'), seq: newest?.seq ?? null, hash: newest?.entry_hash ?? null, rows, contents: contents.digest('hex') };
 }
 
 /** Whether two states are of the same database holding the same rows. A state recorded without its contents never is. */
@@ -152,7 +153,6 @@ const COPY_NAME = /^vantage-before-upgrade-(\d+)-to-(\d+)-(\d{8}T\d{9})-([0-9a-f
 /** The tag in the names of one database's copies: the start of the SHA-256 of its full path. */
 export const copyTagOf = (path: string) => createHash('sha256').update(resolve(path)).digest('hex').slice(0, 8);
 const stampNow = () => new Date().toISOString().replace(/[-:.]/g, '').slice(0, 18);
-const metaRead = (db: Db, key: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
 const hasTable = (db: Db, name: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
 const auditCount = (db: Db) => (hasTable(db, 'audit_log') ? (db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n : null);
 const mb = (bytes: number) => Math.max(1, Math.ceil(bytes / 1_048_576));
@@ -212,7 +212,7 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
     try {
       const copied = String(copy.pragma('quick_check', { simple: true }));
       if (copied !== 'ok') throw new Error(`the copy fails SQLite's integrity check (${copied.slice(0, 300)})`);
-      if (metaRead(copy, 'schema_version') !== String(from)) throw new Error(`the copy is not at schema ${from}`);
+      if (metaGet(copy, 'schema_version') !== String(from)) throw new Error(`the copy is not at schema ${from}`);
       if (auditCount(copy) !== auditCount(db)) throw new Error('the copy does not hold every audit entry');
       if (options.trail) {
         try { trail = options.trail(copy); } catch (error) { trail = { ok: false, reason: `Its audit trail could not be checked: ${(error as Error).message}.` }; }

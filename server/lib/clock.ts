@@ -1,5 +1,7 @@
-/** YYYY-MM-DD from a date's local fields. Pair it with zonedNow, whose local fields hold the instance's wall clock. */
-export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+import { isoDay } from '../../shared/metrics.ts';
+
+// isoDay reads a date's local fields; pair it with zonedNow, whose local fields hold the instance's wall clock.
+export { isoDay };
 
 /** The calendar day in the instance's timezone, not UTC: after 7pm Central the UTC date is already tomorrow. */
 export function zonedDay(timezone: string, offsetDays = 0, at = new Date()): string {
@@ -45,7 +47,10 @@ export function zonedDayStart(timezone: string, day: string): Date {
 /** The local calendar day an instant falls on in the instance's timezone. */
 export const zonedDateOf = (timezone: string, instant: string | Date): string => isoDay(zonedNow(timezone, new Date(instant)));
 
-/** The calendar day after a YYYY-MM-DD day. */
+/**
+ * The calendar day after a YYYY-MM-DD day. Not shiftDay, which throws on a day off the calendar ("2026-13-01"): this rolls
+ * it over as zonedDayStart does, and the usage report passes days checked only for their shape.
+ */
 const dayAfter = (day: string) => {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);

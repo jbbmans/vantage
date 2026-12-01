@@ -1,4 +1,5 @@
 import type { AppContext, SessionUser } from '../context.ts';
+import { whoActs } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
 import { PERMISSIONS, can, ownScope, scopeFor } from '../authz/scope.ts';
 import { canRead, dutyReviewAuthority, unfinalized, type RecordRow } from '../authz/records.ts';
@@ -124,7 +125,7 @@ function heldFrom(ctx: AppContext, host: Host, authorId: string) {
 const nameOf = (u: { first_name?: string | null; last_name?: string | null; username?: string | null; rank?: string | null }) =>
   [u.rank, `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || u.username].filter(Boolean).join(' ');
 
-export const whoActs = (user: Pick<SessionUser, 'first_name' | 'last_name' | 'username'>) => `${user.first_name} ${user.last_name}`.trim() || user.username;
+export { whoActs };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Who can be named or asked: the record's Marine and its Unit Instance's members, never the whole service.

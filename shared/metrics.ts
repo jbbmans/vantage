@@ -13,6 +13,11 @@ export function toDate(value: unknown): Date | null {
 }
 
 export const dayKey = (d: Date) => format(d, 'yyyy-MM-dd');
+/**
+ * YYYY-MM-DD from a date's local fields. toISOString gives the UTC day, which is already tomorrow every US evening.
+ * Unlike dayKey it does not throw on an invalid date.
+ */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** A day written YYYY-MM-DD that is on the calendar: 2026-02-29 and 2026-13-40 are not. */
 export function isCalendarDay(value: string): boolean {
@@ -209,6 +214,15 @@ export function formatNumber(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return '0';
   return nf.format(Math.round(n * 100) / 100);
 }
+
+/** "1 file", "1234 files": the number as it is, with no thousands separator. */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "1 course", "1,234 courses": the number as formatNumber writes it. */
+export const pluralFormatted = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
+
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Text matched literally inside a RegExp. */
+export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function formatDollars(n: number | null | undefined, symbol = currencySymbol): string {
   if (!n) return `${symbol}0`;

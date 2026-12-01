@@ -10,10 +10,11 @@ import { keys, useMyRequests, useNotifications } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import {
-  GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, NOTICE_KINDS, NOTICE_RETENTION_DAYS, isMutableGroup, isNoticeKind,
+  GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, NOTICE_KINDS, NOTICE_RETENTION_DAYS, inAppLink, isMutableGroup, isNoticeKind,
   type NoticeGroup, type NoticeRow, type NoticesResponse,
 } from '../../shared/notifications';
 import { REQUEST_KIND_LABELS, REQUEST_STATE_LABELS, type RequestState, type RequestSummary } from '../../shared/workflowMessages';
+import { plural } from '../../shared/metrics';
 
 /**
  * Everything Vantage told this person, and what they were asked (ADR-0031). A notice names what happened, who did it and
@@ -54,15 +55,12 @@ export default function Notifications() {
 
 type Show = 'all' | 'unread';
 const isGroup = (value: string): value is NoticeGroup => (NOTICE_GROUPS as readonly string[]).includes(value);
-/** A link inside the application, which the router can follow. The server sends no other kind, and this keeps it so. */
-const inApp = (url: string | null): string | null => (url && url.startsWith('/') && !url.startsWith('//') ? url : null);
 /** "3 new comments", for a notice that stands for more than one event. */
 function manyText(n: NoticeRow): string | null {
   if (!isNoticeKind(n.kind) || !n.count || n.count < 2) return null;
   const spec = NOTICE_KINDS[n.kind];
   return 'many' in spec ? `${n.count} ${spec.many}` : null;
 }
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * A polite status line for what the person did here ("Marked read."): it says something once, then clears, so the same
@@ -204,7 +202,7 @@ function NoticeItem({ n, onFollow, onMarkRead, busy, disabled }: {
   disabled: boolean;
 }) {
   const unread = !n.read_at;
-  const to = inApp(n.action_url);
+  const to = inAppLink(n.action_url);
   const many = manyText(n);
   const title = <>{unread && <Badge tone="accent" className="mr-2 align-middle">New</Badge>}{n.title}</>;
   return (

@@ -25,7 +25,7 @@ import {
   describeEvent, type Stage,
 } from '../../shared/caseModel';
 import {
-  AUTHORITY_LABEL, PROCEDURE_LIST, PROCEDURES, observedStep, stepApplies, isVerified, FORMULAS, stepObject, actedOn,
+  AUTHORITY_LABEL, PROCEDURE_LIST, PROCEDURES, observedStep, stepApplies, isVerified, FORMULAS, stepObject, actedOn, midSentence,
   type CaseEvent, type CalcInput, type Procedure, type ProcedureField, type ProcedureStep, type StoredAnomaly, type StoredFinding,
 } from '../../shared/procedures';
 import { diagnose, METHODS, responsibilityName, type MethodKey } from '../../shared/fmra';
@@ -1005,23 +1005,21 @@ function HistoryPanel({ itemId, events, people, procedure, canCorrect, onDone, i
   );
 }
 
-const lowerFirst = (text: string) => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
-
 function historySentence(e: CaseEventView, procedure: Procedure | null): string {
   const b = e.body || {};
   const step = procedure?.steps.find((s) => s.key === (b.step || e.step));
-  const stepName = step ? lowerFirst(step.title) : lowerFirst(String(b.step || e.step || 'the step').replace(/_/g, ' '));
+  const stepName = step ? midSentence(step.title) : midSentence(String(b.step || e.step || 'the step').replace(/_/g, ' '));
   switch (e.kind) {
-    case 'observation': return `recorded ${lowerFirst(describeEvent(e.kind, b))}`;
+    case 'observation': return `recorded ${midSentence(describeEvent(e.kind, b))}`;
     case 'decision': {
       const d = procedure?.steps.find((s) => s.decision?.key === b.decision)?.decision;
       const choice = d?.choices.find((c) => c.key === b.choice)?.label;
-      return `decided: ${choice ? lowerFirst(choice) : lowerFirst(describeEvent(e.kind, b))}`;
+      return `decided: ${choice ? midSentence(choice) : midSentence(describeEvent(e.kind, b))}`;
     }
-    case 'calculation': return `calculated ${lowerFirst(describeEvent(e.kind, b))}`;
+    case 'calculation': return `calculated ${midSentence(describeEvent(e.kind, b))}`;
     case 'funds_check': return `recorded a funds check: ${b.result}${b.system ? ` in ${b.system}` : ''}`;
-    case 'verification': return `${b.result === 'verified' ? 'verified' : 'checked, and could not verify,'} ${step && step.kind === 'verification' ? stepName.replace(/^verify (that )?/, '') : lowerFirst(String(b.check || '').replace(/_/g, ' '))}`;
-    case 'external_event': return `saw ${lowerFirst(stepObject(step?.title || String(b.step || e.step || 'the step').replace(/_/g, ' ')))} ${b.event}${b.system ? ` in ${b.system}` : ''}`;
+    case 'verification': return `${b.result === 'verified' ? 'verified' : 'checked, and could not verify,'} ${step && step.kind === 'verification' ? stepName.replace(/^verify (that )?/, '') : midSentence(String(b.check || '').replace(/_/g, ' '))}`;
+    case 'external_event': return `saw ${midSentence(stepObject(step?.title || String(b.step || e.step || 'the step').replace(/_/g, ' ')))} ${b.event}${b.system ? ` in ${b.system}` : ''}`;
     case 'action_prepared': return `${actedOn('prepared', step?.title || stepName)}, not submitted yet`;
     case 'action_submitted': return actedOn('submitted', step?.title || stepName);
     case 'question': return `asked: ${b.text || ''}`;
@@ -1035,7 +1033,7 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
     case 'created': return 'brought this in';
     case 'source_revised': return `saw the source sheet change${Array.isArray(b.changes) ? ` (${b.changes.length} value${b.changes.length === 1 ? '' : 's'})` : ''}`;
     case 'procedure_applied': return b.confirms ? `confirmed ${procedure?.title || b.procedure} v${b.version}, which the import chose from the words on the row` : b.from_version ? `moved this to procedure v${b.version} from v${b.from_version}` : `put this under ${procedure?.title || b.procedure} v${b.version}`;
-    default: return lowerFirst(describeEvent(e.kind, b));
+    default: return midSentence(describeEvent(e.kind, b));
   }
 }
 

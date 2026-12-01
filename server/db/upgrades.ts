@@ -61,8 +61,10 @@ const INSTANCES_KEPT = 200;
 
 const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
 const columnsOf = (db: Db, table: string) => new Set((db.prepare(`PRAGMA table_info(${quote(table)})`).all() as Array<{ name: string }>).map((c) => c.name));
-const metaRead = (db: Db, key: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
-const metaWrite = (db: Db, key: string, value: string) =>
+/** A value kept in the meta table, or null. Kept here, not in index.ts, so copies.ts can use it without importing index.ts. */
+export const metaGet = (db: Db, key: string): string | null =>
+  (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
+export const metaSet = (db: Db, key: string, value: string) =>
   db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
 
 export function rowCounts(db: Db): RowCounts {
@@ -106,7 +108,7 @@ export const upgradeStatus = (service: CountChange[], instances: Array<{ changes
 
 export function upgradeHistory(db: Db): UpgradeRecord[] {
   try {
-    const parsed = JSON.parse(metaRead(db, 'upgrade_history') || '[]');
+    const parsed = JSON.parse(metaGet(db, 'upgrade_history') || '[]');
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
@@ -117,7 +119,7 @@ export const listedUpgrades = (db: Db) => [...upgradeHistory(db)].reverse().slic
 
 export function recordUpgrade(db: Db, record: UpgradeRecord) {
   const kept: UpgradeRecord = { ...record, instances: record.instances.slice(0, INSTANCES_KEPT) };
-  db.transaction(() => metaWrite(db, 'upgrade_history', JSON.stringify([...upgradeHistory(db), kept].slice(-UPGRADES_KEPT)))).immediate();
+  db.transaction(() => metaSet(db, 'upgrade_history', JSON.stringify([...upgradeHistory(db), kept].slice(-UPGRADES_KEPT)))).immediate();
   return kept;
 }
 
@@ -127,6 +129,6 @@ export function updateUpgrade(db: Db, id: string, change: (record: UpgradeRecord
   const at = history.findIndex((r) => r.id === id);
   if (at < 0) return null;
   history[at] = change(history[at]);
-  metaWrite(db, 'upgrade_history', JSON.stringify(history));
+  metaSet(db, 'upgrade_history', JSON.stringify(history));
   return history[at];
 }

@@ -8,7 +8,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { ScrollRegion } from '@/components/common';
 import { cn } from '@/lib/utils';
 import { formatDate, formatNumber, NO_VALUE } from '../../../shared/metrics';
-import { counted, formatFigure, rateOf, summaryOf, visualOf, type Bucket, type DrillRecord, type FigureFormat, type SeriesTone, type Visual, type VisualSeries } from '../../../shared/unitAnalytics';
+import { bucketFigure, counted, formatFigure, rateOf, summaryOf, visualOf, type Bucket, type DrillRecord, type FigureFormat, type SeriesTone, type Visual, type VisualSeries } from '../../../shared/unitAnalytics';
 
 export { summaryOf };
 
@@ -32,10 +32,9 @@ const TONE: Record<SeriesTone, string> = {
 export interface DrillTarget { visual: Visual; bucket: Bucket; series: VisualSeries | null }
 export type OnDrill = (t: DrillTarget) => void;
 
-const valueOf = (v: Visual, b: Bucket, i?: number) => formatFigure(i == null ? b.value : b.values[i], b.format || v.format);
 const drillable = (v: Visual, onDrill: OnDrill | undefined, count: number): onDrill is OnDrill => Boolean(onDrill) && v.drill !== false && count > 0;
 const multi = (v: Visual) => v.series.length > 1;
-const parts = (v: Visual, b: Bucket) => v.series.map((s, i) => `${s.label} ${valueOf(v, b, i)}`).join(', ');
+const parts = (v: Visual, b: Bucket) => v.series.map((s, i) => `${s.label} ${bucketFigure(v, b, i)}`).join(', ');
 const showRecords = (v: Visual, n: number, b?: Bucket) => `Show the ${counted(n, b?.noun || v.noun)}`;
 /**
  * A chart in its frame. The question is its heading; the switch shows the same figures as a table, and a print carries
@@ -97,10 +96,10 @@ export function BarChart({ visual, onDrill, limit = 10 }: { visual: Visual; onDr
               <span className="chart-bar-track" aria-hidden>
                 {visual.series.map((s, i) => b.values[i] ? <span key={s.key} className="chart-ink block h-full" style={{ width: `${(Math.abs(b.values[i]) / max) * 100}%`, background: TONE[s.tone] }} /> : null)}
               </span>
-              <span className="fig chart-bar-value">{valueOf(visual, b)}</span>
+              <span className="fig chart-bar-value">{bucketFigure(visual, b)}</span>
             </>
           );
-          const label = `${b.label}: ${valueOf(visual, b)}${multi(visual) ? ` (${parts(visual, b)})` : ''}${b.hint ? `, ${b.hint}` : ''}`;
+          const label = `${b.label}: ${bucketFigure(visual, b)}${multi(visual) ? ` (${parts(visual, b)})` : ''}${b.hint ? `, ${b.hint}` : ''}`;
           return (
             <li key={b.key}>
               {drillable(visual, onDrill, b.count)
@@ -144,10 +143,10 @@ export function ColumnChart({ visual, onDrill, height = 148 }: { visual: Visual;
           <div key={b.key} className="chart-col-group">
             {visual.series.map((s, i) => {
               const v = b.values[i];
-              const label = `${b.label}${multi(visual) ? `, ${s.label}` : ''}: ${valueOf(visual, b, i)}`;
+              const label = `${b.label}${multi(visual) ? `, ${s.label}` : ''}: ${bucketFigure(visual, b, i)}`;
               const bar = (
                 <span className="chart-ink chart-col" aria-hidden style={{ height: v ? `${Math.max(2, (Math.abs(v) / max) * 100)}%` : 0, background: TONE[s.tone] }}>
-                  {values && v ? <span className="chart-col-value fig">{valueOf(visual, b, i)}</span> : null}
+                  {values && v ? <span className="chart-col-value fig">{bucketFigure(visual, b, i)}</span> : null}
                 </span>
               );
               const slot = { minWidth: SLOT_MIN };
@@ -183,11 +182,11 @@ export function RateMeter({ visual, onDrill }: { visual: Visual; onDrill?: OnDri
       <div className="chart-bar-track mt-3 h-2.5" aria-hidden>{r.percent ? <span className="chart-ink block h-full" style={{ width: `${r.percent}%`, background: TONE.accent }} /> : null}</div>
       <ul className="mt-3 flex flex-wrap gap-2">
         {visual.buckets.map((b, i) => {
-          const body = <><span className="chart-swatch" style={{ background: i === 0 ? TONE.accent : TONE.muted }} aria-hidden /><span>{b.label}</span><span className="fig font-semibold text-ink">{valueOf(visual, b)}</span></>;
+          const body = <><span className="chart-swatch" style={{ background: i === 0 ? TONE.accent : TONE.muted }} aria-hidden /><span>{b.label}</span><span className="fig font-semibold text-ink">{bucketFigure(visual, b)}</span></>;
           return (
             <li key={b.key}>
               {drillable(visual, onDrill, b.count)
-                ? <button type="button" className="chart-chip chart-hit" data-tutorial="figure-records" aria-label={`${b.label}: ${valueOf(visual, b)}. ${showRecords(visual, b.count, b)}`} onClick={() => onDrill({ visual, bucket: b, series: null })}>{body}</button>
+                ? <button type="button" className="chart-chip chart-hit" data-tutorial="figure-records" aria-label={`${b.label}: ${bucketFigure(visual, b)}. ${showRecords(visual, b.count, b)}`} onClick={() => onDrill({ visual, bucket: b, series: null })}>{body}</button>
                 : <span className="chart-chip">{body}</span>}
             </li>
           );
@@ -205,12 +204,12 @@ export function KpiTiles({ visual, onDrill }: { visual: Visual; onDrill?: OnDril
         const body = (
           <>
             <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-2">{b.label}</span>
-            <span className="fig text-2xl font-semibold text-ink">{valueOf(visual, b)}</span>
+            <span className="fig text-2xl font-semibold text-ink">{bucketFigure(visual, b)}</span>
             {b.hint ? <span className="line-clamp-2 text-xs text-ink-3">{b.hint}</span> : null}
           </>
         );
         return drillable(visual, onDrill, b.count)
-          ? <button key={b.key} type="button" data-tutorial="figure-records" className="flex min-w-0 flex-col items-start gap-1 px-4 py-3.5 text-left transition-colors hover:bg-surface-2" aria-label={`${b.label}: ${valueOf(visual, b)}${b.hint ? `, ${b.hint}` : ''}. ${showRecords(visual, b.count, b)}`} onClick={() => onDrill({ visual, bucket: b, series: null })}>{body}</button>
+          ? <button key={b.key} type="button" data-tutorial="figure-records" className="flex min-w-0 flex-col items-start gap-1 px-4 py-3.5 text-left transition-colors hover:bg-surface-2" aria-label={`${b.label}: ${bucketFigure(visual, b)}${b.hint ? `, ${b.hint}` : ''}. ${showRecords(visual, b.count, b)}`} onClick={() => onDrill({ visual, bucket: b, series: null })}>{body}</button>
           : <div key={b.key} className="flex min-w-0 flex-col items-start gap-1 px-4 py-3.5">{body}</div>;
       })}
     </div>
@@ -223,7 +222,7 @@ export function FigureTable({ visual, onDrill, first }: { visual: Visual; onDril
   const whole = !(visual.kind === 'columns' && multi(visual));
   const cell = (b: Bucket, i: number | null) => {
     const count = i == null ? b.count : b.counts[i];
-    const text = i == null ? valueOf(visual, b) : valueOf(visual, b, i);
+    const text = i == null ? bucketFigure(visual, b) : bucketFigure(visual, b, i);
     if (!drillable(visual, onDrill, count)) return text;
     const s = i == null ? null : visual.series[i];
     return <button type="button" className="link fig" data-tutorial="figure-records" aria-label={`${b.label}${s ? `, ${s.label}` : ''}: ${text}. ${showRecords(visual, count, b)}`} onClick={() => onDrill({ visual, bucket: b, series: s })}>{text}</button>;

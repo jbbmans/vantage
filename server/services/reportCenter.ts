@@ -26,6 +26,7 @@ import { writeWorkbook, type SheetOut } from '../lib/workbook.ts';
 import { rowsToCsv } from '../../shared/csv.ts';
 import { REDACTED, isSummable, summableKeys, valueType } from '../../shared/constants.ts';
 import { formatDTG } from '../../shared/metrics.ts';
+import { shiftDay } from '../../shared/dateRange.ts';
 import { PROCEDURES } from '../../shared/procedures.ts';
 import { STAGE_LABEL, type Stage } from '../../shared/caseModel.ts';
 import { AGE_BASIS_LABELS, FLAG_LABELS, NO_OWNER, STANDING_LABELS, type ErrorFigure, type GroupLine } from '../../shared/errorReports.ts';
@@ -464,7 +465,6 @@ export function addMonths(iso: string, months: number): string {
   target.setUTCDate(Math.min(d, last));
   return target.toISOString().slice(0, 10);
 }
-const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * Where one Marine stands on one requirement on a day: the latest completed course that is it (by title, by the course
@@ -484,7 +484,7 @@ export function standing(req: Requirement, trainings: readonly TrainingRow[], as
   if (!req.interval_months) return { last, due: null, status: 'met' };
   const due = addMonths(last, req.interval_months);
   if (due < asOf) return { last, due, status: 'overdue' };
-  if (due <= addDays(asOf, DUE_SOON_DAYS)) return { last, due, status: 'due_soon' };
+  if (due <= shiftDay(asOf, DUE_SOON_DAYS)) return { last, due, status: 'due_soon' };
   return { last, due, status: 'met' };
 }
 

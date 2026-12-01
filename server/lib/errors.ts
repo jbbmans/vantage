@@ -16,3 +16,6 @@ export const forbidden = (message = 'You do not have permission to do that.', co
 export const notFound = (message = 'Not found.') => new HttpError(404, message, 'not_found');
 export const conflict = (message: string, code = 'conflict', extra: Record<string, unknown> = {}) => new HttpError(409, message, code, extra);
 export const tooMany = (message: string, retryAfter: number, code = 'throttled') => new HttpError(429, message, code, { retryAfter });
+
+/** A refusal the database raised at the Unit Instance boundary: a refusal, not a failure (ADR-0008). */
+export const isBoundaryRefusal = (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'SQLITE_CONSTRAINT_TRIGGER' && err.message.startsWith('cross_instance:');

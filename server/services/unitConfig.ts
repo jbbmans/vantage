@@ -122,8 +122,8 @@ export function saveBillet(ctx: AppContext, actor: Pick<SessionUser, 'id'>, orgI
 
 export interface DutyTypeInput { code?: string; name?: string; description?: string | null; active?: boolean }
 
-/** A duty type's code: short, upper case, letters, digits and hyphens, as on a duty roster. */
-export const dutyCode = (code: string) => code.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20);
+/** A duty type's code: short, upper case, letters, digits and hyphens, as on a duty roster. Made as a report type's code is. */
+export const dutyCode = errorTypeCode;
 
 export function listDutyTypes(ctx: AppContext, orgId: string): DutyType[] {
   return ctx.db.prepare('SELECT * FROM duty_types WHERE org_id = ? ORDER BY active DESC, name COLLATE NOCASE').all(orgId) as DutyType[];

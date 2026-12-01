@@ -1,5 +1,6 @@
 import { suggestCategory, suggestEvalArea, UNIT_SUGGESTIONS } from './constants.ts';
 import { subDays, startOfDay } from 'date-fns';
+import { escapeRe } from './metrics.ts';
 
 const STOPWORDS = new Set([
   'and', 'or', 'the', 'a', 'an', 'of', 'to', 'for', 'with', 'in', 'on', 'at', 'by', 'from', 'totaling', 'totalling', 'worth',
@@ -7,8 +8,6 @@ const STOPWORDS = new Set([
   'after', 'before', 'during', 'through', 'while', 'last', 'this', 'next',
 ]);
 const SYSTEMS = ['DAI', 'ADVANA', 'SABRS', 'GCSS-MC', 'DTS', 'WAWF', 'iRAPT', 'PRISM', 'MCTFS', 'FMS', 'GFEBS', 'CDD', 'EDA', 'SAM', 'MOCAS', 'IPAC', 'MarineNet', 'MCTIMS', 'MOL'];
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** A date written without a year is the latest one not yet to come: Quick Log records work already done. */
 function latest(d: Date, now: Date, yearGiven: boolean): Date {

@@ -12,8 +12,9 @@ import { can, unitsWith, useDeleteRecord, useRestoreRecord, useIdentity, useProj
 import * as api from '@/lib/api';
 import { WORK_STATUS, PRIORITIES } from '../../shared/constants';
 import { PERMISSIONS } from '../../shared/permissions';
-import { humanize, cn, todayIso } from '@/lib/utils';
+import { humanize, cn, shortName, todayIso } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
+import { shiftDay } from '../../shared/dateRange';
 
 interface TaskDraft {
   id?: string; version?: number; title: string; notes: string; status: string; priority: string; due_date: string; project_id: string | null; assignee_id: string | null; visibility: 'private' | 'unit'; unit_id: string | null;
@@ -48,12 +49,12 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
   const me = identity?.user.id;
   const roster: any[] = team?.roster || [];
   // A leader has the roster; anyone else has the names the row carries (who set it, who holds it).
-  const nameOf = (id?: string | null, named?: string | null) => { if (!id) return ''; if (id === me) return 'Me'; const p = roster.find((r) => r.id === id); return p ? `${p.rank_abbr || ''} ${p.last_name}`.trim() : named || 'a teammate'; };
+  const nameOf = (id?: string | null, named?: string | null) => { if (!id) return ''; if (id === me) return 'Me'; const p = roster.find((r) => r.id === id); return p ? shortName(p) : named || 'a teammate'; };
 
   const visibleTasks = useMemo(() => (tasks || []).filter((t) => (showDone || t.status !== 'completed') && (projectFilter === 'all' || t.project_id === projectFilter)), [tasks, showDone, projectFilter]);
   const groups = useMemo(() => {
     const overdue = visibleTasks.filter((t) => t.status !== 'completed' && t.due_date && t.due_date < today);
-    const week = visibleTasks.filter((t) => !overdue.includes(t) && t.status !== 'completed' && t.due_date && t.due_date <= addDays(today, 7));
+    const week = visibleTasks.filter((t) => !overdue.includes(t) && t.status !== 'completed' && t.due_date && t.due_date <= shiftDay(today, 7));
     const later = visibleTasks.filter((t) => !overdue.includes(t) && !week.includes(t) && t.status !== 'completed');
     const done = visibleTasks.filter((t) => t.status === 'completed');
     return [['Overdue', overdue, 'bad'], ['Due this week', week, 'warn'], ['Later', later, 'neutral'], ['Completed', done, 'good']] as Array<[string, any[], string]>;
@@ -205,5 +206,3 @@ function AssignmentNote({ to, value, error, onChange }: { to: string | null; val
     </div>
   );
 }
-
-function addDays(iso: string, n: number) { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
