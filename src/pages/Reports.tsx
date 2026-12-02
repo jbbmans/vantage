@@ -17,7 +17,7 @@ import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metric
 import { CUSTOM_PERIOD } from '../../shared/dateRange';
 import { usePeriodParam } from '@/lib/usePeriodParam';
 import { metricsPeriod, periodQuery } from '@/lib/periodParams';
-import { trackMeta, type Track } from '../../shared/evaluation';
+import { trackMeta, type Track } from '../../shared/evaluationTracks';
 import { copyToClipboard, cn } from '@/lib/utils';
 import ReportAnalysis from './ReportAnalysis';
 import NarrativeStudio, { choicesToParams, editStateOf, keyPart, useNarrativeChoices } from '@/components/NarrativeStudio';

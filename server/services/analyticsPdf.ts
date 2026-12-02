@@ -1,32 +1,13 @@
-import PDFDocument from 'pdfkit';
 import type { AnalysisReport } from './analytics.ts';
 import type { Narrative } from '../../shared/narrative.ts';
 import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import { formatDollars, formatDollarsExact, formatNumber, NO_VALUE } from '../../shared/metrics.ts';
 import type { Movement } from '../../shared/delta.ts';
-import { drawMark } from '../lib/pdfMark.ts';
-
-const INK = '#111827'; const INK2 = '#4b5563'; const MUTED = '#6b7280'; const RULE = '#d1d5db'; const SOFT = '#f3f4f6'; const ACCENT = '#9f1d22';
+import { ACCENT, INK, INK2, MUTED, RULE, SOFT, ZEBRA, columnWidths, drawMark, eachPage, ensureRoom, fitText, hrule, newPdf, pageBottom, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
 
 interface Col { label: string; width: number; align?: 'left' | 'right'; key: string }
 
-/**
- * Text cut to fit a width, with an ellipsis: the longest start of it that fits with the ellipsis after it, and never less
- * than its first character. Found by halving rather than by dropping one character at a time, since every measure is a
- * call into the font and a long ledger measures thousands of cells; the width of a start only grows as it lengthens, so
- * the answer is the one the one-at-a-time cut gives.
- */
-export function fitText(text: string, w: number, width: (s: string) => number): string {
-  if (width(text) <= w) return text;
-  let lo = 1; let hi = text.length - 1;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (width(`${text.slice(0, mid)}…`) <= w) lo = mid; else hi = mid - 1;
-  }
-  return `${text.slice(0, Math.max(1, lo)).trimEnd()}…`;
-}
-
-export interface AnalysisPdfInput { report: AnalysisReport; narrative?: Narrative; pkg?: PackageGroup[]; classification?: string }
+interface AnalysisPdfInput { report: AnalysisReport; narrative?: Narrative; pkg?: PackageGroup[]; classification?: string }
 
 export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
   const { report: r } = input;
@@ -40,26 +21,22 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
     return `${sign}${kind === 'money' ? moneyShort(abs) : kind === 'percent' ? `${formatNumber(abs)} pt` : formatNumber(abs)} (${p})`;
   };
 
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'LETTER', margins: { top: 60, bottom: 60, left: 54, right: 54 }, bufferPages: true, info: { Title: `Performance analysis · ${r.subject} · ${r.label}`, Author: 'Vantage', Subject: r.subject } });
-    const chunks: Buffer[] = [];
-    doc.on('data', (c: Buffer) => chunks.push(c));
-    doc.on('error', reject);
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    const left = doc.page.margins.left; const width = doc.page.width - left - doc.page.margins.right;
-    const bottom = () => doc.page.height - doc.page.margins.bottom;
-    const ensure = (h: number) => { if (doc.y + h > bottom()) doc.addPage(); };
+  const doc = newPdf({ margins: { top: 60, bottom: 60, left: 54, right: 54 }, bufferPages: true, title: `Performance analysis · ${r.subject} · ${r.label}`, subject: r.subject });
+  return pdfBytes(doc, () => {
+    const left = doc.page.margins.left; const width = textWidth(doc);
+    const bottom = () => pageBottom(doc);
+    const ensure = (h: number) => ensureRoom(doc, h);
 
     const h1 = (n: string, t: string) => { ensure(60); doc.moveDown(0.8); doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT).text(n.toUpperCase(), { characterSpacing: 1.5 }); doc.font('Helvetica-Bold').fontSize(15).fillColor(INK).text(t); doc.moveDown(0.3); };
     const h2 = (t: string) => { ensure(40); doc.moveDown(0.5); doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(t); doc.moveDown(0.15); };
     const p = (t: string, color = INK2, size = 9.5) => { doc.font('Helvetica').fontSize(size).fillColor(color).text(t, { lineGap: 2 }); };
-    const rule = () => { doc.moveDown(0.3); doc.strokeColor(RULE).lineWidth(0.6).moveTo(left, doc.y).lineTo(left + width, doc.y).stroke(); doc.moveDown(0.5); };
+    const rule = () => hrule(doc, left, width, { before: 0.3, after: 0.5 });
 
     const fit = (text: string, w: number) => fitText(text, w, (s) => doc.widthOfString(s));
     function table(cols: Col[], rows: Array<Record<string, unknown>>, opts: { zebra?: boolean; size?: number; emptyText?: string } = {}) {
       const size = opts.size ?? 8.5; const rowH = size + 7;
-      const total = cols.reduce((n, c) => n + c.width, 0);
-      const scaled = cols.map((c) => ({ ...c, width: (c.width / total) * width }));
+      const widths = columnWidths(cols, width);
+      const scaled = cols.map((c, i) => ({ ...c, width: widths[i] }));
       const header = () => {
         ensure(rowH * 2);
         let x = left; const y = doc.y;
@@ -72,7 +49,7 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       rows.forEach((row, i) => {
         if (doc.y + rowH > bottom()) { doc.addPage(); header(); }
         let x = left; const y = doc.y;
-        if (opts.zebra && i % 2 === 1) doc.rect(left, y, width, rowH).fill('#fafafa');
+        if (opts.zebra && i % 2 === 1) doc.rect(left, y, width, rowH).fill(ZEBRA);
         for (const c of scaled) { const v = row[c.key]; doc.font('Helvetica').fontSize(size).fillColor(INK); doc.text(fit(v == null || v === '' ? NO_VALUE : String(v), c.width - 8), x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineBreak: false }); x += c.width; }
         doc.y = y + rowH;
       });
@@ -209,16 +186,12 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       r.appendix.map((e) => ({ date: e.date, title: e.title, area: e.area, category: e.category, qty: e.quantity == null ? '' : `${formatNumber(e.quantity)}${e.unit_label ? ` ${e.unit_label}` : ''}`, value: e.value == null ? '' : `${moneyShort(e.value)}${e.value_type ? ` ${e.value_type[0]}` : ''}`, result: e.result, strength: e.strength })), { zebra: true, size: 7.5, emptyText: 'No entries in this period.' });
 
     // ---- Footer on every page
-    const range = doc.bufferedPageRange();
-    for (let i = range.start; i < range.start + range.count; i++) {
-      doc.switchToPage(i);
-      doc.page.margins.bottom = 0;
+    eachPage(doc, (n, count) => {
       const y = doc.page.height - 40;
       doc.font('Helvetica').fontSize(7.5).fillColor(MUTED);
       doc.text(`${input.classification || 'Working paper'}  ·  ${r.subject}  ·  ${r.period.label}`, left, y, { width: width * 0.7, lineBreak: false });
-      doc.text(`Page ${i - range.start + 1} of ${range.count}`, left + width * 0.7, y, { width: width * 0.3, align: 'right', lineBreak: false });
+      doc.text(pageOf(n, count), left + width * 0.7, y, { width: width * 0.3, align: 'right', lineBreak: false });
       doc.text('Source-backed analysis prepared in Vantage. Every figure traces to a logged record. Official evaluations are written and recorded by the chain of command on MOL.', left, y + 10, { width, lineBreak: false, ellipsis: true });
-    }
-    doc.end();
+    });
   });
 }

@@ -15,7 +15,7 @@ import {
   type AccessGrant, type OrgListing, type OrgRoleHolder, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
 } from '@/lib/tenancy';
 import { ORG_ROLES, type UnitManagerRole } from '../../shared/permissions';
-import { useAdmin } from './sections';
+import { useAdmin } from './useAdmin';
 
 /** What the signed-in staff member may do here, from their platform roles. */
 export function usePlatformCan() {

@@ -4,10 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { HistoryTable, InlineSetting, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
-import type { AnnouncementSource } from '@/components/Announcements';
+import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { useAdmin } from './useAdmin';
 import { Table } from '@/components/common';
 import { keys, signOutEverywhere } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -24,12 +25,6 @@ import { DATA_TRANSFERS } from '../../shared/dataTransfer';
 import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking';
 import { NO_VALUE } from '../../shared/metrics';
 
-/** Platform data, behind a recent password confirmation like everything in the Vantage Administrator console. */
-export function useAdmin<T = any>(key: string, fn: () => Promise<T>) { return useQuery<T>({ queryKey: ['admin', key], queryFn: () => withSudo(fn), retry: false }); }
-
-// The Overview is the console home (ADR-0052).
-export { default as Overview } from './home';
-
 /** Each platform setting's history, as a history table or a "History" control reads it (ADR-0053). */
 export const platformHistory = (q: api.SettingHistoryFilter): HistorySource => ({
   queryKey: ['platform', q.setting ?? null, q.prefix ?? null, q.item ?? null],
@@ -42,7 +37,7 @@ export function usePlatformLatest(settings: readonly string[]) {
 }
 
 /** The service's announcements, for the Announcements page (ADR-0053). */
-export const PLATFORM_ANNOUNCEMENTS: AnnouncementSource = {
+const PLATFORM_ANNOUNCEMENTS: AnnouncementSource = {
   key: ['platform'], list: api.platformAnnouncements, post: api.platformPostAnnouncement, edit: api.platformEditAnnouncement,
   withdraw: api.platformWithdrawAnnouncement, history: platformHistory({ setting: 'announcement' }),
 };
@@ -446,4 +441,9 @@ function RestoreDetail({ restore: r, usernames }: { restore: RestoreView; userna
       )}
     </div>
   );
+}
+
+/** The platform's announcements page: the shared editor over the service's own announcements. */
+export function PlatformAnnouncements({ canEdit }: { canEdit: boolean }) {
+  return <AnnouncementsConsole source={PLATFORM_ANNOUNCEMENTS} canEdit={canEdit} audience="everyone, in the app, both consoles and on the sign-in page" readOnly="Posting an announcement takes Platform settings." />;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import PDFDocument from 'pdfkit';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../server/authz/scope.ts';
-import { fitText } from '../../server/services/analyticsPdf.ts';
+import { fitText } from '../../server/lib/pdfDocument.ts';
 
 /**
  * Which units a unit's figures read. A role that does not reach the units beneath (position 0) reads its own unit only,

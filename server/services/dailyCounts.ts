@@ -6,6 +6,7 @@ import { databaseSize } from '../db/size.ts';
 import { instanceTiles } from './consoleHome.ts';
 import { SIGN_IN_ACTIONS } from './signInHealth.ts';
 import { TREND_DAYS, type InstanceDay, type ServiceDay, type TrendDays } from '../../shared/trends.ts';
+import { shiftDay } from '../../shared/dateRange.ts';
 
 /**
  * Each Unit Instance's counts and the service's, day by day (ADR-0054), for the consoles' trend graphs. A day is the
@@ -23,11 +24,7 @@ import { TREND_DAYS, type InstanceDay, type ServiceDay, type TrendDays } from '.
 export const BACKFILL_DAYS = 30;
 export const COUNTS_KEPT_DAYS = 731;
 
-/** A calendar day `n` days from `day`. */
-export const shiftDay = (day: string, n: number) => {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-};
+export { shiftDay };
 
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 

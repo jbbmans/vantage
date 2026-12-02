@@ -3,14 +3,13 @@ import { composeNarrative } from '../../shared/narrative.ts';
 import { buildPackage, type BulletStyle } from '../../shared/bullets.ts';
 import { aggregateMetrics, rangeForPeriod, type PeriodKey } from '../../shared/metrics.ts';
 import { rangeLabel } from '../../shared/dateRange.ts';
-import { narrativeConfig, areasFor, areaAmong, trackForGrade, type Track } from '../../shared/evaluation.ts';
+import { narrativeConfig } from '../../shared/evaluation.ts';
+import { areasFor, areaAmong, trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { periodClause } from './timeframes.ts';
 import { isoDay, zonedDay, zonedNow } from '../lib/clock.ts';
 import { caseworkFor } from './record.ts';
 import type { Density, Format } from '../../shared/writer/realize.ts';
 import { worksheetBlocks } from '../../shared/writer/worksheet.ts';
-
-export interface ReportScope { userId: string; unitId?: string | null }
 
 /** A unit a report about another Marine was drawn from. */
 export interface ReportUnit { id: string; name: string; short_name: string | null }

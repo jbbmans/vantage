@@ -125,6 +125,13 @@ spreadsheet and saved-email imports. Each is one Unit Instance's, unit's or pers
 them restores anything, and none of their imports takes a backup: each refuses a database file or the service
 archive with a message saying what it is. The service archive import refuses a data export the same way.
 
+Every one of these downloads, and the service archive, is drawn in one export line (ADR-0057). A file past 8 MB is
+drawn into a directory of its own in the service's temporary directory (what Node's `os.tmpdir()` returns: `TMPDIR`,
+else `TMP`, else `TEMP`, else `/tmp`), named `vantage-export-*`, that only the service account opens, and removed once
+it is sent, refused or dropped. A file a stopped process left (a crash, or a stop that did not wait for a download) is
+removed when the server starts, and the hourly **Export file sweep** job removes any still there. Such a file holds the
+records it exports until then, so keep the temporary directory on storage held to the same rules as the database.
+
 ## Upgrades
 
 A start that migrates the database counts every table's rows, and each Unit Instance's, before and after

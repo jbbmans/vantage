@@ -4,10 +4,9 @@ import type { Held, Sentence } from './compose.ts';
 import { strengthOf } from './strength.ts';
 import { gradeOf, type Grade, type Reading, type ReviewPart } from './grade.ts';
 import { piecesOf } from './edited.ts';
-import { TRACKS } from '../evaluation.ts';
+import { TRACKS } from '../evaluationTracks.ts';
 import { DEFAULT_METRICS, type MetricsConfig } from '../constants.ts';
-
-export type { ReviewPart } from './grade.ts';
+import { escapeRe } from '../metrics.ts';
 
 export type FindingTone = 'fix' | 'consider' | 'good';
 
@@ -106,7 +105,6 @@ function repeats(verbs: Array<string | null>): Finding[] {
   return [...openers].filter(([, count]) => count >= 3).map(([verb, count]) => ({ id: `repeat:${verb}`, tone: 'consider', basis: 'style', title: `${count} sentences open with the same verb`, detail: REPEAT_DETAIL }));
 }
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const acronymsIn = (text: string) => Object.keys(GLOSSARY).filter((a) => new RegExp(`(?<![\\w-])${escapeRe(a)}s?(?![\\w-])`).test(text));
 
 /**

@@ -39,8 +39,6 @@ export function mayCorrectDuty(
   return Boolean(r.unit_id) && holds(PERMISSIONS.MANAGE_RECORDS, r.unit_id!);
 }
 
-/** Conditions the duty's own start and end decide. */
-export const DERIVED_CONDITIONS = ['weekend', 'overnight'] as const satisfies readonly ScoringCondition[];
 /** Conditions only whoever records it can say, and a reviewer checks. */
 export const CLAIMED_CONDITIONS = ['holiday', 'short_notice', 'extended', 'consecutive'] as const satisfies readonly ScoringCondition[];
 export type ClaimedCondition = (typeof CLAIMED_CONDITIONS)[number];

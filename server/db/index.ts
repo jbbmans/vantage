@@ -4,7 +4,7 @@ import { readFileSync, mkdirSync, existsSync, renameSync, chmodSync, rmSync, wri
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RANKS } from './ranks.ts';
-import { compareCounts, recordUpgrade, rowCounts, upgradeHistory, upgradeStatus, type UpgradeRecord } from './upgrades.ts';
+import { compareCounts, metaGet, metaSet, recordUpgrade, rowCounts, upgradeHistory, upgradeStatus, type UpgradeRecord } from './upgrades.ts';
 import { copyBeforeUpgrade, databaseState, sameState, type UpgradeCopy, type UpgradeCopyOptions } from './copies.ts';
 import { VERSION } from '../version.ts';
 import { TIMEFRAMES, timeframeColumns, type TimeframedTable, type TimeframeSpec } from '../../shared/timeframe.ts';
@@ -1732,7 +1732,4 @@ function seed(db: Db) {
   db.transaction(() => { for (const r of RANKS) insert.run(r.abbr, r.grade, r.abbr, r.name, r.tier, r.sort); })();
 }
 
-export const metaGet = (db: Db, key: string): string | null =>
-  (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
-export const metaSet = (db: Db, key: string, value: string) =>
-  db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+export { metaGet, metaSet };

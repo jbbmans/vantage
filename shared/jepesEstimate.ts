@@ -65,7 +65,8 @@ export const JEPES_READINESS_COLUMNS = [
   'bonus_reserve_affiliation', 'recruiting_referrals',
 ] as const;
 
-const entered = (v: unknown) => !(v === null || v === undefined || String(v).trim() === '');
+/** A value the Marine entered: blank, missing or spaces only is not one. */
+export const entered = (v: unknown) => !(v === null || v === undefined || String(v).trim() === '');
 const num = (v: unknown): number | null => {
   if (!entered(v)) return null;
   const n = Number(String(v).replace(/[,\s]/g, ''));

@@ -6,7 +6,7 @@ import * as api from './api.ts';
 import type { Store } from './api.ts';
 import type { Prefs } from '../../shared/schemas.ts';
 import { applyAccent, applyDensity, applyTheme } from './theme.ts';
-import { trackForGrade, type Track } from '../../shared/evaluation.ts';
+import { trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { has } from '../../shared/permissions.ts';
 import type { MetricFigure, MetricPoint } from '../../shared/metricEngine.ts';
 import type { OrgSummary } from './tenancy.ts';
@@ -126,7 +126,6 @@ export const useGoals = () => useRecords('goals');
 export const useTrainings = () => useRecords('trainings');
 export const useAwards = () => useRecords('awards');
 export const useCounselings = () => useRecords('counselings');
-export const useDuties = () => useRecords('duties');
 /** A counseling's amendment history (ADR-0027): what it said before each amendment, who amended it and why. */
 export const useCounselingRevisions = (id: string | null, enabled = true) => useQuery({ queryKey: ['counseling-revisions', id], queryFn: () => api.counselingRevisions(id!), enabled: Boolean(id) && enabled });
 /**

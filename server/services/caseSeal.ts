@@ -51,8 +51,6 @@ export function sealBacklog(ctx: AppContext, itemIds?: string[]): number {
   return sealed;
 }
 
-export type { CaseIntegrity };
-
 export function caseIntegrity(ctx: AppContext, itemId: string, rows?: SealableEvent[]): CaseIntegrity {
   const { db, chainKey } = ctx;
   const events = rows || (db.prepare('SELECT * FROM work_events WHERE work_item_id = ? ORDER BY created_at, rowid').all(itemId) as SealableEvent[]);

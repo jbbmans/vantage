@@ -15,11 +15,12 @@ import { notify, notifyOrg, notifyStaff } from '../services/notifications.ts';
 import { limitConsoleReads, requireAuth, requirePlatform, requireSudo } from '../auth/middleware.ts';
 import { freshPlatformAuthority } from '../auth/fresh.ts';
 import { anchorAuditChain, audit, auditHead, lastAuditAnchor, recentChainCheck, verifyAuditAnchor, verifyAuditChain, type AuditAnchor } from '../services/audit.ts';
-import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX, activityFeed, auditActions, auditCount, auditFilterLabel, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
+import { sendExport } from '../services/exportLane.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
 import { aiStatus, discoverModels, unlockAi } from '../services/ai.ts';
 import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
-import { exportInstance, importInstance } from '../services/exports.ts';
+import { drawInstanceArchive, importInstance } from '../services/exports.ts';
 import { SCHEMA_VERSION, backupDatabase } from '../db/index.ts';
 import { databaseSize } from '../db/size.ts';
 import { VERSION } from '../version.ts';
@@ -73,7 +74,6 @@ import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
-import { rowsToCsv } from '../../shared/csv.ts';
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -902,19 +902,24 @@ platformRouter.get('/audit', requirePlatform('platform.audit'), wrap((req, res) 
  * The platform trail as a file, for an assessor or the SIEM team. Downloading it is itself audited. A file is complete
  * or not made: more entries than one file holds are refused with a request to narrow the dates, never cut short.
  */
-platformRouter.get('/audit/export', requirePlatform('platform.audit'), wrap((req, res) => {
+platformRouter.get('/audit/export', requirePlatform('platform.audit'), wrap(async (req, res) => {
   const format = String(req.query.format || 'csv') === 'json' ? 'json' : 'csv';
   const q = parse(auditQuery.omit({ before: true, limit: true }), req.query);
-  // Counted before anything is read, so a file too large is refused without holding its entries in memory first.
-  if (auditCount(req.ctx, PLATFORM_TRAIL, q, AUDIT_EXPORT_MAX + 1) > AUDIT_EXPORT_MAX) throw badRequest(`More than ${AUDIT_EXPORT_MAX.toLocaleString('en-US')} entries match. Narrow the dates and export each range.`, { code: 'export_too_large' });
-  const rows = auditRows(req.ctx, PLATFORM_TRAIL, q, AUDIT_EXPORT_MAX, { seals: true });
+  // Counted before it waits, so a file too large is refused at once, and counted again at its turn.
+  assertAuditExportFits(req.ctx, PLATFORM_TRAIL, q);
   const filter = auditFilterLabel({ action: q.action, category: q.category, q: q.q, from: q.from, to: q.to, person: q.person });
-  audit(req.ctx, { actor_id: req.user.id, action: 'platform_audit_exported', entity: 'audit_log', detail: `${rows.length} rows as ${format}${filter ? `; ${filter}` : ''}`, ip: ip(req) });
-  const name = `vantage-platform-audit-${now().slice(0, 10)}.${format}`;
-  res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
-  if (format === 'json') return res.json({ exportedAt: now(), filter: q, rows });
-  // rowsToCsv writes a cell a spreadsheet would run as a formula as text, as every other export does.
-  res.type('text/csv').send(rowsToCsv(rows, AUDIT_CSV_COLUMNS));
+  await sendExport(req, res, {
+    authority: { platform: 'platform.audit' },
+    draw: async (spool) => {
+      // rowsToCsv writes a cell a spreadsheet would run as a formula as text, as every other export does.
+      const rows = await drawAuditFile(req.ctx, PLATFORM_TRAIL, q, spool, { format, columns: AUDIT_CSV_COLUMNS, head: { exportedAt: now(), filter: q } });
+      return {
+        filename: `vantage-platform-audit-${now().slice(0, 10)}.${format}`,
+        contentType: format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'platform_audit_exported', entity: 'audit_log', detail: `${rows} rows as ${format}${filter ? `; ${filter}` : ''}`, ip: ip(req) }),
+      };
+    },
+  });
 }));
 
 /** Who wrote an anchor, by name, for the console; the scheduled one has nobody. */
@@ -1072,13 +1077,19 @@ platformRouter.get('/backup', requirePlatform('platform.data'), wrap(async (req,
   });
 }));
 
-platformRouter.get('/export', requirePlatform('platform.data'), wrap((req, res) => {
+platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req, res) => {
   const announce = browserCopy(req, 'the service archive');
-  const archive = exportInstance(req.ctx);
-  announce();
-  audit(req.ctx, { actor_id: req.user.id, action: 'instance_export', entity: 'platform', ip: ip(req) });
-  res.setHeader('Content-Disposition', `attachment; filename="vantage-instance-${now().slice(0, 10)}.json"`);
-  res.json(archive);
+  await sendExport(req, res, {
+    authority: { platform: 'platform.data' },
+    draw: async (spool) => {
+      await drawInstanceArchive(req.ctx, spool);
+      return {
+        filename: `vantage-instance-${now().slice(0, 10)}.json`, contentType: 'application/json; charset=utf-8',
+        audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'instance_export', entity: 'platform', ip: ip(req) }),
+        sent: announce,
+      };
+    },
+  });
 }));
 
 platformRouter.post('/import', requirePlatform('platform.data'), express.json({ limit: '512mb' }), wrap((req, res) => {

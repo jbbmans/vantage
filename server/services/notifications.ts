@@ -5,7 +5,7 @@ import { seatedOrgRole, type Scope } from '../authz/scope.ts';
 import { canRead, type RecordRow } from '../authz/records.ts';
 import { orgPermissionsOf, type OrgPermission, type PlatformPermission } from '../../shared/permissions.ts';
 import {
-  NOTICE_KINDS, NOTICE_RETENTION_DAYS, coalesces, groupOf, isMutableGroup, isNoticeKind, kindsIn,
+  NOTICE_KINDS, NOTICE_RETENTION_DAYS, coalesces, groupOf, inAppLink, isMutableGroup, isNoticeKind, kindsIn,
   type NoticeGroup, type NoticeKind, type NoticeRow,
 } from '../../shared/notifications.ts';
 import { REDACTED } from '../../shared/constants.ts';
@@ -211,8 +211,6 @@ const orgNames = (ctx: AppContext) => {
   };
 };
 
-const safeUrl = (url: string | null) => (url && url.startsWith('/') && !url.startsWith('//') ? url : null);
-
 function present(n: StoredNotice, seen: { label: string; url: string } | true, orgName: (id: string | null) => string | null): NoticeRow {
   const spec = isNoticeKind(n.kind) ? NOTICE_KINDS[n.kind] : null;
   const many = spec && 'many' in spec ? spec.many : null;
@@ -224,7 +222,7 @@ function present(n: StoredNotice, seen: { label: string; url: string } | true, o
     title: many && (n.count ?? 1) > 1 ? `${n.count} ${many}` : n.title,
     message: about ? null : n.message,
     label: about?.label ?? null,
-    action_url: safeUrl(n.action_url) ?? about?.url ?? null,
+    action_url: inAppLink(n.action_url) ?? about?.url ?? null,
     count: n.count,
     org_name: orgName(n.org_id),
     read_at: n.read_at,

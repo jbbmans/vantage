@@ -81,6 +81,8 @@ export const isNoticeKind = (kind: string): kind is NoticeKind => Object.hasOwn(
 export const groupOf = (kind: string): NoticeGroup => (isNoticeKind(kind) ? NOTICE_KINDS[kind].group : 'operations');
 export const kindsIn = (group: NoticeGroup): NoticeKind[] => NOTICE_KIND_NAMES.filter((k) => NOTICE_KINDS[k].group === group);
 export const coalesces = (kind: NoticeKind): boolean => 'coalesce' in NOTICE_KINDS[kind];
+/** A link inside the application, which the router can follow, or null: a notice carries no other kind. */
+export const inAppLink = (url: string | null): string | null => (url && url.startsWith('/') && !url.startsWith('//') ? url : null);
 
 /** How long a notice is kept, read or not, before the sweep removes it (unless a legal hold keeps it). */
 export const NOTICE_RETENTION_DAYS = 180;

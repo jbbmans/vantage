@@ -22,6 +22,7 @@ import {
   DRILL_LIMIT, drillOf, monthKeys, monthOf, tally,
   type AnalyticsResponse, type AnalyticsSection, type DrillRecord, type DrillResponse, type Membership, type SourceRecord, type VisualSpec,
 } from '../../shared/unitAnalytics.ts';
+import { plural } from '../../shared/metrics.ts';
 
 /**
  * A unit's analytics (ADR-0028): casework, duty, training and personnel, each a set of visuals drawn from the
@@ -65,7 +66,6 @@ const SCAN_LIMIT = 50_000;
 const DAY_MS = 86_400_000;
 const SECTION_TITLES: Record<AnalyticsSection, string> = { work: 'casework', duty: 'duty', training: 'training', personnel: 'personnel' };
 const day = (iso: string | null | undefined) => (iso ? String(iso).slice(0, 10) : null);
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const hoursText = (h: number) => `${Math.round(h * 10) / 10} h`;
 
 function reading(ctx: AppContext, user: SessionUser, scope: Scope, unitId: string, w: AnalyticsWindow): Reading {

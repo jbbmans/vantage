@@ -5,7 +5,8 @@ import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { REPORT_FILE_FORMATS, REPORT_TYPES, reportQuerySchema } from '../../shared/reportCatalog.ts';
-import { deleteDefinition, exportReport, listDefinitions, runReport, saveDefinition } from '../services/reportCenter.ts';
+import { deleteDefinition, listDefinitions, reportExport, runReport, saveDefinition } from '../services/reportCenter.ts';
+import { sendExport } from '../services/exportLane.ts';
 
 /**
  * The report center (ADR-0020). Every report is one document: /run answers it for the screen and the print page,
@@ -27,16 +28,7 @@ reportCenterRouter.get('/run', wrap((req, res) => {
 reportCenterRouter.get('/export', wrap(async (req, res) => {
   const { format, ...q } = parse(exportSchema, req.query);
   checkRange(q);
-  // A response closed before it ended is a reader who left: their export is skipped or dropped, never audited as sent.
-  let gone = false;
-  res.on('close', () => { if (!res.writableEnded) gone = true; });
-  const file = await exportReport(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q, format, req.sessionId, clientIp(req), () => gone);
-  if (!file) { res.end(); return; }
-  res.setHeader('Content-Type', file.contentType);
-  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
-  // A CSV has nowhere of its own to say it was cut, so the response says how many of the table's rows it holds.
-  if (file.rows) res.setHeader('X-Vantage-Rows', `${file.rows.shown}/${file.rows.total}`);
-  res.send(file.body);
+  await sendExport(req, res, reportExport(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q, format, clientIp(req)));
 }));
 
 // Saved reports: the choices, never the data

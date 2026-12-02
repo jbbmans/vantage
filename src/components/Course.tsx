@@ -4,7 +4,7 @@ import { Badge, Button } from '@/components/ui/primitives';
 import { DescriptionList } from '@/components/common';
 import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
-import { formatNumber } from '../../shared/metrics';
+import { formatNumber, pluralFormatted } from '../../shared/metrics';
 import {
   VERIFIABLE, bestListing, courseKey, courseSourceLabel, filled, sameCourseInputs, verifiedWords,
   type CourseEntry, type CourseLookup, type CourseProvenance, type CourseValues, type Verifiable,
@@ -47,8 +47,6 @@ export function useCourseLookup(code: string): Lookup {
 }
 
 const valuesOf = (d: CourseDraft): CourseValues => ({ course_code: d.course_code, title: d.title, provider: d.provider, hours: d.hours, ceus: d.ceus });
-/** "1 hour", "2 courses". */
-const count = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 /** The listing the server would verify against: the one that matches the most values, the newest catalog first. */
 export const bestMatch = (d: CourseDraft, matches: CourseEntry[]) => bestListing(valuesOf(d), matches);
@@ -108,7 +106,7 @@ export function CourseLookupPanel({ d, lookup, onUse, kept = null }: { d: Course
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="font-medium text-ink">{m.code} · {m.name}</p>
-              <p className="text-xs text-ink-3">{[m.provider, m.hours != null ? count(m.hours, 'hour') : null, m.ceus != null ? count(m.ceus, 'CEU') : null, m.category].filter(Boolean).join(' · ')}</p>
+              <p className="text-xs text-ink-3">{[m.provider, m.hours != null ? pluralFormatted(m.hours, 'hour') : null, m.ceus != null ? pluralFormatted(m.ceus, 'CEU') : null, m.category].filter(Boolean).join(' · ')}</p>
               <p className="mt-1 text-xs text-ink-3">Listed by {courseSourceLabel(m)}.</p>
             </div>
             <Button size="xs" onClick={() => onUse(m)}>Use these details</Button>

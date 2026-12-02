@@ -5,9 +5,9 @@ import { decryptSecret, encryptSecret, sha256 } from '../lib/crypto.ts';
 import { secretsOf } from '../lib/keys.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { newId, now } from '../lib/ids.ts';
-import { parseAddresses, type ParsedEmail } from '../lib/eml.ts';
+import type { ParsedEmail } from '../lib/eml.ts';
 import { htmlToText } from '../lib/sanitizeHtml.ts';
-import { storeParsedMessage, getThread } from './correspondence.ts';
+import { storeParsedMessage } from './correspondence.ts';
 
 export type Cloud = 'global' | 'usgov' | 'usgovdod';
 
@@ -461,5 +461,3 @@ export function graphFetcher(connector: ConnectorRow, accessToken: string, timeo
 
 /** The Graph host a connector syncs from on this instance. */
 export const graphHostFor = (ctx: AppContext, row: ConnectorRow) => hostsFor(ctx, row.cloud).graph;
-
-export { parseAddresses, getThread };

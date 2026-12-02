@@ -6,13 +6,16 @@ import { audit, verifyAuditChain } from './audit.ts';
 import { hmac } from '../lib/crypto.ts';
 import { loadRuntime } from '../runtime.ts';
 import { appendRestore, chainPoint } from './restoreLog.ts';
-import { dataExportProblem } from '../../shared/dataTransfer.ts';
+import { SERVICE_ARCHIVE_FORMAT, dataExportProblem } from '../../shared/dataTransfer.ts';
+import { nextTurn, type Spool } from '../lib/spool.ts';
 import { writeLineage } from './recovery.ts';
 import { auditAppendOnlyTriggers, dropAuditAppendOnlyTriggers, dropInstanceBoundaryTriggers, dropMembershipHistoryTriggers, dropPersonnelHistoryTriggers, foundOrganizations, instanceBoundaryTriggers, instanceBoundaryViolations, membershipHistoryTriggers, metaSet, openMissingMembershipPeriods, personnelHistoryTriggers, stampAttachmentUnits, backfillAwardRecorders, linkBilletsByTitle, dropTimeframeTriggers, timeframeTriggers, timeframeViolations, grantDutyReviewToStandardRoles, backfillWorkflowMessages, carryLegacyAnnouncement, SCHEMA_VERSION } from '../db/index.ts';
 import { sealBacklog } from './caseSeal.ts';
 import { loadChainKey, resealStoredSecrets, secretsOf } from '../lib/keys.ts';
 
 const keyCheck = (secret: string) => hmac(secret, 'vantage-instance-key-check');
+/** How much of the archive is gathered before each write to its spool. */
+const ARCHIVE_CHUNK = 1024 * 1024;
 
 export const EXPORT_TABLES = [
   'ranks', 'users', 'readiness', 'units', 'unit_members', 'roles', 'member_roles', 'passkeys', 'recovery_codes',
@@ -87,17 +90,51 @@ const HOST_META = [
  */
 export const NOT_EXPORTED = ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'connector_auth_states', 'oidc_states', 'demo_workspaces', 'credential_approvals', 'limit_approvals', 'job_runs'] as const;
 
+/** The whole service, read at once so the archive is one consistent snapshot (it is imported back): every table's rows. */
+function instanceSnapshot(ctx: AppContext) {
+  const head = { format: SERVICE_ARCHIVE_FORMAT, version: VERSION, exported_at: now(), key_check: keyCheck(ctx.config.secret) };
+  const tables = new Map<string, Array<Record<string, unknown>>>();
+  for (const table of EXPORT_TABLES) tables.set(table, ctx.db.prepare(`SELECT * FROM ${table}`).all() as Array<Record<string, unknown>>);
+  return { head, tables };
+}
+
+/** A row as the archive carries it: bytes, such as an attachment's contents, as base64. */
+function portable(row: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) out[k] = Buffer.isBuffer(v) ? { $bytes: v.toString('base64') } : v;
+  return out;
+}
+
 export function exportInstance(ctx: AppContext) {
-  const tables: Record<string, unknown[]> = {};
+  const { head, tables } = instanceSnapshot(ctx);
+  return { ...head, tables: Object.fromEntries([...tables].map(([table, rows]) => [table, rows.map(portable)])) };
+}
+
+/**
+ * The service archive drawn into a spool for the export lane (ADR-0057): the same JSON value as exportInstance, its format
+ * mark first, read as one snapshot and then written table by table, a few thousand rows at a time with a turn of the event
+ * loop between them, rather than built as one string. Each table's rows are let go once written.
+ */
+export async function drawInstanceArchive(ctx: AppContext, spool: Spool): Promise<void> {
+  const { head, tables } = instanceSnapshot(ctx);
+  await spool.write(`${JSON.stringify(head).slice(0, -1)},"tables":{`);
+  let first = true;
   for (const table of EXPORT_TABLES) {
-    const rows = ctx.db.prepare(`SELECT * FROM ${table}`).all() as Array<Record<string, unknown>>;
-    tables[table] = rows.map((row) => {
-      const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(row)) out[k] = Buffer.isBuffer(v) ? { $bytes: v.toString('base64') } : v;
-      return out;
-    });
+    const rows = tables.get(table)!;
+    tables.delete(table);
+    let text = `${first ? '' : ','}${JSON.stringify(table)}:[`;
+    first = false;
+    for (let i = 0; i < rows.length; i++) {
+      text += `${i ? ',' : ''}${JSON.stringify(portable(rows[i]))}`;
+      if (text.length >= ARCHIVE_CHUNK) {
+        await spool.write(text);
+        text = '';
+        await nextTurn();
+      }
+    }
+    await spool.write(`${text}]`);
   }
-  return { format: 'vantage-instance/1', version: VERSION, exported_at: now(), key_check: keyCheck(ctx.config.secret), tables };
+  await spool.write('}}');
 }
 
 export function importInstance(ctx: AppContext, archive: { format?: string; key_check?: string; tables?: Record<string, Array<Record<string, unknown>>> }, actorId: string) {

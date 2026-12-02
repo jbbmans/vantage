@@ -16,7 +16,7 @@ import { cn, formatStamp, todayIso } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { PERMISSIONS } from '../../shared/permissions';
 import { formatCents } from '../../shared/money';
-import { formatDate, formatNumber, NO_VALUE } from '../../shared/metrics';
+import { formatDate, formatNumber, NO_VALUE, pluralFormatted } from '../../shared/metrics';
 import {
   AGE_BASIS_LABELS, COLUMN_ROLES, COLUMN_ROLE_LABELS, DRILL_LABELS, FLAG_LABELS, SINGLE_ROLES, STANDING_LABELS, guessRole, normalStatus,
   type ChangeFlag, type ColumnRole, type Drill, type DrillGroup, type DrillResult, type DrillRow, type ErrorFigure, type ErrorReportLayout, type ErrorReportPreview,
@@ -33,7 +33,6 @@ const errorKeys = {
 const READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 
 const day = (iso: string) => formatDate(iso, 'dd MMM yyyy');
-const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 /** The rows behind a figure, read a page at a time. */
 const DRILL_PAGE = 100;
 /** The reports a series lists before it is asked for every one: those its trend shows. */
@@ -237,7 +236,7 @@ function Series({ unitId, typeId, overview, onBack, onFile, search, setQuery, ca
           <Field label="Report" hint={`${r.after.filename} · filed by ${r.after.filed_by} ${formatStamp(r.after.filed_at)}`}>
             <Select value={r.after.id} onValueChange={(v) => setQuery({ report: v, against: '' })} options={live.map((s) => ({ value: s.id, label: `${day(s.as_of)} · ${s.filename}` }))} />
           </Field>
-          <Field label="Compared with" hint={r.before ? `${r.before.filename} · ${plural(r.before.open_count, 'open error')}` : 'No earlier report stands in this series.'}>
+          <Field label="Compared with" hint={r.before ? `${r.before.filename} · ${pluralFormatted(r.before.open_count, 'open error')}` : 'No earlier report stands in this series.'}>
             <Select value={r.before?.id ?? ''} disabled={!earlier.length} onValueChange={(v) => setQuery({ against: v })} placeholder="No earlier report" data-tutorial="error-reports-compare"
               options={earlier.map((s, i) => ({ value: s.id, label: `${day(s.as_of)}${i === 0 ? ' (the one before)' : ''}` }))} />
           </Field>
@@ -280,7 +279,7 @@ function Series({ unitId, typeId, overview, onBack, onFile, search, setQuery, ca
             </Table>
           )}
         </Panel>
-        <Panel title="Oldest open" subtitle={r.summary.ages.oldest != null ? `The oldest is ${plural(r.summary.ages.oldest, 'day')} old` : 'No open error has an age yet'}>
+        <Panel title="Oldest open" subtitle={r.summary.ages.oldest != null ? `The oldest is ${pluralFormatted(r.summary.ages.oldest, 'day')} old` : 'No open error has an age yet'}>
           {!r.oldest.length ? <p className="text-sm text-ink-3">An age needs an opened date or an age column, or a second report.</p> : (
             <ol className="space-y-2">
               {r.oldest.map((o) => (
@@ -290,7 +289,7 @@ function Series({ unitId, typeId, overview, onBack, onFile, search, setQuery, ca
                     <span className="block truncate text-xs text-ink-3">{[o.category, o.description, o.owner].filter(Boolean).join(' · ') || 'No detail'}</span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="fig block text-ink">{plural(o.days, 'day')}</span>
+                    <span className="fig block text-ink">{pluralFormatted(o.days, 'day')}</span>
                     <span className="block text-2xs text-ink-3">{AGE_BASIS_LABELS[o.basis]}</span>
                     <span className="fig block text-xs text-ink-3">{o.amount_cents == null ? 'No amount' : formatCents(o.amount_cents)}</span>
                   </span>
@@ -305,7 +304,7 @@ function Series({ unitId, typeId, overview, onBack, onFile, search, setQuery, ca
         <VisualView first="Report" visual={clientVisual({
           id: 'error_trend', kind: 'columns', format: 'number', noun: 'error', level: true,
           question: `How many errors were open on each ${r.type.code} report?`,
-          note: `The last ${plural(r.trend.length, 'report')} of the series, each as of the day it was run. Compare two reports above to list the errors behind a change.`,
+          note: `The last ${pluralFormatted(r.trend.length, 'report')} of the series, each as of the day it was run. Compare two reports above to list the errors behind a change.`,
           buckets: r.trend.map((t) => ({ key: t.id, label: formatDate(t.as_of, 'dd MMM'), values: [t.open_count], counts: [t.open_count] })),
         })} />
       ) : null}
@@ -340,7 +339,7 @@ function ReportsFiled({ reports, afterId, beforeId, onCompare, onWithdraw }: {
     <Panel title="Every report filed" subtitle="Newest first. A withdrawn report is kept, with why, and is in no comparison." padded={false}
       // One button that stays where it is, so focus stays on it whichever way it turns.
       action={long ? <Button size="sm" variant="ghost" onClick={() => setEvery((v) => !v)}>{every ? `Show the latest ${REPORTS_SHOWN}` : `Show every report (${formatNumber(reports.length)})`}</Button> : null}>
-      {cut ? <p className="px-4 pt-3 text-xs text-ink-3">The latest {formatNumber(shown.length)} of {plural(reports.length, 'report')}. Each can still be chosen above to compare.</p> : null}
+      {cut ? <p className="px-4 pt-3 text-xs text-ink-3">The latest {formatNumber(shown.length)} of {pluralFormatted(reports.length, 'report')}. Each can still be chosen above to compare.</p> : null}
       <Table label="Every report filed" minWidth={820} head={<>
         <th scope="col">Stands on</th><th scope="col">File</th><th scope="col" className="text-right">Rows</th><th scope="col" className="text-right">Open</th><th scope="col" className="text-right">Value open</th>
         <th scope="col" className="text-right">Refused</th><th scope="col">Filed</th><th scope="col" className="relative"><span className="sr-only">Actions</span></th>
@@ -371,7 +370,7 @@ function figureText(f: ErrorFigure): string {
   if (f.value == null) return NO_VALUE;
   if (f.kind === 'money') return formatCents(f.value);
   if (f.kind === 'percent') return `${formatNumber(f.value)}%`;
-  if (f.kind === 'days') return plural(f.value, 'day');
+  if (f.kind === 'days') return pluralFormatted(f.value, 'day');
   return formatNumber(f.value);
 }
 
@@ -429,7 +428,7 @@ function DrillDialog({ ask, q, onClose }: { ask: DrillAsk; q: api.ErrorCompariso
   const more = () => { firstNew.current = list.length; void rows.fetchNextPage(); };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="xl" title={ask.title}
-      description={d ? `${plural(d.total, 'row')} · ${formatCents(d.cents)} · from ${earlier && d.before ? `${d.before.filename}, the report of ${day(d.before.as_of)}` : `${d.after.filename}, the report of ${day(d.after.as_of)}`}` : 'The rows this figure counts.'}>
+      description={d ? `${pluralFormatted(d.total, 'row')} · ${formatCents(d.cents)} · from ${earlier && d.before ? `${d.before.filename}, the report of ${day(d.before.as_of)}` : `${d.after.filename}, the report of ${day(d.after.as_of)}`}` : 'The rows this figure counts.'}>
       {rows.isPending ? <Skeleton className="h-64" /> : !d ? <QueryFailure error={rows.error} what="These rows" className="py-2" /> : !list.length ? <p className="text-sm text-ink-3">No row is behind this figure.</p> : (
         <div ref={body} className="space-y-2">
           <Table label={ask.title} minWidth={900} head={<>
@@ -481,7 +480,7 @@ function DrillLine({ row, headers, earlier }: { row: DrillRow; headers: string[]
       <td>{row.marine ?? row.owner ?? <span className="text-ink-3">None named</span>}{row.marine && row.owner && row.marine !== row.owner ? <span className="block text-xs text-ink-3">{row.owner}</span> : null}</td>
       <td>{row.status ?? <span className="text-ink-3">{NO_VALUE}</span>}{row.closed ? <Badge tone="good" className="ml-1">Closed</Badge> : null}</td>
       <td className="fig text-right">{amount == null ? NO_VALUE : formatCents(amount)}{other != null && other !== amount ? <span className="block text-xs text-ink-3">{earlier ? 'now' : 'was'} {formatCents(other)}</span> : null}</td>
-      <td className="fig text-right">{row.age_days == null ? NO_VALUE : plural(row.age_days, 'day')}{row.age_basis ? <span className="block text-2xs text-ink-3">{AGE_BASIS_LABELS[row.age_basis]}</span> : null}</td>
+      <td className="fig text-right">{row.age_days == null ? NO_VALUE : pluralFormatted(row.age_days, 'day')}{row.age_basis ? <span className="block text-2xs text-ink-3">{AGE_BASIS_LABELS[row.age_basis]}</span> : null}</td>
       <td className="fig text-right">{formatNumber(row.source_row)}</td>
       <td>{row.case_id ? <Link className="link" to={`/work/items/${encodeURIComponent(row.case_id)}`}>Open the case</Link> : <span className="text-ink-3">{NO_VALUE}</span>}</td>
     </tr>
@@ -681,7 +680,7 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
         step === 'file' ? <><Button variant="ghost" onClick={onClose}>Cancel</Button>{kept ? <Button variant="primary" disabled={Boolean(why) || busy} onClick={() => setStep('sheet')}>Next<ArrowRight className="h-4 w-4" aria-hidden /></Button> : null}</>
         : step === 'sheet' ? <><Button variant="ghost" onClick={() => setStep('file')}>Back</Button><Button variant="primary" disabled={!sheet || !headers.length} onClick={toColumns}>Next<ArrowRight className="h-4 w-4" aria-hidden /></Button></>
         : step === 'columns' ? <><Button variant="ghost" onClick={() => setStep('sheet')}>Back</Button><Button variant="primary" loading={busy} disabled={!keys[0] || twice.length > 0} onClick={() => runPreview()}>Preview<ArrowRight className="h-4 w-4" aria-hidden /></Button></>
-        : step === 'preview' ? <><Button variant="ghost" onClick={() => setStep('columns')}>Back</Button><Button variant="primary" loading={busy} disabled={blocked} onClick={file}><Check className="h-4 w-4" aria-hidden />File {preview ? plural(preview.rows, 'row') : 'it'}</Button></>
+        : step === 'preview' ? <><Button variant="ghost" onClick={() => setStep('columns')}>Back</Button><Button variant="primary" loading={busy} disabled={blocked} onClick={file}><Check className="h-4 w-4" aria-hidden />File {preview ? pluralFormatted(preview.rows, 'row') : 'it'}</Button></>
         : <Button variant="primary" onClick={() => filed && onFiled(filed)}>Open the comparison</Button>
       }
     >
@@ -789,7 +788,7 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
           </div>
           {preview.previous && preview.changes ? (
             <div className="rounded-xl px-3.5 py-2.5 ring-1 ring-inset ring-line">
-              <p className="eyebrow">Against the report of {day(preview.previous.as_of)} ({plural(preview.previous.open_count, 'open error')})</p>
+              <p className="eyebrow">Against the report of {day(preview.previous.as_of)} ({pluralFormatted(preview.previous.open_count, 'open error')})</p>
               <ul className="mt-1.5 flex flex-wrap gap-1.5">
                 {(['new', 'still_open', 'reopened', 'resolved'] as const).map((k) => <li key={k} className="chip">{STANDING_LABELS[k].label} · {formatNumber(preview.changes![k])}</li>)}
                 {(['amount_changed', 'owner_changed', 'status_changed'] as const).map((k) => <li key={k} className="chip">{FLAG_LABELS[k].label} · {formatNumber(preview.changes![k])}</li>)}
@@ -805,17 +804,17 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
                   {preview.statuses.map((s) => (
                     <li key={s.status}><label className="flex items-center gap-2 text-sm text-ink-2">
                       <input type="checkbox" className="h-4 w-4 accent-accent" checked={(closed ?? []).includes(normalStatus(s.status))} onChange={(e) => toggleClosed(s.status, e.target.checked)} />
-                      <span className="text-ink">{s.status}</span><span className="fig text-xs text-ink-3">{plural(s.rows, 'row')}</span>
+                      <span className="text-ink">{s.status}</span><span className="fig text-xs text-ink-3">{pluralFormatted(s.rows, 'row')}</span>
                     </label></li>
                   ))}
                 </ul>
               </>
             )}
           </fieldset>
-          {preview.owners.named ? <p className="text-sm text-ink-2">{plural(preview.owners.named, 'row names an owner', 'rows name an owner')}; {formatNumber(preview.owners.matched)} of them name exactly one Marine of the unit, and count toward that Marine.</p> : null}
+          {preview.owners.named ? <p className="text-sm text-ink-2">{pluralFormatted(preview.owners.named, 'row names an owner', 'rows name an owner')}; {formatNumber(preview.owners.matched)} of them name exactly one Marine of the unit, and count toward that Marine.</p> : null}
           {preview.rejection_count > 0 && (
             <div>
-              <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{plural(preview.rejection_count, 'note')} on the file</h3>
+              <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{pluralFormatted(preview.rejection_count, 'note')} on the file</h3>
               <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
                 {preview.rejections.map((x, i) => (
                   <li key={`${x.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5"><span className="font-medium text-ink">Row {x.source_row}{x.value ? `: ${x.value}` : ''}</span><span className="block text-ink-3">{x.reason}</span></li>
@@ -828,8 +827,8 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
 
       {step === 'done' && filed && (
         <div className="space-y-2">
-          <p className="flex items-center gap-2 text-sm text-good"><Check className="h-4 w-4" aria-hidden />Filed the {type?.code} report of {day(filed.as_of)}: {plural(filed.row_count, 'row')}, {formatNumber(filed.open_count)} open ({formatCents(filed.open_cents)}).</p>
-          {filed.rejected_rows ? <p className="text-sm text-warn">{plural(filed.rejected_rows, 'row was', 'rows were')} refused. They are listed with the report.</p> : null}
+          <p className="flex items-center gap-2 text-sm text-good"><Check className="h-4 w-4" aria-hidden />Filed the {type?.code} report of {day(filed.as_of)}: {pluralFormatted(filed.row_count, 'row')}, {formatNumber(filed.open_count)} open ({formatCents(filed.open_cents)}).</p>
+          {filed.rejected_rows ? <p className="text-sm text-warn">{pluralFormatted(filed.rejected_rows, 'row was', 'rows were')} refused. They are listed with the report.</p> : null}
           <p className="text-xs text-ink-3">The file is kept exactly as uploaded, so the report can be checked against it later.</p>
         </div>
       )}

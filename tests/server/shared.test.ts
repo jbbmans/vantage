@@ -7,6 +7,7 @@ import * as Q from '../../shared/quickLog.ts';
 import * as C from '../../shared/csv.ts';
 import * as D from '../../shared/duplicates.ts';
 import * as E from '../../shared/evaluation.ts';
+import { mapAreaToTrack, trackForGrade } from '../../shared/evaluationTracks.ts';
 import * as J from '../../shared/jepes.ts';
 import { estimateJepes } from '../../shared/jepesEstimate.ts';
 import { recordHealth, todayActions } from '../../shared/health.ts';
@@ -17,6 +18,7 @@ import { parseMaradminFeed } from '../../server/services/maradmins.ts';
 import { encryptSecret, decryptSecret, hashPassword, verifyPassword } from '../../server/lib/crypto.ts';
 import { comparePeriods } from '../../shared/delta.ts';
 import { localClock } from '../../server/services/digest.ts';
+import { isValid, parse, startOfDay } from 'date-fns';
 
 test('fiscal year starts 1 October and quarters map correctly', () => {
   assert.equal(M.fiscalYearOf(new Date(2025, 8, 30)), 2025);
@@ -105,6 +107,27 @@ test('quick log parser extracts money, quantities, dates, systems', () => {
   assert.equal(k.dollar_type, 'saved');
 });
 
+test('quick log reads a written day and month as date-fns parse did, without loading it', () => {
+  // The reading Quick Log used before: date-fns parse of "d MMM yyyy", no date when the month has no such day.
+  const now = new Date(2026, 9, 3, 14, 30);
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const months = ['Jan', 'FEB', 'march', 'Apr', 'May', 'June', 'July', 'aug', 'Sept', 'Oct', 'November', 'Dec'];
+  let compared = 0;
+  for (const year of ['2024', '2025']) {
+    for (const month of months) {
+      for (let day = 0; day <= 32; day += 1) {
+        const old = parse(`${day} ${month.slice(0, 3)} ${year}`, 'd MMM yyyy', new Date());
+        const expected = isValid(old) ? ymd(startOfDay(old)) : ymd(startOfDay(now));
+        assert.equal(ymd(Q.parseQuickLog(`Closed 14 UDOs on ${day} ${month} ${year}`, now).date), expected, `${day} ${month} ${year}`);
+        compared += 1;
+      }
+    }
+  }
+  assert.equal(compared, 2 * 12 * 33);
+  assert.equal(ymd(Q.parseQuickLog('Closed 14 UDOs on 29 Feb 2024', now).date), '2024-02-29', 'a leap day in a leap year');
+  assert.equal(ymd(Q.parseQuickLog('Closed 14 UDOs on 29 Feb 2025', now).date), '2026-10-03', 'and not in another year');
+});
+
 test('csv parse, mapping, and export round-trip', () => {
   const rows = [{ id: 'abc', title: 'Led 22 Marines', date: '2026-08-03', category: 'Leadership', eval_area: 'Leadership', quantity: 22, unit_label: 'Marines', dollar_amount: null, dollar_type: null, result: 'all graduated, "top" class', organization: null, system: null, status: 'completed', visibility: 'unit', notes: '=SUM(1)', evidence_links: [{ label: 'Roster', url: 'https://example.mil/r' }] }];
   const csv = C.rowsToCsv(rows.map(C.activityToCsvRow), C.ACTIVITY_CSV_COLUMNS.map((c) => c.header));
@@ -133,11 +156,11 @@ test('duplicate screening', () => {
 });
 
 test('evaluation track mapping and coaching', () => {
-  assert.equal(E.trackForGrade('E-4'), 'jepes');
-  assert.equal(E.trackForGrade('E-5'), 'fitrep');
-  assert.equal(E.trackForGrade('O-3'), 'fitrep');
-  assert.equal(E.mapAreaToTrack('MOS / Mission Accomplishment', 'fitrep'), 'Mission Accomplishment');
-  assert.equal(E.mapAreaToTrack('Intellect and Wisdom', 'jepes'), 'MOS / Mission Accomplishment');
+  assert.equal(trackForGrade('E-4'), 'jepes');
+  assert.equal(trackForGrade('E-5'), 'fitrep');
+  assert.equal(trackForGrade('O-3'), 'fitrep');
+  assert.equal(mapAreaToTrack('MOS / Mission Accomplishment', 'fitrep'), 'Mission Accomplishment');
+  assert.equal(mapAreaToTrack('Intellect and Wisdom', 'jepes'), 'MOS / Mission Accomplishment');
   const on = '2026-11-24';
   const recs = J.recommend({ rank_grade: 'E-4', pft_score: 220, mcmap_belt: 'Tan', rifle_qual: 'Marksman', ceus: 5, pme_complete: 'distance', cmd_character: 3.2 }, { total: 10, withOutcome: 2 }, { on });
   const pft = recs.find((r) => r.id === 'pft')!;

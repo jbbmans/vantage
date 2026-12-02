@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Save } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Select, Textarea } from '@/components/ui/primitives';
+import { Save } from 'lucide-react';
+import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { formatStamp } from '@/lib/utils';
-import { ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/caseDiagnosis';
+import { ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 
@@ -147,7 +147,3 @@ export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRe
     </Dialog>
   );
 }
-
-export const NoGuidance = ({ title, description, onAdd }: { title: string; description: string; onAdd?: () => void }) => (
-  <EmptyState title={title} description={description} action={onAdd ? <Button variant="primary" onClick={onAdd}><Plus className="h-4 w-4" />Put guidance on file</Button> : undefined} />
-);

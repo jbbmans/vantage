@@ -8,7 +8,7 @@ import { Table } from '@/components/common';
 import { StatusBadge, type HealthStatus } from '@/components/InstanceOperations';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
-import { useAdmin } from './sections';
+import { useAdmin } from './useAdmin';
 import { Failed, every } from './operations';
 
 /**

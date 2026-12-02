@@ -52,8 +52,6 @@ export function listZip(buf: Buffer): string[] {
   return names;
 }
 
-export interface ZipRead { name: string; data: Buffer }
-
 export interface ZipLimits { maxEntries?: number; maxEntryBytes?: number; maxTotalBytes?: number }
 
 export class ZipError extends Error {

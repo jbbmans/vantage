@@ -91,7 +91,8 @@ export interface OutcomeRow {
   result?: string | null;
 }
 
-const num = (v: unknown): number | null => {
+/** A field's value as a finite number, or null when it is blank or not a number. */
+export const finiteNumber = (v: unknown): number | null => {
   if (v == null || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
@@ -142,7 +143,7 @@ function measuresInto(out: Measure[], row: OutcomeRow, cfg: MetricsConfig, kinds
     unit_id: row.unit_id ?? null,
   };
 
-  const amount = num(row.dollar_amount);
+  const amount = finiteNumber(row.dollar_amount);
   if (amount != null && amount !== 0) {
     const kind = kinds.money(row.dollar_type);
     out.push({
@@ -152,9 +153,9 @@ function measuresInto(out: Measure[], row: OutcomeRow, cfg: MetricsConfig, kinds
     });
   }
 
-  const quantity = num(row.quantity);
+  const quantity = finiteNumber(row.quantity);
   const unit = kinds.unit(row.unit_label);
-  const hoursField = num(row.hours);
+  const hoursField = finiteNumber(row.hours);
   const hours = hoursField != null && hoursField !== 0 ? hoursField : quantity != null && quantity !== 0 && unit.time ? quantity : null;
   if (quantity != null && quantity !== 0 && !unit.time) {
     out.push({

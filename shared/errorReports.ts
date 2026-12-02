@@ -179,7 +179,6 @@ export function daysToResolve(before: Pick<SnapshotRow, 'opened_on' | 'age_days'
  */
 export const DRILLS = ['open', 'before', ...STANDINGS, ...CHANGE_FLAGS, 'persistent', 'recurring'] as const;
 export type Drill = (typeof DRILLS)[number];
-export const isDrill = (v: unknown): v is Drill => (DRILLS as readonly unknown[]).includes(v);
 /** A group a drill may be narrowed to: the error type, the unit or office, or the Marine who holds it. */
 export const DRILL_GROUPS = ['category', 'unit', 'owner'] as const;
 export type DrillGroup = (typeof DRILL_GROUPS)[number];

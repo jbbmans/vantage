@@ -225,7 +225,6 @@ export const dutyListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(DUTY_PAGE_MAX).default(DUTY_PAGE),
 });
 export type DutyListQuery = z.infer<typeof dutyListQuery>;
-export type DutyTab = DutyListQuery['who'];
 
 /** Where a page ends, newest first: the order of idx_duties_live_order, whose last column breaks every tie. */
 interface DutyKey { date: string; start_time: string; created_at: string; id: string }

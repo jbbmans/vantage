@@ -632,9 +632,10 @@ export function stepObject(title: string): string {
   const rest = title.replace(LEADING_VERB, '');
   return rest === title ? title : rest;
 }
+/** Text as it reads mid-sentence: a leading capitalized word is lowered ("Verify" to "verify"), an acronym ("OCMT") is kept. */
+export const midSentence = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 export function actedOn(verb: 'prepared' | 'submitted', title: string): string {
   const expected = verb === 'prepared' ? /^prepare\s+/i : /^submit\s+/i;
-  const lower = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
-  return expected.test(title) ? `${verb} ${lower(title.replace(expected, ''))}` : `${verb}: ${lower(title)}`;
+  return expected.test(title) ? `${verb} ${midSentence(title.replace(expected, ''))}` : `${verb}: ${midSentence(title)}`;
 }
 

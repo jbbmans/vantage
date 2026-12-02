@@ -586,11 +586,6 @@ function labeller(ctx: AppContext, compared: readonly ComparedRow[]) {
 /** An identifier as people read it: the parts of a two-column identifier with a slash between. */
 export const identifierOf = (key: string) => key.split('\u001f').join(' / ');
 
-/** A comparison with every figure, group, the oldest open and the series' trend. Its callers write the audit entry. */
-export function buildComparison(ctx: AppContext, scope: Scope, q: ComparisonQuery): ComparisonResult {
-  return comparisonOf(ctx, compareSeries(ctx, readSeries(ctx, scope, q), q));
-}
-
 /** A comparison and its table of changes, for the report center's Error report comparison. */
 export function comparisonWithChanges(ctx: AppContext, scope: Scope, q: ComparisonQuery): ComparisonResult & { changes: ChangeLine[] } {
   const c = compareSeries(ctx, readSeries(ctx, scope, q), q);

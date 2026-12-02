@@ -16,6 +16,7 @@ import { parse } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { courseColumns } from './courses.ts';
 import { newId, now } from '../lib/ids.ts';
+import { parseJson } from '../lib/json.ts';
 import { moveNotices } from './notifications.ts';
 
 /**
@@ -249,8 +250,6 @@ export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable,
   return { table: back, id: last.from_id, record: getRecord(ctx, back, last.from_id) };
 }
 
-const safeParse = (s: string) => { try { return JSON.parse(s); } catch { return null; } };
-
 /**
  * An entry's moves, for anyone who may read it. The rows as they stood before each move are its owner's only: a reader
  * of the entry now is not thereby a reader of what it said before. What a legal hold kept after the entry was anonymized
@@ -266,7 +265,7 @@ export function recordLineage(ctx: AppContext, user: SessionUser, table: RecordT
   return {
     moves: moves.map((l) => ({
       id: l.id, from_table: l.from_table, from_id: l.from_id, to_table: l.to_table, to_id: l.to_id, method: l.method, at: l.at, by_owner: l.moved_by === row.user_id,
-      ...(owner && !l.kept_for_hold_at ? { reason: l.reason, before: safeParse(l.snapshot) } : {}),
+      ...(owner && !l.kept_for_hold_at ? { reason: l.reason, before: parseJson<unknown>(l.snapshot, null) } : {}),
     })),
     undo: undoable ? { from_table: last.from_table } : null,
   };

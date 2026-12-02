@@ -9,7 +9,7 @@ import { openDatabase, metaSet, metaGet } from './db/index.ts';
 import type { AppContext } from './context.ts';
 import { auditMailRefusal, createMailer } from './services/email.ts';
 import { attachContext } from './auth/middleware.ts';
-import { HttpError, forbidden } from './lib/errors.ts';
+import { HttpError, forbidden, isBoundaryRefusal } from './lib/errors.ts';
 import { anchorAuditChainIfChanged, audit } from './services/audit.ts';
 import { checkTrailOf } from './services/backupCheck.ts';
 import { databaseUpkeepTick, describeUpkeep, runDatabaseUpkeep, stopDatabaseUpkeep, upkeepRunning } from './services/databaseUpkeep.ts';
@@ -47,11 +47,12 @@ import { platformRouter } from './routes/platform.ts';
 import { sweepExpiries, warnEndingAccess } from './services/access.ts';
 import { orgsRouter } from './routes/orgs.ts';
 import { supportRouter, publicSupportRouter } from './routes/support.ts';
-import { pruneSessions } from './auth/sessions.ts';
+import { pruneSessions, sessionCount } from './auth/sessions.ts';
 import { configureLimits, configureAiLimits, pruneLimiters } from './auth/limiter.ts';
 import { syncMaradmins } from './services/maradmins.ts';
 import { runDigestTick } from './services/digest.ts';
 import { now } from './lib/ids.ts';
+import { sweepSpools } from './lib/spool.ts';
 import { purgeDeleted } from './services/records.ts';
 import { releaseStaleClaims } from './services/work.ts';
 import { sealBacklog, anchorCaseHeads } from './services/caseSeal.ts';
@@ -64,6 +65,7 @@ import { maintenanceNotice } from './services/maintenance.ts';
 import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance } from './services/maintenanceSchedule.ts';
 import { auditMigrations, recordRelease, trackedJob, type ByHand } from './services/operations.ts';
 import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, writeLineage } from './services/recovery.ts';
+import { plural } from '../shared/metrics.ts';
 export { loadRuntime };
 
 export function createContext(config: AppConfig): AppContext {
@@ -418,8 +420,6 @@ export function createApp(ctx: AppContext) {
     return known.includes(segment) ? segment : 'other';
   };
 
-  /** A refusal the database raised at the Unit Instance boundary: a refusal, not a failure (ADR-0008). */
-  const boundaryRefusal = (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'SQLITE_CONSTRAINT_TRIGGER' && err.message.startsWith('cross_instance:');
   /** A change to an audit entry the database refused: the log is append-only (ADR-0013). */
   const appendOnlyRefusal = (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'SQLITE_CONSTRAINT_TRIGGER' && err.message.startsWith('audit_append_only:');
   /** Dates the database refused because they end before they start (ADR-0018): a request to correct, not a failure. */
@@ -429,7 +429,7 @@ export function createApp(ctx: AppContext) {
     // A failed streamed download may already have sent its headers. Express must close that response instead of
     // attempting a second JSON response and raising ERR_HTTP_HEADERS_SENT.
     if (res.headersSent) return _next(caught);
-    const err = boundaryRefusal(caught) ? forbidden('That would join records from two Unit Instances.', 'cross_instance')
+    const err = isBoundaryRefusal(caught) ? forbidden('That would join records from two Unit Instances.', 'cross_instance')
       : appendOnlyRefusal(caught) ? forbidden('The audit trail is append-only: an entry is never changed or removed.', 'audit_append_only')
         : timeframeRefusal(caught) ? new HttpError(400, 'A record cannot end before it starts, and one still going on has no end yet.', 'timeframe')
           : caught;
@@ -572,8 +572,6 @@ export function createApp(ctx: AppContext) {
   return app;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** A scheduled job: what it is called, how often it runs, its run, and whether it may be started by hand (ADR-0054). */
 export interface ScheduledJob {
   name: string;
@@ -590,14 +588,13 @@ export interface ScheduledJob {
 /**
  * The service's scheduled jobs. Each is tracked for the Vantage Administrator console (ADR-0011) and each run saved
  * (ADR-0054). A job that removes something on its schedule (the recycle bin, sources, imports, catalogs, saved drafts,
- * notices, team messages, product events), the digest, which mails each person at their own hour, and the demo purge run
+ * notices, team messages, product events, export files a stopped process left), the digest, which mails each person at their own hour, and the demo purge run
  * only on their schedules; every other job may also be started by hand, as its schedule would run it.
  */
 export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
   const job = (name: string, label: string, everyMs: number, run: () => unknown, byHand?: ByHand, firstAfterMs?: number): ScheduledJob => ({ name, label, everyMs, run, byHand, firstAfterMs });
-  const sessions = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
   const jobs: ScheduledJob[] = [
-    job('sessions', 'Session prune', 15 * 60_000, () => { const before = sessions(); pruneLimiters(); pruneSessions(ctx); return `${plural(before - sessions(), 'expired session')} removed.`; }, {}),
+    job('sessions', 'Session prune', 15 * 60_000, () => { const before = sessionCount(ctx); pruneLimiters(); pruneSessions(ctx); return `${plural(before - sessionCount(ctx), 'expired session')} removed.`; }, {}),
     job('recycle_bin', 'Purge', 6 * 60 * 60_000, () => {
       const r = purgeDeleted(ctx);
       if (r.records) console.log(`${now()} purged ${r.records} records from the recycle bin`);
@@ -617,6 +614,9 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
       if (r.started || r.missed) console.log(`${now()} scheduled maintenance: ${r.started} started, ${r.missed} missed`);
       return `Planned maintenance: ${r.started} started, ${r.missed} missed, ${r.reopened} opened again at its end.`;
     }, {}),
+    // A file being drawn for download that a stopped process left in the temporary directory (ADR-0057); the server's
+    // start sweeps them too. It removes files, so it runs only on its schedule.
+    job('export_spools', 'Export file sweep', 60 * 60_000, () => { const n = sweepSpools(); if (n) console.log(`${now()} removed ${n} export files a stopped process left`); return `${plural(n, 'export file')} a stopped process left removed.`; }),
     job('stale_claims', 'Stale claim sweep', 60 * 60_000, () => { const n = releaseStaleClaims(ctx); if (n) console.log(`${now()} released ${n} stale work claims`); return `${plural(n, 'stale work claim')} released.`; }, {}),
     job('case_anchor', 'Case history anchor', 24 * 60 * 60_000, () => `Anchored the histories of ${plural(anchorCaseHeads(ctx).cases, 'case')}.`, {}),
     // The audit chain's head, written into the chain and so forwarded off the host, each day something was written (ADR-0013).

@@ -53,10 +53,8 @@ export const WAITING_LABEL: Record<WaitingCategory, string> = {
 };
 
 export const FUNDS_CHECK_RESULTS = ['PASSED', 'FAILED', 'WARNING', 'NOT_RUN', 'UNKNOWN'] as const;
-export type FundsCheckResult = (typeof FUNDS_CHECK_RESULTS)[number];
 
 export const EXTERNAL_EVENTS = ['approved', 'effective', 'posted', 'rejected', 'returned'] as const;
-export type ExternalEvent = (typeof EXTERNAL_EVENTS)[number];
 
 export const VALUE_SOURCES = {
   source_file: 'From the imported source file',
@@ -67,7 +65,6 @@ export const VALUE_SOURCES = {
   forecast: 'Forecast',
   ai_draft: 'AI draft, not accepted',
 } as const;
-export type ValueSource = keyof typeof VALUE_SOURCES;
 
 export const ENTRY_KINDS = [
   'question', 'observation', 'finding', 'decision', 'note',

@@ -25,10 +25,11 @@ import { zoneOf } from '../lib/zone.ts';
 import { getItem, readable, type WorkItemRow } from './work.ts';
 import { caseEventsOf, eventsFor, procedureOf, stageOf } from './cases.ts';
 import { decisionOf, resolutionMet, standing, type CaseEvent } from '../../shared/procedures.ts';
+import type { GuidanceEntry } from '../../shared/caseDiagnosis.ts';
 import {
   ENTERPRISE_GUIDANCE_AUTHORITIES, GUIDANCE_SECTIONS, UNIT_GUIDANCE_AUTHORITIES, issueForProcedure,
-  type GuidanceAuthority, type GuidanceEntry, type GuidanceSection, type IssueKey,
-} from '../../shared/caseDiagnosis.ts';
+  type GuidanceAuthority, type GuidanceSection, type IssueKey,
+} from '../../shared/diagnosisTerms.ts';
 import type { ExampleState, GuidanceInput, GuidanceRecord } from '../../shared/caseGuidance.ts';
 
 export interface GuidanceRow {

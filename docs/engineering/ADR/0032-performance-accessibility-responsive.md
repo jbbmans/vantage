@@ -4,7 +4,8 @@
 [ADR-0013](0013-security-audit-least-privilege.md), [ADR-0016](0016-information-architecture.md),
 [ADR-0017](0017-personnel-records.md), [ADR-0020](0020-reports-printable-output.md),
 [ADR-0021](0021-financial-error-reports.md), [ADR-0024](0024-duty-review-permissions-scoring.md),
-[ADR-0028](0028-unified-analytics.md), [ADR-0031](0031-workflow-messages-and-notices.md)
+[ADR-0028](0028-unified-analytics.md), [ADR-0031](0031-workflow-messages-and-notices.md) · **Amended by:**
+[ADR-0057](0057-export-lane-and-first-loads.md) (every file export waits in one line; audit exports are paged and streamed)
 
 ## Context
 
@@ -129,7 +130,7 @@ the phone menu, kept by a busy button, moved to the first field a save refuses; 
   toggle-button or radio-group variant is a follow-up.
 - **Validators** in a few callers (Work, record detail, member detail, the move dialog) still return a message, shown
   as a toast, not on a field.
-- **Audit text search** is not bounded by an entry window, and a 50,000-row audit export is built in memory, not
-  streamed.
+- **Audit text search** is not bounded by an entry window. (A 50,000-row audit export was built in memory, not
+  streamed; since ADR-0057 it is read a page at a time into a spool and streamed.)
 - **Invitations index**: an index on the invitations list's expression was tried; without statistics the planner keeps
   the existing kind index, and the list is small, so it was left out.

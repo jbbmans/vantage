@@ -24,6 +24,10 @@ export const isoDate = z.string().regex(ISO_DATE, 'Must be a date (YYYY-MM-DD).'
 const text = (max: number) => z.string().max(max, `Too long (limit ${max} characters).`).refine((v) => !v.includes(NUL), 'Contains a null byte.');
 const optText = (max: number) => text(max).nullish().transform((v) => (v === undefined ? undefined : v === null || v === '' ? null : v));
 const optDate = isoDate.nullish().or(z.literal('')).transform((v) => (v === undefined ? undefined : v ? v : null));
+/** Text a case or its guidance takes: trimmed, and refused past `max` characters. A blank optional one is stored as null. */
+const trimmedText = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
+export const requiredText = (max: number, message = 'Required.') => trimmedText(max).min(1, message);
+export const optionalText = (max: number) => trimmedText(max).nullish().transform((v) => (v ? v : null));
 const optNumber = (lo: number, hi: number, integer = false) =>
   z.union([z.number(), z.string(), z.null()]).optional().transform((v, ctx) => {
     if (v === undefined) return undefined;

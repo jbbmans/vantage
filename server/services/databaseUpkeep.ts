@@ -6,6 +6,7 @@ import { now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { notifyStaff } from './notifications.ts';
 import { MAX_PROBLEMS, type UpkeepStep, type UpkeepWork } from './databaseUpkeepWorker.ts';
+import { plural } from '../../shared/metrics.ts';
 
 /**
  * Scheduled database upkeep (ADR-0042). An hourly tick runs it once the last run is VANTAGE_DB_UPKEEP_HOURS old, so a
@@ -41,8 +42,6 @@ const KEY = 'database_upkeep';
 export const UPKEEP_TIMEOUT_MS = 60 * 60_000;
 
 const inFlight = new WeakMap<AppContext, { worker: Worker; stopped: boolean }>();
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The integrity check lists at most MAX_PROBLEMS messages, so a count that reaches it is a lower bound. */
 export const problemCount = (n: number) => (n >= MAX_PROBLEMS ? `at least ${plural(n, 'problem')}` : plural(n, 'problem'));

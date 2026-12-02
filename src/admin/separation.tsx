@@ -3,7 +3,7 @@ import { Badge, Button, EmptyState, Panel, Skeleton } from '@/components/ui/prim
 import { Table } from '@/components/common';
 import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
-import { useAdmin } from './sections';
+import { useAdmin } from './useAdmin';
 import { NO_VALUE } from '../../shared/metrics';
 
 /**

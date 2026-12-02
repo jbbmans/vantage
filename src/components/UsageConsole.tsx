@@ -4,7 +4,7 @@ import { Activity, ShieldCheck, Users } from 'lucide-react';
 import { Panel, Stat, Select, Skeleton, Badge, EmptyState, Progress } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
 import { formatNumber, NO_VALUE } from '../../shared/metrics';
-import { formatRange } from '@/lib/utils';
+import { formatRange, humanize } from '@/lib/utils';
 
 interface Distribution { count: number; median: number | null; p90: number | null; total: number }
 interface Bucket { key: string; events: number; people: number }
@@ -12,7 +12,6 @@ interface Bucket { key: string; events: number; people: number }
 const ms = (v: number | null) => (v == null ? NO_VALUE : v >= 60_000 ? `${Math.round(v / 60_000)} min` : `${Math.round(v / 1000)} s`);
 const minutes = (v: number | null) => (v == null ? NO_VALUE : `${Math.round(v)} min`);
 const pct = (v: number | null) => (v == null ? NO_VALUE : `${v}%`);
-const label = (key: string) => key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 function Buckets({ items, withheldCount, empty }: { items: Bucket[]; withheldCount?: number; empty: string }) {
   const max = Math.max(1, ...items.map((i) => i.events));
@@ -23,7 +22,7 @@ function Buckets({ items, withheldCount, empty }: { items: Bucket[]; withheldCou
         {items.map((item) => (
           <li key={item.key}>
             <div className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="truncate text-ink-2">{label(item.key)}</span>
+              <span className="truncate text-ink-2">{humanize(item.key)}</span>
               <span className="fig shrink-0 text-xs text-ink-3">{formatNumber(item.events)}</span>
             </div>
             <Progress value={item.events} max={max} className="mt-1" />
