@@ -145,6 +145,9 @@ export function invalidateUserSessions(ctx: AppContext, userId: string, exceptId
   })();
 }
 
+/** Every session row, live or not yet pruned: the prune job counts before and after to say how many it removed. */
+export const sessionCount = (ctx: AppContext) => (ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
+
 export function pruneSessions(ctx: AppContext) {
   const t = now();
   const nowMs = Date.parse(t);

@@ -11,7 +11,8 @@ import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { LIMIT_GROUPS, formatLimit, limitSetting, limitSpec, type LimitUnit } from '../../shared/limits';
-import { platformHistory, useAdmin } from './sections';
+import { platformHistory } from './sections';
+import { useAdmin } from './useAdmin';
 import { usePlatformCan } from './people';
 
 /**

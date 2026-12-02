@@ -1,11 +1,11 @@
 import React, { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Badge, PageHeader, type Tone } from '@/components/ui/primitives';
-import { formatDate, formatDollars } from '../../shared/metrics';
+import { formatDate } from '../../shared/metrics';
 import { categoryColor } from '../../shared/constants';
 import { useMetrics } from '@/lib/queries';
 import { humanize, cn, useOverflow } from '@/lib/utils';
-import { daysUntil } from '../../shared/evaluation';
+import { daysUntil } from '../../shared/evaluationTracks';
 
 const STATUS_TONES: Record<string, Tone> = {
   completed: 'good', achieved: 'good', approved: 'good', presented: 'good', active: 'accent', in_progress: 'accent', submitted: 'info', recommended: 'info',
@@ -34,7 +34,6 @@ export function DueText({ value, done, prefix = 'Due ' }: { value?: string | nul
   );
 }
 
-export const Money = ({ value }: { value?: number | null }) => <span className="fig">{value == null ? '' : formatDollars(value)}</span>;
 export const CategoryDot = ({ category }: { category?: string | null }) => { const cfg = useMetrics(); return <span className="badge-dot" style={{ backgroundColor: categoryColor(category, cfg) }} aria-hidden />; };
 
 export function PageShell({ embedded, eyebrow, title, lede, actions, children }: { embedded?: boolean; eyebrow?: string; title: React.ReactNode; lede?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {

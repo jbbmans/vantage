@@ -6,7 +6,7 @@ import { REPORT_ACTIVITY_COLUMNS } from '../../server/services/reports.ts';
 import { SOURCE_LIMIT } from '../../server/services/reportStudio.ts';
 import { zonedNow } from '../../server/lib/clock.ts';
 import { comparePeriods } from '../../shared/delta.ts';
-import { areasFor } from '../../shared/evaluation.ts';
+import { areasFor } from '../../shared/evaluationTracks.ts';
 import { dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 
 /**

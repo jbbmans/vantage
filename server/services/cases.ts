@@ -19,7 +19,7 @@ import { formatCents } from '../../shared/money.ts';
 import type { CaseView } from '../../shared/caseView.ts';
 import { parse } from '../lib/http.ts';
 import {
-  getItem, mayClaim, mayReassign, mayResolve, mayProgress, mayAct, readable, type WorkItemRow,
+  getItem, mayClaim, mayReassign, mayResolve, mayProgress, mayAct, readable, readableItem, type WorkItemRow,
 } from './work.ts';
 import { diagnosisFor } from './caseDiagnosis.ts';
 import { exampleState } from './caseGuidance.ts';
@@ -168,10 +168,7 @@ function contributorsFromEvents(events: EventRow[], people: Record<string, { id:
 }
 
 function load(ctx: AppContext, user: SessionUser, scope: Scope, id: string) {
-  const row = getItem(ctx, id) as CaseRow | null;
-  if (!row) throw notFound('No such work item.');
-  if (!readable(scope, user, row)) throw forbidden('That work is not yours to open.');
-  return row;
+  return readableItem(ctx, user, scope, id) as CaseRow;
 }
 
 const checkVersion = (row: { version: number }, expected: number | null | undefined) => {

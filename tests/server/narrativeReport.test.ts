@@ -4,7 +4,8 @@ import { startApp, enroll, type TestApp } from './helpers.ts';
 import { UMT_2WAY } from '../../shared/procedures.ts';
 import { composeNarrative } from '../../shared/narrative.ts';
 import { reviewEdit } from '../../shared/writer/review.ts';
-import { areaAmong, narrativeConfig } from '../../shared/evaluation.ts';
+import { narrativeConfig } from '../../shared/evaluation.ts';
+import { areaAmong } from '../../shared/evaluationTracks.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };

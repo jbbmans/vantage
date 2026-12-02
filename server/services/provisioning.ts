@@ -21,7 +21,6 @@ export const unitInstanceManifest = z.object({
   /** The first Lead Unit Manager: an existing active account, by username or DoD ID, never the one running the manifest. */
   manager: z.string().trim().min(1).max(80).optional(),
 }).strict();
-export type UnitInstanceManifest = z.infer<typeof unitInstanceManifest>;
 
 export interface ProvisionResult {
   unitInstance: { id: string; name: string; status: string };

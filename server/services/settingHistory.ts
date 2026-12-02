@@ -1,5 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { now } from '../lib/ids.ts';
+import { parseJson } from '../lib/json.ts';
 import { HISTORY_PAGE, settingLabel, type SettingChange, type SettingHistoryPage, type SettingScope } from '../../shared/settings.ts';
 
 /**
@@ -43,12 +44,10 @@ const COLUMNS = `c.id, c.setting, c.item_id, c.before_value, c.after_value, c.at
   NULLIF(TRIM(a.first_name || ' ' || a.last_name), '') AS actor, NULLIF(TRIM(p.first_name || ' ' || p.last_name), '') AS approver`;
 const JOINS = 'LEFT JOIN users a ON a.id = c.actor_id LEFT JOIN users p ON p.id = c.approved_by';
 
-const parsed = (text: string): unknown => { try { return JSON.parse(text); } catch { return null; } };
-
 function view(scope: SettingScope, row: Row): SettingChange {
   return {
     id: row.id, setting: row.setting, label: settingLabel(scope, row.setting), itemId: row.item_id,
-    before: parsed(row.before_value), after: parsed(row.after_value), actor: row.actor, approvedBy: row.approver, at: row.at,
+    before: parseJson<unknown>(row.before_value, null), after: parseJson<unknown>(row.after_value, null), actor: row.actor, approvedBy: row.approver, at: row.at,
   };
 }
 

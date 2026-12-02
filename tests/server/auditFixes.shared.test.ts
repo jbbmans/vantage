@@ -6,7 +6,7 @@ import { unitKeyOf, quantityMetricId, canonicalMetricId, totals, totalFor, measu
 import { aggregateMetrics, rangeForPeriod } from '../../shared/metrics.ts';
 import { buildPackage, groupByAreas } from '../../shared/bullets.ts';
 import { comparePeriods } from '../../shared/delta.ts';
-import { areasFor, daysUntil, mapAreaToTrack } from '../../shared/evaluation.ts';
+import { areasFor, daysUntil, mapAreaToTrack } from '../../shared/evaluationTracks.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };

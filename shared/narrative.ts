@@ -4,8 +4,6 @@ import { unitFor, type BulletSource } from './bullets.ts';
 import { isTimeUnit } from './metricEngine.ts';
 import { writeNarrative, type CaseWork, type WrittenNarrative } from './writer/compose.ts';
 import { areaNamesFor, type AreaNames, type EntryInput } from './writer/facts.ts';
-
-export { areaNamesFor };
 import type { Density, Format } from './writer/realize.ts';
 
 export const DEFAULT_LIMIT = 1000;

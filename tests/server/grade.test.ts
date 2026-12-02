@@ -6,7 +6,8 @@ import { readingOf, readTyped, reviewEdit, splitOutcome, type Review } from '../
 import { piecesOf } from '../../shared/writer/edited.ts';
 import { readEntry, type EntryInput } from '../../shared/writer/facts.ts';
 import { strengthOf } from '../../shared/writer/strength.ts';
-import { areaAmong, narrativeConfig, TRACKS } from '../../shared/evaluation.ts';
+import { narrativeConfig } from '../../shared/evaluation.ts';
+import { areaAmong, TRACKS } from '../../shared/evaluationTracks.ts';
 import { GRADE_EXAMPLES } from './gradeExamples.ts';
 import { BULLET_EXAMPLES, EDGE_CASES } from './bulletExamples.ts';
 import { DEMO_ENTRIES, WRITER_CORPUS } from './writerCorpus.ts';

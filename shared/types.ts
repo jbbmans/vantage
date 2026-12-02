@@ -18,11 +18,6 @@ export interface Role {
   position: number; permissions: number; is_default: number; is_system: number; created_at: string;
 }
 
-export interface Membership {
-  unit_id: string; user_id: string; is_primary: number; billet: string | null; joined_at: string;
-  unit_name?: string; unit_short?: string | null; unit_code?: string;
-}
-
 export interface BaseRecord {
   id: string; user_id: string; unit_id: string | null; visibility: Visibility; version: number;
   frozen_at: string | null; deleted_at: string | null; created_at: string; updated_at: string;
@@ -133,19 +128,6 @@ export interface Counseling extends BaseRecord {
   counselor_display?: string;
   /** What the reader may do with its workflow, as it stands: the rule the server enforces. */
   workflow?: CounselingOptions;
-}
-
-export interface Readiness {
-  pft_score: number | null; cft_score: number | null; rifle_qual: string | null; mcmap_belt: string | null;
-  ceus: number | null; college_credits: number | null; degree: string | null; pme_complete: string | null;
-  cmd_character: number | null; cmd_mos: number | null; cmd_leadership: number | null;
-  fitrep_period_end: string | null; rank_grade?: string | null; rank_abbr?: string | null;
-}
-
-export interface UserPublic {
-  id: string; username: string; email: string | null; first_name: string; last_name: string; middle_initial: string | null;
-  rank_id: string | null; mos: string | null; eas: string | null; is_operator: number; active: number;
-  mfa_enabled: number; must_change_password: number; created_at: string; last_login_at: string | null;
 }
 
 export type DateRange = { start: Date; end: Date; label?: string };

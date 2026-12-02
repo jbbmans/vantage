@@ -5,7 +5,7 @@ import { useToast } from '@/components/ui/toast';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { KindNote } from '@/components/KindNote';
 import { ACTIVITY_STATUS, categoryNames, valueType } from '../../shared/constants';
-import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluation';
+import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import { MOVABLE_LABELS, recordKindOf, kindText, movedFields } from '../../shared/recordKinds';
 import { useCreateRecord, useProjects, useTrack, useMetrics } from '@/lib/queries';
 import { errorText } from '@/lib/api';

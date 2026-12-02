@@ -6,6 +6,7 @@ import { instanceOperations } from './instanceOperations.ts';
 import { PENDING_TTL_MS } from './access.ts';
 import type { HealthStatus } from './operations.ts';
 import { ACTIVE_NOW_MINUTES, ROLE_ENDING_DAYS, type FileCount, type InstanceTile, type WaitingItem } from '../../shared/consoleHome.ts';
+import { plural } from '../../shared/metrics.ts';
 
 /**
  * The console homes' reads (ADR-0052): each Unit Instance as a tile, and what waits on the person reading. Counts and
@@ -13,7 +14,6 @@ import { ACTIVE_NOW_MINUTES, ROLE_ENDING_DAYS, type FileCount, type InstanceTile
  * anything a person wrote (ADR-0010): files are counted by the sizes recorded beside them.
  */
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const RANK: Record<HealthStatus, number> = { fail: 0, warn: 1, info: 2, ok: 3 };
 
 type Counted = { org_id: string; files: number; bytes: number | null };

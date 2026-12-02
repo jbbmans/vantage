@@ -3,7 +3,8 @@
 **Status:** accepted · **Date:** 2026-11-18 · **Builds on:** [ADR-0008](0008-unit-instance-data-isolation.md) (the
 Unit Instance boundary), [ADR-0013](0013-security-audit-least-privilege.md) (sessions, step-up, audit),
 [ADR-0020](0020-reports-printable-output.md) (reports and the export line), [ADR-0025](0025-training-evidence.md)
-(scanned uploads)
+(scanned uploads) · **Amended by:** [ADR-0057](0057-export-lane-and-first-loads.md) (every data export
+and the service archive wait in the one export line and are decided again as the report center's file is)
 
 ## Context
 
@@ -91,6 +92,9 @@ outside the report center (§1) check at delivery the same way.
 
 A reader who leaves while the export waits (their connection closes before the response ends) is drawn nothing when the
 turn comes, and a file drawn as they leave is dropped: neither is sent, and neither is audited as exported.
+
+Since ADR-0057 every data export and the service archive go through the same lane (`sendExport`), which asks these
+questions for each of them; `exportReport` became `reportExport`, the report center's job in it.
 
 A mailbox sync that is refused part way stops at that page. The pages stored before stay (each was stored while the
 reader could still store it), the mailbox keeps the place it had, and it is not marked as failing; the next sync reads

@@ -7,9 +7,10 @@ import { useToast } from '@/components/ui/toast';
 import { GuidanceList, RetireDialog } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
 import {
-  SECTIONS, STATEMENT_LABELS, STATEMENT_LABEL_MEANING, STATEMENT_LABEL_TEXT,
-  type CaseDiagnosis, type DiagnosisSection, type GuidanceSection, type Statement, type StatementLabel,
+  STATEMENT_LABELS, STATEMENT_LABEL_MEANING, STATEMENT_LABEL_TEXT,
+  type CaseDiagnosis, type DiagnosisSection, type Statement, type StatementLabel,
 } from '../../shared/caseDiagnosis';
+import { SECTIONS, type GuidanceSection } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
 import type { ExampleState, GuidanceRecord } from '../../shared/caseGuidance';
 

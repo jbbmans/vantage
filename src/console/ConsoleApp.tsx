@@ -2,16 +2,33 @@ import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Archive, ArrowLeftRight, BookCheck, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
-import { PersonnelConsole, PrivacyConsole, RetentionConsole } from '@/components/GovernanceConsole';
+import { lazyNamed } from '@/lib/later';
 import { Select } from '@/components/ui/primitives';
 import { LINKS, adminHref } from '@/lib/links';
 import type { Identity } from '@/lib/queries';
 import type { OrgSummary } from '@/lib/tenancy';
 import { remaining } from '@/lib/tenancy';
 import { ORG_ROLES, type OrgRole } from '../../shared/permissions';
-import * as Sections from './sections';
-import * as Config from './configuration';
-import { CaseGuidance } from './caseGuidance';
+import Overview from './home';
+
+// The home draws with the console; every other page loads its code when it is opened (ConsoleFrame shows a placeholder).
+const sections = () => import('./sections');
+const configuration = () => import('./configuration');
+const governance = () => import('@/components/GovernanceConsole');
+const Sections = {
+  Overview,
+  People: lazyNamed(sections, 'People'), VantageAccess: lazyNamed(sections, 'VantageAccess'), AuditTrail: lazyNamed(sections, 'AuditTrail'),
+  Operations: lazyNamed(sections, 'Operations'), Settings: lazyNamed(sections, 'Settings'), Announcements: lazyNamed(sections, 'Announcements'),
+};
+const Config = {
+  UnitsAndTeams: lazyNamed(configuration, 'UnitsAndTeams'), Billets: lazyNamed(configuration, 'Billets'), UnitRoles: lazyNamed(configuration, 'UnitRoles'),
+  Duty: lazyNamed(configuration, 'Duty'), Training: lazyNamed(configuration, 'Training'), ErrorReportTypes: lazyNamed(configuration, 'ErrorReportTypes'),
+  WorkAndReports: lazyNamed(configuration, 'WorkAndReports'), ImportsExports: lazyNamed(configuration, 'ImportsExports'), EnterpriseControlsPanel: lazyNamed(configuration, 'EnterpriseControlsPanel'),
+};
+const CaseGuidance = lazyNamed(() => import('./caseGuidance'), 'CaseGuidance');
+const PersonnelConsole = lazyNamed(governance, 'PersonnelConsole');
+const PrivacyConsole = lazyNamed(governance, 'PrivacyConsole');
+const RetentionConsole = lazyNamed(governance, 'RetentionConsole');
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
 /**

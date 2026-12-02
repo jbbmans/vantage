@@ -1,0 +1,414 @@
+{
+  "form": "vantage-counseling/2",
+  "id": "0123456789abcdef",
+  "version": 3,
+  "stage": "final",
+  "revision": 2,
+  "current_revision": 2,
+  "own_notes": false,
+  "worksheet": {
+    "title": "COUNSELING WORKSHEET",
+    "references": "References:  NAVMC 2795 (Guide to Counseling), MCI 8002, MCI 7104, IRAM, MCO P1610.7E (PES)",
+    "admin": {
+      "heading": "A. ADMINISTRATIVE INFORMATION",
+      "rows": [
+        [
+          {
+            "key": "reported_last",
+            "label": [
+              "Marine Reported On:",
+              "Last Name"
+            ],
+            "value": "DIAZ",
+            "cols": [
+              0,
+              1
+            ]
+          },
+          {
+            "key": "reported_first",
+            "label": [
+              "First Name"
+            ],
+            "value": "ANA",
+            "cols": [
+              1,
+              2
+            ]
+          },
+          {
+            "key": "reported_mi",
+            "label": [
+              "MI"
+            ],
+            "value": "",
+            "cols": [
+              2,
+              3
+            ],
+            "fill": {
+              "field": "reported_mi",
+              "maxLength": 1,
+              "tooltip": "MI: left blank by Vantage, to fill in."
+            }
+          },
+          {
+            "key": "reported_edipi",
+            "label": [
+              "EDIPI"
+            ],
+            "value": "1234567890",
+            "cols": [
+              3,
+              4
+            ],
+            "pii": true
+          },
+          {
+            "key": "reported_rank",
+            "label": [
+              "Rank"
+            ],
+            "value": "CPL",
+            "cols": [
+              4,
+              5
+            ]
+          },
+          {
+            "key": "reported_dor",
+            "label": [
+              "DOR"
+            ],
+            "value": "",
+            "cols": [
+              5,
+              6
+            ],
+            "fill": {
+              "field": "reported_dor",
+              "maxLength": 8,
+              "tooltip": "DOR: left blank by Vantage, to fill in."
+            }
+          },
+          {
+            "key": "reported_pmos",
+            "label": [
+              "PMOS"
+            ],
+            "value": "3451",
+            "cols": [
+              6,
+              7
+            ]
+          },
+          {
+            "key": "reported_bilmos",
+            "label": [
+              "BILMOS"
+            ],
+            "value": "",
+            "cols": [
+              7,
+              8
+            ],
+            "fill": {
+              "field": "reported_bilmos",
+              "maxLength": 4,
+              "tooltip": "BILMOS: left blank by Vantage, to fill in."
+            }
+          }
+        ],
+        [
+          {
+            "key": "occasion",
+            "label": [
+              "Occasion:",
+              "(Initial, scheduled, event related, etc.)"
+            ],
+            "value": "QUARTERLY",
+            "cols": [
+              0,
+              5
+            ]
+          },
+          {
+            "key": "period_from",
+            "label": [
+              "Period Covered:",
+              "From"
+            ],
+            "value": "",
+            "cols": [
+              5,
+              6
+            ],
+            "fill": {
+              "field": "period_from",
+              "maxLength": 8,
+              "tooltip": "From: left blank by Vantage, to fill in."
+            }
+          },
+          {
+            "key": "period_to",
+            "label": [
+              "To"
+            ],
+            "value": "20261101",
+            "cols": [
+              6,
+              8
+            ]
+          }
+        ],
+        [
+          {
+            "key": "senior_last",
+            "label": [
+              "Marine Performing Counseling (Reporting Senior)",
+              "Last Name"
+            ],
+            "value": "LOPEZ",
+            "cols": [
+              0,
+              1
+            ]
+          },
+          {
+            "key": "senior_first",
+            "label": [
+              "First Name"
+            ],
+            "value": "MARIA",
+            "cols": [
+              1,
+              2
+            ]
+          },
+          {
+            "key": "senior_mi",
+            "label": [
+              "MI"
+            ],
+            "value": "",
+            "cols": [
+              2,
+              3
+            ],
+            "fill": {
+              "field": "senior_mi",
+              "maxLength": 1,
+              "tooltip": "MI: left blank by Vantage, to fill in."
+            }
+          },
+          {
+            "key": "senior_edipi",
+            "label": [
+              "EDIPI"
+            ],
+            "value": "",
+            "cols": [
+              3,
+              4
+            ],
+            "fill": {
+              "field": "senior_edipi",
+              "maxLength": 10,
+              "tooltip": "EDIPI: not on this person's Vantage profile. Type it here; once filled in, this file holds PII."
+            }
+          },
+          {
+            "key": "senior_rank",
+            "label": [
+              "Rank"
+            ],
+            "value": "SGT",
+            "cols": [
+              4,
+              5
+            ]
+          },
+          {
+            "key": "senior_billet",
+            "label": [
+              "Billet"
+            ],
+            "value": "",
+            "cols": [
+              5,
+              8
+            ],
+            "fill": {
+              "field": "senior_billet",
+              "tooltip": "Billet: left blank by Vantage, to fill in."
+            }
+          }
+        ]
+      ]
+    },
+    "billet": {
+      "heading": "B. BILLET TITLE",
+      "note": "(description if required)",
+      "box": {
+        "key": "billet_title",
+        "label": [
+          "Billet Title"
+        ],
+        "value": "FISCAL CLERK",
+        "cols": [
+          0,
+          8
+        ]
+      }
+    },
+    "sections": [
+      {
+        "key": "accomplishments",
+        "heading": "C. MAJOR ACCOMPLISHMENTS/SIGNIFICANT EVENTS",
+        "parts": [
+          {
+            "label": null,
+            "text": "Steady."
+          }
+        ]
+      },
+      {
+        "key": "evaluation",
+        "heading": "D. EVALUATION OF PERFORMANCE THIS PERIOD",
+        "parts": [
+          {
+            "label": null,
+            "text": "A short summary."
+          },
+          {
+            "label": "Areas to improve",
+            "text": "Delegate more."
+          }
+        ]
+      },
+      {
+        "key": "tasks",
+        "heading": "E. TASKS ASSIGNED NEXT PERIOD",
+        "parts": [
+          {
+            "label": null,
+            "text": "Close the backlog."
+          }
+        ]
+      },
+      {
+        "key": "comments",
+        "heading": "F. ADDITIONAL COMMENTS",
+        "parts": [
+          {
+            "label": null,
+            "text": "Target date for next counseling: 20261201."
+          }
+        ]
+      }
+    ],
+    "certification": {
+      "heading": "G. CERTIFICATION",
+      "rows": [
+        {
+          "key": "senior_signature",
+          "label": "Signature of Marine Performing Counseling (Reporting Senior)",
+          "date": {
+            "key": "senior_signed",
+            "label": [
+              "Date"
+            ],
+            "value": "",
+            "cols": [
+              5,
+              8
+            ],
+            "fill": {
+              "field": "senior_signed",
+              "maxLength": 8,
+              "tooltip": "Date: left blank by Vantage, to fill in."
+            }
+          }
+        },
+        {
+          "key": "reported_signature",
+          "label": "Signature of Marine Reported On",
+          "date": {
+            "key": "reported_signed",
+            "label": [
+              "Date"
+            ],
+            "value": "",
+            "cols": [
+              5,
+              8
+            ],
+            "fill": {
+              "field": "reported_signed",
+              "maxLength": 8,
+              "tooltip": "Date: left blank by Vantage, to fill in."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "particulars": {
+    "subject": {
+      "name": "Diaz, Ana",
+      "rank": "Cpl",
+      "grade": "E-4",
+      "mos": "3451",
+      "billet": "Fiscal clerk",
+      "unit": "G-8 Comptroller"
+    },
+    "counselor": {
+      "name": "Lopez, Maria",
+      "rank": "Sgt"
+    }
+  },
+  "particulars_as_of": "finalized",
+  "edipi": {
+    "reported": true,
+    "senior": false,
+    "yours": "reported"
+  },
+  "date": "2026-11-01",
+  "type": "quarterly",
+  "type_label": "Quarterly",
+  "follow_up_date": "2026-12-01",
+  "finalized": {
+    "at": "2026-11-01T15:00:00.000Z",
+    "by": "Sgt Lopez, Maria"
+  },
+  "acknowledgement": {
+    "at": null,
+    "due": true
+  },
+  "amendments": [
+    {
+      "revision": 2,
+      "at": "2026-11-02T10:00:00.000Z",
+      "by": "SSgt Reyes, Sam",
+      "reason": "Wrong date.",
+      "changed": [
+        "Date"
+      ],
+      "acknowledged_at": "2026-11-01T18:00:00.000Z"
+    }
+  ],
+  "amendments_total": 1,
+  "superseded_at": null,
+  "marking": "CUI//PRVCY",
+  "generated": {
+    "on": "2026-11-13",
+    "by": "Sgt Lopez, Maria",
+    "zone": "America/New_York"
+  },
+  "source": "COUNSELING WORKSHEET (references NAVMC 2795 (Guide to Counseling), MCI 8002, MCI 7104, IRAM, MCO P1610.7E (PES)), drawn box for box by Vantage from the structured counseling record.",
+  "notices": [
+    "Documentation of a counseling session is for use only by the senior and the junior (NAVMC 2795, para 3005.1.i).",
+    "Each EDIPI box prints that person's EDIPI from their own Vantage profile, on the copy for the Marine and the counselor only. One left blank is not on that person's profile: they add it there, or type it into the downloaded PDF or write it on the printed copy. With an EDIPI on it, this file or paper holds PII and is handled as such.",
+    "Boxes Vantage does not hold (date of rank, billet MOS, the start of the period covered, the signature dates, and anything else left empty) are blank to fill in, in the PDF or by hand."
+  ]
+}

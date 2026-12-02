@@ -6,9 +6,9 @@ import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
-import { ENTERPRISE_GUIDANCE_AUTHORITIES } from '../../shared/caseDiagnosis';
+import { ENTERPRISE_GUIDANCE_AUTHORITIES } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
-import { useAdmin } from './sections';
+import { useAdmin } from './useAdmin';
 
 /**
  * Official policy and official system guidance the case diagnoser cites in every Unit Instance (ADR-0022), ranked first.

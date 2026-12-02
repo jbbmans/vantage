@@ -1,5 +1,7 @@
 import { FITREP_METHOD, type FitrepMethod, type Occasion, type ReportType, type Third } from './fitrepMethod.ts';
 import type { TableVersion } from './versioned.ts';
+import { isoDay } from './metrics.ts';
+import { finiteNumber } from './metricEngine.ts';
 
 /**
  * Where each fitness report the Marine received stands (ADR-0047): its Fitness Report Average, its place in the
@@ -29,7 +31,6 @@ export interface FitnessReportInput {
 export const round2 = (x: number) => Math.round(x * 100 + 1e-7) / 100;
 export const fig = (x: number) => round2(x).toFixed(2);
 const MINUS = '−';
-const num = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 export const methodOn = (on: string): TableVersion<FitrepMethod> => FITREP_METHOD.inForce(on) ?? FITREP_METHOD.versions[0];
 
@@ -52,7 +53,7 @@ export function averageOfMarks(marks: string | null | undefined, method: FitrepM
 export function reportAverage(r: FitnessReportInput, method: FitrepMethod): Average | null {
   const fromMarks = averageOfMarks(r.marks, method);
   if (fromMarks) return fromMarks;
-  const printed = num(r.rpt_avg);
+  const printed = finiteNumber(r.rpt_avg);
   return printed == null ? null : { value: round2(printed), sum: null, observed: null, source: 'printed' };
 }
 
@@ -121,12 +122,12 @@ const away = (d: number, what: string, value: number) => (Math.abs(d) < 0.005 ? 
 export function standingOf(r: FitnessReportInput, method: FitrepMethod = methodOn(today()).data): ReportStanding {
   const average = reportAverage(r, method);
   const notes: string[] = [];
-  const printedAvg = num(r.rpt_avg);
+  const printedAvg = finiteNumber(r.rpt_avg);
   if (average?.source === 'marks' && printedAvg != null && round2(printedAvg) !== average.value) notes.push(`The marks average ${fig(average.value)}; the RPT Avg entered is ${fig(printedAvg)}. The marks are used.`);
-  const rsAvg = num(r.rs_avg); const rsHigh = num(r.rs_high);
-  const size = num(r.reports_cumulative);
-  const procSize = num(r.reports_at_processing);
-  const printedProc = num(r.rv_at_processing);
+  const rsAvg = finiteNumber(r.rs_avg); const rsHigh = finiteNumber(r.rs_high);
+  const size = finiteNumber(r.reports_cumulative);
+  const procSize = finiteNumber(r.reports_at_processing);
+  const printedProc = finiteNumber(r.rv_at_processing);
   // The profile at processing held no more reports than it does now, so a profile under the minimum now was under it then.
   const atProcessing = { value: printedProc, reason: noValueReason(r, method, procSize ?? size) };
   if (atProcessing.reason) atProcessing.value = null;
@@ -144,7 +145,7 @@ export function standingOf(r: FitnessReportInput, method: FitrepMethod = methodO
   const rv = relativeValue(average.value, rsAvg, rsHigh, method);
   if (!rv) return { ...base, position, reason: `The RS Avg and RS High entered are both ${fig(rsAvg)} and this report’s average is below them. The MBS rounds both to two places, so the spread of the profile is too small to work a value from. Your MBS prints the value.` };
   if (rv.capped) notes.push('This report’s average is above the RS High entered, which the profile’s high cannot be. Check the figures against your MBS.');
-  const printedCum = num(r.cum_rv_printed);
+  const printedCum = finiteNumber(r.cum_rv_printed);
   // In whole hundredths, as both are printed: one hundredth apart is the last place, more is a different figure.
   const check = printedCum != null && Math.abs(Math.round(printedCum * 100 + 1e-7) - Math.round(rv.value * 100 + 1e-7)) > 1
     ? `Your MBS prints ${fig(printedCum)}; these figures work to ${fig(rv.value)}. The MBS is the record: check the RS Avg and RS High you copied.`
@@ -251,8 +252,5 @@ export function project(input: ProjectionInput, method: FitrepMethod = methodOn(
   return { fra, profile: { before, after }, rv, third: rv ? thirdOf(rv.value, method) : null, reason, earlier, targets, observed };
 }
 
-function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+function today(): string { return isoDay(new Date()); }
 export { today as standingDay };

@@ -11,7 +11,7 @@ import { CheckList, plural, type HealthCheck } from '@/components/InstanceOperat
 import * as api from '@/lib/api';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { visualOf } from '../../shared/unitAnalytics';
-import { useAdmin } from './sections';
+import { useAdmin } from './useAdmin';
 import { usePlatformCan } from './people';
 import { BACKUP_TONE, Failed, ReviewUpgradeDialog, SCHEMA_TONE, UPGRADE_RESULT, mb, type OperationsReport, type TaskResult, type UpgradeRecordView } from './operations';
 import { RunAnswerNote, RunHistory, useRunNow, type JobRunView, type JobView } from './jobs';

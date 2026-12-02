@@ -1,4 +1,4 @@
-import { formatNumber } from '../metrics.ts';
+import { escapeRe, formatNumber } from '../metrics.ts';
 import { unitFor } from './units.ts';
 import { clauseOf, type Fact } from './facts.ts';
 import { shortMoney } from './score.ts';
@@ -200,7 +200,6 @@ export function connectorFor(type: string | null | undefined, summable: boolean,
   return c;
 }
 
-const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const inParens = (text: string, at: number) => (text.slice(0, at).match(/\(/g) || []).length > (text.slice(0, at).match(/\)/g) || []).length;
 
 /**

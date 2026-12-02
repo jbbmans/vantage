@@ -12,7 +12,7 @@ import { PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
 import { can, useIdentity, useMetrics, useTeam } from '@/lib/queries';
 import { usePlace } from '@/lib/place';
-import { cn, formatRange } from '@/lib/utils';
+import { cn, formatRange, humanize } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { PERMISSIONS } from '../../shared/permissions';
 import { EVAL_AREAS, TRAINING_TYPES } from '../../shared/constants';
@@ -41,7 +41,6 @@ function fileHint(doc: ReportDocument, fmt: ReportFileFormat): string {
   }
   return hint;
 }
-const humanize = (v: string) => v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** The query a report runs with: its type, whom it is about, and only the filters it takes. */
 function cleanParams(form: Params, spec: ReportSpec): Params {

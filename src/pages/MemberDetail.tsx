@@ -20,7 +20,7 @@ import { MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import { DEFAULT_PERIOD, aggregateMetrics, formatDollars, formatNumber, rangeForPeriod, dayKey, NO_VALUE } from '../../shared/metrics';
-import { trackForGrade, trackMeta, mapAreaToTrack } from '../../shared/evaluation';
+import { trackForGrade, trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
 import { estimateJepes } from '../../shared/jepesEstimate';
 import { EstimateBreakdown, EstimateSources, EstimateTotal } from '@/components/JepesEstimate';
 import { SharedFitnessReports } from '@/components/FitrepStanding';

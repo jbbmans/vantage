@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { formatDate } from '../../shared/metrics';
+import { formatDate, isoDay } from '../../shared/metrics';
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
@@ -28,6 +28,8 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 export const initials = (first?: string | null, last?: string | null) => `${(first || '').charAt(0)}${(last || '').charAt(0)}`.toUpperCase() || 'V';
 export const fullName = (p?: { first_name?: string | null; last_name?: string | null; rank_abbr?: string | null; rank?: { abbr?: string } | null } | null) =>
   p ? `${p.rank_abbr || p.rank?.abbr || ''} ${p.first_name || ''} ${p.last_name || ''}`.replace(/\s+/g, ' ').trim() : '';
+/** Rank and last name, as a list or a sentence names someone. */
+export const shortName = (p: { rank_abbr?: string | null; last_name: string }) => `${p.rank_abbr || ''} ${p.last_name}`.trim();
 export const humanize = (s?: string | null) => String(s || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 export const timeAgo = (iso?: string | null) => {
   if (!iso) return '';
@@ -45,11 +47,8 @@ export const timeAgo = (iso?: string | null) => {
 export const formatRange = (from?: string | null, to?: string | null) => `${formatDate(from)} – ${formatDate(to)}`;
 /** A moment in a record's history, written out in full: "28 Sep 26 1432". Relative times alone do not hold up in a review. */
 export const formatStamp = (iso?: string | null) => (iso ? formatDate(iso, 'dd MMM yy HHmm') : '');
-/** YYYY-MM-DD on the viewer's own calendar. toISOString gives the UTC day, which is already tomorrow every US evening. */
-export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export { isoDay };
 export const todayIso = () => isoDay(new Date());
-/** The last `days` calendar days, today included. */
-export { lastDays } from './periodParams';
 
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => (typeof window === 'undefined' ? false : window.matchMedia?.(query).matches ?? false));

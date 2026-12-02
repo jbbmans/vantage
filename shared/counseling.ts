@@ -14,11 +14,6 @@ import type { COUNSELING_TYPES } from './constants.ts';
 /** Where a counseling stands. A draft is its counselor's alone; one in review is its counselor's and its Marine's. */
 export const COUNSELING_STAGES = ['draft', 'review', 'final'] as const;
 export type CounselingStage = (typeof COUNSELING_STAGES)[number];
-export const COUNSELING_STAGE_LABELS: Record<CounselingStage, string> = { draft: 'Draft', review: 'Shared for review', final: 'Final' };
-
-/** What can be asked of a counseling's workflow, each its own route under /api/records/counselings/:id. */
-export const COUNSELING_ACTIONS = ['share', 'withdraw', 'finalize', 'amend', 'acknowledge'] as const;
-export type CounselingAction = (typeof COUNSELING_ACTIONS)[number];
 
 /** What a counseling says: what a revision keeps, and what an amendment may change. Never its stage, people or stamps. */
 export const COUNSELING_CONTENT = ['date', 'type', 'counselor_name', 'summary', 'strengths', 'improvements', 'goals_set', 'follow_up_date'] as const;
@@ -399,8 +394,6 @@ export function dayOf(iso: string, zone?: string | null): string {
     return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : iso.slice(0, 10);
   } catch { return iso.slice(0, 10); }
 }
-
-export const personLine = (p: { name: string; rank: string | null } | null) => (p ? `${p.rank ? `${p.rank} ` : ''}${p.name}` : '');
 
 /** Where the counseling stands in Vantage, said beside the form's two signature lines (the form's own lines stay blank to sign). */
 export function signatureNotes(doc: Pick<CounselingDocument, 'own_notes' | 'stage' | 'acknowledgement' | 'finalized'> & { generated?: { zone?: string } }): { subject: string; counselor: string } {

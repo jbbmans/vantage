@@ -6,8 +6,11 @@ import { VERSION } from './version.ts';
 import { closeAuditSink } from './services/auditSink.ts';
 import { writeLineage } from './services/recovery.ts';
 import { readCrls, crlStamp } from './auth/crl.ts';
+import { sweepSpools } from './lib/spool.ts';
 
 const config = loadConfig();
+// A file a stopped process was drawing for download holds someone's records: what an earlier run left is removed (ADR-0057).
+sweepSpools();
 const ctx = createContext(config);
 const app = createApp(ctx);
 const stopSchedulers = startSchedulers(ctx);

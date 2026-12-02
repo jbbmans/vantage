@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import { can, PERMISSIONS, positionIn, scopeFor, scopesFor, isUnitOwner, orgOfUnit, detailUnitsFor, subtreeIds, unitTree, seatedLeader, sameInstance, type Scope } from '../authz/scope.ts';
-import { badRequest, conflict, forbidden, notFound, HttpError } from '../lib/errors.ts';
+import { badRequest, conflict, forbidden, notFound, HttpError, isBoundaryRefusal } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
@@ -645,7 +645,6 @@ export type BulkRequest = z.infer<typeof bulkSchema>;
 const MEMBERSHIP_ACTIONS = new Set<BulkRequest['action']>(['supervisor', 'checked_in', 'assignment_start', 'assignment_end', 'billet']);
 
 class Rollback extends Error {}
-const isBoundaryRefusal = (e: unknown) => e instanceof Error && (e as { code?: string }).code === 'SQLITE_CONSTRAINT_TRIGGER' && e.message.startsWith('cross_instance:');
 
 /**
  * One change to many Marines at once, from a roster view (ADR-0017). Every row is decided exactly as it would be alone,

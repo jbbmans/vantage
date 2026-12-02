@@ -1,4 +1,4 @@
-import { formatNumber } from '../metrics.ts';
+import { capitalize, formatNumber, pluralFormatted } from '../metrics.ts';
 
 /**
  * The one grade for written input (ADR-0045): the same five parts for the narrative the writer wrote and for the text
@@ -74,16 +74,14 @@ const FIELD: Record<Exclude<PartKey, 'fit'>, (areaField: string) => string> = {
 };
 
 const share = (of: number, k: number, n: number) => (n ? Math.round((of * k) / n) : 0);
-const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 // Area names hold "and" of their own ("Intellect and Wisdom"), so a list of more than one quotes each.
 const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).map((i) => `“${i}”`).join(', ')} and “${items.at(-1)}”`);
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Result", or for an edit with typed sentences, "Result (3) and your edited text (1)". */
 function source(field: string, entry: number, typed: number): string {
-  if (!typed) return capital(field);
+  if (!typed) return capitalize(field);
   if (!entry) return 'Your edited text';
-  return `${capital(field)} (${formatNumber(entry)}) and your edited text (${formatNumber(typed)})`;
+  return `${capitalize(field)} (${formatNumber(entry)}) and your edited text (${formatNumber(typed)})`;
 }
 
 /**
@@ -92,7 +90,7 @@ function source(field: string, entry: number, typed: number): string {
  */
 function ask(short: number, points: number, edited: boolean, forEntry: (n: number) => string, forEdit: (n: number) => string) {
   if (!points || !short) return null;
-  return { text: capital(edited ? forEdit(short) : forEntry(short)), points };
+  return { text: capitalize(edited ? forEdit(short) : forEntry(short)), points };
 }
 
 /**
@@ -105,14 +103,14 @@ export function gradeOf(readings: readonly Reading[], layout: GradeLayout): { sc
   const missingAreas = layout.expected.filter((a) => !covered.includes(a));
   const fits = layout.length <= layout.limit;
   const typedClaims = claims.filter((r) => r.from === 'typed').length;
-  const sentences = (n: number) => plural(n, 'sentence');
+  const sentences = (n: number) => pluralFormatted(n, 'sentence');
   const of = (key: PartKey) => GRADE_PARTS.find((p) => p.key === key)!;
 
   const coverageEarned = share(of('coverage').of, covered.length, layout.expected.length);
   const areaTyped = readings.filter((r) => r.from === 'typed').length;
   const parts: ReviewPart[] = [{
-    ...of('coverage'), earned: coverageEarned, note: `${covered.length} of ${plural(layout.expected.length, 'area')}`,
-    from: areaTyped ? source(`each entry's ${FIELD.coverage(layout.areaField)}`, readings.length - areaTyped, areaTyped) : capital(`each entry's ${FIELD.coverage(layout.areaField)}`),
+    ...of('coverage'), earned: coverageEarned, note: `${covered.length} of ${pluralFormatted(layout.expected.length, 'area')}`,
+    from: areaTyped ? source(`each entry's ${FIELD.coverage(layout.areaField)}`, readings.length - areaTyped, areaTyped) : capitalize(`each entry's ${FIELD.coverage(layout.areaField)}`),
     raise: missingAreas.length ? { text: layout.edited ? `Add a sentence under ${list(missingAreas)}` : `Log work under ${list(missingAreas)}`, points: of('coverage').of - coverageEarned } : null,
   }];
 
@@ -140,7 +138,7 @@ export function gradeOf(readings: readonly Reading[], layout: GradeLayout): { sc
     ...fit, earned: fitEarned, note: `${formatNumber(layout.length)} of ${formatNumber(layout.limit)} characters`,
     from: `The text against the ${formatNumber(layout.limit)}-character limit`,
     raise: fitEarned === fit.of || !layout.length ? null
-      : !fits ? { text: `Cut ${plural(layout.length - layout.limit, 'character')}`, points: fit.of - fitEarned }
+      : !fits ? { text: `Cut ${pluralFormatted(layout.length - layout.limit, 'character')}`, points: fit.of - fitEarned }
       : { text: layout.edited ? `Bring it to at least ${formatNumber(full)} characters` : `Log more work, with outcomes, to fill at least ${formatNumber(full)} characters`, points: fit.of - fitEarned },
   });
 

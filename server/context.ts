@@ -70,6 +70,9 @@ export interface SessionUser {
   timezone?: string | null;
 }
 
+/** A person as notices and histories name them: first and last name, or the username when both are blank. */
+export const whoActs = (user: Pick<SessionUser, 'first_name' | 'last_name' | 'username'>) => `${user.first_name} ${user.last_name}`.trim() || user.username;
+
 declare module 'express-serve-static-core' {
   interface Request {
     ctx: AppContext;

@@ -1,0 +1,593 @@
+{
+  "title": "JEPES input",
+  "subject": "Cpl Ana Diaz",
+  "unitLine": "",
+  "period": "01 JUL 26 to 30 SEP 26",
+  "track": "jepes",
+  "generatedAt": "2026-10-01",
+  "narrative": {
+    "text": "MOS and/or Mission Accomplishment\n-Processed 12 military interdepartmental purchase requests (MIPRs) obligating $240,000 in the Defense Agencies Initiative (DAI), resulting in zero returns.\n-Reconciled 30 unliquidated obligations (ULOs) totaling $1,118 in DAI for G-8, clearing the backlog.\n-Reviewed the FY close package, covering $5M.\nLeadership\n-Led PT for 22 Marines.",
+    "length": 371,
+    "limit": 1000,
+    "fits": true,
+    "periodLabel": "01 JUL 26 to 30 SEP 26",
+    "used": 4,
+    "omitted": 0,
+    "areas": [
+      {
+        "area": "MOS / Mission Accomplishment",
+        "label": "MISSION",
+        "count": 3,
+        "included": 3,
+        "available": 3,
+        "inferred": 0
+      },
+      {
+        "area": "Leadership",
+        "label": "LEADERSHIP",
+        "count": 1,
+        "included": 1,
+        "available": 1,
+        "inferred": 0
+      }
+    ],
+    "sentences": [
+      {
+        "key": "19743882-f671-4157-b9a4-f0636620dcfe",
+        "area": "MOS / Mission Accomplishment",
+        "kind": "entry",
+        "text": "Processed 12 military interdepartmental purchase requests (MIPRs) obligating $240,000 in the Defense Agencies Initiative (DAI), resulting in zero returns.",
+        "sources": [
+          "19743882-f671-4157-b9a4-f0636620dcfe"
+        ],
+        "covers": [
+          "19743882-f671-4157-b9a4-f0636620dcfe"
+        ],
+        "score": 10.3,
+        "tier": 2,
+        "reasons": [
+          "measured outcome",
+          "$240K obligated",
+          "largest count of MIPRs",
+          "12 MIPRs"
+        ],
+        "attribute": "Performance",
+        "compact": false,
+        "pinned": false,
+        "hasResult": true,
+        "measured": true,
+        "verb": "process",
+        "verbStrength": 2
+      },
+      {
+        "key": "608a9200-40e5-4903-b831-4d7e9a4e42f4",
+        "area": "MOS / Mission Accomplishment",
+        "kind": "entry",
+        "text": "Reconciled 30 unliquidated obligations (ULOs) totaling $1,118 in DAI for G-8, clearing the backlog.",
+        "sources": [
+          "608a9200-40e5-4903-b831-4d7e9a4e42f4"
+        ],
+        "covers": [
+          "608a9200-40e5-4903-b831-4d7e9a4e42f4"
+        ],
+        "score": 6.7,
+        "tier": 1,
+        "reasons": [
+          "outcome stated",
+          "$1,118 reconciled",
+          "largest count of ULOs",
+          "30 ULOs",
+          "strong verb (reconciled)"
+        ],
+        "attribute": "Performance",
+        "compact": false,
+        "pinned": false,
+        "hasResult": true,
+        "measured": true,
+        "verb": "reconcile",
+        "verbStrength": 3
+      },
+      {
+        "key": "edb974a1-8f77-48c0-ba92-782da0dd9b72",
+        "area": "MOS / Mission Accomplishment",
+        "kind": "entry",
+        "text": "Reviewed the FY close package, covering $5M.",
+        "sources": [
+          "edb974a1-8f77-48c0-ba92-782da0dd9b72"
+        ],
+        "covers": [
+          "edb974a1-8f77-48c0-ba92-782da0dd9b72"
+        ],
+        "score": 2,
+        "tier": 0,
+        "reasons": [
+          "no outcome",
+          "$5M reviewed"
+        ],
+        "attribute": "Proficiency",
+        "compact": false,
+        "pinned": false,
+        "hasResult": false,
+        "measured": true,
+        "verb": "review",
+        "verbStrength": 2
+      },
+      {
+        "key": "27f2e513-561a-400c-ada2-26074643254e",
+        "area": "Leadership",
+        "kind": "entry",
+        "text": "Led PT for 22 Marines.",
+        "sources": [
+          "27f2e513-561a-400c-ada2-26074643254e"
+        ],
+        "covers": [
+          "27f2e513-561a-400c-ada2-26074643254e"
+        ],
+        "score": 3.1,
+        "tier": 0,
+        "reasons": [
+          "no outcome",
+          "22 people led or trained",
+          "strong verb (led)"
+        ],
+        "attribute": "Leading Subordinates",
+        "compact": false,
+        "pinned": false,
+        "hasResult": false,
+        "measured": true,
+        "verb": "lead",
+        "verbStrength": 3
+      }
+    ],
+    "left": [],
+    "facts": [
+      {
+        "key": "27f2e513-561a-400c-ada2-26074643254e",
+        "sources": [
+          "27f2e513-561a-400c-ada2-26074643254e"
+        ],
+        "area": "Leadership",
+        "areaKind": "leadership",
+        "areaInferred": false,
+        "date": "2026-09-02",
+        "category": "Leadership",
+        "verb": {
+          "lemma": "lead",
+          "past": "led",
+          "kind": "lead",
+          "strength": 3
+        },
+        "opener": "Led",
+        "rest": "PT for 22 Marines",
+        "purpose": null,
+        "quantity": {
+          "n": 22,
+          "unit": "Marines",
+          "kind": "people"
+        },
+        "money": null,
+        "people": 22,
+        "result": null,
+        "system": null,
+        "organization": null,
+        "attribute": "Leading Subordinates",
+        "attributes": [
+          "Leading Subordinates"
+        ],
+        "edits": [],
+        "issues": [
+          {
+            "code": "outcome",
+            "message": "No outcome",
+            "advice": "Add what came of it: a number that changed, a deadline met, a problem that did not come back."
+          }
+        ],
+        "strongResult": false,
+        "held": null
+      },
+      {
+        "key": "edb974a1-8f77-48c0-ba92-782da0dd9b72",
+        "sources": [
+          "edb974a1-8f77-48c0-ba92-782da0dd9b72"
+        ],
+        "area": "MOS / Mission Accomplishment",
+        "areaKind": "mission",
+        "areaInferred": false,
+        "date": "2026-09-01",
+        "category": "Fiscal & Financial",
+        "verb": {
+          "lemma": "review",
+          "past": "reviewed",
+          "kind": "analyze",
+          "strength": 2
+        },
+        "opener": "Reviewed",
+        "rest": "the FY close package",
+        "purpose": null,
+        "quantity": null,
+        "money": {
+          "amount": 5000000,
+          "type": "reviewed",
+          "summable": false
+        },
+        "people": null,
+        "result": null,
+        "system": null,
+        "organization": null,
+        "attribute": "Proficiency",
+        "attributes": [
+          "Proficiency"
+        ],
+        "edits": [],
+        "issues": [
+          {
+            "code": "outcome",
+            "message": "No outcome",
+            "advice": "Add what came of it: a number that changed, a deadline met, a problem that did not come back."
+          }
+        ],
+        "strongResult": false,
+        "held": null
+      },
+      {
+        "key": "19743882-f671-4157-b9a4-f0636620dcfe",
+        "sources": [
+          "19743882-f671-4157-b9a4-f0636620dcfe"
+        ],
+        "area": "MOS / Mission Accomplishment",
+        "areaKind": "mission",
+        "areaInferred": false,
+        "date": "2026-08-11",
+        "category": "Fiscal & Financial",
+        "verb": {
+          "lemma": "process",
+          "past": "processed",
+          "kind": "execute",
+          "strength": 2
+        },
+        "opener": "Processed",
+        "rest": "12 MIPRs",
+        "purpose": null,
+        "quantity": {
+          "n": 12,
+          "unit": "MIPRs",
+          "kind": "item"
+        },
+        "money": {
+          "amount": 240000,
+          "type": "obligated",
+          "summable": true
+        },
+        "people": null,
+        "result": "zero returns",
+        "system": "DAI",
+        "organization": null,
+        "attribute": "Performance",
+        "attributes": [
+          "Performance"
+        ],
+        "edits": [],
+        "issues": [],
+        "strongResult": true,
+        "held": null
+      },
+      {
+        "key": "608a9200-40e5-4903-b831-4d7e9a4e42f4",
+        "sources": [
+          "608a9200-40e5-4903-b831-4d7e9a4e42f4"
+        ],
+        "area": "MOS / Mission Accomplishment",
+        "areaKind": "mission",
+        "areaInferred": false,
+        "date": "2026-07-06",
+        "category": "Fiscal & Financial",
+        "verb": {
+          "lemma": "reconcile",
+          "past": "reconciled",
+          "kind": "finance",
+          "strength": 3
+        },
+        "opener": "Reconciled",
+        "rest": "30 ULOs in DAI",
+        "purpose": null,
+        "quantity": {
+          "n": 30,
+          "unit": "ULOs",
+          "kind": "item"
+        },
+        "money": {
+          "amount": 1118.38,
+          "type": "reconciled",
+          "summable": true
+        },
+        "people": null,
+        "result": "cleared the backlog",
+        "system": "DAI",
+        "organization": "G-8",
+        "attribute": "Performance",
+        "attributes": [
+          "Performance"
+        ],
+        "edits": [],
+        "issues": [],
+        "strongResult": false,
+        "held": null
+      }
+    ],
+    "held": [],
+    "seed": 0,
+    "density": "auto",
+    "format": "bullets",
+    "spellOut": true,
+    "review": {
+      "score": 75,
+      "grade": "Solid",
+      "parts": [
+        {
+          "key": "coverage",
+          "label": "Areas covered",
+          "of": 25,
+          "earned": 17,
+          "note": "2 of 3 areas",
+          "from": "Each entry's JEPES area",
+          "raise": {
+            "text": "Log work under Individual Character",
+            "points": 8
+          }
+        },
+        {
+          "key": "outcomes",
+          "label": "Outcomes stated",
+          "of": 25,
+          "earned": 13,
+          "note": "2 of 4 sentences",
+          "from": "Result",
+          "raise": {
+            "text": "Fill in Result on the entries behind 2 sentences",
+            "points": 12
+          }
+        },
+        {
+          "key": "measured",
+          "label": "Numbers",
+          "of": 20,
+          "earned": 20,
+          "note": "4 of 4 sentences",
+          "from": "Action amount, Transaction value, or a number in Title or Result",
+          "raise": null
+        },
+        {
+          "key": "verbs",
+          "label": "Strong openings",
+          "of": 15,
+          "earned": 15,
+          "note": "4 of 4 sentences",
+          "from": "The first word of Title",
+          "raise": null
+        },
+        {
+          "key": "fit",
+          "label": "Length",
+          "of": 15,
+          "earned": 10,
+          "note": "371 of 1,000 characters",
+          "from": "The text against the 1,000-character limit",
+          "raise": {
+            "text": "Log more work, with outcomes, to fill at least 600 characters",
+            "points": 5
+          }
+        }
+      ],
+      "findings": [
+        {
+          "id": "outcome:27f2e513-561a-400c-ada2-26074643254e",
+          "tone": "fix",
+          "basis": "guidance",
+          "cite": "MCO 1616.1, App. E",
+          "title": "Add what came of “Led PT for 22 Marines”",
+          "detail": "A sentence with an outcome is the one your reporting chain can use: what changed, how much, by when.",
+          "sources": [
+            "27f2e513-561a-400c-ada2-26074643254e"
+          ],
+          "area": "Leadership",
+          "action": {
+            "kind": "open"
+          }
+        },
+        {
+          "id": "outcome:edb974a1-8f77-48c0-ba92-782da0dd9b72",
+          "tone": "fix",
+          "basis": "guidance",
+          "cite": "MCO 1616.1, App. E",
+          "title": "Add what came of “Reviewed the FY close package”",
+          "detail": "A sentence with an outcome is the one your reporting chain can use: what changed, how much, by when.",
+          "sources": [
+            "edb974a1-8f77-48c0-ba92-782da0dd9b72"
+          ],
+          "area": "MOS / Mission Accomplishment",
+          "action": {
+            "kind": "open"
+          }
+        },
+        {
+          "id": "empty:Individual Character",
+          "tone": "consider",
+          "title": "Nothing for Individual Character yet",
+          "area": "Individual Character",
+          "action": {
+            "kind": "log",
+            "prompt": "Volunteered "
+          },
+          "detail": "Extra work taken on unasked, volunteering, sustained effort, doing the right thing when it cost something. Log one with what it showed. Command input is marked on all three lines, and accomplishments should relate directly to them.",
+          "basis": "order",
+          "cite": "MCO 1616.1, App. E"
+        },
+        {
+          "id": "room",
+          "tone": "consider",
+          "basis": "data",
+          "title": "Room for 629 more characters",
+          "detail": "Log more of the work, with outcomes, and the writer will use the space."
+        }
+      ]
+    }
+  },
+  "pkg": [
+    {
+      "area": "Individual Character",
+      "count": 0,
+      "withheld": 0,
+      "rollup": null,
+      "unlisted": 0,
+      "bullets": [],
+      "held": []
+    },
+    {
+      "area": "MOS / Mission Accomplishment",
+      "count": 3,
+      "withheld": 0,
+      "rollup": null,
+      "unlisted": 0,
+      "bullets": [
+        {
+          "id": "19743882-f671-4157-b9a4-f0636620dcfe",
+          "key": "19743882-f671-4157-b9a4-f0636620dcfe",
+          "kind": "entry",
+          "text": "Processed 12 MIPRs obligating $240,000 in DAI, resulting in zero returns.",
+          "date": "2026-08-11",
+          "strength": 5,
+          "tier": 2,
+          "sources": [
+            "19743882-f671-4157-b9a4-f0636620dcfe"
+          ]
+        },
+        {
+          "id": "608a9200-40e5-4903-b831-4d7e9a4e42f4",
+          "key": "608a9200-40e5-4903-b831-4d7e9a4e42f4",
+          "kind": "entry",
+          "text": "Reconciled 30 ULOs totaling $1,118 in DAI for G-8, clearing the backlog.",
+          "date": "2026-07-06",
+          "strength": 4,
+          "tier": 1,
+          "sources": [
+            "608a9200-40e5-4903-b831-4d7e9a4e42f4"
+          ]
+        },
+        {
+          "id": "edb974a1-8f77-48c0-ba92-782da0dd9b72",
+          "key": "edb974a1-8f77-48c0-ba92-782da0dd9b72",
+          "kind": "entry",
+          "text": "Reviewed the FY close package, covering $5M.",
+          "date": "2026-09-01",
+          "strength": 3,
+          "tier": 0,
+          "sources": [
+            "edb974a1-8f77-48c0-ba92-782da0dd9b72"
+          ]
+        }
+      ],
+      "held": []
+    },
+    {
+      "area": "Leadership",
+      "count": 1,
+      "withheld": 0,
+      "rollup": null,
+      "unlisted": 0,
+      "bullets": [
+        {
+          "id": "27f2e513-561a-400c-ada2-26074643254e",
+          "key": "27f2e513-561a-400c-ada2-26074643254e",
+          "kind": "entry",
+          "text": "Led PT for 22 Marines.",
+          "date": "2026-09-02",
+          "strength": 3,
+          "tier": 0,
+          "sources": [
+            "27f2e513-561a-400c-ada2-26074643254e"
+          ]
+        }
+      ],
+      "held": []
+    }
+  ],
+  "metrics": {
+    "totalActivities": 4,
+    "totalQuantity": 64,
+    "totalDollars": 241118.38,
+    "reviewedDollars": 5000000,
+    "byCategory": {
+      "Leadership": {
+        "count": 1,
+        "dollars": 0,
+        "quantity": 22
+      },
+      "Fiscal & Financial": {
+        "count": 3,
+        "dollars": 241118.38,
+        "quantity": 42
+      }
+    },
+    "byArea": {
+      "Leadership": {
+        "count": 1,
+        "dollars": 0,
+        "quantity": 22
+      },
+      "MOS / Mission Accomplishment": {
+        "count": 3,
+        "dollars": 241118.38,
+        "quantity": 42
+      }
+    },
+    "dollarsByType": {
+      "reviewed": 5000000,
+      "obligated": 240000,
+      "reconciled": 1118.38
+    },
+    "byUnit": [
+      {
+        "unit": "ulos",
+        "total": 30,
+        "count": 1
+      },
+      {
+        "unit": "marines",
+        "total": 22,
+        "count": 1
+      },
+      {
+        "unit": "miprs",
+        "total": 12,
+        "count": 1
+      }
+    ],
+    "withOutcome": 2
+  },
+  "counts": {
+    "activities": 4,
+    "awards": 1,
+    "trainingHours": 4
+  },
+  "awards": [
+    {
+      "name": "Certificate of Commendation",
+      "period_start": null,
+      "date": "2026-08-15",
+      "status": "presented"
+    }
+  ],
+  "trainings": [
+    {
+      "title": "Fiscal law",
+      "date": "2026-08-01",
+      "end_date": null,
+      "start_time": null,
+      "end_time": null,
+      "ongoing": 0,
+      "hours": 4,
+      "status": "completed"
+    }
+  ],
+  "worksheet": null
+}

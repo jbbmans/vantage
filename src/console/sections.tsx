@@ -57,9 +57,6 @@ export interface OverviewData {
   catalog: { roles: Record<OrgRoleKey, RoleCatalogEntry>; permissions: PermissionCatalogEntry[] };
 }
 
-// The Overview is the console home (ADR-0052).
-export { default as Overview } from './home';
-
 // People: members, organization roles, and "why can they?"
 
 export function People({ org }: { org: OrgSummary }) {
