@@ -22,6 +22,7 @@ import { WAITING_LABEL, type WaitingCategory } from '../../shared/caseModel';
 import { DRAFT_KIND_LABELS } from '../../shared/draftKinds';
 import { NOTICE_KINDS, isNoticeKind, type NoticeRow } from '../../shared/notifications';
 import { REQUEST_KIND_LABELS } from '../../shared/requestKinds';
+import type { RecordSummary } from '../../shared/api/record';
 import type { RequestSummary } from '../../shared/workflowMessages';
 import { DEFAULT_PERIOD, rangeForPeriod, formatDate, formatNumber } from '../../shared/metrics';
 import { todayActions } from '../../shared/health';
@@ -420,7 +421,7 @@ function Changes() {
 /** The person's own figures and where their goals stand. Reminders with a date are in Needs you, so they are not here too. */
 type Goals = NonNullable<ReturnType<typeof useGoals>['data']>;
 
-function PersonalPanel({ summary, goals, nextStep, stepListed }: { summary: any; goals: Goals; nextStep: NeedStep | null; stepListed: boolean }) {
+function PersonalPanel({ summary, goals, nextStep, stepListed }: { summary: RecordSummary | undefined; goals: Goals; nextStep: NeedStep | null; stepListed: boolean }) {
   const active = goals.filter((g) => g.status === 'active').slice(0, 2);
   const step = stepListed ? null : nextStep;
   return (
