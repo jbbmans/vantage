@@ -833,9 +833,17 @@
         {
           "file": "tests/server/databaseTuneUp.test.ts",
           "test": "a unit window tests both of its ends in the index, before any row of the table is read"
+        },
+        {
+          "file": "tests/server/recordLists.test.ts",
+          "test": "a page reads a fixed number of statements however many Marines are on it, and is audited as them alone"
+        },
+        {
+          "file": "tests/server/correspondencePaging.test.ts",
+          "test": "a page reads a fixed number of statements however many threads are on it, and writes nothing to the audit trail"
         }
       ],
-      "note": "Measured in the container, not on the MCEN host: load at the intended concurrency on the intended hardware is evidence only the host can give. scripts/scale-check.ts gave a worst p95 of 16.3 ms at 1,000 Marines and 50,000 records, timing SQL, not routes. Open mediums: record pages still load and audit a whole list and do not yet say in words that it was cut, Correspondence stops at 300 threads, and unit metrics hold the server for about a second at 50,000 records."
+      "note": "Measured in the container, not on the MCEN host: load at the intended concurrency on the intended hardware is evidence only the host can give. scripts/scale-check.ts gave a worst p95 of 16.3 ms at 1,000 Marines and 50,000 records, timing SQL, not routes. Record pages and Correspondence are read a page at a time (ADR-0058). Open medium: unit metrics hold the server for about a second at 50,000 records."
     },
     {
       "id": "migrations",

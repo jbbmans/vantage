@@ -10,8 +10,9 @@ Round 2, from `35c073b` ([ADR-0058](engineering/ADR/0058-typed-api-split-modules
 schema fingerprint and every route's answer are unchanged, but for three things. The record lists and the
 correspondence list come a page at a time. A task names its project. A correspondence list asked for a work item the
 reader cannot open is refused. What a reader may notice: "Showing N of M" with Show more under Activities, Career's
-lists, Goals, Tasks, Projects and Correspondence; counts past 1,000 read "1,000+"; Today says when the reader holds
-more open tasks or goals than it lists; Activities' search folds case for plain letters only.
+lists, Goals, Tasks, Projects and Correspondence; a list past 1,000 says "more than 1,000" and a menu badge "1000+";
+Today says when the reader holds more open tasks or goals than it lists; sorting Activities by Strongest past 20,000
+entries asks the reader to narrow the list.
 
 - **One typed contract.** `src/lib/api.ts` is one module per server router. Every response body has one type in
   `shared/`, which the route checks (`satisfies`, so the emitted JavaScript is unchanged) and the page reads. A call
@@ -32,11 +33,11 @@ more open tasks or goals than it lists; Activities' search folds case for plain 
 - **Correspondence a page at a time**: a total, the follow-up due count by the Unit Instance's day and a Mine filter
   from the server; the shell's mail badge and the work item's link picker read them. `correspondence-threads-cut-300`
   is closed.
-- **Tests:** `tests/server/recordLists.test.ts` (every list and order paged once, outsiders, filters, summaries, the
-  bin, bounds, statements per page, page-only audit, the import screen, Readiness, a task's project name, the defect
-  probe), `tests/server/correspondencePaging.test.ts` (paging, counts, the Mine filter, the work item refusal, the
-  defect probe), and browser coverage of "Showing N of M", Show more and the server filters in specs 02, 14, 15, 39,
-  48, 49 and 53.
+- **Tests:** `tests/server/recordLists.test.ts` (every list and order paged once, outsiders, filters, search with
+  accents, summaries, the bin, bounds, statements per page, page-only audit, the import screen, Readiness, a task's
+  project name, the defect probe), `tests/server/correspondencePaging.test.ts` (paging, counts, the Mine filter, the
+  work item refusal, the defect probe), and browser coverage of "Showing N of M", Show more and the server filters in
+  specs 02, 14, 15, 39 and 48; specs 49 and 53 wait for the paged Career lists before saying a record is not there.
 
 ## What changed (2026-12-01: speed, part 2)
 
