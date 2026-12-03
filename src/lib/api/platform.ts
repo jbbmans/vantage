@@ -1,6 +1,7 @@
 import type {
-  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, Inventory, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
 } from '../../../shared/api/orgs';
+import type { Inventory } from '../../../shared/privacyInventory';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailSetup, EmailTest, FlagReport,
   InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView, MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess,

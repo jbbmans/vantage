@@ -49,11 +49,12 @@ import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shar
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold, MemberExplanation,
-  LatestChanges, OrgMemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold, MemberExplanation,
+  LatestChanges, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
+import type { Inventory } from '../../shared/privacyInventory.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { ScoringPolicy } from '../../shared/dutyScoring.ts';
 import type { ErrorReportType } from '../../shared/errorReports.ts';
