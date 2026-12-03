@@ -10,6 +10,8 @@ import * as api from '@/lib/api';
 import { formatNumber, NO_VALUE } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { PROCEDURES, PROCEDURE_LIST } from '../../shared/procedures';
+// What the server sends at each step (server/services/intake.ts), as far as this wizard reads it. Filing an error
+// report (ADR-0021) uploads and inspects the same way, so it reads these too.
 import type { ImportJobResult, PreviewResult, SheetSummary, SourceFileRow, SourceInspection } from '../../shared/api/work';
 
 const FIELD_OPTIONS = [

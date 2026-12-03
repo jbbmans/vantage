@@ -186,7 +186,7 @@ export function auditActionsIn(category: AuditCategory): string[] {
 
 /** Whether the chain of entries holds: every entry's seal recomputed, how many there are, and where it broke. */
 export interface ChainCheck { ok: boolean; count: number; reason?: string }
-/** The newest entry of the chain and how many entries it holds. */
+/** The newest entry of the chain and how many entries it holds. Null for an empty log. */
 export interface AuditHead { seq: number; hash: string; count: number }
 /** A head written into the chain: when, by whom, and the entry that holds it. */
 export interface AuditAnchor extends AuditHead { at: string; actor_id: string | null; anchored_seq: number }
