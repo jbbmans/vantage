@@ -78,6 +78,7 @@ export default function Dashboard() {
     tasks: taskList.data?.next ? { total: taskList.data.total ?? 0, more: Boolean(taskList.data.total_more) } : null,
     goals: goalList.data?.next ? { total: goalList.data.total ?? 0, more: Boolean(goalList.data.total_more) } : null,
   };
+  const goalsCut = Boolean(cut.goals);
   const today = todayIso();
   const list = useMemo(() => todayList({
     today, me,
@@ -87,8 +88,10 @@ export default function Dashboard() {
     steps: career.data?.steps,
     drafts: drafts.data?.items,
     dutyReturned: duty.data?.mine.returned,
-    actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end }),
-  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, readiness, track]);
+    actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end })
+      // Counted from a page of more goals that all close soon, the reminder may be short of them all, and says so.
+      .map((a) => (a.key === 'goals-due' && goalsCut && a.count === ownGoals.length ? { ...a, label: `or more ${a.label}` } : a)),
+  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, goalsCut, readiness, track]);
   // A request list that came back at its length may have more. "You asked" lists open requests first, so only its open
   // ones count; they feed both what needs the person (to withdraw) and what waits on others.
   const openAsked = (requests.data?.you_asked || []).filter((r) => r.state === 'open').length;
@@ -175,7 +178,7 @@ function CutNote({ cut }: { cut: Cut }) {
   if (!cut.tasks && !cut.goals) return null;
   return (
     <div className="space-y-1 border-t border-line px-4 py-2 text-xs text-ink-3">
-      {cut.tasks && <p>You hold {howManyHeld(cut.tasks)} open tasks. Today lists the {formatNumber(RECORD_PAGE_MAX)} due soonest. <Link to="/work/tasks" className="text-accent hover:underline">See them all on Tasks</Link></p>}
+      {cut.tasks && <p>You hold {howManyHeld(cut.tasks)} open tasks. Today reads the {formatNumber(RECORD_PAGE_MAX)} due soonest. <Link to="/work/tasks" className="text-accent hover:underline">See them all on Tasks</Link></p>}
       {cut.goals && <p>You have {howManyHeld(cut.goals)} active goals. Today reads the {formatNumber(RECORD_PAGE_MAX)} ending soonest. <Link to="/goals" className="text-accent hover:underline">See them all on Goals</Link></p>}
     </div>
   );
