@@ -303,7 +303,7 @@ function IntegrityBadge({ integrity }: { integrity: { status: string; count: num
  */
 function ApplyProcedure({ itemId, current, onDone }: { itemId: string; current?: string; onDone: () => void }) {
   const toast = useToast();
-  const suggestion = useQuery<{ key: string; why: string } | null>({ queryKey: ['procedure-suggestion', itemId], queryFn: () => api.procedureSuggestion(itemId), staleTime: 60_000, enabled: !current });
+  const suggestion = useQuery({ queryKey: ['procedure-suggestion', itemId], queryFn: () => api.procedureSuggestion(itemId), staleTime: 60_000, enabled: !current });
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
   const key = choice || current || suggestion.data?.key || '';
@@ -579,8 +579,9 @@ function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, 
         <Button variant="primary" loading={busy} onClick={async () => {
           setBusy(true);
           try {
-            const event = await api.calculateCase(itemId, step.key) as { body?: EventBody };
-            const figure = formula && event?.body ? HEADLINE_FIGURE[formula.key]?.(event.body) ?? null : null;
+            // The entry comes back as stored, its body JSON text.
+            const event = await api.calculateCase(itemId, step.key);
+            const figure = formula && event?.body ? HEADLINE_FIGURE[formula.key]?.(JSON.parse(event.body) as EventBody) ?? null : null;
             if (mine?.ok && figure != null) {
               if (mine.cents === figure) toast.success(`Calculated. Your figure matched: ${formatCents(figure)}.`);
               else toast.info(`Calculated: ${formatCents(figure)}. You had ${formatCents(mine.cents)}; the cited inputs below show the difference.`);
@@ -1075,7 +1076,7 @@ function CorrectDialog({ itemId, entry, onClose, onDone }: { itemId: string; ent
 /** Passing held work on, or, for a leader, putting unheld work in somebody's hands. Same record either way. */
 function HandoffDialog({ itemId, version, assigning, onClose, onDone }: { itemId: string; version: number; assigning: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const candidates = useQuery<Array<{ id: string; name: string; rank: string | null }>>({ queryKey: ['handoff-candidates', itemId], queryFn: () => api.handoffCandidates(itemId) });
+  const candidates = useQuery({ queryKey: ['handoff-candidates', itemId], queryFn: () => api.handoffCandidates(itemId) });
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);

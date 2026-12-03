@@ -33,7 +33,16 @@ import { zonedDay, zonedNow } from '../lib/clock.ts';
 import { listItems } from '../services/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { lookupCourse } from '../services/courses.ts';
-import { COURSE_CODE_MAX, cleanCourseCode } from '../../shared/courses.ts';
+import { COURSE_CODE_MAX, cleanCourseCode, type CourseLookup } from '../../shared/courses.ts';
+import type { Comparison } from '../../shared/delta.ts';
+import type { MarineStatistics } from '../../shared/marineStatistics.ts';
+import type {
+  AiAssistResult, AiStatus, AnalysisReport, IngestResult, Maradmin, MaradminList, MaradminMark, MetricContributorList, MetricsReport, Report,
+  ReportDraft, ReportDraftPage, ReportDraftView, SavedRevision, SearchResult, SearchResults,
+} from '../../shared/api/misc.ts';
+
+/** A MARADMIN as stored, its tags and audience JSON text. */
+type MaradminRow = Omit<Maradmin, 'tags' | 'audience'> & { tags: string; audience: string };
 
 export const miscRouter = Router();
 miscRouter.use(requireAuth);
@@ -41,7 +50,7 @@ miscRouter.use(requireAuth);
 miscRouter.post('/events', wrap((req, res) => {
   const events = Array.isArray(req.body?.events) ? req.body.events : [];
   const result = ingest(req.ctx, { id: req.user.id, sessionId: req.sessionId ?? null }, events, 'client');
-  res.status(202).json(result);
+  res.status(202).json(result satisfies IngestResult);
 }));
 
 const reportQuery = z.object({
@@ -124,7 +133,7 @@ const draftListQuery = z.object({ before: z.string().max(200).optional() });
 
 miscRouter.get('/studio/reports', wrap((req, res) => {
   const q = parse(draftListQuery, req.query);
-  res.json(listDrafts(req.ctx, req.user, scopeFor(req.ctx, req.user, req), { before: q.before ?? null }));
+  res.json(listDrafts(req.ctx, req.user, scopeFor(req.ctx, req.user, req), { before: q.before ?? null }) satisfies ReportDraftPage);
 }));
 
 miscRouter.post('/studio/reports', wrap((req, res) => {
@@ -132,7 +141,7 @@ miscRouter.post('/studio/reports', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const draft = createDraft(req.ctx, req.user, scope, { ...q, period_start: q.period_start ?? '', period_end: q.period_end ?? '', subject_id: q.subject_id ?? null, unit_id: q.unit_id ?? null });
   audit(req.ctx, { actor_id: req.user.id, action: 'create_report', entity: 'report_drafts', entity_id: draft.id, subject_id: draft.subject_id, unit_id: draft.unit_id, ip: clientIp(req) });
-  res.status(201).json(draft);
+  res.status(201).json(draft satisfies ReportDraft);
 }));
 
 miscRouter.get('/studio/reports/:id', wrap((req, res) => {
@@ -144,7 +153,7 @@ miscRouter.get('/studio/reports/:id', wrap((req, res) => {
     draft, revisions, latest,
     sources: availableSources(req.ctx, req.user, scope, draft),
     drift: draft.latest_revision ? revisionDrift(req.ctx, draft.id, draft.latest_revision, latest) : [],
-  });
+  } satisfies ReportDraftView);
 }));
 
 const revisionSchema = z.object({
@@ -163,7 +172,7 @@ miscRouter.post('/studio/reports/:id/revisions', wrap((req, res) => {
   try {
     const result = saveRevision(req.ctx, req.user, scope, String(req.params.id), q as never);
     audit(req.ctx, { actor_id: req.user.id, action: 'save_report_revision', entity: 'report_revisions', entity_id: result.revision.id, subject_id: result.draft.subject_id, unit_id: result.draft.unit_id, detail: `revision ${result.revision.revision}`, ip: clientIp(req) });
-    res.status(201).json(result);
+    res.status(201).json(result satisfies SavedRevision);
   } catch (e) {
     if (e instanceof StaleSourceError) throw conflict(e.message, 'stale_sources', { stale: e.stale });
     throw e;
@@ -240,7 +249,7 @@ function metricTarget(req: Parameters<Parameters<typeof wrap>[0]>[0]) {
 miscRouter.get('/metrics', wrap((req, res) => {
   const { scope, opts } = metricTarget(req);
   // The figures go without the outcome ids behind them; a figure's outcomes are opened from /metrics/contributors.
-  res.json(metricsReport(req.ctx, req.user, scope, opts));
+  res.json(metricsReport(req.ctx, req.user, scope, opts) satisfies MetricsReport);
 }));
 
 const contributorsQuery = z.object({ metric_id: z.string().max(200).optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Must be a month (YYYY-MM).').optional() });
@@ -258,13 +267,13 @@ miscRouter.get('/metrics/contributors', wrap((req, res) => {
       if (listed.length) auditListedRecords(req.ctx, req.user.id, table, listed, clientIp(req));
     }
   }
-  res.json(list);
+  res.json(list satisfies MetricContributorList);
 }));
 
 miscRouter.get('/reports', wrap((req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
   const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit, track: q.track, narrative: narrativeChoices(q) });
-  res.json(report);
+  res.json(report satisfies Report);
 }));
 
 miscRouter.get('/reports/delta', wrap((req, res) => {
@@ -280,12 +289,12 @@ miscRouter.get('/reports/delta', wrap((req, res) => {
   const trainings = req.ctx.db.prepare(`SELECT date, end_date, ongoing, hours FROM trainings WHERE ${where} AND deleted_at IS NULL AND ${t.sql}`).all(...params, ...t.params) as Array<{ date: string | null; end_date: string | null; ongoing: number; hours: number | null }>;
   const goals = req.ctx.db.prepare(`SELECT status FROM goals WHERE ${where} AND deleted_at IS NULL`).all(...params) as Array<{ status: string }>;
   const track = q.track || trackOf(req.ctx, userId);
-  res.json(comparePeriods(activities as never, range, { areas: areasFor(track), awards, trainings, goals }));
+  res.json(comparePeriods(activities as never, range, { areas: areasFor(track), awards, trainings, goals }) satisfies Comparison);
 }));
 
 miscRouter.get('/reports/analysis', wrap((req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
-  res.json(buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track }));
+  res.json(buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track }) satisfies AnalysisReport);
 }));
 
 // A Marine's statistics (ADR-0051): one's own, or a Marine whose record one opens, over one range. Whom it may be about
@@ -299,7 +308,7 @@ miscRouter.get('/statistics', wrap((req, res) => {
   const parsed = parse(statisticsQuery, req.query);
   // Both days or neither, real ones, in order, two years at most (ADR-0038). Two days win over a preset.
   const range = checkRange(parsed);
-  res.json(marineStatistics(req.ctx, req.user, scopeFor(req.ctx, req.user, req), { ...parsed, from: range?.from, to: range?.to }, clientIp(req)));
+  res.json(marineStatistics(req.ctx, req.user, scopeFor(req.ctx, req.user, req), { ...parsed, from: range?.from, to: range?.to }, clientIp(req)) satisfies MarineStatistics);
 }));
 
 miscRouter.get('/reports/analysis.pdf', wrap(async (req, res) => {
@@ -367,7 +376,7 @@ miscRouter.get('/reports/csv', wrap(async (req, res) => {
   });
 }));
 
-miscRouter.get('/ai/status', wrap((req, res) => res.json(aiStatus(req.ctx, { userId: req.user.id }))));
+miscRouter.get('/ai/status', wrap((req, res) => res.json(aiStatus(req.ctx, { userId: req.user.id }) satisfies AiStatus)));
 
 miscRouter.post('/ai/assist', wrap(async (req, res) => {
   const ctx = req.ctx;
@@ -378,7 +387,7 @@ miscRouter.post('/ai/assist', wrap(async (req, res) => {
     // was drawn from (ADR-0035): another Marine's records, a case, a unit's figures.
     assertAiInputStillAllowed(ctx, freshAuthority(ctx, req.sessionId, req.user.id).user, workflow, req.body?.input);
     audit(ctx, { actor_id: req.user.id, action: 'ai_assist', entity: 'ai_request', entity_id: result.request_id, detail: `${workflow}; ${result.model}; ${result.usage.total_tokens} tokens; suggestion only`, ip: clientIp(req) });
-    res.json(result);
+    res.json(result satisfies AiAssistResult);
   } catch (error) {
     if (error instanceof AiError) {
       if (error.code === 'ai_key_locked') notifyStaff(ctx, 'platform.ai', { kind: 'system', title: 'GenAI.mil key needs unlock', message: 'AI assistance is paused until the GenAI.mil key lock is cleared in the Vantage Administrator console.', actionUrl: '/admin/ai', dedupeKey: `genai-lock:${now().slice(0, 13)}` });
@@ -391,7 +400,7 @@ miscRouter.post('/ai/assist', wrap(async (req, res) => {
 // What a course code is listed as in the current catalogs of approved sources (ADR-0029). Course details are no
 // one's record and name no one, so anyone signed in may look one up; Vantage fetches nothing to answer.
 const lookupQuery = z.object({ code: z.string().max(COURSE_CODE_MAX * 4).transform((v) => cleanCourseCode(v)).pipe(z.string().min(1, 'Enter a course code.').max(COURSE_CODE_MAX)) });
-miscRouter.get('/courses/lookup', wrap((req, res) => res.json(lookupCourse(req.ctx, parse(lookupQuery, req.query).code))));
+miscRouter.get('/courses/lookup', wrap((req, res) => res.json(lookupCourse(req.ctx, parse(lookupQuery, req.query).code) satisfies CourseLookup)));
 
 miscRouter.get('/maradmins', wrap(async (req, res) => {
   const ctx = req.ctx;
@@ -401,9 +410,9 @@ miscRouter.get('/maradmins', wrap(async (req, res) => {
     if (!cached || req.query.wait === '1') { try { await syncMaradmins(ctx); } catch (e) { syncError = (e as Error).message; } }
     else syncMaradmins(ctx).catch(() => {});
   }
-  const rows = (ctx.db.prepare(`SELECT m.*, s.read_at, s.saved_at FROM maradmins m LEFT JOIN maradmin_user_state s ON s.maradmin_id = m.id AND s.user_id = ? ORDER BY m.published_at DESC LIMIT 250`).all(req.user.id) as Array<Record<string, unknown>>)
-    .map((r) => ({ ...r, tags: JSON.parse(String(r.tags || '[]')), audience: JSON.parse(String(r.audience || '[]')) }));
-  res.json({ rows, sync: { ...maradminSyncState(ctx), error: syncError } });
+  const rows = (ctx.db.prepare(`SELECT m.*, s.read_at, s.saved_at FROM maradmins m LEFT JOIN maradmin_user_state s ON s.maradmin_id = m.id AND s.user_id = ? ORDER BY m.published_at DESC LIMIT 250`).all(req.user.id) as MaradminRow[])
+    .map((r) => ({ ...r, tags: JSON.parse(String(r.tags || '[]')) as string[], audience: JSON.parse(String(r.audience || '[]')) as string[] }));
+  res.json({ rows, sync: { ...maradminSyncState(ctx), error: syncError } } satisfies MaradminList);
 }));
 
 miscRouter.put('/maradmins/:id/state', wrap((req, res) => {
@@ -414,17 +423,17 @@ miscRouter.put('/maradmins/:id/state', wrap((req, res) => {
   const readAt = req.body?.read === undefined ? existing?.read_at || null : (req.body.read ? now() : null);
   const savedAt = req.body?.saved === undefined ? existing?.saved_at || null : (req.body.saved ? now() : null);
   ctx.db.prepare('INSERT INTO maradmin_user_state (user_id, maradmin_id, read_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, maradmin_id) DO UPDATE SET read_at = excluded.read_at, saved_at = excluded.saved_at').run(req.user.id, id, readAt, savedAt);
-  res.json({ ok: true, read_at: readAt, saved_at: savedAt });
+  res.json({ ok: true, read_at: readAt, saved_at: savedAt } satisfies MaradminMark);
 }));
 
 const humanStage = (w: { stage?: string | null; state?: string | null }) => String(w.stage || w.state || '').replace(/_/g, ' ');
 
 miscRouter.get('/search', wrap((req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 80);
-  if (q.length < 2) return res.json({ results: [] });
+  if (q.length < 2) return res.json({ results: [] } satisfies SearchResults);
   const scope = scopeFor(req.ctx, req.user, req);
   const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-  const results: Array<{ type: string; id: string; title: string; subtitle: string | null; to: string }> = [];
+  const results: SearchResult[] = [];
   const own = (table: string, titleCol: string, subCol: string, to: (id: string) => string, type: string) => {
     const rows = req.ctx.db.prepare(`SELECT id, ${titleCol} AS title, ${subCol} AS subtitle FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND (${titleCol} LIKE ? ESCAPE '\\' COLLATE NOCASE) ORDER BY updated_at DESC LIMIT 6`).all(req.user.id, like) as Array<{ id: string; title: string; subtitle: string | null }>;
     for (const r of rows) results.push({ type, id: r.id, title: r.title, subtitle: r.subtitle, to: to(r.id) });
@@ -447,6 +456,6 @@ miscRouter.get('/search', wrap((req, res) => {
   }
   const maradmins = req.ctx.db.prepare(`SELECT id, number, title FROM maradmins WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR number LIKE ? ESCAPE '\\' LIMIT 5`).all(like, like) as Array<{ id: string; number: string; title: string }>;
   for (const m of maradmins) results.push({ type: 'maradmin', id: m.id, title: `MARADMIN ${m.number}`, subtitle: m.title, to: `/maradmins?open=${encodeURIComponent(m.number)}` });
-  res.json({ results: results.slice(0, 30) });
+  res.json({ results: results.slice(0, 30) } satisfies SearchResults);
 }));
 

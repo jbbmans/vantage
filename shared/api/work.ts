@@ -1,0 +1,116 @@
+import type { DiagnosisSummary, IssueHow } from '../caseDiagnosis.ts';
+import type { WorkItemView } from '../caseView.ts';
+import type { suggestProcedure } from '../procedures.ts';
+
+/**
+ * What the work router (server/routes/work.ts) answers, where shared/caseView.ts does not already say: the spreadsheet
+ * intake, the queue, saved views, actions and a case's own entries. The server checks what it sends against these.
+ */
+
+// Spreadsheet intake (server/services/intake.ts)
+
+export type SourceKind = 'xlsx' | 'delimited';
+
+/** An uploaded sheet as stored, without its bytes. POST /api/work/sources answers with it. */
+export interface SourceFileRow {
+  id: string; user_id: string; unit_id: string | null; visibility: string;
+  filename: string; content_type: string; kind: SourceKind; byte_size: number; sha256: string;
+  scan_status: 'quarantined' | 'clean' | 'rejected' | 'skipped'; scan_detail: string | null; scanner: string | null; scanned_at: string | null;
+  notes: string; created_at: string; deleted_at: string | null;
+}
+
+export interface SheetSummary { name: string; rows: number; columns: number; sample: string[][]; truncated: boolean }
+
+/** GET /api/work/sources/:id: the upload, the first rows of each of its sheets, and what reading it noticed. */
+export interface SourceInspection { source: SourceFileRow; sheets: SheetSummary[]; notes: string[] }
+
+export interface NormalizedRow {
+  source_row: number;
+  natural_key: string;
+  row_hash: string;
+  title: string;
+  reference: string | null;
+  due_date: string | null;
+  amount: number | null;
+  amount_type: string | null;
+  quantity: number | null;
+  unit_label: string | null;
+  state: string;
+  data: Record<string, string>;
+}
+
+export interface Rejection { source_row: number; reason: string; value?: string }
+
+/** How many of the new rows read as each issue type, and from what (ADR-0022). A reading from words alone is a lead. */
+export interface PreviewReading { issue: string | null; short: string | null; how: IssueHow | null; rows: number }
+
+/** POST /api/work/imports/preview: what an import would do, row by row, before anything is written. */
+export interface PreviewResult {
+  headers: string[];
+  sheet_name: string;
+  total_rows: number;
+  will_insert: NormalizedRow[];
+  will_update: Array<NormalizedRow & { existing_id: string; claimed_by: string | null; changes: string[]; revisions: Array<{ field: string; from: string | null; to: string | null }> }>;
+  procedures?: Record<string, number>;
+  readings: PreviewReading[];
+  unchanged: number;
+  rejections: Rejection[];
+  notes: string[];
+}
+
+export interface ImportJobRow {
+  id: string; source_file_id: string; user_id: string; unit_id: string | null; visibility: string;
+  sheet_name: string; header_row: number; mapping: string; key_columns: string;
+  status: string; total_rows: number; processed_rows: number; inserted_rows: number; updated_rows: number;
+  unchanged_rows: number; rejected_rows: number; rejections: string; error: string | null; idempotency_key: string | null;
+  started_at: string | null; finished_at: string | null; created_at: string; updated_at: string;
+}
+
+/** POST /api/work/imports: the job. A run says how many new cases took a procedure; a retry of one already run does not. */
+export interface ImportJobResult extends ImportJobRow { procedures_applied?: number }
+
+// The queue (server/services/work.ts)
+
+/** A row of the queue: the work, who holds it, and its project where the reader may see it. */
+export interface WorkQueueEntry extends WorkItemView {
+  holder_name: string | null;
+  holder_rank: string | null;
+  project_name: string | null;
+}
+
+/** A row of GET /api/work/items: a queue row and the case diagnoser's one-line reading of it (ADR-0022). */
+export interface WorkItemListEntry extends WorkQueueEntry { diagnosis: DiagnosisSummary }
+
+/** A page of the queue. GET /api/work/items sends each row with its reading; the search box reads them without one. */
+export interface WorkItemList<Entry extends WorkQueueEntry = WorkItemListEntry> { total: number; limit: number; offset: number; items: Entry[] }
+
+/** One thing someone recorded doing on a piece of work, kept beside the case's sealed history. */
+export interface WorkActionRow {
+  id: string; work_item_id: string; user_id: string; unit_id: string | null; kind: string; note: string | null; occurred_at: string;
+  quantity: number | null; unit_label: string | null; dollar_amount: number | null; dollar_type: string | null;
+  activity_id: string | null; idempotency_key: string | null; created_at: string;
+}
+
+/** POST /api/work/items/:id/actions: the action, the work after it, and the record entry drafted from it, if any. */
+export interface WorkActionResult { action: WorkActionRow; item: WorkItemView; activity_id: string | null; replayed: boolean }
+
+/** A saved arrangement of the workbench as stored, its filters JSON text. Saving one answers with it. */
+export interface WorkViewRow { id: string; user_id: string; unit_id: string | null; name: string; shared: number; config: string; created_at: string; updated_at: string }
+
+/** A saved view as GET /api/work/views lists it, its filters read back. */
+export interface WorkView extends Omit<WorkViewRow, 'config'> { config: Record<string, unknown> }
+
+// A case's history (server/services/cases.ts)
+
+/** An entry in a case's sealed history as stored, its body JSON text. Recording an entry or a calculation answers with it. */
+export interface WorkEventRow {
+  id: string; work_item_id: string; unit_id: string | null; actor_id: string | null; kind: string; step: string | null;
+  subject_id: string | null; body: string; supersedes_id: string | null; correlation_id: string | null;
+  idempotency_key: string | null; occurred_at: string; created_at: string;
+}
+
+/** POST /api/work/items/:id/entries: the entry, or the one an earlier request with the same key recorded. */
+export interface CaseEntryResult { event: WorkEventRow; replayed: boolean }
+
+/** GET /api/work/items/:id/suggestion: the procedure the work's own words point to, and why, or null. */
+export type ProcedureSuggestion = ReturnType<typeof suggestProcedure>;

@@ -14,31 +14,21 @@ import { whoActs } from './comments.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
-import type { WorkItemDetail } from '../../shared/caseView.ts';
+import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
+import type { WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
 import { UNIT_SETTING_LIMITS, normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { replayedWorkRequest, workRequestKey, type WorkRequest } from './workRequests.ts';
 
-export interface WorkItemRow {
-  id: string; unit_id: string | null; owner_id: string; visibility: string;
-  source_file_id: string | null; import_job_id: string | null;
-  natural_key: string; row_hash: string; source_row: number | null;
-  title: string; reference: string | null; due_date: string | null;
-  amount: number | null; amount_type: string | null; quantity: number | null; unit_label: string | null;
-  state: string; data: string;
-  claimed_by: string | null; claimed_at: string | null; resolved_at: string | null; source_changed_at: string | null;
-  version: number; deleted_at: string | null; created_at: string; updated_at: string;
-  stage?: string | null; waiting_category?: string | null; waiting_since?: string | null; blocked_reason?: string | null;
-  procedure_key?: string | null; procedure_version?: string | null; project_id?: string | null;
-}
+export type { WorkItemRow };
 
 export const WORK_STATES = ['open', 'in_progress', 'waiting', 'resolved', 'not_applicable'] as const;
 export type WorkState = (typeof WORK_STATES)[number];
 const CLOSED_STATES = new Set<string>(['resolved', 'not_applicable']);
 
-const hydrate = (row: WorkItemRow) => ({ ...row, data: JSON.parse(row.data || '{}') as Record<string, string> });
+const hydrate = <T extends WorkItemRow>(row: T): Omit<T, 'data'> & { data: Record<string, string> } => ({ ...row, data: JSON.parse(row.data || '{}') as Record<string, string> });
 
 const shared = (row: WorkItemRow) => row.visibility === 'unit' && Boolean(row.unit_id);
 const stillHere = (scope: Scope, row: WorkItemRow) => !shared(row) || isMember(scope, row.unit_id);
@@ -107,7 +97,9 @@ const SORTABLE: Record<string, string> = {
   quantity: 'quantity', state: 'state', updated_at: 'updated_at', natural_key: 'natural_key',
 };
 
-export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions = {}) {
+export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions & { diagnose: true }): WorkItemList;
+export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts?: ListOptions): WorkItemList<WorkQueueEntry>;
+export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions = {}): WorkItemList<WorkQueueEntry> {
   const readableUnits = scope.unitIds;
   const where: string[] = ['w.deleted_at IS NULL'];
   const params: unknown[] = [];
@@ -151,7 +143,7 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
        FROM work_items w LEFT JOIN users h ON h.id = w.claimed_by LEFT JOIN ranks hr ON hr.id = h.rank_id
        LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND ${project.clause}
       WHERE ${clause} ORDER BY (w.${column} IS NULL), w.${column} ${direction}, w.natural_key ASC LIMIT ? OFFSET ?`
-  ).all(...project.params, ...params, limit, offset) as WorkItemRow[];
+  ).all(...project.params, ...params, limit, offset) as Array<WorkItemRow & Pick<WorkQueueEntry, 'holder_name' | 'holder_rank' | 'project_name'>>;
 
   const readings = opts.diagnose ? summariesFor(ctx, user, rows) : null;
   return { total, limit, offset, items: rows.map((r) => (readings ? { ...hydrate(r), diagnosis: readings[r.id] ?? null } : hydrate(r))) };
@@ -474,7 +466,7 @@ export function recordAction(
   itemId: string,
   input: ActionInput,
   idempotencyKey: string | null,
-) {
+): WorkActionResult {
   const scopedKey = idempotencyKey ? `${user.id}:${itemId}:${idempotencyKey}` : null;
 
   const kind = ACTION_KINDS.includes(input.kind as never) ? input.kind : 'worked';
@@ -494,7 +486,7 @@ export function recordAction(
     // A retry of an action already saved answers with that action before anything is checked again: the instance's
     // value types can change between a lost response and its retry, and a refused retry invites entering it twice.
     if (scopedKey) {
-      const prior = ctx.db.prepare('SELECT * FROM work_actions WHERE idempotency_key = ?').get(scopedKey) as Record<string, unknown> | undefined;
+      const prior = ctx.db.prepare('SELECT * FROM work_actions WHERE idempotency_key = ?').get(scopedKey) as WorkActionRow | undefined;
       if (prior) {
         const event = ctx.db.prepare(`SELECT body FROM work_events WHERE work_item_id = ? AND kind = 'action_recorded' AND json_extract(body, '$.action_id') = ?`).get(itemId, prior.id) as { body: string } | undefined;
         const saved = event ? (JSON.parse(event.body) as { request_fingerprint?: string }).request_fingerprint : undefined;
@@ -502,7 +494,7 @@ export function recordAction(
         if (saved && saved !== fingerprint) {
           throw conflict('An action was already recorded with this request, and it differs from this one. Reload the case to see what was saved, then record any change as a new action.', 'idempotency_conflict');
         }
-        return { action: prior, item: hydrate(row), activity_id: prior.activity_id as string | null, replayed: true };
+        return { action: prior, item: hydrate(row), activity_id: prior.activity_id, replayed: true };
       }
     }
     if (quantity != null && !Number.isFinite(quantity)) throw badRequest('The amount of work done is not a number.');
@@ -571,25 +563,25 @@ export function recordAction(
                              version = version + 1, updated_at = ? WHERE id = ?`).run(at, itemId);
     }
 
-    const action = ctx.db.prepare('SELECT * FROM work_actions WHERE id = ?').get(actionId) as Record<string, unknown>;
+    const action = ctx.db.prepare('SELECT * FROM work_actions WHERE id = ?').get(actionId) as WorkActionRow;
     record(ctx, 'work.action_recorded', { kind, drafted_record: Boolean(activityId), resolved: Boolean(input.resolve || kind === 'resolved') }, { id: user.id });
     return { action, item: hydrate(reload(ctx, itemId)), activity_id: activityId, replayed: false };
   })();
 }
 
-export function listViews(ctx: AppContext, user: SessionUser, scope: Scope) {
+export function listViews(ctx: AppContext, user: SessionUser, scope: Scope): WorkView[] {
   const units = scope.unitIds;
   const rows = units.length
     ? ctx.db.prepare(`SELECT * FROM work_views WHERE user_id = ? OR (shared = 1 AND unit_id IN (${units.map(() => '?').join(',')})) ORDER BY name`).all(user.id, ...units)
     : ctx.db.prepare('SELECT * FROM work_views WHERE user_id = ? ORDER BY name').all(user.id);
-  return (rows as Array<Record<string, unknown>>).map((r) => {
+  return (rows as WorkViewRow[]).map((r) => {
     let config = {};
     try { config = JSON.parse(String(r.config || '{}')); } catch { /* a view saved before configs were size-checked may hold cut-off JSON */ }
     return { ...r, config };
   });
 }
 
-export function saveView(ctx: AppContext, user: SessionUser, scope: Scope, input: { id?: string | null; name: string; unit_id?: string | null; shared?: boolean; config: unknown }) {
+export function saveView(ctx: AppContext, user: SessionUser, scope: Scope, input: { id?: string | null; name: string; unit_id?: string | null; shared?: boolean; config: unknown }): WorkViewRow {
   const name = String(input.name || '').trim().slice(0, 80);
   if (!name) throw badRequest('Give the view a name.');
   if (input.shared) {
@@ -605,12 +597,12 @@ export function saveView(ctx: AppContext, user: SessionUser, scope: Scope, input
     if (existing.user_id !== user.id) throw forbidden('That view belongs to someone else.');
     ctx.db.prepare('UPDATE work_views SET name = ?, unit_id = ?, shared = ?, config = ?, updated_at = ? WHERE id = ?')
       .run(name, input.unit_id || null, input.shared ? 1 : 0, config, at, input.id);
-    return ctx.db.prepare('SELECT * FROM work_views WHERE id = ?').get(input.id);
+    return ctx.db.prepare('SELECT * FROM work_views WHERE id = ?').get(input.id) as WorkViewRow;
   }
   const id = newId();
   ctx.db.prepare('INSERT INTO work_views (id, user_id, unit_id, name, shared, config, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(id, user.id, input.unit_id || null, name, input.shared ? 1 : 0, config, at, at);
-  return ctx.db.prepare('SELECT * FROM work_views WHERE id = ?').get(id);
+  return ctx.db.prepare('SELECT * FROM work_views WHERE id = ?').get(id) as WorkViewRow;
 }
 
 export function deleteView(ctx: AppContext, user: SessionUser, id: string) {

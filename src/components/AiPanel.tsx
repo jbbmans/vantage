@@ -23,7 +23,7 @@ export function ModelPicker({ className }: { className?: string }) {
   return <Select aria-label="AI model" className={className} value={model} onValueChange={setModel} options={models.map((m) => ({ value: m, label: m }))} />;
 }
 
-export function AiAction({ workflow, input, label = 'Draft with AI', onResult, size = 'sm', disabled, surface }: { workflow: string; input: unknown; label?: string; onResult: (output: Record<string, any>, meta: { model: string; tokens: number }) => void; size?: 'xs' | 'sm' | 'md'; disabled?: boolean; surface?: string }) {
+export function AiAction({ workflow, input, label = 'Draft with AI', onResult, size = 'sm', disabled, surface }: { workflow: string; input: unknown; label?: string; onResult: (output: Record<string, unknown>, meta: { model: string; tokens: number }) => void; size?: 'xs' | 'sm' | 'md'; disabled?: boolean; surface?: string }) {
   const [model, , , available] = useAiModel();
   const [busy, setBusy] = useState(false);
   const toast = useToast();
