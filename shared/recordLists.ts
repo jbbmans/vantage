@@ -101,8 +101,8 @@ export interface RecordListSummaries {
 }
 export type SummarizedTable = keyof RecordListSummaries;
 /**
- * The lists whose summary is also read without a page (Career's tiles for the sections it does not have open), by their
- * period and the bin alone. Every other list's summary comes with its first page.
+ * The lists whose summary is also read without a page (Career's tiles for the sections it does not have open), by the
+ * bin alone. Every other list's summary comes with its first page.
  */
 export const CAREER_TABLES = ['trainings', 'awards', 'counselings'] as const;
 export type CareerTable = (typeof CAREER_TABLES)[number];

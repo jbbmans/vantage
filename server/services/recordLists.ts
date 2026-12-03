@@ -98,6 +98,11 @@ export function careerSummaryFilter(query: unknown): RecordListFilter {
   return parse<Pick<RecordListFilter, 'deleted'>>(careerSummaryQuery as never, query);
 }
 
+/** The query of a form's project choices: the project it already holds, if any. */
+export const projectChoicesQuery = z.strictObject({ include: z.string().max(100).optional() });
+/** Readiness's read of the reader's own activities takes no query. */
+export const ownActivitiesQuery = z.strictObject({});
+
 /** The query of the task badge's count. */
 export function taskCountFilter(query: unknown): RecordListFilter {
   return { ...parse<Pick<RecordListFilter, 'mine' | 'status'>>(taskCountQuery as never, query), deleted: false };
@@ -134,6 +139,12 @@ function areaClause(track: Track, area: string): { sql: string; params: unknown[
 
 /** LIKE text with its wildcards taken literally, as the work list and correspondence search it. */
 const likeText = (q: string) => `%${q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
+/**
+ * How a column is folded for a search: SQLite's lower() folds A to Z alone, so a search that holds any other letter
+ * folds both sides as the browser does, through fold() (server/db/open.ts), and "Ángel" finds "ÁNGEL" as it did on the
+ * page. A search of plain letters keeps lower(), which finds the same rows without a call into JavaScript for each.
+ */
+const folded = (needle: string) => ([...needle].every((c) => c.charCodeAt(0) < 128) ? 'lower' : 'fold');
 const SEARCHED = ['title', 'result', 'organization', 'system', 'notes', 'category', 'eval_area'];
 
 /**
@@ -156,7 +167,8 @@ export function recordListWhere(ctx: AppContext, user: SessionUser, scope: Scope
     if (q.quality === 'duplicates') add('t.id IN (SELECT value FROM json_each(?))', JSON.stringify([...(opts.duplicates ?? [])]));
     if (q.q?.trim()) {
       const needle = likeText(q.q);
-      add(`(${SEARCHED.map((c) => `lower(COALESCE(t.${c}, '')) LIKE ? ESCAPE '\\'`).join(' OR ')})`, ...SEARCHED.map(() => needle));
+      const fold = folded(needle);
+      add(`(${SEARCHED.map((c) => `${fold}(COALESCE(t.${c}, '')) LIKE ? ESCAPE '\\'`).join(' OR ')})`, ...SEARCHED.map(() => needle));
     }
   }
   if (table === 'tasks') {
@@ -475,7 +487,7 @@ export function projectChoices(ctx: AppContext, user: SessionUser, scope: Scope,
 
 /** The rows a CSV import screens: where each is in the file, the id it names, and what a duplicate is judged by. */
 export const importScreenBody = z.strictObject({
-  rows: z.array(z.object({
+  rows: z.array(z.strictObject({
     index: z.number().int().min(0).max(1_000_000),
     id: z.string().max(100).nullish(),
     title: z.string().max(2000).nullish(),
