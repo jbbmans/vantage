@@ -383,33 +383,48 @@ export async function signOutEverywhere() {
   window.dispatchEvent(new CustomEvent('vantage:signed-out'));
 }
 
-export interface ThreadSummary {
-  id: string; subject: string; state: string; unit_id: string | null; visibility: string;
-  contact_id: string | null; contact_name: string | null; contact_organization: string | null;
-  /** The thread has a contact this reader may not see (ADR-0035). */
-  contact_hidden: boolean;
-  follow_up_at: string | null; last_message_at: string | null; response_at: string | null;
-  ksd_at: string | null; resolved_at: string | null; message_count: number; linked_items: number;
-  provider: string | null; version: number; updated_at: string;
-}
-
 export const correspondenceKeys = {
   contacts: ['contacts'] as const,
-  threads: (params: Record<string, unknown>) => ['threads', params] as const,
+  /**
+   * The Correspondence page's list, a page at a time. Its own 'page' segment keeps it apart from the other reads of the
+   * same route (the menu's count and the work's link picker), whose filters could otherwise hash alike; all stay under
+   * ['threads'], so whatever refreshes threads refreshes each.
+   */
+  threadPages: (filters: api.ThreadListFilters) => ['threads', 'page', filters] as const,
+  threadCount: (filters: api.ThreadListFilters) => ['threads', 'count', filters] as const,
+  threadChoices: (itemId: string, q: string) => ['threads', 'choices', itemId, q] as const,
   thread: (id: string) => ['thread', id] as const,
   itemThreads: (id: string) => ['item-threads', id] as const,
+  itemThreadCount: (id: string) => ['item-threads', id, 'count'] as const,
   connectors: ['connectors'] as const,
 };
 
-export const useContacts = (enabled = true) => useQuery<Array<Record<string, any>>>({ queryKey: correspondenceKeys.contacts, queryFn: api.listContacts, staleTime: 60_000, enabled });
-export const useThreads = (params: Record<string, string | undefined> = {}, enabled = true) =>
-  useQuery<ThreadSummary[]>({ queryKey: correspondenceKeys.threads(params), queryFn: () => api.listThreads(params), staleTime: 15_000, enabled });
+export const useContacts = (enabled = true) => useQuery({ queryKey: correspondenceKeys.contacts, queryFn: api.listContacts, staleTime: 60_000, enabled });
+/** The threads the reader may read, a page at a time, with the first page's counts. */
+export const useThreadPages = (filters: api.ThreadListFilters) => useInfiniteQuery({
+  queryKey: correspondenceKeys.threadPages(filters),
+  queryFn: ({ pageParam }) => api.listThreads(filters, pageParam),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last: api.ThreadPage) => last.next,
+  staleTime: 15_000,
+});
+/** How many threads the reader may read match `filters`, counted by the server: a page of one, for its `total`. */
+export const useThreadCount = (filters: api.ThreadListFilters, enabled = true) =>
+  useQuery({ queryKey: correspondenceKeys.threadCount(filters), queryFn: () => api.listThreads({ ...filters, limit: 1 }), staleTime: 15_000, enabled });
+/** How many threads the link picker offers at once. */
+export const THREAD_CHOICES = 12;
+/** Threads a piece of work could be linked to: those matching `q` that are not linked to it yet, a few at a time. */
+export const useThreadChoices = (itemId: string, q: string, enabled = true) =>
+  useQuery({ queryKey: correspondenceKeys.threadChoices(itemId, q), queryFn: () => api.listThreads({ exclude_item: itemId, q: q || undefined, limit: THREAD_CHOICES }), staleTime: 15_000, enabled, placeholderData: keepPreviousData });
 export const useThread = (id: string | null) =>
-  useQuery<{ thread: any; messages: any[]; links: any[]; contact: any; contact_hidden: boolean }>({ queryKey: correspondenceKeys.thread(id || ''), queryFn: () => api.threadDetail(id!), enabled: Boolean(id) });
+  useQuery({ queryKey: correspondenceKeys.thread(id || ''), queryFn: () => api.threadDetail(id!), enabled: Boolean(id) });
 export const useItemThreads = (workItemId: string | null) =>
-  useQuery<ThreadSummary[]>({ queryKey: correspondenceKeys.itemThreads(workItemId || ''), queryFn: () => api.threadsForItem(workItemId!), enabled: Boolean(workItemId) });
+  useQuery({ queryKey: correspondenceKeys.itemThreads(workItemId || ''), queryFn: () => api.threadsForItem(workItemId!), enabled: Boolean(workItemId) });
+/** How many threads a piece of work has, read when its own list is full, so a cut list can say how many it holds. */
+export const useItemThreadCount = (workItemId: string, enabled: boolean) =>
+  useQuery({ queryKey: correspondenceKeys.itemThreadCount(workItemId), queryFn: () => api.listThreads({ work_item_id: workItemId, limit: 1 }), enabled });
 export const useConnectors = (enabled = true) =>
-  useQuery<{ connectors: any[]; clouds: Array<{ value: string; label: string; graph: string; authority: string }>; scopes: string[]; availability?: { available: boolean; reason: string | null } }>({ queryKey: correspondenceKeys.connectors, queryFn: api.listConnectors, staleTime: 60_000, enabled });
+  useQuery({ queryKey: correspondenceKeys.connectors, queryFn: api.listConnectors, staleTime: 60_000, enabled });
 
 /** Everything that could have changed when a thread moves. */
 export function invalidateCorrespondence(qc: QueryClient, threadId?: string) {

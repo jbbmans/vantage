@@ -8,8 +8,7 @@ import { newId, now } from '../lib/ids.ts';
 import type { ParsedEmail } from '../lib/eml.ts';
 import { htmlToText } from '../lib/sanitizeHtml.ts';
 import { storeParsedMessage } from './correspondence.ts';
-
-export type Cloud = 'global' | 'usgov' | 'usgovdod';
+import type { AuthorizationPlan, AuthorizationStart, Cloud, ConnectorDisconnected, ConnectorView, MailboxAvailability, SyncResult } from '../../shared/api/correspondence.ts';
 
 export interface CloudEndpoints { label: string; authority: string; graph: string; scopeHost: string }
 
@@ -29,7 +28,7 @@ export interface ConnectorRow {
   account_id?: string | null; account_address?: string | null; tenant_id?: string | null; authorized_at?: string | null;
 }
 
-export function publicView(row: ConnectorRow) {
+export function publicView(row: ConnectorRow): ConnectorView {
   const endpoints = MICROSOFT_CLOUDS[row.cloud] || MICROSOFT_CLOUDS.global;
   return {
     id: row.id, provider: row.provider, cloud: row.cloud, cloud_label: endpoints.label,
@@ -45,12 +44,12 @@ export function publicView(row: ConnectorRow) {
   };
 }
 
-export function listConnectors(ctx: AppContext, user: SessionUser) {
+export function listConnectors(ctx: AppContext, user: SessionUser): ConnectorView[] {
   const rows = ctx.db.prepare('SELECT * FROM connectors WHERE user_id = ? ORDER BY created_at DESC').all(user.id) as ConnectorRow[];
   return rows.map(publicView);
 }
 
-export function createConnector(ctx: AppContext, user: SessionUser, input: { provider?: string; cloud?: string; account_label?: string }) {
+export function createConnector(ctx: AppContext, user: SessionUser, input: { provider?: string; cloud?: string; account_label?: string }): ConnectorView {
   const provider = String(input.provider || 'microsoft365');
   if (provider !== 'microsoft365') throw badRequest('Vantage connects to Microsoft 365 mailboxes. Other providers are not supported.');
   const cloud = String(input.cloud || '') as Cloud;
@@ -84,7 +83,7 @@ export function deleteConnector(ctx: AppContext, user: SessionUser, id: string) 
   })();
 }
 
-export function authorizationPlan(row: ConnectorRow, tenant = 'organizations') {
+export function authorizationPlan(row: ConnectorRow, tenant = 'organizations'): AuthorizationPlan {
   const endpoints = MICROSOFT_CLOUDS[row.cloud] || MICROSOFT_CLOUDS.global;
   const scopes = JSON.parse(row.scopes || '[]') as string[];
   return {
@@ -101,7 +100,7 @@ export function authorizationPlan(row: ConnectorRow, tenant = 'organizations') {
 
 export const mailboxConfigured = (ctx: AppContext) => Boolean(ctx.config.m365.clientId && ctx.config.m365.clientSecret);
 
-export function mailboxAvailability(ctx: AppContext) {
+export function mailboxAvailability(ctx: AppContext): MailboxAvailability {
   return mailboxConfigured(ctx)
     ? { available: true as const, reason: null }
     : { available: false as const, reason: 'Mailbox sign-in is not set up on this instance. An operator has to register a Microsoft Entra application and give Vantage its client id and secret. Until then, bring mail in by uploading .eml files.' };
@@ -131,7 +130,7 @@ const b64url = (buf: Buffer) => buf.toString('base64url');
 const STATE_MINUTES = 10;
 
 /** Starts a sign-in: returns the Microsoft URL to send the browser to. */
-export function startAuthorization(ctx: AppContext, user: SessionUser, connectorId: string) {
+export function startAuthorization(ctx: AppContext, user: SessionUser, connectorId: string): AuthorizationStart {
   if (!mailboxConfigured(ctx)) throw conflict(mailboxAvailability(ctx).reason!, 'mailbox_unconfigured');
   const row = ownedConnector(ctx, user, connectorId);
   if (row.access !== 'read_only') throw badRequest('Vantage only signs in read-only mailbox connections.');
@@ -264,7 +263,7 @@ function forgetTokens(ctx: AppContext, row: ConnectorRow, reason: string) {
     .run(reason.slice(0, 500), now(), row.id);
 }
 
-export function disconnectConnector(ctx: AppContext, user: SessionUser, id: string) {
+export function disconnectConnector(ctx: AppContext, user: SessionUser, id: string): ConnectorDisconnected {
   const row = ownedConnector(ctx, user, id);
   ctx.db.prepare("UPDATE connectors SET status = 'disconnected', access_token_enc = NULL, refresh_token_enc = NULL, token_expires_at = NULL, delta_token = NULL, last_error = NULL, updated_at = ? WHERE id = ?").run(now(), row.id);
   ctx.db.prepare('DELETE FROM connector_auth_states WHERE connector_id = ?').run(row.id);
@@ -311,16 +310,6 @@ function toParsed(message: GraphMessage): ParsedEmail {
     html: isHtml ? content : '',
     attachments: message.hasAttachments ? [{ filename: 'attachments in the original message', contentType: 'unknown', sizeBytes: 0, sha256: '' }] : [],
   };
-}
-
-export interface SyncResult {
-  fetched: number;
-  stored: number;
-  skipped: number;
-  threadsCreated: number;
-  removed: number;
-  deltaStored: boolean;
-  pages: number;
 }
 
 export async function syncMailbox(
