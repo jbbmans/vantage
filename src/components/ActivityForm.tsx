@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Field, Input, NumberInput, Select, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
@@ -30,8 +30,12 @@ export const toActivityDraft = (a: Record<string, any>): ActivityDraft => ({ ...
 export function ActivityFields({ draft, set, errors, onSavedAs }: { draft: ActivityDraft; set: (k: any, v: unknown) => void; errors: Record<string, string>; onSavedAs?: () => void }) {
   const track = useTrack();
   const cfg = useMetrics();
-  // The projects the entry may be filed under, with the one it is filed under now, whatever its age.
-  const { data: choices } = useProjectChoices(draft.project_id);
+  // The projects the entry may be filed under, with the one it was opened with, whatever its age. They are read for that
+  // project, not for each pick, so choosing never changes the list chosen from; a form given a project they do not list
+  // (reloaded from the server) reads them again with it.
+  const [held, setHeld] = useState(draft.project_id);
+  const { data: choices } = useProjectChoices(held);
+  useEffect(() => { if (draft.project_id && choices && !choices.projects.some((p) => p.id === draft.project_id)) setHeld(draft.project_id); }, [draft.project_id, choices]);
   const moreProjects = useId();
   const links = draft.evidence_links || [];
   const setLink = (i: number, patch: Partial<{ label: string; url: string }>) => set('evidence_links', links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
