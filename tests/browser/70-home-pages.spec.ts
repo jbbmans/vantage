@@ -97,7 +97,7 @@ test('a leader’s Today opens on the section figures, then what needs them', as
   await expect(page.locator('#section-heading')).toBeVisible();
   const needs = page.getByRole('region', { name: 'Needs you' });
   await expect(needs.getByRole('heading', { name: 'Overdue', level: 3 })).toBeVisible();
-  await expect(page.getByRole('main')).toContainText(/\d+ (or more )?things? needs? you, \d+ of them overdue\./);
+  await expect(page.getByRole('main')).toContainText(/\d+ (or more )?things? needs? you, \d+ (or more )?of them overdue\./);
   const before = await page.evaluate(() => {
     const a = document.getElementById('section-heading');
     const b = document.getElementById('needs-you');
