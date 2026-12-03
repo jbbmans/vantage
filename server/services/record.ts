@@ -17,6 +17,11 @@ import { readable, type WorkItemRow } from './work.ts';
 import { zonedDay, zonedDayBounds, zonedDateOf } from '../lib/clock.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import type { AssignedItem, ContributionCounts, WorkloadMember, WorkloadResponse } from '../../shared/caseView.ts';
+import type {
+  CareerOverview, CareerStep, Contribution, DraftFact, DraftFromWork, ProcedurePracticed, RecordDraft, RecordSummary, RecordWindow, SavedDraft,
+} from '../../shared/api/record.ts';
+import type { careerStepSchema } from '../../shared/recordSchemas.ts';
+import type { z } from 'zod';
 
 const RESEARCH = RESEARCH_KINDS.map((k) => `'${k}'`).join(',');
 const OPEN = "('resolved','not_applicable')";
@@ -29,7 +34,7 @@ const bounds = (timezone: string, w: Window) => zonedDayBounds(w.timezone || tim
 const defaultWindow = (timezone: string, days: number): Window => ({ from: zonedDay(timezone, -(days - 1)), to: zonedDay(timezone) });
 
 /** The window a request names, checked by the one rule (ADR-0038), or the last `days` days when it names none. */
-export function parseWindow(timezone: string, query: Record<string, unknown>, days = 90): Window {
+export function parseWindow(timezone: string, query: Record<string, unknown>, days = 90): RecordWindow {
   const range = checkRange(query);
   return { ...(range ?? defaultWindow(timezone, days)), timezone };
 }
@@ -116,7 +121,7 @@ export function summarizeItem(ctx: AppContext, row: ItemRow): AssignedItem {
   };
 }
 
-export function recordSummary(ctx: AppContext, user: SessionUser, w: Window) {
+export function recordSummary(ctx: AppContext, user: SessionUser, w: RecordWindow): RecordSummary {
   const assigned = assignedWork(ctx, user);
   const personal = (table: string, col: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND ${col} BETWEEN ? AND ?`).get(user.id, w.from, w.to) as { n: number }).n;
   // Every draft of theirs, wherever it is kept (ADR-0030): the Drafts page lists the same.
@@ -144,7 +149,7 @@ const BOOKKEEPING = "('claimed','released','assigned','claim_expired','created',
  * The procedures a person has actually worked, from the case histories: how many cases they acted on, and how many
  * of those reached a verified outcome. Evidence of what they can do, which belongs to them and not to the tool.
  */
-export function proceduresPracticed(ctx: AppContext, userId: string) {
+export function proceduresPracticed(ctx: AppContext, userId: string): ProcedurePracticed[] {
   const verified = CURRENT_VERIFIED.replace(/\be\./g, 'v.');
   const rows = ctx.db.prepare(
     `SELECT w.procedure_key AS key, COUNT(DISTINCT w.id) AS worked, MAX(e.occurred_at) AS last,
@@ -156,7 +161,7 @@ export function proceduresPracticed(ctx: AppContext, userId: string) {
   return rows.filter((r) => PROCEDURES[r.key]).map((r) => ({ ...r, title: PROCEDURES[r.key].title, short: PROCEDURES[r.key].short }));
 }
 
-export function contributionHistory(ctx: AppContext, user: SessionUser, scope: Scope, w: Window, limit = 60) {
+export function contributionHistory(ctx: AppContext, user: SessionUser, scope: Scope, w: Window, limit = 60): Contribution[] {
   const [lo, hi] = bounds(ctx.config.timezone, w);
   const events = ctx.db.prepare(
     `SELECT e.* FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ?
@@ -287,22 +292,23 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
   };
 }
 
-interface Fact { text: string; date: string; source: { kind: string; event_id: string } }
+type Fact = DraftFact;
 
-interface DraftRow { id: string; user_id: string; work_item_id: string | null; title: string; facts: string; wording: string; wording_source: string; activity_id: string | null; version: number; created_at: string; updated_at: string }
+/** A draft as stored: its facts as JSON text. */
+interface DraftRow extends Omit<RecordDraft, 'facts'> { facts: string }
 
-const draftRow = (ctx: AppContext, userId: string, id: string) => {
+const draftRow = (ctx: AppContext, userId: string, id: string): RecordDraft => {
   const row = ctx.db.prepare('SELECT * FROM record_drafts WHERE id = ? AND deleted_at IS NULL').get(id) as DraftRow | undefined;
   if (!row || row.user_id !== userId) throw notFound('No such draft.');
   return { ...row, facts: JSON.parse(row.facts || '[]') as Fact[] };
 };
 
-export function listDrafts(ctx: AppContext, user: SessionUser) {
-  return (ctx.db.prepare('SELECT * FROM record_drafts WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC').all(user.id) as Array<Record<string, any>>)
-    .map((r) => ({ ...r, facts: JSON.parse(r.facts || '[]') }));
+export function listDrafts(ctx: AppContext, user: SessionUser): RecordDraft[] {
+  return (ctx.db.prepare('SELECT * FROM record_drafts WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC').all(user.id) as DraftRow[])
+    .map((r) => ({ ...r, facts: JSON.parse(r.facts || '[]') as Fact[] }));
 }
 
-export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, itemId: string) {
+export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, itemId: string): DraftFromWork {
   const item = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NULL').get(itemId) as ItemRow | undefined;
   // Only a case they can still open: someone who has left its unit cannot read its title or who else worked on it.
   if (!item || !readable(scope, user, item)) throw notFound('No such work item.');
@@ -379,7 +385,7 @@ function templateWording(item: ItemRow, facts: Fact[], collaborators: string[]):
   return `On ${doc} (${item.title}), ${body}.${withWhom}`;
 }
 
-export function updateDraft(ctx: AppContext, user: SessionUser, id: string, body: unknown) {
+export function updateDraft(ctx: AppContext, user: SessionUser, id: string, body: unknown): RecordDraft {
   const input = parse(draftUpdateSchema, body);
   const row = draftRow(ctx, user.id, id);
   // Kept, it is an entry in the record: changed there, so the record is the only copy (ADR-0030).
@@ -391,7 +397,7 @@ export function updateDraft(ctx: AppContext, user: SessionUser, id: string, body
   return draftRow(ctx, user.id, id);
 }
 
-export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string) {
+export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string): SavedDraft {
   const row = draftRow(ctx, user.id, id);
   if (row.activity_id) throw conflict('This draft is already in your record.');
   if (!row.facts.length) throw conflict('This draft has no recorded facts behind it, so it cannot become a completed entry. Delete it, or draft again once you have recorded work on the case.', 'nothing_to_draft');
@@ -447,19 +453,19 @@ export function deleteDraft(ctx: AppContext, user: SessionUser, id: string) {
   ctx.db.prepare('UPDATE record_drafts SET deleted_at = ?, updated_at = ? WHERE id = ?').run(now(), now(), id);
 }
 
-export function careerOverview(ctx: AppContext, user: SessionUser) {
+export function careerOverview(ctx: AppContext, user: SessionUser): CareerOverview {
   const profile = ctx.db.prepare(
     `SELECT u.first_name, u.last_name, u.rank_id, r.name AS rank_name, r.grade, u.mos, u.eas FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id = ?`
-  ).get(user.id) as Record<string, unknown>;
+  ).get(user.id) as Omit<CareerOverview['profile'], 'billet' | 'unit_name'>;
   const billet = ctx.db.prepare('SELECT um.billet, u.name AS unit_name FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = ? ORDER BY um.is_primary DESC LIMIT 1').get(user.id) as { billet: string | null; unit_name: string } | undefined;
-  const plan = ctx.db.prepare('SELECT military_goal, civilian_interests, updated_at FROM career_profiles WHERE user_id = ?').get(user.id) || null;
-  const readiness = ctx.db.prepare('SELECT pme_complete, degree, college_credits, ceus, rifle_qual, mcmap_belt, pft_score, cft_score FROM readiness WHERE user_id = ?').get(user.id) || null;
-  const steps = ctx.db.prepare(`SELECT * FROM career_steps WHERE user_id = ? AND deleted_at IS NULL ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'planned' THEN 1 WHEN 'done' THEN 2 ELSE 3 END, (due_date IS NULL), due_date, created_at`).all(user.id);
-  const training = ctx.db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(hours), 0) AS hours FROM trainings WHERE user_id = ? AND deleted_at IS NULL AND status = 'completed'`).get(user.id);
+  const plan = (ctx.db.prepare('SELECT military_goal, civilian_interests, updated_at FROM career_profiles WHERE user_id = ?').get(user.id) as CareerOverview['plan'] | undefined) || null;
+  const readiness = (ctx.db.prepare('SELECT pme_complete, degree, college_credits, ceus, rifle_qual, mcmap_belt, pft_score, cft_score FROM readiness WHERE user_id = ?').get(user.id) as CareerOverview['readiness'] | undefined) || null;
+  const steps = ctx.db.prepare(`SELECT * FROM career_steps WHERE user_id = ? AND deleted_at IS NULL ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'planned' THEN 1 WHEN 'done' THEN 2 ELSE 3 END, (due_date IS NULL), due_date, created_at`).all(user.id) as CareerStep[];
+  const training = ctx.db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(hours), 0) AS hours FROM trainings WHERE user_id = ? AND deleted_at IS NULL AND status = 'completed'`).get(user.id) as CareerOverview['training'];
   return { profile: { ...profile, billet: billet?.billet || null, unit_name: billet?.unit_name || null }, plan, readiness, steps, training };
 }
 
-export function saveCareerProfile(ctx: AppContext, user: SessionUser, input: { military_goal: string | null; civilian_interests: string | null }) {
+export function saveCareerProfile(ctx: AppContext, user: SessionUser, input: { military_goal: string | null; civilian_interests: string | null }): CareerOverview {
   ctx.db.prepare(
     `INSERT INTO career_profiles (user_id, military_goal, civilian_interests, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET military_goal = excluded.military_goal, civilian_interests = excluded.civilian_interests, updated_at = excluded.updated_at`
@@ -467,13 +473,13 @@ export function saveCareerProfile(ctx: AppContext, user: SessionUser, input: { m
   return careerOverview(ctx, user);
 }
 
-const stepRow = (ctx: AppContext, userId: string, id: string) => {
-  const row = ctx.db.prepare('SELECT * FROM career_steps WHERE id = ? AND deleted_at IS NULL').get(id) as Record<string, any> | undefined;
+const stepRow = (ctx: AppContext, userId: string, id: string): CareerStep => {
+  const row = ctx.db.prepare('SELECT * FROM career_steps WHERE id = ? AND deleted_at IS NULL').get(id) as CareerStep | undefined;
   if (!row || row.user_id !== userId) throw notFound('No such career step.');
   return row;
 };
 
-export function saveCareerStep(ctx: AppContext, user: SessionUser, id: string | null, input: Record<string, any>) {
+export function saveCareerStep(ctx: AppContext, user: SessionUser, id: string | null, input: z.output<typeof careerStepSchema>): CareerStep {
   const at = now();
   if (id) {
     const row = stepRow(ctx, user.id, id);

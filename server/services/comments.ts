@@ -15,6 +15,7 @@ import { stillCounsels } from './counselings.ts';
 import { getItem, readable, type WorkItemRow } from './work.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
+import type { Ok } from '../../shared/api/records.ts';
 import {
   MENTION_MAX, PEOPLE_MAX, answerSchema, commentBodySchema, isRequestKind, requestSchema,
   type CommentKind, type DiscussionEntry, type RequestKind, type RequestState, type RequestSummary, type Speaker, type SpeakersResponse, type Told,
@@ -390,7 +391,7 @@ export function editComment(ctx: AppContext, user: SessionUser, scope: Scope, ta
   return { ...getComment(ctx, commentId)!, told: mentioned.told.filter((t) => !before.has(t.id)), not_told: mentioned.not_told };
 }
 
-export function deleteComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, commentId: string, ip?: string) {
+export function deleteComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, commentId: string, ip?: string): Ok {
   const host = openHost(ctx, user, scope, table, id);
   const existing = entryOn(ctx, host, user, commentId);
   if (existing.kind !== 'comment') throw forbidden('A request, an answer or an assignment note is kept as it was said. A request can be withdrawn while it is open.', 'kept_as_said');

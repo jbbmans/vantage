@@ -10,6 +10,7 @@ import * as api from '@/lib/api';
 import { CAREER_CATEGORIES, CAREER_CATEGORY_LABEL, CAREER_STATUSES } from '../../shared/record';
 import { humanize } from '@/lib/utils';
 import { QueryFailure } from '@/components/QueryFailure';
+import type { CareerStep } from '../../shared/api/record';
 
 interface StepDraft { id?: string; version?: number; title: string; category: string; status: string; due_date: string; notes: string; source_label: string; source_url: string; source_checked_on: string }
 const emptyStep = (): StepDraft => ({ title: '', category: 'pme', status: 'planned', due_date: '', notes: '', source_label: '', source_url: '', source_checked_on: '' });
@@ -27,8 +28,8 @@ export default function CareerPlan() {
   if (career.isError || !career.data) return <QueryFailure error={career.error} what="Your career plan" onRetry={() => career.refetch()} />;
   const data = career.data;
   const p = data.profile;
-  const open = data.steps.filter((s: any) => s.status === 'planned' || s.status === 'in_progress');
-  const done = data.steps.filter((s: any) => s.status === 'done');
+  const open = data.steps.filter((s) => s.status === 'planned' || s.status === 'in_progress');
+  const done = data.steps.filter((s) => s.status === 'done');
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -56,14 +57,14 @@ export default function CareerPlan() {
         <Panel title="Next steps" subtitle="Concrete things you plan to do, with where the guidance came from" padded={false}
           action={<Button size="sm" variant="primary" onClick={() => setEditing(emptyStep())}><Plus className="h-4 w-4" />Add a step</Button>}>
           {open.length === 0 ? <EmptyState title="No next steps yet" description="Add the next course, certification, or conversation you want to have. Name the source so you can check it later." /> : (
-            <ul className="divide-y divide-line">{open.map((s: any) => <StepRow key={s.id} step={s} onEdit={() => setEditing({ ...s, due_date: s.due_date || '', notes: s.notes || '', source_label: s.source_label || '', source_url: s.source_url || '', source_checked_on: s.source_checked_on || '' })} onDelete={() => setConfirm(s.id)} onDone={async () => {
+            <ul className="divide-y divide-line">{open.map((s) => <StepRow key={s.id} step={s} onEdit={() => setEditing({ ...s, due_date: s.due_date || '', notes: s.notes || '', source_label: s.source_label || '', source_url: s.source_url || '', source_checked_on: s.source_checked_on || '' })} onDelete={() => setConfirm(s.id)} onDone={async () => {
               try { await api.updateCareerStep(s.id, { ...s, status: 'done', version: s.version }); refresh(); toast.success('Marked done.'); } catch (e) { toast.error(api.errorText(e)); }
             }} />)}</ul>
           )}
         </Panel>
         {done.length > 0 && (
           <Panel title="Done" padded={false}>
-            <ul className="divide-y divide-line">{done.map((s: any) => <StepRow key={s.id} step={s} onEdit={() => setEditing({ ...s, due_date: s.due_date || '', notes: s.notes || '', source_label: s.source_label || '', source_url: s.source_url || '', source_checked_on: s.source_checked_on || '' })} onDelete={() => setConfirm(s.id)} />)}</ul>
+            <ul className="divide-y divide-line">{done.map((s) => <StepRow key={s.id} step={s} onEdit={() => setEditing({ ...s, due_date: s.due_date || '', notes: s.notes || '', source_label: s.source_label || '', source_url: s.source_url || '', source_checked_on: s.source_checked_on || '' })} onDelete={() => setConfirm(s.id)} />)}</ul>
           </Panel>
         )}
         <p className="flex items-start gap-2 px-1 text-xs text-ink-3"><ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />Vantage does not decide eligibility, promotion, or certification requirements. Check the current order, MARADMIN, or issuing body before you rely on a step.</p>
@@ -78,7 +79,7 @@ export default function CareerPlan() {
   );
 }
 
-function StepRow({ step, onEdit, onDelete, onDone }: { step: any; onEdit: () => void; onDelete: () => void; onDone?: () => void }) {
+function StepRow({ step, onEdit, onDelete, onDone }: { step: CareerStep; onEdit: () => void; onDelete: () => void; onDone?: () => void }) {
   return (
     <li className="flex items-start gap-3 px-4 py-3">
       {step.status === 'done' ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />}

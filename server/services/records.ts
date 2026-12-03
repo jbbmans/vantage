@@ -55,6 +55,7 @@ import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests } from './comments.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
+import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
 
 interface TableSpec { fields: string[]; json: string[]; shareFlag: number; personal?: boolean; memberReadable?: boolean; counselor?: boolean; assignee?: boolean; orderBy: string }
 
@@ -123,14 +124,35 @@ function keptFirst(table: RecordTable, userId: string): { sql: string; params: u
   };
 }
 
-export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTable, scope: Scope, opts: { unitId?: string | null; from?: string | null; to?: string | null; limit?: number; offset?: number; q?: string | null; deleted?: boolean; counted?: (shown: number, total: number) => void } = {}) {
+/**
+ * The reader's recycle bin of a table, as SQL over `t`: only the owner sees their own deleted rows. A counseling not yet
+ * final is its counselor's, deleted or not: it is in their bin, never in its Marine's (ADR-0027).
+ */
+export function binClause(table: RecordTable, userId: string): { clause: string; params: unknown[] } {
+  return table === 'counselings'
+    ? { clause: "((t.user_id = ? AND t.stage = 'final') OR (t.counselor_id = ? AND t.stage <> 'final'))", params: [userId, userId] }
+    : { clause: 't.user_id = ?', params: [userId] };
+}
+
+/** Rows of a list as a list gives them: JSON fields read back, and what each table shows beside its rows. */
+export function listedRows(ctx: AppContext, userId: string, table: RecordTable, rows: Array<Record<string, unknown>>, scope: Scope) {
+  const hydrated = rows.map((r) => hydrate(r, table)!);
+  if (table === 'counselings') return withCounselingDetail(ctx, userId, hydrated, scope);
+  if (table === 'tasks') return withTaskPeople(ctx, userId, hydrated);
+  if (table === 'awards') return withRecorderNames(ctx, userId, hydrated);
+  if (table === 'duties') return withDutyNames(ctx, userId, hydrated, scope);
+  if (table === 'trainings') return withCourseDetail(ctx, withEvidenceCounts(ctx, hydrated));
+  return table === 'goals' ? withGoalProgress(ctx, hydrated as never) : hydrated;
+}
+
+export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTable, scope: Scope, opts: { unitId?: string | null; from?: string | null; to?: string | null; limit?: number; offset?: number; q?: string | null; deleted?: boolean; owner?: 'mine' | null; counted?: (shown: number, total: number) => void } = {}) {
   const spec = TABLES[table];
-  const { clause, params } = readableClause(ctx, scope, user.id, 't', { memberReadable: spec.memberReadable, counselor: spec.counselor, assignee: spec.assignee });
-  // The recycle bin is personal: only the owner sees their own deleted rows. A counseling not yet final is its
-  // counselor's, deleted or not: it is in their bin, never in its Marine's (ADR-0027).
-  const binClause = table === 'counselings' ? "((t.user_id = ? AND t.stage = 'final') OR (t.counselor_id = ? AND t.stage <> 'final'))" : 't.user_id = ?';
-  const where = opts.deleted ? ['t.deleted_at IS NOT NULL', binClause] : [`t.deleted_at IS NULL`, clause];
-  if (opts.deleted) params.splice(0, params.length, ...(table === 'counselings' ? [user.id, user.id] : [user.id]));
+  const readable = readableClause(ctx, scope, user.id, 't', { memberReadable: spec.memberReadable, counselor: spec.counselor, assignee: spec.assignee });
+  const bin = binClause(table, user.id);
+  const where = opts.deleted ? ['t.deleted_at IS NOT NULL', bin.clause] : [`t.deleted_at IS NULL`, readable.clause];
+  const params = [...(opts.deleted ? bin.params : readable.params)];
+  // Only the reader's own: Readiness reads nothing of anyone else's, so it audits nothing either.
+  if (opts.owner === 'mine') { where.push('t.user_id = ?'); params.push(user.id); }
   if (opts.unitId) { where.push('t.unit_id = ?'); params.push(opts.unitId); }
   // A record with a timeframe is in the period when any day of it is (ADR-0018); a task by its due date, a counseling by its date.
   const period = recordPeriodClause(table, 't', opts.from, opts.to);
@@ -149,13 +171,7 @@ export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTab
     const total = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} t WHERE ${where.join(' AND ')}`).get(...params) as { n: number }).n;
     if (total > offset + rows.length) opts.counted(rows.length, total);
   }
-  const hydrated = rows.map((r) => hydrate(r, table)!);
-  if (table === 'counselings') return withCounselingDetail(ctx, user.id, hydrated, scope);
-  if (table === 'tasks') return withTaskPeople(ctx, user.id, hydrated);
-  if (table === 'awards') return withRecorderNames(ctx, user.id, hydrated);
-  if (table === 'duties') return withDutyNames(ctx, user.id, hydrated, scope);
-  if (table === 'trainings') return withCourseDetail(ctx, withEvidenceCounts(ctx, hydrated));
-  return table === 'goals' ? withGoalProgress(ctx, hydrated as never) : hydrated;
+  return listedRows(ctx, user.id, table, rows, scope);
 }
 
 /**
@@ -653,7 +669,7 @@ export function updateRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   return readBack(ctx, table, id, user.id);
 }
 
-export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string) {
+export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string): OkId {
   const row = getRecord(ctx, table, id);
   if (!row) throw notFound('No such record.');
   const scope = scopeFor(ctx, user, reqKey);
@@ -701,7 +717,7 @@ export function readableRecord(ctx: AppContext, user: SessionUser, table: Record
   return row;
 }
 
-export function importActivities(ctx: AppContext, user: SessionUser, rows: unknown[], reqKey: object, ip?: string) {
+export function importActivities(ctx: AppContext, user: SessionUser, rows: unknown[], reqKey: object, ip?: string): ActivityImportResult {
   if (!Array.isArray(rows) || !rows.length) throw badRequest('No rows to import.');
   if (rows.length > 1000) throw badRequest('Imports are limited to 1000 activities per request. Split the file and import in batches.');
   const scope = scopeFor(ctx, user, reqKey);

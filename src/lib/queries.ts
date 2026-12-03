@@ -16,6 +16,7 @@ import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesRespons
 import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
 // Types only: the import registry reads its goal options from the record schemas, which would put zod in every page's first load.
 import type { ImportTable } from '../../shared/recordTransfer';
+import type { CareerListFilters, CareerTable, ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, TaskCountFilters } from '../../shared/recordLists';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -90,7 +91,8 @@ export const useCounselings = () => useRecords('counselings');
 export const useCounselingRevisions = (id: string | null, enabled = true) => useQuery({ queryKey: ['counseling-revisions', id], queryFn: () => api.counselingRevisions(id!), enabled: Boolean(id) && enabled });
 /**
  * One step of a counseling's workflow, or an amendment. The counseling as it now stands replaces the one the lists hold
- * before they are read again; whatever the answer, they are read again, since a refusal usually means it changed.
+ * (a whole list or a list's pages) before they are read again; whatever the answer, they are read again, since a
+ * refusal usually means it changed.
  */
 export function useCounselingStep() {
   const qc = useQueryClient();
@@ -98,7 +100,7 @@ export function useCounselingStep() {
     mutationFn: (v: { id: string; step: api.CounselingStep; version: number } | { id: string; step: 'amend'; body: api.CounselingAmendment }) =>
       (v.step === 'amend' ? api.amendCounseling(v.id, v.body) : api.counselingStep(v.id, v.step, v.version)),
     onSuccess: (saved) => {
-      qc.setQueriesData<Array<RecordRows['counselings']>>({ queryKey: ['records', 'counselings'] }, (rows) => (Array.isArray(rows) ? rows.map((r) => (r.id === saved.id ? saved : r)) : rows));
+      qc.setQueriesData({ queryKey: ['records', 'counselings'] }, (data: unknown) => withSaved(data, saved));
     },
     onSettled: () => invalidateDomains(qc, 'counseling'),
   });
@@ -116,18 +118,51 @@ export const useDutyPages = (who: api.DutyTab, filters: api.DutyListFilters, ena
   getNextPageParam: (last: api.DutyPage) => last.next,
   enabled,
 });
+/**
+ * A record list a page at a time (ADR-0032 §1), in its table's order or the Activities page's sort. Under
+ * ['records', table], so whatever refreshes the table refreshes its pages; the first page says how many the list holds
+ * (`total`, `total_more`) and what it adds up (`summary`).
+ */
+export const useRecordPages = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true) => useInfiniteQuery({
+  queryKey: ['records', table, 'page', filters],
+  queryFn: ({ pageParam }) => api.recordListPage(table, filters, pageParam),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last: RecordListPage<T>) => last.next,
+  enabled,
+});
+/** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
+export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerListFilters, enabled = true) =>
+  useQuery({ queryKey: ['records', table, 'summary', filters], queryFn: () => api.recordListSummary(table, filters), enabled });
+/** How many tasks the reader may read with these filters, counted up to a thousand. */
+export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enabled = true) =>
+  useQuery({ queryKey: ['records', table, 'count', filters], queryFn: () => api.recordListCount(table, filters), enabled });
+/** The shell's task badge: every open task the reader may read, as it has always counted them. */
+export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { status: 'open' }, enabled);
+/** The projects a form offers to file under, with the one it already holds. */
+export const useProjectChoices = (include?: string | null, enabled = true) =>
+  useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled });
+/** Readiness: the reader's own activities, whole, and how many there are (more than the rows only if a lowered limit cut them). */
+export const useOwnActivities = (enabled = true) => useQuery({ queryKey: ['records', 'activities', 'own'], queryFn: api.ownActivities, enabled });
+/** A CSV import's rows screened on the server against the reader's own activities, before anything is imported. */
+export const useActivityImportScreen = () => useMutation({ mutationFn: (rows: ImportScreenRow[]) => api.screenActivityImport(rows) });
 /** What the Duty page adds up from all of the reader's duty, and how many each tab holds. */
 export const useDutySummary = () => useQuery({ queryKey: ['records', 'duties', 'summary'], queryFn: api.dutySummary });
 /** Duty waiting for the reader's decision (ADR-0024), in one unit or all they review it in, and whether they review duty at all. */
 export const useDutyReviewQueue = (unitId: string | null = null, enabled = true) => useQuery({ queryKey: ['duty-review-queue', unitId], queryFn: () => api.dutyReviewQueue(unitId), enabled });
 export const useDutyReviews = (id: string | null, enabled = true) => useQuery({ queryKey: ['duty-reviews', id], queryFn: () => api.dutyReviews(id!), enabled: Boolean(id) && enabled });
 
-const isDutyPages = (data: unknown): data is InfiniteData<api.DutyPage> => typeof data === 'object' && data !== null && Array.isArray((data as { pages?: unknown }).pages);
-/** A duty list as it is cached, a plain list or a tab's pages, with one duty in it replaced by the duty as it now stands. */
-function withDuty(data: unknown, saved: RecordRows['duties']): unknown {
-  const swap = (rows: Array<RecordRows['duties']>) => (rows.some((r) => r.id === saved.id) ? rows.map((r) => (r.id === saved.id ? saved : r)) : rows);
-  if (Array.isArray(data)) return swap(data as Array<RecordRows['duties']>);
-  if (isDutyPages(data)) return { ...data, pages: data.pages.map((p) => (Array.isArray(p?.duties) ? { ...p, duties: swap(p.duties) } : p)) };
+type ListPage<R> = { duties?: R[]; rows?: R[] };
+const isListPages = <R>(data: unknown): data is InfiniteData<ListPage<R>> => typeof data === 'object' && data !== null && Array.isArray((data as { pages?: unknown }).pages);
+/**
+ * A record list as it is cached, a plain list or its pages (a Duty tab's duties, or a list's rows), with one row in it
+ * replaced by the row as it now stands. A count or summary under the same key is left for the read that follows.
+ */
+function withSaved<R extends { id: string }>(data: unknown, saved: R): unknown {
+  const swap = (rows: R[]) => (rows.some((r) => r.id === saved.id) ? rows.map((r) => (r.id === saved.id ? saved : r)) : rows);
+  if (Array.isArray(data)) return swap(data as R[]);
+  if (isListPages<R>(data)) {
+    return { ...data, pages: data.pages.map((p) => (Array.isArray(p?.duties) ? { ...p, duties: swap(p.duties) } : Array.isArray(p?.rows) ? { ...p, rows: swap(p.rows) } : p)) };
+  }
   return data;
 }
 
@@ -139,7 +174,7 @@ export function useReviewDuty() {
     // The duty as decided replaces the one the lists hold (a plain list or a tab's pages; the totals beside them are left
     // for the read that follows), and leaves each queue once it no longer waits, before they are read again.
     onSuccess: (saved) => {
-      qc.setQueriesData({ queryKey: ['records', 'duties'] }, (data: unknown) => withDuty(data, saved));
+      qc.setQueriesData({ queryKey: ['records', 'duties'] }, (data: unknown) => withSaved(data, saved));
       qc.setQueriesData<api.DutyReviewQueue>({ queryKey: ['duty-review-queue'] }, (q) => (q && saved.approval_status !== 'pending' && q.items.some((i) => i.id === saved.id)
         ? { ...q, items: q.items.filter((i) => i.id !== saved.id), total: Math.max(0, q.total - 1), units: q.units.map((u) => (u.id === saved.unit_id ? { ...u, count: Math.max(0, u.count - 1) } : u)) } : q));
     },
@@ -160,14 +195,15 @@ const FIGURES: ReadonlyArray<readonly unknown[]> = [
   ['goal-contributors'], ['records', 'goals'], ['record', 'goals'], ['record-summary'],
 ];
 
+// A project on its list counts the tasks and activities filed under it (ADR-0032 §1): a change to either reads it again.
 const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
-  activity: [['records', 'activities'], ['record', 'activities'], ...FIGURES, ['record-timeline'], ['move-candidates'], ['duty-candidates']],
+  activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['record-timeline'], ['move-candidates'], ['duty-candidates']],
   training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['drafts']],
   award: [['records', 'awards'], ['record', 'awards'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['drafts']],
   counseling: [['records', 'counselings'], ['record', 'counselings'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['member'], ['personnel'], ['notifications'], ['counseling-revisions'], ['counseling-worksheet'], ['drafts'], ['record-summary']],
   duty: [['records', 'duties'], ['record', 'duties'], ['report'], ['statistics'], ['unit-analytics'], ['record-timeline'], ['member'], ['personnel'], ['duty-review-queue'], ['duty-reviews']],
   goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['drafts']],
-  task: [['records', 'tasks'], ['record', 'tasks'], ['dashboard'], ['project-work'], ['drafts']],
+  task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
   work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
@@ -204,11 +240,11 @@ export function invalidateImported(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['record-imports'] });
 }
 
-export function useCreateRecord(store: Store) {
+export function useCreateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (data: unknown) => api.createRecord(store, data), onSuccess: () => invalidateRecords(qc, store) });
 }
-export function useUpdateRecord(store: Store) {
+export function useUpdateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch), onSuccess: () => invalidateRecords(qc, store) });
 }
@@ -216,7 +252,7 @@ export function useDeleteRecord(store: Store) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.deleteRecord(store, id), onSuccess: () => invalidateRecords(qc, store) });
 }
-export function useRestoreRecord(store: Store) {
+export function useRestoreRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.restoreRecord(store, id), onSuccess: () => invalidateRecords(qc, store) });
 }
@@ -287,9 +323,7 @@ export function useMetricContributors(params: Record<string, string | undefined>
 
 /** The outcomes that counted toward one goal. */
 export function useGoalContributors(id: string | null) {
-  return useQuery<Array<{ table: string; id: string; date: string; title: string; value: number; unit: string }>>({
-    queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id),
-  });
+  return useQuery({ queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id) });
 }
 /** The packages one may open, a page at a time: the next page carries on from the last package of the one before. */
 export const useReportDrafts = () => useInfiniteQuery({
@@ -408,7 +442,7 @@ export const caseKeys = {
 };
 
 export const useWorkItem = (id: string | null) => useQuery({ queryKey: caseKeys.item(id || ''), queryFn: () => api.workItem(id!), enabled: Boolean(id) });
-export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery<any>({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
+export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
 /**
  * Keeps a query fresh while the page is visible: once its data is `everyMs` old, it is read again. Only these timed reads
  * are marked as background, so a page left open never keeps an idle session alive, while the reads a person causes
@@ -454,13 +488,13 @@ export const useAssignedWork = () => {
   useBackgroundRefresh(caseKeys.assigned, (signal) => api.assignedWork({ signal, background: true }));
   return useQuery<AssignedItem[]>({ queryKey: caseKeys.assigned, queryFn: ({ signal }) => api.assignedWork({ signal }), staleTime: 10_000 });
 };
-export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery<any[]>({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
-export const useRecordDrafts = (enabled = true) => useQuery<any[]>({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
+export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
+export const useRecordDrafts = (enabled = true) => useQuery({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
 /** Every draft of the person's, wherever its kind keeps it (ADR-0030). */
 export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, queryFn: api.allDrafts, enabled, staleTime: 15_000 });
 /** One saved form, to finish it. */
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });
-export const useCareer = () => useQuery<any>({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
+export const useCareer = () => useQuery({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>
   useQuery({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
 

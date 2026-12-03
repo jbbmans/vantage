@@ -133,7 +133,7 @@ export default function Duty() {
   const loaded = openId ? rows.find((x) => x.id === openId) ?? waiting.find((x) => x.id === openId) : undefined;
   const listsRead = (whoShown === 'review' || (list.isFetched && !list.isFetching)) && !queue.isPending;
   const opened = useQuery({
-    queryKey: keys.record('duties', openId), queryFn: () => api.getRecord('duties', openId) as Promise<DutyRow>,
+    queryKey: keys.record('duties', openId), queryFn: () => api.getRecord('duties', openId),
     enabled: Boolean(openId) && !loaded && listsRead, staleTime: 60_000, refetchOnWindowFocus: false, retry: false,
   });
   const openedFor = useRef<string | null>(null);

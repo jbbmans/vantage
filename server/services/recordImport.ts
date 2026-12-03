@@ -37,6 +37,7 @@ import {
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
 import type { Ok } from '../../shared/api/common.ts';
+import type { RecordImportOrigin } from '../../shared/api/records.ts';
 
 /**
  * A person's import of their own records (ADR-0019): Upload, Detect, Map, Validate, Duplicate check, Preview, Correct,
@@ -723,7 +724,7 @@ function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, m
 function careerInput(body: Row) {
   const parsed = careerStepSchema.safeParse(Object.fromEntries(CAREER_FIELDS.filter((f) => body[f] != null && body[f] !== '').map((f) => [f, body[f]])));
   if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'That is not a career step.', { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])) });
-  return parsed.data as Row;
+  return parsed.data;
 }
 
 /**
@@ -1205,7 +1206,7 @@ export function pruneStagedImports(ctx: AppContext): number {
 }
 
 /** Where a record came from, for its page: when it was imported, and who the file says wrote it. */
-export function importedFrom(ctx: AppContext, table: string, id: string, viewerId: string): { at: string; filename: string | null; author: string | null } | null {
+export function importedFrom(ctx: AppContext, table: string, id: string, viewerId: string): RecordImportOrigin | null {
   const hit = ctx.db.prepare(`SELECT o.created_at AS at, o.author, o.user_id, i.filename FROM record_import_origins o JOIN record_imports i ON i.id = o.import_id
     WHERE o.record_table = ? AND o.record_id = ? AND o.action = 'created' ORDER BY o.created_at DESC LIMIT 1`).get(table, id) as { at: string; author: string | null; user_id: string; filename: string | null } | undefined;
   if (!hit) return null;

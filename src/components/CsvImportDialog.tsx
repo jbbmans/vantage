@@ -12,8 +12,7 @@ import * as api from '@/lib/api';
 import { invalidateRecords, useIdentity, useRecords } from '@/lib/queries';
 import { Table } from '@/components/common';
 import { placeName } from '@/config/nav';
-
-interface ImportResult { created: number; updated: number; duplicates: number; elsewhere: number }
+import type { ActivityImportResult } from '../../shared/api/records';
 
 export default function CsvImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const toast = useToast();
@@ -27,7 +26,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // What an import that brought in rows reading like awards or training did, kept on screen so the way to them is not lost.
-  const [done, setDone] = useState<ImportResult | null>(null);
+  const [done, setDone] = useState<ActivityImportResult | null>(null);
   const doneButton = useRef<HTMLButtonElement | null>(null);
   useEffect(() => { if (!open) setDone(null); }, [open]);
   // The import button that held focus is gone; the dialog would otherwise take focus back to itself after it.
@@ -53,7 +52,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
   const preview = useMemo(() => {
     if (!parsed) return null;
     const { records, problems } = applyMapping(parsed.rows, mapping);
-    const byId = new Map<string, any>((existing || []).map((e) => [e.id, e]));
+    const byId = new Map((existing || []).map((e) => [e.id, e]));
     const withVisibility = records.map((r) => {
       const prior = r.id ? byId.get(r.id) : null;
       const vis = visibility !== 'keep' ? visibility : r.visibility === 'unit' || r.visibility === 'private' ? r.visibility : prior?.visibility || 'private';
@@ -72,7 +71,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     if (!rows.length) { toast.error('Nothing to import after screening.'); return; }
     setBusy(true);
     try {
-      const result = await api.importActivities(rows) as ImportResult;
+      const result = await api.importActivities(rows);
       invalidateRecords(qc, 'activities');
       toast.success(`Imported ${result.created} new, updated ${result.updated}${result.duplicates ? `, skipped ${result.duplicates} exact duplicates` : ''}.`);
       setParsed(null);

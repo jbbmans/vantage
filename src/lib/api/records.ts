@@ -3,6 +3,7 @@ import type { CounselingDocument, CounselingField, CounselingRevision } from '..
 import type { DutyReviewAction, DutyReviewEntry } from '../../../shared/dutyReview';
 import type { LineageResponse, LineageTable, MovableTable } from '../../../shared/recordKinds';
 import type { RecordRows } from '../../../shared/types';
+import type { ActivityImportResult, GoalContributor, Ok, OkId, RecordRead } from '../../../shared/api/records';
 import type { DiscussionEntry, RequestKind, SpeakersResponse, Told } from '../../../shared/workflowMessages';
 import { api, request } from './client.ts';
 
@@ -12,15 +13,15 @@ export const listRecords = <S extends Store>(store: S, params: Record<string, st
   const qs = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
   return api.get<Array<RecordRows[S]>>(`/records/${store}${qs ? `?${qs}` : ''}`);
 };
-export const getRecord = (store: Store, id: string) => api.get(`/records/${store}/${encodeURIComponent(id)}`);
+export const getRecord = <S extends Store>(store: S, id: string) => api.get<RecordRead<S>>(`/records/${store}/${encodeURIComponent(id)}`);
 /** A form sent from its saved draft names it, and the version its sender read, so its route removes it (ADR-0030). */
 export type DraftRef = { id: string; version: number };
 export const fromDraft = (d?: DraftRef | null) => (d ? `?draft=${encodeURIComponent(d.id)}&draft_version=${d.version}` : '');
-export const createRecord = (store: Store, data: unknown, draft?: DraftRef | null) => api.post(`/records/${store}${fromDraft(draft)}`, data);
-export const updateRecord = (store: Store, id: string, patch: unknown) => api.put(`/records/${store}/${encodeURIComponent(id)}`, patch);
-export const deleteRecord = (store: Store, id: string) => api.del(`/records/${store}/${encodeURIComponent(id)}`);
-export const restoreRecord = (store: Store, id: string) => api.post(`/records/${store}/${encodeURIComponent(id)}/restore`);
-export const importActivities = (rows: unknown[]) => api.post('/records/activities/import', { rows });
+export const createRecord = <S extends Store>(store: S, data: unknown, draft?: DraftRef | null) => api.post<RecordRows[S]>(`/records/${store}${fromDraft(draft)}`, data);
+export const updateRecord = <S extends Store>(store: S, id: string, patch: unknown) => api.put<RecordRows[S]>(`/records/${store}/${encodeURIComponent(id)}`, patch);
+export const deleteRecord = (store: Store, id: string) => api.del<OkId>(`/records/${store}/${encodeURIComponent(id)}`);
+export const restoreRecord = <S extends Store>(store: S, id: string) => api.post<RecordRows[S]>(`/records/${store}/${encodeURIComponent(id)}/restore`);
+export const importActivities = (rows: unknown[]) => api.post<ActivityImportResult>('/records/activities/import', { rows });
 // A counseling's workflow (ADR-0027): each step against the version its reader saw. The Marine acknowledges the text they
 // read; an amendment says why; its history and worksheet are read from what is stored, and the PDF is drawn from it.
 export type CounselingStep = 'share' | 'withdraw' | 'finalize' | 'acknowledge';
@@ -43,7 +44,7 @@ export const uploadAttachment = (store: Store, id: string, file: File, details: 
   },
 });
 export const updateAttachment = (store: Store, id: string, attachmentId: string, details: AttachmentDetails) => api.put<AttachmentRow>(`/records/${store}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`, details);
-export const deleteAttachment = (store: Store, id: string, attachmentId: string) => api.del(`/records/${store}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`);
+export const deleteAttachment = (store: Store, id: string, attachmentId: string) => api.del<Ok>(`/records/${store}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`);
 export const attachmentUrl = (store: Store, id: string, attachmentId: string) => `/api/records/${store}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`;
 
 // Moving an entry to the record type it belongs in, and back (ADR-0015). Its owner's alone.
@@ -51,7 +52,7 @@ export const moveRecord = (store: MovableTable, id: string, body: { to: LineageT
   api.post<{ table: LineageTable; id: string; lineage_id: string; record: Record<string, unknown> }>(`/records/${store}/${encodeURIComponent(id)}/move`, body);
 export const undoMove = (store: LineageTable, id: string) => api.post<{ table: LineageTable; id: string; record: Record<string, unknown> }>(`/records/${store}/${encodeURIComponent(id)}/undo-move`);
 export const recordLineage = (store: LineageTable, id: string) => api.get<LineageResponse>(`/records/${store}/${encodeURIComponent(id)}/lineage`);
-export const keepAsActivity = (id: string) => api.post(`/records/activities/${encodeURIComponent(id)}/keep`);
+export const keepAsActivity = (id: string) => api.post<OkId>(`/records/activities/${encodeURIComponent(id)}/keep`);
 export const addComment = (store: Store, id: string, body: string) => api.post<DiscussionEntry & Told>(`/records/${store}/${encodeURIComponent(id)}/comments`, { body });
 
 /**
@@ -72,8 +73,8 @@ export const withdrawRequest = (h: DiscussionHost, requestId: string) => api.pos
 export const discussionPeople = (h: DiscussionHost, q: string, kind?: RequestKind) =>
   api.get<SpeakersResponse>(`${discussionBase(h)}/people?q=${encodeURIComponent(q)}${kind ? `&kind=${encodeURIComponent(kind)}` : ''}`);
 export const editComment = (store: Store, id: string, commentId: string, body: string) => api.put<DiscussionEntry & Told>(`/records/${store}/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`, { body });
-export const deleteComment = (store: Store, id: string, commentId: string) => api.del(`/records/${store}/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`);
-export const goalContributors = (id: string) => api.get(`/records/goals/${encodeURIComponent(id)}/contributors`);
+export const deleteComment = (store: Store, id: string, commentId: string) => api.del<Ok>(`/records/${store}/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`);
+export const goalContributors = (id: string) => api.get<GoalContributor[]>(`/records/goals/${encodeURIComponent(id)}/contributors`);
 export const recordExportUrl = (table: string, id: string, format: 'json' | 'csv' | 'zip') => `/api/records/${encodeURIComponent(table)}/${encodeURIComponent(id)}/export?format=${format}`;
 // Reviewing duty (ADR-0024): one decision on one duty as the reader saw it, its review history, and the duty waiting for the reader's decision.
 export interface DutyReviewBody { action: DutyReviewAction; version: number; reason?: string | null; points?: number | string | null }

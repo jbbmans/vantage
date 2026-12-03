@@ -17,6 +17,7 @@ import DateRangePicker from '@/components/DateRangePicker';
 import { cn, formatRange, timeAgo } from '@/lib/utils';
 import { usePlace } from '@/lib/place';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../shared/api/misc';
+import type { Activity, Award, BaseRecord, Counseling, Training } from '../../shared/types';
 
 /** The periods a package is usually written for, in Studio's own words, with Custom dates after them (ADR-0039). */
 const STUDIO_PERIODS = [
@@ -484,9 +485,14 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
+/** What the cited-entry drawer shows. Each kind of entry carries some of these fields, and the drawer lists the ones it has. */
+type CitedFields = Pick<BaseRecord, 'updated_at' | 'version'>
+  & Partial<Pick<Activity, 'date' | 'quantity' | 'unit_label' | 'dollar_amount' | 'dollar_type' | 'result' | 'system' | 'organization' | 'category' | 'notes'>>
+  & Partial<Pick<Training, 'hours' | 'provider'>> & Partial<Pick<Counseling, 'strengths' | 'improvements' | 'goals_set'>> & Partial<Pick<Award, 'citation'>>;
+
 /** A cited entry as it stands now, opened beside the writing so checking a fact never loses a word. */
 function CitedEntry({ source, citedVersion, onClose }: { source: SourceSnapshot | null; citedVersion?: number; onClose: () => void }) {
-  const { data: r, isPending, error } = useQuery({
+  const { data: r, isPending, error } = useQuery<CitedFields>({
     queryKey: source ? keys.record(source.table, source.id) : ['record', 'none'],
     queryFn: () => api.getRecord(source!.table, source!.id),
     enabled: Boolean(source),
