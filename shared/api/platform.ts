@@ -13,7 +13,7 @@ import type { PlatformPermission, PlatformRole } from '../permissions.ts';
 import type { MaintenanceWindow, RuntimeSettings, SettingChange } from '../settings.ts';
 import type {
   AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
-  RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
+  OrgCatalog, PermissionCatalogEntry, RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
 } from './orgs.ts';
 import type { AccountRef } from '../types.ts';
 import type { MaradminSyncState } from './misc.ts';
@@ -492,6 +492,18 @@ export interface StaffRow {
   active: number; totp_enabled: number; last_login_at: string | null; passkeys: number; granted_by_name: string | null;
 }
 export interface PlatformStaff { staff: StaffRow[]; roles: Record<PlatformRole, RoleCatalogEntry<PlatformPermission>> }
+
+/** GET /api/platform/me: the caller's platform roles and what they grant, with the catalogs the console names roles and permissions from. */
+export interface PlatformMe {
+  roles: PlatformRole[];
+  permissions: PlatformPermission[];
+  catalog: {
+    roles: Record<PlatformRole, RoleCatalogEntry<PlatformPermission>>;
+    permissions: ReadonlyArray<PermissionCatalogEntry<PlatformPermission>>;
+    orgRoles: OrgCatalog['roles'];
+    orgPermissions: OrgCatalog['permissions'];
+  };
+}
 
 export interface PlatformAccess { grants: AccessGrant[]; defaults: { minutes: number; maxMinutes: number }; canRequest: boolean }
 
