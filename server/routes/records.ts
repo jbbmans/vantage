@@ -34,6 +34,7 @@ import { renderCounselingPdf } from '../lib/pdfCounseling.ts';
 import { databaseRoom } from '../db/size.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { limitOf } from '../services/limits.ts';
+import type { GoalContributor, Ok } from '../../shared/api/records.ts';
 
 export const recordsRouter = Router();
 recordsRouter.use(requireAuth);
@@ -52,6 +53,9 @@ recordsRouter.get('/:table', wrap((req, res) => {
   const rows = listRecords(req.ctx, req.user, table, scope, {
     unitId: req.query.unit_id ? String(req.query.unit_id) : null, from: range?.from ?? null, to: range?.to ?? null,
     limit: Number(req.query.limit) || undefined, offset: Number(req.query.offset) || undefined, deleted: req.query.deleted === '1',
+    // ?owner=mine: only the reader's own, as Readiness reads them. Still cut at the cap with X-Vantage-Rows, should a
+    // lowered per-person limit ever leave someone holding more than it.
+    owner: req.query.owner === 'mine' ? 'mine' : null,
     counted: (shown, total) => res.setHeader('X-Vantage-Rows', `${shown}/${total}`),
   });
   auditListedRecords(req.ctx, req.user.id, table, rows, clientIp(req));
@@ -63,7 +67,7 @@ recordsRouter.get('/goals/:id/contributors', wrap((req, res) => {
   // A unit-wide goal's contributors are other people's entries, by title and amount: only for someone who could open
   // them anyway. A member who can see the goal still sees its progress, which is a total.
   const scope = scopeFor(req.ctx, req.user, req);
-  if (raw.measure_scope === 'unit' && !can(scope, PERMISSIONS.VIEW_RECORDS, raw.unit_id as string | null)) return res.json([]);
+  if (raw.measure_scope === 'unit' && !can(scope, PERMISSIONS.VIEW_RECORDS, raw.unit_id as string | null)) return res.json([] satisfies GoalContributor[]);
   res.json(goalContributors(req.ctx, raw as never, { scope, userId: req.user.id }));
 }));
 
@@ -360,7 +364,7 @@ recordsRouter.delete('/:table/:id/attachments/:attachmentId', wrap((req, res) =>
   const r = req.ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND record_table = ? AND record_id = ? AND deleted_at IS NULL').run(now(), attachmentId, table, row.id);
   if (!r.changes) throw notFound('No such attachment.');
   audit(req.ctx, { actor_id: req.user.id, action: 'delete_attachment', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `attachment ${attachmentId}`, ip: clientIp(req) });
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 const commentArgs = (req: express.Request) => [

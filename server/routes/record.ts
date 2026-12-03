@@ -13,6 +13,10 @@ import { recordTimeline } from '../services/timeline.ts';
 import { moveCandidates, dutyMoveCandidates } from '../services/recordMoves.ts';
 import { dutyList, dutyListQuery, dutyOptions, dutySummary } from '../services/duties.ts';
 import { dutyReviewQueue } from '../services/dutyReview.ts';
+import { careerSummaryFilter, importScreenBody, ownActivities, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport, taskCountFilter } from '../services/recordLists.ts';
+import { notFound } from '../lib/errors.ts';
+import { isCareerTable, isRecordListTable, type ActivityImportScreen, type OwnActivities, type ProjectChoices, type RecordListCount } from '../../shared/recordLists.ts';
+import type { RecordPractice } from '../../shared/api/record.ts';
 
 export const recordRouter = Router();
 recordRouter.use(requireAuth);
@@ -21,7 +25,7 @@ recordRouter.get('/summary', wrap((req, res) => {
   res.json(recordSummary(req.ctx, req.user, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
 }));
 
-recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: proceduresPracticed(req.ctx, req.user.id) })));
+recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: proceduresPracticed(req.ctx, req.user.id) } satisfies RecordPractice)));
 
 recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user))));
 
@@ -49,6 +53,38 @@ recordRouter.get('/duty/list', wrap((req, res) => {
 recordRouter.get('/duty/summary', wrap((req, res) => res.json(dutySummary(req.ctx, req.user, scopeFor(req.ctx, req.user, req)))));
 // Duty waiting for the caller's decision, in the units where they review it (ADR-0024).
 recordRouter.get('/duty/review-queue', wrap((req, res) => res.json(dutyReviewQueue(req.ctx, req.user, req, { unitId: typeof req.query.unit_id === 'string' ? req.query.unit_id : null }, clientIp(req)))));
+
+// The record lists a page at a time (ADR-0032 §1): only what the reader may read, decided before a page is cut or anything
+// counted; the first page says how many there are and what the page adds up. GET /api/records/:table keeps its whole list.
+const listTable = (name: unknown) => {
+  const table = String(name || '');
+  if (!isRecordListTable(table)) throw notFound('No such record list.');
+  return table;
+};
+// The projects a form may file under, and a CSV import screened against the reader's own entries, before the lists.
+recordRouter.get('/lists/projects/choices', wrap((req, res) => {
+  const include = typeof req.query.include === 'string' && req.query.include ? req.query.include.slice(0, 100) : null;
+  res.json(projectChoices(req.ctx, req.user, scopeFor(req.ctx, req.user, req), include, clientIp(req)) satisfies ProjectChoices);
+}));
+// Readiness: the reader's own activities, whole, with how many there are should a lowered limit ever cut them.
+recordRouter.get('/lists/activities/own', wrap((req, res) => res.json(ownActivities(req.ctx, req.user, scopeFor(req.ctx, req.user, req), clientIp(req)) satisfies OwnActivities)));
+recordRouter.post('/lists/activities/screen', wrap((req, res) => res.json(screenActivityImport(req.ctx, req.user, parse(importScreenBody, req.body).rows) satisfies ActivityImportScreen)));
+// Read without a page, and so not audited: Career's tiles by period alone, and the shell's task badge. Any other list's
+// summary and count come with its first page, which is audited as the rows it gives.
+recordRouter.get('/lists/:table/summary', wrap((req, res) => {
+  const table = listTable(req.params.table);
+  if (!isCareerTable(table)) throw notFound('The summary of this list comes with its first page.');
+  res.json(recordListSummary(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, careerSummaryFilter(req.query)));
+}));
+recordRouter.get('/lists/:table/count', wrap((req, res) => {
+  const table = listTable(req.params.table);
+  if (table !== 'tasks') throw notFound('The count of this list comes with its first page.');
+  res.json(recordListCount(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, taskCountFilter(req.query)) satisfies RecordListCount);
+}));
+recordRouter.get('/lists/:table', wrap((req, res) => {
+  const table = listTable(req.params.table);
+  res.json(recordList(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, recordListQuery(table, req.query), clientIp(req)));
+}));
 
 recordRouter.get('/drafts', wrap((req, res) => res.json(listDrafts(req.ctx, req.user))));
 recordRouter.post('/drafts/from-work', wrap((req, res) => {
