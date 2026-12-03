@@ -74,6 +74,9 @@ export function openDatabase(path: string, options: OpenOptions = {}): Db {
   // What is deleted is overwritten where it lay, so a removed record's text is not left readable on a free page of the
   // file or of a copy taken from it (ADR-0042). It holds for this connection; Compact clears what was deleted before.
   db.pragma('secure_delete = ON');
+  // Text folded as the browser folds it, for a record search that holds a letter outside A to Z: SQLite's lower() folds
+  // A to Z alone (recordLists.ts).
+  db.function('fold', { deterministic: true }, (text: unknown) => (text == null ? null : String(text).toLowerCase()));
   // A database this build is about to upgrade is checked and copied as the last build left it, before even the base
   // schema is replayed over it (ADR-0041). Anything wrong stops the start here, with nothing migrated.
   let copy: UpgradeCopy | null = null;

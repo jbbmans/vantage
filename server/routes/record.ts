@@ -13,7 +13,7 @@ import { recordTimeline } from '../services/timeline.ts';
 import { moveCandidates, dutyMoveCandidates } from '../services/recordMoves.ts';
 import { dutyList, dutyListQuery, dutyOptions, dutySummary } from '../services/duties.ts';
 import { dutyReviewQueue } from '../services/dutyReview.ts';
-import { careerSummaryFilter, importScreenBody, ownActivities, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport, taskCountFilter } from '../services/recordLists.ts';
+import { careerSummaryFilter, importScreenBody, ownActivities, ownActivitiesQuery, projectChoices, projectChoicesQuery, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport, taskCountFilter } from '../services/recordLists.ts';
 import { notFound } from '../lib/errors.ts';
 import { isCareerTable, isRecordListTable, type ActivityImportScreen, type OwnActivities, type ProjectChoices, type RecordListCount } from '../../shared/recordLists.ts';
 import type { RecordPractice } from '../../shared/api/record.ts';
@@ -63,11 +63,14 @@ const listTable = (name: unknown) => {
 };
 // The projects a form may file under, and a CSV import screened against the reader's own entries, before the lists.
 recordRouter.get('/lists/projects/choices', wrap((req, res) => {
-  const include = typeof req.query.include === 'string' && req.query.include ? req.query.include.slice(0, 100) : null;
+  const include = parse(projectChoicesQuery, req.query).include || null;
   res.json(projectChoices(req.ctx, req.user, scopeFor(req.ctx, req.user, req), include, clientIp(req)) satisfies ProjectChoices);
 }));
 // Readiness: the reader's own activities, whole, with how many there are should a lowered limit ever cut them.
-recordRouter.get('/lists/activities/own', wrap((req, res) => res.json(ownActivities(req.ctx, req.user, scopeFor(req.ctx, req.user, req), clientIp(req)) satisfies OwnActivities)));
+recordRouter.get('/lists/activities/own', wrap((req, res) => {
+  parse(ownActivitiesQuery, req.query);
+  res.json(ownActivities(req.ctx, req.user, scopeFor(req.ctx, req.user, req), clientIp(req)) satisfies OwnActivities);
+}));
 recordRouter.post('/lists/activities/screen', wrap((req, res) => res.json(screenActivityImport(req.ctx, req.user, parse(importScreenBody, req.body).rows) satisfies ActivityImportScreen)));
 // Read without a page, and so not audited: Career's tiles, of every row or the bin, and the shell's task badge. Any other list's
 // summary and count come with its first page, which is audited as the rows it gives.

@@ -417,6 +417,22 @@ test('a page asks within bounds: its list, its size, its filters, its dates and 
   assert.equal((await get(sgt.token, '/api/record/lists/nothing')).status, 404);
   assert.equal((await get(sgt.token, '/api/record/lists/activities?limit=100')).status, 200);
   assert.equal(recordListQuery('activities', {}).limit, 50, 'fifty unless asked for fewer');
+  // The lighter reads take only what their pages send, too.
+  for (const q of ['projects/choices?unit_id=RLA', `projects/choices?include=${'p'.repeat(101)}`, 'activities/own?owner=others']) {
+    assert.equal((await get(sgt.token, `/api/record/lists/${q}`)).status, 400, q);
+  }
+  const screen = await app.call('POST', '/api/record/lists/activities/screen', { token: sgt.token, body: { rows: [{ index: 0, title: 'A', user_id: a[2].id }] } });
+  assert.equal(screen.status, 400, 'a screened row names no owner');
+});
+
+test('a search folds case as the page did, letters outside A to Z included', async () => {
+  const id = put('activities', { user_id: sgt.id, unit_id: 'RLA', date: '2026-04-09', title: 'Mentored Cpl ÁNGEL Peña on the Élite course' });
+  for (const q of ['Ángel', 'ángel', 'ÁNGEL', 'élite', 'ÉLITE', 'PEÑA', 'peña', 'mentored cpl']) {
+    const pages = await walk(sgt.token, 'activities', `owner=mine&q=${encodeURIComponent(q)}`, 50);
+    assert.ok(idsOf(pages).includes(id), q);
+  }
+  assert.ok(!idsOf(await walk(sgt.token, 'activities', `owner=mine&q=${encodeURIComponent('Angel')}`, 50)).includes(id), 'an accent is a letter of its own, as on the page');
+  app.ctx.db.prepare('DELETE FROM activities WHERE id = ?').run(id);
 });
 
 test('a page reads a fixed number of statements however many Marines are on it, and is audited as them alone', async () => {
