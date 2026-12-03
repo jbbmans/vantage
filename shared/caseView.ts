@@ -121,6 +121,11 @@ export interface WorkItemView {
   project_id?: string | null;
 }
 
+/** A work item as stored, its source row's columns still JSON text: the stage, handoff and procedure answers send it so. */
+export interface WorkItemRow extends Omit<WorkItemView, 'data'> {
+  data: string;
+}
+
 export interface WorkItemDetail {
   item: WorkItemView;
   /** The older per-person action log, newest first. */
