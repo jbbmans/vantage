@@ -10,7 +10,7 @@ import { trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { has } from '../../shared/permissions.ts';
 import type { MetricPoint } from '../../shared/metricEngine.ts';
 import type { OrgSummary } from './tenancy.ts';
-import type { AssignedItem, WorkItemDetail, WorkloadResponse } from '../../shared/caseView';
+import type { AssignedItem } from '../../shared/caseView';
 import type { RecordRows } from '../../shared/types';
 import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesResponse, TimelineResponse } from '../../shared/recordKinds';
 import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
@@ -417,7 +417,7 @@ export const caseKeys = {
   demo: ['demo-status'] as const,
 };
 
-export const useWorkItem = (id: string | null) => useQuery<WorkItemDetail>({ queryKey: caseKeys.item(id || ''), queryFn: () => api.workItem(id!), enabled: Boolean(id) });
+export const useWorkItem = (id: string | null) => useQuery({ queryKey: caseKeys.item(id || ''), queryFn: () => api.workItem(id!), enabled: Boolean(id) });
 export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery<any>({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
 /**
  * Keeps a query fresh while the page is visible: once its data is `everyMs` old, it is read again. Only these timed reads
@@ -472,7 +472,7 @@ export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, q
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });
 export const useCareer = () => useQuery<any>({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>
-  useQuery<WorkloadResponse>({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
+  useQuery({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
 
 export function invalidateWork(qc: QueryClient, itemId?: string, ...also: Domain[]) {
   if (itemId) qc.invalidateQueries({ queryKey: caseKeys.item(itemId) });
