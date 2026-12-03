@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, Paperclip, ArrowRightLeft, Upload, Printer } from 'lucide-react';
 import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Stat, Segmented } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
@@ -19,7 +20,9 @@ import RecordImportDialog from '@/components/RecordImportDialog';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import { DateText, StatusBadge, useParam, onText, Table, DescriptionList } from '@/components/common';
 import { TimeframeFields, TimeframeText, timeframeCheck, timeframeDraft, type TimeframeDraft } from '@/components/Timeframe';
-import { can, useAwards, useCounselings, useDeleteRecord, useRestoreRecord, useIdentity, usePrefs, useTrainings } from '@/lib/queries';
+import { QueryFailure, failureOf } from '@/components/QueryFailure';
+import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
+import { can, keys, useDeleteRecord, useRecordListSummary, useRecordPages, useRestoreRecord, useIdentity, usePrefs } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { TRAINING_TYPES, TRAINING_STATUS, AWARD_TYPES, AWARD_STATUS, AWARD_NAMES } from '../../shared/constants';
 import { formatDate, formatNumber } from '../../shared/metrics';
@@ -27,6 +30,7 @@ import { formatTimeframe } from '../../shared/timeframe';
 import { PERMISSIONS } from '../../shared/permissions';
 import type { Award, Counseling, Training } from '../../shared/types';
 import type { CourseEntry } from '../../shared/courses';
+import type { CareerListFilters, CareerTable } from '../../shared/recordLists';
 import { counselorWritten } from '../../shared/counseling';
 import { formatStamp, humanize, todayIso } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/primitives';
@@ -122,6 +126,21 @@ const HEADINGS: Record<CareerSection, [string, string]> = {
   counseling: ['Counseling', 'Counselings you received and gave. Acknowledging one confirms you read it, not that you agree.'],
 };
 
+/** Each section's list, the record a link opens there, and the address of the section a record of a list lives on. */
+const TABLE_OF: Partial<Record<CareerSection, CareerTable>> = { training: 'trainings', awards: 'awards', counseling: 'counselings' };
+const KIND_OF = { trainings: 'training', awards: 'award', counselings: 'counseling' } as const;
+const PATH_OF: Record<CareerTable, string> = { trainings: 'training', awards: 'awards', counselings: 'counseling' };
+/** Where a link's record is looked for when the open list does not hold it: its own section first, then in this order. */
+const LOOKUP: CareerTable[] = ['counselings', 'awards', 'trainings'];
+/** The lists and their totals are of every record the reader may read: no filter. */
+const ALL: CareerListFilters = {};
+/** What focus goes to on a row: its title, which names it. */
+const rowFocus = (id: string) => `career-row-${id}`;
+/** A figure not read yet. */
+const pendingValue = <><span aria-hidden>–</span><span className="sr-only">Loading</span></>;
+/** A figure whose read failed: the page says so where it offers to try again. */
+const failedValue = <><span aria-hidden>–</span><span className="sr-only">Could not load</span></>;
+
 /**
  * One of the pages under /career: the career plan at /career, and the rest at /career/<section>. They keep their
  * addresses across groups (ADR-0016): training and the plan are Training & Development, awards and counseling Records.
@@ -134,9 +153,32 @@ export default function Career({ section }: { section: CareerSection }) {
   const prefs = usePrefs();
   const tab = section;
   const [openId, setOpenId] = useParam('open');
-  const { data: trainings } = useTrainings();
-  const { data: awards } = useAwards();
-  const { data: counselings } = useCounselings();
+  // Only the open section's list is read, a page at a time (ADR-0032 §1); the plan reads none. The tiles are what each
+  // list adds up on the server, of every record the reader may read: the open list's comes with its first page.
+  const table = TABLE_OF[tab] ?? null;
+  const trainingList = useRecordPages('trainings', ALL, tab === 'training');
+  const awardList = useRecordPages('awards', ALL, tab === 'awards');
+  const counselingList = useRecordPages('counselings', ALL, tab === 'counseling');
+  const trainingPages = usePagedRows(trainingList, rowFocus);
+  const awardPages = usePagedRows(awardList, rowFocus);
+  const counselingPages = usePagedRows(counselingList, rowFocus);
+  const trainings = trainingPages.rows;
+  const counselings = counselingPages.rows;
+  const trainingSummary = useRecordListSummary('trainings', ALL, Boolean(table) && tab !== 'training');
+  const awardSummary = useRecordListSummary('awards', ALL, Boolean(table) && tab !== 'awards');
+  const counselingSummary = useRecordListSummary('counselings', ALL, Boolean(table) && tab !== 'counseling');
+  const trainingTotals = tab === 'training' ? trainingPages.first?.summary : trainingSummary.data;
+  const awardTotals = tab === 'awards' ? awardPages.first?.summary : awardSummary.data;
+  const counselingTotals = tab === 'counseling' ? counselingPages.first?.summary : counselingSummary.data;
+  // A tile whose read failed says so rather than loading for good: the open list's failure is said by the list, and a
+  // summary's under the tiles, each with a way to try again.
+  const unread = (q: { isError: boolean; data?: unknown }) => q.isError && !q.data;
+  const trainingFailed = unread(tab === 'training' ? trainingList : trainingSummary);
+  const awardFailed = unread(tab === 'awards' ? awardList : awardSummary);
+  const counselingFailed = unread(tab === 'counseling' ? counselingList : counselingSummary);
+  const failedSummaries = [
+    tab !== 'training' && trainingFailed ? trainingSummary : null, tab !== 'awards' && awardFailed ? awardSummary : null, tab !== 'counseling' && counselingFailed ? counselingSummary : null,
+  ].filter((q) => q !== null);
   const delTraining = useDeleteRecord('trainings'); const delAward = useDeleteRecord('awards'); const delCounseling = useDeleteRecord('counselings');
   const undoTraining = useRestoreRecord('trainings'); const undoAward = useRestoreRecord('awards'); const undoCounseling = useRestoreRecord('counselings');
   const [training, setTraining] = useState<TrainingDraft | null>(null);
@@ -153,28 +195,46 @@ export default function Career({ section }: { section: CareerSection }) {
   const me = identity?.user.id;
   const vis = prefs.defaultVisibility || 'private';
   const unit = identity?.homeUnitId || null;
-  const awardRows: AwardRow[] = awards || [];
+  const awardRows: AwardRow[] = awardPages.rows;
   // A training or an award of one's own saved as a draft (ADR-0030) opens on its page from ?draft=, as the form it was saved from.
   const restoreTraining = (p: Record<string, unknown>) => ({ ...emptyTraining(vis, unit), ...p }) as TrainingDraft;
   const restoreAward = (p: Record<string, unknown>) => ({ ...emptyAward(vis, unit), ...p }) as AwardDraft;
   const resumeTraining = useResumeDraft('training', (d) => setTraining(restoreTraining(d.payload)), { enabled: tab === 'training' });
   const resumeAward = useResumeDraft('award', (d) => { setCitationOut(null); setAward(restoreAward(d.payload)); }, { enabled: tab === 'awards' });
   // A notification opens the record it is about: a counseling to acknowledge, or an award or counseling somebody commented on.
-  // A move opens the entry where it now lives: an award, or a course.
+  // A move opens the entry where it now lives: an award, or a course. From the open list when it holds the record,
+  // otherwise read on its own, since the list holds only the pages loaded and a notice may be about one from long ago: in
+  // its own section's list first, then the others, as the page has always looked for it. The list is let finish reading
+  // first, so a record just saved opens from it. Each link opens its record once: closing it is not undone by a read
+  // that comes in after.
+  const openList = tab === 'training' ? trainingList : tab === 'awards' ? awardList : tab === 'counseling' ? counselingList : null;
+  const listed = table === 'trainings' ? trainings : table === 'awards' ? awardRows : table === 'counselings' ? counselings : [];
+  const loadedRow = openId ? listed.find((r) => r.id === openId) : undefined;
+  const lookup = table ? [table, ...LOOKUP.filter((t) => t !== table)] : LOOKUP;
+  const lookFor = Boolean(openId) && !loadedRow && (!openList || (openList.isFetched && !openList.isFetching));
+  const isMissing = (q: { isError: boolean; error: unknown }) => q.isError && failureOf(q.error) === 'missing';
+  const readOpen = (t: CareerTable, enabled: boolean) => ({
+    queryKey: keys.record(t, openId), queryFn: () => api.getRecord(t, openId), enabled, staleTime: 60_000, refetchOnWindowFocus: false, retry: false,
+  });
+  const read0 = useQuery(readOpen(lookup[0], lookFor));
+  const read1 = useQuery(readOpen(lookup[1], lookFor && isMissing(read0)));
+  const read2 = useQuery(readOpen(lookup[2], lookFor && isMissing(read1)));
+  const reads = [read0, read1, read2];
+  const readAt = reads.findIndex((q) => q.data?.id === openId);
+  const foundTable: CareerTable | null = loadedRow && table ? table : readAt >= 0 ? lookup[readAt] : null;
+  const foundRow = loadedRow ?? (readAt >= 0 ? reads[readAt].data : undefined);
+  // The read that settles it: the first that did not find the record missing, or the last.
+  const settling = reads.find((q, i) => i === reads.length - 1 || !isMissing(q))!;
+  const openedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!openId) return;
-    const c = counselings?.find((x) => x.id === openId);
-    const a = awards?.find((x) => x.id === openId);
-    const t = trainings?.find((x) => x.id === openId);
+    if (!openId) { openedFor.current = null; return; }
+    if (openedFor.current === openId || !foundTable || !foundRow) return;
+    openedFor.current = openId;
+    setView({ kind: KIND_OF[foundTable], row: foundRow });
     // A link to a record opens it on its own page: /career/counseling?open=<id>.
-    if (c) { setView({ kind: 'counseling', row: c }); if (tab !== 'counseling') navigate(`/career/counseling?open=${encodeURIComponent(openId)}`, { replace: true }); }
-    else if (a) { setView({ kind: 'award', row: a }); if (tab !== 'awards') navigate(`/career/awards?open=${encodeURIComponent(openId)}`, { replace: true }); }
-    else if (t) { setView({ kind: 'training', row: t }); if (tab !== 'training') navigate(`/career/training?open=${encodeURIComponent(openId)}`, { replace: true }); }
-  }, [openId, counselings, awards, trainings, tab, navigate]);
-
-  const hours = useMemo(() => (trainings || []).reduce((n: number, t) => n + (Number(t.hours) || 0), 0), [trainings]);
-  // Continuing education units, where a training says them (ADR-0029): counted beside the hours, never into them.
-  const ceus = useMemo(() => (trainings || []).reduce((n: number, t) => n + (Number(t.ceus) || 0), 0), [trainings]);
+    if (foundTable !== table) navigate(`/career/${PATH_OF[foundTable]}?open=${encodeURIComponent(openId)}`, { replace: true });
+  }, [openId, foundTable, foundRow, table, navigate]);
+  const openFailed = lookFor && !foundRow && !view && settling.isError;
   // As the server decides (canEdit in server/authz/records.ts): an award a leader recorded is never its subject's to
   // change, and its recorder may change it while it is shared with the unit they hold Counsel members in.
   const canEditRow = (r: any) => {
@@ -190,13 +250,18 @@ export default function Career({ section }: { section: CareerSection }) {
   // After a move, or an undo, the entry lives somewhere else: open it there.
   const goTo = (entry: MovedEntry) => { setView(null); navigate(entryHref(entry.table, entry.id)); };
   const startMove = (store: 'trainings' | 'awards', row: Training | AwardRow) => { setView(null); if (openId) setOpenId(''); setMoving({ store, row }); };
-  // The counseling open in the dialog, as the list now holds it: a step taken in the dialog shows there at once.
-  const shownCounseling: Counseling | null = view?.kind === 'counseling' ? (counselings?.find((c) => c.id === view.row.id) ?? view.row) : null;
+  // The counseling open in the dialog, as the list now holds it, or as its own read does when the list does not: a step
+  // taken in the dialog shows there at once.
+  const readCounseling = foundTable === 'counselings' && foundRow?.id === view?.row?.id ? foundRow as Counseling : undefined;
+  const shownCounseling: Counseling | null = view?.kind === 'counseling' ? (counselings.find((c) => c.id === view.row.id) ?? readCounseling ?? view.row) : null;
   // A worksheet prints one's own EDIPI: missing from one's profile, it is asked for first (ADR-0033).
   const edipiGate = useEdipiGate();
   const editCounseling = (c: Counseling) => setCounseling({ draft: counselingDraft(c), row: c });
-  const awaitingMe = (counselings || []).filter((c) => c.workflow?.acknowledge).length;
-  const myDrafts = (counselings || []).filter((c) => counselorWritten(c) && c.counselor_id === me && c.stage !== 'final').length;
+  const awaitingMe = counselingTotals?.awaiting_ack ?? 0;
+  const myDrafts = counselingTotals?.own_drafts ?? 0;
+  // Continuing education units, where a training says them (ADR-0029): counted beside the hours, never into them.
+  const ceus = trainingTotals?.ceus ?? 0;
+  const entries = (n: number) => `${formatNumber(n)} ${n === 1 ? 'entry' : 'entries'}`;
 
   return (
     <div className="page">
@@ -208,40 +273,51 @@ export default function Career({ section }: { section: CareerSection }) {
       </PageHeader>
       {tab === 'plan' && <Suspense fallback={<Skeleton className="h-64" />}><CareerPlan /></Suspense>}
       {['training', 'awards', 'counseling'].includes(tab) && <div className="mb-4 grid grid-cols-3 gap-3">
-        <Stat label="Training hours" value={formatNumber(hours)} hint={`${(trainings || []).length} ${(trainings || []).length === 1 ? 'entry' : 'entries'}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}`} to={tab === 'training' ? undefined : '/career/training'} />
-        <Stat label="Awards in progress" value={(awards || []).filter((a) => ['recommended', 'submitted', 'approved'].includes(a.status)).length} hint={`${(awards || []).filter((a) => a.status === 'presented').length} presented`} to={tab === 'awards' ? undefined : '/career/awards'} />
-        <Stat label="Counselings" value={(counselings || []).length} hint={awaitingMe ? `${awaitingMe === 1 ? 'one awaits' : `${awaitingMe} await`} your acknowledgement` : myDrafts ? `${myDrafts} you wrote ${myDrafts === 1 ? 'is' : 'are'} not final yet` : 'up to date'} tone={awaitingMe ? 'warn' : undefined} to={tab === 'counseling' ? undefined : '/career/counseling'} />
+        <Stat label="Training hours" value={trainingTotals ? formatNumber(trainingTotals.hours) : trainingFailed ? failedValue : pendingValue} hint={trainingTotals ? `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` : undefined} to={tab === 'training' ? undefined : '/career/training'} />
+        <Stat label="Awards in progress" value={awardTotals ? formatNumber(awardTotals.in_progress) : awardFailed ? failedValue : pendingValue} hint={awardTotals ? `${formatNumber(awardTotals.presented)} presented` : undefined} to={tab === 'awards' ? undefined : '/career/awards'} />
+        <Stat label="Counselings" value={counselingTotals ? formatNumber(counselingTotals.count) : counselingFailed ? failedValue : pendingValue} hint={!counselingTotals ? undefined : awaitingMe ? `${awaitingMe === 1 ? 'one awaits' : `${awaitingMe} await`} your acknowledgement` : myDrafts ? `${myDrafts} you wrote ${myDrafts === 1 ? 'is' : 'are'} not final yet` : 'up to date'} tone={awaitingMe ? 'warn' : undefined} to={tab === 'counseling' ? undefined : '/career/counseling'} />
       </div>}
+      {failedSummaries.length > 0 && <QueryFailure className="card mb-4" error={failedSummaries[0].error} what="Your career totals" onRetry={() => { for (const q of failedSummaries) q.refetch(); }} />}
 
       {tab === 'training' && <DraftStrip kind="training" onContinue={resumeTraining.open} />}
       {tab === 'awards' && <DraftStrip kind="award" everyone onContinue={resumeAward.open} />}
 
-      {tab === 'training' && ((trainings || []).length === 0 ? <div className="card"><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the evaluation package." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></div> : (
-        <div className="card" style={{ overflow: 'hidden' }}><Table label="Training" minWidth={720} head={<><th className="w-32">When</th><th>Training</th><th className="w-28">Type</th><th className="w-20 text-right">Hours</th><th className="w-24">Evidence</th><th className="w-28">Status</th><th className="w-44"></th></>}>
-          {(trainings || []).map((t) => <tr key={t.id}><td className="text-xs"><TimeframeText table="trainings" row={t} /></td><td><button type="button" className="text-left font-medium text-ink hover:underline" onClick={() => setView({ kind: 'training', row: t })} data-tutorial="training-open">{t.title}</button>{(t.provider || t.course_code) && <span className="block text-xs text-ink-3"><CourseCodeText row={t} />{t.course_code && t.provider ? ' · ' : ''}{t.provider}</span>}</td><td className="text-xs">{t.type === 'pme' ? 'PME' : humanize(t.type)}</td><td className="fig text-right text-xs">{t.hours ?? ''}</td><td className="text-xs">{evidenceCount(t.evidence_count)}</td><td><StatusBadge value={t.status} /></td><td className="text-right">{canMove(t) && <Button size="xs" variant="ghost" onClick={() => startMove('trainings', t)}>Move to…</Button>}{canEditRow(t) && <><Button size="xs" variant="ghost" onClick={() => setTraining(trainingDraft(t))} data-tutorial="training-edit">Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'trainings', row: t })}>Delete</Button></>}</td></tr>)}
-        </Table></div>
+      {openFailed && (
+        <section aria-label="The record this link opens" className="card mb-3">
+          <QueryFailure className="" error={settling.error} what="This record" onRetry={() => settling.refetch()} />
+          <p className="flex justify-center border-t border-line px-5 py-2"><Button size="sm" variant="ghost" onClick={() => setOpenId('')}>Dismiss</Button></p>
+        </section>
+      )}
+
+      {tab === 'training' && (trainingList.isPending ? <Skeleton className="h-48" /> : trainingList.isError && !trainingList.data ? <QueryFailure error={trainingList.error} what="Your training" onRetry={() => trainingList.refetch()} /> : trainings.length === 0 && !trainingList.hasNextPage ? <div className="card"><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the evaluation package." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></div> : (
+        <div className="card" style={{ overflow: 'hidden' }}><RefreshFailed list={trainingList} className="border-b border-line px-5 py-2" /><Table label="Training" minWidth={720} head={<><th className="w-32">When</th><th>Training</th><th className="w-28">Type</th><th className="w-20 text-right">Hours</th><th className="w-24">Evidence</th><th className="w-28">Status</th><th className="w-44"></th></>}>
+          {trainings.map((t) => <tr key={t.id}><td className="text-xs"><TimeframeText table="trainings" row={t} /></td><td><button type="button" id={rowFocus(t.id)} className="text-left font-medium text-ink hover:underline" onClick={() => setView({ kind: 'training', row: t })} data-tutorial="training-open">{t.title}</button>{(t.provider || t.course_code) && <span className="block text-xs text-ink-3"><CourseCodeText row={t} />{t.course_code && t.provider ? ' · ' : ''}{t.provider}</span>}</td><td className="text-xs">{t.type === 'pme' ? 'PME' : humanize(t.type)}</td><td className="fig text-right text-xs">{t.hours ?? ''}</td><td className="text-xs">{evidenceCount(t.evidence_count)}</td><td><StatusBadge value={t.status} /></td><td className="text-right">{canMove(t) && <Button size="xs" variant="ghost" onClick={() => startMove('trainings', t)}>Move to…</Button>}{canEditRow(t) && <><Button size="xs" variant="ghost" onClick={() => setTraining(trainingDraft(t))} data-tutorial="training-edit">Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'trainings', row: t })}>Delete</Button></>}</td></tr>)}
+        </Table>
+        <PagedFooter list={trainingList} shown={trainings.length} order="newest first" more="More training" onMore={trainingPages.showMore} className="border-t border-line" /></div>
       ))}
 
-      {tab === 'awards' && (awardRows.length === 0 ? <div className="card"><EmptyState icon={AwardIcon} title="No awards tracked" description="Track a recommendation from the day it is drafted to the day it is pinned. Citations draft from your logged activities." action={<Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}>New award</Button>} /></div> : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      {tab === 'awards' && (awardList.isPending ? <Skeleton className="h-48" /> : awardList.isError && !awardList.data ? <QueryFailure error={awardList.error} what="Your awards" onRetry={() => awardList.refetch()} /> : awardRows.length === 0 && !awardList.hasNextPage ? <div className="card"><EmptyState icon={AwardIcon} title="No awards tracked" description="Track a recommendation from the day it is drafted to the day it is pinned. Citations draft from your logged activities." action={<Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}>New award</Button>} /></div> : (
+        <><RefreshFailed list={awardList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {awardRows.map((a) => (
             <article key={a.id} className="card card-hover p-4">
-              <div className="flex items-start justify-between gap-2"><div><h3 className="text-base font-semibold text-ink">{a.name}</h3><p className="text-xs text-ink-3">{a.type === 'loa' ? 'Letter of Appreciation' : humanize(a.type)} · <TimeframeText table="awards" row={a} /></p></div><StatusBadge value={a.status} /></div>
+              <div className="flex items-start justify-between gap-2"><div><h3 id={rowFocus(a.id)} tabIndex={-1} className="text-base font-semibold text-ink outline-none focus-visible:underline">{a.name}</h3><p className="text-xs text-ink-3">{a.type === 'loa' ? 'Letter of Appreciation' : humanize(a.type)} · <TimeframeText table="awards" row={a} /></p></div><StatusBadge value={a.status} /></div>
               <ol className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-2xs uppercase tracking-wider text-ink-3">{['recommended', 'submitted', 'approved', 'presented'].map((s, i) => { const idx = (AWARD_STATUS as readonly string[]).indexOf(a.status); const reached = idx >= AWARD_STATUS.indexOf(s as never); return <li key={s} className="flex items-center gap-1"><span className={reached ? 'text-good' : ''}>{reached ? <CheckCircle2 className="inline h-3 w-3" /> : '○'} {humanize(s)}</span>{i < 3 && <span className="mx-1">›</span>}</li>; })}</ol>
               {a.citation && <p className="mt-3 line-clamp-3 text-sm text-ink-2">{a.citation}</p>}
               <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-ink-3"><span className="min-w-0">{[a.recommending_official ? `Rec: ${a.recommending_official}` : '', recordedByOther(a) && a.recorder_name ? `Recorded by ${a.recorder_name}` : '', a.user_id !== me ? 'shared record' : ''].filter(Boolean).join(' · ')}</span><span className="flex shrink-0 gap-1"><Button size="xs" variant="ghost" onClick={() => setView({ kind: 'award', row: a })}>View</Button>{canMove(a) && <Button size="xs" variant="ghost" onClick={() => startMove('awards', a)}>Move to…</Button>}{canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => { setCitationOut(null); setAward({ ...a, period_start: a.period_start || '', date: a.date || '', recommending_official: a.recommending_official || '', approving_authority: a.approving_authority || '', citation: a.citation || '', notes: a.notes || '', submitted_at: a.submitted_at || '', approved_at: a.approved_at || '', presented_at: a.presented_at || '' }); }}>Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'awards', row: a })}>Delete</Button></>}</span></div>
             </article>
           ))}
         </div>
+        <PagedFooter list={awardList} shown={awardRows.length} order="newest first" more="More awards" onMore={awardPages.showMore} className="card mt-3" /></>
       ))}
 
-      {tab === 'counseling' && ((counselings || []).length === 0 ? <div className="card" data-tutorial="counseling-list"><EmptyState icon={MessageSquare} title="No counselings recorded" description="Keep your own notes of a counseling you received here. To counsel one of your Marines, choose New counseling on their page; a counseling a leader writes for you asks for your acknowledgement." action={<Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}>New counseling</Button>} /></div> : (
-        <div className="card" style={{ overflow: 'hidden' }} data-tutorial="counseling-list"><Table label="Counselings" head={<><th className="w-24">Date</th><th>Counseling</th><th className="w-28">Type</th><th className="w-32">Follow-up</th><th className="w-32">Status</th><th className="w-28"></th></>}>
-          {(counselings || []).map((c) => (
-            <tr key={c.id}><td className="text-xs"><DateText value={c.date} fallback="No date" /></td><td><button type="button" className="text-left font-medium text-ink hover:underline" onClick={() => { setCounselingPane('record'); setView({ kind: 'counseling', row: c }); }}>{c.summary.length > 90 ? `${c.summary.slice(0, 90)}…` : c.summary}</button><span className="block text-xs text-ink-3">{c.counselor_name ? `by ${c.counselor_name}` : ''}{c.user_id !== me && c.subject_name ? ` · for ${c.subject_name}` : ''}</span></td><td className="text-xs">{humanize(c.type)}</td><td className="text-xs"><DateText value={c.follow_up_date} fallback="" /></td><td><CounselingStatus row={c} me={me} /></td>
+      {tab === 'counseling' && (counselingList.isPending ? <Skeleton className="h-48" /> : counselingList.isError && !counselingList.data ? <QueryFailure error={counselingList.error} what="Your counselings" onRetry={() => counselingList.refetch()} /> : counselings.length === 0 && !counselingList.hasNextPage ? <div className="card" data-tutorial="counseling-list"><EmptyState icon={MessageSquare} title="No counselings recorded" description="Keep your own notes of a counseling you received here. To counsel one of your Marines, choose New counseling on their page; a counseling a leader writes for you asks for your acknowledgement." action={<Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}>New counseling</Button>} /></div> : (
+        <div className="card" style={{ overflow: 'hidden' }} data-tutorial="counseling-list"><RefreshFailed list={counselingList} className="border-b border-line px-5 py-2" /><Table label="Counselings" head={<><th className="w-24">Date</th><th>Counseling</th><th className="w-28">Type</th><th className="w-32">Follow-up</th><th className="w-32">Status</th><th className="w-28"></th></>}>
+          {counselings.map((c) => (
+            <tr key={c.id}><td className="text-xs"><DateText value={c.date} fallback="No date" /></td><td><button type="button" id={rowFocus(c.id)} className="text-left font-medium text-ink hover:underline" onClick={() => { setCounselingPane('record'); setView({ kind: 'counseling', row: c }); }}>{c.summary.length > 90 ? `${c.summary.slice(0, 90)}…` : c.summary}</button><span className="block text-xs text-ink-3">{c.counselor_name ? `by ${c.counselor_name}` : ''}{c.user_id !== me && c.subject_name ? ` · for ${c.subject_name}` : ''}</span></td><td className="text-xs">{humanize(c.type)}</td><td className="text-xs"><DateText value={c.follow_up_date} fallback="" /></td><td><CounselingStatus row={c} me={me} /></td>
               <td className="text-right"><CounselingActions row={c} size="xs" only={['acknowledge']} />{c.workflow?.edit && <><Button size="xs" variant="ghost" onClick={() => editCounseling(c)}>Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'counselings', row: c })}>Delete</Button></>}</td></tr>
           ))}
-        </Table></div>
+        </Table>
+        <PagedFooter list={counselingList} shown={counselings.length} order="newest first" more="More counselings" onMore={counselingPages.showMore} className="border-t border-line" /></div>
       ))}
 
       <RecordDialog<TrainingDraft> store="trainings" fromCurrent={trainingDraft} open={Boolean(training)} onOpenChange={(o) => { if (!o) { setTraining(null); resumeTraining.done(); } }} initial={training} title={training?.id ? 'Edit training' : 'New training'} noun="Training"
