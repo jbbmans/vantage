@@ -141,7 +141,7 @@ export interface ThreadFilters {
 }
 
 /** How many threads a page of the list holds unless it asks for fewer, and the most one may ask for. */
-export const THREAD_PAGE = 50;
+const THREAD_PAGE = 50;
 const THREAD_PAGE_MAX = 100;
 
 /** What one page of the thread list asks for (GET /api/correspondence/threads). Every filter only narrows what the reader may read. */
@@ -157,7 +157,6 @@ export const threadListQuery = z.object({
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(THREAD_PAGE_MAX).default(THREAD_PAGE),
 });
-export type ThreadListQuery = z.infer<typeof threadListQuery>;
 
 /** A follow-up falls due on its day, by the Unit Instance's clock, until the thread is answered or closed. */
 const FOLLOW_UP_DUE = "t.follow_up_at IS NOT NULL AND t.follow_up_at <= ? AND t.state NOT IN ('resolved', 'ksd_received')";
