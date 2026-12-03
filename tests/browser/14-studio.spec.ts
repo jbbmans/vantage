@@ -1,6 +1,6 @@
 import { test, expect, request as playwrightRequest } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, joinUnit, loginAs, logout, registerAs, showMoreUntil, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 const H = { 'x-vantage-client': '1' };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -136,6 +136,9 @@ test('an exported revision carries the facts as they were, not as they are now',
 });
 
 test('a typed goal tracks itself and opens into what counted', async ({ page }) => {
+  // A new Marine's goals and entries are only this test's, so the goal is on the first page and counts only these two.
+  await logout(page);
+  await registerAs(page, unique('tgoal'));
   await seedRecord(page, 'First goal contribution', { quantity: 6, unit_label: 'goal-checks' });
   await seedRecord(page, 'Second goal contribution', { quantity: 4, unit_label: 'goal-checks' });
 
@@ -151,7 +154,7 @@ test('a typed goal tracks itself and opens into what counted', async ({ page }) 
 
   await page.goto('/goals');
   const card = page.getByRole('article').filter({ hasText: 'Twenty goal-checks this quarter' });
-  await showMoreUntil(page, card.first());
+  await expect(card).toBeVisible();
   await expect(card).toContainText('10 of 20 goal-checks');
   await expect(card).toContainText('50%');
   // Half the target on the period's last day is behind an even pace.
@@ -166,6 +169,8 @@ test('a typed goal tracks itself and opens into what counted', async ({ page }) 
 
 test('a goal recorded before typed goals says plainly that it counts entries', async ({ page, request }) => {
   await ensureSetup(request);
+  await logout(page);
+  await registerAs(page, unique('ogoal'));
   const created = await page.request.post('/api/records/goals', {
     headers: H,
     data: { title: 'An older goal', status: 'active', visibility: 'private', metric: 'activity_count', current_value: 12, target_value: 50, period_start: daysAgo(60), period_end: today() },
@@ -174,7 +179,7 @@ test('a goal recorded before typed goals says plainly that it counts entries', a
 
   await page.goto('/goals');
   const card = page.getByRole('article').filter({ hasText: 'An older goal' });
-  await showMoreUntil(page, card.first());
+  await expect(card).toBeVisible();
   await expect(card).toContainText('counts entries, not outcomes');
   await expect(card.getByRole('button', { name: 'What counted?' })).toHaveCount(0);
 });

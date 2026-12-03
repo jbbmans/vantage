@@ -279,6 +279,21 @@ test('the training list shows 50 at a time, its tiles count every training, and 
   await expect(rows).toHaveCount(55);
   await expect(page.getByRole('button', { name: 'Paged course 51' })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  // A tile whose totals could not load says so rather than loading for good, and they are read again on asking.
+  const awardsSummary = (url: URL) => url.pathname === '/api/record/lists/awards/summary';
+  await page.route(awardsSummary, (route) => route.fulfill({ status: 500, json: { error: 'The totals are down.' } }));
+  await page.reload();
+  const failed = page.getByRole('alert').filter({ hasText: 'Your career totals could not load' });
+  const awards = page.locator('.stat').filter({ hasText: 'Awards in progress' });
+  await expect(failed).toBeVisible();
+  await expect(awards).toContainText('Could not load');
+  await expect(awards).not.toContainText('Loading');
+  await expect(hours).toContainText('110');
+  await page.unroute(awardsSummary);
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(awards).toContainText('0 presented');
+  await expect(failed).toHaveCount(0);
 });
 
 test('whoever reads a unit’s shared records opens a Marine’s training evidence from their page; only someone who may correct the record changes it', async ({ page, browser }) => {
