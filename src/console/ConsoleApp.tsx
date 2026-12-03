@@ -8,7 +8,7 @@ import { LINKS, adminHref } from '@/lib/links';
 import type { Identity } from '@/lib/queries';
 import type { OrgSummary } from '@/lib/tenancy';
 import { remaining } from '@/lib/tenancy';
-import { ORG_ROLES, type OrgRole } from '../../shared/permissions';
+import { ORG_ROLES, type OrgPermission } from '../../shared/permissions';
 import Overview from './home';
 
 // The home draws with the console; every other page loads its code when it is opened (ConsoleFrame shows a placeholder).
@@ -39,7 +39,7 @@ import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 const consoleOrgs = (identity: Identity) => identity.orgs.filter((o) => o.status === 'active' && o.permissions.includes('org.view'));
 
 function sectionsFor(org: OrgSummary): ConsoleSection[] {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const id = org.id;
   return [
     { path: '', label: 'Overview', icon: Gauge, title: org.name, lede: 'Your Unit Instance at a glance: its people, units, roster feed, holds and anything waiting on you.', render: () => <Sections.Overview orgId={id} /> },
@@ -53,7 +53,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
     { path: 'case-guidance', label: 'Case guidance', icon: BookCheck, title: 'Case guidance', lede: 'Your command’s approved SOPs and validated SME workflows, which the case diagnoser ranks above the training reference, and the past cases your unit leaders validated as examples.', render: () => <CaseGuidance org={org} /> },
     { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for your Unit Instance’s members, in the app and in this console, each shown from its start to its end.', render: () => <Sections.Announcements org={org} /> },
     { path: 'work', label: 'Work and reports', icon: SlidersHorizontal, title: 'Work and reports', lede: 'How long a claim on queued work holds, and where reports open.', render: () => <Config.WorkAndReports org={org} /> },
-    { path: 'data', label: 'Imports and exports', icon: ArrowLeftRight, title: 'Imports and exports', lede: 'Bring accounts and configuration in, and take structure, rosters, configuration and the audit trail out.', render: () => <Config.ImportsExports org={org} />, hidden: !['org.export', 'org.audit', 'org.members', 'org.personnel', 'org.config'].some(can) },
+    { path: 'data', label: 'Imports and exports', icon: ArrowLeftRight, title: 'Imports and exports', lede: 'Bring accounts and configuration in, and take structure, rosters, configuration and the audit trail out.', render: () => <Config.ImportsExports org={org} />, hidden: !(['org.export', 'org.audit', 'org.members', 'org.personnel', 'org.config'] as const).some(can) },
     { path: 'personnel', label: 'Personnel feed', icon: IdCard, title: 'Personnel feed', lede: 'The roster extract that keeps names, ranks and EAS dates current, and separates people who left.', render: () => <PersonnelConsole orgId={id} />, hidden: !can('org.personnel') },
     { path: 'retention', label: 'Retention', icon: Archive, title: 'Retention and holds', lede: 'How long the work shared with your units is kept, and the legal holds that stop anything being destroyed.', render: () => <RetentionConsole orgId={id} />, hidden: !(can('org.retention') || can('org.holds')) },
     { path: 'access', label: 'Vantage access', icon: KeyRound, title: 'Vantage access', lede: 'Vantage support sees inside your Unit Instance only when you say so, read-only, for a set time.', render: () => <Sections.VantageAccess org={org} />, hidden: !(can('org.access') || can('org.audit')) },
@@ -85,7 +85,7 @@ function OrgConsole({ identity }: { identity: Identity }) {
   const switcher = orgs.length > 1
     ? <Select aria-label="Unit Instance" value={current.id} onValueChange={(id) => navigate(`/${id}${rest.length ? `/${rest.join('/')}` : ''}`)} options={orgs.map((o) => ({ value: o.id, label: o.short_name || o.name }))} />
     : <p className="truncate px-2 text-xs text-ink-3 lg:text-white/60">{current.name}</p>;
-  const roleLabel = current.roles.map((r) => ORG_ROLES[r as OrgRole]?.label ?? r).join(', ');
+  const roleLabel = current.roles.map((r) => ORG_ROLES[r]?.label ?? r).join(', ');
   const access = identity.vantageAccess.length > 0;
   return (
     <ConsoleLayout

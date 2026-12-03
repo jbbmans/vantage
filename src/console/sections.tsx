@@ -17,6 +17,7 @@ import { HistoryDisclosure, HistoryTable, InlineSetting, LastChanged, LATEST_KEY
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import type { OrgPermission } from '../../shared/permissions';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
 import {
   ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining, tomorrowKey,
@@ -60,7 +61,7 @@ export interface OverviewData {
 // People: members, organization roles, and "why can they?"
 
 export function People({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const { data: identity } = useIdentity();
   const qc = useQueryClient();
   const act = useAct();
@@ -258,7 +259,7 @@ export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: {
 // Vantage access
 
 export function VantageAccess({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const { data, isPending, error, refetch } = useOrg<{ grants: AccessGrant[] }>(org.id, 'access', () => api.orgAccess(org.id));
   const act = useAct();
   const [deciding, setDeciding] = useState<{ grant: AccessGrant; approve: boolean; note: string } | null>(null);
@@ -337,7 +338,7 @@ export function useOrgLatest(orgId: string, settings: readonly string[]) {
 const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess'] as const;
 
 export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactNode }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const { data, isPending, refetch } = useOrg<OverviewData>(org.id, 'overview', () => api.orgOverview(org.id));
   const latest = useOrgLatest(org.id, NAME_SETTINGS);
   const qc = useQueryClient();

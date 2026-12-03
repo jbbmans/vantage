@@ -14,14 +14,14 @@ import {
   ACCESS_LABEL, ACCESS_TONE, ORG_STATUS_TONE, personName, remaining,
   type AccessGrant, type OrgListing, type OrgRoleHolder, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
 } from '@/lib/tenancy';
-import { ORG_ROLES, type UnitManagerRole } from '../../shared/permissions';
+import { ORG_ROLES, type PlatformPermission, type UnitManagerRole } from '../../shared/permissions';
 import { useAdmin } from './useAdmin';
 
 /** What the signed-in staff member may do here, from their platform roles. */
 export function usePlatformCan() {
   const { data } = useIdentity();
   const permissions = data?.platform?.permissions ?? [];
-  return (permission: string) => permissions.includes(permission);
+  return (permission: PlatformPermission) => permissions.includes(permission);
 }
 
 function useAct() {

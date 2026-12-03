@@ -36,6 +36,7 @@ import {
 } from '../../shared/recordTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import type { Ok } from '../../shared/api/common.ts';
 
 /**
  * A person's import of their own records (ADR-0019): Upload, Detect, Map, Validate, Duplicate check, Preview, Correct,
@@ -1183,7 +1184,7 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
 }
 
 /** Cancel an import not yet made: its file goes. */
-export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?: string) {
+export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?: string): Ok {
   const row = importRow(ctx, user.id, id);
   if (row.status !== 'staged') throw conflict('That import is no longer waiting.', 'import_closed');
   ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);

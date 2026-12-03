@@ -28,7 +28,7 @@ import { humanize, fullName, cn, useMediaQuery } from '@/lib/utils';
 import WhyList from '@/components/WhyList';
 import { PersonnelPanel } from '@/components/PersonnelRecord';
 import MarineStatisticsView from '@/components/MarineStatistics';
-import { endOfDay, tomorrowKey, type UnitExplanation } from '@/lib/tenancy';
+import { endOfDay, tomorrowKey } from '@/lib/tenancy';
 import DutyDialog, { DUTY_TONE, DutyDetail, type DutyMode } from '@/components/DutyDialog';
 import { ApprovedPoints, DutyReviewActions, DutyReviewHistory } from '@/components/DutyReview';
 import { hasReviewOptions } from '../../shared/dutyReview';
@@ -89,7 +89,7 @@ export default function MemberDetail() {
   const resumeAward = useResumeDraft('award', (d) => setAward(restoreAward(d.payload)), { subjectId: id, enabled: !isSelf });
   const canManage = Boolean(data?.canManageMembers?.length);
   const [until, setUntil] = useState('');
-  const why = useQuery<{ units: UnitExplanation[] }>({ queryKey: ['why', id], queryFn: () => api.whyCan(id!), enabled: Boolean(id) && Boolean(data) && tab === 'roles', retry: false });
+  const why = useQuery({ queryKey: ['why', id], queryFn: () => api.whyCan(id!), enabled: Boolean(id) && Boolean(data) && tab === 'roles', retry: false });
   const unitLabel = (u: string) => { const x = data?.detailInstances?.flatMap((i) => i.units).find((y) => y.id === u) || (org?.units || []).find((y) => y.id === u); return x ? x.short_name || x.name : u; };
   // A training open here closes once the page has been read again and no longer lists it: un-shared, moved or removed.
   // A read that failed closes nothing, and nothing reopens by itself.

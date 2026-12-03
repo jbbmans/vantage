@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { DEFAULT_METRICS, type MetricsConfig } from '../../shared/constants';
-import { setCurrencySymbol, type PeriodKey } from '../../shared/metrics';
+import { setCurrencySymbol } from '../../shared/metrics';
 import { QueryClient, keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import * as api from './api.ts';
 import type { Store } from './api.ts';
 import type { Prefs } from '../../shared/schemas.ts';
+import type { Identity } from '../../shared/api/me';
 import { applyAccent, applyDensity, applyTheme } from './theme.ts';
 import { trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { has } from '../../shared/permissions.ts';
 import type { MetricPoint } from '../../shared/metricEngine.ts';
-import type { OrgSummary } from './tenancy.ts';
 import type { AssignedItem } from '../../shared/caseView';
 import type { RecordRows } from '../../shared/types';
 import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesResponse, TimelineResponse } from '../../shared/recordKinds';
@@ -24,32 +24,7 @@ export const queryClient = new QueryClient({
   },
 });
 
-export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
-
-export interface Identity {
-  user: { id: string; username: string; email: string | null; first_name: string; last_name: string; middle_initial: string | null; rank_id: string | null; mos: string | null; eas: string | null; totp_enabled: number; must_change_password: number; last_login_at: string | null; created_at: string; passkeys: number; rank: { id: string; grade: string; abbr: string; name: string } | null;
-    /** The EDIPI the person's counseling worksheets print: proved by their CAC, or typed by them (ADR-0033). Only its last four. */
-    edipi_on_file?: { source: 'account' | 'typed'; last4: string } | null };
-  prefs: Prefs;
-  /** What the person's own Unit Instance sets where they have not chosen (ADR-0012). */
-  unitDefaults?: { reportPeriod: PeriodKey | null };
-  memberships: Array<{ unit_id: string; is_primary: number; billet: string | null; joined_at: string; unit_name: string; unit_short: string | null; unit_code: string; parent_id: string | null }>;
-  primaryUnitId: string | null; homeUnitId: string | null; unitIds: string[]; readableUnitIds: string[]; ownedUnitIds: string[]; viewableUnitIds: string[];
-  views: UnitView[]; defaultViewId: string | null;
-  permissions: Record<string, number>; positions: Record<string, number>;
-  roles: Array<{ unit_id: string; id: string; name: string; color: string | null; position: number; permissions: number }>;
-  canLead: boolean; manageableUnits: string[]; counselUnits: string[]; exportUnits: string[];
-  /** Organizations the person belongs to or holds a role in (ADR-0006). */
-  orgs: OrgSummary[];
-  /** Vantage staff roles: they run the service and confer nothing inside an organization. */
-  platform: { roles: string[]; permissions: string[] };
-  /** Read-only access an organization approved for this staff member, while it lasts. */
-  vantageAccess: Array<{ grantId: string; orgId: string; expiresAt: string; reason: string }>;
-  /** stepUp: how this person can confirm it is them; empty means only signing in again does. */
-  session: { id: string; method: string; sudoUntil: string | null; stepUp?: Array<'password' | 'cac'> };
-  demo: null | { mode: 'demo'; ttl_hours: number; workspace: { expires_at: string; persona: 'marine' | 'leader' | null } | null; personas: Record<string, { label: string; description: string }>; flagship: { reference: string; note: string; values: Array<{ field: string; label: string; display: string; reference?: string }>; scenario: string } };
-  instance: { accessMode?: 'accounts' | 'demo'; displayName: string; organizationName: string; reportMarking?: string; emailEnabled: boolean; attachmentsEnabled: boolean; aiEnabled: boolean; maradminsEnabled: boolean; metrics: MetricsConfig; timezone?: string };
-}
+export type { Identity, UnitView } from '../../shared/api/me';
 
 export type MetricSeriesPoint = MetricPoint;
 export type { MetricContributor, MetricContributorList, MetricsReport } from '../../shared/api/misc';
@@ -92,7 +67,7 @@ export const keys = {
 };
 
 export function useIdentity() {
-  return useQuery<Identity>({ queryKey: keys.me, queryFn: async () => { const id = await api.me() as Identity; setCurrencySymbol(id.instance?.metrics?.currency_symbol || '$'); return id; }, staleTime: 60_000, enabled: api.hasSession(), retry: false });
+  return useQuery({ queryKey: keys.me, queryFn: async () => { const id = await api.me(); setCurrencySymbol(id.instance?.metrics?.currency_symbol || '$'); return id; }, staleTime: 60_000, enabled: api.hasSession(), retry: false });
 }
 export function useMetrics(): MetricsConfig {
   const { data } = useIdentity();

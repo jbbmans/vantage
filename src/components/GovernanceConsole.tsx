@@ -347,7 +347,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
 export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?: string } = {}) {
   const inv = useQuery<any>({
     queryKey: ['privacy-inventory', demo ? 'demo' : orgId ?? 'platform'],
-    queryFn: () => (demo ? api.demoGovernance().then((r: any) => r.inventory) : withSudo(orgId ? () => api.orgPrivacyInventory(orgId) : api.platformPrivacyInventory)),
+    queryFn: () => (demo ? api.demoGovernance().then((r) => r.inventory) : withSudo(orgId ? () => api.orgPrivacyInventory(orgId) : api.platformPrivacyInventory)),
     retry: false,
   });
   const markdownUrl = orgId ? api.orgPrivacyInventoryUrl(orgId) : '/api/platform/privacy/inventory?format=markdown';

@@ -8,6 +8,7 @@ import { Table, useParam } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, humanize, timeAgo } from '@/lib/utils';
+import type { SupportMessage } from '../../shared/api/support';
 
 const CATEGORIES = [
   { value: 'sign_in', label: 'Signing in' }, { value: 'account', label: 'My account' }, { value: 'data', label: 'My records or data' },
@@ -24,8 +25,6 @@ const StateBadge = ({ state, mine }: { state: string; mine?: boolean }) => (
 );
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'].map((value) => ({ value, label: humanize(value) }));
 
-type Ticket = { id: string; subject: string; category: string; state: string; priority: string; requester_id: string | null; requester_name: string | null; requester_email: string | null; assigned_to: string | null; version: number; created_at: string; updated_at: string; message_count?: number };
-
 export default function Support() {
   const { id } = useParams();
   return id ? <TicketView id={id} /> : <SupportHome />;
@@ -39,12 +38,12 @@ function SupportHome() {
   const queue = useQuery({ queryKey: ['support', 'queue'], queryFn: () => api.supportTickets(false), enabled: works });
   const shown = works && tab === 'queue' ? 'queue' : 'mine';
   const list = shown === 'queue' ? queue : mine;
-  const tickets: Ticket[] = list.data?.tickets || [];
+  const tickets = list.data?.tickets || [];
   const me = identity?.user.id;
   return (
     <div className="page page-narrow">
       <PageHeader eyebrow="Help" title="Support" lede="Ask a person, for what the field guide does not answer. A request goes to the people who run Vantage here, and to the support staff of the unit you send it to." />
-      {works && <Tabs value={shown} onChange={setTab} className="mb-4" label="Support requests" tabs={[{ value: 'mine', label: 'Yours', count: mine.data?.tickets?.length }, { value: 'queue', label: 'The queue', count: queue.data?.tickets?.filter((t: Ticket) => t.state !== 'resolved' && t.state !== 'closed').length }]} />}
+      {works && <Tabs value={shown} onChange={setTab} className="mb-4" label="Support requests" tabs={[{ value: 'mine', label: 'Yours', count: mine.data?.tickets?.length }, { value: 'queue', label: 'The queue', count: queue.data?.tickets?.filter((t) => t.state !== 'resolved' && t.state !== 'closed').length }]} />}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <NewRequest units={identity?.memberships || []} />
         <Panel title={shown === 'queue' ? 'The queue' : 'Your requests'} className="lg:col-span-2" padded={false}>
@@ -98,7 +97,7 @@ function TicketView({ id }: { id: string }) {
   if (isPending) return <div className="page page-narrow"><Skeleton className="h-64" /></div>;
   if (!data) return <div className="page page-narrow"><div className="card"><EmptyState title="This request is not available" description={api.errorText(error)} action={<Link className="link" to="/support">All requests</Link>} /></div></div>;
 
-  const ticket: Ticket = data.ticket;
+  const ticket = data.ticket;
   const works: boolean = data.works;
   const me = identity?.user.id;
   const mine = ticket.requester_id === me;
@@ -111,7 +110,7 @@ function TicketView({ id }: { id: string }) {
     try { await api.replySupportTicket(id, { body: reply, internal }); setReply(''); setInternal(false); changed(); toast.success(internal ? 'Note added.' : 'Reply sent.'); }
     catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
-  const author = (m: any) => (m.author_id ? (m.author_id === me ? 'You' : `${m.first_name} ${m.last_name}`) : ticket.requester_name || ticket.requester_email || 'Someone signed out');
+  const author = (m: SupportMessage) => (m.author_id ? (m.author_id === me ? 'You' : `${m.first_name} ${m.last_name}`) : ticket.requester_name || ticket.requester_email || 'Someone signed out');
 
   return (
     <div className="page page-narrow">
@@ -122,7 +121,7 @@ function TicketView({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
           <ol className="space-y-3">
-            {data.messages.map((m: any) => (
+            {data.messages.map((m) => (
               <li key={m.id} className={cn('card p-4', m.internal && 'border-warn/40 bg-warn/5')}>
                 <p className="mb-1 flex flex-wrap items-center gap-2 text-xs text-ink-3"><span className="font-medium text-ink">{author(m)}</span>{m.internal ? <Badge tone="warn"><Lock className="h-3 w-3" />Internal note</Badge> : null}<span>{timeAgo(m.created_at)}</span></p>
                 <p className="whitespace-pre-wrap break-words text-sm text-ink-2">{m.body}</p>
@@ -155,7 +154,7 @@ function TicketView({ id }: { id: string }) {
             </Panel>
             <Panel title="Email to this person" subtitle="Whether it went out, never what it said">
               {data.delivery.length ? (
-                <ul className="space-y-2">{data.delivery.map((d: any) => <li key={d.id} className="text-xs text-ink-2"><span className="font-medium text-ink">{humanize(d.kind)}</span>{d.to_address ? ` to ${d.to_address}` : ''} · {d.status} · {timeAgo(d.created_at)}{d.error && <span className="block text-bad">{d.error}</span>}</li>)}</ul>
+                <ul className="space-y-2">{data.delivery.map((d) => <li key={d.id} className="text-xs text-ink-2"><span className="font-medium text-ink">{humanize(d.kind)}</span>{d.to_address ? ` to ${d.to_address}` : ''} · {d.status} · {timeAgo(d.created_at)}{d.error && <span className="block text-bad">{d.error}</span>}</li>)}</ul>
               ) : <p className="text-sm text-ink-3">No email to them on record.</p>}
             </Panel>
           </div>

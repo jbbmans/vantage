@@ -1,14 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { listSchedules } from './retention.ts';
-
-export type PiiCategory =
-  | 'none'            // not about a person
-  | 'identifier'      // names a person: EDIPI, username, email
-  | 'contact'
-  | 'employment'      // rank, unit, MOS, billet, dates of service
-  | 'performance'     // what somebody did and how it was judged
-  | 'authentication'  // secrets and credential material
-  | 'technical';      // addresses, agents, timestamps
+import type { Inventory, InventoryTable, PiiCategory } from '../../shared/privacyInventory.ts';
 
 export interface TableDeclaration {
   purpose: string;
@@ -921,25 +913,6 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     },
   },
 };
-
-export interface InventoryTable {
-  table: string;
-  purpose: string | null;
-  authority: string | null;
-  access: string | null;
-  rows: number;
-  retention: { retain_days: number; disposition: string; authority: string | null; enabled: boolean } | null;
-  columns: Array<{ column: string; category: PiiCategory | 'unclassified' }>;
-  unclassified: string[];
-  stale: string[];
-}
-
-export interface Inventory {
-  generatedAt: string;
-  instance: string;
-  tables: InventoryTable[];
-  summary: { tables: number; declared: number; undeclared: string[]; unclassifiedColumns: number; staleColumns: number; piiTables: number };
-}
 
 const SENSITIVE: PiiCategory[] = ['identifier', 'contact', 'employment', 'performance', 'authentication'];
 

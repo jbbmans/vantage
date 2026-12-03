@@ -1,7 +1,13 @@
 import type { LiveNotices } from '../../../shared/announcements';
+import type { Ok } from '../../../shared/api/common';
+import type {
+  DigestPreview, EmailConfirmed, FormEdipiSaved, Identity, OtherSessionsRevoked, PasskeyAdded, PasskeyRegistrationOptions, PasskeyRemoved, Passkeys,
+  PasswordChanged, ProfileSaved, Readiness, ReadinessRead, RecoveryCodes, SessionRevoked, Sessions, TotpSetup,
+} from '../../../shared/api/me';
 import type { NoticeGroup, NoticesResponse } from '../../../shared/notifications';
 import type { ImportPlanBody, ImportReview, ImportSummary } from '../../../shared/recordTransfer';
 import type { OrgResponse } from '../../../shared/types';
+import type { Prefs } from '../../../shared/schemas';
 import type { RequestSummary } from '../../../shared/workflowMessages';
 import { api, qs, request } from './client.ts';
 import type { AccessLogPage } from './common';
@@ -13,27 +19,27 @@ import type { AccessLogPage } from './common';
 export const liveNotices = (where: { org?: string; platform?: boolean } = {}, signal?: AbortSignal) =>
   request<LiveNotices>('GET', `/me/announcements?${qs({ org: where.org, platform: where.platform ? '1' : undefined })}`, undefined, { signal, headers: { 'x-vantage-background': '1' } });
 
-export const me = () => api.get('/me');
+export const me = () => api.get<Identity>('/me');
 export const org = () => api.get<OrgResponse>('/me/org');
-export const updateProfile = (payload: unknown) => api.put('/me/profile', payload);
+export const updateProfile = (payload: unknown) => api.put<ProfileSaved>('/me/profile', payload);
 /** The EDIPI one's own counseling worksheets print, typed by oneself; null removes it (ADR-0033). */
-export const saveFormEdipi = (edipi: string | null) => api.put('/me/edipi', { edipi }) as Promise<{ ok: true; changed: boolean; on_file: boolean }>;
-export const savePrefs = (patch: unknown) => api.put('/me/prefs', patch);
-export const changePassword = (current_password: string, new_password: string) => api.post('/me/password', { current_password, new_password });
-export const mySessions = () => api.get('/me/sessions');
-export const revokeOtherSessions = () => api.post('/me/sessions/revoke-others');
-export const revokeSession = (id: string) => api.del(`/me/sessions/${encodeURIComponent(id)}`);
-export const totpStart = () => api.post('/me/mfa/totp/start');
-export const totpConfirm = (code: string) => api.post('/me/mfa/totp/confirm', { code });
-export const totpDisable = () => api.post('/me/mfa/totp/disable');
-export const regenerateRecovery = () => api.post('/me/mfa/recovery/regenerate');
-export const passkeys = () => api.get('/me/passkeys');
-export const passkeyRegisterOptions = () => api.post('/me/passkeys/options');
-export const passkeyRegister = (response: unknown, name: string) => api.post('/me/passkeys', { response, name });
-export const passkeyDelete = (id: string) => api.del(`/me/passkeys/${encodeURIComponent(id)}`);
-export const readiness = () => api.get('/me/readiness');
-export const saveReadiness = (payload: unknown) => api.put('/me/readiness', payload);
-export const memberReadiness = (id: string) => api.get(`/me/readiness/${encodeURIComponent(id)}`);
+export const saveFormEdipi = (edipi: string | null) => api.put<FormEdipiSaved>('/me/edipi', { edipi });
+export const savePrefs = (patch: Partial<Prefs>) => api.put<Prefs>('/me/prefs', patch);
+export const changePassword = (current_password: string, new_password: string) => api.post<PasswordChanged>('/me/password', { current_password, new_password });
+export const mySessions = () => api.get<Sessions>('/me/sessions');
+export const revokeOtherSessions = () => api.post<OtherSessionsRevoked>('/me/sessions/revoke-others');
+export const revokeSession = (id: string) => api.del<SessionRevoked>(`/me/sessions/${encodeURIComponent(id)}`);
+export const totpStart = () => api.post<TotpSetup>('/me/mfa/totp/start');
+export const totpConfirm = (code: string) => api.post<RecoveryCodes>('/me/mfa/totp/confirm', { code });
+export const totpDisable = () => api.post<Ok>('/me/mfa/totp/disable');
+export const regenerateRecovery = () => api.post<RecoveryCodes>('/me/mfa/recovery/regenerate');
+export const passkeys = () => api.get<Passkeys>('/me/passkeys');
+export const passkeyRegisterOptions = () => api.post<PasskeyRegistrationOptions>('/me/passkeys/options');
+export const passkeyRegister = (response: unknown, name: string) => api.post<PasskeyAdded>('/me/passkeys', { response, name });
+export const passkeyDelete = (id: string) => api.del<PasskeyRemoved>(`/me/passkeys/${encodeURIComponent(id)}`);
+export const readiness = () => api.get<Readiness>('/me/readiness');
+export const saveReadiness = (payload: unknown) => api.put<Readiness>('/me/readiness', payload);
+export const memberReadiness = (id: string) => api.get<ReadinessRead>(`/me/readiness/${encodeURIComponent(id)}`);
 /** The fitness reports the person received (ADR-0047): theirs alone, a leader reads only the ones shared. */
 export interface FitnessReport {
   id: string; user_id: string; version: number; created_at: string; updated_at: string;
@@ -45,7 +51,7 @@ export const fitnessReports = () => api.get<{ reports: FitnessReport[] }>('/me/f
 export const saveFitnessReport = (id: string | null, body: Record<string, unknown>) => (id
   ? api.put<FitnessReport>(`/me/fitness-reports/${encodeURIComponent(id)}`, body)
   : api.post<FitnessReport>('/me/fitness-reports', body));
-export const deleteFitnessReport = (id: string) => api.del(`/me/fitness-reports/${encodeURIComponent(id)}`);
+export const deleteFitnessReport = (id: string) => api.del<Ok>(`/me/fitness-reports/${encodeURIComponent(id)}`);
 export const memberFitnessReports = (id: string) => api.get<{ reports: FitnessReport[]; shared_only: boolean }>(`/me/readiness/${encodeURIComponent(id)}/fitness-reports`);
 /**
  * Notices (ADR-0031), newest first, `limit` at a time; `cursor` is the previous page's `next_cursor`. Polled in the
@@ -60,7 +66,7 @@ export const notifications = (q: NoticeQuery | number = {}) => {
   if (o.group) qs.set('group', o.group);
   return request<NoticesResponse>('GET', `/me/notifications?${qs}`, undefined, { headers: { 'x-vantage-background': '1' } });
 };
-export const markRead = (id: string) => api.put(`/me/notifications/${encodeURIComponent(id)}/read`);
+export const markRead = (id: string) => api.put<Ok>(`/me/notifications/${encodeURIComponent(id)}/read`);
 export const markAllRead = (group?: NoticeGroup | null) => api.post<{ ok: true; updated: number }>('/me/notifications/read-all', group ? { group } : {});
 /** Questions and review requests asked of the reader, and those they asked (ADR-0031). */
 export const myRequests = () => request<{ asked_of_you: RequestSummary[]; you_asked: RequestSummary[] }>('GET', '/me/requests', undefined, { headers: { 'x-vantage-background': '1' } });
@@ -79,10 +85,10 @@ export const myActivity = (filter: MyActivityFilter = {}, before?: number | null
   const query = qs.toString();
   return api.get<AccessLogPage<MyActivityRow>>(`/me/activity${query ? `?${query}` : ''}`);
 };
-export const digestPreview = () => api.get('/me/digest/preview');
-export const digestSendNow = () => api.post('/me/digest/send-now');
-export const emailVerify = (email: string) => api.post('/me/email/verify', { email });
-export const emailConfirm = (token: string) => api.post('/me/email/confirm', { token });
+export const digestPreview = () => api.get<DigestPreview>('/me/digest/preview');
+export const digestSendNow = () => api.post<Ok>('/me/digest/send-now');
+export const emailVerify = (email: string) => api.post<Ok>('/me/email/verify', { email });
+export const emailConfirm = (token: string) => api.post<EmailConfirmed>('/me/email/confirm', { token });
 export const myExportUrl = (format: 'zip' | 'json' | 'xlsx' | 'csv', sections?: string[]) => `/api/me/export?format=${format}${sections?.length ? `&sections=${sections.map(encodeURIComponent).join(',')}` : ''}`;
 // Importing records (ADR-0019): staged, reviewed and corrected, then written in one go, and undone once.
 export const stageRecordImport = (file: File) =>
@@ -91,4 +97,4 @@ export const recordImports = () => api.get<{ imports: ImportSummary[] }>('/me/im
 export const planRecordImport = (id: string, plan: ImportPlanBody) => api.put<ImportReview>(`/me/imports/${encodeURIComponent(id)}`, plan);
 export const commitRecordImport = (id: string, plan: ImportPlanBody & { expected?: { new: number; update: number } }) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/commit`, plan);
 export const undoRecordImport = (id: string) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/undo`);
-export const cancelRecordImport = (id: string) => request('DELETE', `/me/imports/${encodeURIComponent(id)}`);
+export const cancelRecordImport = (id: string) => request<Ok>('DELETE', `/me/imports/${encodeURIComponent(id)}`);
