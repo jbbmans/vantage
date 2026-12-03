@@ -95,8 +95,11 @@ export type PasskeyRegistrationOptions = PublicKeyCredentialCreationOptionsJSON;
 export interface PasskeyAdded { ok: true; passkey: { id: string; name: string }; passkeys: PasskeyView[] }
 export interface PasskeyRemoved { ok: true; passkeys: PasskeyView[] }
 
-/** The readiness figures a Marine keeps, and their rank's grade and abbreviation. A figure not entered is null. */
-export interface Readiness {
+/**
+ * The readiness figures a Marine keeps, and their rank's grade and abbreviation. A figure not entered is null. Declared
+ * as a type, not an interface, so it can be passed where the estimators take a record of figures.
+ */
+export type Readiness = {
   pft_score: number | null; cft_score: number | null; rifle_qual: string | null; mcmap_belt: string | null;
   ceus: number | null; college_credits: number | null; degree: string | null; pme_complete: string | null;
   cmd_character: number | null; cmd_mos: number | null; cmd_leadership: number | null; fitrep_period_end: string | null;
@@ -106,9 +109,9 @@ export interface Readiness {
   bonus_msg_school: number | null; bonus_combat_instructor: number | null; bonus_security_forces: number | null;
   bonus_reserve_affiliation: number | null; recruiting_referrals: number | null;
   rank_grade: string | null; rank_abbr: string | null;
-}
-/** A readiness read: the figures, or nothing at all for an account that is not there. */
-export type ReadinessRead = Readiness | Record<string, never>;
+};
+/** A readiness read: the figures, or an empty object for an account that is not there. */
+export type ReadinessRead = Partial<Readiness>;
 
 /** The weekly digest as it would go out now, and whether it can be sent. */
 export interface DigestPreview { subject: string; text: string; stats: { activities: number; overdue: number }; emailEnabled: boolean; hasEmail: boolean }

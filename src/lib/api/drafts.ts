@@ -6,4 +6,4 @@ export const allDrafts = () => api.get<DraftsResponse>('/drafts');
 export const formDraft = (id: string) => api.get<FormDraft>(`/drafts/forms/${encodeURIComponent(id)}`);
 export const createFormDraft = (body: { kind: FormDraftKind; subject_id?: string | null; unit_id?: string | null; payload: Record<string, unknown> }) => api.post<FormDraft>('/drafts/forms', body);
 export const updateFormDraft = (id: string, body: { payload: Record<string, unknown>; version: number }) => api.put<FormDraft>(`/drafts/forms/${encodeURIComponent(id)}`, body);
-export const discardFormDraft = (id: string) => api.del(`/drafts/forms/${encodeURIComponent(id)}`);
+export const discardFormDraft = (id: string) => api.del<void>(`/drafts/forms/${encodeURIComponent(id)}`);
