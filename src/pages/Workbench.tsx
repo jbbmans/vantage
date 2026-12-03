@@ -638,8 +638,11 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
               </li>
             ))}
           </ul>
-          {linkedTotal > shown && (
+          {linkedTotal > shown ? (
             <p role="status" className="mt-2 text-xs text-ink-3">Showing {formatNumber(shown)} of {linkedCount.data?.total_more ? `more than ${formatNumber(THREADS_COUNTED)}` : formatNumber(linkedTotal)} linked threads, earliest follow-up first.</p>
+          ) : shown >= ITEM_THREADS_SHOWN && !linkedCount.isSuccess && (
+            // A full list may be cut: until it is counted, or if it cannot be, it still says it shows only the first.
+            <p role="status" className="mt-2 text-xs text-ink-3">Showing the first {formatNumber(shown)} linked threads, earliest follow-up first.{linkedCount.isError ? ' How many there are in all could not be counted.' : ''}</p>
           )}
         </>
       ) : <p className="text-sm text-ink-3">No email is linked to this row yet.</p>}

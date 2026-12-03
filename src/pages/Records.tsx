@@ -121,7 +121,9 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
   // Each shown entry's strength, read once per list: the writer reads every row, so a render reads it once.
   const strengths = useMemo(() => new Map(rows.map((a) => [a.id, strength(a, track === 'fitrep' ? 'fitrep' : 'jepes', cfg)])), [rows, track, cfg]);
   const strengthOf = (a: { id: string }) => strengths.get(a.id) ?? 0;
-  const hasShared = Boolean(summary?.has_shared);
+  // The owner filter shows while the list holds someone else's entries, while it is set, and when the server asked the
+  // reader to narrow a list too long to rank, which it is one way to do.
+  const hasShared = Boolean(summary?.has_shared) || Boolean(refusal) || owner !== 'all';
   const duplicates = summary?.duplicates ?? 0;
 
   const del = async (a: ListedActivity) => {
