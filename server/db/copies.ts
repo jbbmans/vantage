@@ -10,7 +10,7 @@ type Db = Database.Database;
 /**
  * Copies of the database that are checked and can be checked again (ADR-0041): the copy a start keeps before it
  * upgrades the database, and the SHA-256 kept beside every copy. Like upgrades.ts, this imports nothing from
- * server/db/index.ts, which imports it.
+ * server/db/open.ts or server/db/migrate.ts, which import it.
  */
 
 /** The SHA-256 of a file's bytes, in hex, read a megabyte at a time. */
