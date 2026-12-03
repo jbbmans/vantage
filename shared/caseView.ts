@@ -23,11 +23,13 @@ export type CalculationBody = { version: string; title: string; formula_text: st
   | (ShortfallCalculation & { formula: 'umt_award_shortfall' })
 );
 
+type FundsCheckEntry = Extract<EntryInput, { kind: 'funds_check' }>;
 /**
  * A funds check's body as recordEntry() stores it (server/services/cases.ts): the entry without its kind, step and
- * supersedes, with the request's fingerprint when it came with an idempotency key.
+ * supersedes, with the request's fingerprint when it came with an idempotency key. The demo's seeded checks
+ * (server/services/demo.ts) leave out the reference and the text.
  */
-export type FundsCheckBody = Omit<Extract<EntryInput, { kind: 'funds_check' }>, 'kind' | 'step' | 'supersedes'> & { request_fingerprint?: string };
+export type FundsCheckBody = Omit<FundsCheckEntry, 'kind' | 'step' | 'supersedes' | 'reference' | 'text'> & Partial<Pick<FundsCheckEntry, 'reference' | 'text'>> & { request_fingerprint?: string };
 
 export interface CasePerson { id: string; name: string; rank: string | null }
 
@@ -88,7 +90,8 @@ export interface CaseView {
   /** The newest calculation's body, flattened, with its standing. */
   latest_calculation: (CalculationBody & CalculationState & { id: string; step: string | null }) | null;
   calculations: Array<CalculationState & { id: string; formula: string; step: string | null }>;
-  latest_funds_check: (FundsCheckBody & { id: string }) | null;
+  /** The newest funds check's body, flattened, with the step it was recorded on back from the event's column when it has one. */
+  latest_funds_check: (FundsCheckBody & { id: string; step?: string }) | null;
   resolution: { checks: Array<{ check: string; label: string }>; met: { ok: boolean; check: string | null } } | null;
   integrity: CaseIntegrity;
   events: CaseEventView[];
