@@ -3,45 +3,14 @@ import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, lineageHeld } from './records.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
+import type { Disposition, DispositionLine, DispositionRun, LegalHold, RetentionSchedule } from '../../shared/api/orgs.ts';
 import { badRequest } from '../lib/errors.ts';
 import { holdState } from './holds.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import { forgetNotices } from './notifications.ts';
 
-export type Disposition = 'destroy' | 'anonymize' | 'review';
+export type { Disposition, DispositionLine, LegalHold, RetentionSchedule };
 
-export interface RetentionSchedule {
-  id: string;
-  org_id: string;
-  record_type: string;
-  retain_days: number;
-  disposition: Disposition;
-  authority: string | null;
-  notes: string | null;
-  enabled: number;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface LegalHold {
-  id: string;
-  scope: 'instance' | 'user' | 'record_type';
-  subject_id: string | null;
-  record_type: string | null;
-  reason: string;
-  placed_by: string;
-  placed_at: string;
-  released_by: string | null;
-  released_at: string | null;
-  /** The organization the hold is for; none for a platform-wide hold, which covers every organization. */
-  org_id: string | null;
-}
-
-/**
- * The date that starts the retention clock for each kind of record. An activity or course is kept from the day it
- * ended, and one still going on is never due (ADR-0018); an award from its award date, the end of what it recognizes;
- * a duty from the day it ended (ADR-0023).
- */
 const ENDED = '(CASE WHEN ongoing = 1 THEN NULL ELSE COALESCE(end_date, date) END)';
 const CLOCK: Record<string, string> = {
   activities: ENDED, trainings: ENDED, awards: 'date', counselings: 'date',
@@ -138,25 +107,6 @@ export function releaseHold(ctx: AppContext, orgId: string | null, id: string, a
   if (!hold) throw badRequest('No open hold with that id.');
   ctx.db.prepare('UPDATE legal_holds SET released_by = ?, released_at = ? WHERE id = ?').run(actorId, now(), id);
   audit(ctx, { actor_id: actorId, action: 'legal_hold_released', category: orgId ? undefined : 'enterprise', entity: 'legal_holds', entity_id: id, subject_id: hold.subject_id, org_id: orgId, detail: hold.reason.slice(0, 200) });
-}
-
-export interface DispositionLine {
-  record_type: string;
-  disposition: Disposition;
-  retain_days: number;
-  cutoff: string;
-  eligible: number;
-  held: number;
-  acted: number;
-  skipped?: string;
-  /** Under an anonymize schedule: the files on the records it anonymizes or has anonymized, which a run removes (ADR-0025). */
-  files?: number;
-  /**
-   * Under an anonymize schedule: the records anonymized earlier that still have something said on them, which a run takes
-   * now (ADR-0031). That is what was said before migration 038, when a record's discussion did not yet go with its words,
-   * and what a person said while under a legal hold that has since been released.
-   */
-  discussions?: number;
 }
 
 export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: boolean; actorId: string | null; at?: Date }): { lines: DispositionLine[]; blocked: string | null } {
@@ -298,6 +248,6 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
   return { lines, blocked: null };
 }
 
-export function dispositionHistory(ctx: AppContext, orgId: string, limit = 100) {
-  return ctx.db.prepare('SELECT * FROM disposition_runs WHERE org_id = ? ORDER BY at DESC LIMIT ?').all(orgId, limit);
+export function dispositionHistory(ctx: AppContext, orgId: string, limit = 100): DispositionRun[] {
+  return ctx.db.prepare('SELECT * FROM disposition_runs WHERE org_id = ? ORDER BY at DESC LIMIT ?').all(orgId, limit) as DispositionRun[];
 }

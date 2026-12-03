@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
-import { AUDIT_CATEGORIES, auditActionsIn, auditCategoryOf } from '../../shared/auditCatalog.ts';
+import { AUDIT_CATEGORIES, auditActionsIn, auditCategoryOf, type AuditRow } from '../../shared/auditCatalog.ts';
 import { maskEdipi } from '../../shared/counseling.ts';
 import { checkRange, rangeDay } from '../lib/dateRange.ts';
 import { ACTIVITY_FEED_SIZE, type ActivityItem } from '../../shared/trends.ts';
@@ -151,7 +151,7 @@ export function auditRows(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery
   });
   // One trail is ordered by its own column; a person's two branches are merged by the position each one returns.
   const rows = ctx.db.prepare(`${parts.map((p) => p.sql).join('\n     UNION ALL ')} ORDER BY ${parts.length > 1 ? 'seq' : 'al.seq'} DESC LIMIT ?`)
-    .all(...parts.flatMap((p) => p.params), limit) as Array<Record<string, unknown> & { seq: number; action: string; category: string | null }>;
+    .all(...parts.flatMap((p) => p.params), limit) as AuditRow[];
   for (const row of rows) {
     row.category ??= auditCategoryOf(row.action);
     if (trail.hideCacUsernames) withoutEdipis(row);

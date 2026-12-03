@@ -2,6 +2,7 @@ import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from '
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/index.ts';
 import { metaGet, metaSet } from '../db/index.ts';
+import type { ChainPoint, RestoreRecord, UndoneChange } from '../../shared/api/platform.ts';
 
 /**
  * The restores a database has been through, and its lineage (ADR-0014). A restore with `scripts/restore.ts` writes its
@@ -12,58 +13,7 @@ import { metaGet, metaSet } from '../db/index.ts';
  * without starting the application.
  */
 
-/** A point in a database's audit chain: its newest entry, how many it holds, and which database it is. */
-export interface ChainPoint {
-  seq: number | null;
-  hash: string | null;
-  /** When the newest entry was written. */
-  at: string | null;
-  count: number;
-  database_id: string | null;
-  schema: number;
-}
-
-/** An account, authority or hold change the restore undid: written after the backup, and gone with the entries after it. */
-export interface UndoneChange {
-  seq: number; at: string; action: string; subject_id: string | null; org_id: string | null;
-  /** The account's username as the replaced database had it: an account opened after the backup is gone with the restore. */
-  subject_username?: string | null;
-}
-
-export interface RestoreRecord {
-  id: string;
-  at: string;
-  /** script: scripts/restore.ts. archive: a service archive imported in the console. detected: a start found the database replaced some other way. */
-  method: 'script' | 'archive' | 'detected';
-  /** The Lead Vantage Administrator who authorized it; none for a detected replacement. */
-  by: { id: string | null; username: string; name: string } | null;
-  /** The account on the host that ran the command. */
-  hostUser: string | null;
-  reason: string | null;
-  /** A change or incident record the restore was made under, when one was given. */
-  change: string | null;
-  /** What was put in place. */
-  restored: ChainPoint & { file: string | null; bytes: number | null };
-  /** What it replaced, when that could be read. */
-  replaced: ChainPoint | null;
-  /** True when the copy came from this same database, false from another, null when one of them carries no id. */
-  sameDatabase: boolean | null;
-  /** The audit entries the replaced database held past the restored one: how much was undone, in total and per Unit Instance. */
-  lost: { entries: number; since: string | null; instances: Record<string, number> } | null;
-  /** Account, authority and hold changes among them, which are as the backup had them again. */
-  undone: { count: number; entries: UndoneChange[] } | null;
-  /** What a detected replacement found: another database, or this one without the entry last noted, or with another in its place. */
-  finding?: 'other_database' | 'missing_entry' | 'different_entry';
-  /** The copy of the replaced database the restore kept, by file name. */
-  safetyCopy: string | null;
-  /**
-   * A restore under a VANTAGE_SECRET other than the one the backup was sealed under moves its keys to the current one:
-   * whether the audit chain key was wrapped again, and how many stored secrets were sealed again. The next start puts
-   * it in the trail as the key rotation it is, since that start finds nothing left to rotate.
-   */
-  rotated?: { chainKey: boolean; resealed: number } | null;
-  audited: boolean;
-}
+export type { ChainPoint, RestoreRecord, UndoneChange };
 
 /**
  * Changes to who can sign in, with what authority, and to what is held from disposal. A restore puts each back as the

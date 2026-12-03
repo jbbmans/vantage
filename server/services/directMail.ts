@@ -8,6 +8,7 @@ import { metaGet, metaSet } from '../db/index.ts';
 import { encryptSecret, decryptSecret } from '../lib/crypto.ts';
 import { secretsOf } from '../lib/keys.ts';
 import { now } from '../lib/ids.ts';
+import type { CheckedEmailRecord, DnsHost, EmailRecord, PathReport } from '../../shared/api/platform.ts';
 
 /**
  * Delivery straight to each recipient's mail server, the way mail servers talk to each other: no relay and no
@@ -25,7 +26,7 @@ export interface Delivery {
   /** The permanent failure was the address's: its domain has no mail server or takes no mail, or the server refused it. */
   recipient?: boolean;
 }
-export interface PathReport { checkedAt: string; open: boolean; ip: string | null; ptr: string | null; forwardConfirmed: boolean; server: string | null; error?: string }
+export type { PathReport };
 
 /** Node may report failed IPv4/IPv6 attempts as an AggregateError with an empty message. */
 export function smtpErrorMessage(error: unknown): string {
@@ -64,7 +65,7 @@ export function lastPath(db: Db): PathReport | null {
 }
 
 /** The DNS records the sending domain needs, with the values to paste. */
-export function requiredRecords(db: Db, config: AppConfig) {
+export function requiredRecords(db: Db, config: AppConfig): EmailRecord[] {
   const key = dkimKey(db, config);
   const path = lastPath(db);
   const ip = path?.ip;
@@ -95,13 +96,13 @@ export function mergeSpf(existing: string | null, ip: string | null): string {
 const DNS_HOSTS: Array<[RegExp, string]> = [[/cloudflare\.com$/i, 'Cloudflare'], [/registrar-servers\.com$/i, 'Namecheap'], [/awsdns/i, 'Amazon Route 53'], [/googledomains\.com$|google\.com$/i, 'Google'], [/domaincontrol\.com$/i, 'GoDaddy'], [/azure-dns/i, 'Azure DNS']];
 
 /** Who hosts the domain's DNS, so the owner knows where to paste the records. */
-export async function dnsHostOf(domain: string): Promise<{ name: string | null; nameservers: string[] }> {
+export async function dnsHostOf(domain: string): Promise<DnsHost> {
   const ns = await resolveNs(domain).catch(() => [] as string[]);
   return { name: DNS_HOSTS.find(([re]) => ns.some((n) => re.test(n)))?.[1] ?? null, nameservers: ns };
 }
 
 /** Reads the published records and says which ones are right. */
-export async function checkRecords(db: Db, config: AppConfig) {
+export async function checkRecords(db: Db, config: AppConfig): Promise<CheckedEmailRecord[]> {
   const records = requiredRecords(db, config);
   const ip = lastPath(db)?.ip || null;
   const out = [];

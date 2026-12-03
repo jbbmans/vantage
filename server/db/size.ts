@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { DatabaseSize } from '../../shared/api/platform.ts';
 
 /**
  * The size of a database, one measure for every place that compares, shows or plans around it (ADR-0042).
@@ -10,7 +11,7 @@ import type Database from 'better-sqlite3';
  * `usedBytes` leaves out the free pages: what a compacted copy needs. Works the same for a database in
  * memory and for a read-only connection, and costs three reads of the header.
  */
-export interface DatabaseSize { bytes: number; usedBytes: number; freeBytes: number; pageSize: number }
+export type { DatabaseSize };
 
 export function databaseSize(db: Pick<Database.Database, 'pragma'>): DatabaseSize {
   const pageSize = Number(db.pragma('page_size', { simple: true }));

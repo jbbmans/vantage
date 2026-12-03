@@ -403,8 +403,8 @@ export function aiStatus(ctx: AppContext, { operator = false, userId = null as s
     notice: 'AI suggestions may be incomplete or wrong. Verify every fact before using or saving the result.',
   };
   if (!operator) return base;
-  const totals = ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens, COALESCE(SUM(failures), 0) AS failures FROM ai_usage_daily WHERE day = ?').get(day) as Record<string, number>;
-  const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
+  const totals = ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens, COALESCE(SUM(failures), 0) AS failures FROM ai_usage_daily WHERE day = ?').get(day) as { requests: number; total_tokens: number; failures: number };
+  const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)) as Array<{ model: string; requests: number; total_tokens: number; failures: number }>;
   return {
     ...base, daily: { ...totals, budget_tokens: limitOf(ctx, 'aiDailyTokens') }, by_model_30d: byModel,
     locked_at: state.lockedAt, unlock_url: state.unlockUrl, last_error_at: state.lastErrorAt, last_error_code: state.lastErrorCode,

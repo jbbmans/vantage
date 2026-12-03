@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import type { CrlValidity } from '../../shared/api/platform.ts';
 
 /**
  * The certificate revocation lists a direct-mode server checks every card against. DoD CAs publish their CRLs as
@@ -52,7 +53,7 @@ export function crlStamp(dir: string): number {
  * A CRL past its nextUpdate is stale, and the TLS layer then refuses every card that CA issued, so an expired list is a
  * sign-in outage waiting for its first user. Read straight from the DER (RFC 5280 §5.1), which Node has no parser for.
  */
-export interface CrlValidity { file: string; issuer: string | null; thisUpdate: string | null; nextUpdate: string | null; error: string | null }
+export type { CrlValidity };
 
 /** Each file's reading, until the file changes: a DoD CRL runs to megabytes, and the console asks on every page load. */
 const inventoryCache = new Map<string, { stamp: string; entries: CrlValidity[] }>();

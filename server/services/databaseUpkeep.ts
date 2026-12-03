@@ -7,6 +7,7 @@ import { audit } from './audit.ts';
 import { notifyStaff } from './notifications.ts';
 import { MAX_PROBLEMS, type UpkeepStep, type UpkeepWork } from './databaseUpkeepWorker.ts';
 import { plural } from '../../shared/metrics.ts';
+import type { UpkeepRecord } from '../../shared/api/platform.ts';
 
 /**
  * Scheduled database upkeep (ADR-0042). An hourly tick runs it once the last run is VANTAGE_DB_UPKEEP_HOURS old, so a
@@ -19,22 +20,7 @@ import { plural } from '../../shared/metrics.ts';
  * audited. Damage tells the staff who view the platform and fails the health check until a later run finds none.
  */
 
-export interface UpkeepRecord {
-  at: string;
-  /** done: every step ran and found no damage. damaged: the integrity check found problems. failed: the run stopped. */
-  outcome: 'done' | 'damaged' | 'failed';
-  problems: number;
-  messages: string[];
-  /** The tables whose statistics had gone stale and were refreshed. */
-  analyzed: string[];
-  /** The write-ahead log: pages folded in on the thread, and whether the log was emptied. Null without a log, or on damage. */
-  checkpoint: { folded: number; emptied: boolean } | null;
-  skipped: string[];
-  error: string | null;
-  /** The last damage a run found, kept through runs that stop before they can check again, until one finds none. */
-  damage: { at: string; problems: number; message: string } | null;
-  ms: number;
-}
+export type { UpkeepRecord };
 
 const KEY = 'database_upkeep';
 

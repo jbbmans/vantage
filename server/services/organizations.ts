@@ -9,8 +9,10 @@ import { addMember, claimUnit, guardSelfReach, guardUnprovenOwnAccount, removeMe
 import { orgCan, scopeFor, seatedOrgRole } from '../authz/scope.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
-import { normalizeUnitSettings, type UnitSettings } from '../../shared/unitConfig.ts';
+import { normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { recordChanges } from './settingHistory.ts';
+import type { MemberRemoved, OrgCounts, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
+import type { OrgListing, OrgOwner } from '../../shared/api/platform.ts';
 
 /**
  * Organizations: the tenants of the central service (ADR-0006). An organization is a tree of units with its own
@@ -24,10 +26,7 @@ export interface OrgRow {
   created_at: string; updated_at: string;
 }
 
-export interface OrgSettings extends UnitSettings {
-  /** Whether Vantage support needs an owner's approval to look ('approval'), or only tells the owners it did ('notify'). */
-  vantageAccess: 'approval' | 'notify';
-}
+export type { OrgRoleHolder, OrgSettings };
 
 export function getOrg(ctx: AppContext, orgId: string): OrgRow | null {
   return (ctx.db.prepare('SELECT * FROM organizations WHERE id = ?').get(orgId) as OrgRow | undefined) ?? null;
@@ -51,7 +50,7 @@ export const isOrgMember = (ctx: AppContext, orgId: string, userId: string) =>
   Boolean(ctx.db.prepare('SELECT 1 FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = ? AND um.user_id = ? LIMIT 1').get(orgId, userId));
 
 /** Counts an organization is described by, for Vantage staff and its own overview. Never content. */
-export function orgCounts(ctx: AppContext, orgId: string) {
+export function orgCounts(ctx: AppContext, orgId: string): OrgCounts {
   const one = (sql: string, ...params: unknown[]) => (ctx.db.prepare(sql).get(...params) as { n: number }).n;
   return {
     units: one('SELECT COUNT(*) AS n FROM units WHERE org_id = ? AND active = 1', orgId),
@@ -62,17 +61,17 @@ export function orgCounts(ctx: AppContext, orgId: string) {
   };
 }
 
-export function listOrganizations(ctx: AppContext) {
+export function listOrganizations(ctx: AppContext): OrgListing[] {
   const orgs = ctx.db.prepare('SELECT * FROM organizations ORDER BY status, name COLLATE NOCASE').all() as OrgRow[];
   return orgs.map((o) => ({
     ...publicOrg(o),
     counts: orgCounts(ctx, o.id),
     owners: ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr FROM org_roles r JOIN users u ON u.id = r.user_id LEFT JOIN ranks rk ON rk.id = u.rank_id
-                            WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()),
+                            WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()) as OrgOwner[],
   }));
 }
 
-export const publicOrg = (o: OrgRow) => ({
+export const publicOrg = (o: OrgRow): PublicOrg => ({
   id: o.id, slug: o.slug, name: o.name, short_name: o.short_name, status: o.status, root_unit_id: o.root_unit_id,
   settings: orgSettings(o), suspended_reason: o.suspended_reason, suspended_at: o.suspended_at, created_at: o.created_at, created_by: o.created_by,
 });
@@ -146,8 +145,6 @@ export function setOrgStatus(ctx: AppContext, actor: SessionUser, orgId: string,
   notifyOrg(ctx, orgId, 'org.view', { kind: 'system', title: status === 'active' ? `${org.name} is active again` : `${org.name} was ${status} by Vantage`, message: reason ?? undefined, actionUrl: '/console' });
   return publicOrg(getOrg(ctx, orgId)!);
 }
-
-export interface OrgRoleHolder { user_id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null; role: OrgRole; granted_by: string | null; granted_by_name: string | null; expires_at: string | null; created_at: string; member: boolean }
 
 export function orgRoleHolders(ctx: AppContext, orgId: string): OrgRoleHolder[] {
   const rows = ctx.db.prepare(`SELECT r.user_id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr, r.role, r.granted_by, g.first_name || ' ' || g.last_name AS granted_by_name, r.expires_at, r.created_at
@@ -342,7 +339,7 @@ export function assertMayEndInstanceRoles(ctx: AppContext, actor: Pick<SessionUs
 }
 
 /** Take someone out of every unit of the Unit Instance: their claims are released, their account is theirs to keep. */
-export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string) {
+export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): MemberRemoved {
   if (userId === actor.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
   // Taking someone out also ends their Unit Instance roles: a Lead Unit Manager's to do on a role holder, never the last one.
   assertMayEndInstanceRoles(ctx, actor, orgId, userId);
@@ -360,14 +357,14 @@ export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string
   return { units: units.length, claimsReleased, sessionsRevoked };
 }
 
-export function orgUnits(ctx: AppContext, orgId: string) {
+export function orgUnits(ctx: AppContext, orgId: string): OrgUnit[] {
   return ctx.db.prepare(`SELECT u.id, u.code, u.name, u.short_name, u.echelon, u.parent_id, u.active, u.owner_user_id, o.first_name AS owner_first, o.last_name AS owner_last,
       (SELECT COUNT(*) FROM unit_members um WHERE um.unit_id = u.id) AS members FROM units u LEFT JOIN users o ON o.id = u.owner_user_id
-     WHERE u.org_id = ? ORDER BY u.active DESC, u.name COLLATE NOCASE`).all(orgId);
+     WHERE u.org_id = ? ORDER BY u.active DESC, u.name COLLATE NOCASE`).all(orgId) as OrgUnit[];
 }
 
 /** Lead a unit of the Unit Instance: for a Unit Manager to name, so no unit is left without a leader. */
-export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string, unitId: string, userId: string, ip?: string) {
+export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string, unitId: string, userId: string, ip?: string): SessionsEnded {
   const unit = ctx.db.prepare('SELECT id, name FROM units WHERE id = ? AND org_id = ? AND active = 1').get(unitId, orgId) as { id: string; name: string } | undefined;
   if (!unit) throw notFound('No such unit in this Unit Instance.');
   if (!isOrgMember(ctx, orgId, userId)) throw badRequest('A unit’s leader must be a member of the Unit Instance.', { fieldErrors: { user_id: 'Not a member.' } });

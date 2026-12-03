@@ -3,7 +3,7 @@ import { hmac } from '../lib/crypto.ts';
 import { newId, now } from '../lib/ids.ts';
 import { metaGet, metaSet, type Db } from '../db/index.ts';
 import { forwardAudit } from './auditSink.ts';
-import { auditCategoryOf, type AuditCategory } from '../../shared/auditCatalog.ts';
+import { auditCategoryOf, type AnchorFinding, type AuditAnchor, type AuditCategory, type AuditHead, type ChainCheck } from '../../shared/auditCatalog.ts';
 
 export interface AuditEntry {
   actor_id?: string | null; action: string; entity?: string | null; entity_id?: string | null; subject_id?: string | null;
@@ -155,7 +155,7 @@ export function auditListedRecords(ctx: AppContext, actorId: string, table: stri
   for (const [key, e] of foreign) if (!recent.has(key)) audit(ctx, { actor_id: actorId, action: 'list_records', entity: table, subject_id: e.subject, unit_id: e.unit, detail: `${e.count} rows`, ip });
 }
 
-export interface ChainCheck { ok: boolean; count: number; reason?: string }
+export type { ChainCheck };
 /** The last answer for each running service, and when it was reached. */
 const chainChecks = new WeakMap<AppContext, { at: number; result: ChainCheck }>();
 
@@ -228,9 +228,7 @@ export function recentChainCheck(ctx: AppContext, maxAgeMs = 60_000): ChainCheck
 
 // Anchors: the chain's head, kept outside the server (ADR-0013)
 
-/** The newest entry of the chain and how many entries it holds. Null for an empty log. */
-export interface AuditHead { seq: number; hash: string; count: number }
-export interface AuditAnchor extends AuditHead { at: string; actor_id: string | null; anchored_seq: number }
+export type { AuditAnchor, AuditHead };
 
 export function auditHead(ctx: AppContext): AuditHead | null {
   const last = ctx.db.prepare('SELECT seq, entry_hash FROM audit_log ORDER BY seq DESC LIMIT 1').get() as { seq: number; entry_hash: string } | undefined;
@@ -269,7 +267,7 @@ export function anchorAuditChainIfChanged(ctx: AppContext): AuditHead | null {
   return anchorAuditChain(ctx, null);
 }
 
-export type AnchorFinding = 'match' | 'missing' | 'different';
+export type { AnchorFinding };
 
 /**
  * Checks a kept anchor against the chain: whether the entry at that position still carries that hash, and whether the
