@@ -103,6 +103,12 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
   }, [list.data]);
   const first = list.data?.pages[0];
   const summary = first?.summary;
+  // While other filters are read, the last list and its figures stay on screen, dimmed and marked as being read again.
+  const busy = list.isPlaceholderData;
+  const failed = list.isError && !list.data;
+  // A list the server will not read as asked (a strength sort past the per-person limit) is not a fault to try again:
+  // its reason is said as the server gives it, with the way back.
+  const refusal = failed && list.error instanceof api.ApiError && list.error.status === 400 ? list.error.message : null;
 
   // The dialog shows what the entry becomes and checks it has not changed since, so it needs the whole entry, not the
   // suggestion's summary of it: one not on the pages loaded is fetched.
@@ -198,7 +204,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
           {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => clearFilters()}>Clear filters</Button>}
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-ink-3"><span className="fig text-ink">{summary ? formatNumber(summary.count) : pendingValue}</span> entries · <span className="fig text-ink">{summary ? formatDollars(summary.summable_dollars) : pendingValue}</span> summable · <span className="fig text-ink">{summary ? formatNumber(summary.with_outcome) : pendingValue}</span> with an outcome</p>
+          <p className={cn('text-xs text-ink-3 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>{failed ? null : <><span className="fig text-ink">{summary ? formatNumber(summary.count) : pendingValue}</span> entries · <span className="fig text-ink">{summary ? formatDollars(summary.summable_dollars) : pendingValue}</span> summable · <span className="fig text-ink">{summary ? formatNumber(summary.with_outcome) : pendingValue}</span> with an outcome</>}</p>
           {identity?.instance.aiEnabled && (
             <AiAction workflow="record_quality" surface="records" input={{ days: 180 }} label="Coach my entries" onResult={(output, meta) => setCoaching({ output, meta })} />
           )}
@@ -216,12 +222,14 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
         </Panel>
       )}
 
-      {list.isPending ? <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}</div> : list.isError && !list.data ? (
+      {list.isPending ? <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}</div> : refusal ? (
+        <div className="card" role="alert"><EmptyState icon={SlidersHorizontal} title="Activities cannot be listed this way" description={refusal} action={sort !== 'date' ? <Button onClick={() => setSort('date')}>Sort newest first</Button> : <Button onClick={() => { setQ(''); clearFilters(true); }}>Clear filters</Button>} /></div>
+      ) : failed ? (
         <QueryFailure className="card" error={list.error} what="Activities" onRetry={() => list.refetch()} />
       ) : rows.length === 0 && !list.hasNextPage ? (
         <div className="card"><EmptyState icon={Search} title={bin ? 'The recycle bin is empty' : anyEntries ? 'Nothing matches those filters' : 'No activities yet'} description={anyEntries ? 'Loosen a filter, or widen the period.' : 'Press N to log your first one, or import a spreadsheet.'} action={anyEntries ? <Button onClick={() => { setQ(''); clearFilters(true); }}>Clear filters</Button> : <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}>Log activity</Button>} /></div>
       ) : view === 'list' ? (
-        <div className="card">
+        <div className={cn('card transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>
           {stale}
           <Table label="Activities" minWidth={880} head={<><th className="w-24">Date</th><th className="min-w-[18rem]">Entry</th><th className="w-40">{trackMeta(track).areaLabel}</th><th className="w-28 text-right">Qty</th><th className="w-28 text-right">Value</th><th className="w-20">Share</th><th className="w-24"></th></>}>
             {rows.map((a) => {
@@ -246,7 +254,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
       ) : (
         <>
           {stale && <div className="card mb-3">{stale}</div>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className={cn('grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3', busy && 'opacity-60')} aria-busy={busy || undefined}>
             {rows.map((a) => (
               <article key={a.id} className="card card-hover flex flex-col p-4">
                 <div className="flex items-start justify-between gap-2"><span className="flex items-center gap-1.5 text-xs text-ink-3"><CategoryDot category={a.category} />{a.category || 'Uncategorized'}</span><span className="text-right text-xs text-ink-3"><TimeframeText table="activities" row={a} /></span></div>
@@ -262,7 +270,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
               </article>
             ))}
           </div>
-          <div className="card mt-3">{pager('px-5 py-2')}</div>
+          <div className={cn('card mt-3 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>{pager('px-5 py-2')}</div>
         </>
       )}
 
@@ -275,7 +283,6 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
     </PageShell>
   );
 }
-
 
 const collapsedKey = (userId: string) => `vantage.move-suggestions-collapsed.${userId}`;
 
