@@ -3,9 +3,9 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { RECORD_SCHEMAS, type RecordTable } from '../../shared/schemas.ts';
 import {
   LINEAGE_LABELS, MOVABLE_TABLES, isDrawnFromWork, isLineageTable, isMovableTable, kindText, movedFields, recordKindOf,
-  type KindReading, type LineageTable, type MovableTable,
+  type LineageTable, type MovableTable,
 } from '../../shared/recordKinds.ts';
-import { dutyFromActivity, isDecidedDuty } from '../../shared/duty.ts';
+import { dutyFromActivity, isDecidedDuty, type DutyCandidatesResponse } from '../../shared/duty.ts';
 import { orgOfUnit, sameInstance, scopeFor } from '../authz/scope.ts';
 import { assertFileableProject, canPlace, canPlaceOwnDuty, recordedByOther, type RecordRow } from '../authz/records.ts';
 import { TABLES, activityFingerprint, assertCarriesNothingAcross, checkTimeframe, getRecord, mayLeaveInstance, readableRecord } from './records.ts';
@@ -19,7 +19,7 @@ import { newId, now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { moveNotices } from './notifications.ts';
 import type { OkId } from '../../shared/api/records.ts';
-import type { LineageResponse, MoveUndone, RecordMoved } from '../../shared/recordKinds.ts';
+import type { LineageResponse, MoveCandidate, MoveCandidatesResponse, MoveUndone, RecordMoved } from '../../shared/recordKinds.ts';
 
 /**
  * Moving an entry between record types (ADR-0015). An activity that was really an award received or a course completed
@@ -277,11 +277,11 @@ export function recordLineage(ctx: AppContext, user: SessionUser, table: RecordT
  * The person's activities that read like an award received or training completed, worked out when asked and never
  * stored (ADR-0015). Leaves out what may not move, and what its owner has said is work they did.
  */
-export function moveCandidates(ctx: AppContext, user: SessionUser) {
+export function moveCandidates(ctx: AppContext, user: SessionUser): MoveCandidatesResponse {
   const rows = ctx.db.prepare(`SELECT * FROM activities WHERE user_id = ? AND deleted_at IS NULL AND frozen_at IS NULL AND kind_confirmed_at IS NULL
                                ORDER BY date DESC, created_at DESC LIMIT 5000`).all(user.id) as Row[];
   const holds = new Map<string | null, HoldState>();
-  const candidates: Array<{ id: string; title: string; date: string | null; result: string | null; reading: KindReading; to: MovableTable }> = [];
+  const candidates: MoveCandidate[] = [];
   for (const r of rows) {
     if (isDrawnFromWork(r.fingerprint)) continue;
     const reading = recordKindOf(kindText('activities', r));
@@ -349,4 +349,4 @@ function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.inf
 }
 
 /** The person's activities that read like duty they stood, for them to move to Duty or keep (ADR-0023). */
-export const dutyMoveCandidates = (ctx: AppContext, user: SessionUser) => dutyCandidates(ctx, user, (r, holds) => moveProblem(ctx, user.id, 'activities', r, holds));
+export const dutyMoveCandidates = (ctx: AppContext, user: SessionUser): DutyCandidatesResponse => dutyCandidates(ctx, user, (r, holds) => moveProblem(ctx, user.id, 'activities', r, holds));
