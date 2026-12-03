@@ -138,6 +138,8 @@ const ALL: CareerListFilters = {};
 const rowFocus = (id: string) => `career-row-${id}`;
 /** A figure not read yet. */
 const pendingValue = <><span aria-hidden>–</span><span className="sr-only">Loading</span></>;
+/** A figure whose read failed: the page says so where it offers to try again. */
+const failedValue = <><span aria-hidden>–</span><span className="sr-only">Could not load</span></>;
 
 /**
  * One of the pages under /career: the career plan at /career, and the rest at /career/<section>. They keep their
@@ -168,6 +170,15 @@ export default function Career({ section }: { section: CareerSection }) {
   const trainingTotals = tab === 'training' ? trainingPages.first?.summary : trainingSummary.data;
   const awardTotals = tab === 'awards' ? awardPages.first?.summary : awardSummary.data;
   const counselingTotals = tab === 'counseling' ? counselingPages.first?.summary : counselingSummary.data;
+  // A tile whose read failed says so rather than loading for good: the open list's failure is said by the list, and a
+  // summary's under the tiles, each with a way to try again.
+  const unread = (q: { isError: boolean; data?: unknown }) => q.isError && !q.data;
+  const trainingFailed = unread(tab === 'training' ? trainingList : trainingSummary);
+  const awardFailed = unread(tab === 'awards' ? awardList : awardSummary);
+  const counselingFailed = unread(tab === 'counseling' ? counselingList : counselingSummary);
+  const failedSummaries = [
+    tab !== 'training' && trainingFailed ? trainingSummary : null, tab !== 'awards' && awardFailed ? awardSummary : null, tab !== 'counseling' && counselingFailed ? counselingSummary : null,
+  ].filter((q) => q !== null);
   const delTraining = useDeleteRecord('trainings'); const delAward = useDeleteRecord('awards'); const delCounseling = useDeleteRecord('counselings');
   const undoTraining = useRestoreRecord('trainings'); const undoAward = useRestoreRecord('awards'); const undoCounseling = useRestoreRecord('counselings');
   const [training, setTraining] = useState<TrainingDraft | null>(null);
@@ -262,10 +273,11 @@ export default function Career({ section }: { section: CareerSection }) {
       </PageHeader>
       {tab === 'plan' && <Suspense fallback={<Skeleton className="h-64" />}><CareerPlan /></Suspense>}
       {['training', 'awards', 'counseling'].includes(tab) && <div className="mb-4 grid grid-cols-3 gap-3">
-        <Stat label="Training hours" value={trainingTotals ? formatNumber(trainingTotals.hours) : pendingValue} hint={trainingTotals ? `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` : undefined} to={tab === 'training' ? undefined : '/career/training'} />
-        <Stat label="Awards in progress" value={awardTotals ? formatNumber(awardTotals.in_progress) : pendingValue} hint={awardTotals ? `${formatNumber(awardTotals.presented)} presented` : undefined} to={tab === 'awards' ? undefined : '/career/awards'} />
-        <Stat label="Counselings" value={counselingTotals ? formatNumber(counselingTotals.count) : pendingValue} hint={!counselingTotals ? undefined : awaitingMe ? `${awaitingMe === 1 ? 'one awaits' : `${awaitingMe} await`} your acknowledgement` : myDrafts ? `${myDrafts} you wrote ${myDrafts === 1 ? 'is' : 'are'} not final yet` : 'up to date'} tone={awaitingMe ? 'warn' : undefined} to={tab === 'counseling' ? undefined : '/career/counseling'} />
+        <Stat label="Training hours" value={trainingTotals ? formatNumber(trainingTotals.hours) : trainingFailed ? failedValue : pendingValue} hint={trainingTotals ? `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` : undefined} to={tab === 'training' ? undefined : '/career/training'} />
+        <Stat label="Awards in progress" value={awardTotals ? formatNumber(awardTotals.in_progress) : awardFailed ? failedValue : pendingValue} hint={awardTotals ? `${formatNumber(awardTotals.presented)} presented` : undefined} to={tab === 'awards' ? undefined : '/career/awards'} />
+        <Stat label="Counselings" value={counselingTotals ? formatNumber(counselingTotals.count) : counselingFailed ? failedValue : pendingValue} hint={!counselingTotals ? undefined : awaitingMe ? `${awaitingMe === 1 ? 'one awaits' : `${awaitingMe} await`} your acknowledgement` : myDrafts ? `${myDrafts} you wrote ${myDrafts === 1 ? 'is' : 'are'} not final yet` : 'up to date'} tone={awaitingMe ? 'warn' : undefined} to={tab === 'counseling' ? undefined : '/career/counseling'} />
       </div>}
+      {failedSummaries.length > 0 && <QueryFailure className="card mb-4" error={failedSummaries[0].error} what="Your career totals" onRetry={() => { for (const q of failedSummaries) q.refetch(); }} />}
 
       {tab === 'training' && <DraftStrip kind="training" onContinue={resumeTraining.open} />}
       {tab === 'awards' && <DraftStrip kind="award" everyone onContinue={resumeAward.open} />}
