@@ -30,7 +30,7 @@ import { TutorialProvider } from '@/lib/tutorials';
 import { useTutorials } from '@/lib/tutorialContext';
 import { useAfterPage } from '@/lib/later';
 import { OutboxContext } from '@/components/outboxContext';
-import { useIdentity, useNotifications, useSavePrefs, signOutEverywhere, keys, invalidateDomains, useTasks, useThreads, useDrafts } from '@/lib/queries';
+import { useIdentity, useNotifications, useSavePrefs, signOutEverywhere, keys, invalidateDomains, useTasks, useThreadCount, useDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { flushOutbox, onOutboxChange, outbox } from '@/lib/outbox';
@@ -327,12 +327,13 @@ function surfaceOf(pathname: string, search: string): string {
 /** The figures beside a group's pages, fetched only while you are in that group (its pages fetch them anyway). */
 function useCounts(group: string | undefined): Record<Count, number> {
   const tasks = useTasks(group === 'work');
-  const threads = useThreads({ state: 'awaiting_reply' }, group === 'work');
+  // Counted by the server over every thread the reader may read, not the length of a page.
+  const threads = useThreadCount({ state: 'awaiting_reply' }, group === 'work');
   // Every draft waiting on the person, of every kind (ADR-0030), as the Drafts page counts them.
   const drafts = useDrafts(group === 'records');
   return {
     tasks: (tasks.data || []).filter((t: { status: string }) => t.status !== 'completed').length,
-    mail: threads.data?.length ?? 0,
+    mail: threads.data?.total ?? 0,
     drafts: drafts.data?.waiting ?? 0,
   };
 }
