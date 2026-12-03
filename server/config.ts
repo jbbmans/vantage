@@ -2,19 +2,13 @@ import { isAbsolute, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAllowedDomains } from './lib/recipientDomains.ts';
 import { pdfDraws } from './lib/winAnsi.ts';
+import type { DeploymentProfile, InstanceTopology } from '../shared/api/platform.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export type AccessMode = 'accounts' | 'demo';
 
-/**
- * The environment a deployment answers to (ADR-0007). mcen: the Marine Corps Enterprise Network, the production target,
- * which refuses the public-internet services the legacy site used. legacy-public: the public site at vantageusmc.com that
- * ran before MCEN, kept working until it is retired. development: a workstation, a test run, or a non-production demo.
- */
-export type DeploymentProfile = 'mcen' | 'legacy-public' | 'development';
-/** shared: one service hosts many Unit Instances. dedicated: this service and its database hold exactly one. */
-export type InstanceTopology = 'shared' | 'dedicated';
+export type { DeploymentProfile, InstanceTopology };
 
 export interface DeploymentConfig {
   profile: DeploymentProfile;

@@ -1,4 +1,5 @@
-import { limitSpec } from './limits.ts';
+import { limitSpec, type LimitKey } from './limits.ts';
+import type { MetricsConfig } from './constants.ts';
 
 /**
  * The settings whose changes are kept whole (ADR-0053): what each held before and after, who changed it and when. The
@@ -61,3 +62,46 @@ export interface SettingHistoryPage { changes: SettingChange[]; next: number | n
 
 /** How many changes one page of a history holds. */
 export const HISTORY_PAGE = 50;
+
+/** The service's settings Vantage Administrators change from the console, kept in the database and read on every request. */
+export interface RuntimeSettings {
+  displayName: string;
+  organizationName: string;
+  selfRegistration: boolean;
+  aiEnabled: boolean;
+  aiModels: string[];
+  aiDefaultModel: string;
+  attachmentsEnabled: boolean;
+  maradminsEnabled: boolean;
+  maintenance: boolean;
+  /** Why maintenance is on, who turned it on and what everyone is told (ADR-0011). Null while it is off. */
+  maintenanceWindow: MaintenanceWindow | null;
+  selfServiceUnits: boolean;
+  selfServiceUnitLimit: number;
+  metrics: MetricsConfig;
+  /**
+   * The handling line printed at the top and foot of every report page, and on every report file (ADR-0020). Vantage
+   * Administrators set it to what the enterprise approves; Vantage never decides a marking itself.
+   */
+  reportMarking: string;
+  /**
+   * Operational limits a Vantage Administrator lowered from the console (ADR-0053), by key. A limit not here follows the
+   * deployment's value, which is also every limit's ceiling: read them through limitOf (server/services/limits.ts).
+   */
+  limits: Partial<Record<LimitKey, number>>;
+}
+
+export interface MaintenanceWindow {
+  /** For Vantage staff and the audit trail: why the service is closed. */
+  reason: string;
+  /** For everyone else: what the sign-in page and every refused request say. */
+  message: string | null;
+  /** When it is expected to end. Informational: maintenance ends only when somebody ends it. */
+  until: string | null;
+  startedAt: string;
+  /** Who closed the service, or for maintenance planned ahead, who scheduled it: the service closed it on their behalf. */
+  startedBy: string;
+  startedByName: string;
+  /** The scheduled maintenance this is, when the service closed itself at its start (ADR-0053). */
+  scheduledId?: string | null;
+}

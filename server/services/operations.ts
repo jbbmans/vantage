@@ -16,6 +16,8 @@ import { restoreHistory } from './restoreLog.ts';
 import { upgradeHistory } from '../db/upgrades.ts';
 import { signInChecks } from './signInHealth.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
+import type { HealthCheck, HealthStatus } from '../../shared/consoleHome.ts';
+import type { BackupStatus, HealthReport, JobRun, JobState, JobStatus, MigrationStatus, Release, SavedRun, VersionStatus } from '../../shared/api/platform.ts';
 
 /**
  * The service's operational state for the Vantage Administrator console (ADR-0011): which build runs, whether the
@@ -23,15 +25,14 @@ import { seatedOrgRole } from '../authz/scope.ts';
  * of it. Everything here describes the service. No Unit Instance's records are read: counts of rows at most.
  */
 
-export type HealthStatus = 'ok' | 'warn' | 'fail' | 'info';
-export interface HealthCheck { id: string; label: string; status: HealthStatus; summary: string }
+export type { HealthCheck, HealthStatus };
 
 /** The worst of several checks: any failure fails, then any warning warns; info alone is ok. */
 export const worstStatus = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');
 
 // Releases
 
-export interface Release { version: string; build: string; client: string | null; firstStartedAt: string }
+export type { Release };
 const RELEASES_KEPT = 20;
 const running = new WeakMap<AppContext, { build: string; client: string | null; startedAt: string }>();
 
@@ -56,7 +57,7 @@ export function releaseHistory(ctx: AppContext): Release[] {
   return Array.isArray(list) ? (list as Release[]) : [];
 }
 
-export function versionStatus(ctx: AppContext) {
+export function versionStatus(ctx: AppContext): VersionStatus {
   const self = running.get(ctx);
   const releases = releaseHistory(ctx);
   return {
@@ -72,7 +73,7 @@ export function versionStatus(ctx: AppContext) {
 
 // Schema and migrations
 
-export function migrationStatus(ctx: AppContext) {
+export function migrationStatus(ctx: AppContext): MigrationStatus {
   const database = Number(metaGet(ctx.db, 'schema_version') || 0);
   const history = migrationHistory(ctx.db);
   const byId = new Map(history.map((run) => [run.id, run]));
@@ -131,7 +132,7 @@ export function auditMigrations(ctx: AppContext) {
 // Backups
 
 /** The last backups Vantage knows of, and whether the newest is within VANTAGE_BACKUP_MAX_AGE_HOURS. */
-export function backupStatus(ctx: AppContext, at = Date.now()) {
+export function backupStatus(ctx: AppContext, at = Date.now()): BackupStatus {
   const history = backupHistory(ctx.db);
   const last = history.at(-1) ?? null;
   const maxAgeHours = ctx.config.operations.backupMaxAgeHours;
@@ -153,15 +154,7 @@ export function backupStatus(ctx: AppContext, at = Date.now()) {
 
 // Scheduled jobs
 
-export interface JobState {
-  name: string; label: string; everyMs: number; runs: number; failures: number; consecutiveFailures: number;
-  running: boolean; skipped: number;
-  lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; lastMs: number | null; registeredAt: string;
-  /** What the last run that worked said it did. */
-  lastSummary: string | null;
-  /** Whether a Vantage Administrator may start it by hand (ADR-0054). */
-  byHand: boolean;
-}
+export type { JobRun, JobState, SavedRun };
 
 /**
  * How a job may be started by hand from the console (ADR-0054): its scheduled run unless `run` says otherwise (upkeep by
@@ -171,12 +164,6 @@ export interface ByHand {
   run?: () => unknown;
   /** Why it cannot start by hand now, in a sentence for the console; null when it can. */
   refuse?: () => string | null;
-}
-
-/** One run of a job, as job_runs keeps it. */
-export interface JobRun {
-  id: string; job: string; byHand: boolean; actorId: string | null; startedAt: string; finishedAt: string; ms: number;
-  ok: boolean; summary: string | null; error: string | null;
 }
 
 interface Job { state: JobState; fn: () => unknown; byHand: ByHand | null }
@@ -254,8 +241,6 @@ function saveRun(ctx: AppContext, run: JobRun, label: string) {
   } catch (e) { console.warn(`${label}: its run was not saved: ${(e as Error).message}`); }
 }
 
-export interface SavedRun extends JobRun { byName: string | null }
-
 /** A job's saved runs, newest first: those of every process that shares this database. */
 export function jobRuns(ctx: AppContext, name: string, limit = JOB_RUNS_KEPT): SavedRun[] {
   const rows = ctx.db.prepare(`SELECT r.*, u.first_name || ' ' || u.last_name AS by_name FROM job_runs r LEFT JOIN users u ON u.id = r.actor_id
@@ -295,7 +280,7 @@ export async function runJobByHand(ctx: AppContext, user: SessionUser, name: str
   } finally { clearTimeout(timer); }
 }
 
-export function jobStatus(ctx: AppContext, at = Date.now()) {
+export function jobStatus(ctx: AppContext, at = Date.now()): JobStatus[] {
   return [...(jobs.get(ctx)?.values() ?? [])].map(({ state: job }) => {
     // Twice the interval and a minute's grace: a job later than that is not running.
     const due = Date.parse(job.lastRunAt ?? job.registeredAt) + job.everyMs * 2 + 60_000;
@@ -442,7 +427,7 @@ function restoreCheck(ctx: AppContext, at: number): HealthCheck | null {
 }
 
 /** Every check, worst first, and the service's status: the worst of them. Informational notes never lower it. */
-export function healthReport(ctx: AppContext, at = Date.now(), { chain }: { chain?: ChainCheck } = {}) {
+export function healthReport(ctx: AppContext, at = Date.now(), { chain }: { chain?: ChainCheck } = {}): HealthReport {
   const checks = [
     databaseCheck(ctx), diskCheck(ctx), schemaCheck(ctx), upgradeCheck(ctx), ...auditChecks(ctx, chain), backupCheck(ctx, at), restoreCheck(ctx, at), emailCheck(ctx, at),
     jobsCheck(ctx, at), upkeepCheck(ctx, at), ...signInChecks(ctx, at), maintenanceCheck(ctx, at), ...instanceChecks(ctx),

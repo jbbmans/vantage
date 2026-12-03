@@ -7,6 +7,7 @@ import type { Db, Migration } from './common.ts';
 import { SCHEMA } from './baseSchema.ts';
 import { auditAppendOnlyTriggers } from './triggers.ts';
 import { MIGRATIONS } from './migrations.ts';
+import type { MigrationRun } from '../../shared/api/platform.ts';
 
 /**
  * Bringing a database up to this build's schema: the base schema, the migrations it has not run, each in its history,
@@ -19,8 +20,7 @@ export const NEW_DATABASE = 'new';
 /** Migrations up to this one ran before Vantage audited them; a database that has not said otherwise audits from the next. */
 export const AUDITED_FROM = 21;
 
-/** One migration this database ran: when, how long it took, and under which version of Vantage. */
-export interface MigrationRun { id: number; name: string; at: string; ms: number; version: string }
+export type { MigrationRun };
 const MIGRATION_HISTORY_KEPT = 100;
 
 /**

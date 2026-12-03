@@ -8,20 +8,13 @@ import * as api from '@/lib/api';
 import { copyToClipboard, timeAgo } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
+import type { CheckedEmailRecord, DnsHost, EmailCheck, EmailRecord, EmailSetup } from '../../shared/api/platform';
 
-interface Setup {
-  provider: string; from: string; domain: string; replyTo: string | null; helo: string | null;
-  records: Array<{ id: string; type: string; host: string; fqdn: string; value: string; why: string; status?: 'ok' | 'missing' | 'different' | 'unknown'; found?: string[] }>;
-  path: { checkedAt: string; open: boolean; ip: string | null; ptr: string | null; forwardConfirmed: boolean; server: string | null; error?: string } | null;
-  queue: { waiting: number; oldest: string | null };
-  dnsHost?: { name: string | null; nameservers: string[] };
-  recent: Array<{ to_address: string; kind: string; status: string; error: string | null; created_at: string }>;
-  /** VANTAGE_EMAIL_ALLOWED_DOMAINS as the server read it; null when it is not set and every domain is allowed. */
-  allowedDomains?: string[] | null;
-}
+/** The setup as the page shows it: with the record statuses and the DNS host of the last check, once one has run. */
+type EmailView = Omit<EmailSetup, 'records'> & { records: Array<EmailRecord & Partial<Pick<CheckedEmailRecord, 'status' | 'found'>>>; dnsHost?: DnsHost };
 
 /** Who mail may go to, in words: the list as set on the host, or that there is none. */
-function allowedLine(domains: string[] | null | undefined) {
+function allowedLine(domains: readonly string[] | null) {
   if (!domains?.length) return 'Mail may go to any domain. Set VANTAGE_EMAIL_ALLOWED_DOMAINS on the host to limit it.';
   const words = domains.map((d) => d.startsWith('*.') ? `any subdomain of ${d.slice(2)}` : d);
   const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
@@ -39,13 +32,13 @@ const STATUS: Record<string, { label: string; tone: 'good' | 'bad' | 'warn' | 'n
 export default function EmailConsole() {
   const toast = useToast();
   const qc = useQueryClient();
-  const { data, isPending, error } = useQuery<Setup>({ queryKey: ['admin', 'email'], queryFn: () => withSudo(api.platformEmail), retry: false });
-  const [checked, setChecked] = useState<Setup | null>(null);
+  const { data, isPending, error } = useQuery({ queryKey: ['admin', 'email'], queryFn: () => withSudo(api.platformEmail), retry: false });
+  const [checked, setChecked] = useState<EmailCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [to, setTo] = useState('');
   const [sending, setSending] = useState(false);
   // Keep the latest mail log and queue while retaining the DNS results from the last explicit check.
-  const view = data && checked?.provider === data.provider && checked.domain === data.domain
+  const view: EmailView | undefined = data && checked?.provider === data.provider && checked.domain === data.domain
     ? { ...data, records: checked.records, dnsHost: checked.dnsHost }
     : data;
 

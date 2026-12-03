@@ -6,7 +6,7 @@ import { listScoringPolicies, scoringOverview, scoringToday } from './dutyScorin
 import { scoringPolicyProblems, type ScoringBand, type ScoringCombine, type ScoringMethod, type ScoringMultiplier } from '../../shared/dutyScoring.ts';
 import { getOrg, orgSettings } from './organizations.ts';
 import { VERSION } from '../version.ts';
-import { PERIOD_OPTIONS, type PeriodKey } from '../../shared/metrics.ts';
+import { PERIOD_OPTIONS } from '../../shared/metrics.ts';
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import {
   REPORT_PERIODS, STANDARD_DUTY_TYPES, UNIT_CONFIG_FORMAT, UNIT_SETTING_LIMITS, normalizeUnitSettings,
@@ -15,6 +15,7 @@ import {
 import { STANDARD_ERROR_REPORT_TYPES, errorTypeCode, type ErrorReportType } from '../../shared/errorReports.ts';
 import { idleMinutes, limitOf } from './limits.ts';
 import { recordChanges } from './settingHistory.ts';
+import type { Configuration, ConfigurationKind, EnterpriseControls, ImportLine, ImportOutcome, ImportPlan, UnitSettingsPatch } from '../../shared/api/orgs.ts';
 
 /**
  * A Unit Instance's own configuration (ADR-0012): the billets it staffs, the duty it stands,
@@ -28,11 +29,13 @@ import { recordChanges } from './settingHistory.ts';
  * database refuses any other (instanceBoundaryTriggers), and this service says so first, without saying where it is.
  */
 
+// ConfigurationKind spelled out, because the audit catalogue reads the actions this service writes from this line. LABEL
+// is keyed by both, so a kind in one and not the other fails to compile.
 type Kind = 'billet' | 'duty_type' | 'training_requirement' | 'error_report_type';
-const TABLE: Record<Kind, 'unit_billets' | 'duty_types' | 'training_requirements' | 'error_report_types'> = {
+const TABLE: Record<ConfigurationKind, 'unit_billets' | 'duty_types' | 'training_requirements' | 'error_report_types'> = {
   billet: 'unit_billets', duty_type: 'duty_types', training_requirement: 'training_requirements', error_report_type: 'error_report_types',
 };
-const LABEL: Record<Kind, string> = { billet: 'billet', duty_type: 'duty type', training_requirement: 'training requirement', error_report_type: 'error report type' };
+const LABEL: Record<Kind, string> = { billet: 'billet', duty_type: 'duty type', training_requirement: 'training requirement', error_report_type: 'error report type' } satisfies Record<ConfigurationKind, string>;
 
 const isUnique = (e: unknown) => ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_PRIMARYKEY'].includes((e as { code?: string } | null)?.code ?? '');
 const text = (v: string | null | undefined) => (v == null ? null : v.trim() || null);
@@ -293,7 +296,7 @@ export const unitSettingsOf = (ctx: AppContext, orgId: string): UnitSettings => 
   return normalizeUnitSettings(org ? orgSettings(org) : {});
 };
 
-export interface UnitSettingsPatch { work?: { claimExpiryHours?: number }; reports?: { defaultPeriod?: PeriodKey } }
+export type { UnitSettingsPatch };
 
 /**
  * Change the Unit Instance's work settings and report defaults. A value outside the enterprise limit is refused, not
@@ -333,7 +336,7 @@ export function updateUnitSettings(ctx: AppContext, actor: Pick<SessionUser, 'id
 
 // Everything, for the console
 
-export function unitConfiguration(ctx: AppContext, orgId: string) {
+export function unitConfiguration(ctx: AppContext, orgId: string): Configuration {
   return {
     billets: listBillets(ctx, orgId),
     dutyTypes: listDutyTypes(ctx, orgId),
@@ -351,7 +354,7 @@ export function unitConfiguration(ctx: AppContext, orgId: string) {
  * What Vantage decides for every Unit Instance, shown to Unit Managers read-only so they know where their settings
  * stop. Configuration only: no secret, no host name, nothing about another Unit Instance.
  */
-export function enterpriseControls(ctx: AppContext) {
+export function enterpriseControls(ctx: AppContext): EnterpriseControls {
   const { config, runtime } = ctx;
   return {
     version: VERSION,
@@ -438,9 +441,7 @@ function scoringVersionsProblem(versions: readonly ScoringVersionFile[]): string
   return null;
 }
 
-export type ImportOutcome = 'add' | 'restore' | 'exists' | 'skip';
-export interface ImportLine { kind: Kind | 'setting' | 'scoring_policy'; label: string; outcome: ImportOutcome; reason?: string }
-export interface ImportPlan { lines: ImportLine[]; counts: Record<ImportOutcome, number>; settings: UnitSettingsPatch }
+export type { ImportLine, ImportOutcome, ImportPlan };
 
 const titleKey = (unitId: string | null | undefined, title: string) => `${unitId ?? ''}\u0000${title.trim().toLowerCase()}`;
 

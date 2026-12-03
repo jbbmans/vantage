@@ -181,3 +181,29 @@ export function auditCategoryOf(action: string): AuditCategory | null {
 export function auditActionsIn(category: AuditCategory): string[] {
   return [...Object.entries(AUDIT_CATALOG), ...Object.entries(LEGACY_AUDIT_ACTIONS)].filter(([, c]) => c === category).map(([a]) => a);
 }
+
+// The audit trail as the consoles read it
+
+/** Whether the chain of entries holds: every entry's seal recomputed, how many there are, and where it broke. */
+export interface ChainCheck { ok: boolean; count: number; reason?: string }
+/** The newest entry of the chain and how many entries it holds. */
+export interface AuditHead { seq: number; hash: string; count: number }
+/** A head written into the chain: when, by whom, and the entry that holds it. */
+export interface AuditAnchor extends AuditHead { at: string; actor_id: string | null; anchored_seq: number }
+export type AnchorFinding = 'match' | 'missing' | 'different';
+
+/**
+ * One entry of a trail as a list page reads it: everything but the seals, which only an exported file carries, and the
+ * usernames of who acted and whom it was about. A Unit Instance's trail also names people and marks Vantage staff.
+ */
+export type AuditRow = {
+  seq: number; id: string; at: string; action: string;
+  /** User activity, unit administration or enterprise administration; null only for an action nobody catalogued. */
+  category: string | null;
+  actor_id: string | null; subject_id: string | null; entity: string | null; entity_id: string | null; unit_id: string | null; org_id: string | null;
+  detail: string | null; ip: string | null; actor_username: string | null; subject_username: string | null;
+  prev_hash?: string | null; entry_hash?: string;
+  actor_name?: string | null; subject_name?: string | null; actor_is_staff?: number | null;
+};
+/** A page of a trail, newest first: `next` is the `before` of the page after it; the chain and the action list come on a first page. */
+export interface AuditPage<Chain extends ChainCheck = ChainCheck> { rows: AuditRow[]; next: number | null; chain: Chain | null; actions: string[] | null }

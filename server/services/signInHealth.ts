@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { X509Certificate } from 'node:crypto';
 import type { AppContext } from '../context.ts';
-import { crlInventory, type CrlValidity } from '../auth/crl.ts';
+import { crlInventory } from '../auth/crl.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import { now } from '../lib/ids.ts';
 import { signInMethods } from './deployment.ts';
 import type { HealthCheck, HealthStatus } from './operations.ts';
 import { limitOf } from './limits.ts';
+import type { CaStatus, CrlStatus, SignInHealth } from '../../shared/api/platform.ts';
 
 /**
  * Authentication health for the Vantage Administrator console (ADR-0011): whether each way in this deployment accepts
@@ -25,8 +26,7 @@ const REFUSALS = { lockouts: 'login_lockout', cacRejected: 'cac_rejected', oidcR
 // The same as worstStatus in operations.ts, which imports this module: importing it back would make a cycle.
 const worst = (statuses: HealthStatus[]): HealthStatus => (statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok');
 
-export interface CrlStatus extends CrlValidity { status: HealthStatus }
-export interface CaStatus { subject: string; validTo: string; status: HealthStatus }
+export type { CaStatus, CrlStatus };
 
 function crlStatuses(ctx: AppContext, at: number): CrlStatus[] {
   return crlInventory(ctx.config.cac.crlDir).map((crl) => {
@@ -119,7 +119,7 @@ export function signInChecks(ctx: AppContext, at = Date.now()): HealthCheck[] {
 }
 
 /** The Sign-in health page. */
-export function signInHealth(ctx: AppContext, at = Date.now()) {
+export function signInHealth(ctx: AppContext, at = Date.now()): SignInHealth {
   const { cac, oidc, security } = ctx.config;
   const checks = signInChecks(ctx, at);
   const t = new Date(at).toISOString();

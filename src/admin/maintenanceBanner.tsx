@@ -2,23 +2,13 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Wrench } from 'lucide-react';
-import type { ScheduledMaintenance } from '../../shared/announcements';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { useAdmin } from './useAdmin';
 
-interface MaintenanceWindow { reason: string; message: string | null; until: string | null; startedAt: string; startedBy: string; startedByName: string; scheduledId?: string | null }
-export interface MaintenanceReport {
-  maintenance: boolean; window: MaintenanceWindow | null; notice: string | null; overrun: boolean; maxHours: number;
-  /** Maintenance planned ahead (ADR-0053), and how far ahead and how long it may be. */
-  scheduled: ScheduledMaintenance[]; scheduleLimits: { aheadDays: number; longestHours: number };
-  tasks: Array<{ key: string; label: string; hint: string; needsMaintenance: boolean }>;
-  history: Array<{ at: string; action: string; task: string | null; detail: string | null; actor: string | null }>;
-}
-
 /** Across every page of the console while maintenance is on, so nobody forgets it. */
 export function MaintenanceBanner() {
-  const { data, dataUpdatedAt } = useAdmin<MaintenanceReport>('maintenance', api.platformMaintenanceState);
+  const { data, dataUpdatedAt } = useAdmin('maintenance', api.platformMaintenanceState);
   const qc = useQueryClient();
   // The service closes and opens on its own at a scheduled start and planned end: the console reads its state again
   // then, in the background, so it never keeps an idle session alive or asks for step-up by itself.

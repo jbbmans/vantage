@@ -179,7 +179,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
 const STATUS_LABEL: Record<Approval['status'], string> = { pending: 'Waiting', approved: 'Approved', denied: 'Denied', used: 'Applied', expired: 'Lapsed', cancelled: 'Withdrawn' };
 
 export function Limits() {
-  const { data, isPending, error, refetch } = useAdmin<api.LimitsResponse>('limits', api.platformLimits);
+  const { data, isPending, error, refetch } = useAdmin('limits', api.platformLimits);
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
   const qc = useQueryClient();

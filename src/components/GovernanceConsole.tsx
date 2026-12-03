@@ -9,22 +9,12 @@ import { Table, DateText } from '@/components/common';
 import * as api from '@/lib/api';
 import { downloadText, humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
+import type { Disposition, DispositionRunResult, Inventory, InventoryTable, LegalHold, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
 
 /** One organization's governance data, behind a recent password confirmation like the rest of the Unit Manager console. */
-function useOrgData<T = any>(orgId: string, key: string, fn: () => Promise<T>) {
+function useOrgData<T>(orgId: string, key: string, fn: () => Promise<T>) {
   return useQuery<T>({ queryKey: ['org', orgId, key], queryFn: () => withSudo(fn), retry: false });
 }
-
-/** A roster sync plan as the server summarises it (summarizePlan in server/services/personnel.ts). */
-interface RosterPlan {
-  source: string; rowsSeen: number; unchanged: number;
-  massSeparation: { count: number; activeBefore: number; share: number } | null;
-  counts: { creates: number; updates: number; separations: number; conflicts: number; rejected: number };
-  updates: Array<{ edipi: string; name: string; changes: Array<{ field: string; from: string | null; to: string | null }> }>;
-  conflicts: Array<{ edipi: string; reason: string }>;
-  rejected: Array<{ line: number; reason: string }>;
-}
-interface GapRow { id?: string; username?: string; edipi?: string; first_name: string; last_name: string; rank_id?: string | null }
 
 /** The organization's personnel feed: the roster extract that keeps names, ranks and EAS dates current. */
 export function PersonnelConsole({ orgId }: { orgId: string }) {
@@ -34,7 +24,7 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
   const gaps = useOrgData(orgId, 'personnel-divergence', () => api.orgPersonnelDivergence(orgId));
   const [text, setText] = useState('');
   const [source, setSource] = useState('MCTFS');
-  const [plan, setPlan] = useState<RosterPlan | null>(null);
+  const [plan, setPlan] = useState<SyncPlanSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmApply, setConfirmApply] = useState(false);
 
@@ -141,7 +131,7 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
   );
 }
 
-function GapList({ title, rows, render, empty }: { title: string; rows: GapRow[]; render: (r: GapRow) => string; empty: string }) {
+function GapList<R extends { id?: string; edipi?: string }>({ title, rows, render, empty }: { title: string; rows: R[]; render: (r: R) => string; empty: string }) {
   return (
     <div>
       <p className="mb-1.5 text-base font-medium text-ink">{title} <span className="fig text-ink-3">{rows.length ? rows.length : ''}</span></p>
@@ -154,19 +144,24 @@ function GapList({ title, rows, render, empty }: { title: string; rows: GapRow[]
   );
 }
 
+/** A schedule as it is edited: the days as typed, and whether it runs. */
+type ScheduleDraft = Pick<RetentionSchedule, 'record_type' | 'disposition' | 'authority' | 'notes'> & { retain_days: number | string; enabled: boolean };
+/** A hold as it is placed: an empty subject or record type is none. */
+type HoldDraft = Pick<LegalHold, 'scope' | 'reason'> & { subject_id: string; record_type: string };
+
 /** The organization's retention schedules, legal holds and disposition runs, over the work shared with its units. */
 export function RetentionConsole({ orgId }: { orgId: string }) {
   const toast = useToast();
   const qc = useQueryClient();
   const data = useOrgData(orgId, 'retention', () => api.orgRetention(orgId));
-  const [draft, setDraft] = useState<any>(null);
-  const [holdDraft, setHoldDraft] = useState<any>(null);
-  const [preview, setPreview] = useState<any>(null);
+  const [draft, setDraft] = useState<ScheduleDraft | null>(null);
+  const [holdDraft, setHoldDraft] = useState<HoldDraft | null>(null);
+  const [preview, setPreview] = useState<DispositionRunResult | null>(null);
   const [confirmRun, setConfirmRun] = useState(false);
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', orgId, 'retention'] });
 
-  const save = async (schedule: any) => {
+  const save = async (schedule: ScheduleDraft) => {
     try { await withSudo(() => api.orgSaveSchedule(orgId, schedule)); toast.success('Schedule saved.'); setDraft(null); setPreview(null); refresh(); }
     catch (e) { toast.error(api.errorText(e)); }
   };
@@ -187,20 +182,19 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
   if (data.isPending) return <Skeleton className="h-64" />;
   if (data.error) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
 
-  const { schedules, retainableTypes, holds, history } = data.data;
-  const holdableTypes: string[] = data.data.holdableTypes || retainableTypes;
-  const byType = new Map(schedules.map((s: any) => [s.record_type, s]));
-  const pendingCount: number = (preview?.lines || []).reduce((n: number, l: any) => n + (l.disposition === 'review' ? 0 : l.eligible), 0);
+  const { schedules, retainableTypes, holdableTypes, holds, history } = data.data;
+  const byType = new Map(schedules.map((s) => [s.record_type, s]));
+  const pendingCount: number = (preview?.lines || []).reduce((n: number, l) => n + (l.disposition === 'review' ? 0 : l.eligible), 0);
   // Files left on records an earlier run anonymized are work for a run too, with no record left to count (ADR-0025).
   const pendingFiles: number = (preview?.lines || []).reduce((n: number, l: { files?: number }) => n + (l.files || 0), 0);
   // So are words left on records anonymized earlier: said before migration 038, or kept by a hold since released (ADR-0031).
   const pendingDiscussions: number = (preview?.lines || []).reduce((n: number, l: { discussions?: number }) => n + (l.discussions || 0), 0);
   // A run acts on a preview, never on the result of the run before it: after one, see what is eligible again.
-  const wouldAct = Boolean(preview) && !preview.applied && !preview.blocked && (pendingCount > 0 || pendingFiles > 0 || pendingDiscussions > 0);
+  const wouldAct = preview !== null && !preview.applied && !preview.blocked && (pendingCount > 0 || pendingFiles > 0 || pendingDiscussions > 0);
 
   return (
     <div className="space-y-4">
-      {holds.some((h: any) => h.scope === 'instance') && (
+      {holds.some((h) => h.scope === 'instance') && (
         <div className="card border-warn/50 bg-warn/5 p-3" role="alert">
           <p className="flex items-center gap-2 text-base font-semibold text-ink"><ShieldAlert className="h-4 w-4 text-warn" />A hold over the whole Unit Instance is open</p>
           <p className="mt-1 text-sm text-ink-2">Nothing is disposed of while it stands, whatever the schedules below say.</p>
@@ -210,8 +204,8 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
       <Panel title="Retention schedules" subtitle="Each one is off until you turn it on. A schedule with no citation is somebody's guess, so the authority is a field rather than a note.">
         <div className="-mx-4 -mt-1">
           <Table label="Retention schedules" minWidth={560} head={<><th>Record type</th><th className="w-28">Keep for</th><th className="w-32">Then</th><th>Authority</th><th className="w-24">Enabled</th><th className="w-16"></th></>}>
-            {retainableTypes.map((type: string) => {
-              const s: any = byType.get(type);
+            {retainableTypes.map((type) => {
+              const s = byType.get(type);
               return (
                 <tr key={type}>
                   <td className="font-medium text-ink">{humanize(type)}</td>
@@ -236,7 +230,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
           {preview.lines.length === 0 ? <p className="text-sm text-ink-3">No schedule is enabled, so there is nothing to run.</p> : (
             <div className="-mx-4 -mt-1">
               <Table label="What disposition would do now" minWidth={620} head={<><th>Record type</th><th className="w-32">Action</th><th className="w-28">Cutoff</th><th className="w-24 text-right">Eligible</th><th className="w-24 text-right">Held</th><th className="w-24 text-right">Acted</th></>}>
-                {preview.lines.map((l: any) => (
+                {preview.lines.map((l) => (
                   <tr key={l.record_type}>
                     <td>{humanize(l.record_type)}{l.skipped && <span className="block text-xs text-warn">{l.skipped}</span>}{l.files ? <span className="block text-xs text-ink-3">{l.files.toLocaleString()} attached {l.files === 1 ? 'file' : 'files'} {preview.applied ? 'removed' : 'would be removed'}</span> : null}{l.discussions ? <span className="block text-xs text-ink-3">The discussion on {l.discussions.toLocaleString()} {l.discussions === 1 ? 'record' : 'records'} anonymized earlier {preview.applied ? 'was redacted' : 'would be redacted'}</span> : null}</td>
                     <td className="text-xs">{humanize(l.disposition)}</td>
@@ -255,7 +249,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
       <Panel title="Legal holds" subtitle="A hold suspends disposition for what it covers and always wins over a schedule." action={<Button size="sm" onClick={() => setHoldDraft({ scope: 'instance', subject_id: '', record_type: '', reason: '' })}>Place a hold</Button>}>
         {holds.length === 0 ? <p className="text-sm text-ink-3">No holds are open.</p> : (
           <ul className="divide-y divide-line">
-            {holds.map((h: any) => (
+            {holds.map((h) => (
               <li key={h.id} className="flex items-start justify-between gap-3 py-2">
                 <span className="min-w-0">
                   <span className="block text-base font-medium text-ink">{humanize(h.scope)}{h.record_type ? `: ${humanize(h.record_type)}` : ''}</span>
@@ -273,7 +267,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
         {history.length === 0 ? <p className="text-sm text-ink-3">Disposition has never run.</p> : (
           <div className="-mx-4 -mt-1">
             <Table label="Disposition history" minWidth={620} head={<><th className="w-40">When</th><th>Record type</th><th className="w-28">Action</th><th className="w-24 text-right">Eligible</th><th className="w-24 text-right">Acted</th><th className="w-20">Mode</th></>}>
-              {history.map((r: any) => (
+              {history.map((r) => (
                 <tr key={r.id}>
                   <td className="text-xs"><DateText value={r.at} /></td>
                   <td>{humanize(r.record_type)}{filesNote(r.detail) && <span className="block text-xs text-ink-3">{filesNote(r.detail)}</span>}</td>
@@ -298,7 +292,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
             <div className="space-y-3">
               <Field label="Keep for" hint="days from the record's own date"><Input value={String(draft.retain_days)} onChange={(e) => setDraft({ ...draft, retain_days: e.target.value.replace(/[^0-9]/g, '') })} /></Field>
               <Field label="Then">
-                <Select value={draft.disposition} onValueChange={(v) => setDraft({ ...draft, disposition: v })}
+                <Select value={draft.disposition} onValueChange={(v) => setDraft({ ...draft, disposition: v as Disposition })}
                   options={[{ value: 'review', label: 'Report only: never acts on its own' }, { value: 'anonymize', label: 'Anonymize: keep the counts, drop the words' }, { value: 'destroy', label: 'Destroy: remove the row' }]} />
               </Field>
               <Field label="Authority" hint="the schedule this comes from"><Input value={draft.authority || ''} onChange={(e) => setDraft({ ...draft, authority: e.target.value })} placeholder="NARA GRS 2.2, item 010" /></Field>
@@ -317,11 +311,11 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
           body={
             <div className="space-y-3">
               <Field label="Covers">
-                <Select value={holdDraft.scope} onValueChange={(v) => setHoldDraft({ ...holdDraft, scope: v })}
+                <Select value={holdDraft.scope} onValueChange={(v) => setHoldDraft({ ...holdDraft, scope: v as LegalHold['scope'] })}
                   options={[{ value: 'instance', label: 'Everything the Unit Instance holds' }, { value: 'record_type', label: 'One kind of record' }, { value: 'user', label: 'One person' }]} />
               </Field>
               {holdDraft.scope === 'record_type' && (
-                <Field label="Record type"><Select value={holdDraft.record_type} onValueChange={(v) => setHoldDraft({ ...holdDraft, record_type: v })} options={holdableTypes.map((t: string) => ({ value: t, label: humanize(t) }))} /></Field>
+                <Field label="Record type"><Select value={holdDraft.record_type} onValueChange={(v) => setHoldDraft({ ...holdDraft, record_type: v })} options={holdableTypes.map((t) => ({ value: t, label: humanize(t) }))} /></Field>
               )}
               {holdDraft.scope === 'user' && <Field label="Account id" hint="from the Accounts tab"><Input value={holdDraft.subject_id} onChange={(e) => setHoldDraft({ ...holdDraft, subject_id: e.target.value })} /></Field>}
               <Field label="Reason" required><Textarea rows={2} value={holdDraft.reason} onChange={(e) => setHoldDraft({ ...holdDraft, reason: e.target.value })} placeholder="IG inquiry 2026-14" /></Field>
@@ -340,12 +334,15 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
   );
 }
 
+/** The inventory as this page shows it: a demo visitor's carries no row counts. */
+type InventoryView = Omit<Inventory, 'tables'> & { tables: Array<Omit<InventoryTable, 'rows'> & { rows: number | null }> };
+
 /**
  * The privacy inventory: one organization's (orgId), the whole service's (for Vantage staff, neither given), or the
  * schema-derived one a demo visitor may see, without row counts or the export (`demo`).
  */
 export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?: string } = {}) {
-  const inv = useQuery<any>({
+  const inv = useQuery<InventoryView>({
     queryKey: ['privacy-inventory', demo ? 'demo' : orgId ?? 'platform'],
     queryFn: () => (demo ? api.demoGovernance().then((r) => r.inventory) : withSudo(orgId ? () => api.orgPrivacyInventory(orgId) : api.platformPrivacyInventory)),
     retry: false,
@@ -371,7 +368,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
       >
         <div className="-mx-4 -mt-1">
           <Table label="Data inventory" minWidth={680} head={<><th>Table</th><th className="w-24 text-right">Rows</th><th>Purpose</th><th className="w-40">Retention</th><th className="w-24">Gaps</th></>}>
-            {data.tables.map((t: any) => (
+            {data.tables.map((t) => (
               <tr key={t.table} className="cursor-pointer" onClick={() => setOpen(open === t.table ? null : t.table)}>
                 <td className="font-medium text-ink">{t.table}</td>
                 <td className="fig text-right text-xs">{t.rows == null ? NO_VALUE : t.rows < 0 ? 'Service-wide' : t.rows.toLocaleString()}</td>
@@ -383,7 +380,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
           </Table>
         </div>
         {open && (() => {
-          const t = data.tables.find((x: any) => x.table === open);
+          const t = data.tables.find((x) => x.table === open);
           if (!t) return null;
           return (
             <div className="card mt-3 p-4">
@@ -393,7 +390,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
                 <div><dt className="inline font-medium text-ink">Who can see it: </dt><dd className="inline text-ink-2">{t.access || 'not declared'}</dd></div>
               </dl>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {t.columns.map((c: any) => (
+                {t.columns.map((c) => (
                   <Badge key={c.column} tone={c.category === 'unclassified' ? 'warn' : c.category === 'authentication' ? 'bad' : c.category === 'none' || c.category === 'technical' ? 'neutral' : 'accent'}>
                     {c.column} · {c.category}
                   </Badge>

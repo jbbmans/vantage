@@ -1,11 +1,11 @@
 import type { AppContext } from '../context.ts';
 import { EVENTS } from './telemetry.ts';
 import { zonedDayBounds, zonedDateOf } from '../lib/clock.ts';
+import type { UsageBucket as Bucket, UsageDistribution as Distribution, UsageReport } from '../../shared/api/platform.ts';
 
 export const MIN_COHORT = 3;
 
-export interface Bucket { key: string; events: number; people: number }
-export interface Distribution { count: number; median: number | null; p90: number | null; total: number }
+export type { Bucket, Distribution, UsageReport };
 
 const percentile = (sorted: number[], fraction: number): number | null => {
   if (!sorted.length) return null;
@@ -71,29 +71,6 @@ function bucketBy(rows: Loaded[], key: string): Bucket[] {
 const distinctPeople = (rows: Loaded[]) => new Set(rows.map((r) => r.user_id).filter(Boolean) as string[]).size;
 const sumProp = (rows: Loaded[], key: string) => rows.reduce((n, r) => n + (Number(r.props[key]) || 0), 0);
 const countWhere = (rows: Loaded[], key: string, value: unknown) => rows.filter((r) => r.props[key] === value).length;
-
-export interface UsageReport {
-  period: { from: string; to: string };
-  events: number;
-  coverage: Array<{ name: string; family: string; events: number; instrumented: boolean }>;
-  adoption: { people: number; sessions: number; returning: number; activeDays: Array<{ day: string; people: number }>; surfaces: Bucket[]; surfacesWithheld: number };
-  capture: {
-    opened: number; completed: number; abandoned: number; completionRate: number | null;
-    abandonmentStates: Bucket[]; abandonmentWithheld: number;
-    withMeasure: number; withOutcome: number; aiAssisted: number;
-    /** Three separate times. Never summed, never presented as one number. */
-    times: { formOpen: Distribution; activeEditorEstimate: Distribution; confirmedWorkMinutes: Distribution };
-  };
-  work: { claimed: number; released: number; actions: number; draftedRecords: number; resolved: number; confirmedWorkMinutes: Distribution };
-  imports: { uploaded: number; previewed: number; committed: number; abandoned: number; conversion: number | null; scanVerdicts: Bucket[]; abandonmentStates: Bucket[]; abandonmentWithheld: number; rowsInserted: number; rowsUnchanged: number; rowsRejected: number; damagedIdentifiers: number; reimports: number };
-  editor: { sessions: number; saved: number; activeEditorEstimate: Distribution; formOpen: Distribution; characters: number };
-  correspondence: { threads: number; imported: number; duplicates: number; blockedRemoteImages: number; blockedActiveContent: number; linked: number; states: Bucket[]; statesWithheld: number; daysToResponse: Distribution };
-  goalsAndReports: { goalsCreated: number; typedGoals: number; automaticGoals: number; goalInspections: number; revisions: number; staleRejections: number; exports: number; sourcesPerRevision: Distribution };
-  ai: { requested: number; answered: number; accepted: number; edited: number; failed: number; acceptanceRate: number | null; tokens: number; workflows: Bucket[]; workflowsWithheld: number; failureReasons: Bucket[]; latencyMs: Distribution };
-  reliability: { failedRequests: number; byRoute: Bucket[]; clientErrors: number; recovered: number; offlineQueued: number; offlineReplayed: number; offlineFailed: number };
-  security: { stepUps: number; stepUpsGranted: number; authorizationDenied: number; deniedByRoute: Bucket[] };
-  quality: { missingMeasures: Bucket[]; duplicatesSuspected: number };
-}
 
 export function usageReport(ctx: AppContext, period: { from: string; to: string }): UsageReport {
   const rows = load(ctx, period.from, period.to);

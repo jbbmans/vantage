@@ -1,5 +1,6 @@
 import type { AppContext, RuntimeSettings } from '../context.ts';
 import { lockedRuntime, outboundConnections } from './deployment.ts';
+import type { FeatureFlags, RuntimeFlagKey } from '../../shared/api/platform.ts';
 
 /**
  * Feature flags for the Vantage Administrator console (ADR-0011): the platform-level switches in one place. A runtime
@@ -8,7 +9,7 @@ import { lockedRuntime, outboundConnections } from './deployment.ts';
  * Managers', and nothing here turns a feature on for one Unit Instance alone.
  */
 
-export type RuntimeFlagKey = 'selfRegistration' | 'selfServiceUnits' | 'attachmentsEnabled' | 'maradminsEnabled' | 'aiEnabled';
+export type { RuntimeFlagKey };
 
 interface RuntimeFlagSpec { key: RuntimeFlagKey; label: string; hint: string; settings: string[]; outbound?: 'genai' | 'maradmins' }
 
@@ -42,7 +43,7 @@ function lastChange(ctx: AppContext, key: string) {
      ORDER BY al.seq DESC LIMIT 1`).get(key, key) as { at: string; detail: string; by: string | null } | undefined) ?? null;
 }
 
-export function featureFlags(ctx: AppContext) {
+export function featureFlags(ctx: AppContext): FeatureFlags {
   const { config, runtime } = ctx;
   const outbound = new Map(outboundConnections(ctx).map((c) => [c.id, c]));
   const runtimeFlags = RUNTIME_FLAGS.map((flag) => {

@@ -48,6 +48,17 @@ import { instanceTrend, trendQuery } from '../services/dailyCounts.ts';
 import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
+import type {
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold, MemberExplanation,
+  LatestChanges, MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
+  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
+} from '../../shared/api/orgs.ts';
+import type { AuditPage } from '../../shared/auditCatalog.ts';
+import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
+import type { ScoringPolicy } from '../../shared/dutyScoring.ts';
+import type { ErrorReportType } from '../../shared/errorReports.ts';
+import type { ActivityFeed, InstanceDay, Trend } from '../../shared/trends.ts';
+import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../shared/unitConfig.ts';
 
 /**
  * The Unit Manager console's API (ADR-0006, ADR-0010): one Unit Instance, for the people who hold a role in it (Lead Unit
@@ -81,9 +92,9 @@ orgsRouter.get('/', wrap((req, res) => res.json({ organizations: orgSummaries(re
 orgsRouter.use('/:orgId', requireSudo);
 
 /** The Unit Instance at a glance, as the Overview and the console home read it. */
-function overviewOf(req: Request, scope: Scope) {
+function overviewOf(req: Request, scope: Scope): OrgOverview {
   const org = orgOf(req);
-  const lastSync = req.ctx.db.prepare('SELECT source, at, created, updated, separated FROM personnel_sync_runs WHERE org_id = ? ORDER BY at DESC LIMIT 1').get(org.id) ?? null;
+  const lastSync = (req.ctx.db.prepare('SELECT source, at, created, updated, separated FROM personnel_sync_runs WHERE org_id = ? ORDER BY at DESC LIMIT 1').get(org.id) as PersonnelSyncSummary | undefined) ?? null;
   return {
     organization: publicOrg(org),
     counts: orgCounts(req.ctx, org.id),
@@ -104,7 +115,7 @@ orgsRouter.get('/:orgId/home', inOrg('org.view'), wrap((req, res) => {
   const orgId = orgOf(req).id;
   const [tile] = instanceTiles(req.ctx, { at, service: cachedServiceStatus(req.ctx, at), orgId });
   if (!tile) throw notFound('No such Unit Instance.');
-  res.json({ at: new Date(at).toISOString(), overview: overviewOf(req, scope), tile, waiting: instanceWaiting(req.ctx, req.user, scope, orgId, tile, at) });
+  res.json({ at: new Date(at).toISOString(), overview: overviewOf(req, scope), tile, waiting: instanceWaiting(req.ctx, req.user, scope, orgId, tile, at) } satisfies InstanceHome);
 }));
 
 orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res) => {
@@ -118,7 +129,7 @@ orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res)
   // Whether Vantage support must ask is the Lead Unit Managers' decision; the name and short name are Unit Managers' too.
   if (body.settings && !orgCan(scope, 'org.owners', org.id)) throw forbidden('Only a Lead Unit Manager sets the Vantage access policy.', 'org_permission');
   if ((body.name !== undefined || body.short_name !== undefined) && !orgCan(scope, 'org.settings', org.id)) throw forbidden('Your Unit Instance role does not cover renaming it.', 'org_permission');
-  res.json(updateOrganization(req.ctx, req.user, org.id, { name: body.name, short_name: body.short_name, settings: body.settings as { vantageAccess: 'approval' | 'notify' } | undefined }, ip(req)));
+  res.json(updateOrganization(req.ctx, req.user, org.id, { name: body.name, short_name: body.short_name, settings: body.settings as { vantageAccess: 'approval' | 'notify' } | undefined }, ip(req)) satisfies PublicOrg);
 }));
 
 // The Unit Instance's settings history (ADR-0053): who changed its name, its access policy and its work and report
@@ -129,22 +140,22 @@ orgsRouter.get('/:orgId/settings/history', inOrg('org.view'), wrap((req, res) =>
 }));
 orgsRouter.get('/:orgId/settings/latest', inOrg('org.view'), wrap((req, res) => {
   const { settings } = parse(latestSettingsQuery, req.query);
-  res.json({ latest: latestChanges(req.ctx, 'org', orgOf(req).id, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) });
+  res.json({ latest: latestChanges(req.ctx, 'org', orgOf(req).id, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) } satisfies LatestChanges);
 }));
 
 // The Unit Instance's own announcements (ADR-0053): shown in the app to its members and in this console, from a start
 // to an end. Lead Unit Managers and Unit Managers post them.
 orgsRouter.get('/:orgId/announcements', inOrg('org.view'), wrap((req, res) => {
-  res.json({ announcements: listAnnouncements(req.ctx, orgOf(req).id), most: ANNOUNCEMENTS_OPEN_MAX.org });
+  res.json({ announcements: listAnnouncements(req.ctx, orgOf(req).id), most: ANNOUNCEMENTS_OPEN_MAX.org } satisfies AnnouncementsResponse);
 }));
 orgsRouter.post('/:orgId/announcements', inOrg('org.settings'), wrap((req, res) => {
-  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req)) });
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req)) } satisfies AnnouncementAnswer);
 }));
 orgsRouter.patch('/:orgId/announcements/:id', inOrg('org.settings'), wrap((req, res) => {
-  res.json({ announcement: editAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) });
+  res.json({ announcement: editAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) } satisfies AnnouncementAnswer);
 }));
 orgsRouter.post('/:orgId/announcements/:id/withdraw', inOrg('org.settings'), wrap((req, res) => {
-  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)) });
+  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)) } satisfies AnnouncementAnswer);
 }));
 
 // Unit Instance roles: Lead Unit Managers assign them, never their own (ADR-0010)
@@ -164,20 +175,20 @@ orgsRouter.get('/:orgId/operations', inOrg('org.view'), wrap((req, res) => {
     ...operations,
     upgrade: { ...operations.upgrade, record: operations.upgrade.record && { ...operations.upgrade.record, failed: failed ? { id: failed.id, name: failed.name } : null, reviewed: reviewed ? { at: reviewed.at, byName: reviewed.byName, note: reviewed.note } : null } },
     flags: operations.flags.map(({ set_by: _id, ...flag }) => flag),
-  });
+  } satisfies OrgOperations);
 }));
 
 orgsRouter.get('/:orgId/roles', inOrg('org.view'), wrap((req, res) => {
-  res.json({ holders: orgRoleHolders(req.ctx, orgOf(req).id), catalog: { roles: ORG_ROLES, permissions: ORG_PERMISSION_LIST } });
+  res.json({ holders: orgRoleHolders(req.ctx, orgOf(req).id), catalog: { roles: ORG_ROLES, permissions: ORG_PERMISSION_LIST } } satisfies OrgRoles);
 }));
 
 orgsRouter.post('/:orgId/roles', inOrg('org.owners'), wrap((req, res) => {
   const body = parse(z.object({ user_id: z.string().max(64), role: z.enum(ORG_ROLE_KEYS as [OrgRole, ...OrgRole[]]), expires_at: z.string().max(40).nullish() }), req.body);
-  res.status(201).json({ holders: grantOrgRole(req.ctx, req.user, orgOf(req).id, body, ip(req)) });
+  res.status(201).json({ holders: grantOrgRole(req.ctx, req.user, orgOf(req).id, body, ip(req)) } satisfies OrgRoleHolders);
 }));
 
 orgsRouter.delete('/:orgId/roles/:userId/:role', inOrg('org.owners'), wrap((req, res) => {
-  res.json({ holders: revokeOrgRole(req.ctx, req.user, orgOf(req).id, String(req.params.userId), String(req.params.role), ip(req)) });
+  res.json({ holders: revokeOrgRole(req.ctx, req.user, orgOf(req).id, String(req.params.userId), String(req.params.role), ip(req)) } satisfies OrgRoleHolders);
 }));
 
 // Members
@@ -207,7 +218,7 @@ orgsRouter.get('/:orgId/members/:userId/why', inOrg('org.members', 'org.owners',
   const userId = memberOf(req);
   const units = (req.ctx.db.prepare('SELECT id FROM units WHERE org_id = ?').all(org.id) as Array<{ id: string }>).map((u) => u.id);
   const orgRoles = orgRoleHolders(req.ctx, org.id).filter((h) => h.user_id === userId).map((h) => ({ role: h.role, label: ORG_ROLES[h.role].label, expires_at: h.expires_at, granted_by_name: h.granted_by_name }));
-  res.json({ units: explainAccess(req.ctx, userId, units), orgRoles });
+  res.json({ units: explainAccess(req.ctx, userId, units), orgRoles } satisfies MemberExplanation);
 }));
 
 /**
@@ -227,7 +238,7 @@ orgsRouter.post('/:orgId/members/:userId/unlock', inOrg('org.members'), wrap((re
   // An unlock lets guessing start again. On an account that also serves in another Unit Instance, or runs the service,
   // that is not this Unit Instance's to allow: the lock lapses on its own, a reset link lifts it, or Vantage support does.
   if (userId !== req.user.id && authorityBeyond(req.ctx, userId, orgOf(req).id)) throw forbidden('This account also holds authority outside this Unit Instance. Its lock lifts by itself, with a password reset link, or through Vantage support.', 'cross_instance');
-  res.json({ ok: true, unlocked: unlockAccount(req.ctx, userId, req.user.id, ip(req)) });
+  res.json({ ok: true, unlocked: unlockAccount(req.ctx, userId, req.user.id, ip(req)) } satisfies AccountUnlocked);
 }));
 
 orgsRouter.post('/:orgId/members/:userId/logout', inOrg('org.members'), wrap((req, res) => {
@@ -239,11 +250,11 @@ orgsRouter.post('/:orgId/members/:userId/logout', inOrg('org.members'), wrap((re
   audit(req.ctx, { actor_id: req.user.id, action: 'force_logout', entity: 'user', entity_id: userId, subject_id: userId, org_id: org.id, detail: `sessions revoked: ${revoked}`, ip: ip(req) });
   tellOtherInstances(req.ctx, userId, org.id, `ended this account's sessions (${revoked})`, ip(req));
   if (userId !== req.user.id) notify(req.ctx, userId, { kind: 'security', orgId: org.id, title: `${org.name} signed you out everywhere`, message: 'Sign in again to carry on. If you did not expect this, ask your Unit Manager why.', actionUrl: '/settings' });
-  res.json({ ok: true, sessionsRevoked: revoked });
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
 }));
 
 orgsRouter.delete('/:orgId/members/:userId', inOrg('org.members'), wrap((req, res) => {
-  res.json(removeFromOrg(req.ctx, req.user, orgOf(req).id, memberOf(req), ip(req)));
+  res.json(removeFromOrg(req.ctx, req.user, orgOf(req).id, memberOf(req), ip(req)) satisfies MemberRemoved);
 }));
 
 const accountRoster = express.raw({ type: () => true, limit: '5mb' });
@@ -271,13 +282,13 @@ orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, 
   let filename = String(req.get('x-vantage-filename') || 'roster.xlsx');
   try { filename = decodeURIComponent(filename); } catch {}
   const rows = readRoster(buffer, filename.slice(0, 200));
-  if (req.query.apply !== '1') return res.json(planAccounts(req.ctx, org.id, rows));
+  if (req.query.apply !== '1') return res.json(planAccounts(req.ctx, org.id, rows) satisfies AccountPlan);
   const result = await applyAccounts(req.ctx, req.user, org.id, rows, ip(req), { stillAllowed: () => stillInOrg(req, 'org.members') });
   audit(req.ctx, { actor_id: req.user.id, action: 'accounts_imported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${result.created} created; ${result.counts.exists} already existed; ${result.counts.error} skipped; ${result.counts.new_units} new units; ${result.withheld.length} roles held back until the account signs in as its own`, ip: ip(req) });
-  res.json(result);
+  res.json(result satisfies AccountImport);
 }));
 
-orgsRouter.get('/:orgId/accounts/sign-in-details', inOrg('org.members'), wrap((req, res) => res.json(signInAudience(req.ctx, req.user.id, orgOf(req).id))));
+orgsRouter.get('/:orgId/accounts/sign-in-details', inOrg('org.members'), wrap((req, res) => res.json(signInAudience(req.ctx, req.user.id, orgOf(req).id) satisfies SignInAudience)));
 
 orgsRouter.post('/:orgId/accounts/sign-in-details', inOrg('org.members'), wrap(async (req, res) => {
   const ctx = req.ctx;
@@ -285,24 +296,24 @@ orgsRouter.post('/:orgId/accounts/sign-in-details', inOrg('org.members'), wrap(a
   if (!ctx.mailer.enabled) throw badRequest('Email is not set up on Vantage right now. Contact Vantage support.');
   const results = [];
   for (const id of [...new Set(userIds)]) results.push(await sendSignInDetails(ctx, req.user, id, orgOf(req).id, ip(req)));
-  res.json({ results });
+  res.json({ results } satisfies SignInResults);
 }));
 
 // Units
 
-orgsRouter.get('/:orgId/units', inOrg('org.view'), wrap((req, res) => res.json({ units: orgUnits(req.ctx, orgOf(req).id) })));
+orgsRouter.get('/:orgId/units', inOrg('org.view'), wrap((req, res) => res.json({ units: orgUnits(req.ctx, orgOf(req).id) } satisfies OrgUnits)));
 
 orgsRouter.post('/:orgId/units/:unitId/leader', inOrg('org.units'), wrap((req, res) => {
   const { user_id } = parse(z.object({ user_id: z.string().max(64) }), req.body);
-  res.json(setUnitLeader(req.ctx, req.user, orgOf(req).id, String(req.params.unitId), user_id, ip(req)));
+  res.json(setUnitLeader(req.ctx, req.user, orgOf(req).id, String(req.params.unitId), user_id, ip(req)) satisfies SessionsEnded);
 }));
 
 // Personnel feed
 
 const rosterBody = express.text({ type: ['text/*', 'application/json'], limit: '32mb' });
 
-orgsRouter.get('/:orgId/personnel', inOrg('org.personnel'), wrap((req, res) => res.json({ ...rosterStats(req.ctx, orgOf(req).id), sourcedFields: SOURCED_FIELDS })));
-orgsRouter.get('/:orgId/personnel/divergence', inOrg('org.personnel'), wrap((req, res) => res.json(divergence(req.ctx, orgOf(req).id))));
+orgsRouter.get('/:orgId/personnel', inOrg('org.personnel'), wrap((req, res) => res.json({ ...rosterStats(req.ctx, orgOf(req).id), sourcedFields: SOURCED_FIELDS } satisfies RosterStats)));
+orgsRouter.get('/:orgId/personnel/divergence', inOrg('org.personnel'), wrap((req, res) => res.json(divergence(req.ctx, orgOf(req).id) satisfies RosterDivergence)));
 
 orgsRouter.post('/:orgId/personnel/sync', inOrg('org.personnel'), rosterBody, wrap((req, res) => {
   const ctx = req.ctx;
@@ -317,7 +328,7 @@ orgsRouter.post('/:orgId/personnel/sync', inOrg('org.personnel'), rosterBody, wr
   const plan = holdBackRoleHolders(ctx, planSync(ctx, org.id, parsed.rows, source, parsed.rejected, confirmSeparations), orgCan(scopeFor(ctx, req.user, req), 'org.owners', org.id));
   if (!apply) {
     audit(ctx, { actor_id: req.user.id, action: 'personnel_sync_planned', org_id: org.id, detail: `${source}: ${plan.rowsSeen} rows`, ip: ip(req) });
-    return res.json({ applied: false, plan: summarizePlan(plan) });
+    return res.json({ applied: false, plan: summarizePlan(plan) } satisfies PersonnelSync);
   }
   if (plan.massSeparation) {
     throw badRequest(
@@ -326,7 +337,7 @@ orgsRouter.post('/:orgId/personnel/sync', inOrg('org.personnel'), rosterBody, wr
     );
   }
   const { runId } = applySync(ctx, plan, req.user.id);
-  res.json({ applied: true, runId, plan: summarizePlan(plan) });
+  res.json({ applied: true, runId, plan: summarizePlan(plan) } satisfies PersonnelSync);
 }));
 
 orgsRouter.post('/:orgId/personnel/link', inOrg('org.personnel'), wrap((req, res) => {
@@ -363,14 +374,14 @@ orgsRouter.post('/:orgId/personnel/link', inOrg('org.personnel'), wrap((req, res
   if (edipi !== before && user_id !== req.user.id) {
     notify(ctx, user_id, { kind: 'security', orgId: org.id, title: edipi ? 'A CAC was linked to your account' : 'The CAC link on your account was removed', message: `${org.name} ${edipi ? `linked the card with DoD ID ending ${edipi.slice(-4)}` : 'removed the card link'}. If that is not your card, contact your Unit Manager or Vantage support.`, actionUrl: '/settings' });
   }
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies OkAnswer);
 }));
 
 // Retention and holds
 
 orgsRouter.get('/:orgId/retention', inOrg('org.retention', 'org.holds'), wrap((req, res) => {
   const org = orgOf(req);
-  res.json({ schedules: listSchedules(req.ctx, org.id), retainableTypes: RETAINABLE_TYPES, holdableTypes: HOLDABLE_TYPES, holds: openHolds(req.ctx, org.id), history: dispositionHistory(req.ctx, org.id, 50) });
+  res.json({ schedules: listSchedules(req.ctx, org.id), retainableTypes: RETAINABLE_TYPES, holdableTypes: HOLDABLE_TYPES, holds: openHolds(req.ctx, org.id), history: dispositionHistory(req.ctx, org.id, 50) } satisfies OrgRetention);
 }));
 
 orgsRouter.put('/:orgId/retention/schedule', inOrg('org.retention'), wrap((req, res) => {
@@ -382,13 +393,13 @@ orgsRouter.put('/:orgId/retention/schedule', inOrg('org.retention'), wrap((req, 
     notes: z.string().max(1000).nullable().optional(),
     enabled: z.boolean().optional(),
   }), req.body);
-  res.json(saveSchedule(req.ctx, orgOf(req).id, body, req.user.id));
+  res.json(saveSchedule(req.ctx, orgOf(req).id, body, req.user.id) satisfies RetentionSchedule);
 }));
 
 orgsRouter.post('/:orgId/retention/run', inOrg('org.retention'), wrap((req, res) => {
   const apply = String(req.query.apply || '') === '1';
   const result = runDisposition(req.ctx, { orgId: orgOf(req).id, dryRun: !apply, actorId: req.user.id });
-  res.json({ applied: apply && !result.blocked, ...result });
+  res.json({ applied: apply && !result.blocked, ...result } satisfies DispositionRunResult);
 }));
 
 orgsRouter.post('/:orgId/holds', inOrg('org.holds'), wrap((req, res) => {
@@ -398,12 +409,12 @@ orgsRouter.post('/:orgId/holds', inOrg('org.holds'), wrap((req, res) => {
     record_type: z.string().max(40).nullable().optional(),
     reason: z.string().min(1).max(1000),
   }), req.body);
-  res.json(placeHold(req.ctx, orgOf(req).id, body, req.user.id));
+  res.json(placeHold(req.ctx, orgOf(req).id, body, req.user.id) satisfies LegalHold);
 }));
 
 orgsRouter.delete('/:orgId/holds/:id', inOrg('org.holds'), wrap((req, res) => {
   releaseHold(req.ctx, orgOf(req).id, String(req.params.id), req.user.id);
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies OkAnswer);
 }));
 
 // Privacy, audit, export
@@ -411,7 +422,7 @@ orgsRouter.delete('/:orgId/holds/:id', inOrg('org.holds'), wrap((req, res) => {
 orgsRouter.get('/:orgId/privacy/inventory', inOrg('org.privacy'), wrap((req, res) => {
   const inventory = buildInventory(req.ctx, orgOf(req).id);
   if (String(req.query.format || '') === 'markdown') { res.type('text/markdown').send(inventoryMarkdown(inventory)); return; }
-  res.json(inventory);
+  res.json(inventory satisfies Inventory);
 }));
 
 /**
@@ -448,12 +459,12 @@ function instanceChain(req: Request, trail: AuditTrail) {
 // The Unit Instance's newest trail entries for the home's Recent activity tile (ADR-0054): no EDIPI, no address.
 orgsRouter.get('/:orgId/activity', inOrg('org.audit'), wrap((req, res) => {
   const own = orgAuditWhere(req.ctx, orgOf(req).id);
-  res.json({ items: activityFeed(req.ctx, own) });
+  res.json({ items: activityFeed(req.ctx, own) } satisfies ActivityFeed);
 }));
 
 // The Unit Instance's counts day by day for the home's Trends tile (ADR-0054). Counts and dates only.
 orgsRouter.get('/:orgId/trends', inOrg('org.view'), wrap((req, res) => {
-  res.json(instanceTrend(req.ctx, orgOf(req).id, parse(trendQuery, req.query).days));
+  res.json(instanceTrend(req.ctx, orgOf(req).id, parse(trendQuery, req.query).days) satisfies Trend<InstanceDay>);
 }));
 
 orgsRouter.get('/:orgId/audit', inOrg('org.audit'), wrap((req, res) => {
@@ -472,7 +483,7 @@ orgsRouter.get('/:orgId/audit', inOrg('org.audit'), wrap((req, res) => {
     // nothing narrows but one person at most (carriesActionList).
     chain: whole ? instanceChain(req, whole) : null,
     actions: whole && carriesActionList(q) ? auditActions(req.ctx, whole) : null,
-  });
+  } satisfies AuditPage);
 }));
 
 const ORG_AUDIT_CSV_COLUMNS = AUDIT_CSV_COLUMNS.flatMap((c) => (c === 'entity_id' ? [c, 'unit_id'] : [c]));
@@ -562,12 +573,12 @@ orgsRouter.get('/:orgId/unit-roles', inOrg('org.roles', 'org.members', 'org.owne
   res.json({
     roles: roles.map((r) => ({ ...r, editable: canManageRoleDefinition(ctx, req.user, scope, r), holders: (byRole.get(r.id) || []).map(({ role_id: _r, ...h }) => h) })),
     template: ROLE_TEMPLATE,
-  });
+  } satisfies UnitRoles);
 }));
 
 // Unit configuration (ADR-0012): billets, duty types, training requirements, error report types, work and report settings
 
-orgsRouter.get('/:orgId/configuration', inOrg('org.view'), wrap((req, res) => res.json(unitConfiguration(req.ctx, orgOf(req).id))));
+orgsRouter.get('/:orgId/configuration', inOrg('org.view'), wrap((req, res) => res.json(unitConfiguration(req.ctx, orgOf(req).id) satisfies Configuration)));
 
 const text = (max: number) => z.string().max(max);
 const billetBody = z.object({ unit_id: z.string().max(64).nullish(), title: text(80).optional(), code: text(20).nullish(), description: text(300).nullish(), active: z.boolean().optional() });
@@ -580,34 +591,34 @@ const requirementBody = z.object({
 });
 
 orgsRouter.post('/:orgId/billets', inOrg('org.config'), wrap((req, res) => {
-  res.status(201).json(saveBillet(req.ctx, req.user, orgOf(req).id, parse(billetBody.required({ title: true }), req.body), undefined, ip(req)));
+  res.status(201).json(saveBillet(req.ctx, req.user, orgOf(req).id, parse(billetBody.required({ title: true }), req.body), undefined, ip(req)) satisfies Billet);
 }));
 orgsRouter.patch('/:orgId/billets/:id', inOrg('org.config'), wrap((req, res) => {
-  res.json(saveBillet(req.ctx, req.user, orgOf(req).id, parse(billetBody, req.body), String(req.params.id), ip(req)));
+  res.json(saveBillet(req.ctx, req.user, orgOf(req).id, parse(billetBody, req.body), String(req.params.id), ip(req)) satisfies Billet);
 }));
 
 orgsRouter.post('/:orgId/duty-types', inOrg('org.config'), wrap((req, res) => {
-  res.status(201).json(saveDutyType(req.ctx, req.user, orgOf(req).id, parse(dutyTypeBody.required({ name: true }), req.body), undefined, ip(req)));
+  res.status(201).json(saveDutyType(req.ctx, req.user, orgOf(req).id, parse(dutyTypeBody.required({ name: true }), req.body), undefined, ip(req)) satisfies DutyType);
 }));
-orgsRouter.post('/:orgId/duty-types/standard', inOrg('org.config'), wrap((req, res) => res.json(addStandardDutyTypes(req.ctx, req.user, orgOf(req).id, ip(req)))));
+orgsRouter.post('/:orgId/duty-types/standard', inOrg('org.config'), wrap((req, res) => res.json(addStandardDutyTypes(req.ctx, req.user, orgOf(req).id, ip(req)) satisfies AddedStandard)));
 orgsRouter.patch('/:orgId/duty-types/:id', inOrg('org.config'), wrap((req, res) => {
-  res.json(saveDutyType(req.ctx, req.user, orgOf(req).id, parse(dutyTypeBody, req.body), String(req.params.id), ip(req)));
+  res.json(saveDutyType(req.ctx, req.user, orgOf(req).id, parse(dutyTypeBody, req.body), String(req.params.id), ip(req)) satisfies DutyType);
 }));
 
 /** The financial error reports the Unit Instance files (ADR-0021). */
 orgsRouter.post('/:orgId/error-report-types', inOrg('org.config'), wrap((req, res) => {
-  res.status(201).json(saveErrorReportType(req.ctx, req.user, orgOf(req).id, parse(errorTypeBody.required({ name: true }), req.body), undefined, ip(req)));
+  res.status(201).json(saveErrorReportType(req.ctx, req.user, orgOf(req).id, parse(errorTypeBody.required({ name: true }), req.body), undefined, ip(req)) satisfies ErrorReportType);
 }));
-orgsRouter.post('/:orgId/error-report-types/standard', inOrg('org.config'), wrap((req, res) => res.json(addStandardErrorReportTypes(req.ctx, req.user, orgOf(req).id, ip(req)))));
+orgsRouter.post('/:orgId/error-report-types/standard', inOrg('org.config'), wrap((req, res) => res.json(addStandardErrorReportTypes(req.ctx, req.user, orgOf(req).id, ip(req)) satisfies AddedStandard)));
 orgsRouter.patch('/:orgId/error-report-types/:id', inOrg('org.config'), wrap((req, res) => {
-  res.json(saveErrorReportType(req.ctx, req.user, orgOf(req).id, parse(errorTypeBody, req.body), String(req.params.id), ip(req)));
+  res.json(saveErrorReportType(req.ctx, req.user, orgOf(req).id, parse(errorTypeBody, req.body), String(req.params.id), ip(req)) satisfies ErrorReportType);
 }));
 
 orgsRouter.post('/:orgId/training-requirements', inOrg('org.config'), wrap((req, res) => {
-  res.status(201).json(saveTrainingRequirement(req.ctx, req.user, orgOf(req).id, parse(requirementBody.required({ title: true }), req.body), undefined, ip(req)));
+  res.status(201).json(saveTrainingRequirement(req.ctx, req.user, orgOf(req).id, parse(requirementBody.required({ title: true }), req.body), undefined, ip(req)) satisfies TrainingRequirement);
 }));
 orgsRouter.patch('/:orgId/training-requirements/:id', inOrg('org.config'), wrap((req, res) => {
-  res.json(saveTrainingRequirement(req.ctx, req.user, orgOf(req).id, parse(requirementBody, req.body), String(req.params.id), ip(req)));
+  res.json(saveTrainingRequirement(req.ctx, req.user, orgOf(req).id, parse(requirementBody, req.body), String(req.params.id), ip(req)) satisfies TrainingRequirement);
 }));
 
 const periods = REPORT_PERIODS as unknown as [PeriodKey, ...PeriodKey[]];
@@ -616,7 +627,7 @@ orgsRouter.patch('/:orgId/configuration/settings', inOrg('org.config'), wrap((re
     work: z.object({ claimExpiryHours: z.number().int() }).partial().optional(),
     reports: z.object({ defaultPeriod: z.enum(periods) }).partial().optional(),
   }), req.body);
-  res.json(updateUnitSettings(req.ctx, req.user, orgOf(req).id, body, ip(req)));
+  res.json(updateUnitSettings(req.ctx, req.user, orgOf(req).id, body, ip(req)) satisfies UnitSettings);
 }));
 
 /** Duty scoring: a new version, checked again in the service against the duty types in use. */
@@ -634,22 +645,22 @@ const scoringBody = z.object({
   combine: z.enum(keysOf(SCORING_COMBINE)),
 });
 orgsRouter.post('/:orgId/duty-scoring', inOrg('org.config'), wrap((req, res) => {
-  res.status(201).json(publishScoringPolicy(req.ctx, req.user, orgOf(req).id, parse(scoringBody, req.body), ip(req)));
+  res.status(201).json(publishScoringPolicy(req.ctx, req.user, orgOf(req).id, parse(scoringBody, req.body), ip(req)) satisfies ScoringPolicy);
 }));
 orgsRouter.post('/:orgId/duty-scoring/:id/withdraw', inOrg('org.config'), wrap((req, res) => {
-  res.json(withdrawScoringPolicy(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)));
+  res.json(withdrawScoringPolicy(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)) satisfies ScoringPolicy);
 }));
 
 // Guidance on file for the case diagnoser (ADR-0022): the command's approved SOPs and validated SME workflows, the examples
 // its unit leaders validated, and, read-only, the official guidance the service keeps for everyone.
 orgsRouter.get('/:orgId/case-guidance', inOrg('org.view'), wrap((req, res) => {
-  res.json(orgGuidance(req.ctx, req.user, scopeFor(req.ctx, req.user, req), orgOf(req).id));
+  res.json(orgGuidance(req.ctx, req.user, scopeFor(req.ctx, req.user, req), orgOf(req).id) satisfies OrgCaseGuidance);
 }));
 orgsRouter.post('/:orgId/case-guidance', inOrg('org.config'), wrap((req, res) => {
-  res.status(201).json(addOrgGuidance(req.ctx, req.user, orgOf(req).id, parse(guidanceInputSchema, req.body) as GuidanceInput, ip(req)));
+  res.status(201).json(addOrgGuidance(req.ctx, req.user, orgOf(req).id, parse(guidanceInputSchema, req.body) as GuidanceInput, ip(req)) satisfies GuidanceRecord);
 }));
 orgsRouter.post('/:orgId/case-guidance/:id/retire', inOrg('org.config'), wrap((req, res) => {
-  res.json(retireOrgGuidance(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(retireSchema, req.body).reason, ip(req)));
+  res.json(retireOrgGuidance(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(retireSchema, req.body).reason, ip(req)) satisfies GuidanceRecord);
 }));
 
 orgsRouter.get('/:orgId/configuration/export', inOrg('org.export'), wrap(async (req, res) => {
@@ -704,24 +715,24 @@ orgsRouter.post('/:orgId/configuration/import', inOrg('org.config'), wrap((req, 
   const archive = infrastructureBodyProblem(req.body);
   if (archive) throw badRequest(archive, { code: 'infrastructure_file' });
   const file = parse(configurationFile, req.body) as UnitConfigurationFile;
-  if (req.query.apply !== '1') return res.json({ applied: false, ...planConfigurationImport(req.ctx, org.id, file) });
-  res.json({ applied: true, ...applyConfigurationImport(req.ctx, req.user, org.id, file, ip(req)) });
+  if (req.query.apply !== '1') return res.json({ applied: false, ...planConfigurationImport(req.ctx, org.id, file) } satisfies ConfigurationImport);
+  res.json({ applied: true, ...applyConfigurationImport(req.ctx, req.user, org.id, file, ip(req)) } satisfies ConfigurationImport);
 }));
 
 // Vantage access requests
 
-orgsRouter.get('/:orgId/access', inOrg('org.access', 'org.audit'), wrap((req, res) => res.json({ grants: accessForOrg(req.ctx, orgOf(req).id) })));
+orgsRouter.get('/:orgId/access', inOrg('org.access', 'org.audit'), wrap((req, res) => res.json({ grants: accessForOrg(req.ctx, orgOf(req).id) } satisfies OrgAccess)));
 
 orgsRouter.post('/:orgId/access/:id/approve', inOrg('org.access'), wrap((req, res) => {
   const { note } = parse(z.object({ note: z.string().max(500).nullish() }), req.body ?? {});
-  res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), true, note ?? null, ip(req)));
+  res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), true, note ?? null, ip(req)) satisfies AccessGrant);
 }));
 
 orgsRouter.post('/:orgId/access/:id/deny', inOrg('org.access'), wrap((req, res) => {
   const { note } = parse(z.object({ note: z.string().max(500).nullish() }), req.body ?? {});
-  res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), false, note ?? null, ip(req)));
+  res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), false, note ?? null, ip(req)) satisfies AccessGrant);
 }));
 
 orgsRouter.post('/:orgId/access/:id/revoke', inOrg('org.access'), wrap((req, res) => {
-  res.json(endAccess(req.ctx, req.user, String(req.params.id), 'org', orgOf(req).id, ip(req)));
+  res.json(endAccess(req.ctx, req.user, String(req.params.id), 'org', orgOf(req).id, ip(req)) satisfies AccessGrant);
 }));

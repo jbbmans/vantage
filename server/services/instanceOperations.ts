@@ -1,13 +1,16 @@
 import type { AppContext } from '../context.ts';
 import { metaGet, SCHEMA_VERSION } from '../db/index.ts';
-import { upgradeHistory, type CountChange, type UpgradeRecord } from '../db/upgrades.ts';
+import { upgradeHistory } from '../db/upgrades.ts';
 import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import { backupHistory } from './backupLog.ts';
-import { restoreHistory, type RestoreRecord } from './restoreLog.ts';
+import { restoreHistory } from './restoreLog.ts';
 import { healthReport, releaseHistory, versionStatus, worstStatus, type HealthCheck, type HealthStatus } from './operations.ts';
-import { withheldFlags, type WithheldFlag } from './instanceFlags.ts';
+import { withheldFlags } from './instanceFlags.ts';
+import type { BackupState } from '../../shared/consoleHome.ts';
+import type { InstanceOperations, UpgradeState } from '../../shared/api/orgs.ts';
+import type { OperationsSummary } from '../../shared/api/platform.ts';
 
 /**
  * Operations for each Unit Instance (ADR-0014): the version of Vantage it runs and since when, its schema, its last
@@ -22,27 +25,9 @@ const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : 'an un
 /** How long a restore or a replacement of the database shows in the health checks. */
 export const RECENT_RESTORE_DAYS = 14;
 
-export type UpgradeState = 'current' | 'attention' | 'failed' | 'ahead' | 'behind';
-export type BackupState = 'fresh' | 'stale' | 'never' | 'not_yet';
+export type { BackupState, InstanceOperations, UpgradeState };
 
 interface Org { id: string; slug: string; name: string; short_name: string | null; status: string; suspended_reason: string | null; created_at: string }
-
-export interface InstanceOperations {
-  id: string; slug: string; name: string; short_name: string | null; status: string; created_at: string;
-  version: { version: string; build: string; since: string };
-  schema: { database: number; code: number; state: 'current' | 'behind' | 'ahead' };
-  upgrade: {
-    state: UpgradeState;
-    /** The newest upgrade this Unit Instance has been through: a new build, a schema migration, or both. */
-    last: { at: string; release: { version: string; build: string; replaced: string | null } | null; schema: { from: number; to: number; status: UpgradeRecord['status'] } | null } | null;
-    /** The newest schema upgrade's record, as it concerns this Unit Instance. */
-    record: { id: string; at: string; status: UpgradeRecord['status']; changes: CountChange[]; failed: UpgradeRecord['failed'] | null; reviewed: UpgradeRecord['reviewed'] | null } | null;
-  };
-  health: { status: HealthStatus; checks: HealthCheck[] };
-  backup: { state: BackupState; last: { at: string; method: string; ageHours: number } | null; maxAgeHours: number; changesSince: number | null };
-  restore: { last: { id: string; at: string; method: RestoreRecord['method']; restoredTo: string | null; lost: number | null; reason: string | null; by: string | null } | null };
-  flags: WithheldFlag[];
-}
 
 /** The service's own health, read at most once a minute for the Unit Manager console. */
 const serviceHealth = new WeakMap<AppContext, { at: number; status: HealthStatus }>();
@@ -163,7 +148,7 @@ export function instanceOperations(ctx: AppContext, { at = Date.now(), service, 
 }
 
 /** The fleet view's summary: how many Unit Instances are in each state. */
-export function operationsSummary(list: InstanceOperations[]) {
+export function operationsSummary(list: InstanceOperations[]): OperationsSummary {
   const count = <K extends string>(pick: (i: InstanceOperations) => K) => list.reduce<Record<string, number>>((acc, i) => { acc[pick(i)] = (acc[pick(i)] ?? 0) + 1; return acc; }, {});
   return { instances: list.length, health: count((i) => i.health.status), upgrade: count((i) => i.upgrade.state), backup: count((i) => i.backup.state), at: now() };
 }
