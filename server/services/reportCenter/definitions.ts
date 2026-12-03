@@ -6,6 +6,7 @@ import { audit } from '../audit.ts';
 import { PERMISSIONS, can, type Scope } from '../../authz/scope.ts';
 import { REPORT_PARAM_KEYS, REPORT_TYPES, reportQuerySchema, type ReportQuery, type ReportType } from '../../../shared/reportCatalog.ts';
 import { namesOf } from './helpers.ts';
+import type { ReportDefinition } from '../../../shared/api/reportCenter.ts';
 
 /**
  * Saved reports: a report's choices kept to run again, never its data.
@@ -13,10 +14,7 @@ import { namesOf } from './helpers.ts';
 
 export const DEFINITION_LIMIT = 100;
 
-export interface ReportDefinition {
-  id: string; user_id: string; unit_id: string | null; visibility: 'private' | 'unit'; name: string; type: ReportType;
-  params: Partial<ReportQuery>; created_at: string; updated_at: string; mine: boolean; owner_name: string | null;
-}
+export type { ReportDefinition };
 
 interface DefinitionRow { id: string; user_id: string; unit_id: string | null; visibility: 'private' | 'unit'; name: string; type: string; params: string; created_at: string; updated_at: string }
 
