@@ -16,9 +16,9 @@ import { MAX_IMPORT_ROWS } from '../../shared/csv.ts';
 import {
   ACTIVITY_QUALITIES, ACTIVITY_SORTS, RECORD_COUNTED, RECORD_PAGE, RECORD_PAGE_MAX,
   type ActivityImportScreen, type ActivityListSummary, type ActivityQuality, type ActivitySort, type AwardListSummary, type CounselingListSummary, type ImportScreenRow,
-  type ProjectChoices, type RecordListCount, type RecordListPage, type RecordListSummaries, type RecordListTable, type SummarizedTable, type TaskListSummary, type TrainingListSummary,
+  type OwnActivities, type ProjectChoices, type RecordListCount, type RecordListPage, type RecordListSummaries, type RecordListTable, type SummarizedTable, type TaskListSummary, type TrainingListSummary,
 } from '../../shared/recordLists.ts';
-import { TABLES, binClause, listedRows, withPeopleNames } from './records.ts';
+import { TABLES, binClause, listRecords, listedRows, withPeopleNames } from './records.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { auditListedRecords } from './audit.ts';
 import { trackOf } from './reports.ts';
@@ -400,6 +400,19 @@ export function recordListCount(ctx: AppContext, user: SessionUser, scope: Scope
   const screen = table === 'activities' && q.quality === 'duplicates' ? duplicateScreen(ctx, user, scope, q.deleted) : null;
   const c = counted(ctx, table, recordListWhere(ctx, user, scope, table, q, { duplicates: screen?.ids }));
   return { total: c.n, total_more: c.more };
+}
+
+/**
+ * The reader's own live activities, whole (the whole list's owner=mine read): Readiness adds up all of them, dated or
+ * not. Cut, like the whole list, at the per-person record limit, which own entries can only pass if it is lowered; the
+ * count of them all then comes with the rows, since the page cannot read the whole list's X-Vantage-Rows. Their own
+ * entries are no one else's read, so the audit of the rows given records nothing.
+ */
+export function ownActivities(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string | null): OwnActivities {
+  let total: number | null = null;
+  const rows = listRecords(ctx, user, 'activities', scope, { owner: 'mine', counted: (_shown, all) => { total = all; } });
+  auditListedRecords(ctx, user.id, 'activities', rows, ip);
+  return { rows: rows as unknown as OwnActivities['rows'], total: total ?? rows.length };
 }
 
 /**
