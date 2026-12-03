@@ -63,7 +63,12 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
 
   await page.goto('/career/counseling');
   await expect(page.getByRole('heading', { name: 'Counseling', exact: true })).toBeVisible();
+  // The list has loaded, and holds nothing yet: the draft is not on it, nor in what the server lists for the Marine.
+  await expect(page.getByText('No counselings recorded')).toBeVisible();
   await expect(page.getByText(summary)).toHaveCount(0);
+  const listed = await (await page.request.get('/api/record/lists/counselings', { headers: H })).json();
+  expect(listed.total, JSON.stringify(listed)).toBe(0);
+  expect(JSON.stringify(listed.rows)).not.toContain(summary);
 
   // Shared for review: the Marine reads it and answers in its comments, but cannot acknowledge a draft
   await card.getByRole('button', { name: 'Share with Marine' }).click();
@@ -223,9 +228,11 @@ test('a counseling still in draft is no such record to its Marine, and their own
   expect(made.ok(), await made.text()).toBeTruthy();
   const draft = await made.json() as { id: string };
 
-  // A link to it opens nothing for its Marine, and its worksheet is no such record.
+  // A link to it opens nothing for its Marine: not on their list, it is read by id and found to be no such record. Its
+  // worksheet is no such record either.
   await page.goto(`/career/counseling?open=${draft.id}`);
   await expect(page.getByRole('heading', { name: 'Counseling', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'The record this link opens' })).toContainText('Not here any more');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto(`/career/counseling/${draft.id}/print`);
   await expect(page.getByText('Could not prepare the worksheet')).toBeVisible();

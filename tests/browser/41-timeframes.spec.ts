@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, showMoreUntil, unique, OPERATOR } from './fixtures';
 
 /**
  * Record timeframes (ADR-0018): an activity, a course or an award takes a start and an end, an activity or a
@@ -113,7 +113,8 @@ test('a course runs from its first day to its last, and an award names the perio
   await training.getByLabel('End date', { exact: true }).fill('2026-05-15');
   await training.getByRole('button', { name: 'Add training' }).click();
   await toast(page, 'Training added.');
-  await expect(page.getByRole('row').filter({ hasText: course }).getByText('06 Apr 26 – 15 May 26')).toBeVisible();
+  // Newest first: on the unit's long list a course from April can be past the first page.
+  await showMoreUntil(page, page.getByRole('row').filter({ hasText: course }).getByText('06 Apr 26 – 15 May 26'));
 
   const name = unique('Certificate of Commendation ');
   await page.goto('/career/awards');
@@ -127,7 +128,7 @@ test('a course runs from its first day to its last, and an award names the perio
   await award.getByLabel('Period start').fill('2026-01-01');
   await award.getByRole('button', { name: 'Add award' }).click();
   await toast(page, 'Award added.');
-  await expect(page.getByText('01 Jan 26 – 30 Jun 26').first()).toBeVisible();
+  await showMoreUntil(page, page.locator('article').filter({ hasText: name }).getByText('01 Jan 26 – 30 Jun 26'));
 });
 
 test('on a phone the dates stack and nothing scrolls sideways', async ({ page }) => {

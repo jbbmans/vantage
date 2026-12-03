@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 export const OPERATOR = { username: 'boletz', first_name: 'John', last_name: 'Boletz', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
@@ -40,6 +40,23 @@ export async function confirmSudoIfAsked(page: Page) {
 }
 
 export const unique = (prefix: string) => `${prefix}${Date.now().toString(36).slice(-5)}`;
+
+/**
+ * A list read a page at a time shows more until `target` is on it, as a reader looks further down a long list: the whole
+ * suite shares one database, so a row a spec just made need not be on the first page. The list's "Showing N of M" line
+ * says it has loaded, and each Show more is let finish before looking again.
+ */
+export async function showMoreUntil(page: Page, target: Locator) {
+  const status = page.getByRole('status').filter({ hasText: /^Showing \d/ });
+  await expect(status.first()).toBeVisible();
+  const more = page.getByRole('button', { name: 'Show more' });
+  while (!(await target.isVisible()) && (await more.isVisible())) {
+    const before = await status.first().textContent();
+    await more.click();
+    await expect(status.first()).not.toHaveText(before ?? '');
+  }
+  await expect(target).toBeVisible();
+}
 
 /** The test server's timezone (tests/browser/server.ts pins it): the calendar its "today" is reckoned in. */
 export const INSTANCE_TIMEZONE = 'America/New_York';

@@ -1,10 +1,11 @@
 import { test, expect, request as playwrightRequest } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, logout, registerAs, showMoreUntil, unique, OPERATOR, PASSWORD } from './fixtures';
 
 const H = { 'x-vantage-client': '1' };
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const inDays = (n: number) => daysAgo(-n);
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
@@ -150,7 +151,7 @@ test('a typed goal tracks itself and opens into what counted', async ({ page }) 
 
   await page.goto('/goals');
   const card = page.getByRole('article').filter({ hasText: 'Twenty goal-checks this quarter' });
-  await expect(card).toBeVisible();
+  await showMoreUntil(page, card.first());
   await expect(card).toContainText('10 of 20 goal-checks');
   await expect(card).toContainText('50%');
   // Half the target on the period's last day is behind an even pace.
@@ -173,8 +174,45 @@ test('a goal recorded before typed goals says plainly that it counts entries', a
 
   await page.goto('/goals');
   const card = page.getByRole('article').filter({ hasText: 'An older goal' });
+  await showMoreUntil(page, card.first());
   await expect(card).toContainText('counts entries, not outcomes');
   await expect(card.getByRole('button', { name: 'What counted?' })).toHaveCount(0);
+});
+
+test('the goals list shows 50 at a time, those ending soonest first, with the active or all filter on the server', async ({ page }) => {
+  test.setTimeout(120_000);
+  await logout(page);
+  await registerAs(page, unique('gpage'));
+  // 55 active goals, each ending a day after the one before, and one achieved goal that only the list of all of them shows.
+  const goals = [
+    ...Array.from({ length: 55 }, (_, i) => ({ title: `Paged goal ${String(i + 1).padStart(2, '0')}`, status: 'active', period_end: inDays(i + 1) })),
+    { title: 'Paged goal finished', status: 'achieved', period_end: daysAgo(1) },
+  ];
+  for (let start = 0; start < goals.length; start += 20) {
+    await Promise.all(goals.slice(start, start + 20).map(async (g) => {
+      const res = await page.request.post('/api/records/goals', { headers: H, data: { ...g, visibility: 'private', current_value: 1, target_value: 10, period_start: daysAgo(30) } });
+      expect(res.ok(), await res.text()).toBeTruthy();
+    }));
+  }
+
+  await page.goto('/goals');
+  const status = page.getByRole('status').filter({ hasText: /^Showing / });
+  await expect(status).toHaveText('Showing 50 of 55, those ending soonest first.');
+  await expect(page.getByRole('article')).toHaveCount(50);
+  await expect(page.getByRole('heading', { name: 'Paged goal 01' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paged goal 51' })).toHaveCount(0);
+  // Show more adds the rest, and focus goes to the first goal it added.
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 55 of 55, those ending soonest first.');
+  await expect(page.getByRole('article')).toHaveCount(55);
+  await expect(page.getByRole('heading', { name: 'Paged goal 51' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Paged goal finished' })).toHaveCount(0);
+
+  // All of them: the server counts the achieved one too, and it comes first, having ended.
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
+  await expect(status).toHaveText('Showing 50 of 56, those ending soonest first.');
+  await expect(page.getByRole('article').first()).toContainText('Paged goal finished');
 });
 
 test('a report written about somebody is theirs to read, not to rewrite', async ({ page }) => {
