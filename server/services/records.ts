@@ -230,8 +230,11 @@ function withTaskPeople(ctx: AppContext, viewerId: string, rows: Task[]): Task[]
   }));
 }
 
-export function withGoalProgress<T extends Record<string, unknown>>(ctx: AppContext, goals: T[]): T[] {
-  return withTypedProgress(ctx, goals as never) as unknown as T[];
+/** A goal as withGoalProgress gives it back: its filters parsed, whether they came as stored (JSON) or parsed already. */
+type WithParsedFilters<T> = { [K in keyof T]: K extends 'filters' ? Goal['filters'] : T[K] };
+
+export function withGoalProgress<T extends Record<string, unknown>>(ctx: AppContext, goals: T[]): Array<WithParsedFilters<T>> {
+  return withTypedProgress(ctx, goals as never) as unknown as Array<WithParsedFilters<T>>;
 }
 
 /**

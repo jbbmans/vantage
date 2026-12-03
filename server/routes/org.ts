@@ -25,7 +25,7 @@ import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts'
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
 import { listPermissions, NAMED_ONLY_BITS, RECORD_READING_BITS, ROLE_TEMPLATE } from '../../shared/permissions.ts';
 import type {
-  AccountRef, Counseling, DirectoryResponse, Goal, MemberActivity, MemberAward, MemberDetailResponse, PersonnelRecordResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse,
+  AccountRef, DirectoryResponse, Goal, MemberActivity, MemberAward, MemberDetailResponse, PersonnelRecordResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse,
   Training, Unit,
 } from '../../shared/types.ts';
 import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite } from '../services/invites.ts';
@@ -40,7 +40,7 @@ import type { Request } from 'express';
 import { zoneOf } from '../lib/zone.ts';
 import { membershipHistory } from '../services/membership.ts';
 import { withDutyNames, type StoredDuty } from '../services/duties.ts';
-import { withCounselingDetail } from '../services/counselings.ts';
+import { withCounselingDetail, type CounselingRow } from '../services/counselings.ts';
 import { addResponsibility, assignmentSchema, bulkPersonnel, bulkSchema, changeAssignment, endResponsibility, personnelAccess, personnelRecord, personnelRoster, profileUnitsFor, responsibilitySchema, supervisorCandidates, withPersonnelNote } from '../services/personnelRecords.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
 import { limitOf } from '../services/limits.ts';
@@ -739,19 +739,20 @@ orgRouter.get('/team/:userId', wrap((req, res) => {
   // open by the same rule (canRead), so a count is never given for a training whose files would be refused.
   // Each says what its course values were verified against (ADR-0029): catalog entries name no one.
   const trainingList = scoped('trainings');
-  const trainings = withCourseDetail(ctx, trainingList.rows) as unknown as Training[];
+  const trainings = withCourseDetail(ctx, trainingList.rows as Array<Training & Record<string, unknown>>);
   const evidence = new Map(withEvidenceCounts(ctx, trainings.filter((t) => canRead(scope, req.user.id, t as unknown as RecordRow)) as unknown as Array<Record<string, unknown>>).map((t) => [String(t.id), t.evidence_count]));
   // A counseling still in draft is its counselor's alone; one shared for review is the Marine's to read too; the unit
   // reads a counseling once it is final (ADR-0027).
   const counselingList = isSelf
     ? listed('counselings', "user_id = ? AND deleted_at IS NULL AND (stage <> 'draft' OR counselor_id = user_id OR counselor_id IS NULL)", [id], 'date DESC')
     : listed('counselings', "user_id = ? AND deleted_at IS NULL AND (counselor_id = ? OR (visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?)) AND stage = 'final'))", [id, req.user.id, shared], 'date DESC');
-  const counselings = withCounselingDetail(ctx, req.user.id, counselingList.rows, scope) as unknown as Counseling[];
+  const counselings = withCounselingDetail(ctx, req.user.id, counselingList.rows as CounselingRow[], scope);
   // Goals and open tasks in the order they were set, as the page has always listed them: read newest first, so a cut
   // list keeps its newest like every other list here, then put back in that order.
   const goalList = listed('goals', `(user_id = ? OR assignee_id = ?) AND deleted_at IS NULL ${unitClause}`, [id, id, ...unitArgs], 'created_at DESC, id DESC');
   goalList.rows.reverse();
-  const goals = withGoalProgress(ctx, goalList.rows as never) as unknown as Goal[];
+  // Read as stored, so their filters are JSON until withGoalProgress parses them.
+  const goals = withGoalProgress(ctx, goalList.rows as Array<Omit<Goal, 'filters'> & { filters: string } & Record<string, unknown>>);
   const taskList = listed('tasks', `(user_id = ? OR assignee_id = ?) AND deleted_at IS NULL AND status <> 'completed' ${unitClause}`, [id, id, ...unitArgs], 'created_at DESC, id DESC');
   taskList.rows.reverse();
   const body: MemberDetailResponse = {
