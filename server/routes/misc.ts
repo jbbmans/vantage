@@ -38,7 +38,7 @@ import type { Comparison } from '../../shared/delta.ts';
 import type { MarineStatistics } from '../../shared/marineStatistics.ts';
 import type {
   AiAssistResult, AiStatus, AnalysisReport, IngestResult, Maradmin, MaradminList, MaradminMark, MetricContributorList, MetricsReport, Report,
-  ReportDraft, ReportDraftPage, ReportDraftView, SavedRevision, SearchResult, SearchResults,
+  ReportDraft, ReportDraftPage, ReportDraftView, RevisionRead, SavedRevision, SearchResult, SearchResults,
 } from '../../shared/api/misc.ts';
 
 /** A MARADMIN as stored, its tags and audience JSON text. */
@@ -184,7 +184,7 @@ miscRouter.get('/studio/reports/:id/revisions/:revision', wrap((req, res) => {
   const draft = readableDraft(req.ctx, req.user, scope, String(req.params.id));
   const revision = getRevision(req.ctx, draft.id, Number(req.params.revision));
   if (!revision) throw notFound('No such revision.');
-  res.json({ draft, revision, drift: revisionDrift(req.ctx, draft.id, revision.revision, revision) });
+  res.json({ draft, revision, drift: revisionDrift(req.ctx, draft.id, revision.revision, revision) } satisfies RevisionRead);
 }));
 
 miscRouter.get('/studio/reports/:id/revisions/:revision/export.txt', wrap(async (req, res) => {
