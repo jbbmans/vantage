@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/index.ts';
 import { metaGet, metaSet } from '../db/index.ts';
-import type { DrillRecord } from '../../shared/api/platform.ts';
+import type { RestoreDrillRecord as DrillRecord } from '../../shared/api/platform.ts';
 
 /**
  * The restore drills run against this database (ADR-0041): `node scripts/restore.ts DRILL --from <backup.db>`, and
