@@ -10,7 +10,8 @@ import { REDACTED, valueType } from '../../shared/constants.ts';
 import { isDrawnFromWork, isLineageTable, kindText, recordKindOf, type LineageTable } from '../../shared/recordKinds.ts';
 import { isTimeframed, timeframeColumns, timeframeProblems } from '../../shared/timeframe.ts';
 import { recordPeriodClause } from './timeframes.ts';
-import { assertDutyOpen, assertDutyWords, dutyColumns, rescoresDuty, withDutyNames } from './duties.ts';
+import { assertDutyOpen, assertDutyWords, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import type { RecordRows } from '../../shared/types.ts';
 import { RESUBMIT_SETS, resubmittedByCorrection } from './dutyReview.ts';
 import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail } from './counselings.ts';
 import { courseColumns, rechecksCourse, withCourseDetail } from './courses.ts';
@@ -140,12 +141,12 @@ export function listedRows(ctx: AppContext, userId: string, table: RecordTable, 
   if (table === 'counselings') return withCounselingDetail(ctx, userId, hydrated, scope);
   if (table === 'tasks') return withTaskPeople(ctx, userId, hydrated);
   if (table === 'awards') return withRecorderNames(ctx, userId, hydrated);
-  if (table === 'duties') return withDutyNames(ctx, userId, hydrated, scope);
+  if (table === 'duties') return withDutyNames(ctx, userId, hydrated as StoredDuty[], scope);
   if (table === 'trainings') return withCourseDetail(ctx, withEvidenceCounts(ctx, hydrated));
   return table === 'goals' ? withGoalProgress(ctx, hydrated as never) : hydrated;
 }
 
-export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTable, scope: Scope, opts: { unitId?: string | null; from?: string | null; to?: string | null; limit?: number; offset?: number; q?: string | null; deleted?: boolean; owner?: 'mine' | null; counted?: (shown: number, total: number) => void } = {}) {
+export function listRecords<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, scope: Scope, opts: { unitId?: string | null; from?: string | null; to?: string | null; limit?: number; offset?: number; q?: string | null; deleted?: boolean; owner?: 'mine' | null; counted?: (shown: number, total: number) => void } = {}): Array<RecordRows[T]> {
   const spec = TABLES[table];
   const readable = readableClause(ctx, scope, user.id, 't', { memberReadable: spec.memberReadable, counselor: spec.counselor, assignee: spec.assignee });
   const bin = binClause(table, user.id);
@@ -171,7 +172,7 @@ export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTab
     const total = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} t WHERE ${where.join(' AND ')}`).get(...params) as { n: number }).n;
     if (total > offset + rows.length) opts.counted(rows.length, total);
   }
-  return listedRows(ctx, user.id, table, rows, scope);
+  return listedRows(ctx, user.id, table, rows, scope) as Array<RecordRows[T]>;
 }
 
 /**
@@ -223,11 +224,13 @@ export function withGoalProgress<T extends Record<string, unknown>>(ctx: AppCont
 }
 
 /** A record as its writer gets it back: as a read of it gives it, with a goal's progress and a duty's names. */
-function readBack(ctx: AppContext, table: RecordTable, id: string, viewerId: string) {
+function readBack<T extends RecordTable>(ctx: AppContext, table: T, id: string, viewerId: string): RecordRows[T] {
   const row = getRecord(ctx, table, id)!;
-  return table === 'goals' ? withGoalProgress(ctx, [row as never])[0] : table === 'duties' ? withDutyNames(ctx, viewerId, [row])[0] as typeof row
-    : table === 'counselings' ? withCounselingDetail(ctx, viewerId, [row])[0] as typeof row
-    : table === 'trainings' ? withCourseDetail(ctx, withEvidenceCounts(ctx, [row]))[0] as typeof row : row;
+  // The table is chosen when the request comes in, so its row is read as a whole row of no fixed type and given its
+  // table's type here, as a list of it is (listRecords). A duty's decoration names its own type.
+  return table === 'goals' ? withGoalProgress(ctx, [row as never])[0] : table === 'duties' ? withDutyNames(ctx, viewerId, [row as StoredDuty])[0] as RecordRows[T]
+    : table === 'counselings' ? withCounselingDetail(ctx, viewerId, [row])[0] as unknown as RecordRows[T]
+    : table === 'trainings' ? withCourseDetail(ctx, withEvidenceCounts(ctx, [row]))[0] as unknown as RecordRows[T] : row as unknown as RecordRows[T];
 }
 
 export function getRecord(ctx: AppContext, table: RecordTable, id: string, { includeDeleted = false } = {}) {
@@ -420,7 +423,7 @@ function assignmentNoteOf(table: RecordTable, body: unknown): string | null {
 
 const noAssignmentForNote = () => badRequest('A note goes with assigning this to someone else.', { fieldErrors: { assignment_note: 'Choose someone to assign it to first.' } });
 
-export function createRecord(ctx: AppContext, user: SessionUser, table: RecordTable, body: unknown, reqKey: object, ip?: string, opts: CreateOptions = {}) {
+export function createRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, body: unknown, reqKey: object, ip?: string, opts: CreateOptions = {}): RecordRows[T] {
   const spec = TABLES[table];
   const assignmentNote = assignmentNoteOf(table, body);
   const data = parse(RECORD_SCHEMAS[table] as never, body) as Record<string, unknown>;
@@ -549,7 +552,7 @@ function tellAssigned(ctx: AppContext, user: SessionUser, table: RecordTable, id
   });
 }
 
-export function updateRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, body: unknown, reqKey: object, ip?: string) {
+export function updateRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, body: unknown, reqKey: object, ip?: string): RecordRows[T] {
   const spec = TABLES[table];
   const row = getRecord(ctx, table, id);
   if (!row) throw notFound('No such record.');
@@ -692,7 +695,7 @@ export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   return { ok: true, id };
 }
 
-export function restoreRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string) {
+export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, reqKey: object, ip?: string): RecordRows[T] {
   const row = getRecord(ctx, table, id, { includeDeleted: true });
   if (!row || !row.deleted_at) throw notFound('No such deleted record.');
   const scope = scopeFor(ctx, user, reqKey);

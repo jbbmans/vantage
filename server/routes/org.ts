@@ -24,7 +24,7 @@ import { readableSubtree, unitDashboard, unitOverview } from '../services/dashbo
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
 import { listPermissions, NAMED_ONLY_BITS, RECORD_READING_BITS, ROLE_TEMPLATE } from '../../shared/permissions.ts';
-import type { AccountRef, Counseling, DirectoryResponse, Duty, Goal, MemberActivity, MemberAward, MemberDetailResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse, Training, Unit } from '../../shared/types.ts';
+import type { AccountRef, Counseling, DirectoryResponse, Goal, MemberActivity, MemberAward, MemberDetailResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse, Training, Unit } from '../../shared/types.ts';
 import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite } from '../services/invites.ts';
 import { assertMayEndInstanceRoles } from '../services/organizations.ts';
 import { mailAllowance, limiters } from '../auth/limiter.ts';
@@ -36,7 +36,7 @@ import { checkRange } from '../lib/dateRange.ts';
 import type { Request } from 'express';
 import { zoneOf } from '../lib/zone.ts';
 import { membershipHistory } from '../services/membership.ts';
-import { withDutyNames } from '../services/duties.ts';
+import { withDutyNames, type StoredDuty } from '../services/duties.ts';
 import { withCounselingDetail } from '../services/counselings.ts';
 import { addResponsibility, assignmentSchema, bulkPersonnel, bulkSchema, changeAssignment, endResponsibility, personnelAccess, personnelRecord, personnelRoster, profileUnitsFor, responsibilitySchema, supervisorCandidates, withPersonnelNote } from '../services/personnelRecords.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
@@ -727,7 +727,7 @@ orgRouter.get('/team/:userId', wrap((req, res) => {
   const activities = scoped('activities', MEMBER_ACTIVITY);
   const awards = scoped('awards', MEMBER_AWARD);
   const dutyList = scoped('duties');
-  const duties = withDutyNames(ctx, req.user.id, dutyList.rows, scope) as unknown as Duty[];
+  const duties = withDutyNames(ctx, req.user.id, dutyList.rows as StoredDuty[], scope);
   // How much evidence each training holds (ADR-0025), where this reader could open it: the files are theirs to list and
   // open by the same rule (canRead), so a count is never given for a training whose files would be refused.
   // Each says what its course values were verified against (ADR-0029): catalog entries name no one.

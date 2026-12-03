@@ -18,7 +18,7 @@ import type { RecordTable } from '../../shared/schemas.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import {
   MENTION_MAX, PEOPLE_MAX, answerSchema, commentBodySchema, isRequestKind, requestSchema,
-  type CommentKind, type DiscussionEntry, type MyRequests, type RequestKind, type RequestState, type RequestSummary, type Speaker, type SpeakersResponse, type Told,
+  type CommentKind, type DiscussionEntry, type MyRequests, type RequestAnswered, type RequestKind, type RequestState, type RequestSummary, type Speaker, type SpeakersResponse, type Told,
 } from '../../shared/workflowMessages.ts';
 
 /**
@@ -345,7 +345,7 @@ function tellMentions(ctx: AppContext, host: Host, actor: SessionUser, commentId
   }
 }
 
-export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, rawBody: unknown, ip?: string) {
+export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, rawBody: unknown, ip?: string): DiscussionEntry & Told {
   const host = openHost(ctx, user, scope, table, id);
   if (host.item) throw badRequest('A case keeps its own notes in its history. Ask a question or ask for a review here instead.', { code: 'case_comment' });
   assertSpeaks(ctx, host, user, scope);
@@ -372,7 +372,7 @@ export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, tab
   return { ...getComment(ctx, commentId)!, told: mentioned.told, not_told: mentioned.not_told };
 }
 
-export function editComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, commentId: string, rawBody: unknown, ip?: string) {
+export function editComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, commentId: string, rawBody: unknown, ip?: string): DiscussionEntry & Told {
   const host = openHost(ctx, user, scope, table, id);
   const existing = entryOn(ctx, host, user, commentId);
   if (existing.author_id !== user.id) throw forbidden('You can only edit your own comment.');
@@ -427,7 +427,7 @@ function addresseeProblem(ctx: AppContext, host: Host, kind: RequestKind, addres
   return null;
 }
 
-export function addRequest(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, raw: unknown, ip?: string) {
+export function addRequest(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, raw: unknown, ip?: string): DiscussionEntry {
   const host = openHost(ctx, user, scope, table, id);
   assertSpeaks(ctx, host, user, scope);
   const input = parse(requestSchema, raw);
@@ -463,7 +463,7 @@ function requestOn(ctx: AppContext, host: Host, user: SessionUser, requestId: st
   return row;
 }
 
-export function answerRequest(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, requestId: string, raw: unknown, ip?: string) {
+export function answerRequest(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, requestId: string, raw: unknown, ip?: string): RequestAnswered {
   const host = openHost(ctx, user, scope, table, id);
   const request = requestOn(ctx, host, user, requestId);
   if (request.addressee_id !== user.id) throw forbidden('Only the person asked answers a request.');
@@ -501,7 +501,7 @@ export function answerRequest(ctx: AppContext, user: SessionUser, scope: Scope, 
   return { request: getComment(ctx, requestId)!, answer: answerId ? getComment(ctx, answerId) : null };
 }
 
-export function withdrawRequest(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, requestId: string, ip?: string) {
+export function withdrawRequest(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, requestId: string, ip?: string): DiscussionEntry {
   const host = openHost(ctx, user, scope, table, id);
   const request = requestOn(ctx, host, user, requestId);
   if (request.author_id !== user.id) throw forbidden('Only the person who asked withdraws a request.');
