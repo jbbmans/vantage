@@ -186,7 +186,7 @@ export interface RosterDivergence {
   rosterWithoutAccount: Array<{ edipi: string; last_name: string; first_name: string; rank_id: string | null; unit_code: string | null }>;
 }
 export interface FieldChange { field: string; from: string | null; to: string | null }
-/** A roster sync plan as the server sums it up: its counts, and the first hundred of each kind. */
+/** A roster sync plan as the server summarises it (summarizePlan in server/services/personnel.ts). */
 export interface SyncPlanSummary {
   source: string;
   rowsSeen: number;

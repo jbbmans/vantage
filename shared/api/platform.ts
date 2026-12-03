@@ -219,6 +219,7 @@ export interface RestoreRecord {
 export interface RestoreStatus { history: RestoreRecord[]; lineage: { kept: boolean; writtenAt: string | null }; usernames: Record<string, string> }
 export interface RecoveryReport { backups: BackupStatus; restores: RestoreStatus }
 
+/** The copy a start kept before it upgraded the database, as the upgrade record names it. */
 /** A copy kept before an upgrade. `trail` says whether its audit trail verified when it was taken, where a start checked. */
 export interface UpgradeCopy { file: string; bytes: number; sha256: string; trail?: { ok: boolean; reason?: string } }
 /**
@@ -280,7 +281,7 @@ export interface JobRun {
 export interface SavedRun extends JobRun { byName: string | null }
 export interface JobsReport { jobs: JobStatus[]; canRun: boolean; kept: { newest: number; exceptions: number; days: number } }
 export interface JobRuns { runs: SavedRun[] }
-/** A run started by hand: the run, or that it goes on past the wait. */
+/** What Run now answers: the run, or that it goes on past the wait. */
 export type RunAnswer = { run: JobRun } | { running: true; startedAt: string };
 
 // Operations, the Database page and each Unit Instance's operations
@@ -379,7 +380,7 @@ export interface MaintenanceReport {
   overrun: boolean;
   maxHours: number;
   tasks: MaintenanceTaskInfo[];
-  /** Maintenance planned ahead, and how far ahead and how long it may be. */
+  /** Maintenance planned ahead (ADR-0053), and how far ahead and how long it may be. */
   scheduled: ScheduledMaintenance[];
   scheduleLimits: { aheadDays: number; longestHours: number };
   history: MaintenanceStep[];
@@ -420,6 +421,7 @@ export interface EmailTest { ok: true; queued: boolean }
 
 // The service at a glance
 
+/** What GET /api/platform/overview answers, as far as the home shows it. */
 export interface PlatformOverview {
   version: string; schemaVersion: number; uptime: number; node: string;
   organizations: { active: number; suspended: number; archived: number; withoutOwner: number };
@@ -473,8 +475,8 @@ export interface PlatformAccounts { accounts: PlatformAccount[] }
 export interface TemporaryPassword { ok: true; password: string; sessionsRevoked: number }
 export interface EdipiCorrected { ok: true; changed: boolean; sessionsRevoked: number }
 
+/** A credential change to an account that holds authority, and the second staff member it waits on (ADR-0013). */
 export type CredentialAction = 'temporary_password' | 'reset_mfa' | 'edipi';
-/** A credential change to an account with authority, asked by one staff member and approved by a second (ADR-0013). */
 export interface CredentialApproval {
   id: string; target_user_id: string; target_username: string; target_name: string; action: CredentialAction; edipi: string | null;
   reason: string; requested_by: string; requested_by_name: string; requested_at: string;
@@ -549,7 +551,7 @@ export interface PlatformUsage { report: UsageReport; minimumCohort: number; cat
 
 // Operational limits (ADR-0053)
 
-/** One operational limit as the Limits page shows it: its bounds, the value in force and its last change. */
+/** One operational limit as the Limits page shows it (ADR-0053). */
 export interface LimitRow {
   key: LimitKey; group: LimitGroup; label: string; hint: string; unit: LimitUnit; env: string; security: boolean; lowering: string | null;
   floor: number; ceiling: number; set: number | null; value: number; held: boolean; lastChange: SettingChange | null;

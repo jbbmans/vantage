@@ -25,7 +25,7 @@ export interface ReportDraft {
   latest_revision: number; version: number; deleted_at: string | null; created_at: string; updated_at: string;
 }
 
-/** GET /api/studio/reports: one page of the packages one may open, newest first; next_cursor names the next, or null. */
+/** One page of the packages one may open, newest first; next_cursor names the page after it, or null on the last. */
 export interface ReportDraftPage { drafts: ReportDraft[]; next_cursor: string | null }
 
 /** A section as a save sends it. */
@@ -73,8 +73,9 @@ export interface SavedRevision { draft: ReportDraft; revision: ReportRevision }
 export interface MetricBreakdown { dimension: string; value: string; totals: MetricFigure[] }
 
 /**
- * GET /api/metrics: every figure without the outcome ids behind it. The page opens a figure's outcomes through
- * /metrics/contributors, a page at a time, so the report stays the size of its figures however many records they count.
+ * The report as /metrics answers it: every figure without the outcome ids behind it. The page opens a figure's outcomes
+ * through /metrics/contributors, a page at a time, so the report stays the size of its figures however many records
+ * they count.
  */
 export interface MetricsReport {
   period: { from: string; to: string };
@@ -94,7 +95,7 @@ export interface MetricContributor {
   user_id: string; unit_id: string | null; value: number; unit: string;
 }
 
-/** GET /api/metrics/contributors: the outcomes behind one figure: how many, what they add to, and the first of them. */
+/** The outcomes behind one figure: how many, what they add to, and the first DRILL_LIMIT of them, newest first. */
 export interface MetricContributorList { count: number; value: number; records: MetricContributor[] }
 
 // Reports (server/services/reports.ts, server/services/analytics.ts)
