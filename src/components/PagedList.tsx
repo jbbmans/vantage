@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { RECORD_COUNTED } from '../../shared/recordLists';
 
@@ -14,6 +15,8 @@ export interface PagedQuery<P extends ListPage = ListPage> {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
+  /** Reading the loaded pages again failed, so the rows on screen are the last ones read. */
+  isRefetchError: boolean;
   error: unknown;
   fetchNextPage: () => Promise<{ isFetchNextPageError: boolean }>;
 }
@@ -51,6 +54,15 @@ export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (
 export function shownOf(shown: number, first: FirstPage | undefined, order: string) {
   if (first?.total == null) return `Showing ${formatNumber(shown)}, ${order}.`;
   return `Showing ${formatNumber(shown)} of ${first.total_more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(Math.max(first.total, shown))}, ${order}.`;
+}
+
+/**
+ * Said once at the top of a paged list whose loaded pages could not be read again, as the Duty page says it: the rows
+ * and the count beside them are the last ones read and may be out of date.
+ */
+export function RefreshFailed({ list, className = 'mb-2' }: { list: Pick<PagedQuery, 'isRefetchError' | 'error'>; className?: string }) {
+  if (!list.isRefetchError) return null;
+  return <p className={cn(className, 'text-xs text-warn')} role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>;
 }
 
 /**
