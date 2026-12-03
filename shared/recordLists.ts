@@ -53,17 +53,16 @@ export interface GoalListFilters extends BinFilter {
 }
 export type ProjectListFilters = BinFilter;
 export type CareerListFilters = BinFilter & PeriodFilter;
+/** The shell's task badge: the one count read without a page, by what the reader holds and whether it is done. */
+export type TaskCountFilters = Pick<TaskListFilters, 'mine' | 'status'>;
 
 export interface RecordListFilters {
   activities: ActivityListFilters; projects: ProjectListFilters; tasks: TaskListFilters; goals: GoalListFilters;
   trainings: CareerListFilters; awards: CareerListFilters; counselings: CareerListFilters;
 }
 
-/**
- * An activity on a list, with whether another readable entry looks like the same work (shared/duplicates.ts), and on
- * someone else's entry their rank and last name.
- */
-export type ListedActivity = Activity & { duplicate: boolean; owner_name?: string };
+/** An activity on a list, with whether another readable entry looks like the same work (shared/duplicates.ts). */
+export type ListedActivity = Activity & { duplicate: boolean };
 /** A project on a list, with what is filed under it that the reader may read. */
 export type ListedProject = Project & { task_count: number; tasks_done: number; activity_count: number };
 export interface RecordListRows {
@@ -93,7 +92,13 @@ export interface RecordListSummaries {
   activities: ActivityListSummary; tasks: TaskListSummary; trainings: TrainingListSummary; awards: AwardListSummary; counselings: CounselingListSummary;
 }
 export type SummarizedTable = keyof RecordListSummaries;
-export const SUMMARIZED_TABLES: readonly SummarizedTable[] = ['activities', 'tasks', 'trainings', 'awards', 'counselings'];
+/**
+ * The lists whose summary is also read without a page (Career's tiles for the sections it does not have open), by their
+ * period and the bin alone. Every other list's summary comes with its first page.
+ */
+export const CAREER_TABLES = ['trainings', 'awards', 'counselings'] as const;
+export type CareerTable = (typeof CAREER_TABLES)[number];
+export const isCareerTable = (v: string): v is CareerTable => (CAREER_TABLES as readonly string[]).includes(v);
 
 /**
  * One page of a list. `next` asks for the page after it and is null on the last. The first page also says how many the

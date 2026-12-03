@@ -13,9 +13,9 @@ import { recordTimeline } from '../services/timeline.ts';
 import { moveCandidates, dutyMoveCandidates } from '../services/recordMoves.ts';
 import { dutyList, dutyListQuery, dutyOptions, dutySummary } from '../services/duties.ts';
 import { dutyReviewQueue } from '../services/dutyReview.ts';
-import { importScreenBody, ownActivities, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport } from '../services/recordLists.ts';
+import { careerSummaryFilter, importScreenBody, ownActivities, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport, taskCountFilter } from '../services/recordLists.ts';
 import { notFound } from '../lib/errors.ts';
-import { SUMMARIZED_TABLES, isRecordListTable, type ActivityImportScreen, type OwnActivities, type ProjectChoices, type RecordListCount, type SummarizedTable } from '../../shared/recordLists.ts';
+import { isCareerTable, isRecordListTable, type ActivityImportScreen, type OwnActivities, type ProjectChoices, type RecordListCount } from '../../shared/recordLists.ts';
 import type { RecordPractice } from '../../shared/api/record.ts';
 
 export const recordRouter = Router();
@@ -69,14 +69,17 @@ recordRouter.get('/lists/projects/choices', wrap((req, res) => {
 // Readiness: the reader's own activities, whole, with how many there are should a lowered limit ever cut them.
 recordRouter.get('/lists/activities/own', wrap((req, res) => res.json(ownActivities(req.ctx, req.user, scopeFor(req.ctx, req.user, req), clientIp(req)) satisfies OwnActivities)));
 recordRouter.post('/lists/activities/screen', wrap((req, res) => res.json(screenActivityImport(req.ctx, req.user, parse(importScreenBody, req.body).rows) satisfies ActivityImportScreen)));
+// Read without a page, and so not audited: Career's tiles by period alone, and the shell's task badge. Any other list's
+// summary and count come with its first page, which is audited as the rows it gives.
 recordRouter.get('/lists/:table/summary', wrap((req, res) => {
   const table = listTable(req.params.table);
-  if (!(SUMMARIZED_TABLES as readonly string[]).includes(table)) throw notFound('This list has no summary.');
-  res.json(recordListSummary(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table as SummarizedTable, recordListQuery(table, req.query)));
+  if (!isCareerTable(table)) throw notFound('The summary of this list comes with its first page.');
+  res.json(recordListSummary(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, careerSummaryFilter(req.query)));
 }));
 recordRouter.get('/lists/:table/count', wrap((req, res) => {
   const table = listTable(req.params.table);
-  res.json(recordListCount(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, recordListQuery(table, req.query)) satisfies RecordListCount);
+  if (table !== 'tasks') throw notFound('The count of this list comes with its first page.');
+  res.json(recordListCount(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, taskCountFilter(req.query)) satisfies RecordListCount);
 }));
 recordRouter.get('/lists/:table', wrap((req, res) => {
   const table = listTable(req.params.table);
