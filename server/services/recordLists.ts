@@ -339,9 +339,10 @@ function summaryOf(ctx: AppContext, user: SessionUser, scope: Scope, table: Summ
         COALESCE(SUM(CASE WHEN t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?)) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
         COALESCE(SUM(TRIM(COALESCE(t.result, ''), ${BLANK}) <> ''), 0) AS with_outcome ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; dollars: number; with_outcome: number };
     const base = baseWhere(ctx, user, scope, 'activities', q.deleted);
-    const shared = (ctx.db.prepare(`SELECT EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')} AND t.user_id <> ?) AS shared`).get(...base.params, user.id) as { shared: number }).shared;
+    const held = ctx.db.prepare(`SELECT EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')} AND t.user_id <> ?) AS shared,
+        EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')}) AS entries`).get(...base.params, user.id, ...base.params) as { shared: number; entries: number };
     return {
-      count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_outcome, duplicates: dup.ids.size, has_shared: shared === 1,
+      count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_outcome, duplicates: dup.ids.size, has_shared: held.shared === 1, has_entries: held.entries === 1,
       ...(dup.more ? { duplicates_more: true } : {}),
     } satisfies ActivityListSummary;
   }

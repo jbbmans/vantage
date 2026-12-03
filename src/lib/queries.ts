@@ -121,14 +121,16 @@ export const useDutyPages = (who: api.DutyTab, filters: api.DutyListFilters, ena
 /**
  * A record list a page at a time (ADR-0032 §1), in its table's order or the Activities page's sort. Under
  * ['records', table], so whatever refreshes the table refreshes its pages; the first page says how many the list holds
- * (`total`, `total_more`) and what it adds up (`summary`).
+ * (`total`, `total_more`) and what it adds up (`summary`). `keepPrevious` keeps the last list on screen while one with
+ * other filters is read, as a search does as it is typed.
  */
-export const useRecordPages = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true) => useInfiniteQuery({
+export const useRecordPages = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true, keepPrevious = false) => useInfiniteQuery({
   queryKey: ['records', table, 'page', filters],
   queryFn: ({ pageParam }) => api.recordListPage(table, filters, pageParam),
   initialPageParam: null as string | null,
   getNextPageParam: (last: RecordListPage<T>) => last.next,
   enabled,
+  placeholderData: keepPrevious ? keepPreviousData : undefined,
 });
 /** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
 export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerSummaryFilters, enabled = true) =>
@@ -138,9 +140,12 @@ export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enable
   useQuery({ queryKey: ['records', table, 'count', filters], queryFn: () => api.recordListCount(table, filters), enabled });
 /** The shell's task badge: every open task the reader may read, as it has always counted them. */
 export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { status: 'open' }, enabled);
-/** The projects a form offers to file under, with the one it already holds. */
+/**
+ * The projects a form offers to file under, with the one it already holds. The choices stay on screen while those for
+ * another project are read, so picking one never empties the list it was picked from.
+ */
 export const useProjectChoices = (include?: string | null, enabled = true) =>
-  useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled });
+  useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled, placeholderData: keepPreviousData });
 /** Readiness: the reader's own activities, whole, and how many there are (more than the rows only if a lowered limit cut them). */
 export const useOwnActivities = (enabled = true) => useQuery({ queryKey: ['records', 'activities', 'own'], queryFn: api.ownActivities, enabled });
 /** A CSV import's rows screened on the server against the reader's own activities, before anything is imported. */

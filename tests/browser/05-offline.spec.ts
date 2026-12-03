@@ -13,6 +13,8 @@ test('an entry saved offline is queued on the device and synced when the network
   await context.setOffline(false);
   await expect(page.getByRole('status').filter({ hasText: /1 queued entry synced/ })).toBeVisible({ timeout: 15_000 });
   await page.goto('/records');
+  // Found by search: the list is read a page at a time, and a shared database holds entries dated after it.
+  await page.getByLabel('Search records').fill('Briefed 14 Marines');
   await expect(page.getByRole('link', { name: /Briefed 14 Marines/ })).toBeVisible();
 });
 

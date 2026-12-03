@@ -276,16 +276,22 @@ test('the first page adds up the whole filtered list as the page did, and Career
   const metrics = app.ctx.runtime.metrics;
   const sum = (rows: R[]) => { const m = aggregateMetrics(rows, metrics); return { count: rows.length, summable_dollars: m.totalDollars, with_outcome: m.withOutcome }; };
   const first = await get(sgt.token, '/api/record/lists/activities?limit=1');
-  assert.deepEqual(first.body.summary, { ...sum(all), duplicates: 3, has_shared: true });
+  assert.deepEqual(first.body.summary, { ...sum(all), duplicates: 3, has_shared: true, has_entries: true });
   assert.ok(first.body.summary.summable_dollars > 0 && first.body.summary.summable_dollars < sum(all.map((r) => ({ ...r, dollar_type: null }))).summable_dollars, 'a reviewed amount does not add up');
   // Filtered: the count and the dollars follow the filters; the duplicates and whether any are shared do not, as before.
   const mine = await get(sgt.token, '/api/record/lists/activities?owner=mine&limit=1');
-  assert.deepEqual(mine.body.summary, { ...sum(all.filter((r) => r.user_id === sgt.id)), duplicates: 3, has_shared: true });
+  assert.deepEqual(mine.body.summary, { ...sum(all.filter((r) => r.user_id === sgt.id)), duplicates: 3, has_shared: true, has_entries: true });
   // The duplicates kept are the screen's, counted and added up as the rows the pages give.
   const dups = await walk(sgt.token, 'activities', 'quality=duplicates', 1);
   assert.deepEqual(idsOf(dups).sort(), ['act-dup-1', 'act-dup-2', 'act-sgt-dup']);
-  assert.deepEqual(dups[0].summary, { ...sum(all.filter((r) => idsOf(dups).includes(r.id))), duplicates: 3, has_shared: true });
-  assert.deepEqual((await get(b.token, '/api/record/lists/activities?limit=1')).body.summary, { count: 1, summable_dollars: 0, with_outcome: 0, duplicates: 0, has_shared: false });
+  assert.deepEqual(dups[0].summary, { ...sum(all.filter((r) => idsOf(dups).includes(r.id))), duplicates: 3, has_shared: true, has_entries: true });
+  assert.deepEqual((await get(b.token, '/api/record/lists/activities?limit=1')).body.summary, { count: 1, summable_dollars: 0, with_outcome: 0, duplicates: 0, has_shared: false, has_entries: true });
+  // Nothing matching is not nothing logged: whether there is any entry at all goes by the live list (or the bin), not the filters.
+  const none = (await get(b.token, '/api/record/lists/activities?q=no%20such%20entry')).body;
+  assert.deepEqual([none.rows.length, none.summary.count, none.summary.has_entries], [0, 0, true]);
+  assert.equal((await get(b.token, '/api/record/lists/activities?deleted=1')).body.summary.has_entries, false, 'an empty recycle bin');
+  const fresh = await app.register('rlfresh');
+  assert.equal((await get(fresh.token, '/api/record/lists/activities?q=no%20such%20entry')).body.summary.has_entries, false, 'nothing logged yet');
   const later = await get(sgt.token, `/api/record/lists/activities?limit=1&cursor=${encodeURIComponent(first.body.next)}`);
   assert.equal(later.body.summary, undefined);
 
@@ -376,7 +382,7 @@ test('the recycle bin is the reader’s own, a counseling draft its counselor’
   assert.deepEqual(idsOf(await walk(sgt.token, 'counselings', 'deleted=1')), ['cns-binned-draft']);
   assert.deepEqual(idsOf(await walk(a[2].token, 'counselings', 'deleted=1')), [], 'not its Marine’s');
   const bin = await get(sgt.token, '/api/record/lists/activities?deleted=1');
-  assert.deepEqual([bin.body.total, bin.body.summary.has_shared], [1, false]);
+  assert.deepEqual([bin.body.total, bin.body.summary.has_shared, bin.body.summary.has_entries], [1, false, true]);
 });
 
 test('a page asks within bounds: its list, its size, its filters, its dates and its cursor', async () => {

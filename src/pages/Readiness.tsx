@@ -4,7 +4,7 @@ import { Save, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Panel, Badge, NumberInput, Skeleton, Switch } from '@/components/ui/primitives';
 import { PageShell } from '@/components/common';
 import { useToast } from '@/components/ui/toast';
-import { keys, useActivities, useFitnessReports, useIdentity, useReadiness, useTrack } from '@/lib/queries';
+import { keys, useFitnessReports, useOwnActivities, useReadiness, useTrack } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { ARQ_BANDS, recommend, fitnessClass, EFFORT_ORDER } from '../../shared/jepes';
 import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS, MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
@@ -12,6 +12,7 @@ import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, EVIDENCE_LEVELS, 
 import { STRENGTH_MAX } from '../../shared/writer/strength';
 import { EVAL_REFERENCES, EVAL_VERIFIED, REC_KINDS } from '../../shared/evalRefs';
 import { RIFLE_QUALS, MCMAP_BELTS, DEGREES, PME_STATUS } from '../../shared/constants';
+import { formatNumber } from '../../shared/metrics';
 import { areaBalance } from '../../shared/narrative';
 import { areaAmong, areasFor, daysUntil, FITREP_SECTIONS } from '../../shared/evaluationTracks';
 import { EstimateBreakdown, EstimateSources, EstimateTotal, showRange, totalText } from '@/components/JepesEstimate';
@@ -57,9 +58,10 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const toast = useToast();
   const qc = useQueryClient();
   const track = useTrack();
-  const { data: identity } = useIdentity();
   const { data: readiness, isPending } = useReadiness();
-  const { data: activities } = useActivities();
+  // Only the reader's own entries, whole: nobody else's are read for this page, and the unit's never crowd them out.
+  const ownList = useOwnActivities();
+  const own = ownList.data;
   const fitness = useFitnessReports(track === 'fitrep');
   const [form, setForm] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -70,7 +72,13 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
   const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
 
-  const mine = useMemo(() => (activities || []).filter((a) => a.user_id === identity?.user.id), [activities, identity?.user.id]);
+  const mine = useMemo(() => own?.rows ?? [], [own]);
+  // Own entries stop at the per-person record limit; should a lowered limit leave more, the figures say they count part.
+  // Entries that could not load are said to be missing, never read as none logged.
+  const cut = own && own.total > own.rows.length
+    ? <p className="mb-3 text-xs text-warn">Counting {formatNumber(own.rows.length)} of your {formatNumber(own.total)} entries: the rest are past this Unit Instance’s per-person limit.</p>
+    : !own && ownList.isError ? <p role="alert" className="mb-3 text-xs text-bad">Your entries could not load, so nothing here counts them. {api.errorText(ownList.error)}</p>
+      : null;
   // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
   const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => a.result).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
   const profile = useMemo(() => ({ ...(readiness || {}), ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])) }), [readiness, form]);
@@ -91,7 +99,8 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => a.result).length }; }, [mine, period]);
   const daysToEnd = daysUntil(form.fitrep_period_end || null);
   const annual = useMemo(() => annualEnd(String(readiness?.rank_grade || '')), [readiness?.rank_grade]);
-  const recs = useMemo(() => (track === 'fitrep' ? recommendFitrep(profile, fitrepStats, { evidence, daysToEnd }) : recommend(profile, stats)), [track, profile, stats, fitrepStats, evidence, daysToEnd]);
+  // Until the entries are in, the steps leave them out rather than coach from an empty list.
+  const recs = useMemo(() => (track === 'fitrep' ? recommendFitrep(profile, own ? fitrepStats : {}, { evidence: own ? evidence : [], daysToEnd }) : recommend(profile, own ? stats : {})), [track, profile, own, stats, fitrepStats, evidence, daysToEnd]);
   const ref = EVAL_REFERENCES[track];
   const [effortSort, setEffortSort] = useState(false);
   const byEffort = (list: Recommendation[]) => (effortSort ? [...list].sort((a, b) => EFFORT_ORDER[a.effort] - EFFORT_ORDER[b.effort] || b.priority - a.priority) : list);
@@ -145,6 +154,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
         lede="Your rank reports on a fitness report. The record is your Master Brief Sheet: here each report you received is worked the published way, with what the coming one needs and the evidence behind every attribute your Reporting Senior marks."
         actions={<Button variant="primary" onClick={submit} loading={save.isPending} disabled={!dirty}><Save className="h-4 w-4" />Save</Button>}
       >
+        {cut}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
             <Panel title="Your figures" subtitle="Enter what MOL shows; leave unknowns blank">
@@ -169,7 +179,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               <ComingReport reports={reports} />
             </Panel>
             <Panel title="Evidence strength" subtitle={period.from || period.to ? `For the coming report: entries ${period.from ? `from ${period.from} ` : ''}${period.to ? `to ${period.to}` : 'on'}${staleEnd ? `. The period end above is on or before your last report: set the coming one's.` : ''}` : 'Every entry, until you add your last report or the period end'}>
-              <div className="space-y-3">{evidence.map((s) => (
+              {ownList.isPending ? <Skeleton className="h-24" /> : !own ? <p className="text-sm text-ink-3">Your entries could not load, so there is no evidence to grade.</p> : <div className="space-y-3">{evidence.map((s) => (
                 <section key={s.key} aria-labelledby={`evidence-${s.section}`} className="rounded-lg border border-line p-3">
                   <div className="flex items-baseline justify-between gap-2"><h3 id={`evidence-${s.section}`} className="text-md font-semibold text-ink">Section {s.section}: {s.title}</h3><span className="fig text-xs text-ink-3">{s.entries} {s.entries === 1 ? 'entry' : 'entries'}{s.tagged ? `, ${s.tagged} tagged here` : ''}</span></div>
                   {s.section === 'H' && <p className="text-2xs text-ink-3">For when you served as a reporting official in the period: the evaluations you conducted, or required others to conduct.</p>}
@@ -180,7 +190,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
                     </li>
                   ))}</ul>
                 </section>
-              ))}</div>
+              ))}</div>}
               <p className="mt-3 text-2xs text-ink-3">Each entry is graded by the five strength points the Section C draft uses. Strong takes two entries at {STRONG_ENTRY} or more of {STRENGTH_MAX}, Some one, Thin has entries below {STRONG_ENTRY}, and None has none. It grades the evidence, never you. Sections and attributes per {FITREP_SECTIONS.length === 5 ? ref.citation : ref.order}.</p>
             </Panel>
           </div>
@@ -203,6 +213,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
       lede="Your JEPES estimate from the order’s published tables, the reason for each part, and where the points are. Your score of record is the one on MOL."
       actions={<Button variant="primary" onClick={submit} loading={save.isPending} disabled={!dirty}><Save className="h-4 w-4" />Save</Button>}
     >
+      {cut}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Panel title="Your JEPES estimate" subtitle={est.grade ? `${est.gradeLabel} tables` : 'Your rank is not set, so both the Lance Corporal and Corporal tables are read'}>
