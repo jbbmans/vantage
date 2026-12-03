@@ -1,4 +1,5 @@
-import type { FUNDS_CHECK_RESULTS, Stage } from './caseModel.ts';
+import type { Stage } from './caseModel.ts';
+import type { EntryInput } from './caseSchemas.ts';
 import type { CandidateCalculation, LifecycleCalculation, Procedure, ShortfallCalculation, StepProgress } from './procedures.ts';
 import type { CONTRIBUTION_DEFINITIONS } from './record.ts';
 import type { CaseDiagnosis } from './caseDiagnosis.ts';
@@ -22,8 +23,11 @@ export type CalculationBody = { version: string; title: string; formula_text: st
   | (ShortfallCalculation & { formula: 'umt_award_shortfall' })
 );
 
-/** A funds check's body as it is recorded (shared/caseSchemas.ts): its result, and where it was read and what was said. */
-export interface FundsCheckBody { result: (typeof FUNDS_CHECK_RESULTS)[number]; system?: string | null; reference?: string | null; text?: string | null }
+/**
+ * A funds check's body as recordEntry() stores it (server/services/cases.ts): the entry without its kind, step and
+ * supersedes, with the request's fingerprint when it came with an idempotency key.
+ */
+export type FundsCheckBody = Omit<Extract<EntryInput, { kind: 'funds_check' }>, 'kind' | 'step' | 'supersedes'> & { request_fingerprint?: string };
 
 export interface CasePerson { id: string; name: string; rank: string | null }
 
