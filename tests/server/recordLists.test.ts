@@ -447,6 +447,13 @@ test('Readiness reads only the reader’s own activities, and a cut of them woul
   const own = await get(sgt.token, '/api/records/activities?owner=mine');
   assert.equal(own.status, 200);
   assert.deepEqual(own.body.map((r: R) => r.id).sort(), ['act-sgt-1', 'act-sgt-2', 'act-sgt-dup']);
+  // The read Readiness makes: the same rows, and how many there are, which a page can read where it cannot read a header.
+  const before = auditCount(sgt.id, 'activities');
+  const whole = await get(sgt.token, '/api/record/lists/activities/own');
+  assert.equal(whole.status, 200);
+  assert.deepEqual([whole.body.rows.map((r: R) => r.id), whole.body.total], [own.body.map((r: R) => r.id), 3]);
+  assert.equal(auditCount(sgt.id, 'activities'), before, 'their own entries are no one else’s read');
+  assert.deepEqual((await get(b.token, '/api/record/lists/activities/own')).body.rows.map((r: R) => r.id), ['act-bravo']);
   const capped = await startApp({ VANTAGE_MAX_RECORDS_PER_USER: '3' });
   try {
     const lead = await capped.setupOperator();
@@ -454,6 +461,8 @@ test('Readiness reads only the reader’s own activities, and a cut of them woul
     const cut = await capped.call('GET', '/api/records/activities?owner=mine', { token: lead.token });
     assert.equal(cut.body.length, 3);
     assert.equal(cut.headers.get('x-vantage-rows'), '3/5', 'a lowered limit that leaves someone holding more says so');
+    const told = await capped.call('GET', '/api/record/lists/activities/own', { token: lead.token });
+    assert.deepEqual([told.body.rows.length, told.body.total], [3, 5], 'and so does the read a page makes');
   } finally { await capped.close(); }
 });
 
@@ -530,6 +539,7 @@ test('the client asks for a page, a summary, a count, the choices and the import
     recordListCount: (table: string, filters: object) => Answer;
     projectChoices: (include?: string | null) => Answer;
     screenActivityImport: (rows: R[]) => Answer;
+    ownActivities: () => Answer;
   };
   const real = globalThis.fetch;
   const asked: string[] = [];
@@ -549,6 +559,7 @@ test('the client asks for a page, a summary, a count, the choices and the import
     assert.equal((await client.recordListCount('tasks', { status: 'open' })).total_more, false);
     assert.ok((await client.projectChoices('prj-sgt')).projects.some((p: R) => p.id === 'prj-sgt'));
     assert.deepEqual((await client.screenActivityImport([{ index: 0, title: 'Something new', date: '2025-06-05' }])).exact, []);
+    assert.ok((await client.ownActivities()).rows.every((r: R) => r.user_id === sgt.id));
   } finally {
     fetch.mock.restore();
     if (previous) Object.defineProperty(globalThis, 'window', previous); else delete (globalThis as { window?: unknown }).window;
@@ -560,5 +571,6 @@ test('the client asks for a page, a summary, a count, the choices and the import
     'GET /api/record/lists/tasks/count?status=open',
     'GET /api/record/lists/projects/choices?include=prj-sgt',
     'POST /api/record/lists/activities/screen',
+    'GET /api/record/lists/activities/own',
   ]);
 });

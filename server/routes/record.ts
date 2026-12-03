@@ -13,9 +13,9 @@ import { recordTimeline } from '../services/timeline.ts';
 import { moveCandidates, dutyMoveCandidates } from '../services/recordMoves.ts';
 import { dutyList, dutyListQuery, dutyOptions, dutySummary } from '../services/duties.ts';
 import { dutyReviewQueue } from '../services/dutyReview.ts';
-import { importScreenBody, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport } from '../services/recordLists.ts';
+import { importScreenBody, ownActivities, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport } from '../services/recordLists.ts';
 import { notFound } from '../lib/errors.ts';
-import { SUMMARIZED_TABLES, isRecordListTable, type ActivityImportScreen, type ProjectChoices, type RecordListCount, type SummarizedTable } from '../../shared/recordLists.ts';
+import { SUMMARIZED_TABLES, isRecordListTable, type ActivityImportScreen, type OwnActivities, type ProjectChoices, type RecordListCount, type SummarizedTable } from '../../shared/recordLists.ts';
 import type { RecordPractice } from '../../shared/api/record.ts';
 
 export const recordRouter = Router();
@@ -66,6 +66,8 @@ recordRouter.get('/lists/projects/choices', wrap((req, res) => {
   const include = typeof req.query.include === 'string' && req.query.include ? req.query.include.slice(0, 100) : null;
   res.json(projectChoices(req.ctx, req.user, scopeFor(req.ctx, req.user, req), include, clientIp(req)) satisfies ProjectChoices);
 }));
+// Readiness: the reader's own activities, whole, with how many there are should a lowered limit ever cut them.
+recordRouter.get('/lists/activities/own', wrap((req, res) => res.json(ownActivities(req.ctx, req.user, scopeFor(req.ctx, req.user, req), clientIp(req)) satisfies OwnActivities)));
 recordRouter.post('/lists/activities/screen', wrap((req, res) => res.json(screenActivityImport(req.ctx, req.user, parse(importScreenBody, req.body).rows) satisfies ActivityImportScreen)));
 recordRouter.get('/lists/:table/summary', wrap((req, res) => {
   const table = listTable(req.params.table);

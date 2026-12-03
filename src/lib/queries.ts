@@ -181,6 +181,8 @@ export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { st
 /** The projects a form offers to file under, with the one it already holds. */
 export const useProjectChoices = (include?: string | null, enabled = true) =>
   useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled });
+/** Readiness: the reader's own activities, whole, and how many there are (more than the rows only if a lowered limit cut them). */
+export const useOwnActivities = (enabled = true) => useQuery({ queryKey: ['records', 'activities', 'own'], queryFn: api.ownActivities, enabled });
 /** A CSV import's rows screened on the server against the reader's own activities, before anything is imported. */
 export const useActivityImportScreen = () => useMutation({ mutationFn: (rows: ImportScreenRow[]) => api.screenActivityImport(rows) });
 /** What the Duty page adds up from all of the reader's duty, and how many each tab holds. */

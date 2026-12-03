@@ -3,7 +3,7 @@ import type { DutyCandidatesResponse, DutyOptionsResponse, DutyStatus } from '..
 import type { DutyReviewQueueResponse } from '../../../shared/dutyReview';
 import type { MoveCandidatesResponse, TimelineResponse } from '../../../shared/recordKinds';
 import type {
-  ActivityImportScreen, ImportScreenRow, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable, SummarizedTable,
+  ActivityImportScreen, ImportScreenRow, OwnActivities, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable, SummarizedTable,
 } from '../../../shared/recordLists';
 import type { RecordRows } from '../../../shared/types';
 import type { CareerOverview, CareerStep, Contribution, DraftFromWork, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
@@ -57,6 +57,8 @@ export const recordListCount = <T extends RecordListTable>(table: T, filters: Re
   api.get<RecordListCount>(`/record/lists/${table}/count?${listQuery(filters)}`);
 /** The projects the reader may file an entry or a task under, with the one a form already holds when they may read it. */
 export const projectChoices = (include?: string | null) => api.get<ProjectChoices>(`/record/lists/projects/choices${include ? `?include=${encodeURIComponent(include)}` : ''}`);
+/** The reader's own activities, whole, with how many there are: more than the rows only if a lowered limit cut them. */
+export const ownActivities = () => api.get<OwnActivities>('/record/lists/activities/own');
 /** A CSV file's rows screened against the reader's own activities: which update one, and which repeat one. */
 export const screenActivityImport = (rows: ImportScreenRow[]) => api.post<ActivityImportScreen>('/record/lists/activities/screen', { rows });
 

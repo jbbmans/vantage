@@ -108,6 +108,13 @@ export interface RecordListPage<T extends RecordListTable> {
   summary?: T extends SummarizedTable ? RecordListSummaries[T] : never;
 }
 
+/**
+ * The reader's own live activities, whole, as Readiness reads them (GET /api/record/lists/activities/own): nobody else's,
+ * so the unit's entries never crowd them out. Own entries cannot pass the per-person record limit, which is the whole
+ * list's cap; should a lowered limit leave someone holding more, `total` is more than the rows given, and the page says so.
+ */
+export interface OwnActivities { rows: Array<RecordRows['activities']>; total: number }
+
 /** How many rows a list holds with its filters, counted up to RECORD_COUNTED: a badge's figure. */
 export interface RecordListCount { total: number; total_more: boolean }
 
