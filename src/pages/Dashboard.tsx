@@ -98,13 +98,16 @@ export default function Dashboard() {
   // A task left off Today's page may be one that needs the person or one that waits, so both counts are "or more" then.
   const waitingCapped = openAsked >= REQUESTS_LISTED || Boolean(cut.tasks);
   const capped = (requests.data?.asked_of_you.length ?? 0) >= REQUESTS_LISTED || waitingCapped;
+  // Soonest due first, a cut page whose last task is overdue is overdue throughout, and those past it may be too.
+  const lastTask = tasks?.at(-1);
+  const overdueCapped = Boolean(cut.tasks && lastTask?.due_date && lastTask.due_date < today);
   // The list waits for every read it is built from, so it does not settle in one order and then move. A read that fails
   // is said, and the list never claims nothing needs the person while part of it is missing.
   const sources = [assigned, requests, taskList, drafts, career, duty, goalList, readinessRead];
   const loading = sources.some((q) => q.isPending);
   const failed = sources.some((q) => q.isError && !q.data);
   const retry = () => { for (const q of sources) if (q.isError) q.refetch(); };
-  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped, waitingCapped });
+  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped, overdueCapped, waitingCapped });
   const leader = view?.level === 'full';
   const holding = list.needs.some((n) => n.kind === 'work') || list.waiting.work.length > 0;
   // The next career step is in "Your record and development" unless that same step is in the list.
