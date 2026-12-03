@@ -7,6 +7,7 @@ import { newId, now } from '../lib/ids.ts';
 import { sha256 } from '../lib/crypto.ts';
 import { audit } from './audit.ts';
 import { addMember, assertMayGrantRole, getUnit, guardSelfReach, mayCarryRole, type RoleRow } from './org.ts';
+import type { Ok } from '../../shared/api/common.ts';
 
 /** Codes are read out at formation and typed on phones, so case, spaces and the hyphen do not matter. */
 const HASH = (code: string) => {
@@ -82,7 +83,7 @@ export function listInvites(ctx: AppContext, scope: Scope, unitId: string) {
   return rows.map(publicView);
 }
 
-export function revokeInvite(ctx: AppContext, actor: SessionUser, scope: Scope, unitId: string, inviteId: string, ip?: string) {
+export function revokeInvite(ctx: AppContext, actor: SessionUser, scope: Scope, unitId: string, inviteId: string, ip?: string): Ok {
   assertMayInvite(scope, unitId);
   const r = ctx.db.prepare('UPDATE unit_invites SET revoked_at = ? WHERE id = ? AND unit_id = ? AND revoked_at IS NULL').run(now(), inviteId, unitId);
   if (!r.changes) throw notFound('No such live invite.');

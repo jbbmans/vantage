@@ -11,6 +11,8 @@ import { releaseClaimsOnDeparture } from './work.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { noteMembershipEnd, noteMembershipStart, type EndReason, type StartReason } from './membership.ts';
 import { endPersonnelOnDeparture } from './personnelRecords.ts';
+import type { OrgStatus, OrgSummary, UnitView } from '../../shared/api/me.ts';
+import type { LeadershipTransferred, MoveResult } from '../../shared/api/org.ts';
 
 export interface UnitRow { id: string; code: string; name: string; short_name: string | null; echelon: string; location: string | null; parent_id: string | null; owner_user_id: string | null; active: number; created_at: string }
 
@@ -296,7 +298,7 @@ export function archiveUnit(ctx: AppContext, actor: SessionUser, scope: Scope, u
   audit(ctx, { actor_id: actor.id, action: 'archive_unit', entity: 'unit', entity_id: unitId, unit_id: unitId, subject_id: unit.owner_user_id || null, ip });
 }
 
-export function transferOwnership(ctx: AppContext, actor: SessionUser, unitId: string, successorId: string, ip?: string) {
+export function transferOwnership(ctx: AppContext, actor: SessionUser, unitId: string, successorId: string, ip?: string): LeadershipTransferred {
   const unit = getUnit(ctx, unitId);
   if (!unit) throw notFound('No such unit.');
   if (!isUnitOwner(ctx, actor.id, unitId) && !orgCan(scopeFor(ctx, actor), 'org.units', orgOfUnit(ctx, unitId))) throw forbidden('Only the current Unit Leader or a Unit Manager of the Unit Instance can transfer leadership.');
@@ -519,7 +521,6 @@ export function validateRoleGrant(ctx: AppContext, actor: SessionUser, scope: Sc
 /** The entries a Marine logs about their own work. Team tasks, projects and goals stay with the team; awards and counselings are written by leaders. */
 const OWN_ENTRY_TABLES = ['activities', 'trainings'] as const;
 
-export interface MoveResult { roles: string[]; rolesSkipped: string[]; entriesMoved: number; recordsFrozen: number; claimsReleased: number; sessionsRevoked: number }
 
 /**
  * Moving a Marine between teams is a removal and an enrollment in one step: the actor must manage members of
@@ -575,8 +576,6 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
   return { roles, rolesSkipped, ...result, sessionsRevoked: invalidateUserSessions(ctx, userId) };
 }
 
-export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
-
 /**
  * The views a person can switch between, in tree order: a command, then the teams beneath it. "full" means they
  * can read the unit's shared records; "overview" is the roster, goals and aggregate totals a member sees.
@@ -604,17 +603,12 @@ export function viewsFor(ctx: AppContext, scope: Scope): { views: UnitView[]; de
   return { views, defaultViewId: led?.id ?? own?.id ?? (scope.primaryUnitId && allowed.has(scope.primaryUnitId) ? scope.primaryUnitId : views[0]?.id ?? null) };
 }
 
-export interface OrgSummary {
-  id: string; name: string; short_name: string | null; status: string; root_unit_id: string | null;
-  roles: string[]; permissions: string[]; expiresAt: string | null; member: boolean;
-}
-
 /** The organizations a person belongs to or holds a role in, with what they may do in each (ADR-0006). */
 export function orgSummaries(ctx: AppContext, scope: Scope): OrgSummary[] {
   const ids = [...new Set([...scope.orgIds, ...Object.keys(scope.orgs)])];
   if (!ids.length) return [];
   const rows = ctx.db.prepare('SELECT id, name, short_name, status, root_unit_id FROM organizations WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name')
-    .all(JSON.stringify(ids)) as Array<{ id: string; name: string; short_name: string | null; status: string; root_unit_id: string | null }>;
+    .all(JSON.stringify(ids)) as Array<{ id: string; name: string; short_name: string | null; status: OrgStatus; root_unit_id: string | null }>;
   return rows.map((o) => ({
     ...o,
     roles: scope.orgs[o.id]?.roles ?? [],

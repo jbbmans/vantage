@@ -5,7 +5,7 @@ import { wrap, parse, clientIp } from '../lib/http.ts';
 import { badRequest, forbidden, notFound, HttpError } from '../lib/errors.ts';
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
 import { scopeFor, unitsWith, PERMISSIONS, detailUnitsFor, orgOfUnit } from '../authz/scope.ts';
-import { profileSchema, passwordField, readinessSchema, prefsSchema, emailField, formEdipiSchema, fitnessReportSchema } from '../../shared/schemas.ts';
+import { profileSchema, passwordField, readinessSchema, prefsSchema, emailField, formEdipiSchema, fitnessReportSchema, type Prefs } from '../../shared/schemas.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
 import { withPersonnelNote } from '../services/personnelRecords.ts';
 import { hashPassword, verifyPassword, encryptSecret, decryptSecret, sha256 } from '../lib/crypto.ts';
@@ -38,6 +38,8 @@ import { myRequests } from '../services/comments.ts';
 import { NOTICE_GROUPS } from '../../shared/notifications.ts';
 import { limitOf } from '../services/limits.ts';
 import { liveNotices } from '../services/announcements.ts';
+import type { Ok } from '../../shared/api/common.ts';
+import type { DigestPreview, EmailConfirmed, FormEdipiSaved, Identity, OtherSessionsRevoked, PasskeyAdded, PasskeyRegistrationOptions, PasskeyRemoved, Passkeys, PasswordChanged, ProfileSaved, Readiness, RecoveryCodes, SessionRevoked, Sessions, TotpSetup } from '../../shared/api/me.ts';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -45,7 +47,7 @@ meRouter.use(requireAuth);
 meRouter.get('/', wrap((req, res) => {
   const ctx = req.ctx;
   const scope = scopeFor(ctx, req.user, req);
-  const rank = req.user.rank_id ? ctx.db.prepare('SELECT * FROM ranks WHERE id = ?').get(req.user.rank_id) : null;
+  const rank = req.user.rank_id ? ctx.db.prepare('SELECT * FROM ranks WHERE id = ?').get(req.user.rank_id) as Rank : null;
   const passkeys = (ctx.db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(req.user.id) as { n: number }).n;
   let prefs = {};
   try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {}
@@ -87,7 +89,7 @@ meRouter.get('/', wrap((req, res) => {
     session: { id: req.sessionId.slice(0, 12), method: req.sessionRow.method, sudoUntil: req.sessionRow.sudo_until, stepUp },
     demo: ctx.config.accessMode === 'demo' ? demoStatus(ctx, req.user.id) : null,
     instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone },
-  });
+  } satisfies Identity);
 }));
 
 /**
@@ -132,10 +134,10 @@ meRouter.put('/profile', wrap((req, res) => {
   }
   const sets: string[] = []; const vals: unknown[] = [];
   for (const [k, v] of Object.entries(body)) { if (v === undefined) continue; sets.push(`${k} = ?`); vals.push(v); }
-  if (!sets.length) return res.json({ ok: true, changed: [] });
+  if (!sets.length) return res.json({ ok: true, changed: [] } satisfies ProfileSaved);
   withPersonnelNote(ctx, { actorId: req.user.id, source: 'self' }, () => ctx.db.prepare(`UPDATE users SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...vals, now(), req.user.id));
   audit(ctx, { actor_id: req.user.id, action: 'edit_profile', entity: 'user', entity_id: req.user.id, subject_id: req.user.id, detail: Object.keys(body).filter((k) => (body as Record<string, unknown>)[k] !== undefined).join(', '), ip: clientIp(req) });
-  res.json({ ok: true, changed: sets.map((s) => s.split(' ')[0]) });
+  res.json({ ok: true, changed: sets.map((s) => s.split(' ')[0]) } satisfies ProfileSaved);
 }));
 
 /**
@@ -150,11 +152,11 @@ meRouter.put('/edipi', wrap((req, res) => {
   const { edipi } = parse(formEdipiSchema, req.body);
   const row = ctx.db.prepare('SELECT edipi, form_edipi FROM users WHERE id = ?').get(req.user.id) as { edipi: string | null; form_edipi: string | null };
   if (row.edipi) throw badRequest('Your account already carries your EDIPI, and your forms print that one. If it is wrong, your Unit Manager or Vantage support corrects it.', { code: 'edipi_on_account', fieldErrors: { edipi: 'Already on your account.' } });
-  if ((edipi ?? null) === row.form_edipi) return res.json({ ok: true, changed: false, on_file: Boolean(edipi) });
+  if ((edipi ?? null) === row.form_edipi) return res.json({ ok: true, changed: false, on_file: Boolean(edipi) } satisfies FormEdipiSaved);
   ctx.db.prepare('UPDATE users SET form_edipi = ?, form_edipi_at = ?, updated_at = ? WHERE id = ?').run(edipi, edipi ? now() : null, now(), req.user.id);
   // The trail says it changed, never the number.
   audit(ctx, { actor_id: req.user.id, action: 'edit_profile', entity: 'user', entity_id: req.user.id, subject_id: req.user.id, detail: edipi ? `form EDIPI ${row.form_edipi ? 'changed' : 'added'}` : 'form EDIPI removed', ip: clientIp(req) });
-  res.json({ ok: true, changed: true, on_file: Boolean(edipi) });
+  res.json({ ok: true, changed: true, on_file: Boolean(edipi) } satisfies FormEdipiSaved);
 }));
 
 meRouter.get('/prefs', wrap((req, res) => { let prefs = {}; try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {} res.json(prefs); }));
@@ -172,7 +174,7 @@ meRouter.put('/prefs', wrap((req, res) => {
     db.prepare('UPDATE users SET prefs = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), now(), req.user.id);
     return next;
   }).immediate();
-  res.json(merged);
+  res.json(merged satisfies Prefs);
 }));
 
 meRouter.post('/password', wrap(async (req, res) => {
@@ -198,7 +200,7 @@ meRouter.post('/password', wrap(async (req, res) => {
   })();
   clearFailures(ctx, req.user.id);
   audit(ctx, { actor_id: req.user.id, action: 'password_change', detail: `other sessions revoked: ${revoked}`, ip: clientIp(req) });
-  res.json({ ok: true, otherSessionsRevoked: revoked });
+  res.json({ ok: true, otherSessionsRevoked: revoked } satisfies PasswordChanged);
 }));
 
 /** The categories a selective export names (`?sections=awards,trainings`), or null for everything. */
@@ -258,13 +260,13 @@ meRouter.get('/imports/:id', wrap((req, res) => res.json(getImport(req.ctx, req.
 meRouter.put('/imports/:id', wrap((req, res) => res.json(planImport(req.ctx, req.user, String(req.params.id), req.body, req))));
 meRouter.post('/imports/:id/commit', wrap((req, res) => res.json(commitImport(req.ctx, req.user, String(req.params.id), req.body, req, clientIp(req)))));
 meRouter.post('/imports/:id/undo', wrap((req, res) => res.json(undoImport(req.ctx, req.user, String(req.params.id), clientIp(req)))));
-meRouter.delete('/imports/:id', wrap((req, res) => res.json(cancelImport(req.ctx, req.user, String(req.params.id), clientIp(req)))));
+meRouter.delete('/imports/:id', wrap((req, res) => res.json(cancelImport(req.ctx, req.user, String(req.params.id), clientIp(req)) satisfies Ok)));
 
-meRouter.get('/sessions', wrap((req, res) => res.json({ sessions: listSessions(req.ctx, req.user.id, req.sessionId) })));
+meRouter.get('/sessions', wrap((req, res) => res.json({ sessions: listSessions(req.ctx, req.user.id, req.sessionId) } satisfies Sessions)));
 meRouter.post('/sessions/revoke-others', wrap((req, res) => {
   const revoked = invalidateUserSessions(req.ctx, req.user.id, req.sessionId);
   audit(req.ctx, { actor_id: req.user.id, action: 'revoke_sessions', detail: `own other sessions: ${revoked}`, ip: clientIp(req) });
-  res.json({ ok: true, revoked });
+  res.json({ ok: true, revoked } satisfies OtherSessionsRevoked);
 }));
 meRouter.delete('/sessions/:sid', wrap((req, res) => {
   const ended = revokeSessionByPrefix(req.ctx, req.user.id, String(req.params.sid));
@@ -274,7 +276,7 @@ meRouter.delete('/sessions/:sid', wrap((req, res) => {
   if (isCurrent) audit(req.ctx, { actor_id: req.user.id, action: 'logout', entity: 'sessions', entity_id: sessionRef(ended), ip: clientIp(req), detail: 'from the sessions list' });
   else audit(req.ctx, { actor_id: req.user.id, action: 'session_revoked', entity: 'sessions', entity_id: sessionRef(ended), subject_id: req.user.id, ip: clientIp(req) });
   if (isCurrent) { res.clearCookie(SESSION_COOKIE, { path: '/' }); res.clearCookie(SIGNED_IN_COOKIE, { path: '/' }); }
-  res.json({ ok: true, current: isCurrent });
+  res.json({ ok: true, current: isCurrent } satisfies SessionRevoked);
 }));
 
 meRouter.post('/mfa/totp/start', requireSudo, wrap(async (req, res) => {
@@ -283,7 +285,7 @@ meRouter.post('/mfa/totp/start', requireSudo, wrap(async (req, res) => {
   ctx.db.prepare('UPDATE users SET totp_pending = ?, updated_at = ? WHERE id = ?').run(encryptSecret(ctx.config.secret, secret), now(), req.user.id);
   const url = otpauthUrl(secret, req.user.username, ctx.runtime.displayName || 'Vantage');
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
-  res.json({ secret, otpauth: url, qr });
+  res.json({ secret, otpauth: url, qr } satisfies TotpSetup);
 }));
 
 meRouter.post('/mfa/totp/confirm', requireSudo, wrap((req, res) => {
@@ -301,7 +303,7 @@ meRouter.post('/mfa/totp/confirm', requireSudo, wrap((req, res) => {
     for (const c of codes) ctx.db.prepare('INSERT INTO recovery_codes (id, user_id, code_hash) VALUES (?, ?, ?)').run(newId(), req.user.id, sha256(`recovery:${c}`));
   })();
   audit(ctx, { actor_id: req.user.id, action: 'mfa_enabled', detail: 'totp', ip: clientIp(req) });
-  res.json({ ok: true, recoveryCodes: codes });
+  res.json({ ok: true, recoveryCodes: codes } satisfies RecoveryCodes);
 }));
 
 meRouter.post('/mfa/totp/disable', requireSudo, wrap((req, res) => {
@@ -311,7 +313,7 @@ meRouter.post('/mfa/totp/disable', requireSudo, wrap((req, res) => {
     ctx.db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').run(req.user.id);
   })();
   audit(ctx, { actor_id: req.user.id, action: 'mfa_disabled', detail: 'totp', ip: clientIp(req) });
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 meRouter.post('/mfa/recovery/regenerate', requireSudo, wrap((req, res) => {
@@ -323,11 +325,11 @@ meRouter.post('/mfa/recovery/regenerate', requireSudo, wrap((req, res) => {
     for (const c of codes) ctx.db.prepare('INSERT INTO recovery_codes (id, user_id, code_hash) VALUES (?, ?, ?)').run(newId(), req.user.id, sha256(`recovery:${c}`));
   })();
   audit(ctx, { actor_id: req.user.id, action: 'recovery_codes_regenerated', ip: clientIp(req) });
-  res.json({ ok: true, recoveryCodes: codes });
+  res.json({ ok: true, recoveryCodes: codes } satisfies RecoveryCodes);
 }));
 
-meRouter.get('/passkeys', wrap((req, res) => res.json({ passkeys: listPasskeys(req.ctx, req.user.id), rpId: req.ctx.config.rpId })));
-meRouter.post('/passkeys/options', requireSudo, wrap(async (req, res) => res.json(await registrationOptions(req.ctx, req.user))));
+meRouter.get('/passkeys', wrap((req, res) => res.json({ passkeys: listPasskeys(req.ctx, req.user.id), rpId: req.ctx.config.rpId } satisfies Passkeys)));
+meRouter.post('/passkeys/options', requireSudo, wrap(async (req, res) => res.json(await registrationOptions(req.ctx, req.user) satisfies PasskeyRegistrationOptions)));
 meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
   const { response, name } = req.body || {};
   if (!response || typeof response !== 'object') throw badRequest('A passkey response is required.');
@@ -338,26 +340,26 @@ meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
   try { saved = await completeRegistration(req.ctx, req.user.id, response, String(name || 'Passkey'), stillAllowed); }
   catch (error) { if (error instanceof HttpError) throw error; throw badRequest((error as Error).message); }
   audit(req.ctx, { actor_id: req.user.id, action: 'passkey_added', detail: saved.name, ip: clientIp(req) });
-  res.status(201).json({ ok: true, passkey: saved, passkeys: listPasskeys(req.ctx, req.user.id) });
+  res.status(201).json({ ok: true, passkey: saved, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyAdded);
 }));
 meRouter.delete('/passkeys/:id', requireSudo, wrap((req, res) => {
   if (!deletePasskey(req.ctx, req.user.id, String(req.params.id))) throw notFound('No such passkey.');
   audit(req.ctx, { actor_id: req.user.id, action: 'passkey_removed', ip: clientIp(req) });
-  res.json({ ok: true, passkeys: listPasskeys(req.ctx, req.user.id) });
+  res.json({ ok: true, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyRemoved);
 }));
 
 const READINESS_SELECT = `SELECT r.pft_score, r.cft_score, r.rifle_qual, r.mcmap_belt, r.ceus, r.college_credits, r.degree, r.pme_complete, r.cmd_character, r.cmd_mos, r.cmd_leadership, r.fitrep_period_end,
   ${JEPES_READINESS_COLUMNS.map((c) => `r.${c}`).join(', ')}, rk.grade AS rank_grade, rk.abbr AS rank_abbr
   FROM users u LEFT JOIN readiness r ON r.user_id = u.id LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ?`;
 
-meRouter.get('/readiness', wrap((req, res) => res.json(req.ctx.db.prepare(READINESS_SELECT).get(req.user.id) || {})));
+meRouter.get('/readiness', wrap((req, res) => res.json(req.ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness | undefined || {})));
 meRouter.put('/readiness', wrap((req, res) => {
   const ctx = req.ctx;
   const body = parse(readinessSchema, req.body);
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   ctx.db.prepare('INSERT OR IGNORE INTO readiness (user_id, updated_at) VALUES (?, ?)').run(req.user.id, now());
   if (entries.length) ctx.db.prepare(`UPDATE readiness SET ${entries.map(([k]) => `${k} = ?`).join(', ')}, updated_at = ? WHERE user_id = ?`).run(...entries.map(([, v]) => v), now(), req.user.id);
-  res.json(ctx.db.prepare(READINESS_SELECT).get(req.user.id));
+  res.json(ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness);
 }));
 meRouter.get('/readiness/:id', wrap((req, res) => {
   const ctx = req.ctx;
@@ -368,7 +370,7 @@ meRouter.get('/readiness/:id', wrap((req, res) => {
     if (!units.length) throw forbidden('You cannot open that readiness record.');
     audit(ctx, { actor_id: req.user.id, action: 'view_readiness', entity: 'user', entity_id: id, subject_id: id, unit_id: units[0], ip: clientIp(req) });
   }
-  res.json(ctx.db.prepare(READINESS_SELECT).get(id) || {});
+  res.json(ctx.db.prepare(READINESS_SELECT).get(id) as Readiness | undefined || {});
 }));
 
 // The fitness reports a Marine received (ADR-0047): theirs to enter, change and remove, and private unless they share
@@ -382,7 +384,7 @@ meRouter.put('/fitness-reports/:id', wrap((req, res) => {
 }));
 meRouter.delete('/fitness-reports/:id', wrap((req, res) => {
   removeReport(req.ctx, req.user.id, String(req.params.id));
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 meRouter.get('/readiness/:id/fitness-reports', wrap((req, res) => {
   const ctx = req.ctx;
@@ -415,7 +417,7 @@ meRouter.get('/requests', wrap((req, res) => {
 meRouter.put('/notifications/:id/read', wrap((req, res) => {
   const r = req.ctx.db.prepare('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ?').run(now(), String(req.params.id), req.user.id);
   if (!r.changes) throw notFound('No such notification.');
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 meRouter.post('/notifications/read-all', wrap((req, res) => {
   const { group } = parse(z.object({ group: z.enum(NOTICE_GROUPS).optional() }), req.body ?? {});
@@ -479,7 +481,7 @@ meRouter.get('/activity', wrap((req, res) => {
 
 meRouter.get('/digest/preview', wrap((req, res) => {
   const digest = composeDigest(req.ctx, { id: req.user.id, email: req.user.email, first_name: req.user.first_name, last_name: req.user.last_name, prefs: req.user.prefs, digest_last_sent_at: null });
-  res.json({ subject: digest.subject, text: digest.text, stats: digest.stats, emailEnabled: req.ctx.mailer.enabled, hasEmail: Boolean(req.user.email) });
+  res.json({ subject: digest.subject, text: digest.text, stats: digest.stats, emailEnabled: req.ctx.mailer.enabled, hasEmail: Boolean(req.user.email) } satisfies DigestPreview);
 }));
 meRouter.post('/digest/send-now', wrap(async (req, res) => {
   if (!req.ctx.mailer.enabled) throw badRequest('Email is off on Vantage right now.');
@@ -488,7 +490,7 @@ meRouter.post('/digest/send-now', wrap(async (req, res) => {
   const result = await sendDigest(req.ctx, { id: req.user.id, email: req.user.email, first_name: req.user.first_name, last_name: req.user.last_name, prefs: req.user.prefs, digest_last_sent_at: null }, req.user.id);
   // The allow-list's reason is meant for the reader; a provider's own error stays in the mail log.
   if (!result.ok) throw badRequest(notSentMessage(result, 'The digest'));
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 meRouter.post('/email/verify', requireSudo, wrap(async (req, res) => {
@@ -509,7 +511,7 @@ meRouter.post('/email/verify', requireSudo, wrap(async (req, res) => {
     // An address its own mail server would not take is the field's problem, as one outside the list is.
     throw badRequest(message, result.recipient ? { fieldErrors: { email: message } } : {});
   }
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 meRouter.post('/email/confirm', wrap((req, res) => {
   const ctx = req.ctx;
@@ -524,6 +526,6 @@ meRouter.post('/email/confirm', wrap((req, res) => {
     audit(ctx, { actor_id: req.user.id, action: 'email_confirmed', subject_id: req.user.id, ip: clientIp(req) });
     return pending.email;
   }).immediate();
-  res.json({ ok: true, email });
+  res.json({ ok: true, email } satisfies EmailConfirmed);
 }));
 
