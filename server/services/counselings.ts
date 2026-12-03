@@ -12,7 +12,7 @@ import { DEFAULT_REPORT_MARKING } from '../../shared/reportCatalog.ts';
 import { counselingSchema } from '../../shared/schemas.ts';
 import {
   COUNSELING_CONTENT, COUNSELING_FIELD_LABELS, COUNSELING_LIMITS, EDIPI_PATTERN, counselingDocument, counselingOptions, counselorWritten, maskEdipi,
-  type CounselingAuthority, type CounselingDocument, type CounselingEdipi, type EdipiBox, type CounselingField, type CounselingOptions, type CounselingParticulars, type CounselingRevision, type CounselingStage,
+  type CounselingAuthority, type CounselingDocument, type CounselingEdipi, type EdipiBox, type CounselingField, type CounselingOptions, type CounselingParticulars, type CounselingRevisions, type CounselingStage,
 } from '../../shared/counseling.ts';
 import type { Counseling } from '../../shared/types.ts';
 import { audit } from './audit.ts';
@@ -377,7 +377,7 @@ const changedOf = (raw: string) => raw.split(',').filter((f): f is CounselingFie
  * A counseling's amendment history, newest first (GET .../revisions): what it said before each amendment, who amended it
  * and why. For whoever may read the counseling; read by anyone but its Marine, it is a read of their record.
  */
-export function counselingRevisions(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string): { revision: number; revisions: CounselingRevision[] } {
+export function counselingRevisions(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string): CounselingRevisions {
   const { row } = readableCounseling(ctx, user, id, reqKey);
   const rows = revisionRows(ctx, id);
   if (row.user_id !== user.id && rows.length) audit(ctx, { actor_id: user.id, action: 'view_record', entity: 'counselings', entity_id: id, subject_id: row.user_id, unit_id: row.unit_id, detail: 'amendment history', ip });
