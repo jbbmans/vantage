@@ -47,7 +47,7 @@ export function ActivityFields({ draft, set, errors, onSavedAs }: { draft: Activ
     if (!draft.title.trim()) { toast.error('A title is required.'); return; }
     setSavingAs(true);
     try {
-      const saved = await (target === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', activityPayload(draft), target), visibility: draft.visibility, unit_id: draft.unit_id }) as { id?: string } | undefined;
+      const saved = await (target === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', activityPayload(draft), target), visibility: draft.visibility, unit_id: draft.unit_id });
       const page = target === 'awards' ? '/career/awards' : '/career/training';
       toast.success(`Saved to ${placeName(page)}.`, { label: 'Open', onClick: () => navigate(saved?.id ? `${page}?open=${encodeURIComponent(saved.id)}` : page) });
       onSavedAs?.();

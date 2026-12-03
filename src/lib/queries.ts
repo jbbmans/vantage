@@ -16,7 +16,7 @@ import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesRespons
 import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
 // Types only: the import registry reads its goal options from the record schemas, which would put zod in every page's first load.
 import type { ImportTable } from '../../shared/recordTransfer';
-import type { CareerListFilters, CareerTable, ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, TaskCountFilters } from '../../shared/recordLists';
+import type { CareerSummaryFilters, CareerTable, ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, TaskCountFilters } from '../../shared/recordLists';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -131,7 +131,7 @@ export const useRecordPages = <T extends RecordListTable>(table: T, filters: Rec
   enabled,
 });
 /** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
-export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerListFilters, enabled = true) =>
+export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerSummaryFilters, enabled = true) =>
   useQuery({ queryKey: ['records', table, 'summary', filters], queryFn: () => api.recordListSummary(table, filters), enabled });
 /** How many tasks the reader may read with these filters, counted up to a thousand. */
 export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enabled = true) =>
