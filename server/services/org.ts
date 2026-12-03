@@ -521,7 +521,6 @@ export function validateRoleGrant(ctx: AppContext, actor: SessionUser, scope: Sc
 /** The entries a Marine logs about their own work. Team tasks, projects and goals stay with the team; awards and counselings are written by leaders. */
 const OWN_ENTRY_TABLES = ['activities', 'trainings'] as const;
 
-
 /**
  * Moving a Marine between teams is a removal and an enrollment in one step: the actor must manage members of
  * both teams and outrank the Marine in each. Shared entries stay with the team the work was done for (frozen,
