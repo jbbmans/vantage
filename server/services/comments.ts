@@ -15,7 +15,7 @@ import { stillCounsels } from './counselings.ts';
 import { getItem, readable, type WorkItemRow } from './work.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
-import type { Ok } from '../../shared/api/records.ts';
+import type { Ok } from '../../shared/api/common.ts';
 import {
   MENTION_MAX, PEOPLE_MAX, answerSchema, commentBodySchema, isRequestKind, requestSchema,
   type CommentKind, type DiscussionEntry, type RequestKind, type RequestState, type RequestSummary, type Speaker, type SpeakersResponse, type Told,

@@ -3,7 +3,8 @@ import type { CounselingDocument, CounselingField, CounselingRevision } from '..
 import type { DutyReviewAction, DutyReviewEntry } from '../../../shared/dutyReview';
 import type { LineageResponse, LineageTable, MovableTable } from '../../../shared/recordKinds';
 import type { RecordRows } from '../../../shared/types';
-import type { ActivityImportResult, GoalContributor, Ok, OkId, RecordRead } from '../../../shared/api/records';
+import type { Ok } from '../../../shared/api/common';
+import type { ActivityImportResult, GoalContributor, OkId, RecordRead } from '../../../shared/api/records';
 import type { DiscussionEntry, RequestKind, SpeakersResponse, Told } from '../../../shared/workflowMessages';
 import { api, request } from './client.ts';
 
