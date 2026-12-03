@@ -8,7 +8,7 @@ import type { Prefs } from '../../shared/schemas.ts';
 import { applyAccent, applyDensity, applyTheme } from './theme.ts';
 import { trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { has } from '../../shared/permissions.ts';
-import type { MetricFigure, MetricPoint } from '../../shared/metricEngine.ts';
+import type { MetricPoint } from '../../shared/metricEngine.ts';
 import type { OrgSummary } from './tenancy.ts';
 import type { AssignedItem, WorkItemDetail, WorkloadResponse } from '../../shared/caseView';
 import type { RecordRows } from '../../shared/types';
@@ -52,22 +52,7 @@ export interface Identity {
 }
 
 export type MetricSeriesPoint = MetricPoint;
-/** The figures, without the outcome ids behind them: a figure's outcomes are read from /metrics/contributors. */
-export interface MetricsReport {
-  period: { from: string; to: string };
-  prior: { from: string; to: string };
-  headline: MetricFigure[];
-  tracked: MetricFigure[];
-  priorHeadline: MetricFigure[];
-  monthly: Array<{ metricId: string; metricLabel: string; unit: string; points: MetricSeriesPoint[] }>;
-  byCategory: Array<{ dimension: string; value: string; totals: MetricFigure[] }>;
-  byArea: Array<{ dimension: string; value: string; totals: MetricFigure[] }>;
-  catalog: Array<{ metricId: string; metricLabel: string; kind: string; unit: string; headline: boolean }>;
-  outcomesWithMeasures: number;
-}
-export interface MetricContributor { id: string; table: 'activities' | 'trainings'; date: string; end_date: string | null; ongoing: boolean; title: string; user_id: string; unit_id: string | null; value: number; unit: string }
-/** The outcomes behind one figure: how many in all, what they add to, and the first of them. */
-export interface MetricContributorList { count: number; value: number; records: MetricContributor[] }
+export type { MetricContributor, MetricContributorList, MetricsReport } from '../../shared/api/misc';
 
 export const keys = {
   me: ['me'] as const,
@@ -318,11 +303,11 @@ export function useTrack(): Track {
 }
 
 export function useMetricsReport(params: Record<string, string | undefined>, enabled = true, options: { staleTime?: number; refetchOnWindowFocus?: boolean; retry?: boolean } = {}) {
-  return useQuery<MetricsReport>({ queryKey: keys.metrics(params), queryFn: () => api.metrics(params) as Promise<MetricsReport>, enabled, staleTime: 30_000, ...options });
+  return useQuery({ queryKey: keys.metrics(params), queryFn: () => api.metrics(params), enabled, staleTime: 30_000, ...options });
 }
 /** The outcomes behind one figure, so every number on screen can be opened. */
 export function useMetricContributors(params: Record<string, string | undefined> | null) {
-  return useQuery<MetricContributorList>({ queryKey: keys.metricContributors(params || {}), queryFn: () => api.metricContributors(params!) as Promise<MetricContributorList>, enabled: Boolean(params) });
+  return useQuery({ queryKey: keys.metricContributors(params || {}), queryFn: () => api.metricContributors(params!), enabled: Boolean(params) });
 }
 
 /** The outcomes that counted toward one goal. */
