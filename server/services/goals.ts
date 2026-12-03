@@ -5,6 +5,7 @@ import { PERMISSIONS, can, scopeFor, scopesFor, subtreeIds, unitTree, type Scope
 import { canRead } from '../authz/records.ts';
 import { progress, totals, selectMeasures, moneyMetricId, quantityMetricId, durationMetricId, canonicalMetricId, type Direction, type Aggregation, type Measure } from '../../shared/metricEngine.ts';
 import type { GoalProgress } from '../../shared/types.ts';
+import type { GoalContributor } from '../../shared/api/records.ts';
 
 export const DIRECTIONS: Direction[] = ['increase', 'decrease', 'threshold', 'completion'];
 export const AGGREGATIONS: Aggregation[] = ['sum', 'max', 'min', 'average', 'latest', 'distinct'];
@@ -196,8 +197,6 @@ export function withTypedProgress(ctx: AppContext, goals: GoalRow[]) {
     return { ...g, filters: parseFilters(g.filters), current_value: p.current, progress: p };
   });
 }
-
-export interface GoalContributor { table: string; id: string; date: string; title: string; value: number; unit: string }
 
 /**
  * The entries a goal counted, by title, date and amount. With a reader, only the entries that reader could open as

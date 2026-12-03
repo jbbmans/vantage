@@ -6,13 +6,14 @@ import type {
   ActivityImportScreen, ImportScreenRow, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable, SummarizedTable,
 } from '../../../shared/recordLists';
 import type { RecordRows } from '../../../shared/types';
+import type { CareerOverview, CareerStep, Contribution, DraftFromWork, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
 import { api, qs, request } from './client.ts';
 
-export const recordPractice = () => api.get('/record/practice');
-export const recordSummary = (params: Record<string, string | undefined> = {}) => api.get(`/record/summary?${qs(params)}`);
+export const recordPractice = () => api.get<RecordPractice>('/record/practice');
+export const recordSummary = (params: Record<string, string | undefined> = {}) => api.get<RecordSummary>(`/record/summary?${qs(params)}`);
 export const assignedWork = (options: { background?: boolean; signal?: AbortSignal } = {}) =>
   request<AssignedItem[]>('GET', '/record/assigned', undefined, { signal: options.signal, ...(options.background ? { headers: { 'x-vantage-background': '1' } } : {}) });
-export const contributions = (params: Record<string, string | undefined> = {}) => api.get(`/record/contributions?${qs(params)}`);
+export const contributions = (params: Record<string, string | undefined> = {}) => api.get<Contribution[]>(`/record/contributions?${qs(params)}`);
 export const recordTimeline = (params: Record<string, string | undefined> = {}) => api.get<TimelineResponse>(`/record/timeline?${qs(params)}`);
 export const moveCandidates = () => api.get<MoveCandidatesResponse>('/record/move-candidates');
 // Duty (ADR-0023): what the form records it with, for oneself or a Marine one may record it for, and the activities that read like duty.
@@ -59,13 +60,13 @@ export const projectChoices = (include?: string | null) => api.get<ProjectChoice
 /** A CSV file's rows screened against the reader's own activities: which update one, and which repeat one. */
 export const screenActivityImport = (rows: ImportScreenRow[]) => api.post<ActivityImportScreen>('/record/lists/activities/screen', { rows });
 
-export const recordDrafts = () => api.get('/record/drafts');
-export const draftFromWork = (workItemId: string) => api.post('/record/drafts/from-work', { work_item_id: workItemId });
-export const updateDraft = (id: string, body: Record<string, unknown>) => api.put(`/record/drafts/${encodeURIComponent(id)}`, body);
-export const saveDraftToRecord = (id: string) => api.post(`/record/drafts/${encodeURIComponent(id)}/save`);
-export const deleteDraft = (id: string) => api.del(`/record/drafts/${encodeURIComponent(id)}`);
-export const career = () => api.get('/record/career');
-export const saveCareerProfile = (body: Record<string, unknown>) => api.put('/record/career/profile', body);
-export const createCareerStep = (body: Record<string, unknown>) => api.post('/record/career/steps', body);
-export const updateCareerStep = (id: string, body: Record<string, unknown>) => api.put(`/record/career/steps/${encodeURIComponent(id)}`, body);
-export const deleteCareerStep = (id: string) => api.del(`/record/career/steps/${encodeURIComponent(id)}`);
+export const recordDrafts = () => api.get<RecordDraft[]>('/record/drafts');
+export const draftFromWork = (workItemId: string) => api.post<DraftFromWork>('/record/drafts/from-work', { work_item_id: workItemId });
+export const updateDraft = (id: string, body: Record<string, unknown>) => api.put<RecordDraft>(`/record/drafts/${encodeURIComponent(id)}`, body);
+export const saveDraftToRecord = (id: string) => api.post<SavedDraft>(`/record/drafts/${encodeURIComponent(id)}/save`);
+export const deleteDraft = (id: string) => api.del<void>(`/record/drafts/${encodeURIComponent(id)}`);
+export const career = () => api.get<CareerOverview>('/record/career');
+export const saveCareerProfile = (body: Record<string, unknown>) => api.put<CareerOverview>('/record/career/profile', body);
+export const createCareerStep = (body: Record<string, unknown>) => api.post<CareerStep>('/record/career/steps', body);
+export const updateCareerStep = (id: string, body: Record<string, unknown>) => api.put<CareerStep>(`/record/career/steps/${encodeURIComponent(id)}`, body);
+export const deleteCareerStep = (id: string) => api.del<void>(`/record/career/steps/${encodeURIComponent(id)}`);

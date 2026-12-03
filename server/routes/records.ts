@@ -34,6 +34,7 @@ import { renderCounselingPdf } from '../lib/pdfCounseling.ts';
 import { databaseRoom } from '../db/size.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { limitOf } from '../services/limits.ts';
+import type { GoalContributor, Ok } from '../../shared/api/records.ts';
 
 export const recordsRouter = Router();
 recordsRouter.use(requireAuth);
@@ -66,7 +67,7 @@ recordsRouter.get('/goals/:id/contributors', wrap((req, res) => {
   // A unit-wide goal's contributors are other people's entries, by title and amount: only for someone who could open
   // them anyway. A member who can see the goal still sees its progress, which is a total.
   const scope = scopeFor(req.ctx, req.user, req);
-  if (raw.measure_scope === 'unit' && !can(scope, PERMISSIONS.VIEW_RECORDS, raw.unit_id as string | null)) return res.json([]);
+  if (raw.measure_scope === 'unit' && !can(scope, PERMISSIONS.VIEW_RECORDS, raw.unit_id as string | null)) return res.json([] satisfies GoalContributor[]);
   res.json(goalContributors(req.ctx, raw as never, { scope, userId: req.user.id }));
 }));
 
@@ -363,7 +364,7 @@ recordsRouter.delete('/:table/:id/attachments/:attachmentId', wrap((req, res) =>
   const r = req.ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND record_table = ? AND record_id = ? AND deleted_at IS NULL').run(now(), attachmentId, table, row.id);
   if (!r.changes) throw notFound('No such attachment.');
   audit(req.ctx, { actor_id: req.user.id, action: 'delete_attachment', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `attachment ${attachmentId}`, ip: clientIp(req) });
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 const commentArgs = (req: express.Request) => [

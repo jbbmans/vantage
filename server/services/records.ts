@@ -55,6 +55,7 @@ import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests } from './comments.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
+import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
 
 interface TableSpec { fields: string[]; json: string[]; shareFlag: number; personal?: boolean; memberReadable?: boolean; counselor?: boolean; assignee?: boolean; orderBy: string }
 
@@ -669,7 +670,7 @@ export function updateRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   return readBack(ctx, table, id, user.id);
 }
 
-export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string) {
+export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string): OkId {
   const row = getRecord(ctx, table, id);
   if (!row) throw notFound('No such record.');
   const scope = scopeFor(ctx, user, reqKey);
@@ -717,7 +718,7 @@ export function readableRecord(ctx: AppContext, user: SessionUser, table: Record
   return row;
 }
 
-export function importActivities(ctx: AppContext, user: SessionUser, rows: unknown[], reqKey: object, ip?: string) {
+export function importActivities(ctx: AppContext, user: SessionUser, rows: unknown[], reqKey: object, ip?: string): ActivityImportResult {
   if (!Array.isArray(rows) || !rows.length) throw badRequest('No rows to import.');
   if (rows.length > 1000) throw badRequest('Imports are limited to 1000 activities per request. Split the file and import in batches.');
   const scope = scopeFor(ctx, user, reqKey);

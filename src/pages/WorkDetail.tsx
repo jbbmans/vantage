@@ -10,11 +10,15 @@ import { can, keys, useIdentity, unitName, useOrg } from '@/lib/queries';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
 import { usePageTitle } from '@/lib/title';
+import type { BaseRecord, Goal, Project, Task } from '../../shared/types';
+
+/** A task, a project or a goal, by the fields this page reads: each kind has some of them. */
+type WorkRow = BaseRecord & Partial<Pick<Task & Project & Goal, 'title' | 'name' | 'description' | 'notes' | 'status' | 'priority' | 'due_date' | 'target_date' | 'start_date' | 'project_id'>>;
 
 const KINDS = {
-  tasks: { label: 'Task', back: '/work/tasks', title: (r: Record<string, string>) => r.title },
-  projects: { label: 'Project', back: '/work/projects', title: (r: Record<string, string>) => r.name },
-  goals: { label: 'Goal', back: '/goals', title: (r: Record<string, string>) => r.title },
+  tasks: { label: 'Task', back: '/work/tasks', title: (r: WorkRow) => r.title },
+  projects: { label: 'Project', back: '/work/projects', title: (r: WorkRow) => r.name },
+  goals: { label: 'Goal', back: '/goals', title: (r: WorkRow) => r.title },
 } as const;
 
 type Kind = keyof typeof KINDS;
@@ -29,7 +33,7 @@ export default function WorkDetail() {
 
   const { data: row, isPending, error } = useQuery({
     queryKey: keys.record(table as api.Store, id),
-    queryFn: () => api.getRecord(table as api.Store, id),
+    queryFn: (): Promise<WorkRow> => api.getRecord(table as Kind, id),
     enabled: valid && Boolean(id),
     retry: false,
   });

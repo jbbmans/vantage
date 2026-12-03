@@ -278,11 +278,11 @@ export function invalidateImported(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['record-imports'] });
 }
 
-export function useCreateRecord(store: Store) {
+export function useCreateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (data: unknown) => api.createRecord(store, data), onSuccess: () => invalidateRecords(qc, store) });
 }
-export function useUpdateRecord(store: Store) {
+export function useUpdateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch), onSuccess: () => invalidateRecords(qc, store) });
 }
@@ -290,7 +290,7 @@ export function useDeleteRecord(store: Store) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.deleteRecord(store, id), onSuccess: () => invalidateRecords(qc, store) });
 }
-export function useRestoreRecord(store: Store) {
+export function useRestoreRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.restoreRecord(store, id), onSuccess: () => invalidateRecords(qc, store) });
 }
@@ -361,9 +361,7 @@ export function useMetricContributors(params: Record<string, string | undefined>
 
 /** The outcomes that counted toward one goal. */
 export function useGoalContributors(id: string | null) {
-  return useQuery<Array<{ table: string; id: string; date: string; title: string; value: number; unit: string }>>({
-    queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id),
-  });
+  return useQuery({ queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id) });
 }
 /** The packages one may open, a page at a time: the next page carries on from the last package of the one before. */
 export const useReportDrafts = () => useInfiniteQuery({
@@ -467,7 +465,7 @@ export const caseKeys = {
 };
 
 export const useWorkItem = (id: string | null) => useQuery<WorkItemDetail>({ queryKey: caseKeys.item(id || ''), queryFn: () => api.workItem(id!), enabled: Boolean(id) });
-export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery<any>({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
+export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
 /**
  * Keeps a query fresh while the page is visible: once its data is `everyMs` old, it is read again. Only these timed reads
  * are marked as background, so a page left open never keeps an idle session alive, while the reads a person causes
@@ -513,13 +511,13 @@ export const useAssignedWork = () => {
   useBackgroundRefresh(caseKeys.assigned, (signal) => api.assignedWork({ signal, background: true }));
   return useQuery<AssignedItem[]>({ queryKey: caseKeys.assigned, queryFn: ({ signal }) => api.assignedWork({ signal }), staleTime: 10_000 });
 };
-export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery<any[]>({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
-export const useRecordDrafts = (enabled = true) => useQuery<any[]>({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
+export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
+export const useRecordDrafts = (enabled = true) => useQuery({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
 /** Every draft of the person's, wherever its kind keeps it (ADR-0030). */
 export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, queryFn: api.allDrafts, enabled, staleTime: 15_000 });
 /** One saved form, to finish it. */
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });
-export const useCareer = () => useQuery<any>({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
+export const useCareer = () => useQuery({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>
   useQuery<WorkloadResponse>({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
 
