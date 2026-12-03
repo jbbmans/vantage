@@ -584,6 +584,8 @@ export interface ImportSummary {
   id: string; status: ImportReview['status']; source: ImportReview['source']; filename: string | null; size_bytes: number;
   created_at: string; committed_at: string | null; undone_at: string | null; results: ImportResults | null;
 }
+/** GET /api/me/imports: the person's imports, newest first. */
+export interface ImportList { imports: ImportSummary[] }
 
 /** What the person chose on the review, as the page sends it (the server's importPlanSchema checks it). */
 export interface ImportPlanBody {

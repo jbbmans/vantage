@@ -1,11 +1,11 @@
 import type { AttachmentDetails, AttachmentRow, AttachmentsResponse } from '../../../shared/attachments';
-import type { CounselingDocument, CounselingField, CounselingRevision } from '../../../shared/counseling';
-import type { DutyReviewAction, DutyReviewEntry } from '../../../shared/dutyReview';
-import type { LineageResponse, LineageTable, MovableTable } from '../../../shared/recordKinds';
+import type { CounselingDocument, CounselingField, CounselingRevisions } from '../../../shared/counseling';
+import type { DutyReviewAction, DutyReviewHistory } from '../../../shared/dutyReview';
+import type { LineageResponse, LineageTable, MovableTable, MoveUndone, RecordMoved } from '../../../shared/recordKinds';
 import type { RecordRows } from '../../../shared/types';
 import type { Ok } from '../../../shared/api/common';
 import type { ActivityImportResult, GoalContributor, OkId, RecordRead } from '../../../shared/api/records';
-import type { DiscussionEntry, RequestKind, SpeakersResponse, Told } from '../../../shared/workflowMessages';
+import type { Discussion, DiscussionEntry, RequestAnswered, RequestKind, SpeakersResponse, Told } from '../../../shared/workflowMessages';
 import { api, request } from './client.ts';
 
 export const STORES = ['activities', 'projects', 'tasks', 'goals', 'trainings', 'awards', 'counselings', 'duties'] as const;
@@ -25,7 +25,7 @@ export type CounselingStep = 'share' | 'withdraw' | 'finalize' | 'acknowledge';
 export const counselingStep = (id: string, step: CounselingStep, version: number) => api.post<RecordRows['counselings']>(`/records/counselings/${encodeURIComponent(id)}/${step}`, { version });
 export type CounselingAmendment = Partial<Record<CounselingField, string | null>> & { version: number; reason: string };
 export const amendCounseling = (id: string, body: CounselingAmendment) => api.post<RecordRows['counselings']>(`/records/counselings/${encodeURIComponent(id)}/amend`, body);
-export const counselingRevisions = (id: string) => api.get<{ revision: number; revisions: CounselingRevision[] }>(`/records/counselings/${encodeURIComponent(id)}/revisions`);
+export const counselingRevisions = (id: string) => api.get<CounselingRevisions>(`/records/counselings/${encodeURIComponent(id)}/revisions`);
 export const counselingWorksheet = (id: string, opts: { revision?: number | null; purpose?: 'view' | 'print' } = {}) =>
   api.get<CounselingDocument>(`/records/counselings/${encodeURIComponent(id)}/worksheet${opts.revision || opts.purpose === 'print' ? `?${[opts.revision ? `revision=${opts.revision}` : '', opts.purpose === 'print' ? 'purpose=print' : ''].filter(Boolean).join('&')}` : ''}`);
 export const counselingPdfUrl = (id: string, revision?: number | null) => `/api/records/counselings/${encodeURIComponent(id)}/export?format=pdf${revision ? `&revision=${revision}` : ''}`;
@@ -46,8 +46,8 @@ export const attachmentUrl = (store: Store, id: string, attachmentId: string) =>
 
 // Moving an entry to the record type it belongs in, and back (ADR-0015). Its owner's alone.
 export const moveRecord = (store: MovableTable, id: string, body: { to: LineageTable; fields?: Record<string, unknown>; reason?: string | null; version?: number }) =>
-  api.post<{ table: LineageTable; id: string; lineage_id: string; record: Record<string, unknown> }>(`/records/${store}/${encodeURIComponent(id)}/move`, body);
-export const undoMove = (store: LineageTable, id: string) => api.post<{ table: LineageTable; id: string; record: Record<string, unknown> }>(`/records/${store}/${encodeURIComponent(id)}/undo-move`);
+  api.post<RecordMoved>(`/records/${store}/${encodeURIComponent(id)}/move`, body);
+export const undoMove = (store: LineageTable, id: string) => api.post<MoveUndone>(`/records/${store}/${encodeURIComponent(id)}/undo-move`);
 export const recordLineage = (store: LineageTable, id: string) => api.get<LineageResponse>(`/records/${store}/${encodeURIComponent(id)}/lineage`);
 export const keepAsActivity = (id: string) => api.post<OkId>(`/records/activities/${encodeURIComponent(id)}/keep`);
 export const addComment = (store: Store, id: string, body: string) => api.post<DiscussionEntry & Told>(`/records/${store}/${encodeURIComponent(id)}/comments`, { body });
@@ -58,10 +58,10 @@ export const addComment = (store: Store, id: string, body: string) => api.post<D
  */
 export type DiscussionHost = { kind: 'record'; table: Store; id: string } | { kind: 'work'; id: string };
 const discussionBase = (h: DiscussionHost) => (h.kind === 'work' ? `/work/items/${encodeURIComponent(h.id)}` : `/records/${h.table}/${encodeURIComponent(h.id)}`);
-export const discussion = (h: DiscussionHost) => api.get<{ comments: DiscussionEntry[] }>(`${discussionBase(h)}/comments`);
+export const discussion = (h: DiscussionHost) => api.get<Discussion>(`${discussionBase(h)}/comments`);
 export const askRequest = (h: DiscussionHost, body: { kind: RequestKind; addressee_id: string; body: string }) => api.post<DiscussionEntry>(`${discussionBase(h)}/requests`, body);
 export const answerRequest = (h: DiscussionHost, requestId: string, body: { outcome?: 'looks_right' | 'needs_changes'; body?: string }) =>
-  api.post<{ request: DiscussionEntry; answer: DiscussionEntry | null }>(`${discussionBase(h)}/requests/${encodeURIComponent(requestId)}/answer`, body);
+  api.post<RequestAnswered>(`${discussionBase(h)}/requests/${encodeURIComponent(requestId)}/answer`, body);
 export const withdrawRequest = (h: DiscussionHost, requestId: string) => api.post<DiscussionEntry>(`${discussionBase(h)}/requests/${encodeURIComponent(requestId)}/withdraw`);
 /**
  * Who may be named or asked on it: up to ten, by rank and name, matching `q`. With a request kind, only those who may be
@@ -76,4 +76,4 @@ export const recordExportUrl = (table: string, id: string, format: 'json' | 'csv
 // Reviewing duty (ADR-0024): one decision on one duty as the reader saw it, its review history, and the duty waiting for the reader's decision.
 export interface DutyReviewBody { action: DutyReviewAction; version: number; reason?: string | null; points?: number | string | null }
 export const reviewDuty = (id: string, body: DutyReviewBody) => api.post<RecordRows['duties']>(`/records/duties/${encodeURIComponent(id)}/review`, body);
-export const dutyReviews = (id: string) => api.get<{ reviews: DutyReviewEntry[] }>(`/records/duties/${encodeURIComponent(id)}/reviews`);
+export const dutyReviews = (id: string) => api.get<DutyReviewHistory>(`/records/duties/${encodeURIComponent(id)}/reviews`);

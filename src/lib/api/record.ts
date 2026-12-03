@@ -1,13 +1,12 @@
 import type { AssignedItem } from '../../../shared/caseView';
 import type { DutyCandidatesResponse, DutyOptionsResponse, DutyStatus } from '../../../shared/duty';
-import type { DutyReviewQueueResponse } from '../../../shared/dutyReview';
+import type { DutyReviewQueue } from '../../../shared/dutyReview';
 import type { MoveCandidatesResponse, TimelineResponse } from '../../../shared/recordKinds';
 import type {
   ActivityImportScreen, CareerSummaryFilters, CareerTable, ImportScreenRow, OwnActivities, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable,
   TaskCountFilters,
 } from '../../../shared/recordLists';
-import type { RecordRows } from '../../../shared/types';
-import type { CareerOverview, CareerStep, Contribution, DraftFromWork, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
+import type { CareerOverview, CareerStep, Contribution, DraftFromWork, DutyPage, DutySummary, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
 import { api, qs, request } from './client.ts';
 
 export const recordPractice = () => api.get<RecordPractice>('/record/practice');
@@ -24,21 +23,10 @@ export const dutyCandidates = () => api.get<DutyCandidatesResponse>('/record/dut
 export type DutyTab = 'mine' | 'recorded' | 'units';
 /** What narrows a tab. The server ANDs each with what the reader may read, so none of them widens it. */
 export interface DutyListFilters { unit_id?: string; from?: string; to?: string; status?: DutyStatus }
-/**
- * One page of a tab, newest first; `next` asks for the page after it and is null on the last. The first page also says
- * how many the tab holds with its filters, counted up to a thousand (`total_more` past that).
- */
-export interface DutyPage { duties: Array<RecordRows['duties']>; next: string | null; total?: number; total_more?: boolean }
-/** What the Duty page adds up from all of the reader's duty, and how many each tab holds, whatever page is open. */
-export interface DutySummary {
-  mine: { duties: number; hours: number; calculated_points: number; approved_points: number; pending: number; returned: number };
-  tabs: { mine: number; recorded: number; units: number; units_more: boolean };
-  /** The units a tab may be narrowed to: those whose shared records the reader views, and their own. */
-  units: Array<{ id: string; name: string }>;
-}
+export type { DutyPage } from '../../../shared/api/record';
 export const dutyList = (who: DutyTab, filters: DutyListFilters, cursor?: string | null) => api.get<DutyPage>(`/record/duty/list?${qs({ who, ...filters, cursor })}`);
 export const dutySummary = () => api.get<DutySummary>('/record/duty/summary');
-export type DutyReviewQueue = DutyReviewQueueResponse<RecordRows['duties']>;
+export type { DutyReviewQueue } from '../../../shared/dutyReview';
 /** The duty waiting for the reader's decision, in one unit they review it in or all of them. */
 export const dutyReviewQueue = (unitId?: string | null) => api.get<DutyReviewQueue>(`/record/duty/review-queue${unitId ? `?unit_id=${encodeURIComponent(unitId)}` : ''}`);
 

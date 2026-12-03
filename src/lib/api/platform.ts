@@ -12,7 +12,7 @@ import type {
 } from '../../../shared/api/platform';
 import type { AiOperatorStatus } from '../../../shared/api/misc';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
-import type { CourseEntry, CourseSourceRecord } from '../../../shared/courses';
+import type { CatalogEntries, CourseSourceRecord, CourseSources } from '../../../shared/courses';
 import type { UnitManagerRole } from '../../../shared/permissions';
 import type { RuntimeSettings, SettingHistoryPage } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend, TrendDays } from '../../../shared/trends';
@@ -65,7 +65,7 @@ export const platformCaseGuidance = () => api.get<PlatformCaseGuidance>('/platfo
 export const platformAddCaseGuidance = (body: unknown) => api.post<GuidanceRecord>('/platform/case-guidance', body);
 export const platformRetireCaseGuidance = (id: string, reason: string) => api.post<GuidanceRecord>(`/platform/case-guidance/${enc(id)}/retire`, { reason });
 // Approved course sources and their catalogs (ADR-0029): registered with their authorization, staged, looked at, applied.
-export const platformCourseSources = () => api.get<{ sources: CourseSourceRecord[] }>('/platform/course-sources');
+export const platformCourseSources = () => api.get<CourseSources>('/platform/course-sources');
 export const platformRegisterCourseSource = (body: unknown) => api.post<CourseSourceRecord>('/platform/course-sources', body);
 export const platformWithdrawCourseSource = (id: string, reason: string) => api.post<CourseSourceRecord>(`/platform/course-sources/${enc(id)}/withdraw`, { reason });
 export const platformStageCatalog = (id: string, file: File, asOf: string) =>
@@ -73,7 +73,7 @@ export const platformStageCatalog = (id: string, file: File, asOf: string) =>
 export const platformApplyCatalog = (id: string, loadId: string, fileSha: string) => api.post<CourseSourceRecord>(`/platform/course-sources/${enc(id)}/loads/${enc(loadId)}/apply`, { file_sha256: fileSha });
 export const platformDiscardCatalog = (id: string, loadId: string) => api.post<CourseSourceRecord>(`/platform/course-sources/${enc(id)}/loads/${enc(loadId)}/discard`);
 export const platformCatalogEntries = (id: string, loadId: string, q: string, offset = 0) =>
-  api.get<{ entries: CourseEntry[]; total: number; offset: number; limit: number }>(`/platform/course-sources/${enc(id)}/loads/${enc(loadId)}/entries?${qs({ q, offset })}`);
+  api.get<CatalogEntries>(`/platform/course-sources/${enc(id)}/loads/${enc(loadId)}/entries?${qs({ q, offset })}`);
 /** Each Unit Instance's version, schema, last upgrade, health, backup and restore (ADR-0014). */
 export const platformInstanceOperations = () => api.get<InstanceOperationsReport>('/platform/instances/operations');
 export const platformReviewUpgrade = (id: string, note: string) => api.post<UpgradeRecord>(`/platform/upgrades/${enc(id)}/review`, { note });

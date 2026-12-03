@@ -9,7 +9,7 @@ import { REDACTED } from '../../shared/constants.ts';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty.ts';
 import {
   DUTY_REVIEW_ACTIONS, DUTY_REVIEW_LIMITS, overridePoints,
-  type DutyReviewAction, type DutyReviewEntry, type DutyReviewEvent, type DutyReviewQueueResponse,
+  type DutyReviewAction, type DutyReviewEntry, type DutyReviewEvent, type DutyReviewQueue,
 } from '../../shared/dutyReview.ts';
 import { audit, auditListedRecords } from './audit.ts';
 import { notify } from './notifications.ts';
@@ -265,7 +265,7 @@ const QUEUE_LIMIT = 200;
  * by them from their own list where they hold self-approval authority. Reading it is a read of those Marines' records,
  * and is audited as any list of them is.
  */
-export function dutyReviewQueue(ctx: AppContext, user: SessionUser, reqKey: object, opts: { unitId?: string | null } = {}, ip?: string): DutyReviewQueueResponse<Row> {
+export function dutyReviewQueue(ctx: AppContext, user: SessionUser, reqKey: object, opts: { unitId?: string | null } = {}, ip?: string): DutyReviewQueue<Row> {
   const scope = scopeFor(ctx, user, reqKey);
   const reviewable = dutyReviewUnits(scope);
   const units = opts.unitId ? reviewable.filter((u) => u === opts.unitId) : reviewable;

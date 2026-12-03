@@ -123,3 +123,24 @@ export type ReadinessRead = Partial<Readiness>;
 export interface DigestPreview { subject: string; text: string; stats: { activities: number; overdue: number }; emailEnabled: boolean; hasEmail: boolean }
 
 export interface EmailConfirmed { ok: true; email: string }
+
+/** A fitness report the person received (ADR-0047), as its columns are stored: theirs alone, a leader reads only the ones shared. */
+export interface FitnessReport {
+  id: string; user_id: string; version: number; created_at: string; updated_at: string;
+  period_from: string; period_to: string; occasion: string; report_type: string; grade: string; rs_label: string | null;
+  marks: string | null; rpt_avg: number | null; rs_avg: number | null; rs_high: number | null;
+  reports_at_processing: number | null; reports_cumulative: number | null; rv_at_processing: number | null; cum_rv_printed: number | null; shared: number;
+}
+/** GET /me/fitness-reports: the person's own reports, newest period first. */
+export interface FitnessReports { reports: FitnessReport[] }
+/** GET /me/readiness/:id/fitness-reports: one's own, or only the ones a Marine shares with the leaders who see their readiness. */
+export interface MemberFitnessReports { reports: FitnessReport[]; shared_only: boolean }
+
+/** GET /me/audit: an entry about the reader that someone else wrote, and who did. An EDIPI in its words goes out masked. */
+export interface MyAccessRow { seq: number; id: string; action: string; entity: string | null; entity_id: string | null; detail: string | null; at: string; first_name: string | null; last_name: string | null; rank_abbr: string | null }
+/**
+ * GET /me/activity: the reader's own activity, what they did and what happened on their account with nobody signed in
+ * (`by: 'account'`). No address, no unit or Unit Instance field and no id of anyone is in it; an entry's words may still
+ * name a unit.
+ */
+export interface MyActivityRow { seq: number; id: string; at: string; action: string; category: string | null; entity: string | null; detail: string | null; by: 'you' | 'account' }

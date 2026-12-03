@@ -1,4 +1,5 @@
 import type { DutyStatus } from './duty.ts';
+import type { Duty } from './types.ts';
 
 /**
  * Reviewing duty (ADR-0024). A duty is submitted, waits for review, and is approved,
@@ -129,9 +130,11 @@ export interface DutyReviewEntry {
   /** Its approved points were set apart from the calculated ones here. */
   override: boolean;
 }
+/** GET /api/records/duties/:id/reviews: a duty's review history, oldest first. */
+export interface DutyReviewHistory { reviews: DutyReviewEntry[] }
 
 /** GET /api/record/duty/review-queue: duty waiting for the reader's decision, the longest-waiting first. */
-export interface DutyReviewQueueResponse<D = unknown> {
+export interface DutyReviewQueue<D = Duty> {
   items: D[];
   /** How many wait in all; `items` holds the first of them. */
   total: number;
