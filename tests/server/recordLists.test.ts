@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
@@ -517,4 +517,45 @@ test('an order read through its cursor gives the same rows as the order read who
     const page = recordPageSql(table, w, listOrder(table, q.sort)!, q);
     assert.ok((app.ctx.db.prepare(page.sql).all(...page.params) as R[]).length <= 3, table);
   }
+});
+
+test('the client asks for a page, a summary, a count, the choices and the import screen as the server reads them', async () => {
+  type Answer = Promise<R>;
+  const client = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as {
+    recordListPage: (table: string, filters: object, cursor?: string | null, limit?: number) => Answer;
+    recordListSummary: (table: string, filters: object) => Answer;
+    recordListCount: (table: string, filters: object) => Answer;
+    projectChoices: (include?: string | null) => Answer;
+    screenActivityImport: (rows: R[]) => Answer;
+  };
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  const fetch = mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    asked.push(`${init.method} ${url}`);
+    return real(app.base + url, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${sgt.token}` } });
+  });
+  try {
+    const first = await client.recordListPage('tasks', { mine: true, status: 'open', deleted: false, project_id: undefined }, null, 1);
+    const second = await client.recordListPage('tasks', { mine: true, status: 'open' }, first.next as string, 1);
+    assert.ok([...first.rows, ...second.rows].every((t: R) => (t.assignee_id || t.user_id) === sgt.id && t.status !== 'completed'));
+    assert.deepEqual([first.total, second.next, [...first.rows, ...second.rows].map((t: R) => t.id)], [2, null, ['tsk-to-sgt', 'tsk-sgt']]);
+    const hours = await client.recordListSummary('trainings', { from: '2026-01-01', to: '2026-12-31' });
+    assert.equal(typeof hours.hours, 'number');
+    assert.equal((await client.recordListCount('tasks', { status: 'open' })).total_more, false);
+    assert.ok((await client.projectChoices('prj-sgt')).projects.some((p: R) => p.id === 'prj-sgt'));
+    assert.deepEqual((await client.screenActivityImport([{ index: 0, title: 'Something new', date: '2025-06-05' }])).exact, []);
+  } finally {
+    fetch.mock.restore();
+    if (previous) Object.defineProperty(globalThis, 'window', previous); else delete (globalThis as { window?: unknown }).window;
+  }
+  assert.deepEqual(asked, [
+    'GET /api/record/lists/tasks?mine=1&status=open&limit=1',
+    `GET /api/record/lists/tasks?mine=1&status=open&cursor=${asked[1].split('cursor=')[1].split('&')[0]}&limit=1`,
+    'GET /api/record/lists/trainings/summary?from=2026-01-01&to=2026-12-31',
+    'GET /api/record/lists/tasks/count?status=open',
+    'GET /api/record/lists/projects/choices?include=prj-sgt',
+    'POST /api/record/lists/activities/screen',
+  ]);
 });
