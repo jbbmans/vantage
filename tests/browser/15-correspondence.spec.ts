@@ -73,3 +73,31 @@ test('a mailbox is named with its cloud, and nothing is read until it is authori
   await expect(page.getByText('https://graph.microsoft.us/v1.0/me/messages/delta')).toBeVisible();
   await expect(page.getByText('https://graph.microsoft.us/Mail.Read', { exact: false })).toBeVisible();
 });
+
+test('the list says how many threads it shows of how many, and Show more brings in the next page', async ({ page }) => {
+  // One page and a little more, private, under a subject only this run uses, so the search holds exactly these.
+  const tag = unique('Paged batch ');
+  for (let i = 0; i < 52; i++) {
+    const res = await page.request.post('/api/correspondence/threads', { headers: { 'x-vantage-client': '1' }, data: { subject: `${tag} ${String(i).padStart(2, '0')}`, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/work/correspondence');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill(tag);
+  const status = page.getByRole('status').filter({ hasText: /^Showing/ });
+  const rows = page.getByRole('button', { name: new RegExp(tag) });
+  await expect(status).toHaveText('Showing 50 of 52, earliest follow-up first.');
+  await expect(rows).toHaveCount(50);
+
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 52 of 52, earliest follow-up first.');
+  await expect(rows).toHaveCount(52);
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  // Focus goes to the first of the new rows, so the reader carries on from where they were.
+  await expect(page.locator(':focus')).toContainText(tag);
+
+  // They are all the reader's own: asking for only theirs still finds every one, counted by the server.
+  const mine = page.getByRole('button', { name: 'Mine', exact: true });
+  await mine.click();
+  await expect(mine).toHaveAttribute('aria-pressed', 'true');
+  await expect(status).toHaveText('Showing 50 of 52, earliest follow-up first.');
+});

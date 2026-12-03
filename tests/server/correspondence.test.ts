@@ -203,13 +203,14 @@ test('correspondence never reaches someone outside its unit', async () => {
   assert.equal((await app.call('GET', `/api/correspondence/threads/${t.id}`, { token: outsider.token })).status, 403);
   assert.equal((await move(outsider.token, t.id, 'resolved')).status, 403);
   const theirList = await app.call('GET', '/api/correspondence/threads', { token: outsider.token });
-  assert.deepEqual(theirList.body, []);
+  assert.deepEqual(theirList.body.threads, []);
+  assert.equal(theirList.body.total, 0);
 });
 
 test('a private thread stays with its author even inside the unit', async () => {
   const mine = await thread(op.token, { visibility: 'private', unit_id: null, subject: 'Something I am handling alone' });
   const peerList = await app.call('GET', '/api/correspondence/threads', { token: peer.token });
-  assert.ok(!peerList.body.some((x: any) => x.id === mine.id));
+  assert.ok(!peerList.body.threads.some((x: any) => x.id === mine.id));
   assert.equal((await app.call('GET', `/api/correspondence/threads/${mine.id}`, { token: peer.token })).status, 403);
 });
 

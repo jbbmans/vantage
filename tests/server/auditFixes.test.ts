@@ -180,7 +180,7 @@ test('a thread keeps its newest message date when an older one is filed late, an
   assert.equal(detail.body.thread.last_message_at, '2026-09-20T15:00:00.000Z');
 
   const due = await app.call('GET', '/api/correspondence/threads?due=1', { token: op.token });
-  assert.equal(due.body.some((t: { id: string }) => t.id === thread.body.id), false, 'tomorrow’s follow-up is not due today');
+  assert.equal(due.body.threads.some((t: { id: string }) => t.id === thread.body.id), false, 'tomorrow’s follow-up is not due today');
   assert.equal((await app.call('POST', '/api/correspondence/threads', { token: op.token, body: { subject: 'x', visibility: 'private', follow_up_at: 'next week' } })).status, 400);
 });
 
