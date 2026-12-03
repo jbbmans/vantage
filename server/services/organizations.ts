@@ -11,7 +11,8 @@ import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { recordChanges } from './settingHistory.ts';
-import type { OrgMemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
+import type { OrgMemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg } from '../../shared/api/orgs.ts';
+import type { SessionsRevoked } from '../../shared/api/common.ts';
 import type { OrgListing, OrgOwner } from '../../shared/api/platform.ts';
 
 /**
@@ -364,7 +365,7 @@ export function orgUnits(ctx: AppContext, orgId: string): OrgUnit[] {
 }
 
 /** Lead a unit of the Unit Instance: for a Unit Manager to name, so no unit is left without a leader. */
-export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string, unitId: string, userId: string, ip?: string): SessionsEnded {
+export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string, unitId: string, userId: string, ip?: string): SessionsRevoked {
   const unit = ctx.db.prepare('SELECT id, name FROM units WHERE id = ? AND org_id = ? AND active = 1').get(unitId, orgId) as { id: string; name: string } | undefined;
   if (!unit) throw notFound('No such unit in this Unit Instance.');
   if (!isOrgMember(ctx, orgId, userId)) throw badRequest('A unit’s leader must be a member of the Unit Instance.', { fieldErrors: { user_id: 'Not a member.' } });

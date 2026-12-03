@@ -111,9 +111,7 @@ export interface MemberExplanation {
   orgRoles: Array<{ role: OrgRole; label: string; expires_at: string | null; granted_by_name: string | null }>;
 }
 
-export interface OkAnswer { ok: true }
 export interface AccountUnlocked { ok: true; unlocked: boolean }
-export interface SessionsEnded { ok: true; sessionsRevoked: number }
 export interface OrgMemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }
 
 export interface OrgUnit {

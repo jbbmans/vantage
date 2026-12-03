@@ -1,8 +1,9 @@
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold,
-  LatestChanges, MemberExplanation, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
-  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
+  LatestChanges, MemberExplanation, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
+  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
 } from '../../../shared/api/orgs';
+import type { Ok, SessionsRevoked } from '../../../shared/api/common';
 import type { AuditPage } from '../../../shared/auditCatalog';
 import type { Inventory } from '../../../shared/privacyInventory';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
@@ -31,11 +32,11 @@ export const orgRevokeRole = (orgId: string, userId: string, role: string) => ap
 export const orgMembers = (orgId: string, o: { q?: string; unit?: string | null; cursor?: string | null; limit?: number } = {}) => api.get<OrgMembersPage>(orgPath(orgId, `/members?${qs({ q: o.q, unit: o.unit, cursor: o.cursor, limit: o.limit })}`));
 export const orgWhy = (orgId: string, userId: string) => api.get<MemberExplanation>(orgPath(orgId, `/members/${enc(userId)}/why`));
 /** What each sign-in action on a member answers. */
-interface MemberActionAnswers { unlock: AccountUnlocked; logout: SessionsEnded }
+interface MemberActionAnswers { unlock: AccountUnlocked; logout: SessionsRevoked }
 export const orgMemberAction = <A extends keyof MemberActionAnswers>(orgId: string, userId: string, action: A) => api.post<MemberActionAnswers[A]>(orgPath(orgId, `/members/${enc(userId)}/${action}`));
 export const orgRemoveMember = (orgId: string, userId: string) => api.del<OrgMemberRemoved>(orgPath(orgId, `/members/${enc(userId)}`));
 export const orgUnits = (orgId: string) => api.get<OrgUnits>(orgPath(orgId, '/units'));
-export const orgSetLeader = (orgId: string, unitId: string, userId: string) => api.post<SessionsEnded>(orgPath(orgId, `/units/${enc(unitId)}/leader`), { user_id: userId });
+export const orgSetLeader = (orgId: string, unitId: string, userId: string) => api.post<SessionsRevoked>(orgPath(orgId, `/units/${enc(unitId)}/leader`), { user_id: userId });
 /** A roster of accounts: what it would do, or, applied, what it did. */
 export const orgImportAccounts = <Apply extends boolean>(orgId: string, file: File, apply: Apply) =>
   request<Apply extends true ? AccountImport : AccountPlan>('POST', orgPath(orgId, `/accounts/import${apply ? '?apply=1' : ''}`), file, { headers: { 'content-type': file.type || 'application/octet-stream', 'x-vantage-filename': enc(file.name) } });
@@ -46,12 +47,12 @@ export const orgPersonnelDivergence = (orgId: string) => api.get<RosterDivergenc
 export const orgPersonnelSync = (orgId: string, text: string, source: string, opts: { apply?: boolean; confirmSeparations?: boolean } = {}) =>
   request<PersonnelSync>('POST', orgPath(orgId, `/personnel/sync?source=${enc(source)}${opts.apply ? '&apply=1' : ''}${opts.confirmSeparations ? '&confirm_separations=1' : ''}`),
     new Blob([text], { type: 'text/plain' }), { headers: { 'content-type': 'text/plain' } });
-export const orgPersonnelLink = (orgId: string, userId: string, edipi: string | null) => api.post<OkAnswer>(orgPath(orgId, '/personnel/link'), { user_id: userId, edipi });
+export const orgPersonnelLink = (orgId: string, userId: string, edipi: string | null) => api.post<Ok>(orgPath(orgId, '/personnel/link'), { user_id: userId, edipi });
 export const orgRetention = (orgId: string) => api.get<OrgRetention>(orgPath(orgId, '/retention'));
 export const orgSaveSchedule = (orgId: string, body: unknown) => api.put<RetentionSchedule>(orgPath(orgId, '/retention/schedule'), body);
 export const orgRunDisposition = (orgId: string, apply: boolean) => api.post<DispositionRunResult>(orgPath(orgId, `/retention/run${apply ? '?apply=1' : ''}`));
 export const orgPlaceHold = (orgId: string, body: unknown) => api.post<LegalHold>(orgPath(orgId, '/holds'), body);
-export const orgReleaseHold = (orgId: string, id: string) => api.del<OkAnswer>(orgPath(orgId, `/holds/${enc(id)}`));
+export const orgReleaseHold = (orgId: string, id: string) => api.del<Ok>(orgPath(orgId, `/holds/${enc(id)}`));
 export const orgPrivacyInventory = (orgId: string) => api.get<Inventory>(orgPath(orgId, '/privacy/inventory'));
 export const orgPrivacyInventoryUrl = (orgId: string) => `/api${orgPath(orgId, '/privacy/inventory?format=markdown')}`;
 export interface OrgAuditFilter extends PlatformAuditFilter { unit?: string }

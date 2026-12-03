@@ -50,9 +50,10 @@ import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold, MemberExplanation,
-  LatestChanges, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
-  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
+  LatestChanges, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
+  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
+import type { Ok, SessionsRevoked } from '../../shared/api/common.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
 import type { Inventory } from '../../shared/privacyInventory.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
@@ -251,7 +252,7 @@ orgsRouter.post('/:orgId/members/:userId/logout', inOrg('org.members'), wrap((re
   audit(req.ctx, { actor_id: req.user.id, action: 'force_logout', entity: 'user', entity_id: userId, subject_id: userId, org_id: org.id, detail: `sessions revoked: ${revoked}`, ip: ip(req) });
   tellOtherInstances(req.ctx, userId, org.id, `ended this account's sessions (${revoked})`, ip(req));
   if (userId !== req.user.id) notify(req.ctx, userId, { kind: 'security', orgId: org.id, title: `${org.name} signed you out everywhere`, message: 'Sign in again to carry on. If you did not expect this, ask your Unit Manager why.', actionUrl: '/settings' });
-  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 orgsRouter.delete('/:orgId/members/:userId', inOrg('org.members'), wrap((req, res) => {
@@ -306,7 +307,7 @@ orgsRouter.get('/:orgId/units', inOrg('org.view'), wrap((req, res) => res.json({
 
 orgsRouter.post('/:orgId/units/:unitId/leader', inOrg('org.units'), wrap((req, res) => {
   const { user_id } = parse(z.object({ user_id: z.string().max(64) }), req.body);
-  res.json(setUnitLeader(req.ctx, req.user, orgOf(req).id, String(req.params.unitId), user_id, ip(req)) satisfies SessionsEnded);
+  res.json(setUnitLeader(req.ctx, req.user, orgOf(req).id, String(req.params.unitId), user_id, ip(req)) satisfies SessionsRevoked);
 }));
 
 // Personnel feed
@@ -375,7 +376,7 @@ orgsRouter.post('/:orgId/personnel/link', inOrg('org.personnel'), wrap((req, res
   if (edipi !== before && user_id !== req.user.id) {
     notify(ctx, user_id, { kind: 'security', orgId: org.id, title: edipi ? 'A CAC was linked to your account' : 'The CAC link on your account was removed', message: `${org.name} ${edipi ? `linked the card with DoD ID ending ${edipi.slice(-4)}` : 'removed the card link'}. If that is not your card, contact your Unit Manager or Vantage support.`, actionUrl: '/settings' });
   }
-  res.json({ ok: true } satisfies OkAnswer);
+  res.json({ ok: true } satisfies Ok);
 }));
 
 // Retention and holds
@@ -415,7 +416,7 @@ orgsRouter.post('/:orgId/holds', inOrg('org.holds'), wrap((req, res) => {
 
 orgsRouter.delete('/:orgId/holds/:id', inOrg('org.holds'), wrap((req, res) => {
   releaseHold(req.ctx, orgOf(req).id, String(req.params.id), req.user.id);
-  res.json({ ok: true } satisfies OkAnswer);
+  res.json({ ok: true } satisfies Ok);
 }));
 
 // Privacy, audit, export
