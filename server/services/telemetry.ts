@@ -1,5 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { newId, now } from '../lib/ids.ts';
+import type { IngestResult, RejectedEvent } from '../../shared/api/misc.ts';
 
 export type PropertyKind = 'number' | 'boolean' | 'enum';
 
@@ -99,8 +100,7 @@ export interface IncomingEvent {
   unit_id?: unknown;
 }
 
-export interface RejectedEvent { name: string; reason: string }
-export interface IngestResult { accepted: number; rejected: RejectedEvent[] }
+export type { IngestResult, RejectedEvent };
 
 function duration(value: unknown, max: number): number | null {
   const n = Number(value);
