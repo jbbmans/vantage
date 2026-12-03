@@ -14,6 +14,7 @@ import {
   COUNSELING_CONTENT, COUNSELING_FIELD_LABELS, COUNSELING_LIMITS, EDIPI_PATTERN, counselingDocument, counselingOptions, counselorWritten, maskEdipi,
   type CounselingAuthority, type CounselingDocument, type CounselingEdipi, type EdipiBox, type CounselingField, type CounselingOptions, type CounselingParticulars, type CounselingRevision, type CounselingStage,
 } from '../../shared/counseling.ts';
+import type { Counseling } from '../../shared/types.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 
@@ -29,10 +30,8 @@ import { notify } from './notifications.ts';
  */
 
 type Row = Record<string, unknown>;
-export type CounselingRow = Row & RecordRow & {
-  stage: CounselingStage; revision: number; version: number; type: string; date: string | null; summary: string;
-  acknowledged_at: string | null; finalized_at: string | null; finalized_by: string | null; particulars: string | null; deleted_at: string | null;
-};
+/** A counseling as its table holds it: every column, with who and what it is about as the JSON it was finalized with. */
+export type CounselingRow = Row & RecordRow & Omit<Counseling, 'subject_name' | 'counselor_display' | 'workflow'> & { particulars: string | null };
 
 const counselingRow = (ctx: AppContext, id: string) => ctx.db.prepare('SELECT * FROM counselings WHERE id = ?').get(id) as CounselingRow | undefined;
 const anonymized = (row: Row) => row.summary === REDACTED;
@@ -197,7 +196,7 @@ function loadForAction(ctx: AppContext, user: SessionUser, id: string, reqKey: o
 const stale = (ctx: AppContext, id: string) => conflict('This counseling changed since you opened it. Reload it to see where it stands.', 'stale', { current: counselingRow(ctx, id) });
 
 /** The counseling as its reader is given it after an action. */
-export function counselingBack(ctx: AppContext, user: SessionUser, id: string, scope?: Scope) {
+export function counselingBack(ctx: AppContext, user: SessionUser, id: string, scope?: Scope): Counseling {
   return withCounselingDetail(ctx, user.id, [counselingRow(ctx, id) as CounselingRow], scope ?? scopeFor(ctx, user))[0];
 }
 
@@ -209,7 +208,7 @@ function move(ctx: AppContext, id: string, version: number, from: CounselingStag
 }
 
 /** Shares a draft with the Marine it is about, to read and answer in its comments (POST .../share). */
-export function shareCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string) {
+export function shareCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string): Counseling {
   const { row, scope } = loadForAction(ctx, user, id, reqKey);
   if (!counselingAuthority(ctx, scope, user.id, row).counselor) throw forbidden('Only its counselor, who still counsels this Marine, shares a counseling draft.', 'counseling_counselor_only');
   const input = parse(actionBody, body);
@@ -226,7 +225,7 @@ export function shareCounseling(ctx: AppContext, user: SessionUser, id: string, 
 }
 
 /** Takes a counseling shared for review back to a draft, its counselor's alone again (POST .../withdraw). */
-export function withdrawCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string) {
+export function withdrawCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string): Counseling {
   const { row, scope } = loadForAction(ctx, user, id, reqKey);
   if (!counselingAuthority(ctx, scope, user.id, row).counselor) throw forbidden('Only its counselor, who still counsels this Marine, takes a shared draft back.', 'counseling_counselor_only');
   const input = parse(actionBody, body);
@@ -241,7 +240,7 @@ export function withdrawCounseling(ctx: AppContext, user: SessionUser, id: strin
 }
 
 /** Finalizes a draft, or one shared for review: its Marine is told and may acknowledge it (POST .../finalize). */
-export function finalizeCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string) {
+export function finalizeCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string): Counseling {
   const { row, scope } = loadForAction(ctx, user, id, reqKey);
   if (!counselingAuthority(ctx, scope, user.id, row).counselor) throw forbidden('Only its counselor, who still counsels this Marine, finalizes a counseling.', 'counseling_counselor_only');
   const input = parse(actionBody, body);
@@ -272,7 +271,7 @@ const contentOf = (row: Row) => Object.fromEntries(COUNSELING_CONTENT.map((f) =>
  * text afresh. Its counselor, who still counsels the Marine, amends it; so does a records manager of the unit it is
  * shared with, as they could correct it before. Never its Marine.
  */
-export function amendCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string) {
+export function amendCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string): Counseling {
   const { row, scope } = loadForAction(ctx, user, id, reqKey);
   const authority = counselingAuthority(ctx, scope, user.id, row);
   if (row.user_id === user.id) throw forbidden('You cannot amend a counseling about you. Answer it in its comments, or ask your counselor.', 'counseling_subject');
@@ -312,7 +311,7 @@ export function amendCounseling(ctx: AppContext, user: SessionUser, id: string, 
  * Its Marine says they read a final counseling (POST .../acknowledge): reading, not agreeing. Bound to the version they
  * read, so an amendment that lands meanwhile is not acknowledged unread. Saying it again changes nothing.
  */
-export function acknowledgeCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string) {
+export function acknowledgeCounseling(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string): Counseling {
   const { row, scope } = loadForAction(ctx, user, id, reqKey);
   if (row.user_id !== user.id) throw forbidden('Only the counseled Marine can acknowledge.');
   const input = parse(actionBody, body);

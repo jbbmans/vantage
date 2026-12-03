@@ -9,12 +9,13 @@ import { REDACTED } from '../../shared/constants.ts';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty.ts';
 import {
   DUTY_REVIEW_ACTIONS, DUTY_REVIEW_LIMITS, overridePoints,
-  type DutyReviewAction, type DutyReviewEntry, type DutyReviewEvent, type DutyReviewQueue,
+  type DutyReviewAction, type DutyReviewEvent, type DutyReviewHistory, type DutyReviewQueue,
 } from '../../shared/dutyReview.ts';
 import { audit, auditListedRecords } from './audit.ts';
 import { notify } from './notifications.ts';
 import { closeRequests } from './comments.ts';
-import { isAnonymizedDuty, withDutyNames } from './duties.ts';
+import { isAnonymizedDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import type { Duty } from '../../shared/types.ts';
 
 /**
  * Reviewing duty (ADR-0024): a duty is submitted, waits for review, and is approved, returned or rejected. Only
@@ -45,7 +46,7 @@ const dutyRow = (ctx: AppContext, id: string) => ctx.db.prepare('SELECT * FROM d
 
 /** The duty as its reader is given it, with what they may do next. */
 const readBack = (ctx: AppContext, user: SessionUser, id: string, reqKey: object) =>
-  withDutyNames(ctx, user.id, [dutyRow(ctx, id) as Row], scopeFor(ctx, user, reqKey))[0];
+  withDutyNames(ctx, user.id, [dutyRow(ctx, id) as StoredDuty], scopeFor(ctx, user, reqKey))[0];
 
 /** One line of a duty's review history, written in the transaction that makes the change it records. */
 export function recordDutyReview(ctx: AppContext, e: {
@@ -113,7 +114,7 @@ const OWN_REFUSALS: Record<Exclude<DutyReviewAction, 'approve' | 'resubmit'>, st
  * duty's state, so a refusal tells someone without it nothing they could not already read. The change, its line of
  * history and its audit entry are written together or not at all, against the version and status the reviewer saw.
  */
-export function reviewDuty(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string) {
+export function reviewDuty(ctx: AppContext, user: SessionUser, id: string, body: unknown, reqKey: object, ip?: string): Duty {
   const input = parse(reviewBody, body);
   const row = dutyRow(ctx, id);
   if (!row || row.deleted_at) throw notFound('No such record.');
@@ -237,7 +238,7 @@ export function resubmittedByCorrection(ctx: AppContext, user: SessionUser, befo
  * rank and name, except the reader, and nobody on a duty a retention schedule anonymized (ADR-0023 §8), whose reasons
  * went with its words.
  */
-export function dutyReviewHistory(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string): { reviews: DutyReviewEntry[] } {
+export function dutyReviewHistory(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string): DutyReviewHistory {
   const row = dutyRow(ctx, id);
   if (!row || (row.deleted_at && row.user_id !== user.id)) throw notFound('No such record.');
   if (!canRead(scopeFor(ctx, user, reqKey), user.id, row)) throw forbidden('You cannot open that record.');
@@ -265,7 +266,7 @@ const QUEUE_LIMIT = 200;
  * by them from their own list where they hold self-approval authority. Reading it is a read of those Marines' records,
  * and is audited as any list of them is.
  */
-export function dutyReviewQueue(ctx: AppContext, user: SessionUser, reqKey: object, opts: { unitId?: string | null } = {}, ip?: string): DutyReviewQueue<Row> {
+export function dutyReviewQueue(ctx: AppContext, user: SessionUser, reqKey: object, opts: { unitId?: string | null } = {}, ip?: string): DutyReviewQueue {
   const scope = scopeFor(ctx, user, reqKey);
   const reviewable = dutyReviewUnits(scope);
   const units = opts.unitId ? reviewable.filter((u) => u === opts.unitId) : reviewable;
@@ -273,7 +274,7 @@ export function dutyReviewQueue(ctx: AppContext, user: SessionUser, reqKey: obje
   const where = `d.deleted_at IS NULL AND d.approval_status = 'pending' AND d.user_id <> ? AND d.unit_id IN (SELECT value FROM json_each(?))
                  AND NOT (d.title IS ? OR d.notes IS ? OR d.location IS ?)`;
   const params = [user.id, JSON.stringify(units), REDACTED, REDACTED, REDACTED];
-  const rows = ctx.db.prepare(`SELECT d.* FROM duties d WHERE ${where} ORDER BY d.submitted_at, d.date, d.id LIMIT ?`).all(...params, QUEUE_LIMIT) as Row[];
+  const rows = ctx.db.prepare(`SELECT d.* FROM duties d WHERE ${where} ORDER BY d.submitted_at, d.date, d.id LIMIT ?`).all(...params, QUEUE_LIMIT) as StoredDuty[];
   const counts = ctx.db.prepare(`SELECT d.unit_id AS id, COALESCE(u.short_name, u.name) AS name, COUNT(*) AS count FROM duties d JOIN units u ON u.id = d.unit_id
                                  WHERE ${where} GROUP BY d.unit_id ORDER BY name`).all(user.id, JSON.stringify(reviewable), REDACTED, REDACTED, REDACTED) as Array<{ id: string; name: string; count: number }>;
   auditListedRecords(ctx, user.id, 'duties', rows, ip);

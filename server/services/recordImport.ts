@@ -751,7 +751,7 @@ function withDutyType(ctx: AppContext, record: Row, unitId: string | null, only:
 
 function insertOne(ctx: AppContext, user: SessionUser, table: ImportTable, body: Row, reqKey: object, ip: string | undefined, importId: string, fingerprint: string | null, review: boolean): string {
   if (table === 'career_steps') return String(saveCareerStep(ctx, user, null, careerInput(body)).id);
-  const created = createRecord(ctx, user, table as RecordTable, body, reqKey, ip, { importId, fingerprint: fingerprint ?? undefined, review }) as Row;
+  const created = createRecord(ctx, user, table as RecordTable, body, reqKey, ip, { importId, fingerprint: fingerprint ?? undefined, review });
   return String(created.id);
 }
 
@@ -794,7 +794,7 @@ function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: Impo
   try {
     const saved = savepoint(ctx, () => (table === 'career_steps'
       ? saveCareerStep(ctx, user, String(current.id), careerInput({ ...current, ...changes }))
-      : updateRecord(ctx, user, table as RecordTable, String(current.id), changes, reqKey, ip))) as Row;
+      : updateRecord(ctx, user, table as RecordTable, String(current.id), changes, reqKey, ip)));
     // What it said before, as stored, in every column the update changed: the row's own changes and what came with them
     // (its fingerprint; an assignment a record made private lets go). The undo writes these back as they are.
     const after = stored();

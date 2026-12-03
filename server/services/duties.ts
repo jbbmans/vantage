@@ -5,8 +5,9 @@ import { badRequest, forbidden } from '../lib/errors.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import {
   CLAIMED_CONDITIONS, DUTY_STATUSES, DUTY_STATUS_LABELS, dutyConditions, dutyFacts, dutyFromActivity, dutyProblems, isDecidedDuty, readsLikeDuty, scoreDuty,
-  type DutyScoringVersion, type DutyStatus,
+  type DutyScoringBasis, type DutyScoringVersion, type DutyStatus,
 } from '../../shared/duty.ts';
+import type { Duty } from '../../shared/types.ts';
 import { rangeFields } from '../lib/dateRange.ts';
 import { isDrawnFromWork } from '../../shared/recordKinds.ts';
 import { listScoringPolicies, scoringToday } from './dutyScoring.ts';
@@ -23,6 +24,13 @@ import { NO_REVIEW_OPTIONS, dutyReviewOptions, type DutyReviewOptions } from '..
  */
 
 type Row = Record<string, unknown>;
+
+/**
+ * A duty as its table holds it (SELECT * FROM duties): its conditions and scoring basis as the JSON they are stored as,
+ * or already read back, and none of what a list adds beside it (withDutyNames).
+ */
+export type StoredDuty = Omit<Duty, 'conditions' | 'scoring_basis' | 'duty_type_name' | 'duty_type_code' | 'duty_type_active' | 'subject_name' | 'recorder_name' | 'reviewer_name' | 'overrider_name' | 'review'>
+  & { conditions: string | string[]; scoring_basis: string | DutyScoringBasis | null };
 
 interface DutyTypeRow { id: string; org_id: string; code: string; name: string; description: string | null; active: number }
 
@@ -85,7 +93,7 @@ export function assertDutyOpen(row: Row, doing: 'edit' | 'delete' | 'move') {
 }
 
 const label = (r: { abbr: string | null; last_name: string; first_name?: string }) => `${r.abbr ? `${r.abbr} ` : ''}${r.last_name}${r.first_name ? `, ${r.first_name}` : ''}`;
-const parsedBasis = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : v ?? null; } catch { return null; } };
+const parsedBasis = (v: StoredDuty['scoring_basis']): DutyScoringBasis | null => { try { return typeof v === 'string' ? JSON.parse(v) : v ?? null; } catch { return null; } };
 
 /**
  * A duty a retention schedule anonymized: its words are gone, and its row names no one on a list, a Marine's page, an
@@ -121,8 +129,8 @@ export function dutyReviewFor(scope: Scope, userId: string, row: Row): DutyRevie
  * them), who recorded it (when not its Marine), who reviewed it and who set its points apart. No names on a duty a
  * retention schedule anonymized, where a name would put back what it took out.
  */
-export function withDutyNames(ctx: AppContext, viewerId: string, rows: Row[], scope: Scope = scopeFor(ctx, { id: viewerId })): Row[] {
-  if (!rows.length) return rows;
+export function withDutyNames(ctx: AppContext, viewerId: string, rows: StoredDuty[], scope: Scope = scopeFor(ctx, { id: viewerId })): Duty[] {
+  if (!rows.length) return rows as [];
   const typeIds = [...new Set(rows.map((r) => String(r.duty_type_id)))];
   const types = new Map((ctx.db.prepare('SELECT id, code, name, active FROM duty_types WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(typeIds)) as Array<{ id: string; code: string; name: string; active: number }>).map((t) => [t.id, t]));
   const anonymized = isAnonymizedDuty;
@@ -140,7 +148,7 @@ export function withDutyNames(ctx: AppContext, viewerId: string, rows: Row[], sc
     const overrider = !hidden && r.points_overridden_by ? names.get(String(r.points_overridden_by)) : undefined;
     return {
       ...r,
-      conditions: parseList(r.conditions),
+      conditions: parseList(r.conditions) as Duty['conditions'],
       scoring_basis: parsedBasis(r.scoring_basis),
       duty_type_name: type?.name ?? null, duty_type_code: type?.code ?? null, duty_type_active: type ? type.active === 1 : null,
       ...(owner ? { subject_name: label(owner) } : {}),
@@ -280,7 +288,7 @@ function countedDuty(ctx: AppContext, where: string[], params: unknown[]): { n: 
  */
 export function dutyList(ctx: AppContext, user: SessionUser, scope: Scope, q: DutyListQuery, ip?: string | null) {
   const page = dutyPageSql(ctx, user.id, scope, q);
-  const rows = ctx.db.prepare(page.sql).all(...page.params) as Array<Row & DutyKey>;
+  const rows = ctx.db.prepare(page.sql).all(...page.params) as StoredDuty[];
   const more = rows.length > q.limit;
   const shown = more ? rows.slice(0, q.limit) : rows;
   let counted: { n: number; more: boolean } | null = null;

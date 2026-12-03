@@ -134,8 +134,8 @@ export interface DutyReviewEntry {
 export interface DutyReviewHistory { reviews: DutyReviewEntry[] }
 
 /** GET /api/record/duty/review-queue: duty waiting for the reader's decision, the longest-waiting first. */
-export interface DutyReviewQueue<D = Duty> {
-  items: D[];
+export interface DutyReviewQueue {
+  items: Duty[];
   /** How many wait in all; `items` holds the first of them. */
   total: number;
   /** The units they wait in, each with its count, for a reviewer of more than one. */
