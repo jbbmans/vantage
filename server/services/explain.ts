@@ -1,6 +1,9 @@
 import type { AppContext } from '../context.ts';
 import { scopeFor, type Source } from '../authz/scope.ts';
 import { listPermissions, ORG_ROLES, PERMISSIONS, type PermissionKey } from '../../shared/permissions.ts';
+import type { UnitExplanation } from '../../shared/api/org.ts';
+
+const keysOf = (bits: number): PermissionKey[] => (bits & PERMISSIONS.ADMINISTRATOR ? ['ADMINISTRATOR'] : listPermissions(bits));
 
 /**
  * "Why can they?" (ADR-0006): for each unit a person holds authority in, every grant that gives it to them and what
@@ -8,20 +11,6 @@ import { listPermissions, ORG_ROLES, PERMISSIONS, type PermissionKey } from '../
  * where it was granted, inheritance down the chain, unit leadership, organization administration and Vantage access,
  * each with its end date when it has one.
  */
-export interface ExplainedSource {
-  kind: Source['kind'];
-  label: string;
-  fromUnitId: string;
-  fromUnitName: string | null;
-  role: string | null;
-  orgRole: string | null;
-  expiresAt: string | null;
-  permissions: PermissionKey[];
-}
-export interface UnitExplanation { unitId: string; unitName: string; permissions: PermissionKey[]; readsRecords: boolean; sources: ExplainedSource[] }
-
-const keysOf = (bits: number): PermissionKey[] => (bits & PERMISSIONS.ADMINISTRATOR ? ['ADMINISTRATOR'] : listPermissions(bits));
-
 export function explainAccess(ctx: AppContext, targetId: string, unitIds?: string[]): UnitExplanation[] {
   const scope = scopeFor(ctx, { id: targetId });
   const wanted = unitIds ? new Set(unitIds) : null;

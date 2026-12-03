@@ -28,6 +28,8 @@ import type { Request, Response } from 'express';
 import type { AppContext } from '../context.ts';
 import { startSignIn, completeSignIn, resolveOidcAccount, OidcError, browserCookieName, browserHasPending, isBrowserBinding, newBrowserBinding, redirectUri, STATE_MINUTES, type Face } from '../auth/oidc.ts';
 import { markEdipiVerified } from '../services/identity.ts';
+import type { ForgotPassword, InviteClaimed, InvitePayload, InviteStatus, MfaChallenge, PasskeyOptions, ResetStatus, SetupStatus, SignedIn, StepUp } from '../../shared/api/auth.ts';
+import type { Ok } from '../../shared/api/common.ts';
 
 export const authRouter = Router();
 
@@ -40,7 +42,8 @@ function cookieOptions(req: Request) {
 
 export function finishSignIn(req: Request, res: Response, user: { id: string; must_change_password: number; auth_epoch: number }, method: string, action = 'login') {
   const { token, expires } = openSession(req, res, user, method, action);
-  const body: Record<string, unknown> = { ok: true, expires, mustChangePassword: Boolean(user.must_change_password) };
+  // The deadline is a Date here, and goes out as its ISO string.
+  const body: Omit<SignedIn, 'expires'> & { expires: Date } = { ok: true, expires, mustChangePassword: Boolean(user.must_change_password) };
   if (req.ctx.config.test) body.token = token;
   return res.json(body);
 }
@@ -154,7 +157,7 @@ authRouter.get('/setup', wrap((req, res) => {
     // What the sign-in page tells everyone while maintenance is on; the reason stays with Vantage staff (ADR-0011).
     maintenanceNotice: publicMaintenance(ctx),
     consent: consentFor(ctx),
-  });
+  } satisfies SetupStatus);
 }));
 
 /** Every request that creates an account or a session. With a sign-in notice on, none of them runs until it is accepted. */
@@ -275,7 +278,7 @@ authRouter.post('/login', wrap(async (req, res) => {
     if (mfaLimit) throw tooMany('Too many second-factor failures for this account. Try again later.', mfaLimit.retryAfter);
     // The challenge carries the epoch it was issued under; a reset before it is answered spends it (ADR-0035).
     const { token } = issueToken(ctx, 'login_mfa', { userId: current.id, ttlMinutes: 5, payload: { ip, epoch: current.auth_epoch } });
-    return res.json({ ok: false, mfa: 'totp', challenge: token });
+    return res.json({ ok: false, mfa: 'totp', challenge: token } satisfies MfaChallenge);
   }
   return finishSignIn(req, res, current, 'password');
 }));
@@ -338,7 +341,7 @@ authRouter.post('/passkey/options', wrap(async (req, res) => {
   limiters.loginIp.bump(ip);
   const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase().slice(0, 40) : null;
   const { options, key } = await authenticationOptions(ctx, username || null);
-  res.json({ options, key });
+  res.json({ options, key } satisfies PasskeyOptions);
 }));
 
 authRouter.post('/passkey/verify', wrap(async (req, res) => {
@@ -360,7 +363,7 @@ authRouter.post('/logout', requireAuth, wrap((req, res) => {
   audit(req.ctx, { actor_id: req.user.id, action: 'logout', entity: 'sessions', entity_id: sessionRef(req.sessionId), ip: clientIp(req) });
   res.clearCookie(SESSION_COOKIE, { path: '/' });
   res.clearCookie(SIGNED_IN_COOKIE, { path: '/' });
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 /** Step-up authentication for sensitive settings. */
@@ -387,7 +390,7 @@ authRouter.post('/sudo', requireAuth, wrap(async (req, res) => {
   record(ctx, 'security.step_up', { granted: true, method: 'password' }, { id: req.user.id });
   // In the trail as the card's is (ADR-0040). A wrong password is counted toward the lockout, which is audited, not here.
   audit(ctx, { actor_id: req.user.id, action: 'password_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip: clientIp(req), detail: `until ${until}` });
-  res.json({ ok: true, until });
+  res.json({ ok: true, until } satisfies StepUp);
 }));
 
 authRouter.post('/forgot', wrap(async (req, res) => {
@@ -414,7 +417,7 @@ authRouter.post('/forgot', wrap(async (req, res) => {
       void ctx.mailer.send({ to: row.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'reset', userId: row.id }).catch(() => undefined);
     }
   }
-  res.json({ ok: true, emailEnabled: ctx.mailer.enabled });
+  res.json({ ok: true, emailEnabled: ctx.mailer.enabled } satisfies ForgotPassword);
 }));
 
 authRouter.get('/reset', wrap((req, res) => {
@@ -427,7 +430,7 @@ authRouter.get('/reset', wrap((req, res) => {
   res.json({
     valid: Boolean(pending), email: pending?.email ? pending.email.replace(/^(.).*(@.*)$/, '$1***$2') : null,
     ...(signIn ? { purpose: 'sign_in', username: signIn.username, expiresAt: pending!.expires_at } : {}),
-  });
+  } satisfies ResetStatus);
 }));
 
 /**
@@ -469,7 +472,7 @@ authRouter.post('/reset', wrap(async (req, res) => {
   if (!row) throw badRequest('That account is not active.');
   if (row.totp_enabled) {
     const { token: challenge } = issueToken(ctx, 'login_mfa', { userId: row.id, ttlMinutes: 5, payload: { ip, epoch: row.auth_epoch } });
-    return res.json({ ok: false, mfa: 'totp', challenge });
+    return res.json({ ok: false, mfa: 'totp', challenge } satisfies MfaChallenge);
   }
   return finishSignIn(req, res, row, 'password', 'password_reset_login');
 }));
@@ -477,10 +480,11 @@ authRouter.post('/reset', wrap(async (req, res) => {
 authRouter.get('/invite', wrap((req, res) => {
   const ctx = req.ctx;
   const pending = peekToken(ctx, 'invite', String(req.query.token || ''));
-  if (!pending) return res.json({ valid: false });
+  if (!pending) return res.json({ valid: false } satisfies InviteStatus);
   const unit = pending.payload.unit_id ? (ctx.db.prepare('SELECT name, short_name FROM units WHERE id = ?').get(String(pending.payload.unit_id)) as { name: string; short_name: string | null } | undefined) : undefined;
   const inviter = pending.created_by ? (ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(pending.created_by) as { first_name: string; last_name: string } | undefined) : undefined;
-  res.json({ valid: true, email: pending.email, unit: unit ? unit.short_name || unit.name : null, invitedBy: inviter ? `${inviter.first_name} ${inviter.last_name}` : null, suggested: pending.payload });
+  // An invitation's payload is the one POST /org/units/:unitId/invites wrote.
+  res.json({ valid: true, email: pending.email, unit: unit ? unit.short_name || unit.name : null, invitedBy: inviter ? `${inviter.first_name} ${inviter.last_name}` : null, suggested: pending.payload as unknown as InvitePayload } satisfies InviteStatus);
 }));
 
 authRouter.post('/invite/accept', wrap(async (req, res) => {
@@ -567,7 +571,7 @@ authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   })();
   const primary = Boolean((ctx.db.prepare('SELECT is_primary FROM unit_members WHERE user_id = ? AND unit_id = ?').get(req.user.id, unit.id) as { is_primary: number }).is_primary);
   audit(ctx, { actor_id: req.user.id, action: 'invite_accepted', entity: 'user', entity_id: req.user.id, subject_id: req.user.id, unit_id: unit.id, ip, detail: `existing account${primary ? '; primary unit' : ''}` });
-  res.json({ ok: true, unit_id: unit.id, unit_name: unit.short_name || unit.name, primary });
+  res.json({ ok: true, unit_id: unit.id, unit_name: unit.short_name || unit.name, primary } satisfies InviteClaimed);
 }));
 
 /** Where a failed organization sign-in lands: the sign-in page of the face it started from, with the reason. */
@@ -757,5 +761,5 @@ authRouter.post('/cac/step-up', requireAuth, wrap((req, res) => {
   const until = grantSudo(ctx, req.sessionId);
   record(ctx, 'security.step_up', { granted: true, method: 'cac' }, { id: req.user.id });
   audit(ctx, { actor_id: req.user.id, action: 'cac_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip, detail: `edipi=${identity.edipi} issuer=${identity.issuer ?? '(none)'} serial=${identity.serial ?? '(none)'}` });
-  res.json({ ok: true, until });
+  res.json({ ok: true, until } satisfies StepUp);
 }));
