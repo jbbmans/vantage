@@ -5,7 +5,8 @@
 [ADR-0017](0017-personnel-records.md), [ADR-0020](0020-reports-printable-output.md),
 [ADR-0021](0021-financial-error-reports.md), [ADR-0024](0024-duty-review-permissions-scoring.md),
 [ADR-0028](0028-unified-analytics.md), [ADR-0031](0031-workflow-messages-and-notices.md) · **Amended by:**
-[ADR-0057](0057-export-lane-and-first-loads.md) (every file export waits in one line; audit exports are paged and streamed)
+[ADR-0057](0057-export-lane-and-first-loads.md) (every file export waits in one line; audit exports are paged and streamed),
+[ADR-0058](0058-typed-api-split-modules-paged-lists.md) (record lists and correspondence are read a page at a time)
 
 ## Context
 
