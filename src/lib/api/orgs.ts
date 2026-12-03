@@ -1,6 +1,6 @@
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold,
-  LatestChanges, MemberExplanation, MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
+  LatestChanges, MemberExplanation, OrgMemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
 } from '../../../shared/api/orgs';
 import type { AuditPage } from '../../../shared/auditCatalog';
@@ -32,7 +32,7 @@ export const orgWhy = (orgId: string, userId: string) => api.get<MemberExplanati
 /** What each sign-in action on a member answers. */
 interface MemberActionAnswers { unlock: AccountUnlocked; logout: SessionsEnded }
 export const orgMemberAction = <A extends keyof MemberActionAnswers>(orgId: string, userId: string, action: A) => api.post<MemberActionAnswers[A]>(orgPath(orgId, `/members/${enc(userId)}/${action}`));
-export const orgRemoveMember = (orgId: string, userId: string) => api.del<MemberRemoved>(orgPath(orgId, `/members/${enc(userId)}`));
+export const orgRemoveMember = (orgId: string, userId: string) => api.del<OrgMemberRemoved>(orgPath(orgId, `/members/${enc(userId)}`));
 export const orgUnits = (orgId: string) => api.get<OrgUnits>(orgPath(orgId, '/units'));
 export const orgSetLeader = (orgId: string, unitId: string, userId: string) => api.post<SessionsEnded>(orgPath(orgId, `/units/${enc(unitId)}/leader`), { user_id: userId });
 /** A roster of accounts: what it would do, or, applied, what it did. */

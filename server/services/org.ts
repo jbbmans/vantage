@@ -11,7 +11,7 @@ import { releaseClaimsOnDeparture } from './work.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { noteMembershipEnd, noteMembershipStart, type EndReason, type StartReason } from './membership.ts';
 import { endPersonnelOnDeparture } from './personnelRecords.ts';
-import type { OrgStatus, OrgSummary, UnitView } from '../../shared/api/me.ts';
+import type { OrgSummary, UnitView } from '../../shared/api/me.ts';
 import type { LeadershipTransferred, MoveResult } from '../../shared/api/org.ts';
 
 export interface UnitRow { id: string; code: string; name: string; short_name: string | null; echelon: string; location: string | null; parent_id: string | null; owner_user_id: string | null; active: number; created_at: string }
@@ -607,7 +607,7 @@ export function orgSummaries(ctx: AppContext, scope: Scope): OrgSummary[] {
   const ids = [...new Set([...scope.orgIds, ...Object.keys(scope.orgs)])];
   if (!ids.length) return [];
   const rows = ctx.db.prepare('SELECT id, name, short_name, status, root_unit_id FROM organizations WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name')
-    .all(JSON.stringify(ids)) as Array<{ id: string; name: string; short_name: string | null; status: OrgStatus; root_unit_id: string | null }>;
+    .all(JSON.stringify(ids)) as Array<Pick<OrgSummary, 'id' | 'name' | 'short_name' | 'status' | 'root_unit_id'>>;
   return rows.map((o) => ({
     ...o,
     roles: scope.orgs[o.id]?.roles ?? [],

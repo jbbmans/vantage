@@ -1,7 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { scopeFor, type Source } from '../authz/scope.ts';
 import { listPermissions, ORG_ROLES, PERMISSIONS, type PermissionKey } from '../../shared/permissions.ts';
-import type { UnitExplanation } from '../../shared/api/org.ts';
+import type { UnitExplanation } from '../../shared/api/common.ts';
 
 const keysOf = (bits: number): PermissionKey[] => (bits & PERMISSIONS.ADMINISTRATOR ? ['ADMINISTRATOR'] : listPermissions(bits));
 

@@ -50,7 +50,7 @@ import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold, MemberExplanation,
-  LatestChanges, MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
+  LatestChanges, OrgMemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
@@ -254,7 +254,7 @@ orgsRouter.post('/:orgId/members/:userId/logout', inOrg('org.members'), wrap((re
 }));
 
 orgsRouter.delete('/:orgId/members/:userId', inOrg('org.members'), wrap((req, res) => {
-  res.json(removeFromOrg(req.ctx, req.user, orgOf(req).id, memberOf(req), ip(req)) satisfies MemberRemoved);
+  res.json(removeFromOrg(req.ctx, req.user, orgOf(req).id, memberOf(req), ip(req)) satisfies OrgMemberRemoved);
 }));
 
 const accountRoster = express.raw({ type: () => true, limit: '5mb' });
