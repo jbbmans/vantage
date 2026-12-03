@@ -34,6 +34,7 @@ import { useFocusWhenShown } from '@/lib/keyboard';
 import { UnitOverviewPanel } from '@/components/UnitOverview';
 import { markTeamSeen } from '@/components/GettingStarted';
 import type { DirectoryCandidate, PersonnelRosterRow, TeamPerson, Unit } from '../../shared/types';
+import type { InviteCreated, JoinCode } from '../../shared/api/org';
 import type { Speaker } from '../../shared/workflowMessages';
 import { groupFor } from '@/config/nav';
 import type { ReportType } from '../../shared/reportCatalog';
@@ -488,7 +489,7 @@ function Invites({ unitId, unitLabel }: { unitId: string; unitLabel: (id: string
   const toast = useToast(); const { data: identity } = useIdentity(); const { data: org } = useOrg(); const { data: rolesData } = useRoles();
   const { data, refetch } = useQuery({ queryKey: ['invites', unitId], queryFn: () => api.listInvites(unitId), enabled: Boolean(unitId) });
   const [form, setForm] = useState({ email: '', first_name: '', last_name: '', rank_id: '', billet: '', role_id: '' });
-  const [busy, setBusy] = useState(false); const [created, setCreated] = useState<any>(null);
+  const [busy, setBusy] = useState(false); const [created, setCreated] = useState<InviteCreated | null>(null);
   const roles = (rolesData?.roles || []).filter((r) => r.unit_id === unitId && r.key !== 'unit-leader' && !r.is_default);
   const create = async () => { setBusy(true); try { const r = await api.createInvite(unitId, { email: form.email || undefined, first_name: form.first_name || undefined, last_name: form.last_name || undefined, rank_id: form.rank_id || null, billet: form.billet || null, role_id: form.role_id || null }); setCreated(r); refetch(); if (r.emailed) toast.success(`Invitation emailed to ${form.email}.`); else if (r.emailError) toast.error(r.emailError); else toast.success('Invitation link created. Copy it and send it yourself.'); setForm({ email: '', first_name: '', last_name: '', rank_id: '', billet: '', role_id: '' }); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   return (
@@ -506,7 +507,7 @@ function Invites({ unitId, unitLabel }: { unitId: string; unitLabel: (id: string
       <Panel title="Open invitations" className="lg:col-span-2" padded={false}>
         {!data?.invites?.length ? <EmptyState title="No open invitations" /> : (
           <Table label="Open invitations" head={<><th scope="col">Invitee</th><th scope="col">Role · billet</th><th scope="col" className="w-28">Expires</th><th scope="col" className="w-28">By</th><th scope="col" className="relative w-20"><span className="sr-only">Actions</span></th></>}>
-            {data.invites.map((i: any) => <tr key={i.id}><td><span className="block text-ink">{i.email || 'Link invitation'}</span><span className="block text-xs text-ink-3">{[i.payload.first_name, i.payload.last_name].filter(Boolean).join(' ')}</span></td><td className="text-xs text-ink-2">{roles.find((r) => r.id === i.payload.role_id)?.name || 'Marine'}{i.payload.billet ? ` · ${i.payload.billet}` : ''}</td><td className="text-xs"><DateText value={i.expires_at} /></td><td className="text-xs text-ink-3">{i.by_last || ''}</td><td className="text-right">{i.used_at ? <Badge tone="good">Used</Badge> : <Button size="xs" variant="ghost" onClick={async () => { try { await api.revokeInvite(i.id); refetch(); } catch (e) { toast.error(api.errorText(e)); } }}>Revoke</Button>}</td></tr>)}
+            {data.invites.map((i) => <tr key={i.id}><td><span className="block text-ink">{i.email || 'Link invitation'}</span><span className="block text-xs text-ink-3">{[i.payload.first_name, i.payload.last_name].filter(Boolean).join(' ')}</span></td><td className="text-xs text-ink-2">{roles.find((r) => r.id === i.payload.role_id)?.name || 'Marine'}{i.payload.billet ? ` · ${i.payload.billet}` : ''}</td><td className="text-xs"><DateText value={i.expires_at} /></td><td className="text-xs text-ink-3">{i.by_last || ''}</td><td className="text-right">{i.used_at ? <Badge tone="good">Used</Badge> : <Button size="xs" variant="ghost" onClick={async () => { try { await api.revokeInvite(i.id); refetch(); } catch (e) { toast.error(api.errorText(e)); } }}>Revoke</Button>}</td></tr>)}
           </Table>
         )}
       </Panel>
@@ -528,7 +529,7 @@ function JoinCodes({ unitId, unitLabel }: { unitId: string; unitLabel: (id: stri
   const toast = useToast(); const { data: rolesData } = useRoles();
   const { data, refetch } = useQuery({ queryKey: ['join-codes', unitId], queryFn: () => api.listJoinCodes(unitId), enabled: Boolean(unitId) });
   const [form, setForm] = useState({ role_id: '', note: '', max_uses: '', lifetime: '168' });
-  const [busy, setBusy] = useState(false); const [created, setCreated] = useState<{ code: string } | null>(null); const [revoking, setRevoking] = useState<any>(null);
+  const [busy, setBusy] = useState(false); const [created, setCreated] = useState<{ code: string } | null>(null); const [revoking, setRevoking] = useState<JoinCode | null>(null);
   const roles = (rolesData?.roles || []).filter((r) => r.unit_id === unitId && r.key !== 'unit-leader' && !r.is_default);
   const create = async () => {
     setBusy(true);
@@ -537,7 +538,7 @@ function JoinCodes({ unitId, unitLabel }: { unitId: string; unitLabel: (id: stri
       setCreated(r); refetch(); setForm({ ...form, note: '', max_uses: '' }); toast.success('Join code created.');
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
-  const codes: any[] = data?.invites || [];
+  const codes = data?.invites || [];
   return (
     <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Panel title={`Join code for ${unitLabel(unitId)}`} subtitle="One code for a whole formation" className="lg:col-span-1">
@@ -562,7 +563,7 @@ function JoinCodes({ unitId, unitLabel }: { unitId: string; unitLabel: (id: stri
           </Table>
         )}
       </Panel>
-      <ConfirmDialog open={Boolean(revoking)} onOpenChange={(o) => { if (!o) setRevoking(null); }} title={`Revoke join code ${revoking?.code_hint}?`} body="Nobody else can join with it. Marines who already joined stay in the unit." confirmLabel="Revoke" onConfirm={async () => { try { await api.revokeJoinCode(unitId, revoking.id); refetch(); toast.success('Join code revoked.'); } catch (e) { toast.error(api.errorText(e)); } }} />
+      <ConfirmDialog open={Boolean(revoking)} onOpenChange={(o) => { if (!o) setRevoking(null); }} title={`Revoke join code ${revoking?.code_hint}?`} body="Nobody else can join with it. Marines who already joined stay in the unit." confirmLabel="Revoke" onConfirm={async () => { if (!revoking) return; try { await api.revokeJoinCode(unitId, revoking.id); refetch(); toast.success('Join code revoked.'); } catch (e) { toast.error(api.errorText(e)); } }} />
     </div>
   );
 }
@@ -772,7 +773,7 @@ function UnitOutput({ unitId, unitLabel, from, to, canExport, canDetail }: { uni
   if (dashboard.isPending || !data) return <Skeleton className="h-64" />;
   const t = data.totals;
   // The server lists only the Marines the reader may see by Marine; the page shows the first of them, and says so.
-  const members: any[] = data.members;
+  const members = data.members;
   const listed = allMembers ? members : members.slice(0, MEMBERS_SHOWN);
   const format: FigureFormat = total?.kind === 'money' ? 'money' : total?.kind === 'duration' ? 'hours' : 'number';
   const noun = 'outcome';

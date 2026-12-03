@@ -24,6 +24,8 @@ import { TRANSFER_CATEGORIES, categoryOf, type ImportSummary } from '../../share
 import { GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, isMutableGroup, type MutableGroup } from '../../shared/notifications';
 import { AUDIT_CATALOG_GROUPS, AUDIT_CATEGORIES, AUDIT_CATEGORY_LABELS, isAuditCategory } from '../../shared/auditCatalog';
 import { rangeProblems, type RangeProblem } from '../../shared/dateRange';
+import type { TotpSetup } from '../../shared/api/me';
+import type { JoinCodePeek } from '../../shared/api/org';
 
 const SECTIONS = [{ value: 'profile', label: 'Profile' }, { value: 'security', label: 'Security' }, { value: 'activity', label: 'Your activity' }, { value: 'appearance', label: 'Appearance' }, { value: 'notifications', label: 'Notifications' }, { value: 'data', label: 'Your data' }];
 
@@ -116,7 +118,7 @@ function Profile() {
 function JoinUnit() {
   const toast = useToast(); const qc = useQueryClient();
   const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);
-  const [found, setFound] = useState<{ unit_name: string; note: string | null } | null>(null);
+  const [found, setFound] = useState<JoinCodePeek | null>(null);
   const look = async () => { setBusy(true); try { setFound(await api.peekJoinCode(code.trim())); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   const join = async () => {
     try { const r = await api.joinWithCode(code.trim()); setCode(''); qc.invalidateQueries(); toast.success(`You joined ${r.unit_name}.`); } catch (e) { toast.error(api.errorText(e)); }
@@ -138,7 +140,7 @@ function Security() {
   // The synthetic demo has no sign-in, so its password, authenticator and passkey routes are closed.
   const demo = Boolean(identity?.demo);
   const { data: pk, refetch: refetchPk } = useQuery({ queryKey: ['passkeys'], queryFn: api.passkeys, enabled: !demo });
-  const [totp, setTotp] = useState<{ secret: string; otpauth: string; qr: string } | null>(null); const [code, setCode] = useState(''); const [codes, setCodes] = useState<string[] | null>(null);
+  const [totp, setTotp] = useState<TotpSetup | null>(null); const [code, setCode] = useState(''); const [codes, setCodes] = useState<string[] | null>(null);
   const [confirmDisable, setConfirmDisable] = useState(false); const [pkName, setPkName] = useState('');
   const changePassword = async () => { setBusy(true); try { const r = await api.changePassword(pw.current, pw.next); toast.success(`Password changed. ${r.otherSessionsRevoked} other session${r.otherSessionsRevoked === 1 ? '' : 's'} signed out.`); setPw({ current: '', next: '' }); qc.invalidateQueries({ queryKey: keys.me }); refetchSessions(); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   const startTotp = async () => { try { setTotp(await withSudo(() => api.totpStart())); setCode(''); } catch (e) { toast.error(api.errorText(e)); } };
@@ -171,7 +173,7 @@ function Security() {
         </div>
       </Panel>
       <Panel title="Passkeys" subtitle="Face ID, Windows Hello, or a security key. Phishing-resistant." action={<Badge tone={pk?.passkeys?.length ? 'good' : 'neutral'}>{pk?.passkeys?.length || 0} registered</Badge>}>
-        <ul className="mb-3 space-y-1.5">{(pk?.passkeys || []).map((p: any) => <li key={p.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span className="flex items-center gap-2"><Fingerprint className="h-4 w-4 text-ink-3" /><span><span className="block text-ink">{p.name}</span><span className="block text-2xs text-ink-3">added {timeAgo(p.created_at)}{p.last_used_at ? ` · used ${timeAgo(p.last_used_at)}` : ''}{p.backed_up ? ' · synced' : ''}</span></span></span><Button size="xs" variant="ghost" onClick={() => removePasskey(p.id)}>Remove</Button></li>)}</ul>
+        <ul className="mb-3 space-y-1.5">{(pk?.passkeys || []).map((p) => <li key={p.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span className="flex items-center gap-2"><Fingerprint className="h-4 w-4 text-ink-3" /><span><span className="block text-ink">{p.name}</span><span className="block text-2xs text-ink-3">added {timeAgo(p.created_at)}{p.last_used_at ? ` · used ${timeAgo(p.last_used_at)}` : ''}{p.backed_up ? ' · synced' : ''}</span></span></span><Button size="xs" variant="ghost" onClick={() => removePasskey(p.id)}>Remove</Button></li>)}</ul>
         <div className="flex gap-2"><Input aria-label="Passkey name" placeholder="This phone" value={pkName} onChange={(e) => setPkName(e.target.value)} /><Button variant="primary" onClick={addPasskey} data-tutorial="add-passkey"><Fingerprint className="h-4 w-4" />Add passkey</Button></div>
         <p className="mt-2 text-2xs text-ink-3">Registered for {pk?.rpId || window.location.hostname}. Add one per device you sign in from.</p>
       </Panel>
@@ -180,7 +182,7 @@ function Security() {
       </Panel>
       </>}
       <Panel title="Signed-in devices" action={<Button size="sm" variant="ghost" onClick={async () => { try { const r = await api.revokeOtherSessions(); toast.success(`${r.revoked} other session${r.revoked === 1 ? '' : 's'} signed out.`); refetchSessions(); } catch (e) { toast.error(api.errorText(e)); } }}><LogOut className="h-3.5 w-3.5" />Sign out others</Button>}>
-        <ul className="space-y-1.5">{(sessions?.sessions || []).map((s: any) => <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span><span className="flex items-center gap-2 text-ink">{s.current ? <Badge tone="accent">This device</Badge> : null}<span className="truncate">{describeAgent(s.user_agent)}</span></span><span className="block text-2xs text-ink-3">{s.method} · {s.ip || 'unknown IP'} · active {timeAgo(s.last_used_at || s.created_at)}</span></span>{!s.current && <Button size="xs" variant="ghost" onClick={async () => { try { await api.revokeSession(s.id); refetchSessions(); } catch (e) { toast.error(api.errorText(e)); } }}>Sign out</Button>}</li>)}</ul>
+        <ul className="space-y-1.5">{(sessions?.sessions || []).map((s) => <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span><span className="flex items-center gap-2 text-ink">{s.current ? <Badge tone="accent">This device</Badge> : null}<span className="truncate">{describeAgent(s.user_agent)}</span></span><span className="block text-2xs text-ink-3">{s.method} · {s.ip || 'unknown IP'} · active {timeAgo(s.last_used_at || s.created_at)}</span></span>{!s.current && <Button size="xs" variant="ghost" onClick={async () => { try { await api.revokeSession(s.id); refetchSessions(); } catch (e) { toast.error(api.errorText(e)); } }}>Sign out</Button>}</li>)}</ul>
       </Panel>
       <RecordAccessLog />
 

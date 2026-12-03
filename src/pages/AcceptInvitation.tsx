@@ -16,7 +16,7 @@ import * as api from '@/lib/api';
 export default function AcceptInvitation() {
   const token = useMemo(() => new URLSearchParams(window.location.search).get('token') || '', []);
   const { data: identity } = useIdentity();
-  const { data: invite, isLoading } = useQuery({ queryKey: ['invite', token], queryFn: () => api.inviteStatus(token) as Promise<{ valid: boolean; email: string | null; unit: string | null; invitedBy: string | null }>, enabled: Boolean(token), retry: false });
+  const { data: invite, isLoading } = useQuery({ queryKey: ['invite', token], queryFn: () => api.inviteStatus(token), enabled: Boolean(token), retry: false });
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();

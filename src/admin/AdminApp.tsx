@@ -2,7 +2,7 @@ import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Data
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
 import { lazyNamed } from '@/lib/later';
 import { LINKS } from '@/lib/links';
-import { PLATFORM_ROLES, type PlatformRole } from '../../shared/permissions';
+import { PLATFORM_ROLES } from '../../shared/permissions';
 import type { Identity } from '@/lib/queries';
 import Overview from './home';
 import { MaintenanceBanner } from './maintenanceBanner';
@@ -86,7 +86,7 @@ export default function AdminApp() {
           badge="Vantage"
           railLabel="Vantage Administrator console"
           eyebrow="Vantage Administrator"
-          headerLabel={<>Vantage staff · {identity.platform.roles.map((r) => PLATFORM_ROLES[r as PlatformRole]?.label ?? r).join(', ')}</>}
+          headerLabel={<>Vantage staff · {identity.platform.roles.map((r) => PLATFORM_ROLES[r]?.label ?? r).join(', ')}</>}
           sections={sectionsFor(identity.platform.permissions)}
           banner={<><MaintenanceBanner /><AnnouncementBanner where={{ platform: true }} variant="console" /></>}
         />
