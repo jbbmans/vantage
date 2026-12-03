@@ -75,8 +75,9 @@ import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
 import type {
-  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, Inventory, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
 } from '../../shared/api/orgs.ts';
+import type { Inventory } from '../../shared/privacyInventory.ts';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup,
   EmailTest, FlagReport, InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView,

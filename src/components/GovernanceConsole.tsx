@@ -9,7 +9,8 @@ import { Table, DateText } from '@/components/common';
 import * as api from '@/lib/api';
 import { downloadText, humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
-import type { Disposition, DispositionRunResult, Inventory, InventoryTable, LegalHold, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
+import type { Disposition, DispositionRunResult, LegalHold, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
+import type { Inventory, InventoryTable } from '../../shared/privacyInventory';
 
 /** One organization's governance data, behind a recent password confirmation like the rest of the Unit Manager console. */
 function useOrgData<T>(orgId: string, key: string, fn: () => Promise<T>) {

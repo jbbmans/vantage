@@ -1,9 +1,10 @@
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold,
-  LatestChanges, MemberExplanation, OrgMemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold,
+  LatestChanges, MemberExplanation, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
 } from '../../../shared/api/orgs';
 import type { AuditPage } from '../../../shared/auditCatalog';
+import type { Inventory } from '../../../shared/privacyInventory';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { ScoringPolicy } from '../../../shared/dutyScoring';
 import type { ErrorReportType } from '../../../shared/errorReports';
