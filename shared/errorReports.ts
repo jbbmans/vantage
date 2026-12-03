@@ -390,7 +390,7 @@ export interface ErrorReportLayout {
   from: { id: string; as_of: string; filename: string };
   sheet_name: string; header_row: number; key_columns: string[]; columns: Record<string, ColumnRole>; closed_statuses: string[];
 }
-/** GET /error-reports/layout: the last layout of a series, or null before its first report. */
+/** GET /error-reports/layout: the layout of the series' latest report not withdrawn, or null when it has none. */
 export interface LastLayout { layout: ErrorReportLayout | null }
 
 /** A filing's preview: what the file holds, how it compares with the report before it, and what would stop it. */

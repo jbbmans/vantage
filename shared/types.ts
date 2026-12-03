@@ -129,7 +129,10 @@ export interface Counseling extends BaseRecord {
   follow_up_date: string | null; acknowledged_at: string | null;
   /** Its workflow (ADR-0027): a draft, shared with its Marine for review, or final; which text it is; who finalized it. */
   stage: CounselingStage; revision: number; finalized_at: string | null; finalized_by: string | null;
-  /** Who it was about and who counseled, as they stood when it was finalized, stored as JSON; null until then. The worksheet sends them parsed. */
+  /**
+   * Who it was about and who counseled, as stored: the JSON written when it was finalized; null when none was kept (a
+   * draft, or one finalized before they were kept); the retention marker once anonymized. The worksheet sends them parsed.
+   */
   particulars: string | null;
   /** Sent when the reader is not the person counseled. */
   subject_name?: string;
