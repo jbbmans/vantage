@@ -1,5 +1,5 @@
 import type { Visibility } from './constants.ts';
-import type { Activity, Project, RecordRows } from './types.ts';
+import type { Activity, Project, RecordRows, Task } from './types.ts';
 
 /**
  * The record lists a page at a time (GET /api/record/lists/:table, ADR-0032 §1): what the reader may read is decided in
@@ -65,8 +65,10 @@ export interface RecordListFilters {
 export type ListedActivity = Activity & { duplicate: boolean };
 /** A project on a list, with what is filed under it that the reader may read. */
 export type ListedProject = Project & { task_count: number; tasks_done: number; activity_count: number };
+/** A task on a list, with the rank and last name of who set it and who holds it, where that is not the reader. */
+export type ListedTask = Task & { owner_name?: string; assignee_name?: string };
 export interface RecordListRows {
-  activities: ListedActivity; projects: ListedProject; tasks: RecordRows['tasks']; goals: RecordRows['goals'];
+  activities: ListedActivity; projects: ListedProject; tasks: ListedTask; goals: RecordRows['goals'];
   trainings: RecordRows['trainings']; awards: RecordRows['awards']; counselings: RecordRows['counselings'];
 }
 

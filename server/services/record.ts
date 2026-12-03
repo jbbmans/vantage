@@ -27,14 +27,14 @@ const RESEARCH = RESEARCH_KINDS.map((k) => `'${k}'`).join(',');
 const OPEN = "('resolved','not_applicable')";
 
 /** A run of local days, and the timezone whose days they are. */
-export type Window = RecordWindow;
+export interface Window { from: string; to: string; timezone?: string }
 /** The window's local days as UTC instants: events are stored in UTC, the window is days in the instance's timezone. */
 const bounds = (timezone: string, w: Window) => zonedDayBounds(w.timezone || timezone, w.from, w.to);
 
 const defaultWindow = (timezone: string, days: number): Window => ({ from: zonedDay(timezone, -(days - 1)), to: zonedDay(timezone) });
 
 /** The window a request names, checked by the one rule (ADR-0038), or the last `days` days when it names none. */
-export function parseWindow(timezone: string, query: Record<string, unknown>, days = 90): Window {
+export function parseWindow(timezone: string, query: Record<string, unknown>, days = 90): RecordWindow {
   const range = checkRange(query);
   return { ...(range ?? defaultWindow(timezone, days)), timezone };
 }
@@ -121,7 +121,7 @@ export function summarizeItem(ctx: AppContext, row: ItemRow): AssignedItem {
   };
 }
 
-export function recordSummary(ctx: AppContext, user: SessionUser, w: Window): RecordSummary {
+export function recordSummary(ctx: AppContext, user: SessionUser, w: RecordWindow): RecordSummary {
   const assigned = assignedWork(ctx, user);
   const personal = (table: string, col: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND ${col} BETWEEN ? AND ?`).get(user.id, w.from, w.to) as { n: number }).n;
   // Every draft of theirs, wherever it is kept (ADR-0030): the Drafts page lists the same.

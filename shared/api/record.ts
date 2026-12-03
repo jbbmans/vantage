@@ -8,7 +8,7 @@ import type { CAREER_CATEGORIES, CAREER_STATUSES, CONTRIBUTION_DEFINITIONS } fro
  */
 
 /** A run of local days, and the timezone whose days they are. */
-export interface RecordWindow { from: string; to: string; timezone?: string }
+export interface RecordWindow { from: string; to: string; timezone: string }
 
 /** A procedure a person has worked (GET /api/record/practice): how many cases, how many reached a verified outcome. */
 export interface ProcedurePracticed { key: string; worked: number; verified: number; last: string; title: string; short: string }
