@@ -9,6 +9,7 @@ import RecordDialog, { missing } from '@/components/RecordDialog';
 import CsvImportDialog from '@/components/CsvImportDialog';
 import MoveRecordDialog from '@/components/MoveRecordDialog';
 import { QueryFailure } from '@/components/QueryFailure';
+import { RefreshFailed, shownOf, usePagedRows } from '@/components/PagedList';
 import { ActivityFields, emptyActivity, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { DateText, CategoryDot, useParam, Table, PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -24,7 +25,7 @@ import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationT
 import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
 import { strength, STRENGTH_MAX, STRENGTH_TOOLTIP } from '../../shared/bullets';
 import { MOVABLE_LABELS, type MovableTable, type MoveCandidate } from '../../shared/recordKinds';
-import { ACTIVITY_QUALITIES, RECORD_COUNTED, type ActivityListFilters, type ActivityQuality, type ActivitySort, type ListedActivity } from '../../shared/recordLists';
+import { ACTIVITY_QUALITIES, type ActivityListFilters, type ActivityQuality, type ActivitySort, type ListedActivity } from '../../shared/recordLists';
 import type { Activity } from '../../shared/types';
 import { cn } from '@/lib/utils';
 import { usePlace } from '@/lib/place';
@@ -97,11 +98,9 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
     ...(sort !== 'date' ? { sort } : {}),
   }), [days, bin, quality, owner, category, area, searched, sort]);
   const list = useRecordPages('activities', filters, true, true);
-  const rows = useMemo(() => {
-    const seen = new Set<string>();
-    return (list.data?.pages ?? []).flatMap((p) => p.rows).filter((r) => !seen.has(r.id) && (seen.add(r.id), true));
-  }, [list.data]);
-  const first = list.data?.pages[0];
+  // "Show more" adds the next page under the last row; focus goes to the first of the new rows, so the reader carries on
+  // from where they were.
+  const { rows, first, showMore } = usePagedRows(list, rowTitleId);
   const summary = first?.summary;
   // While other filters are read, the last list and its figures stay on screen, dimmed and marked as being read again.
   const busy = list.isPlaceholderData;
@@ -125,19 +124,6 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
   const hasShared = Boolean(summary?.has_shared);
   const duplicates = summary?.duplicates ?? 0;
 
-  // "Show more" adds the next page under the last row; focus goes to the first of the new rows, so the reader carries on
-  // from where they were. It is marked once the page is in, so the move waits for the rows it goes to.
-  const [moreFrom, setMoreFrom] = useState<number | null>(null);
-  useEffect(() => {
-    if (moreFrom == null || list.isFetchingNextPage) return;
-    if (rows.length > moreFrom) document.getElementById(rowTitleId(rows[moreFrom].id))?.focus();
-    setMoreFrom(null);
-  }, [moreFrom, rows, list.isFetchingNextPage]);
-  const showMore = () => {
-    const from = rows.length;
-    list.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
-  };
-
   const del = async (a: ListedActivity) => {
     try {
       await remove.mutateAsync(a.id);
@@ -159,7 +145,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
 
   // How many the list holds with its filters: the summary's count, or the first page's when there is none.
   const total = summary ? summary.count : first?.total;
-  const shownText = `Showing ${formatNumber(rows.length)}${total == null ? '' : ` of ${!summary && first?.total_more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(Math.max(total, rows.length))}`}, ${SORTS[sort].order}.`;
+  const shownText = shownOf(rows.length, total == null ? undefined : { total, total_more: !summary && first?.total_more }, SORTS[sort].order);
   const pager = (className: string) => (
     <>
       <div className={cn('flex flex-wrap items-center justify-between gap-2', className)}>
@@ -169,7 +155,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
       {list.isFetchNextPageError && <p className="border-t border-line px-5 py-2 text-xs text-bad" role="alert">More activities could not load. {api.errorText(list.error)}</p>}
     </>
   );
-  const stale = list.isRefetchError && <p className="border-b border-line px-5 py-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>;
+  const stale = <RefreshFailed list={list} className="border-b border-line px-5 py-2" />;
   const anyEntries = Boolean(summary?.has_entries);
 
   return (
@@ -253,7 +239,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
         </div>
       ) : (
         <>
-          {stale && <div className="card mb-3">{stale}</div>}
+          {list.isRefetchError && <div className="card mb-3">{stale}</div>}
           <div className={cn('grid grid-cols-1 gap-3 transition-opacity sm:grid-cols-2 xl:grid-cols-3', busy && 'opacity-60')} aria-busy={busy || undefined}>
             {rows.map((a) => (
               <article key={a.id} className="card card-hover flex flex-col p-4">
