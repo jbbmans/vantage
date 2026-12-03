@@ -3,7 +3,7 @@ import type { AppContext } from '../context.ts';
 import { metaGet, metaSet } from '../db/index.ts';
 import { now } from '../lib/ids.ts';
 import { notify } from './notifications.ts';
-import type { MaradminSyncState } from '../../shared/api/platform.ts';
+import type { MaradminSyncState } from '../../shared/api/misc.ts';
 
 const TAG_RULES: Array<[string, RegExp]> = [
   ['Promotions', /promotion|selection board|selected for/i],

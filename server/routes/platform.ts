@@ -81,17 +81,15 @@ import type { Inventory } from '../../shared/privacyInventory.ts';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup,
   EmailTest, FlagReport, InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView,
-  MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess, PlatformAccount, PlatformAccounts, PlatformAiStatus, PlatformAuditPage,
+  MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess, PlatformAccount, PlatformAccounts, PlatformAuditPage,
   PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs, PlatformOverview, PlatformStaff, PlatformUsage,
   ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, StaffRow, TaskResult, TemporaryPassword, UpgradeRecord,
   WithheldFlags,
 } from '../../shared/api/platform.ts';
+import type { AiOperatorStatus } from '../../shared/api/misc.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { RuntimeSettings } from '../../shared/settings.ts';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
-
-/** The operator's view of the assistant: what aiStatus answers when asked with operator set. */
-type OperatorAiStatus = Extract<ReturnType<typeof aiStatus>, { by_model_30d: unknown }>;
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -528,9 +526,9 @@ platformRouter.post('/announcements/:id/withdraw', requirePlatform('platform.set
   res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, null, String(req.params.id), ip(req)) } satisfies AnnouncementAnswer);
 }));
 
-platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json((aiStatus(req.ctx, { operator: true, userId: req.user.id }) as OperatorAiStatus) satisfies PlatformAiStatus)));
+platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json(aiStatus(req.ctx, { operator: true, userId: req.user.id }) satisfies AiOperatorStatus)));
 platformRouter.post('/ai/discover', requirePlatform('platform.ai'), wrap(async (req, res) => res.json({ models: await discoverModels(req.ctx) } satisfies AiModels)));
-platformRouter.post('/ai/unlock', requirePlatform('platform.ai'), wrap((req, res) => { unlockAi(); audit(req.ctx, { actor_id: req.user.id, action: 'ai_unlocked', entity: 'platform', ip: ip(req) }); res.json((aiStatus(req.ctx, { operator: true }) as OperatorAiStatus) satisfies PlatformAiStatus); }));
+platformRouter.post('/ai/unlock', requirePlatform('platform.ai'), wrap((req, res) => { unlockAi(); audit(req.ctx, { actor_id: req.user.id, action: 'ai_unlocked', entity: 'platform', ip: ip(req) }); res.json(aiStatus(req.ctx, { operator: true }) satisfies AiOperatorStatus); }));
 
 platformRouter.post('/maradmins/sync', requirePlatform('platform.settings'), wrap(async (req, res) => {
   const result = await syncMaradmins(req.ctx, { force: true });
