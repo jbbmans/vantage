@@ -10,6 +10,9 @@ import type { Rejection } from './common.ts';
 
 // Spreadsheet intake (server/services/intake.ts)
 
+// What the server sends at each step of the import wizard. Filing an error report (ADR-0021) uploads and inspects the
+// same way, so it reads these too.
+
 export type SourceKind = 'xlsx' | 'delimited';
 
 /** An uploaded sheet as stored, without its bytes. POST /api/work/sources answers with it. */
