@@ -3,15 +3,12 @@
  * requests, accounts as Vantage support sees them, and "why can they?" explanations.
  */
 import type { Tone } from '@/components/ui/primitives';
+import type { OrgStatus } from '../../shared/api/me';
 
-export type OrgStatus = 'active' | 'suspended' | 'archived';
+export type { OrgStatus, OrgSummary } from '../../shared/api/me';
+export type { ExplainedSource, UnitExplanation } from '../../shared/api/org';
 export type OrgRoleKey = 'owner' | 'admin' | 'records' | 'auditor';
 export type PlatformRoleKey = 'owner' | 'admin' | 'support' | 'auditor';
-
-export interface OrgSummary {
-  id: string; name: string; short_name: string | null; status: OrgStatus; root_unit_id: string | null;
-  roles: OrgRoleKey[]; permissions: string[]; expiresAt: string | null; member: boolean;
-}
 
 export interface OrgCounts { units: number; members: number; owners: number; lastActive: string | null; pendingAccess: number }
 export interface PublicOrg {
@@ -54,9 +51,6 @@ export interface OrgUnit {
   id: string; code: string; name: string; short_name: string | null; echelon: string | null; parent_id: string | null; active: number;
   owner_user_id: string | null; owner_first: string | null; owner_last: string | null; members: number;
 }
-
-export interface ExplainedSource { kind: 'role' | 'inherited' | 'owner' | 'org' | 'vantage'; label: string; fromUnitId: string; fromUnitName: string | null; role: string | null; orgRole: string | null; expiresAt: string | null; permissions: string[] }
-export interface UnitExplanation { unitId: string; unitName: string; permissions: string[]; readsRecords: boolean; sources: ExplainedSource[] }
 
 export interface RoleCatalogEntry { label: string; description: string; permissions: string[] }
 export interface PermissionCatalogEntry { key: string; label: string; hint: string }

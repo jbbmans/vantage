@@ -8,7 +8,7 @@ import * as api from '@/lib/api';
  * Manager governs is shown instead, with the parts that hold nobody's data live.
  */
 export default function DemoGovernance() {
-  const { data } = useQuery<any>({ queryKey: ['demo-governance'], queryFn: api.demoGovernance });
+  const { data } = useQuery({ queryKey: ['demo-governance'], queryFn: api.demoGovernance });
   // Who holds each control: the Unit Manager console's own, or the service-wide ones Vantage staff run (ADR-0010).
   const controls: Array<[string, string, 'Unit Managers' | 'Vantage staff']> = [
     ['Retention and legal holds', 'Each record type keeps a schedule with the authority it is kept under. A legal hold stops every path that could delete what it covers, and every run leaves disposition evidence.', 'Unit Managers'],

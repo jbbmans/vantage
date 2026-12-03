@@ -10,22 +10,10 @@ import { cn, formatRange } from '@/lib/utils';
 import { CountUp } from '@/components/ui/motion';
 import * as api from '@/lib/api';
 import { QueryFailure } from '@/components/QueryFailure';
-
-export interface Overview {
-  unit: { id: string; name: string; short_name: string | null };
-  parent: { id: string; name: string } | null;
-  level: 'full' | 'overview';
-  window: { from: string; to: string };
-  totals: { members: number; teams: number; entries: number | null; contributors: number | null; dollars: number | null; withheld: boolean };
-  teams: Array<{ unit_id: string; name: string; full_name: string; parent_id: string | null; members: number; entries: number | null; contributors: number | null; dollars: number | null; withheld: boolean }>;
-  /** Sent only when asked for: the pulse on Today shows totals, teams and goals, and the roster grows with the unit. */
-  roster?: Array<{ id: string; name: string; rank_abbr: string | null; billet: string | null; team: string; unit_id: string }>;
-  goals: Array<{ id: string; title: string; status: string; unit_id: string; period_end: string | null; unit_label: string | null; target_value: number | null; current_value: number | null; progress: { percent?: number | null } | null }>;
-  minimum_contributors: number;
-}
+import type { UnitOverview as Overview } from '../../shared/api/org';
 
 export function useUnitOverview(unitId: string | null | undefined, { roster = false }: { roster?: boolean } = {}) {
-  return useQuery<Overview>({ queryKey: ['unit-overview', unitId, roster ? 'roster' : 'pulse'], queryFn: () => api.unitOverview(unitId!, { roster }), enabled: Boolean(unitId), staleTime: 60_000 });
+  return useQuery({ queryKey: ['unit-overview', unitId, roster ? 'roster' : 'pulse'], queryFn: () => api.unitOverview(unitId!, { roster }), enabled: Boolean(unitId), staleTime: 60_000 });
 }
 
 const share = (contributors: number | null, members: number) => (contributors == null || !members ? 0 : Math.min(100, Math.round((contributors / members) * 100)));

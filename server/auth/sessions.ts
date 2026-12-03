@@ -158,7 +158,7 @@ export function pruneSessions(ctx: AppContext) {
 }
 
 export function listSessions(ctx: AppContext, userId: string, currentId: string | null) {
-  return (ctx.db.prepare('SELECT id, created_at, last_used_at, expires_at, absolute_expires_at, method, ip, user_agent FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC').all(userId) as Array<Record<string, string | null>>)
+  return (ctx.db.prepare('SELECT id, created_at, last_used_at, expires_at, absolute_expires_at, method, ip, user_agent FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC').all(userId) as Array<{ id: string; created_at: string; last_used_at: string; expires_at: string; absolute_expires_at: string; method: string; ip: string | null; user_agent: string | null }>)
     .map((s) => ({ id: String(s.id).slice(0, 12), current: s.id === currentId, created_at: s.created_at, last_used_at: s.last_used_at, expires_at: s.expires_at, absolute_expires_at: s.absolute_expires_at, method: s.method, ip: s.ip, user_agent: s.user_agent }));
 }
 

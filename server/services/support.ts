@@ -7,17 +7,11 @@ import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 import { ancestorIds } from './org.ts';
 import { platformCan, staffWith, withPlatform } from '../authz/platform.ts';
+import type { SupportDelivery, SupportMessage, SupportTicket as TicketRow, SupportTicketListed } from '../../shared/api/support.ts';
 
 export const TICKET_STATES = ['open', 'in_progress', 'waiting_on_requester', 'resolved', 'closed'] as const;
 export const TICKET_CATEGORIES = ['sign_in', 'account', 'data', 'bug', 'request', 'other'] as const;
 export const TICKET_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
-
-export interface TicketRow {
-  id: string; requester_id: string | null; requester_email: string | null; requester_name: string | null;
-  unit_id: string | null; subject: string; category: string; state: string; priority: string;
-  assigned_to: string | null; resolved_at: string | null; closed_at: string | null;
-  version: number; deleted_at: string | null; created_at: string; updated_at: string;
-}
 
 const supportUnits = (scope: Scope) => unitsWith(scope, PERMISSIONS.VIEW_SUPPORT);
 
@@ -109,7 +103,7 @@ export function listTickets(ctx: AppContext, user: SessionUser, scope: Scope, op
        FROM support_tickets t WHERE ${where.join(' AND ')}
       ORDER BY CASE t.state WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'waiting_on_requester' THEN 2 ELSE 3 END, t.created_at DESC
       LIMIT 300`
-  ).all(...params) as Array<TicketRow & { message_count: number }>;
+  ).all(...params) as SupportTicketListed[];
 }
 
 export function ticketDetail(ctx: AppContext, user: SessionUser, scope: Scope, id: string) {
@@ -122,7 +116,7 @@ export function ticketDetail(ctx: AppContext, user: SessionUser, scope: Scope, i
     `SELECT m.id, m.author_id, m.body, m.internal, m.created_at, u.username AS author_username, u.first_name, u.last_name
        FROM support_messages m LEFT JOIN users u ON u.id = m.author_id
       WHERE m.ticket_id = ? ${staff ? '' : 'AND m.internal = 0'} ORDER BY m.created_at`
-  ).all(id) as Array<Record<string, unknown>>;
+  ).all(id) as SupportMessage[];
 
   const assignee = row.assigned_to ? ctx.db.prepare('SELECT id, first_name, last_name FROM users WHERE id = ?').get(row.assigned_to) as { id: string; first_name: string; last_name: string } | undefined : undefined;
   return { ticket: row, messages, delivery: staff ? deliveryFor(ctx, user, row) : [], works: staff, assignee: assignee ? { id: assignee.id, name: `${assignee.first_name} ${assignee.last_name}` } : null };
@@ -147,7 +141,7 @@ function deliveryFor(ctx: AppContext, user: SessionUser, row: TicketRow) {
     return ctx.db.prepare(
       `SELECT id, to_address, kind, subject, status, error, created_at FROM email_log
         WHERE ${clauses.join(' OR ')} ORDER BY created_at DESC LIMIT 20`
-    ).all(...params) as Array<Record<string, unknown>>;
+    ).all(...params) as SupportDelivery[];
   }
   const orgId = row.unit_id ? orgOfUnit(ctx, row.unit_id) : null;
   if (!row.requester_id || !orgId) return [];
@@ -155,7 +149,7 @@ function deliveryFor(ctx: AppContext, user: SessionUser, row: TicketRow) {
     `SELECT id, kind, status, created_at FROM email_log
       WHERE user_id = ? AND kind IN (SELECT value FROM json_each(?)) AND (CASE WHEN kind = 'sign_in' THEN org_id = ? ELSE org_id IS NULL END)
       ORDER BY created_at DESC LIMIT 20`
-  ).all(row.requester_id, JSON.stringify(ACCOUNT_MAIL_KINDS), orgId) as Array<Record<string, unknown>>;
+  ).all(row.requester_id, JSON.stringify(ACCOUNT_MAIL_KINDS), orgId) as SupportDelivery[];
 }
 
 export function replyToTicket(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: string, internal: boolean, ip?: string) {
