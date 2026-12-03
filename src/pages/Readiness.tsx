@@ -4,7 +4,7 @@ import { Save, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Panel, Badge, NumberInput, Skeleton, Switch } from '@/components/ui/primitives';
 import { PageShell } from '@/components/common';
 import { useToast } from '@/components/ui/toast';
-import { keys, useActivities, useFitnessReports, useIdentity, useReadiness, useTrack } from '@/lib/queries';
+import { keys, useFitnessReports, useOwnActivities, useReadiness, useTrack } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { ARQ_BANDS, recommend, fitnessClass, EFFORT_ORDER } from '../../shared/jepes';
 import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS, MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
@@ -12,6 +12,7 @@ import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, EVIDENCE_LEVELS, 
 import { STRENGTH_MAX } from '../../shared/writer/strength';
 import { EVAL_REFERENCES, EVAL_VERIFIED, REC_KINDS } from '../../shared/evalRefs';
 import { RIFLE_QUALS, MCMAP_BELTS, DEGREES, PME_STATUS } from '../../shared/constants';
+import { formatNumber } from '../../shared/metrics';
 import { areaBalance } from '../../shared/narrative';
 import { areaAmong, areasFor, daysUntil, FITREP_SECTIONS } from '../../shared/evaluationTracks';
 import { EstimateBreakdown, EstimateSources, EstimateTotal, showRange, totalText } from '@/components/JepesEstimate';
@@ -57,9 +58,9 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const toast = useToast();
   const qc = useQueryClient();
   const track = useTrack();
-  const { data: identity } = useIdentity();
   const { data: readiness, isPending } = useReadiness();
-  const { data: activities } = useActivities();
+  // Only the reader's own entries, whole: nobody else's are read for this page, and the unit's never crowd them out.
+  const { data: own } = useOwnActivities();
   const fitness = useFitnessReports(track === 'fitrep');
   const [form, setForm] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -70,7 +71,11 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
   const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
 
-  const mine = useMemo(() => (activities || []).filter((a) => a.user_id === identity?.user.id), [activities, identity?.user.id]);
+  const mine = useMemo(() => own?.rows ?? [], [own]);
+  // Own entries stop at the per-person record limit; should a lowered limit leave more, the figures say they count part.
+  const cut = own && own.total > own.rows.length
+    ? <p className="mb-3 text-xs text-warn">Counting {formatNumber(own.rows.length)} of your {formatNumber(own.total)} entries: the rest are past this Unit Instance’s per-person limit.</p>
+    : null;
   // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
   const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => a.result).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
   const profile = useMemo(() => ({ ...(readiness || {}), ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])) }), [readiness, form]);
@@ -145,6 +150,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
         lede="Your rank reports on a fitness report. The record is your Master Brief Sheet: here each report you received is worked the published way, with what the coming one needs and the evidence behind every attribute your Reporting Senior marks."
         actions={<Button variant="primary" onClick={submit} loading={save.isPending} disabled={!dirty}><Save className="h-4 w-4" />Save</Button>}
       >
+        {cut}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
             <Panel title="Your figures" subtitle="Enter what MOL shows; leave unknowns blank">
@@ -203,6 +209,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
       lede="Your JEPES estimate from the order’s published tables, the reason for each part, and where the points are. Your score of record is the one on MOL."
       actions={<Button variant="primary" onClick={submit} loading={save.isPending} disabled={!dirty}><Save className="h-4 w-4" />Save</Button>}
     >
+      {cut}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Panel title="Your JEPES estimate" subtitle={est.grade ? `${est.gradeLabel} tables` : 'Your rank is not set, so both the Lance Corporal and Corporal tables are read'}>
