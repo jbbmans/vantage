@@ -44,6 +44,9 @@ export interface Project extends BaseRecord {
 export interface Task extends BaseRecord {
   title: string; notes: string | null; status: string; priority: string; due_date: string | null;
   project_id: string | null; assignee_id: string | null;
+  /** On a list, the rank and last name of who set it and who holds it, where that is not the reader. */
+  owner_name?: string;
+  assignee_name?: string;
 }
 
 export interface Goal extends BaseRecord {
