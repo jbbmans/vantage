@@ -78,6 +78,7 @@ test('the reads that scanned a table use the index added for them, captured from
   const digestUser = { id: marine.id, email: 'mercer@example.mil', first_name: 'Mercer', last_name: 'Marine', prefs: '{}', digest_last_sent_at: null };
   const cases: Array<[string, () => unknown, RegExp, RegExp]> = [
     ['goals: the records list', async () => ok(await app.call('GET', '/api/records/goals', { token: marine.token })), /FROM goals t WHERE .*assignee_id = \?/s, /idx_goals_assignee \(assignee_id=\?\)/],
+    ['goals: a page of the records list', async () => ok(await app.call('GET', '/api/record/lists/goals?status=active', { token: marine.token })), /FROM goals t WHERE .*assignee_id = \?/s, /idx_goals_assignee \(assignee_id=\?\)/],
     ['goals: the timeline', async () => ok(await app.call('GET', '/api/record/timeline', { token: marine.token })), /FROM goals WHERE \(user_id = @me OR assignee_id = @me\)/, /idx_goals_assignee \(assignee_id=\?\)/],
     ['goals: the weekly digest', () => composeDigest(app.ctx, digestUser), /FROM goals WHERE \(user_id = \? OR assignee_id = \?\)/, /idx_goals_assignee \(assignee_id=\?\)/],
     ['work items: the work list', async () => ok(await app.call('GET', '/api/work/items', { token: marine.token })), /FROM work_items w/, /idx_work_items_owner \(owner_id=\?\)/],
