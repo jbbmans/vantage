@@ -99,7 +99,7 @@ export default function RecordDetail() {
       <RecordLineage store="activities" id={id} onUndone={goTo} className="mb-4" />
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-3"><span className="flex items-center gap-1.5"><CategoryDot category={a.category} />{a.category || 'Uncategorized'}</span><span>·</span><TimeframeText table="activities" row={a} /><span>·</span><span className="flex items-center gap-1">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}{a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you'}</span>{!mine && a.owner_name && <><span>·</span><span>{a.owner_name}</span></>}</p>
+          <p className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-3"><span className="flex items-center gap-1.5"><CategoryDot category={a.category} />{a.category || 'Uncategorized'}</span><span>·</span><TimeframeText table="activities" row={a} /><span>·</span><span className="flex items-center gap-1">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}{a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you'}</span></p>
           <h1 className="page-title text-xl sm:text-2xl">{a.title}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -134,7 +134,6 @@ export default function RecordDetail() {
               ['Result', a.result], ['Quantity', a.quantity != null ? `${formatNumber(a.quantity)} ${a.unit_label || ''}` : null],
               ['Transaction value', a.dollar_amount != null ? `${formatDollars(a.dollar_amount)}${dollarType ? ` · ${dollarType.label}` : ''}` : null],
               [trackMeta(track).areaLabel, mapAreaToTrack(a.eval_area, track) === 'Unassigned' ? <span className="text-warn">Untagged</span> : mapAreaToTrack(a.eval_area, track)], ['Organization', a.organization], ['System', a.system], ['Status', <StatusBadge value={a.status} />],
-              ['Project', a.project_name ? <Link className="link" to="/work/projects">{a.project_name}</Link> : null],
               ['Notes', a.notes ? <span className="whitespace-pre-wrap">{a.notes}</span> : null],
             ]} />
             {(a.evidence_links || []).length > 0 && <div className="mt-4"><p className="eyebrow mb-1.5">Evidence</p><ul className="space-y-1">{a.evidence_links.map((l: any, i: any) => <li key={i} className="text-sm">{l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1">{l.label || l.url}<ExternalLink className="h-3 w-3" /></a> : <span className="text-ink-2">{l.label}</span>}</li>)}</ul></div>}

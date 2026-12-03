@@ -16,6 +16,7 @@ import { dutyReviewQueue } from '../services/dutyReview.ts';
 import { importScreenBody, projectChoices, recordList, recordListCount, recordListQuery, recordListSummary, screenActivityImport } from '../services/recordLists.ts';
 import { notFound } from '../lib/errors.ts';
 import { SUMMARIZED_TABLES, isRecordListTable, type ActivityImportScreen, type ProjectChoices, type RecordListCount, type SummarizedTable } from '../../shared/recordLists.ts';
+import type { RecordPractice } from '../../shared/api/record.ts';
 
 export const recordRouter = Router();
 recordRouter.use(requireAuth);
@@ -24,7 +25,7 @@ recordRouter.get('/summary', wrap((req, res) => {
   res.json(recordSummary(req.ctx, req.user, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
 }));
 
-recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: proceduresPracticed(req.ctx, req.user.id) })));
+recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: proceduresPracticed(req.ctx, req.user.id) } satisfies RecordPractice)));
 
 recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user))));
 

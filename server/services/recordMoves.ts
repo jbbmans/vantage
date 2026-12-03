@@ -18,6 +18,7 @@ import { courseColumns } from './courses.ts';
 import { newId, now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { moveNotices } from './notifications.ts';
+import type { OkId } from '../../shared/api/records.ts';
 
 /**
  * Moving an entry between record types (ADR-0015). An activity that was really an award received or a course completed
@@ -293,7 +294,7 @@ export function moveCandidates(ctx: AppContext, user: SessionUser) {
 }
 
 /** The owner says this entry is work they did: it is no longer offered for a move. */
-export function keepAsActivity(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string) {
+export function keepAsActivity(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string): OkId {
   const row = readableRecord(ctx, user, 'activities', id, reqKey) as Row;
   if (row.user_id !== user.id) throw forbidden('Only the Marine an entry belongs to can say what kind of record it is.', 'owner_only');
   if (row.kind_confirmed_at) return { ok: true, id };
