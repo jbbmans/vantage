@@ -113,7 +113,7 @@ export interface BackupRecord {
 }
 
 /** A restore drill run against this database: a backup restored into a scratch copy, opened with this build and checked. */
-export interface DrillRecord {
+export interface RestoreDrillRecord {
   id: string;
   at: string;
   /** drill: `restore.ts DRILL`. dry_run: `REPLACE-DATABASE --dry-run`, which also checks who authorized it. */
@@ -160,7 +160,7 @@ export interface BackupStatus {
   maxAgeHours: number;
   browserBackups: boolean;
   history: BackupRecord[];
-  drills: DrillRecord[];
+  drills: RestoreDrillRecord[];
   lastArchiveExport: string | null;
   lastArchiveImport: string | null;
 }
