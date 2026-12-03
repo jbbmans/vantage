@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
 import { assertSameInstance, can, isMember, PERMISSIONS } from '../authz/scope.ts';
@@ -8,9 +9,12 @@ import { zonedDay } from '../lib/clock.ts';
 import { parseEml, looksLikeOutlookMsg, EmlError, type ParsedEmail } from '../lib/eml.ts';
 import { sanitizeEmailHtml, htmlToText } from '../lib/sanitizeHtml.ts';
 import { readable as readableWork, readableItem, type WorkItemRow } from './work.ts';
+import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
+import type {
+  ContactRow, ImportResult, ThreadDetail, ThreadMessage, ThreadMessageRow, ThreadPage, ThreadRow, ThreadState, ThreadSummary,
+} from '../../shared/api/correspondence.ts';
 
-export const THREAD_STATES = ['draft', 'sent', 'awaiting_reply', 'response_received', 'ksd_received', 'resolved'] as const;
-export type ThreadState = (typeof THREAD_STATES)[number];
+export const THREAD_STATES = ['draft', 'sent', 'awaiting_reply', 'response_received', 'ksd_received', 'resolved'] as const satisfies readonly ThreadState[];
 
 const TRANSITIONS: Record<ThreadState, ThreadState[]> = {
   draft: ['sent', 'resolved'],
@@ -20,15 +24,6 @@ const TRANSITIONS: Record<ThreadState, ThreadState[]> = {
   ksd_received: ['awaiting_reply', 'resolved'],
   resolved: ['awaiting_reply'],
 };
-
-export interface ThreadRow {
-  id: string; owner_id: string; unit_id: string | null; visibility: string;
-  contact_id: string | null; subject: string; state: ThreadState;
-  follow_up_at: string | null; last_message_at: string | null;
-  response_at: string | null; ksd_at: string | null; resolved_at: string | null;
-  provider: string | null; provider_thread_id: string | null; connector_id: string | null;
-  version: number; deleted_at: string | null; created_at: string; updated_at: string;
-}
 
 export function assertPlacement(scope: Scope, unitId: string | null, visibility: string) {
   if (visibility === 'private') return;
@@ -70,10 +65,10 @@ function contactReadableSql(user: SessionUser, scope: Scope): { sql: string; par
 
 export function listContacts(ctx: AppContext, user: SessionUser, scope: Scope) {
   const readableClause = contactReadableSql(user, scope);
-  return ctx.db.prepare(`SELECT c.* FROM contacts c WHERE ${readableClause.sql} ORDER BY c.name`).all(...readableClause.params) as Array<Record<string, unknown>>;
+  return ctx.db.prepare(`SELECT c.* FROM contacts c WHERE ${readableClause.sql} ORDER BY c.name`).all(...readableClause.params) as ContactRow[];
 }
 
-export interface ContactChange { action: 'create_contact' | 'edit_contact'; contact: Record<string, unknown>; detail: string }
+export interface ContactChange { action: 'create_contact' | 'edit_contact'; contact: ContactRow; detail: string }
 
 /**
  * Add or change a contact. A change is checked and written in one transaction against the version the editor read, so a
@@ -122,22 +117,84 @@ export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, in
         .run(...fields, visibility, unitId, at, id, existing.version).changes;
       if (changed !== 1) throw conflict('Someone changed this contact since you opened it. Open it again to see the change.', 'version_conflict');
       const movement = existing.visibility !== visibility ? `${existing.visibility}_to_${visibility}` : unitId !== existing.unit_id ? 'moved' : 'edited';
-      return { action: 'edit_contact', contact: ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(id) as Record<string, unknown>, detail: `${owner ? 'owner' : 'unit_manager'} ${movement}` };
+      return { action: 'edit_contact', contact: ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(id) as ContactRow, detail: `${owner ? 'owner' : 'unit_manager'} ${movement}` };
     })();
   }
   const newContactId = newId();
   ctx.db.prepare('INSERT INTO contacts (id, owner_id, unit_id, visibility, name, email, organization, role, phone, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(newContactId, user.id, unitId, visibility, ...fields, at, at);
-  return { action: 'create_contact', contact: ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(newContactId) as Record<string, unknown>, detail: visibility };
+  return { action: 'create_contact', contact: ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(newContactId) as ContactRow, detail: visibility };
 }
 
 /** A contact shown on a thread: one with no unit, or one in the thread's own Unit Instance (or a thread with no unit). */
 const SAME_INSTANCE_CONTACT = `(c.unit_id IS NULL OR t.unit_id IS NULL
   OR (SELECT org_id FROM units WHERE id = c.unit_id) = (SELECT org_id FROM units WHERE id = t.unit_id))`;
 
-export interface ThreadFilters { state?: string | null; unitId?: string | null; contactId?: string | null; workItemId?: string | null; dueOnly?: boolean; q?: string | null }
+export interface ThreadFilters {
+  state?: string | null; unitId?: string | null; contactId?: string | null; workItemId?: string | null;
+  /** Leaves out the threads already linked to this piece of work, as the work's own picker offers the rest. */
+  excludeItemId?: string | null;
+  dueOnly?: boolean;
+  /** Only the reader's own threads, among their units'. */
+  mine?: boolean;
+  q?: string | null;
+}
 
-export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, filters: ThreadFilters = {}) {
+/** How many threads a page of the list holds unless it asks for fewer, and the most one may ask for. */
+export const THREAD_PAGE = 50;
+const THREAD_PAGE_MAX = 100;
+
+/** What one page of the thread list asks for (GET /api/correspondence/threads). Every filter only narrows what the reader may read. */
+export const threadListQuery = z.object({
+  state: z.enum(THREAD_STATES).optional(),
+  unit_id: z.string().max(64).optional(),
+  contact_id: z.string().max(64).optional(),
+  work_item_id: z.string().max(64).optional(),
+  exclude_item: z.string().max(64).optional(),
+  due: z.enum(['1']).optional(),
+  mine: z.enum(['1']).optional(),
+  q: z.string().max(200).optional(),
+  cursor: z.string().max(400).optional(),
+  limit: z.coerce.number().int().min(1).max(THREAD_PAGE_MAX).default(THREAD_PAGE),
+});
+export type ThreadListQuery = z.infer<typeof threadListQuery>;
+
+/** A follow-up falls due on its day, by the Unit Instance's clock, until the thread is answered or closed. */
+const FOLLOW_UP_DUE = "t.follow_up_at IS NOT NULL AND t.follow_up_at <= ? AND t.state NOT IN ('resolved', 'ksd_received')";
+
+/** The list's order: the earliest follow-up first and threads with none last, then the latest changed, the id breaking every tie. */
+const THREAD_ORDER = 't.follow_up_at IS NULL, t.follow_up_at, t.updated_at DESC, t.id DESC';
+
+/** Where a page ends, in the list's order. */
+interface ThreadKey { follow_up_at: string | null; updated_at: string; id: string }
+const encodeThreadCursor = (r: ThreadKey) => Buffer.from(JSON.stringify([r.follow_up_at, r.updated_at, r.id])).toString('base64url');
+function decodeThreadCursor(cursor: string): ThreadKey {
+  let key: unknown = null;
+  try { key = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')); } catch { /* answered below as any other torn cursor */ }
+  if (!Array.isArray(key) || key.length !== 3 || !(key[0] === null || typeof key[0] === 'string')
+    || typeof key[1] !== 'string' || !key[1] || typeof key[2] !== 'string' || !key[2]) {
+    throw badRequest('That page of the list is out of date. Load the list again.', { fieldErrors: { cursor: 'Not a page of this list.' } });
+  }
+  return { follow_up_at: key[0], updated_at: key[1], id: key[2] };
+}
+
+/**
+ * The rows after `after` in THREAD_ORDER. Its directions are mixed (a follow-up day rising with none last, the change
+ * and the id falling), so it is spelt out rather than compared as one row value.
+ */
+function afterThread(after: ThreadKey): { sql: string; params: unknown[] } {
+  const later = '(t.updated_at < ? OR (t.updated_at = ? AND t.id < ?))';
+  return after.follow_up_at === null
+    ? { sql: `(t.follow_up_at IS NULL AND ${later})`, params: [after.updated_at, after.updated_at, after.id] }
+    : { sql: `(t.follow_up_at IS NULL OR t.follow_up_at > ? OR (t.follow_up_at = ? AND ${later}))`, params: [after.follow_up_at, after.follow_up_at, after.updated_at, after.updated_at, after.id] };
+}
+
+/**
+ * Which threads a list holds, as SQL over `t`. What the reader may read comes first and is never left out: their own,
+ * and those shared with a unit they belong to, decided before anything is counted, ordered or cut to a page. The filters
+ * only narrow it. A list narrowed to a piece of work is about that work, so the work must be the reader's to open.
+ */
+function threadListWhere(ctx: AppContext, user: SessionUser, scope: Scope, filters: ThreadFilters) {
   const units = scope.unitIds;
   const where = ['t.deleted_at IS NULL'];
   const params: unknown[] = [];
@@ -145,13 +202,24 @@ export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, fi
     ? `(t.owner_id = ? OR (t.visibility = 'unit' AND t.unit_id IN (${units.map(() => '?').join(',')})))`
     : '(t.owner_id = ?)');
   params.push(user.id, ...units);
+  if (filters.mine) { where.push('t.owner_id = ?'); params.push(user.id); }
   if (filters.state) { where.push('t.state = ?'); params.push(filters.state); }
   if (filters.unitId) { where.push('t.unit_id = ?'); params.push(filters.unitId); }
   if (filters.contactId) { where.push('t.contact_id = ?'); params.push(filters.contactId); }
-  if (filters.workItemId) { where.push('t.id IN (SELECT thread_id FROM thread_links WHERE work_item_id = ?)'); params.push(filters.workItemId); }
-  if (filters.dueOnly) { where.push("t.follow_up_at IS NOT NULL AND t.follow_up_at <= ? AND t.state NOT IN ('resolved', 'ksd_received')"); params.push(zonedDay(ctx.config.timezone)); }
+  if (filters.workItemId) {
+    readableItem(ctx, user, scope, filters.workItemId);
+    where.push('t.id IN (SELECT thread_id FROM thread_links WHERE work_item_id = ?)'); params.push(filters.workItemId);
+  }
+  if (filters.excludeItemId) {
+    readableItem(ctx, user, scope, filters.excludeItemId);
+    where.push('t.id NOT IN (SELECT thread_id FROM thread_links WHERE work_item_id = ?)'); params.push(filters.excludeItemId);
+  }
   if (filters.q?.trim()) { where.push("lower(t.subject) LIKE ? ESCAPE '\\'"); params.push(`%${filters.q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&')}%`); }
+  return { where, params };
+}
 
+/** Up to `limit` threads `where` holds, in THREAD_ORDER, each with what a list shows beside it. */
+function threadRows(ctx: AppContext, user: SessionUser, scope: Scope, where: string[], params: unknown[], limit: number): ThreadSummary[] {
   // A thread names its contact only to someone who may read that contact (ADR-0035); otherwise it says it has one they cannot see.
   const contactClause = contactReadableSql(user, scope);
   const rows = ctx.db.prepare(
@@ -161,9 +229,43 @@ export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, fi
             (SELECT COUNT(*) FROM thread_links l WHERE l.thread_id = t.id) AS linked_items
        FROM threads t LEFT JOIN contacts c ON c.id = t.contact_id AND ${SAME_INSTANCE_CONTACT} AND ${contactClause.sql}
       WHERE ${where.join(' AND ')}
-      ORDER BY (t.follow_up_at IS NULL), t.follow_up_at, t.updated_at DESC LIMIT 300`
-  ).all(...contactClause.params, ...params) as Array<Record<string, unknown>>;
+      ORDER BY ${THREAD_ORDER} LIMIT ?`
+  ).all(...contactClause.params, ...params, limit) as Array<Omit<ThreadSummary, 'contact_hidden'> & { contact_hidden: number }>;
   return rows.map((r) => ({ ...r, contact_hidden: Boolean(r.contact_hidden) }));
+}
+
+/** How many threads `where` holds, counted up to THREADS_COUNTED, and whether there are more than that. */
+function countedThreads(ctx: AppContext, where: string[], params: unknown[]): { n: number; more: boolean } {
+  const n = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM threads t WHERE ${where.join(' AND ')} LIMIT ?)`).get(...params, THREADS_COUNTED + 1) as { n: number }).n;
+  return { n: Math.min(n, THREADS_COUNTED), more: n > THREADS_COUNTED };
+}
+
+/**
+ * One page of the threads the reader may read, in THREAD_ORDER. `next` carries on from the last row and is null on the
+ * last page. The first page also says how many threads the list holds with its filters, and how many of those have a
+ * follow-up due today by the Unit Instance's clock (what the follow-up filter would show), each counted up to
+ * THREADS_COUNTED. Every page says what day that is, so a thread's overdue mark goes by the same clock.
+ */
+export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, filters: ThreadFilters = {}, page: { cursor?: string | null; limit?: number } = {}): ThreadPage {
+  const after = page.cursor ? decodeThreadCursor(page.cursor) : null;
+  const limit = page.limit ?? THREAD_PAGE;
+  const today = zonedDay(ctx.config.timezone);
+  const base = threadListWhere(ctx, user, scope, filters);
+  const listed = { where: [...base.where], params: [...base.params] };
+  if (filters.dueOnly) { listed.where.push(FOLLOW_UP_DUE); listed.params.push(today); }
+  const where = [...listed.where];
+  const params = [...listed.params];
+  if (after) { const cut = afterThread(after); where.push(cut.sql); params.push(...cut.params); }
+  const rows = threadRows(ctx, user, scope, where, params, limit + 1);
+  const more = rows.length > limit;
+  const threads = more ? rows.slice(0, limit) : rows;
+  let counts: Pick<ThreadPage, 'total' | 'total_more' | 'due' | 'due_more'> = {};
+  if (!after) {
+    const total = countedThreads(ctx, listed.where, listed.params);
+    const due = filters.dueOnly ? total : countedThreads(ctx, [...base.where, FOLLOW_UP_DUE], [...base.params, today]);
+    counts = { total: total.n, total_more: total.more, due: due.n, due_more: due.more };
+  }
+  return { threads, next: more ? encodeThreadCursor(threads.at(-1)!) : null, ...counts, today };
 }
 
 export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>) {
@@ -198,10 +300,10 @@ export function readableThread(ctx: AppContext, user: SessionUser, scope: Scope,
   return row;
 }
 
-export function threadDetail(ctx: AppContext, user: SessionUser, scope: Scope, id: string) {
+export function threadDetail(ctx: AppContext, user: SessionUser, scope: Scope, id: string): ThreadDetail {
   const thread = readableThread(ctx, user, scope, id);
-  const messages = (ctx.db.prepare('SELECT * FROM thread_messages WHERE thread_id = ? ORDER BY COALESCE(sent_at, created_at) ASC').all(id) as Array<Record<string, unknown>>)
-    .map((m) => ({ ...m, to_emails: JSON.parse(String(m.to_emails || '[]')), cc_emails: JSON.parse(String(m.cc_emails || '[]')), attachments: JSON.parse(String(m.attachments || '[]')) }));
+  const messages = (ctx.db.prepare('SELECT * FROM thread_messages WHERE thread_id = ? ORDER BY COALESCE(sent_at, created_at) ASC').all(id) as ThreadMessageRow[])
+    .map((m): ThreadMessage => ({ ...m, to_emails: JSON.parse(String(m.to_emails || '[]')), cc_emails: JSON.parse(String(m.cc_emails || '[]')), attachments: JSON.parse(String(m.attachments || '[]')) }));
   // A link names the work it points at, so it is shown only to someone who could open that work.
   const links = (ctx.db.prepare(
     `SELECT l.id AS link_id, l.created_at AS linked_at, w.*
@@ -214,7 +316,7 @@ export function threadDetail(ctx: AppContext, user: SessionUser, scope: Scope, i
   const contactClause = contactReadableSql(user, scope);
   const contact = thread.contact_id
     ? ctx.db.prepare(`SELECT c.* FROM contacts c JOIN threads t ON t.id = ? WHERE c.id = ? AND ${SAME_INSTANCE_CONTACT} AND ${contactClause.sql}`)
-      .get(thread.id, thread.contact_id, ...contactClause.params) ?? null
+      .get(thread.id, thread.contact_id, ...contactClause.params) as ContactRow | undefined ?? null
     : null;
   return { thread, messages, links, contact, contact_hidden: Boolean(thread.contact_id) && !contact };
 }
@@ -293,7 +395,7 @@ export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, thr
     user.id, at,
   );
   ctx.db.prepare(`UPDATE threads SET ${LATEST_MESSAGE}, version = version + 1, updated_at = ? WHERE id = ?`).run(sentAt, sentAt, at, threadId);
-  return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id);
+  return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
 }
 
 /** Cut stored HTML at a tag boundary, never inside a tag or attribute. */
@@ -329,10 +431,8 @@ export function storeParsedMessage(
     blocked_active_content: safe.blockedActiveContent,
     attachments: parsed.attachments.length,
   }, { id: meta.createdBy || null });
-  return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as Record<string, unknown>;
+  return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
 }
-
-export interface ImportResult { thread: ThreadRow; message: Record<string, unknown>; created: boolean; replayed: boolean }
 
 export function importEml(
   ctx: AppContext,
@@ -365,7 +465,7 @@ export function importEml(
       ).all(messageId) as ThreadRow[]).filter((t) => readable(scope, user, t));
       const already = parsed.messageId ? holding(parsed.messageId)[0] : undefined;
       if (already) {
-        const existing = ctx.db.prepare('SELECT * FROM thread_messages WHERE thread_id = ? AND connector_id IS NULL AND provider_message_id = ?').get(already.id, parsed.messageId) as Record<string, unknown>;
+        const existing = ctx.db.prepare('SELECT * FROM thread_messages WHERE thread_id = ? AND connector_id IS NULL AND provider_message_id = ?').get(already.id, parsed.messageId) as ThreadMessageRow;
         record(ctx, 'correspondence.message_imported', { source: 'eml', duplicate: true, attachments: 0 }, { id: user.id });
         return { thread: already, message: existing, created: false, replayed: true };
       }
@@ -385,7 +485,7 @@ export function importEml(
     }
 
     if (parsed.messageId) {
-      const existing = ctx.db.prepare('SELECT * FROM thread_messages WHERE thread_id = ? AND provider_message_id = ?').get(thread.id, parsed.messageId) as Record<string, unknown> | undefined;
+      const existing = ctx.db.prepare('SELECT * FROM thread_messages WHERE thread_id = ? AND provider_message_id = ?').get(thread.id, parsed.messageId) as ThreadMessageRow | undefined;
       // The same saved message imported twice is the same message.
       if (existing) {
         record(ctx, 'correspondence.message_imported', { source: 'eml', duplicate: true, attachments: 0 }, { id: user.id });
@@ -430,7 +530,15 @@ export function linkThreadMany(ctx: AppContext, user: SessionUser, scope: Scope,
   })();
 }
 
-export function threadsForItem(ctx: AppContext, user: SessionUser, scope: Scope, workItemId: string) {
-  readableItem(ctx, user, scope, workItemId);
-  return listThreads(ctx, user, scope, { workItemId });
+/**
+ * The threads about one piece of work the reader may open, as one list in THREAD_ORDER. It holds at most
+ * ITEM_THREADS_SHOWN; past that `counted` is told how many there are, so the answer says it was cut.
+ */
+export function threadsForItem(ctx: AppContext, user: SessionUser, scope: Scope, workItemId: string, counted?: (shown: number, total: number) => void): ThreadSummary[] {
+  const { where, params } = threadListWhere(ctx, user, scope, { workItemId });
+  const rows = threadRows(ctx, user, scope, where, params, ITEM_THREADS_SHOWN + 1);
+  if (rows.length <= ITEM_THREADS_SHOWN) return rows;
+  const total = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM threads t WHERE ${where.join(' AND ')}`).get(...params) as { n: number }).n;
+  counted?.(ITEM_THREADS_SHOWN, total);
+  return rows.slice(0, ITEM_THREADS_SHOWN);
 }

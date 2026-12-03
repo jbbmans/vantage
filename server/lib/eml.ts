@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
+import type { MessageAttachment as EmlAttachment } from '../../shared/api/correspondence.ts';
 
 export class EmlError extends Error {
   constructor(message: string) { super(message); this.name = 'EmlError'; }
 }
 
 export interface EmlAddress { name: string | null; email: string }
-
-export interface EmlAttachment { filename: string; contentType: string; sizeBytes: number; sha256: string }
 
 export interface ParsedEmail {
   messageId: string | null;
