@@ -1,4 +1,5 @@
 import type { RecordRows } from '../types.ts';
+import type { Ok } from './common.ts';
 
 /**
  * What the records router (/api/records) answers besides a list of rows, each defined once for the server that sends it
@@ -11,8 +12,6 @@ export interface RecordImportOrigin { at: string; filename: string | null; autho
 /** GET /api/records/:table/:id: the record as its list gives it, and where it came from if an import brought it in. */
 export type RecordRead<S extends keyof RecordRows> = RecordRows[S] & { imported?: RecordImportOrigin };
 
-/** A change that has nothing more to say: a file or a comment removed. */
-export interface Ok { ok: true }
 /** A record put in the bin, or an entry its owner kept as an activity: which one. */
 export interface OkId extends Ok { id: string }
 

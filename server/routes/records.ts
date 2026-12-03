@@ -34,7 +34,8 @@ import { renderCounselingPdf } from '../lib/pdfCounseling.ts';
 import { databaseRoom } from '../db/size.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { limitOf } from '../services/limits.ts';
-import type { GoalContributor, Ok } from '../../shared/api/records.ts';
+import type { Ok } from '../../shared/api/common.ts';
+import type { GoalContributor } from '../../shared/api/records.ts';
 
 export const recordsRouter = Router();
 recordsRouter.use(requireAuth);
