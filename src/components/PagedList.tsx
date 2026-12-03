@@ -18,13 +18,17 @@ export interface PagedQuery<P extends ListPage = ListPage> {
   fetchNextPage: () => Promise<{ isFetchNextPageError: boolean }>;
 }
 
+/** The first of the rows a page added, where the list shows its rows in the order they came. */
+const firstCome = <R,>(added: R[]) => added[0];
+
 /**
  * A record list's loaded pages as one list (ADR-0032 §1), read as the Duty page reads its own: each row once, however the
  * list moved between pages. "Show more" adds the next page under the last row, and focus goes to the first of the new
  * rows (the element `focusId` names), so the reader carries on from where they were rather than starting at the top.
- * It is marked once the page is in, so the move waits for the rows it goes to.
+ * A page that shows its rows in another order than they came names the first of them as it shows them (`firstShown`,
+ * kept the same from one render to the next). It is marked once the page is in, so the move waits for the rows it goes to.
  */
-export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (id: string) => string) {
+export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (id: string) => string, firstShown: (added: Array<P['rows'][number]>) => P['rows'][number] | undefined = firstCome) {
   const rows = useMemo(() => {
     const seen = new Set<string>();
     return (list.data?.pages ?? []).flatMap((p) => p.rows as Array<P['rows'][number]>).filter((r) => !seen.has(r.id) && (seen.add(r.id), true));
@@ -32,9 +36,10 @@ export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (
   const [moreFrom, setMoreFrom] = useState<number | null>(null);
   useEffect(() => {
     if (moreFrom == null || list.isFetchingNextPage) return;
-    if (rows.length > moreFrom) document.getElementById(focusId(rows[moreFrom].id))?.focus();
+    const first = firstShown(rows.slice(moreFrom));
+    if (first) document.getElementById(focusId(first.id))?.focus();
     setMoreFrom(null);
-  }, [moreFrom, rows, list.isFetchingNextPage, focusId]);
+  }, [moreFrom, rows, list.isFetchingNextPage, focusId, firstShown]);
   const showMore = () => {
     const from = rows.length;
     list.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
