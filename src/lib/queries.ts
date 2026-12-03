@@ -121,14 +121,16 @@ export const useDutyPages = (who: api.DutyTab, filters: api.DutyListFilters, ena
 /**
  * A record list a page at a time (ADR-0032 §1), in its table's order or the Activities page's sort. Under
  * ['records', table], so whatever refreshes the table refreshes its pages; the first page says how many the list holds
- * (`total`, `total_more`) and what it adds up (`summary`).
+ * (`total`, `total_more`) and what it adds up (`summary`). `keepPrevious` keeps the last list on screen while one with
+ * other filters is read, as a search does as it is typed.
  */
-export const useRecordPages = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true) => useInfiniteQuery({
+export const useRecordPages = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true, keepPrevious = false) => useInfiniteQuery({
   queryKey: ['records', table, 'page', filters],
   queryFn: ({ pageParam }) => api.recordListPage(table, filters, pageParam),
   initialPageParam: null as string | null,
   getNextPageParam: (last: RecordListPage<T>) => last.next,
   enabled,
+  placeholderData: keepPrevious ? keepPreviousData : undefined,
 });
 /** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
 export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerListFilters, enabled = true) =>
