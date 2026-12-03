@@ -24,6 +24,7 @@ export interface InventoryTable {
   stale: string[];
 }
 
+/** Every table, what it is for, who reads it and what it holds about people: the service's, or one Unit Instance's. */
 export interface Inventory {
   generatedAt: string;
   instance: string;

@@ -67,7 +67,7 @@ function sessionEnded(sentWith: string | null | undefined) {
   window.dispatchEvent(new CustomEvent('vantage:signed-out'));
 }
 
-export async function request<T = any>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
+export async function request<T = unknown>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   let res: Response;
   const sentWith = signedInMarker();
   try {
@@ -107,11 +107,11 @@ export async function request<T = any>(method: string, path: string, body?: unkn
 }
 
 export const api = {
-  get: <T = any>(p: string) => request<T>('GET', p),
-  post: <T = any>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
-  put: <T = any>(p: string, b?: unknown) => request<T>('PUT', p, b ?? {}),
-  patch: <T = any>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {}),
-  del: <T = any>(p: string) => request<T>('DELETE', p),
+  get: <T = unknown>(p: string) => request<T>('GET', p),
+  post: <T = unknown>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
+  put: <T = unknown>(p: string, b?: unknown) => request<T>('PUT', p, b ?? {}),
+  patch: <T = unknown>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {}),
+  del: <T = unknown>(p: string) => request<T>('DELETE', p),
 };
 
 export const qs = (params: Record<string, string | number | undefined | null>) => Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');

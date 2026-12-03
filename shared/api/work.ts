@@ -1,6 +1,7 @@
 import type { DiagnosisSummary, IssueHow } from '../caseDiagnosis.ts';
 import type { WorkItemView } from '../caseView.ts';
 import type { suggestProcedure } from '../procedures.ts';
+import type { Rejection } from './common.ts';
 
 /**
  * What the work router (server/routes/work.ts) answers, where shared/caseView.ts does not already say: the spreadsheet
@@ -8,6 +9,9 @@ import type { suggestProcedure } from '../procedures.ts';
  */
 
 // Spreadsheet intake (server/services/intake.ts)
+
+// What the server sends at each step of the import wizard. Filing an error report (ADR-0021) uploads and inspects the
+// same way, so it reads these too.
 
 export type SourceKind = 'xlsx' | 'delimited';
 
@@ -38,8 +42,6 @@ export interface NormalizedRow {
   state: string;
   data: Record<string, string>;
 }
-
-export interface Rejection { source_row: number; reason: string; value?: string }
 
 /** How many of the new rows read as each issue type, and from what (ADR-0022). A reading from words alone is a lead. */
 export interface PreviewReading { issue: string | null; short: string | null; how: IssueHow | null; rows: number }

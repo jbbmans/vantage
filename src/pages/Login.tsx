@@ -23,6 +23,7 @@ import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitiv
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { keys } from '@/lib/queries';
+import type { Rank } from '../../shared/types';
 import { passwordProblem, passwordStrength, MIN_PASSWORD_LENGTH } from '../../shared/password';
 import { applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
 import { VERSION } from '@/lib/version';
@@ -59,7 +60,8 @@ const SSO_ERRORS: Record<string, string> = {
 function useRanks() {
   const [ranks, setRanks] = useState<Array<{ id: string; abbr: string; name: string }>>([]);
   useEffect(() => {
-    api.api.get('/ranks').then((r) => setRanks(Array.isArray(r) ? r : [])).catch(() => setRanks([]));
+    // GET /api/ranks (server/app.ts) sends every column of a rank but its sort order.
+    api.api.get<Array<Omit<Rank, 'sort'>>>('/ranks').then((r) => setRanks(Array.isArray(r) ? r : [])).catch(() => setRanks([]));
   }, []);
   return ranks;
 }

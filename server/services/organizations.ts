@@ -11,8 +11,10 @@ import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { recordChanges } from './settingHistory.ts';
-import type { MemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
-import type { OrgListing, OrgOwner } from '../../shared/api/platform.ts';
+import type { OrgMemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg } from '../../shared/api/orgs.ts';
+import type { SessionsRevoked } from '../../shared/api/common.ts';
+import type { OrgListing } from '../../shared/api/platform.ts';
+import type { AccountRef } from '../../shared/types.ts';
 
 /**
  * Organizations: the tenants of the central service (ADR-0006). An organization is a tree of units with its own
@@ -67,7 +69,7 @@ export function listOrganizations(ctx: AppContext): OrgListing[] {
     ...publicOrg(o),
     counts: orgCounts(ctx, o.id),
     owners: ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr FROM org_roles r JOIN users u ON u.id = r.user_id LEFT JOIN ranks rk ON rk.id = u.rank_id
-                            WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()) as OrgOwner[],
+                            WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()) as AccountRef[],
   }));
 }
 
@@ -339,7 +341,7 @@ export function assertMayEndInstanceRoles(ctx: AppContext, actor: Pick<SessionUs
 }
 
 /** Take someone out of every unit of the Unit Instance: their claims are released, their account is theirs to keep. */
-export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): MemberRemoved {
+export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): OrgMemberRemoved {
   if (userId === actor.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
   // Taking someone out also ends their Unit Instance roles: a Lead Unit Manager's to do on a role holder, never the last one.
   assertMayEndInstanceRoles(ctx, actor, orgId, userId);
@@ -364,7 +366,7 @@ export function orgUnits(ctx: AppContext, orgId: string): OrgUnit[] {
 }
 
 /** Lead a unit of the Unit Instance: for a Unit Manager to name, so no unit is left without a leader. */
-export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string, unitId: string, userId: string, ip?: string): SessionsEnded {
+export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string, unitId: string, userId: string, ip?: string): SessionsRevoked {
   const unit = ctx.db.prepare('SELECT id, name FROM units WHERE id = ? AND org_id = ? AND active = 1').get(unitId, orgId) as { id: string; name: string } | undefined;
   if (!unit) throw notFound('No such unit in this Unit Instance.');
   if (!isOrgMember(ctx, orgId, userId)) throw badRequest('A unit’s leader must be a member of the Unit Instance.', { fieldErrors: { user_id: 'Not a member.' } });

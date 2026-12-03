@@ -25,7 +25,7 @@ export interface ReportDraft {
   latest_revision: number; version: number; deleted_at: string | null; created_at: string; updated_at: string;
 }
 
-/** GET /api/studio/reports: one page of the packages one may open, newest first; next_cursor names the next, or null. */
+/** One page of the packages one may open, newest first; next_cursor names the page after it, or null on the last. */
 export interface ReportDraftPage { drafts: ReportDraft[]; next_cursor: string | null }
 
 /** A section as a save sends it. */
@@ -73,8 +73,9 @@ export interface SavedRevision { draft: ReportDraft; revision: ReportRevision }
 export interface MetricBreakdown { dimension: string; value: string; totals: MetricFigure[] }
 
 /**
- * GET /api/metrics: every figure without the outcome ids behind it. The page opens a figure's outcomes through
- * /metrics/contributors, a page at a time, so the report stays the size of its figures however many records they count.
+ * The report as /metrics answers it: every figure without the outcome ids behind it. The page opens a figure's outcomes
+ * through /metrics/contributors, a page at a time, so the report stays the size of its figures however many records
+ * they count.
  */
 export interface MetricsReport {
   period: { from: string; to: string };
@@ -94,7 +95,7 @@ export interface MetricContributor {
   user_id: string; unit_id: string | null; value: number; unit: string;
 }
 
-/** GET /api/metrics/contributors: the outcomes behind one figure: how many, what they add to, and the first of them. */
+/** The outcomes behind one figure: how many, what they add to, and the first DRILL_LIMIT of them, newest first. */
 export interface MetricContributorList { count: number; value: number; records: MetricContributor[] }
 
 // Reports (server/services/reports.ts, server/services/analytics.ts)
@@ -162,10 +163,12 @@ export interface AiStatus {
   notice: string;
 }
 
+export interface AiModelUsage { model: string; requests: number; total_tokens: number; failures: number }
+
 /** What the Vantage Administrator console is told: every reader's use today, and the provider's standing. */
 export interface AiOperatorStatus extends Omit<AiStatus, 'daily'> {
   daily: { requests: number; total_tokens: number; failures: number; budget_tokens: number };
-  by_model_30d: Array<{ model: string; requests: number; total_tokens: number; failures: number }>;
+  by_model_30d: AiModelUsage[];
   locked_at: string | null; unlock_url: string | null; last_error_at: string | null; last_error_code: string | number | null;
   key_fingerprint: string | null; base_url: string;
 }
@@ -186,11 +189,14 @@ export interface Maradmin {
   read_at: string | null; saved_at: string | null;
 }
 
-/** Where the list came from and how fresh it is; `error` is what a sync this request waited for ran into. */
-export interface MaradminSync { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number; error: string | null }
+export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number }
 
 /** GET /api/maradmins: the newest MARADMINs and the feed's standing. */
-export interface MaradminList { rows: Maradmin[]; sync: MaradminSync }
+export interface MaradminList {
+  rows: Maradmin[];
+  /** Where the list came from and how fresh it is; `error` is what a sync this request waited for ran into. */
+  sync: MaradminSyncState & { error: string | null };
+}
 
 /** PUT /api/maradmins/:id/state: when the reader read and saved it, now. */
 export interface MaradminMark { ok: boolean; read_at: string | null; saved_at: string | null }

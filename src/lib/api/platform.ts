@@ -1,13 +1,16 @@
 import type {
-  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, Inventory, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, PublicOrg, SignInResults,
 } from '../../../shared/api/orgs';
+import type { Ok, SessionsRevoked } from '../../../shared/api/common';
+import type { Inventory } from '../../../shared/privacyInventory';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailSetup, EmailTest, FlagReport,
   InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView, MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess,
-  PlatformAccounts, PlatformAiStatus, PlatformAuditPage, PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs,
+  PlatformAccounts, PlatformAuditPage, PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs,
   PlatformOverview, PlatformStaff, PlatformUsage, ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, TaskResult, TemporaryPassword,
   UpgradeRecord, WithheldFlags,
 } from '../../../shared/api/platform';
+import type { AiOperatorStatus } from '../../../shared/api/misc';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { CourseEntry, CourseSourceRecord } from '../../../shared/courses';
 import type { UnitManagerRole } from '../../../shared/permissions';
@@ -76,9 +79,9 @@ export const platformInstanceOperations = () => api.get<InstanceOperationsReport
 export const platformReviewUpgrade = (id: string, note: string) => api.post<UpgradeRecord>(`/platform/upgrades/${enc(id)}/review`, { note });
 export const platformInstanceFeature = (orgId: string, flag: string, body: { withheld: boolean; reason?: string | null }) => api.put<WithheldFlags>(`/platform/orgs/${enc(orgId)}/features/${enc(flag)}`, body);
 export const platformRecovery = () => api.get<RecoveryReport>('/platform/recovery');
-export const platformAi = () => api.get<PlatformAiStatus>('/platform/ai');
+export const platformAi = () => api.get<AiOperatorStatus>('/platform/ai');
 export const platformAiDiscover = () => api.post<AiModels>('/platform/ai/discover');
-export const platformAiUnlock = () => api.post<PlatformAiStatus>('/platform/ai/unlock');
+export const platformAiUnlock = () => api.post<AiOperatorStatus>('/platform/ai/unlock');
 export const platformSyncMaradmins = () => api.post<MaradminSync>('/platform/maradmins/sync');
 export const platformIntegrity = () => api.get<Integrity>('/platform/integrity');
 /** Accounts whose authority crosses a line the role model draws (ADR-0013). Read-only. */
@@ -99,7 +102,7 @@ export const platformAssignManager = (orgId: string, userId: string, role: UnitM
 export const platformRemoveManager = (orgId: string, userId: string, role: UnitManagerRole) => api.del<PlatformOrgRoles>(`/platform/orgs/${enc(orgId)}/managers/${enc(userId)}/${role}`);
 export const platformAccounts = (q = '', filter = '') => api.get<PlatformAccounts>(`/platform/accounts?${qs({ q, filter })}`);
 /** What each sign-in action on an account answers. */
-interface AccountActionAnswers { unlock: AccountUnlocked; logout: SessionsEnded; 'temporary-password': TemporaryPassword; 'reset-mfa': SessionsEnded; deactivate: SessionsEnded; reactivate: OkAnswer }
+interface AccountActionAnswers { unlock: AccountUnlocked; logout: SessionsRevoked; 'temporary-password': TemporaryPassword; 'reset-mfa': SessionsRevoked; deactivate: SessionsRevoked; reactivate: Ok }
 export const platformAccountAction = <A extends keyof AccountActionAnswers>(userId: string, action: A, body: unknown = {}) =>
   api.post<AccountActionAnswers[A]>(`/platform/accounts/${enc(userId)}/${action}`, body);
 export const platformSendSignInDetails = (userIds: string[]) => api.post<SignInResults>('/platform/accounts/sign-in-details', { userIds });
@@ -112,8 +115,8 @@ export const platformRequestCredentialApproval = (userId: string, body: { action
 export const platformDecideCredentialApproval = (id: string, decision: 'approve' | 'deny', note?: string) => api.post<CredentialApprovalAnswer>(`/platform/credential-approvals/${enc(id)}/${decision}`, { note: note || undefined });
 export const platformCancelCredentialApproval = (id: string) => api.post<CredentialApprovalAnswer>(`/platform/credential-approvals/${enc(id)}/cancel`);
 export const platformStaff = () => api.get<PlatformStaff>('/platform/staff');
-export const platformGrantStaff = (body: { user_id?: string; username?: string; role: string }) => api.post<OkAnswer>('/platform/staff', body);
-export const platformRevokeStaff = (userId: string, role: string) => api.del<OkAnswer>(`/platform/staff/${enc(userId)}/${enc(role)}`);
+export const platformGrantStaff = (body: { user_id?: string; username?: string; role: string }) => api.post<Ok>('/platform/staff', body);
+export const platformRevokeStaff = (userId: string, role: string) => api.del<Ok>(`/platform/staff/${enc(userId)}/${enc(role)}`);
 export const platformAccess = (status = '') => api.get<PlatformAccess>(`/platform/access?${qs({ status })}`);
 export const platformRequestAccess = (body: { org_id: string; reason: string; minutes?: number }) => api.post<AccessGrant>('/platform/access', body);
 export const platformEndAccess = (id: string) => api.post<AccessGrant>(`/platform/access/${enc(id)}/end`);
@@ -126,5 +129,5 @@ export const platformUsage = (params: Record<string, string | number | undefined
 export const platformPrivacyInventory = () => api.get<Inventory>('/platform/privacy/inventory');
 export const platformHolds = () => api.get<PlatformHolds>('/platform/holds');
 export const platformPlaceHold = (body: unknown) => api.post<LegalHold>('/platform/holds', body);
-export const platformReleaseHold = (id: string) => api.del<OkAnswer>(`/platform/holds/${enc(id)}`);
+export const platformReleaseHold = (id: string) => api.del<Ok>(`/platform/holds/${enc(id)}`);
 export const platformImport = (archive: unknown) => api.post<InstanceImported>('/platform/import', archive);

@@ -9,7 +9,7 @@ import { humanize, timeAgo } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { visualOf } from '../../shared/unitAnalytics';
 import { formatNumber } from '../../shared/metrics';
-import { TREND_DAYS, type ActivityItem, type InstanceDay, type ServiceDay, type TrendDays, type TrendMetric } from '../../shared/trends';
+import { TREND_DAYS, type ActivityItem, type InstanceDay, type ServiceDay, type Trend, type TrendDays, type TrendMetric } from '../../shared/trends';
 
 /**
  * The homes' Trends and Recent activity tiles (ADR-0054). A trend is a Unit Instance's or the service's counts day by day,
@@ -18,7 +18,7 @@ import { TREND_DAYS, type ActivityItem, type InstanceDay, type ServiceDay, type 
  */
 
 type TrendDay = InstanceDay | ServiceDay;
-export interface TrendData { timezone: string; from: string; to: string; days: TrendDay[] }
+export type TrendData = Trend<TrendDay>;
 export interface TrendScope { id: string; label: string }
 
 const KB = 1024;

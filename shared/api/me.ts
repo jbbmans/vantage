@@ -9,11 +9,10 @@ import type { OrgPermission, OrgRole, PlatformPermission, PlatformRole } from '.
 import type { Prefs } from '../schemas.ts';
 import type { Rank } from '../types.ts';
 import type { DemoStatus } from './demo.ts';
+import type { OrgStatus } from './orgs.ts';
 
 /** A unit a person can switch to (ADR-0006): "full" reads its shared records, "overview" is what a member sees. */
 export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
-
-export type OrgStatus = 'active' | 'suspended' | 'archived';
 
 /** A Unit Instance the person belongs to or holds a role in, with what they may do in it (ADR-0006). */
 export interface OrgSummary {
@@ -21,8 +20,11 @@ export interface OrgSummary {
   roles: OrgRole[]; permissions: OrgPermission[]; expiresAt: string | null; member: boolean;
 }
 
-/** The account as the person's own pages read it: never its credentials, its preferences (sent beside it) or a whole EDIPI. */
-export interface IdentityUser {
+/**
+ * The signed-in account as each request holds it, less its stored preferences: never its credentials, lockout or epoch,
+ * and with its Vantage staff roles. The server's SessionUser adds the preferences; GET /me sends it as IdentityUser.
+ */
+export interface SignedInAccount {
   id: string; username: string; email: string | null; first_name: string; last_name: string; middle_initial: string | null;
   rank_id: string | null; mos: string | null; eas: string | null; active: number; must_change_password: number;
   totp_enabled: number; last_login_at: string | null; created_at: string; updated_at: string;
@@ -31,6 +33,10 @@ export interface IdentityUser {
   platformPermissions: PlatformPermission[];
   /** The person's own timezone, when they set one. */
   timezone?: string | null;
+}
+
+/** The account as the person's own pages read it: never its credentials, its preferences (sent beside it) or a whole EDIPI. */
+export interface IdentityUser extends SignedInAccount {
   rank: Rank | null;
   /** How many passkeys the account holds. */
   passkeys: number;
