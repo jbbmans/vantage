@@ -24,7 +24,10 @@ export interface SourceFileRow {
   notes: string; created_at: string; deleted_at: string | null;
 }
 
-/** GET /api/work/sources: the reader's recent uploads, without their notes or content type. */
+/**
+ * GET /api/work/sources: the newest hundred uploads the reader may see, their own and those shared with a unit whose
+ * records they read, without their notes or content type.
+ */
 export type SourceFileListed = Omit<SourceFileRow, 'content_type' | 'notes' | 'deleted_at'>;
 
 export interface SheetSummary { name: string; rows: number; columns: number; sample: string[][]; truncated: boolean }
