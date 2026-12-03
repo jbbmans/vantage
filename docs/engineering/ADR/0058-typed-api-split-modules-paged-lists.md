@@ -12,8 +12,8 @@ defects `record-lists-silent-cut-own-entries` and `correspondence-threads-cut-30
 Read on `35c073b`.
 
 - **The client's calls.** `src/lib/api.ts` was one 791-line file of 404 calls. `request<T = any>` and
-  `api.get/post/put/patch/del<T = any>` meant a call without a type argument answered `any`: 260 of the 404 did, and 16
-  of the 74 query hooks in `src/lib/queries.ts` passed it on. Pages re-typed results by hand in 85 places (`useQuery<T>`,
+  `api.get/post/put/patch/del<T = any>` meant a call without a type argument answered `any`: 260 of the 404 did, and query
+  hooks in `src/lib/queries.ts` passed it on. Pages re-typed results by hand in 85 places (`useQuery<T>`,
   `as T`, an annotated `const`) and read 1,416 properties off `any`. Several payloads had a type on the server and
   another, hand-copied, in a page. Nothing on the server checked what a route sent (Express's `Response<any>`).
 - **The `any` budget** (`scripts/any-budget.ts`) counted explicit `any`: src 165, server 4, shared 3, each at budget;
@@ -56,13 +56,14 @@ no page read a whole record list (decision 6).
   read without a type error. The hand casts, `useQuery<T>` re-typings and `any` annotations the typed calls made
   redundant are gone.
 - Typing found pages reading fields no route sends. Each was fixed so the page shows what it showed (or what it meant
-  to show): an attachment's name (`filename`), the mailbox plan's link, an activity's owner and project on its own page,
-  the MARADMIN sync's three answers, a staff account action's temporary password.
+  to show): an attachment's name (`filename`), the mailbox plan's link, the MARADMIN sync's three answers, a staff
+  account action's temporary password. An activity's own page read its owner's and its project's names, which no route
+  sends, so it never showed them; those two reads are gone.
 
 ### 3. The guard
 
 `scripts/any-budget.ts` also builds the client's API module and query hooks with the compiler and counts every call or
-hook whose result holds `any` anywhere in its type (budget `api`, now 0), naming each one over budget. The explicit
+hook whose result holds `any` anywhere in its type (budget `api`, now 0), and names the first 20 over budget. The explicit
 `any` budgets drop to what is left: src 165 to 52, server 4 to 1, shared 3 to 2.
 
 ### 4. The report center by concern
@@ -101,10 +102,13 @@ counselings (`server/services/recordLists.ts`, types in `shared/recordLists.ts`)
   live list or the bin, as the page always counted them); training count, hours and CEUs; awards in progress and
   presented; counselings awaiting acknowledgement and the reader's own drafts; tasks overdue, this week, later and done.
 - **Two reads come without a page**, and so are not audited: Career's tiles (`/lists/{trainings,awards,counselings}/summary`,
-  over every readable row or the bin) and the shell's task badge (`/lists/tasks/count`, what the reader holds, open or
-  done). Neither takes a filter that picks out entries by what they say, whose they are or when they were, so neither
-  can be used to read other Marines' entries a day or a word at a time without leaving a trace. Every other summary
-  and count comes with its list's first page.
+  over every readable row or the bin) and the shell's task badge (`/lists/tasks/count`, every open task the reader may
+  read, or with `mine` what they hold). Neither takes a filter that picks out entries by what they say, whose they are
+  or when they were. Every other summary and count comes with its list's first page. A first page's total and summary
+  count only rows the reader may read and name no one, so, as with the duty list's total, the audit records the rows on
+  the page and not the rows counted.
+- **The strongest sort** ranks the filtered list on the server, at most the per-person record limit (20,000) of it; past
+  that it is refused with a 400 that asks the reader to narrow the list, where the page ranked the 20,000 rows it kept.
 - **Lighter reads**: project choices (id and name, the selected one always included), the reader's own activities for
   Readiness (`/lists/activities/own`, with a total that says if a lowered per-person limit cut them), and the CSV import
   screened on the server against the reader's own live entries instead of loading every readable activity.
@@ -120,7 +124,7 @@ its open section's list, takes its tiles from the summaries and opens a linked r
 it. Goals pages with the active or all filter. Today reads the reader's own open tasks and active goals, a page of 100,
 and when they hold more says so with a link to the whole list, its counts reading "or more". Work pages tasks with the
 done, project and today filters and its group counts from the summary, and projects with their counts. The menu's task
-badge reads the count ("1000+" past it). Every paged record list follows the Duty page through one helper
+badge reads the count ("1000+" past it, as the mail badge does). Every paged record list follows the Duty page through one helper
 (`src/components/PagedList.tsx`): each row once, "Showing N of M, ..." as a status line, Show more that turns into Try
 again, focus on the first new row, a skeleton while the first page loads, and a line when reading the loaded pages
 again failed. A Career tile whose figures could not load says so and offers to read them again.
@@ -132,8 +136,9 @@ follow-up date (none last), `updated_at` and `id`, 50 a page (at most 100); `tot
 to 1,000, `due` by the Unit Instance's day; a `mine` filter so a reader finds their own threads among the unit's. The
 order is kept (resolved threads with old follow-up dates still sort by them). The page says "Showing N of M, earliest
 follow-up first." with Show more and a Mine toggle; "Follow-up due (N)" and the shell's mail badge read the server's
-counts ("1,000+" past the cap); the work item's link picker searches the server instead of showing the first 12 of 300,
-and a work item's own thread list says so in words when it is cut.
+counts ("1,000+" and "1000+" past the cap); the work item's link picker searches the server instead of showing the first 12 of 300,
+and a work item's own thread list says so in words when it is cut (and that it shows the first 300 while it is
+being counted, or if it cannot be).
 
 `work_item_id` and the new `exclude_item` now refuse a work item the reader cannot open (403 or 404). Before,
 `work_item_id` only filtered, so the list showed which readable threads were linked to work the reader could not open,
@@ -145,8 +150,11 @@ which the thread's own page hides and `GET /items/:id/threads` already refused.
   A new call must name its type (the transport answers `unknown`), and the `api` guard fails the lint for a call or
   hook whose result holds `any`.
 - Two entry files (`reportCenter.ts`, `db/index.ts`) only gather; new code goes in the module of its concern.
-- Record pages no longer hold whole lists. A count past 1,000 is shown as "1,000+", as on the Duty page. A row's
-  duplicate mark is worked out on the server over every readable entry.
-- Search on the server folds case as SQLite's `lower()` does (ASCII only), where the page folded all of Unicode.
-- `record-lists-silent-cut-own-entries` and `correspondence-threads-cut-300` are closed, each with a probe test that
-  finds a reader's own entry or thread past a unit's thousands, by paging and with the mine filter, and counts it.
+- Record pages no longer hold whole lists. A list past 1,000 says "Showing N of more than 1,000", as the Duty page
+  does, and a menu badge reads "1000+". A row's duplicate mark is worked out on the server over every readable entry.
+- Search on the server folds case as the page did. A search of plain letters folds through SQLite's `lower()`; one with
+  any other letter folds both sides through `fold()`, JavaScript's lower case, which `server/db/open.ts` registers on
+  the connection, since SQLite's `lower()` folds A to Z alone.
+- `record-lists-silent-cut-own-entries` and `correspondence-threads-cut-300` are closed, each with a probe test: a
+  leader's own activities among a unit's 1,200 entries past where the whole list is cut, and a reader's own thread past the old 300-thread cut,
+  each reached by paging and with the mine filter, and counted.
