@@ -13,6 +13,8 @@ import { timeframeProblems } from '../../shared/timeframe.ts';
 import type { FieldChange, PersonnelSyncRun, RosterDivergence, RosterStats, SourcedField, SyncPlanSummary } from '../../shared/api/orgs.ts';
 
 export const SOURCED_FIELDS = ['first_name', 'last_name', 'middle_initial', 'rank_id', 'mos', 'eas'] as const satisfies readonly SourcedField[];
+// The sync copies the fields in the list onto accounts, so a field the shared type names and the list leaves out fails to compile here.
+type _EveryField<Unlisted extends never = Exclude<SourcedField, (typeof SOURCED_FIELDS)[number]>> = Unlisted;
 export type { FieldChange, SourcedField };
 
 export interface RosterRow {

@@ -18,6 +18,8 @@ import type { CredentialAction, CredentialApproval } from '../../shared/api/plat
  */
 
 export const CREDENTIAL_ACTIONS = ['temporary_password', 'reset_mfa', 'edipi'] as const satisfies readonly CredentialAction[];
+// Requests are checked against the list, so an action the shared type names and the list leaves out fails to compile here.
+type _EveryAction<Unlisted extends never = Exclude<CredentialAction, (typeof CREDENTIAL_ACTIONS)[number]>> = Unlisted;
 export type { CredentialAction, CredentialApproval };
 
 /** A request lapses a day after it is made, approved or not, so an old approval cannot be used as a surprise. */
