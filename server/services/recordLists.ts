@@ -463,7 +463,7 @@ export function ownActivities(ctx: AppContext, user: SessionUser, scope: Scope, 
   let total: number | null = null;
   const rows = listRecords(ctx, user, 'activities', scope, { owner: 'mine', counted: (_shown, all) => { total = all; } });
   auditListedRecords(ctx, user.id, 'activities', rows, ip);
-  return { rows: rows as unknown as OwnActivities['rows'], total: total ?? rows.length };
+  return { rows: rows, total: total ?? rows.length };
 }
 
 /**
