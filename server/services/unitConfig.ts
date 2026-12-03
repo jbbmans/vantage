@@ -29,8 +29,10 @@ import type { Configuration, ConfigurationKind, EnterpriseControls, ImportLine, 
  * database refuses any other (instanceBoundaryTriggers), and this service says so first, without saying where it is.
  */
 
-type Kind = ConfigurationKind;
-const TABLE: Record<Kind, 'unit_billets' | 'duty_types' | 'training_requirements' | 'error_report_types'> = {
+// ConfigurationKind spelled out, because the audit catalogue reads the actions this service writes from this line; TABLE
+// is keyed by the shared type, so the two cannot drift apart.
+type Kind = 'billet' | 'duty_type' | 'training_requirement' | 'error_report_type';
+const TABLE: Record<ConfigurationKind, 'unit_billets' | 'duty_types' | 'training_requirements' | 'error_report_types'> = {
   billet: 'unit_billets', duty_type: 'duty_types', training_requirement: 'training_requirements', error_report_type: 'error_report_types',
 };
 const LABEL: Record<Kind, string> = { billet: 'billet', duty_type: 'duty type', training_requirement: 'training requirement', error_report_type: 'error report type' };
