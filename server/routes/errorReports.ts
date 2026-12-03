@@ -4,9 +4,9 @@ import { wrap, parse, clientIp } from '../lib/http.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { isoDate } from '../../shared/schemas.ts';
-import { COLUMN_ROLES, DRILLS, DRILL_GROUPS } from '../../shared/errorReports.ts';
+import { COLUMN_ROLES, DRILLS, DRILL_GROUPS, type FilingPlan } from '../../shared/errorReports.ts';
 import {
-  DRILL_PAGE, DRILL_PAGE_MAX, drillRows, errorReportsOverview, fileSnapshot, lastLayout, previewSnapshot, reportChoices, viewComparison, withdrawSnapshot, type FilingPlan,
+  DRILL_PAGE, DRILL_PAGE_MAX, drillRows, errorReportsOverview, fileSnapshot, lastLayout, previewSnapshot, reportChoices, viewComparison, withdrawSnapshot,
 } from '../services/errorReports.ts';
 
 /**

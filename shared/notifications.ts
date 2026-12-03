@@ -112,3 +112,5 @@ export interface NoticesResponse {
   unread: number;
   next_cursor: string | null;
 }
+/** POST /api/me/notifications/read-all: how many were marked read. */
+export interface NoticesMarkedRead { ok: true; updated: number }

@@ -352,6 +352,15 @@ export function groupLines(compared: readonly ComparedRow[], group: DrillGroup, 
   return [...lines.values()].sort((a, b) => b.open - a.open || b.open_cents - a.open_cents || b.resolved - a.resolved || a.label.localeCompare(b.label));
 }
 
+/** A report to file, or to preview before filing (POST /error-reports/preview and /snapshots): its file, sheet and layout. */
+export interface FilingPlan {
+  unit_id: string; type_id: string; as_of: string; source_file_id: string; sheet_name: string; header_row: number;
+  key_columns: string[]; columns: Record<string, ColumnRole>;
+  /** Null closes the statuses that usually mean closed (CLOSED_WORDS), as the first preview of a series offers them. */
+  closed_statuses: string[] | null;
+  note?: string | null;
+}
+
 // What the API answers (server/routes/errorReports.ts)
 
 /** A filed report as the page lists it: its day, file, counts and who filed it, and whether it was withdrawn. */
@@ -359,6 +368,9 @@ export interface SnapshotSummary {
   id: string; as_of: string; filename: string; row_count: number; open_count: number; open_cents: number; rejected_rows: number;
   note: string | null; filed_at: string; filed_by: string; withdrawn: { at: string; by: string; reason: string } | null;
 }
+
+/** A report just filed, and the series it was filed in. */
+export type FiledSnapshot = SnapshotSummary & { unit_id: string; type_id: string };
 
 /** One series of the overview: a unit and a type, with its latest report and the one before. */
 export interface ErrorSeriesLine {
@@ -378,6 +390,8 @@ export interface ErrorReportLayout {
   from: { id: string; as_of: string; filename: string };
   sheet_name: string; header_row: number; key_columns: string[]; columns: Record<string, ColumnRole>; closed_statuses: string[];
 }
+/** GET /error-reports/layout: the last layout of a series, or null before its first report. */
+export interface LastLayout { layout: ErrorReportLayout | null }
 
 /** A filing's preview: what the file holds, how it compares with the report before it, and what would stop it. */
 export interface ErrorReportPreview {

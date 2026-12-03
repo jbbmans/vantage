@@ -28,3 +28,6 @@ export interface UnitExplanation { unitId: string; unitName: string; permissions
  * send it.
  */
 export interface Rejection { source_row: number; reason: string; value?: string }
+
+/** An access log a page at a time, newest first: `next` is the `before` of the page after it, null on the last. */
+export interface AccessLogPage<Row> { rows: Row[]; next: number | null }

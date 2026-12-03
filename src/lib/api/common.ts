@@ -3,5 +3,4 @@ export interface SettingHistoryFilter { setting?: string; prefix?: string; item?
 export const historyQuery = (q: SettingHistoryFilter) => ({ setting: q.setting, prefix: q.prefix, item: q.item, before: q.before ?? undefined });
 export type { AnnouncementsResponse } from '../../../shared/api/orgs';
 export interface AnnouncementBody { message: string; startsAt?: string | null; endsAt?: string | null }
-/** An access log a page at a time, newest first: `next` is the `before` of the page after it, null on the last. */
-export interface AccessLogPage<Row> { rows: Row[]; next: number | null }
+export type { AccessLogPage } from '../../../shared/api/common';
