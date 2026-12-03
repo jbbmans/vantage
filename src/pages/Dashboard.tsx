@@ -275,7 +275,7 @@ function AvailableWork({ holding }: { holding: boolean }) {
       action={<Link to="/work/queue?claimed=nobody" className="text-xs text-accent hover:underline">All open work</Link>}>
       {!holding && rows.length > 0 && <p className="border-b border-line px-4 py-3 text-sm text-ink-2">You are not holding anything. Claiming one of these puts it on your list at once.</p>}
       {list.isPending ? <Skeleton className="m-4 h-16" /> : rows.length ? (
-        <ul className="divide-y divide-line">{rows.map((r) => <WorkRow key={r.id} item={{ ...r, stage: (r.stage || r.state) as Stage }} trailing={<span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>} />)}</ul>
+        <ul className="divide-y divide-line">{rows.map((r) => <WorkRow key={r.id} item={{ ...r, stage: r.stage as Stage }} trailing={<span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>} />)}</ul>
       ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its items appear here." />}
     </Panel>
   );
