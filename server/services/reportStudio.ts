@@ -9,7 +9,7 @@ import { canRead, finalCounselings, readableClause } from '../authz/records.ts';
 import { isRecordTable, hydrate } from './records.ts';
 import { trackOf } from './reports.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
-import type { ReportDraft, RevisionListing, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
+import type { ReportDraft, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
 
 export type { ReportDraft, Section, SourceRef, SourceSnapshot, StaleSource };
 
@@ -300,7 +300,7 @@ export function getRevision(ctx: AppContext, reportId: string, revision: number)
   if (!row) return null;
   return {
     ...row,
-    sections: JSON.parse(row.sections || '[]') as Section[],
+    sections: JSON.parse(row.sections || '[]') as SavedSection[],
     source_snapshots: JSON.parse(row.source_snapshots || '[]') as SourceSnapshot[],
   };
 }

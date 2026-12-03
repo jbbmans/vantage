@@ -180,14 +180,14 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     } finally { setSaving(false); }
   };
 
-  const applyAi = (out: Record<string, any>) => {
+  const applyAi = (out: Record<string, unknown>) => {
     const next: Record<string, unknown> = {};
     for (const [src, dst] of [['title', 'title'], ['date', 'date'], ['action_amount', 'quantity'], ['action_unit', 'unit_label'], ['transaction_value', 'dollar_amount'], ['organization', 'organization'], ['system', 'system'], ['result', 'result'], ['status', 'status']]) {
       if (out[src] != null && out[src] !== '') next[dst] = out[src];
     }
-    if (categoryNames(cfg).includes(out.category)) next.category = out.category;
-    if (EVAL_AREAS.includes(out.evaluation_area)) next.eval_area = mapAreaToTrack(out.evaluation_area, track);
-    if (valueType(out.dollar_type, cfg)) next.dollar_type = out.dollar_type;
+    if (typeof out.category === 'string' && categoryNames(cfg).includes(out.category)) next.category = out.category;
+    if (typeof out.evaluation_area === 'string' && EVAL_AREAS.includes(out.evaluation_area)) next.eval_area = mapAreaToTrack(out.evaluation_area, track);
+    if (typeof out.dollar_type === 'string' && valueType(out.dollar_type, cfg)) next.dollar_type = out.dollar_type;
     setOverrides((o) => ({ ...o, ...next }));
     setExpanded(true);
     setAiUsed(true);

@@ -44,7 +44,7 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
     const q = query.trim();
     if (q.length < 2) { setResults([]); return; }
     let live = true;
-    const t = setTimeout(() => api.search(q).then((r) => { if (live) setResults((r.results || []).map((x: any) => ({ id: `${x.type}-${x.id}`, title: x.title, subtitle: x.subtitle, kind: x.type, to: x.to }))); }).catch(() => { if (live) setResults([]); }), 160);
+    const t = setTimeout(() => api.search(q).then((r) => { if (live) setResults((r.results || []).map((x) => ({ id: `${x.type}-${x.id}`, title: x.title, subtitle: x.subtitle, kind: x.type, to: x.to }))); }).catch(() => { if (live) setResults([]); }), 160);
     return () => { live = false; clearTimeout(t); };
   }, [query]);
 

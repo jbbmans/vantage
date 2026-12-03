@@ -28,7 +28,11 @@ export interface ReportDraft {
 /** GET /api/studio/reports: one page of the packages one may open, newest first; next_cursor names the next, or null. */
 export interface ReportDraftPage { drafts: ReportDraft[]; next_cursor: string | null }
 
+/** A section as a save sends it. */
 export interface Section { heading: string; body: string; source_ids?: string[] }
+
+/** A section as saved: the save always writes the records it cites, an empty list when it cites none. */
+export interface SavedSection extends Section { source_ids: string[] }
 
 export interface SourceRef { table: RecordTable; id: string; version: number }
 
@@ -43,7 +47,7 @@ export interface StaleSource { table: string; id: string; title: string; expecte
 /** A saved revision, its sections and the records it cited read back. */
 export interface ReportRevision {
   id: string; report_id: string; revision: number; title: string; period_start: string; period_end: string;
-  sections: Section[]; source_snapshots: SourceSnapshot[]; note: string | null; created_by: string; created_at: string;
+  sections: SavedSection[]; source_snapshots: SourceSnapshot[]; note: string | null; created_by: string; created_at: string;
 }
 
 /** A revision as a package's history lists it, with who saved it. */
