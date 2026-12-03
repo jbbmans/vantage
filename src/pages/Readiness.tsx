@@ -60,7 +60,8 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const track = useTrack();
   const { data: readiness, isPending } = useReadiness();
   // Only the reader's own entries, whole: nobody else's are read for this page, and the unit's never crowd them out.
-  const { data: own } = useOwnActivities();
+  const ownList = useOwnActivities();
+  const own = ownList.data;
   const fitness = useFitnessReports(track === 'fitrep');
   const [form, setForm] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -73,9 +74,11 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
 
   const mine = useMemo(() => own?.rows ?? [], [own]);
   // Own entries stop at the per-person record limit; should a lowered limit leave more, the figures say they count part.
+  // Entries that could not load are said to be missing, never read as none logged.
   const cut = own && own.total > own.rows.length
     ? <p className="mb-3 text-xs text-warn">Counting {formatNumber(own.rows.length)} of your {formatNumber(own.total)} entries: the rest are past this Unit Instance’s per-person limit.</p>
-    : null;
+    : !own && ownList.isError ? <p role="alert" className="mb-3 text-xs text-bad">Your entries could not load, so nothing here counts them. {api.errorText(ownList.error)}</p>
+      : null;
   // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
   const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => a.result).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
   const profile = useMemo(() => ({ ...(readiness || {}), ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])) }), [readiness, form]);
@@ -96,7 +99,8 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => a.result).length }; }, [mine, period]);
   const daysToEnd = daysUntil(form.fitrep_period_end || null);
   const annual = useMemo(() => annualEnd(String(readiness?.rank_grade || '')), [readiness?.rank_grade]);
-  const recs = useMemo(() => (track === 'fitrep' ? recommendFitrep(profile, fitrepStats, { evidence, daysToEnd }) : recommend(profile, stats)), [track, profile, stats, fitrepStats, evidence, daysToEnd]);
+  // Until the entries are in, the steps leave them out rather than coach from an empty list.
+  const recs = useMemo(() => (track === 'fitrep' ? recommendFitrep(profile, own ? fitrepStats : {}, { evidence: own ? evidence : [], daysToEnd }) : recommend(profile, own ? stats : {})), [track, profile, own, stats, fitrepStats, evidence, daysToEnd]);
   const ref = EVAL_REFERENCES[track];
   const [effortSort, setEffortSort] = useState(false);
   const byEffort = (list: Recommendation[]) => (effortSort ? [...list].sort((a, b) => EFFORT_ORDER[a.effort] - EFFORT_ORDER[b.effort] || b.priority - a.priority) : list);
@@ -175,7 +179,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               <ComingReport reports={reports} />
             </Panel>
             <Panel title="Evidence strength" subtitle={period.from || period.to ? `For the coming report: entries ${period.from ? `from ${period.from} ` : ''}${period.to ? `to ${period.to}` : 'on'}${staleEnd ? `. The period end above is on or before your last report: set the coming one's.` : ''}` : 'Every entry, until you add your last report or the period end'}>
-              <div className="space-y-3">{evidence.map((s) => (
+              {ownList.isPending ? <Skeleton className="h-24" /> : !own ? <p className="text-sm text-ink-3">Your entries could not load, so there is no evidence to grade.</p> : <div className="space-y-3">{evidence.map((s) => (
                 <section key={s.key} aria-labelledby={`evidence-${s.section}`} className="rounded-lg border border-line p-3">
                   <div className="flex items-baseline justify-between gap-2"><h3 id={`evidence-${s.section}`} className="text-md font-semibold text-ink">Section {s.section}: {s.title}</h3><span className="fig text-xs text-ink-3">{s.entries} {s.entries === 1 ? 'entry' : 'entries'}{s.tagged ? `, ${s.tagged} tagged here` : ''}</span></div>
                   {s.section === 'H' && <p className="text-2xs text-ink-3">For when you served as a reporting official in the period: the evaluations you conducted, or required others to conduct.</p>}
@@ -186,7 +190,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
                     </li>
                   ))}</ul>
                 </section>
-              ))}</div>
+              ))}</div>}
               <p className="mt-3 text-2xs text-ink-3">Each entry is graded by the five strength points the Section C draft uses. Strong takes two entries at {STRONG_ENTRY} or more of {STRENGTH_MAX}, Some one, Thin has entries below {STRONG_ENTRY}, and None has none. It grades the evidence, never you. Sections and attributes per {FITREP_SECTIONS.length === 5 ? ref.citation : ref.order}.</p>
             </Panel>
           </div>
