@@ -12,12 +12,14 @@ import { useToast } from '@/components/ui/toast';
 import { DateText, PageShell, useParam } from '@/components/common';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import {
-  can, useIdentity, useContacts, useThreads, useThread, useConnectors, invalidateCorrespondence,
-  correspondenceKeys, type ThreadSummary,
+  can, useIdentity, useContacts, useThreadPages, useThread, useConnectors, invalidateCorrespondence,
+  correspondenceKeys,
 } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, todayIso } from '@/lib/utils';
 import { PERMISSIONS } from '../../shared/permissions';
+import { formatNumber } from '../../shared/metrics';
+import { THREADS_COUNTED } from '../../shared/api/correspondence';
 
 const STATES = ['draft', 'sent', 'awaiting_reply', 'response_received', 'ksd_received', 'resolved'] as const;
 type State = (typeof STATES)[number];
@@ -46,6 +48,11 @@ const STATE_MEANING: Record<State, string> = {
 /** A thread's contact the reader may not see: it is private or removed, and the thread does not say which (ADR-0035). */
 const CONTACT_HIDDEN = 'Contact not shared with you';
 
+/** A thread row's button, which focus moves to when "Show more" brings it in. */
+const threadRowId = (id: string) => `thread-row-${id}`;
+/** A count the server stopped at THREADS_COUNTED says so. */
+const counted = (n: number, more = false) => (more ? `${formatNumber(THREADS_COUNTED)}+` : formatNumber(n));
+
 const emptyThread = { subject: '', unit_id: '', visibility: 'unit' as 'unit' | 'private', contact_id: '', follow_up_at: '' };
 const emptyContact = { name: '', email: '', organization: '', role: '', phone: '', notes: '', visibility: 'unit' as 'unit' | 'private', unit_id: '' };
 
@@ -56,24 +63,44 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
   const [tab, setTab] = useParam('mail', 'threads');
   const [stateFilter, setStateFilter] = useParam('state', '');
   const [dueOnly, setDueOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useParam('thread', '');
   const [composing, setComposing] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
-  const [editingContact, setEditingContact] = useState<Record<string, any> | null>(null);
+  const [editingContact, setEditingContact] = useState<api.ContactRow | null>(null);
 
-  const params = useMemo(() => ({
-    state: stateFilter || undefined,
-    due: dueOnly ? '1' : undefined,
-    q: search.trim() || undefined,
-  }), [stateFilter, dueOnly, search]);
+  const filters = useMemo<api.ThreadListFilters>(() => ({
+    ...(stateFilter ? { state: stateFilter } : {}),
+    ...(dueOnly ? { due: '1' as const } : {}),
+    ...(mineOnly ? { mine: '1' as const } : {}),
+    ...(search.trim() ? { q: search.trim() } : {}),
+  }), [stateFilter, dueOnly, mineOnly, search]);
 
-  const threads = useThreads(params);
+  // A page at a time, earliest follow-up first; a thread that moved between pages is shown once.
+  const threads = useThreadPages(filters);
   const contacts = useContacts();
-  const rows = threads.data || [];
+  const rows = useMemo(() => {
+    const seen = new Set<string>();
+    return (threads.data?.pages ?? []).flatMap((p) => p.threads).filter((t) => !seen.has(t.id) && (seen.add(t.id), true));
+  }, [threads.data]);
+  const first = threads.data?.pages[0];
+  // A follow-up falls due by the Unit Instance's day, as the server counts it, not the browser's.
+  const today = first?.today ?? todayIso();
   const primaryUnit = identity?.homeUnitId || '';
 
-  const due = rows.filter((t) => t.follow_up_at && t.follow_up_at <= todayIso() && t.state !== 'resolved' && t.state !== 'ksd_received');
+  // "Show more" adds the next page under the last row; focus goes to the first of the new rows, so the reader carries on
+  // from where they were. It is marked once the page is in, so the move waits for the rows it goes to.
+  const [moreFrom, setMoreFrom] = useState<number | null>(null);
+  useEffect(() => {
+    if (moreFrom == null || threads.isFetchingNextPage) return;
+    if (rows.length > moreFrom) document.getElementById(threadRowId(rows[moreFrom].id))?.focus();
+    setMoreFrom(null);
+  }, [moreFrom, rows, threads.isFetchingNextPage]);
+  const showMore = () => {
+    const from = rows.length;
+    threads.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
+  };
 
   return (
     <PageShell
@@ -111,14 +138,21 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
                 options={[{ value: '', label: 'Any state' }, ...STATES.map((s) => ({ value: s, label: STATE_LABEL[s] }))]}
               />
             </Field>
-            <Button variant={dueOnly ? 'primary' : 'ghost'} onClick={() => setDueOnly((v) => !v)}>
-              <Clock className="h-4 w-4" />Follow-up due{due.length ? ` (${due.length})` : ''}
+            <Button variant={mineOnly ? 'primary' : 'ghost'} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
+              <UserRound className="h-4 w-4" />Mine
+            </Button>
+            <Button variant={dueOnly ? 'primary' : 'ghost'} aria-pressed={dueOnly} onClick={() => setDueOnly((v) => !v)}>
+              <Clock className="h-4 w-4" />Follow-up due{first?.due ? ` (${counted(first.due, first.due_more)})` : ''}
             </Button>
           </div>
 
           {threads.isPending ? (
             <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>
-          ) : rows.length === 0 ? (
+          ) : threads.isError && !threads.data ? (
+            <div className="card">
+              <EmptyState icon={ShieldAlert} title="Correspondence could not load" description={api.errorText(threads.error)} action={<Button size="sm" onClick={() => threads.refetch()}>Try again</Button>} />
+            </div>
+          ) : rows.length === 0 && !threads.hasNextPage ? (
             <div className="card">
               <EmptyState
                 icon={Mail}
@@ -128,9 +162,19 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
               />
             </div>
           ) : (
-            <ul className="space-y-2">
-              {rows.map((t) => <ThreadRow key={t.id} thread={t} onOpen={() => setOpenId(t.id)} />)}
-            </ul>
+            <>
+              {threads.isRefetchError && <p className="mb-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(threads.error)}</p>}
+              <ul className="space-y-2">
+                {rows.map((t) => <ThreadRow key={t.id} thread={t} today={today} onOpen={() => setOpenId(t.id)} />)}
+              </ul>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-xs text-ink-3">{first?.total != null
+                  ? `Showing ${formatNumber(rows.length)} of ${first.total_more ? `more than ${formatNumber(THREADS_COUNTED)}` : formatNumber(Math.max(first.total, rows.length))}, earliest follow-up first.`
+                  : `Showing ${formatNumber(rows.length)}, earliest follow-up first.`}</p>
+                {threads.hasNextPage && <Button size="sm" onClick={showMore} loading={threads.isFetchingNextPage}>{threads.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>}
+              </div>
+              {threads.isFetchNextPageError && <p className="mt-2 text-xs text-bad" role="alert">More threads could not load. {api.errorText(threads.error)}</p>}
+            </>
           )}
         </>
       )}
@@ -160,12 +204,12 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
   );
 }
 
-function ThreadRow({ thread, onOpen }: { thread: ThreadSummary; onOpen: () => void }) {
+function ThreadRow({ thread, today, onOpen }: { thread: api.ThreadSummary; today: string; onOpen: () => void }) {
   const state = thread.state as State;
-  const overdue = Boolean(thread.follow_up_at && thread.follow_up_at <= todayIso() && state !== 'resolved' && state !== 'ksd_received');
+  const overdue = Boolean(thread.follow_up_at && thread.follow_up_at <= today && state !== 'resolved' && state !== 'ksd_received');
   return (
     <li>
-      <button type="button" onClick={onOpen} className="card card-hover flex w-full items-start gap-3 p-3 text-left">
+      <button type="button" id={threadRowId(thread.id)} onClick={onOpen} className="card card-hover flex w-full items-start gap-3 p-3 text-left">
         <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-3"><Mail className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
@@ -191,7 +235,7 @@ function ThreadRow({ thread, onOpen }: { thread: ThreadSummary; onOpen: () => vo
 }
 
 function ComposeThread({ open, onOpenChange, contacts, units, defaultUnit, onCreated }: {
-  open: boolean; onOpenChange: (o: boolean) => void; contacts: Array<Record<string, any>>;
+  open: boolean; onOpenChange: (o: boolean) => void; contacts: api.ContactRow[];
   units: string[]; defaultUnit: string; onCreated: (id: string) => void;
 }) {
   const toast = useToast();
@@ -249,13 +293,13 @@ function ComposeThread({ open, onOpenChange, contacts, units, defaultUnit, onCre
 
 /** A new contact, or, given one, a correction to it: people change jobs, numbers and addresses. */
 function ContactDialog({ open, onOpenChange, contact, units, defaultUnit, onSaved }: {
-  open: boolean; onOpenChange: (o: boolean) => void; contact?: Record<string, any> | null; units: string[]; defaultUnit: string; onSaved: () => void;
+  open: boolean; onOpenChange: (o: boolean) => void; contact?: api.ContactRow | null; units: string[]; defaultUnit: string; onSaved: () => void;
 }) {
   const toast = useToast();
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   const [d, setD] = useState(() => (contact
-    ? Object.fromEntries(Object.keys(emptyContact).map((k) => [k, contact[k] ?? ''])) as typeof emptyContact
+    ? Object.fromEntries((Object.keys(emptyContact) as Array<keyof typeof emptyContact>).map((k) => [k, contact[k] ?? ''])) as typeof emptyContact
     : { ...emptyContact, unit_id: defaultUnit }));
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof emptyContact, v: string) => setD((prev) => ({ ...prev, [k]: v }));
@@ -309,11 +353,11 @@ function ContactDialog({ open, onOpenChange, contact, units, defaultUnit, onSave
   );
 }
 
-function Contacts({ onNew, onEdit }: { onNew: () => void; onEdit: (contact: Record<string, any>) => void }) {
+function Contacts({ onNew, onEdit }: { onNew: () => void; onEdit: (contact: api.ContactRow) => void }) {
   const contacts = useContacts();
   const { data: identity } = useIdentity();
   // The same rule the server applies: the person who added it, or, for a shared contact, whoever manages records in its unit.
-  const editable = (c: Record<string, any>) => c.owner_id === identity?.user.id || (c.visibility === 'unit' && Boolean(c.unit_id) && can(identity, PERMISSIONS.MANAGE_RECORDS, c.unit_id));
+  const editable = (c: api.ContactRow) => c.owner_id === identity?.user.id || (c.visibility === 'unit' && Boolean(c.unit_id) && can(identity, PERMISSIONS.MANAGE_RECORDS, c.unit_id));
   if (contacts.isPending) return <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-14" />)}</div>;
   if (!contacts.data?.length) {
     return <div className="card"><EmptyState icon={UserRound} title="No contacts yet" description="The people you correspond with, so a thread has somebody on the other end." action={<Button variant="primary" onClick={onNew}><UserRound className="h-4 w-4" />New contact</Button>} /></div>;
@@ -492,9 +536,9 @@ const Fact = ({ label, value }: { label: string; value: string | null }) => (
   </div>
 );
 
-function Message({ message }: { message: Record<string, any> }) {
+function Message({ message }: { message: api.ThreadMessage }) {
   const inbound = message.direction === 'inbound';
-  const attachments: Array<Record<string, any>> = Array.isArray(message.attachments) ? message.attachments : [];
+  const attachments = Array.isArray(message.attachments) ? message.attachments : [];
   return (
     <li className={cn('rounded-lg border p-3', inbound ? 'border-line bg-surface-2/50' : 'border-accent/25 bg-accent-soft/25')}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -509,7 +553,7 @@ function Message({ message }: { message: Record<string, any> }) {
         {message.blocked_remote_images ? <span className="flex items-center gap-1"><ImageOff className="h-3 w-3" />Images from elsewhere were not loaded.</span> : null}
         {message.blocked_active_content ? <span className="flex items-center gap-1 text-warn"><ShieldAlert className="h-3 w-3" />Something that could run was removed.</span> : null}
         {attachments.map((a, i) => (
-          <span key={i} className="flex items-center gap-1"><Paperclip className="h-3 w-3" />{String(a.filename || a.name || 'Attachment')}</span>
+          <span key={i} className="flex items-center gap-1"><Paperclip className="h-3 w-3" />{a.filename || 'Attachment'}</span>
         ))}
       </div>
     </li>
@@ -539,7 +583,7 @@ function Mailboxes() {
   const [cloud, setCloud] = useState('usgov');
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
-  const [plan, setPlan] = useState<{ id: string; plan: Record<string, any> } | null>(null);
+  const [plan, setPlan] = useState<{ id: string; plan: api.AuthorizationPlan } | null>(null);
   const available = connectors.data?.availability?.available !== false;
   const refresh = () => qc.invalidateQueries({ queryKey: correspondenceKeys.connectors });
 
@@ -598,7 +642,7 @@ function Mailboxes() {
           <EmptyState icon={ShieldAlert} title="Mailboxes could not load" description={api.errorText(connectors.error)} action={<Button size="sm" onClick={() => connectors.refetch()}>Try again</Button>} />
         ) : connectors.data?.connectors.length ? (
           <ul className="space-y-2">
-            {connectors.data.connectors.map((c: Record<string, any>) => {
+            {connectors.data.connectors.map((c) => {
               const id = String(c.id);
               const state = CONNECTOR_STATE[String(c.status)] || CONNECTOR_STATE.needs_authorization;
               return (
@@ -643,8 +687,8 @@ function Mailboxes() {
                   {c.last_error && <p className="mt-2 rounded-lg bg-bad/[.06] px-3 py-2 text-xs text-ink-2 ring-1 ring-inset ring-bad/20">{String(c.last_error)}</p>}
                   {plan?.id === id && (
                     <dl className="mt-3 space-y-1 rounded-lg bg-surface-2/60 p-3 text-2xs ring-1 ring-inset ring-line">
-                      <div><dt className="eyebrow">Sign in at</dt><dd className="break-all text-ink-2">{String(plan.plan.authorize_url || plan.plan.authority || '')}</dd></div>
-                      <div><dt className="eyebrow">Reads from</dt><dd className="break-all text-ink-2">{String(plan.plan.delta_url || plan.plan.graph_base || '')}</dd></div>
+                      <div><dt className="eyebrow">Sign in at</dt><dd className="break-all text-ink-2">{plan.plan.authorize_url}</dd></div>
+                      <div><dt className="eyebrow">Reads from</dt><dd className="break-all text-ink-2">{plan.plan.delta_url || plan.plan.graph_base}</dd></div>
                       <div><dt className="eyebrow">Permissions</dt><dd className="text-ink-2">{(plan.plan.scopes || []).join(', ')}</dd></div>
                     </dl>
                   )}
