@@ -11,6 +11,11 @@ import { forgetNotices } from './notifications.ts';
 
 export type { Disposition, DispositionLine, LegalHold, RetentionSchedule };
 
+/**
+ * The date that starts the retention clock for each kind of record. An activity or course is kept from the day it
+ * ended, and one still going on is never due (ADR-0018); an award from its award date, the end of what it recognizes;
+ * a duty from the day it ended (ADR-0023).
+ */
 const ENDED = '(CASE WHEN ongoing = 1 THEN NULL ELSE COALESCE(end_date, date) END)';
 const CLOCK: Record<string, string> = {
   activities: ENDED, trainings: ENDED, awards: 'date', counselings: 'date',

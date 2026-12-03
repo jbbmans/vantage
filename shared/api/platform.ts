@@ -67,6 +67,7 @@ export interface AuditForwardingStatus {
 export interface HealthReport { checkedAt: string; status: HealthStatus; checks: HealthCheck[]; process: { uptime: number; rssBytes: number; heapUsedBytes: number } }
 export interface Release { version: string; build: string; client: string | null; firstStartedAt: string }
 export interface VersionStatus { version: string; build: string; client: string | null; node: string; startedAt: string | null; uptime: number; releases: Release[] }
+/** One migration this database ran: when, how long it took, and under which version of Vantage. */
 export interface MigrationRun { id: number; name: string; at: string; ms: number; version: string }
 export interface MigrationStatus {
   code: number;
