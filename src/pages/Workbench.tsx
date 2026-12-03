@@ -13,6 +13,7 @@ import { StageBadge } from '@/components/work';
 import ImportWizard from '@/components/ImportWizard';
 import BulkWorkDialog, { type SelectedWork } from '@/components/BulkWorkDialog';
 import { BULK_WORK_LIMIT } from '../../shared/bulkWork';
+import type { WorkItemListEntry } from '../../shared/api/work';
 import { can, useBackgroundRefresh, useIdentity, useItemThreads, usePrefs, useThreads, invalidateCorrespondence, invalidateWork } from '@/lib/queries';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
@@ -139,8 +140,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => api.listWorkItems(params, { signal }), staleTime: 10_000, placeholderData: keepPreviousData });
   useBackgroundRefresh(['work-items', params], (signal) => api.listWorkItems(params, { signal, background: true }));
   const views = useQuery({ queryKey: ['work-views'], queryFn: api.listWorkViews, staleTime: 60_000 });
-  const rows: any[] = useMemo(() => list.data?.items || [], [list.data]);
-  const total: number = list.data?.total ?? 0;
+  const rows = useMemo(() => list.data?.items || [], [list.data]);
+  const total = list.data?.total ?? 0;
   const cursor = useMemo(() => cursorIndex(cursorAt, rows), [cursorAt, rows]);
 
   const refresh = useCallback(() => invalidateWork(qc), [qc]);
@@ -209,12 +210,12 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     } catch { toast.error('The browser would not let Vantage write to the clipboard.'); }
   }, [selected, rows, cursor, toast]);
 
-  const claim = useCallback(async (row: any) => {
+  const claim = useCallback(async (row: WorkItemListEntry) => {
     try { await api.claimWorkItem(row.id, row.version); toast.success(`You picked up ${row.reference || row.natural_key}. It is on your assigned list now.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
 
-  const release = useCallback(async (row: any) => {
+  const release = useCallback(async (row: WorkItemListEntry) => {
     try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
@@ -294,7 +295,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     const v = { ...DEFAULT_QUERY, ...config } as Query;
     return v.q === search.trim() && (['state', 'active', 'claimed', 'sort', 'direction', 'unit_id', 'procedure', 'overdue'] as const).every((k) => v[k] === query[k]);
   };
-  const activeView = views.data?.find((v: any) => v.id === activeViewId && showing(v.config)) ?? null;
+  const activeView = views.data?.find((v) => v.id === activeViewId && showing(v.config)) ?? null;
   const deleteActiveView = async () => {
     if (!activeView) return;
     try {
@@ -361,8 +362,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
         {views.data && views.data.length > 0 && (
           <Select
             aria-label="Saved views" className="w-44" value={activeView?.id ?? ''} placeholder="Saved views"
-            onValueChange={(id) => { const v = views.data.find((x: any) => x.id === id); if (v) { applyView(v.config); setActiveViewId(v.id); } }}
-            options={views.data.map((v: any) => ({ value: v.id, label: v.shared ? `${v.name} (shared)` : v.name }))}
+            onValueChange={(id) => { const v = views.data.find((x) => x.id === id); if (v) { applyView(v.config); setActiveViewId(v.id); } }}
+            options={views.data.map((v) => ({ value: v.id, label: v.shared ? `${v.name} (shared)` : v.name }))}
           />
         )}
         {activeView && activeView.user_id === identity?.user.id && (
