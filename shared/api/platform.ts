@@ -8,8 +8,9 @@ import type { ScheduledMaintenance } from '../announcements.ts';
 import type { AnchorFinding, AuditAnchor, AuditHead, AuditPage, ChainCheck } from '../auditCatalog.ts';
 import type { GuidanceRecord } from '../caseGuidance.ts';
 import type { BackupState, HealthCheck, HealthStatus, InstanceTile, WaitingItem } from '../consoleHome.ts';
+import type { LimitGroup, LimitKey, LimitUnit } from '../limits.ts';
 import type { PlatformPermission, PlatformRole } from '../permissions.ts';
-import type { MaintenanceWindow, RuntimeSettings } from '../settings.ts';
+import type { MaintenanceWindow, RuntimeSettings, SettingChange } from '../settings.ts';
 import type {
   AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
   RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
@@ -381,6 +382,8 @@ export interface MaintenanceReport {
   scheduleLimits: { aheadDays: number; longestHours: number };
   history: MaintenanceStep[];
 }
+/** Maintenance planned ahead, as scheduling, moving or cancelling it answers. */
+export interface ScheduledAnswer { scheduled: ScheduledMaintenance }
 /** What a maintenance task found or did. */
 export interface TaskResult { task: string; label: string; ok: boolean; summary: string; detail: string[]; ms: number; at: string }
 
@@ -553,6 +556,27 @@ export interface UsageReport {
   quality: { missingMeasures: UsageBucket[]; duplicatesSuspected: number };
 }
 export interface PlatformUsage { report: UsageReport; minimumCohort: number; catalogSize: number }
+
+// Operational limits (ADR-0053)
+
+/** One operational limit as the Limits page shows it: its bounds, the value in force and its last change. */
+export interface LimitRow {
+  key: LimitKey; group: LimitGroup; label: string; hint: string; unit: LimitUnit; env: string; security: boolean; lowering: string | null;
+  floor: number; ceiling: number; set: number | null; value: number; held: boolean; lastChange: SettingChange | null;
+}
+/** A request to change a security-relevant limit, which a second Vantage Administrator answers. */
+export interface LimitApproval {
+  id: string; setting: LimitKey; value: number | null; reason: string;
+  requested_by: string; requested_by_name: string; requested_at: string;
+  status: 'pending' | 'approved' | 'denied' | 'used' | 'expired' | 'cancelled';
+  decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
+  used_at: string | null; expires_at: string;
+}
+/** The Limits page: each limit, the requests to change one, and how many could answer them. */
+export interface LimitsView { limits: LimitRow[]; approvals: LimitApproval[]; approvers: number; approvalHours: number }
+/** A limit changed: whether it was, how many open sessions now end sooner, and the page again. */
+export interface LimitChanged extends LimitsView { changed: boolean; sessions: number }
+export interface LimitApprovalAnswer { approval: LimitApproval }
 
 // Holds, guidance and the service archive
 

@@ -1,33 +1,25 @@
-import type { Announcement, ScheduledMaintenance } from '../../../shared/announcements';
-import type { AccessGrant, AccountUnlocked, Inventory, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults } from '../../../shared/api/orgs';
+import type {
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, Inventory, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+} from '../../../shared/api/orgs';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailSetup, EmailTest, FlagReport,
-  InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess,
+  InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView, MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess,
   PlatformAccounts, PlatformAiStatus, PlatformAuditPage, PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs,
-  PlatformOverview, PlatformStaff, PlatformUsage, ProviderCheck, RecoveryReport, RunAnswer, SeparationOfDuties, SignInHealth, TaskResult, TemporaryPassword,
+  PlatformOverview, PlatformStaff, PlatformUsage, ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, TaskResult, TemporaryPassword,
   UpgradeRecord, WithheldFlags,
 } from '../../../shared/api/platform';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { CourseEntry, CourseSourceRecord } from '../../../shared/courses';
-import type { LimitGroup, LimitUnit } from '../../../shared/limits';
 import type { UnitManagerRole } from '../../../shared/permissions';
-import type { RuntimeSettings, SettingChange, SettingHistoryPage } from '../../../shared/settings';
+import type { RuntimeSettings, SettingHistoryPage } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
-import type { AnnouncementBody, AnnouncementsResponse, SettingHistoryFilter } from './common';
+import type { AnnouncementBody, SettingHistoryFilter } from './common';
 
-/** One operational limit as the Limits page shows it (ADR-0053). */
-export interface LimitRow {
-  key: string; group: LimitGroup; label: string; hint: string; unit: LimitUnit; env: string; security: boolean; lowering: string | null;
-  floor: number; ceiling: number; set: number | null; value: number; held: boolean; lastChange: SettingChange | null;
-}
-export interface LimitApprovalRow {
-  id: string; setting: string; value: number | null; reason: string; requested_by: string; requested_by_name: string; requested_at: string;
-  status: 'pending' | 'approved' | 'denied' | 'used' | 'expired' | 'cancelled';
-  decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null; used_at: string | null; expires_at: string;
-}
-export interface LimitsResponse { limits: LimitRow[]; approvals: LimitApprovalRow[]; approvers: number; approvalHours: number }
+/** The Limits page's rows, requests and answer (ADR-0053), under the names the pages know them by. */
+export type { LimitApproval as LimitApprovalRow, LimitRow, LimitsView as LimitsResponse } from '../../../shared/api/platform';
+
 export const platformOverview = () => api.get<PlatformOverview>('/platform/overview');
 export const platformHome = (background = false, signal?: AbortSignal) => homeRead<PlatformHome>('/platform/home', background, signal);
 export const platformRuntime = (patch: unknown) => api.put<RuntimeSettings>('/platform/runtime', patch);
@@ -52,19 +44,19 @@ export const platformOidcCheck = () => api.post<ProviderCheck>('/platform/sign-i
 export const platformFlags = () => api.get<FlagReport>('/platform/flags');
 // Each setting's history, operational limits, announcements and maintenance planned ahead (ADR-0053).
 export const platformSettingHistory = (q: SettingHistoryFilter = {}) => api.get<SettingHistoryPage>(`/platform/settings/history?${qs(historyQuery(q))}`);
-export const platformLatestChanges = (settings: readonly string[]) => api.get<{ latest: Record<string, SettingChange> }>(`/platform/settings/latest?${qs({ settings: settings.join(',') })}`);
-export const platformLimits = () => api.get<LimitsResponse>('/platform/limits');
-export const platformSetLimit = (key: string, value: number | null, approvalId?: string) => api.put<LimitsResponse & { changed: boolean; sessions: number }>(`/platform/limits/${enc(key)}`, { value, ...(approvalId ? { approvalId } : {}) });
-export const platformAskLimit = (key: string, value: number | null, reason: string) => api.post<{ approval: LimitApprovalRow }>(`/platform/limits/${enc(key)}/approvals`, { value, reason });
-export const platformAnswerLimit = (id: string, approve: boolean, note?: string) => api.post<{ approval: LimitApprovalRow }>(`/platform/limit-approvals/${enc(id)}/${approve ? 'approve' : 'deny'}`, note ? { note } : {});
-export const platformCancelLimit = (id: string) => api.post<{ approval: LimitApprovalRow }>(`/platform/limit-approvals/${enc(id)}/cancel`);
+export const platformLatestChanges = (settings: readonly string[]) => api.get<LatestChanges>(`/platform/settings/latest?${qs({ settings: settings.join(',') })}`);
+export const platformLimits = () => api.get<LimitsView>('/platform/limits');
+export const platformSetLimit = (key: string, value: number | null, approvalId?: string) => api.put<LimitChanged>(`/platform/limits/${enc(key)}`, { value, ...(approvalId ? { approvalId } : {}) });
+export const platformAskLimit = (key: string, value: number | null, reason: string) => api.post<LimitApprovalAnswer>(`/platform/limits/${enc(key)}/approvals`, { value, reason });
+export const platformAnswerLimit = (id: string, approve: boolean, note?: string) => api.post<LimitApprovalAnswer>(`/platform/limit-approvals/${enc(id)}/${approve ? 'approve' : 'deny'}`, note ? { note } : {});
+export const platformCancelLimit = (id: string) => api.post<LimitApprovalAnswer>(`/platform/limit-approvals/${enc(id)}/cancel`);
 export const platformAnnouncements = () => api.get<AnnouncementsResponse>('/platform/announcements');
-export const platformPostAnnouncement = (body: AnnouncementBody) => api.post<{ announcement: Announcement }>('/platform/announcements', body);
-export const platformEditAnnouncement = (id: string, body: Partial<AnnouncementBody>) => api.patch<{ announcement: Announcement }>(`/platform/announcements/${enc(id)}`, body);
-export const platformWithdrawAnnouncement = (id: string) => api.post<{ announcement: Announcement }>(`/platform/announcements/${enc(id)}/withdraw`);
-export const platformScheduleMaintenance = (body: { reason: string; message?: string | null; startsAt: string; endsAt: string }) => api.post<{ scheduled: ScheduledMaintenance }>('/platform/maintenance/schedule', body);
-export const platformRescheduleMaintenance = (id: string, body: { reason?: string; message?: string | null; startsAt?: string; endsAt?: string }) => api.patch<{ scheduled: ScheduledMaintenance }>(`/platform/maintenance/schedule/${enc(id)}`, body);
-export const platformCancelMaintenance = (id: string, note?: string) => api.post<{ scheduled: ScheduledMaintenance }>(`/platform/maintenance/schedule/${enc(id)}/cancel`, note ? { note } : {});
+export const platformPostAnnouncement = (body: AnnouncementBody) => api.post<AnnouncementAnswer>('/platform/announcements', body);
+export const platformEditAnnouncement = (id: string, body: Partial<AnnouncementBody>) => api.patch<AnnouncementAnswer>(`/platform/announcements/${enc(id)}`, body);
+export const platformWithdrawAnnouncement = (id: string) => api.post<AnnouncementAnswer>(`/platform/announcements/${enc(id)}/withdraw`);
+export const platformScheduleMaintenance = (body: { reason: string; message?: string | null; startsAt: string; endsAt: string }) => api.post<ScheduledAnswer>('/platform/maintenance/schedule', body);
+export const platformRescheduleMaintenance = (id: string, body: { reason?: string; message?: string | null; startsAt?: string; endsAt?: string }) => api.patch<ScheduledAnswer>(`/platform/maintenance/schedule/${enc(id)}`, body);
+export const platformCancelMaintenance = (id: string, note?: string) => api.post<ScheduledAnswer>(`/platform/maintenance/schedule/${enc(id)}/cancel`, note ? { note } : {});
 // Official policy and official system guidance the case diagnoser cites for every Unit Instance (ADR-0022).
 export const platformCaseGuidance = () => api.get<PlatformCaseGuidance>('/platform/case-guidance');
 export const platformAddCaseGuidance = (body: unknown) => api.post<GuidanceRecord>('/platform/case-guidance', body);

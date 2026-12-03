@@ -74,13 +74,16 @@ import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
-import type { AccessGrant, AccountUnlocked, Inventory, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults } from '../../shared/api/orgs.ts';
 import type {
-  AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup, EmailTest,
-  FlagReport, InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed,
-  PlatformAccess, PlatformAccount, PlatformAccounts, PlatformAiStatus, PlatformAuditPage, PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg,
-  PlatformOrgRoles, PlatformOrgs, PlatformOverview, PlatformStaff, PlatformUsage, ProviderCheck, RecoveryReport, RunAnswer, SeparationOfDuties, SignInHealth,
-  StaffRow, TaskResult, TemporaryPassword, UpgradeRecord, WithheldFlags,
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, Inventory, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+} from '../../shared/api/orgs.ts';
+import type {
+  AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup,
+  EmailTest, FlagReport, InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView,
+  MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess, PlatformAccount, PlatformAccounts, PlatformAiStatus, PlatformAuditPage,
+  PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs, PlatformOverview, PlatformStaff, PlatformUsage,
+  ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, StaffRow, TaskResult, TemporaryPassword, UpgradeRecord,
+  WithheldFlags,
 } from '../../shared/api/platform.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { RuntimeSettings } from '../../shared/settings.ts';
@@ -454,14 +457,14 @@ platformRouter.post('/maintenance/tasks/:task', requirePlatform('platform.mainte
 
 // Maintenance planned ahead (ADR-0053): everyone is told before it, and the service closes on its own at the start.
 platformRouter.post('/maintenance/schedule', requirePlatform('platform.maintenance'), wrap((req, res) => {
-  res.status(201).json({ scheduled: scheduleMaintenance(req.ctx, req.user, parse(scheduledMaintenanceSchema, req.body), ip(req)) });
+  res.status(201).json({ scheduled: scheduleMaintenance(req.ctx, req.user, parse(scheduledMaintenanceSchema, req.body), ip(req)) } satisfies ScheduledAnswer);
 }));
 platformRouter.patch('/maintenance/schedule/:id', requirePlatform('platform.maintenance'), wrap((req, res) => {
-  res.json({ scheduled: rescheduleMaintenance(req.ctx, req.user, String(req.params.id), parse(scheduledMaintenanceEditSchema, req.body ?? {}), ip(req)) });
+  res.json({ scheduled: rescheduleMaintenance(req.ctx, req.user, String(req.params.id), parse(scheduledMaintenanceEditSchema, req.body ?? {}), ip(req)) } satisfies ScheduledAnswer);
 }));
 platformRouter.post('/maintenance/schedule/:id/cancel', requirePlatform('platform.maintenance'), wrap((req, res) => {
   const { note } = parse(approvalNoteSchema, req.body ?? {});
-  res.json({ scheduled: cancelScheduledMaintenance(req.ctx, req.user, String(req.params.id), note ?? null, ip(req)) });
+  res.json({ scheduled: cancelScheduledMaintenance(req.ctx, req.user, String(req.params.id), note ?? null, ip(req)) } satisfies ScheduledAnswer);
 }));
 
 // Each setting's history (ADR-0053): who changed it, when, and what it held before and after, read by every member of
@@ -472,7 +475,7 @@ platformRouter.get('/settings/history', requirePlatform('platform.view'), wrap((
 }));
 platformRouter.get('/settings/latest', requirePlatform('platform.view'), wrap((req, res) => {
   const { settings } = parse(latestSettingsQuery, req.query);
-  res.json({ latest: latestChanges(req.ctx, 'platform', null, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) });
+  res.json({ latest: latestChanges(req.ctx, 'platform', null, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) } satisfies LatestChanges);
 }));
 
 // Operational limits (ADR-0053): lowered here, never past the deployment's value; the security-relevant ones with a
@@ -485,43 +488,43 @@ const limitKeyOf = (req: Request): LimitKey => {
 platformRouter.get('/limits', requirePlatform('platform.view'), wrap((req, res) => {
   const view = limitsView(req.ctx, req.user);
   // Why somebody asked is for those who may answer or ask.
-  res.json(req.user.platformPermissions.includes('platform.settings') ? view : { ...view, approvals: [] });
+  res.json(req.user.platformPermissions.includes('platform.settings') ? view : { ...view, approvals: [] } satisfies LimitsView);
 }));
 platformRouter.put('/limits/:key', requirePlatform('platform.settings'), wrap((req, res) => {
   const key = limitKeyOf(req);
   const body = parse(limitChangeSchema, req.body);
   const result = setLimit(req.ctx, req.user, key, body.value, body.approvalId, ip(req));
-  res.json({ ...result, ...limitsView(req.ctx, req.user) });
+  res.json({ ...result, ...limitsView(req.ctx, req.user) } satisfies LimitChanged);
 }));
 platformRouter.post('/limits/:key/approvals', requirePlatform('platform.settings'), wrap((req, res) => {
   const key = limitKeyOf(req);
   const body = parse(limitApprovalSchema, req.body);
-  res.status(201).json({ approval: requestLimitApproval(req.ctx, req.user, key, { value: body.value, reason: body.reason }, ip(req)) });
+  res.status(201).json({ approval: requestLimitApproval(req.ctx, req.user, key, { value: body.value, reason: body.reason }, ip(req)) } satisfies LimitApprovalAnswer);
 }));
 platformRouter.post('/limit-approvals/:id/approve', requirePlatform('platform.settings'), wrap((req, res) => {
   const { note } = parse(approvalNoteSchema, req.body ?? {});
-  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) });
+  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) } satisfies LimitApprovalAnswer);
 }));
 platformRouter.post('/limit-approvals/:id/deny', requirePlatform('platform.settings'), wrap((req, res) => {
   const { note } = parse(approvalNoteSchema, req.body ?? {});
-  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) });
+  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) } satisfies LimitApprovalAnswer);
 }));
 platformRouter.post('/limit-approvals/:id/cancel', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json({ approval: cancelLimitApproval(req.ctx, req.user, String(req.params.id), ip(req)) });
+  res.json({ approval: cancelLimitApproval(req.ctx, req.user, String(req.params.id), ip(req)) } satisfies LimitApprovalAnswer);
 }));
 
 // The service's announcements (ADR-0053): in the app, both consoles and on the sign-in page, from a start to an end.
 platformRouter.get('/announcements', requirePlatform('platform.view'), wrap((req, res) => {
-  res.json({ announcements: listAnnouncements(req.ctx, null), most: ANNOUNCEMENTS_OPEN_MAX.platform });
+  res.json({ announcements: listAnnouncements(req.ctx, null), most: ANNOUNCEMENTS_OPEN_MAX.platform } satisfies AnnouncementsResponse);
 }));
 platformRouter.post('/announcements', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req)) });
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req)) } satisfies AnnouncementAnswer);
 }));
 platformRouter.patch('/announcements/:id', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json({ announcement: editAnnouncement(req.ctx, req.user, null, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) });
+  res.json({ announcement: editAnnouncement(req.ctx, req.user, null, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) } satisfies AnnouncementAnswer);
 }));
 platformRouter.post('/announcements/:id/withdraw', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, null, String(req.params.id), ip(req)) });
+  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, null, String(req.params.id), ip(req)) } satisfies AnnouncementAnswer);
 }));
 
 platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json((aiStatus(req.ctx, { operator: true, userId: req.user.id }) as OperatorAiStatus) satisfies PlatformAiStatus)));

@@ -11,7 +11,7 @@ import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { recordChanges } from './settingHistory.ts';
-import type { MemberRemoved, OrgCounts, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
+import type { MemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
 import type { OrgListing, OrgOwner } from '../../shared/api/platform.ts';
 
 /**
@@ -263,7 +263,7 @@ export function removeManager(ctx: AppContext, actor: SessionUser, orgId: string
 /** The most members one page of the console's list holds. */
 export const ORG_MEMBERS_PAGE = 500;
 
-type MemberRow = Record<string, unknown> & { id: string; email: string | null; active: number; first_name: string; last_name: string };
+type MemberRow = Omit<OrgMember, 'units'>;
 /** Where a page of members ends: the order's own columns (active first, then by name), so the next page starts after it. */
 type MemberKey = [number, string, string, string];
 
@@ -296,7 +296,7 @@ function memberRows(ctx: AppContext, orgId: string, { q = '', unitId = null, aft
 }
 
 /** Each member with their units in this Unit Instance and the unit roles they hold there, read for these members only. */
-function withUnits(ctx: AppContext, orgId: string, people: MemberRow[]) {
+function withUnits(ctx: AppContext, orgId: string, people: MemberRow[]): OrgMember[] {
   const units = people.length ? ctx.db.prepare(`SELECT um.user_id, un.id AS unit_id, COALESCE(un.short_name, un.name) AS unit, um.billet, um.billet_id, um.is_primary,
         (SELECT GROUP_CONCAT(r.name, ', ') FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = um.user_id AND mr.unit_id = um.unit_id AND (mr.expires_at IS NULL OR mr.expires_at > ?)) AS roles
       FROM unit_members um JOIN units un ON un.id = um.unit_id
@@ -311,7 +311,7 @@ function withUnits(ctx: AppContext, orgId: string, people: MemberRow[]) {
  * One page of the Unit Instance's members with their units, and whether more follow: `next` is where the next page
  * starts. Nothing is cut without `more` saying so.
  */
-export function orgMembers(ctx: AppContext, orgId: string, { q = '', unitId = null, cursor = null, limit = ORG_MEMBERS_PAGE }: { q?: string; unitId?: string | null; cursor?: string | null; limit?: number } = {}) {
+export function orgMembers(ctx: AppContext, orgId: string, { q = '', unitId = null, cursor = null, limit = ORG_MEMBERS_PAGE }: { q?: string; unitId?: string | null; cursor?: string | null; limit?: number } = {}): OrgMembersPage {
   const rows = memberRows(ctx, orgId, { q, unitId, after: readMemberCursor(cursor), limit: limit + 1 });
   const page = rows.slice(0, limit);
   const more = rows.length > limit;

@@ -49,8 +49,8 @@ import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shar
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold, MemberExplanation,
-  MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold, MemberExplanation,
+  LatestChanges, MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
@@ -140,22 +140,22 @@ orgsRouter.get('/:orgId/settings/history', inOrg('org.view'), wrap((req, res) =>
 }));
 orgsRouter.get('/:orgId/settings/latest', inOrg('org.view'), wrap((req, res) => {
   const { settings } = parse(latestSettingsQuery, req.query);
-  res.json({ latest: latestChanges(req.ctx, 'org', orgOf(req).id, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) });
+  res.json({ latest: latestChanges(req.ctx, 'org', orgOf(req).id, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) } satisfies LatestChanges);
 }));
 
 // The Unit Instance's own announcements (ADR-0053): shown in the app to its members and in this console, from a start
 // to an end. Lead Unit Managers and Unit Managers post them.
 orgsRouter.get('/:orgId/announcements', inOrg('org.view'), wrap((req, res) => {
-  res.json({ announcements: listAnnouncements(req.ctx, orgOf(req).id), most: ANNOUNCEMENTS_OPEN_MAX.org });
+  res.json({ announcements: listAnnouncements(req.ctx, orgOf(req).id), most: ANNOUNCEMENTS_OPEN_MAX.org } satisfies AnnouncementsResponse);
 }));
 orgsRouter.post('/:orgId/announcements', inOrg('org.settings'), wrap((req, res) => {
-  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req)) });
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req)) } satisfies AnnouncementAnswer);
 }));
 orgsRouter.patch('/:orgId/announcements/:id', inOrg('org.settings'), wrap((req, res) => {
-  res.json({ announcement: editAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) });
+  res.json({ announcement: editAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) } satisfies AnnouncementAnswer);
 }));
 orgsRouter.post('/:orgId/announcements/:id/withdraw', inOrg('org.settings'), wrap((req, res) => {
-  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)) });
+  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), ip(req)) } satisfies AnnouncementAnswer);
 }));
 
 // Unit Instance roles: Lead Unit Managers assign them, never their own (ADR-0010)

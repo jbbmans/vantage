@@ -6,7 +6,8 @@ import type { Tone } from '@/components/ui/primitives';
 import type { AccessGrant, OrgStatus } from '../../shared/api/orgs';
 
 export type {
-  AccessGrant, ExplainedSource, OrgCounts, OrgRoleHolder, OrgStatus, OrgUnit, PermissionCatalogEntry, PublicOrg, RoleCatalogEntry, UnitExplanation,
+  AccessGrant, ExplainedSource, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgStatus, OrgUnit, PermissionCatalogEntry, PublicOrg, RoleCatalogEntry,
+  UnitExplanation,
 } from '../../shared/api/orgs';
 export type { OrgListing, PlatformAccount } from '../../shared/api/platform';
 
@@ -17,15 +18,6 @@ export interface OrgSummary {
   id: string; name: string; short_name: string | null; status: OrgStatus; root_unit_id: string | null;
   roles: OrgRoleKey[]; permissions: string[]; expiresAt: string | null; member: boolean;
 }
-
-export interface OrgMember {
-  id: string; username: string; email: string | null; first_name: string; last_name: string; rank_abbr: string | null; edipi: string | null; active: number;
-  last_login_at: string | null; totp_enabled: number; must_change_password: number; locked_until: string | null; passkeys: number; other_orgs: number;
-  units: Array<{ unit_id: string; unit: string; billet: string | null; billet_id?: string | null; is_primary: number; roles: string | null }>;
-}
-
-/** A page of members: `more` says another follows, and `next` is where it starts. */
-export interface OrgMembersPage { members: OrgMember[]; more: boolean; next: string | null }
 
 export const ACCESS_TONE: Record<AccessGrant['status'], Tone> = { pending: 'warn', active: 'accent', denied: 'neutral', revoked: 'bad', expired: 'neutral', ended: 'neutral', withdrawn: 'neutral' };
 export const ACCESS_LABEL: Record<AccessGrant['status'], string> = { pending: 'Waiting', active: 'Open', denied: 'Denied', revoked: 'Ended by the Unit Instance', expired: 'Expired', ended: 'Finished', withdrawn: 'Withdrawn' };

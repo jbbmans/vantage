@@ -4,6 +4,7 @@ import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/err
 import { newId, now } from '../lib/ids.ts';
 import { staffWith } from '../authz/platform.ts';
 import { LIMITS, LIMIT_APPROVAL_HOURS, formatLimit, limitSetting, limitSpec, type LimitKey, type LimitSpec } from '../../shared/limits.ts';
+import type { LimitApproval, LimitsView } from '../../shared/api/platform.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 import { latestChanges, recordChange } from './settingHistory.ts';
@@ -60,13 +61,7 @@ const shown = (ctx: AppContext, key: LimitKey, value: number | null) =>
 /** Who may answer a request to change a security-relevant limit: another holder of platform.settings. */
 const approversFor = (ctx: AppContext, requesterId: string) => staffWith(ctx, 'platform.settings').filter((id) => id !== requesterId);
 
-export interface LimitApproval {
-  id: string; setting: LimitKey; value: number | null; reason: string;
-  requested_by: string; requested_by_name: string; requested_at: string;
-  status: 'pending' | 'approved' | 'denied' | 'used' | 'expired' | 'cancelled';
-  decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
-  used_at: string | null; expires_at: string;
-}
+export type { LimitApproval };
 
 const SELECT = `SELECT a.*, r.first_name || ' ' || r.last_name AS requested_by_name, d.first_name || ' ' || d.last_name AS decided_by_name
   FROM limit_approvals a JOIN users r ON r.id = a.requested_by LEFT JOIN users d ON d.id = a.decided_by`;
@@ -84,7 +79,7 @@ function load(ctx: AppContext, id: string): LimitApproval {
 }
 
 /** The Limits page: each limit with its ceiling, floor and value in force, its last change, and the requests to change one. */
-export function limitsView(ctx: AppContext, viewer: SessionUser) {
+export function limitsView(ctx: AppContext, viewer: SessionUser): LimitsView {
   expireApprovals(ctx);
   const last = latestChanges(ctx, 'platform', null, LIMITS.map((l) => limitSetting(l.key)));
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
