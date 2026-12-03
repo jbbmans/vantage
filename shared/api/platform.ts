@@ -15,6 +15,7 @@ import type {
   AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
   RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
 } from './orgs.ts';
+import type { AccountRef } from '../types.ts';
 import type { MaradminSyncState } from './misc.ts';
 
 // The deployment
@@ -451,8 +452,7 @@ export interface PlatformHome { at: string; overview: PlatformOverview; instance
 
 // Unit Instances, as containers
 
-export interface OrgOwner { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null }
-export interface OrgListing extends PublicOrg { counts: OrgCounts; owners: OrgOwner[] }
+export interface OrgListing extends PublicOrg { counts: OrgCounts; owners: AccountRef[] }
 export interface PlatformOrgs { organizations: OrgListing[] }
 /** A role holder as the Vantage Administrator console lists them: without the username. */
 export type PlatformRoleHolder = Omit<OrgRoleHolder, 'username'>;

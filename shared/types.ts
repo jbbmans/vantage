@@ -286,12 +286,16 @@ export interface PersonnelBulkResponse {
   results: Array<{ user_id: string; unit_id: string; ok: boolean; changed: string[]; code?: string; error?: string }>;
 }
 
-/** GET /api/org/team/:id: one Marine's page, limited to the units the reader shares with them (all of it for oneself). */
-/** Someone the enroll search offers: an account the leader may enroll directly in the unit. */
-export interface DirectoryCandidate { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null }
+/** An account as a list names it: its username, name and rank. The enroll search offers these, and the Unit Instances list names its owners so. */
+export interface AccountRef { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null }
 /** The enroll search's answer. `more`: others may match past what it offers or read, so typing more of a name finds them. */
-export interface DirectoryResponse { results: DirectoryCandidate[]; more: boolean }
+export interface DirectoryResponse {
+  /** Those the enroll search offers: accounts the leader may enroll directly in the unit. */
+  results: AccountRef[];
+  more: boolean;
+}
 
+/** GET /api/org/team/:id: one Marine's page, limited to the units the reader shares with them (all of it for oneself). */
 export interface MemberDetailResponse {
   person: {
     id: string; first_name: string; last_name: string; middle_initial: string | null; mos: string | null; eas: string | null;

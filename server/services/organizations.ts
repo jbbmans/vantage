@@ -13,7 +13,8 @@ import { normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { recordChanges } from './settingHistory.ts';
 import type { OrgMemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg } from '../../shared/api/orgs.ts';
 import type { SessionsRevoked } from '../../shared/api/common.ts';
-import type { OrgListing, OrgOwner } from '../../shared/api/platform.ts';
+import type { OrgListing } from '../../shared/api/platform.ts';
+import type { AccountRef } from '../../shared/types.ts';
 
 /**
  * Organizations: the tenants of the central service (ADR-0006). An organization is a tree of units with its own
@@ -68,7 +69,7 @@ export function listOrganizations(ctx: AppContext): OrgListing[] {
     ...publicOrg(o),
     counts: orgCounts(ctx, o.id),
     owners: ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr FROM org_roles r JOIN users u ON u.id = r.user_id LEFT JOIN ranks rk ON rk.id = u.rank_id
-                            WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()) as OrgOwner[],
+                            WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()) as AccountRef[],
   }));
 }
 
