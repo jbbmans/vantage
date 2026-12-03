@@ -19,11 +19,13 @@ test('quick log parses a sentence, saves it, and the record round-trips through 
   await dialog.getByRole('button', { name: 'Save activity' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
 
-  // All time: on the first days of a fiscal year, yesterday is last year's.
+  // All time: on the first days of a fiscal year, yesterday is last year's. Found by search, as the list is read a page
+  // at a time and a shared database holds entries dated after it.
   await page.goto('/records?period=all');
+  await page.getByLabel('Search records').fill('Reconciled 30 ULOs');
   const row = page.getByRole('link', { name: /Reconciled 30 ULOs/ }).first();
   await expect(row).toBeVisible();
-  await expect(page.getByRole('cell', { name: '$1,118', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '$1,118', exact: true }).first()).toBeVisible();
   await row.click();
   await expect(page.getByRole('heading', { name: /Reconciled 30 ULOs/ })).toBeVisible();
   // Five points of five: it opens with the work, has a number, an outcome, a measured one ("zero findings"), an area.
@@ -61,7 +63,8 @@ test('csv import updates rows that carry a Vantage ID instead of duplicating the
   await expect(dialog.getByText(/1.*update existing/)).toBeVisible();
   await dialog.getByRole('button', { name: /Import 2 rows/ }).click();
   await expect(page.getByRole('status').filter({ hasText: /Imported 1 new, updated 1/ })).toBeVisible();
-  await page.getByLabel('Search records').fill('Import test');
+  // The search is the server's: the edited row is found by its own title, whatever else the list holds.
+  await page.getByLabel('Search records').fill(title);
   await expect(page.getByRole('link', { name: `${title} (edited)` })).toBeVisible();
   await expect(page.getByText('9 MIPRs')).toBeVisible();
 });
