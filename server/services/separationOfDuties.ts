@@ -2,6 +2,7 @@ import type { AppContext } from '../context.ts';
 import { ORG_ROLES, PLATFORM_ROLES, RECORD_READING_BITS, UNIT_MANAGER_ROLES, type OrgRole, type PlatformRole } from '../../shared/permissions.ts';
 import { now } from '../lib/ids.ts';
 import { seatedLeader } from '../authz/scope.ts';
+import type { SeparationOfDuties, SodInstance, SodPerson } from '../../shared/api/platform.ts';
 
 /**
  * The separation-of-duties report (ADR-0013): every account whose authority crosses a line the role model draws, for
@@ -9,22 +10,7 @@ import { seatedLeader } from '../authz/scope.ts';
  * Nothing it lists is refused today (some of it predates the rule that would refuse it); each is a question for a person.
  */
 
-export interface SodPerson { id: string; username: string; name: string; active: boolean }
-export interface SodInstance { orgId: string; orgName: string; roles: string[] }
-
-export interface SeparationOfDuties {
-  checkedAt: string;
-  /** A Vantage staff role and a Unit Instance role: the platform's authority and a command's in one account. */
-  platformAndInstance: Array<{ person: SodPerson; platformRoles: string[]; instances: SodInstance[] }>;
-  /** In one Unit Instance, a Unit Instance role and a unit role that reads records, or the leadership of a unit. */
-  instanceAndRecords: Array<{ person: SodPerson; orgId: string; orgName: string; instanceRoles: string[]; reading: Array<{ unitId: string; unitName: string; role: string }> }>;
-  /** A Lead Unit Manager or Unit Manager role in more than one Unit Instance. */
-  managersAcrossInstances: Array<{ person: SodPerson; instances: SodInstance[] }>;
-  /** A unit whose recorded leader no longer belongs to it: the leadership confers nothing until somebody is named. */
-  leadersNotMembers: Array<{ person: SodPerson; unitId: string; unitName: string; orgId: string | null; orgName: string | null }>;
-  /** An account that has not signed in as its own, holding a role that reads records from the person who created or invited it. */
-  unprovenReaders: Array<{ person: SodPerson; unitId: string | null; unitName: string | null; orgId: string | null; orgName: string | null; role: string; grantedBy: SodPerson }>;
-}
+export type { SeparationOfDuties, SodInstance, SodPerson };
 
 const LIMIT = 500;
 const orgRoleLabel = (role: string) => ORG_ROLES[role as OrgRole]?.label ?? role;

@@ -21,7 +21,7 @@ import { useAdmin } from './useAdmin';
 export function CourseSources({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useAdmin<{ sources: CourseSourceRecord[] }>('course-sources', () => api.platformCourseSources());
+  const q = useAdmin('course-sources', () => api.platformCourseSources());
   const [registering, setRegistering] = useState(false);
   const [withdrawing, setWithdrawing] = useState<CourseSourceRecord | null>(null);
   const [loading, setLoading] = useState<CourseSourceRecord | null>(null);

@@ -15,6 +15,7 @@ import { stopDatabaseUpkeep, upkeepRunning } from './databaseUpkeep.ts';
 import { scheduledMaintenanceList } from './maintenanceSchedule.ts';
 import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS } from '../../shared/announcements.ts';
 import { plural } from '../../shared/metrics.ts';
+import type { MaintenanceReport, MaintenanceStep } from '../../shared/api/platform.ts';
 
 /**
  * Controlled maintenance (ADR-0011): closing the service to everyone but Vantage staff, always with a reason, and the
@@ -214,13 +215,13 @@ export function runMaintenanceTask(ctx: AppContext, actor: SessionUser, key: str
 }
 
 /** What the Maintenance page shows: the window, the tasks, and the most recent maintenance steps from the platform trail. */
-export function maintenanceState(ctx: AppContext) {
+export function maintenanceState(ctx: AppContext): MaintenanceReport {
   // The last 30 steps people took, and the last 5 scheduled upkeep runs beside them: a daily run never pushes out who
   // ran Compact last month.
   const steps = (actions: string, limit: number) => ctx.db.prepare(`SELECT al.seq, al.at, al.action, al.entity_id AS task, al.detail, u.first_name || ' ' || u.last_name AS actor
       FROM audit_log al LEFT JOIN users u ON u.id = al.actor_id
      WHERE al.org_id IS NULL AND al.unit_id IS NULL AND al.action IN (${actions})
-     ORDER BY al.seq DESC LIMIT ${limit}`).all() as Array<{ seq: number }>;
+     ORDER BY al.seq DESC LIMIT ${limit}`).all() as Array<MaintenanceStep & { seq: number }>;
   const history = [...steps("'maintenance_on', 'maintenance_off', 'maintenance_task', 'maintenance_scheduled', 'maintenance_rescheduled', 'maintenance_window_cancelled', 'maintenance_window_missed', 'maintenance_window_started'", 30), ...steps("'database_upkeep'", 5)]
     .sort((a, b) => b.seq - a.seq)
     .map(({ seq: _seq, ...step }) => step);

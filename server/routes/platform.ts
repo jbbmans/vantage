@@ -74,6 +74,23 @@ import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
+import type {
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, Inventory, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+} from '../../shared/api/orgs.ts';
+import type {
+  AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup,
+  EmailTest, FlagReport, InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView,
+  MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess, PlatformAccount, PlatformAccounts, PlatformAiStatus, PlatformAuditPage,
+  PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs, PlatformOverview, PlatformStaff, PlatformUsage,
+  ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, StaffRow, TaskResult, TemporaryPassword, UpgradeRecord,
+  WithheldFlags,
+} from '../../shared/api/platform.ts';
+import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
+import type { RuntimeSettings } from '../../shared/settings.ts';
+import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
+
+/** The operator's view of the assistant: what aiStatus answers when asked with operator set. */
+type OperatorAiStatus = Extract<ReturnType<typeof aiStatus>, { by_model_30d: unknown }>;
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -92,7 +109,7 @@ platformRouter.get('/me', wrap((req, res) => res.json({
 })));
 
 /** The service at a glance, as the Overview and the console home read it. */
-function overviewOf(req: Request) {
+function overviewOf(req: Request): PlatformOverview {
   const { db } = req.ctx;
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
   // The chain's state as the trail's first page shows it: one verification a minute, not one per visit.
@@ -122,7 +139,7 @@ function overviewOf(req: Request) {
     support: { open: count("SELECT COUNT(*) AS n FROM support_tickets WHERE state NOT IN ('resolved', 'closed') AND unit_id IS NULL AND deleted_at IS NULL") },
     database: { sizeBytes: size.bytes, freeBytes: size.freeBytes, maxBytes: req.ctx.config.limits.maxDatabaseBytes, status: sizeStatus },
     // Who was written to is for those who run email; everyone else sees the provider only.
-    email: { provider: req.ctx.mailer.provider, enabled: req.ctx.mailer.enabled, from: req.ctx.config.email.from, recent: req.user.platformPermissions.includes('platform.email') ? db.prepare('SELECT to_address, kind, status, error, created_at FROM email_log ORDER BY created_at DESC LIMIT 10').all() : [] },
+    email: { provider: req.ctx.mailer.provider, enabled: req.ctx.mailer.enabled, from: req.ctx.config.email.from, recent: req.user.platformPermissions.includes('platform.email') ? db.prepare('SELECT to_address, kind, status, error, created_at FROM email_log ORDER BY created_at DESC LIMIT 10').all() as EmailLogRow[] : [] },
     maradmins: maradminSyncState(req.ctx),
     runtime: req.ctx.runtime,
     urls: req.ctx.config.urls, rpId: req.ctx.config.rpId, timezone: req.ctx.config.timezone,
@@ -147,7 +164,7 @@ platformRouter.get('/home', requirePlatform('platform.view'), wrap((req, res) =>
   const instances = instanceTiles(req.ctx, { at, service: overview.health.status });
   // Each job's state only; its last error is on Operations.
   const jobs = jobStatus(req.ctx).map(({ name, label, everyMs, running, lastRunAt, lastOkAt, consecutiveFailures, overdue, status }) => ({ name, label, everyMs, running, lastRunAt, lastOkAt, consecutiveFailures, overdue, status }));
-  res.json({ at: new Date(at).toISOString(), overview, instances, jobs, waiting: platformWaiting(req.ctx, req.user, instances, at) });
+  res.json({ at: new Date(at).toISOString(), overview, instances, jobs, waiting: platformWaiting(req.ctx, req.user, instances, at) } satisfies PlatformHome);
 }));
 
 // Operations: the service's health, build, schema, backups and scheduled jobs (ADR-0011)
@@ -179,7 +196,7 @@ platformRouter.get('/operations', requirePlatform('platform.view'), wrap((req, r
     schema: migrationStatus(ctx),
     backups: backupsFor(req),
     jobs: jobStatus(ctx),
-  });
+  } satisfies OperationsReport);
 }));
 
 // Scheduled jobs (ADR-0054): each job's state in this process, the runs every process saved, and a run started by hand.
@@ -193,30 +210,30 @@ platformRouter.get('/jobs', requirePlatform('platform.view'), wrap((req, res) =>
     jobs: jobStatus(req.ctx).map((j) => (named ? j : { ...j, lastError: j.lastError && withoutHostPaths(j.lastError) })),
     canRun: req.user.platformPermissions.includes('platform.maintenance'),
     kept: { newest: JOB_RUNS_KEPT, exceptions: JOB_EXCEPTIONS_KEPT, days: JOB_EXCEPTIONS_DAYS },
-  });
+  } satisfies JobsReport);
 }));
 
 platformRouter.get('/jobs/:name/runs', requirePlatform('platform.view'), wrap((req, res) => {
-  res.json({ runs: jobRuns(req.ctx, String(req.params.name).slice(0, 64)).map(runFor(namedViewer(req))) });
+  res.json({ runs: jobRuns(req.ctx, String(req.params.name).slice(0, 64)).map(runFor(namedViewer(req))) } satisfies JobRuns);
 }));
 
 /** Runs a job now, in this process: its answer is the run, or 202 while it goes on past ten seconds. */
 platformRouter.post('/jobs/:name/run', requirePlatform('platform.maintenance'), wrap(async (req, res) => {
   const result = await runJobByHand(req.ctx, req.user, String(req.params.name).slice(0, 64), ip(req));
-  if ('run' in result) res.json(result);
-  else res.status(202).json(result);
+  if ('run' in result) res.json(result satisfies RunAnswer);
+  else res.status(202).json(result satisfies RunAnswer);
 }));
 
 // Trends (ADR-0054): the service's counts day by day, and each Unit Instance's. Counts and dates only.
 
 platformRouter.get('/trends', requirePlatform('platform.view'), wrap((req, res) => {
-  res.json(serviceTrend(req.ctx, parse(trendQuery, req.query).days));
+  res.json(serviceTrend(req.ctx, parse(trendQuery, req.query).days) satisfies Trend<ServiceDay>);
 }));
 
 platformRouter.get('/orgs/:orgId/trends', requirePlatform('platform.view'), wrap((req, res) => {
   const org = getOrg(req.ctx, String(req.params.orgId));
   if (!org) throw notFound('No such Unit Instance.');
-  res.json(instanceTrend(req.ctx, org.id, parse(trendQuery, req.query).days));
+  res.json(instanceTrend(req.ctx, org.id, parse(trendQuery, req.query).days) satisfies Trend<InstanceDay>);
 }));
 
 /**
@@ -250,7 +267,7 @@ platformRouter.get('/database', requirePlatform('platform.view'), wrap((req, res
     instanceNames: Object.fromEntries(names.map((n) => [n.id, n.name])),
     canRun: may,
     canReview: may,
-  });
+  } satisfies DatabaseReport);
 }));
 
 // Each Unit Instance's operations: version, schema, upgrades, health, backups, restores and withheld features (ADR-0014)
@@ -267,16 +284,16 @@ platformRouter.get('/instances/operations', requirePlatform('platform.view'), wr
     instances,
     summary: operationsSummary(instances),
     canReview: req.user.platformPermissions.includes('platform.maintenance'),
-  });
+  } satisfies InstanceOperationsReport);
 }));
 
 /** A Vantage Administrator says an upgrade that failed or lost rows was looked at, and what was found. */
 platformRouter.post('/upgrades/:id/review', requirePlatform('platform.maintenance'), wrap((req, res) => {
   const { note } = parse(z.object({ note: z.string().trim().min(10, 'Say what you found, in at least ten characters.').max(500) }), req.body ?? {});
-  res.json(reviewUpgrade(req.ctx, req.user, String(req.params.id), note, ip(req)));
+  res.json(reviewUpgrade(req.ctx, req.user, String(req.params.id), note, ip(req)) satisfies UpgradeRecord);
 }));
 
-platformRouter.get('/sign-in-health', requirePlatform('platform.view'), wrap((req, res) => res.json(signInHealth(req.ctx))));
+platformRouter.get('/sign-in-health', requirePlatform('platform.view'), wrap((req, res) => res.json(signInHealth(req.ctx) satisfies SignInHealth)));
 
 /** Reaches the configured identity provider the way a sign-in would, on demand. */
 // It reaches out to the provider and refreshes the discovery the sign-in uses, so it is for the staff who configure the service.
@@ -286,17 +303,17 @@ platformRouter.post('/sign-in-health/oidc-check', requirePlatform('platform.sett
   let result: { ok: boolean; issuer?: string; authorizationHost?: string; keys?: number; error?: string };
   try { result = { ok: true, ...(await probeProvider(ctx)) }; } catch (error) { result = { ok: false, error: String((error as Error).message).slice(0, 300) }; }
   audit(ctx, { actor_id: req.user.id, action: 'oidc_checked', entity: 'platform', detail: result.ok ? `reached; ${result.keys} signing keys` : `failed: ${result.error}`, ip: ip(req) });
-  res.json({ ...result, checkedAt: now() });
+  res.json({ ...result, checkedAt: now() } satisfies ProviderCheck);
 }));
 
 // Official policy and official system guidance the case diagnoser cites for every Unit Instance (ADR-0022). Each entry is
 // cited, never edited, and retired with a reason; a Unit Instance's own SOPs are its Unit Managers' to keep.
-platformRouter.get('/case-guidance', requirePlatform('platform.view'), wrap((req, res) => res.json({ entries: enterpriseGuidance(req.ctx) })));
+platformRouter.get('/case-guidance', requirePlatform('platform.view'), wrap((req, res) => res.json({ entries: enterpriseGuidance(req.ctx) } satisfies PlatformCaseGuidance)));
 platformRouter.post('/case-guidance', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.status(201).json(addEnterpriseGuidance(req.ctx, req.user, parse(guidanceInputSchema, req.body) as GuidanceInput, ip(req)));
+  res.status(201).json(addEnterpriseGuidance(req.ctx, req.user, parse(guidanceInputSchema, req.body) as GuidanceInput, ip(req)) satisfies GuidanceRecord);
 }));
 platformRouter.post('/case-guidance/:id/retire', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json(retireEnterpriseGuidance(req.ctx, req.user, String(req.params.id), parse(retireSchema, req.body).reason, ip(req)));
+  res.json(retireEnterpriseGuidance(req.ctx, req.user, String(req.params.id), parse(retireSchema, req.body).reason, ip(req)) satisfies GuidanceRecord);
 }));
 
 // Approved course sources and their catalogs (ADR-0029): what a course code on a training is verified against.
@@ -325,14 +342,14 @@ platformRouter.get('/course-sources/:id/loads/:loadId/entries', requirePlatform(
   res.json(browseCatalog(req.ctx, String(req.params.id), String(req.params.loadId), parse(browseCatalogQuery, req.query)));
 }));
 
-platformRouter.get('/flags', requirePlatform('platform.view'), wrap((req, res) => res.json({ ...featureFlags(req.ctx), instances: instanceFlagStatus(req.ctx) })));
+platformRouter.get('/flags', requirePlatform('platform.view'), wrap((req, res) => res.json({ ...featureFlags(req.ctx), instances: instanceFlagStatus(req.ctx) } satisfies FlagReport)));
 
 /** Turns a feature off for one Unit Instance, with a reason, or gives it the service's setting back (ADR-0014). */
 platformRouter.put('/orgs/:orgId/features/:flag', requirePlatform('platform.settings'), wrap((req, res) => {
   const flag = String(req.params.flag);
   if (!isInstanceFlag(flag)) throw notFound('No such feature.');
   const body = parse(z.object({ withheld: z.boolean(), reason: z.string().max(500).nullish() }), req.body ?? {});
-  res.json({ withheld: setInstanceFlag(req.ctx, req.user, String(req.params.orgId), flag, { withheld: body.withheld, reason: body.reason ?? null }, ip(req)) });
+  res.json({ withheld: setInstanceFlag(req.ctx, req.user, String(req.params.orgId), flag, { withheld: body.withheld, reason: body.reason ?? null }, ip(req)) } satisfies WithheldFlags);
 }));
 
 // Platform settings
@@ -411,12 +428,12 @@ platformRouter.put('/runtime', requirePlatform('platform.settings'), wrap((req, 
     throw error;
   }
   setCurrencySymbol(ctx.runtime.metrics.currency_symbol);
-  res.json(ctx.runtime);
+  res.json(ctx.runtime satisfies RuntimeSettings);
 }));
 
 // Controlled maintenance (ADR-0011)
 
-platformRouter.get('/maintenance', requirePlatform('platform.view'), wrap((req, res) => res.json(maintenanceState(req.ctx))));
+platformRouter.get('/maintenance', requirePlatform('platform.view'), wrap((req, res) => res.json(maintenanceState(req.ctx) satisfies MaintenanceReport)));
 
 const maintenanceBody = z.object({
   enabled: z.boolean(),
@@ -431,23 +448,23 @@ platformRouter.post('/maintenance', requirePlatform('platform.maintenance'), wra
     if (!body.reason?.trim()) throw badRequest('Say why the service is closing. It goes in the audit trail.', { fieldErrors: { reason: 'Required.' } });
     startMaintenance(req.ctx, req.user, { reason: body.reason, message: body.message, until: body.until }, ip(req));
   } else endMaintenance(req.ctx, req.user, body.note ?? null, ip(req));
-  res.json({ ...maintenanceState(req.ctx) });
+  res.json({ ...maintenanceState(req.ctx) } satisfies MaintenanceReport);
 }));
 
 platformRouter.post('/maintenance/tasks/:task', requirePlatform('platform.maintenance'), wrap((req, res) => {
-  res.json(runMaintenanceTask(req.ctx, req.user, String(req.params.task), ip(req)));
+  res.json(runMaintenanceTask(req.ctx, req.user, String(req.params.task), ip(req)) satisfies TaskResult);
 }));
 
 // Maintenance planned ahead (ADR-0053): everyone is told before it, and the service closes on its own at the start.
 platformRouter.post('/maintenance/schedule', requirePlatform('platform.maintenance'), wrap((req, res) => {
-  res.status(201).json({ scheduled: scheduleMaintenance(req.ctx, req.user, parse(scheduledMaintenanceSchema, req.body), ip(req)) });
+  res.status(201).json({ scheduled: scheduleMaintenance(req.ctx, req.user, parse(scheduledMaintenanceSchema, req.body), ip(req)) } satisfies ScheduledAnswer);
 }));
 platformRouter.patch('/maintenance/schedule/:id', requirePlatform('platform.maintenance'), wrap((req, res) => {
-  res.json({ scheduled: rescheduleMaintenance(req.ctx, req.user, String(req.params.id), parse(scheduledMaintenanceEditSchema, req.body ?? {}), ip(req)) });
+  res.json({ scheduled: rescheduleMaintenance(req.ctx, req.user, String(req.params.id), parse(scheduledMaintenanceEditSchema, req.body ?? {}), ip(req)) } satisfies ScheduledAnswer);
 }));
 platformRouter.post('/maintenance/schedule/:id/cancel', requirePlatform('platform.maintenance'), wrap((req, res) => {
   const { note } = parse(approvalNoteSchema, req.body ?? {});
-  res.json({ scheduled: cancelScheduledMaintenance(req.ctx, req.user, String(req.params.id), note ?? null, ip(req)) });
+  res.json({ scheduled: cancelScheduledMaintenance(req.ctx, req.user, String(req.params.id), note ?? null, ip(req)) } satisfies ScheduledAnswer);
 }));
 
 // Each setting's history (ADR-0053): who changed it, when, and what it held before and after, read by every member of
@@ -458,7 +475,7 @@ platformRouter.get('/settings/history', requirePlatform('platform.view'), wrap((
 }));
 platformRouter.get('/settings/latest', requirePlatform('platform.view'), wrap((req, res) => {
   const { settings } = parse(latestSettingsQuery, req.query);
-  res.json({ latest: latestChanges(req.ctx, 'platform', null, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) });
+  res.json({ latest: latestChanges(req.ctx, 'platform', null, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) } satisfies LatestChanges);
 }));
 
 // Operational limits (ADR-0053): lowered here, never past the deployment's value; the security-relevant ones with a
@@ -471,58 +488,58 @@ const limitKeyOf = (req: Request): LimitKey => {
 platformRouter.get('/limits', requirePlatform('platform.view'), wrap((req, res) => {
   const view = limitsView(req.ctx, req.user);
   // Why somebody asked is for those who may answer or ask.
-  res.json(req.user.platformPermissions.includes('platform.settings') ? view : { ...view, approvals: [] });
+  res.json(req.user.platformPermissions.includes('platform.settings') ? view : { ...view, approvals: [] } satisfies LimitsView);
 }));
 platformRouter.put('/limits/:key', requirePlatform('platform.settings'), wrap((req, res) => {
   const key = limitKeyOf(req);
   const body = parse(limitChangeSchema, req.body);
   const result = setLimit(req.ctx, req.user, key, body.value, body.approvalId, ip(req));
-  res.json({ ...result, ...limitsView(req.ctx, req.user) });
+  res.json({ ...result, ...limitsView(req.ctx, req.user) } satisfies LimitChanged);
 }));
 platformRouter.post('/limits/:key/approvals', requirePlatform('platform.settings'), wrap((req, res) => {
   const key = limitKeyOf(req);
   const body = parse(limitApprovalSchema, req.body);
-  res.status(201).json({ approval: requestLimitApproval(req.ctx, req.user, key, { value: body.value, reason: body.reason }, ip(req)) });
+  res.status(201).json({ approval: requestLimitApproval(req.ctx, req.user, key, { value: body.value, reason: body.reason }, ip(req)) } satisfies LimitApprovalAnswer);
 }));
 platformRouter.post('/limit-approvals/:id/approve', requirePlatform('platform.settings'), wrap((req, res) => {
   const { note } = parse(approvalNoteSchema, req.body ?? {});
-  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) });
+  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) } satisfies LimitApprovalAnswer);
 }));
 platformRouter.post('/limit-approvals/:id/deny', requirePlatform('platform.settings'), wrap((req, res) => {
   const { note } = parse(approvalNoteSchema, req.body ?? {});
-  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) });
+  res.json({ approval: decideLimitApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) } satisfies LimitApprovalAnswer);
 }));
 platformRouter.post('/limit-approvals/:id/cancel', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json({ approval: cancelLimitApproval(req.ctx, req.user, String(req.params.id), ip(req)) });
+  res.json({ approval: cancelLimitApproval(req.ctx, req.user, String(req.params.id), ip(req)) } satisfies LimitApprovalAnswer);
 }));
 
 // The service's announcements (ADR-0053): in the app, both consoles and on the sign-in page, from a start to an end.
 platformRouter.get('/announcements', requirePlatform('platform.view'), wrap((req, res) => {
-  res.json({ announcements: listAnnouncements(req.ctx, null), most: ANNOUNCEMENTS_OPEN_MAX.platform });
+  res.json({ announcements: listAnnouncements(req.ctx, null), most: ANNOUNCEMENTS_OPEN_MAX.platform } satisfies AnnouncementsResponse);
 }));
 platformRouter.post('/announcements', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req)) });
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req)) } satisfies AnnouncementAnswer);
 }));
 platformRouter.patch('/announcements/:id', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json({ announcement: editAnnouncement(req.ctx, req.user, null, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) });
+  res.json({ announcement: editAnnouncement(req.ctx, req.user, null, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) } satisfies AnnouncementAnswer);
 }));
 platformRouter.post('/announcements/:id/withdraw', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, null, String(req.params.id), ip(req)) });
+  res.json({ announcement: withdrawAnnouncement(req.ctx, req.user, null, String(req.params.id), ip(req)) } satisfies AnnouncementAnswer);
 }));
 
-platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json(aiStatus(req.ctx, { operator: true, userId: req.user.id }))));
-platformRouter.post('/ai/discover', requirePlatform('platform.ai'), wrap(async (req, res) => res.json({ models: await discoverModels(req.ctx) })));
-platformRouter.post('/ai/unlock', requirePlatform('platform.ai'), wrap((req, res) => { unlockAi(); audit(req.ctx, { actor_id: req.user.id, action: 'ai_unlocked', entity: 'platform', ip: ip(req) }); res.json(aiStatus(req.ctx, { operator: true })); }));
+platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json((aiStatus(req.ctx, { operator: true, userId: req.user.id }) as OperatorAiStatus) satisfies PlatformAiStatus)));
+platformRouter.post('/ai/discover', requirePlatform('platform.ai'), wrap(async (req, res) => res.json({ models: await discoverModels(req.ctx) } satisfies AiModels)));
+platformRouter.post('/ai/unlock', requirePlatform('platform.ai'), wrap((req, res) => { unlockAi(); audit(req.ctx, { actor_id: req.user.id, action: 'ai_unlocked', entity: 'platform', ip: ip(req) }); res.json((aiStatus(req.ctx, { operator: true }) as OperatorAiStatus) satisfies PlatformAiStatus); }));
 
 platformRouter.post('/maradmins/sync', requirePlatform('platform.settings'), wrap(async (req, res) => {
   const result = await syncMaradmins(req.ctx, { force: true });
   audit(req.ctx, { actor_id: req.user.id, action: 'sync_maradmins', entity: 'platform', detail: JSON.stringify(result), ip: ip(req) });
-  res.json({ ...result, state: maradminSyncState(req.ctx) });
+  res.json({ ...result, state: maradminSyncState(req.ctx) } satisfies MaradminSync);
 }));
 
 // Email
 
-function emailSetup(ctx: AppContext) {
+function emailSetup(ctx: AppContext): EmailSetup {
   const direct = ctx.mailer.provider === 'direct';
   const queue = ctx.db.prepare('SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM email_queue').get() as { n: number; oldest: string | null };
   return {
@@ -533,7 +550,7 @@ function emailSetup(ctx: AppContext) {
     queue: { waiting: queue.n, oldest: queue.oldest },
     // Who mail may go to (ADR-0048): null when every domain is allowed.
     allowedDomains: ctx.mailer.allowedDomains,
-    recent: ctx.db.prepare('SELECT to_address, kind, status, error, created_at FROM email_log ORDER BY created_at DESC LIMIT 15').all(),
+    recent: ctx.db.prepare('SELECT to_address, kind, status, error, created_at FROM email_log ORDER BY created_at DESC LIMIT 15').all() as EmailLogRow[],
   };
 }
 
@@ -546,7 +563,7 @@ platformRouter.post('/email/check', requirePlatform('platform.email'), wrap(asyn
   const records = await checkRecords(ctx.db, ctx.config);
   const dnsHost = await dnsHostOf(domainOf(ctx.config.email.from));
   audit(ctx, { actor_id: req.user.id, action: 'email_setup_checked', entity: 'platform', detail: `SMTP check ${path.open ? 'passed' : 'failed'}; ${records.map((r) => `${r.id} ${r.status}`).join(', ')}`, ip: ip(req) });
-  res.json({ ...emailSetup(ctx), records, path, dnsHost });
+  res.json({ ...emailSetup(ctx), records, path, dnsHost } satisfies EmailCheck);
 }));
 
 platformRouter.post('/email/test', requirePlatform('platform.email'), wrap(async (req, res) => {
@@ -559,49 +576,49 @@ platformRouter.post('/email/test', requirePlatform('platform.email'), wrap(async
   const result = await ctx.mailer.send({ to, subject: mail.subject, text: mail.text, html: mail.html, kind: 'test', userId: req.user.id, actorId: req.user.id });
   // The one place a provider's own words are shown: this is the Vantage Administrator's test of the provider.
   if (!result.ok) throw badRequest(result.error || 'Send failed.');
-  res.json({ ok: true, queued: Boolean(result.queued) });
+  res.json({ ok: true, queued: Boolean(result.queued) } satisfies EmailTest);
 }));
 
 // Organizations: containers, never contents
 
-platformRouter.get('/orgs', requirePlatform('platform.view'), wrap((req, res) => res.json({ organizations: listOrganizations(req.ctx) })));
+platformRouter.get('/orgs', requirePlatform('platform.view'), wrap((req, res) => res.json({ organizations: listOrganizations(req.ctx) } satisfies PlatformOrgs)));
 
 const orgCreate = z.object({ name: z.string().max(120), short_name: z.string().max(40).nullish(), code: z.string().max(40).nullish(), owner_user_id: z.string().max(64).nullish() });
 platformRouter.post('/orgs', requirePlatform('platform.orgs'), wrap((req, res) => {
-  res.status(201).json(createOrganization(req.ctx, req.user, parse(orgCreate, req.body), ip(req)));
+  res.status(201).json(createOrganization(req.ctx, req.user, parse(orgCreate, req.body), ip(req)) satisfies PublicOrg);
 }));
 
 platformRouter.get('/orgs/:orgId', requirePlatform('platform.view'), wrap((req, res) => {
   const org = getOrg(req.ctx, String(req.params.orgId));
   if (!org) throw notFound('No such Unit Instance.');
   const recentAccess = accessForPlatform(req.ctx).filter((g) => g.org_id === org.id).slice(0, 20);
-  res.json({ organization: publicOrg(org), counts: orgCounts(req.ctx, org.id), roles: orgRoleHolders(req.ctx, org.id).map(({ username: _u, ...r }) => r), access: recentAccess });
+  res.json({ organization: publicOrg(org), counts: orgCounts(req.ctx, org.id), roles: orgRoleHolders(req.ctx, org.id).map(({ username: _u, ...r }) => r), access: recentAccess } satisfies PlatformOrg);
 }));
 
 platformRouter.patch('/orgs/:orgId', requirePlatform('platform.orgs'), wrap((req, res) => {
   const body = parse(z.object({ name: z.string().max(120).optional(), short_name: z.string().max(40).nullish() }), req.body);
-  res.json(updateOrganization(req.ctx, req.user, String(req.params.orgId), body, ip(req), 'enterprise'));
+  res.json(updateOrganization(req.ctx, req.user, String(req.params.orgId), body, ip(req), 'enterprise') satisfies PublicOrg);
 }));
 
 platformRouter.post('/orgs/:orgId/status', requirePlatform('platform.orgs'), wrap((req, res) => {
   const body = parse(z.object({ status: z.enum(['active', 'suspended', 'archived']), reason: z.string().max(500).nullish() }), req.body);
-  res.json(setOrgStatus(req.ctx, req.user, String(req.params.orgId), body.status, body.reason ?? null, ip(req)));
+  res.json(setOrgStatus(req.ctx, req.user, String(req.params.orgId), body.status, body.reason ?? null, ip(req)) satisfies PublicOrg);
 }));
 
 platformRouter.post('/orgs/:orgId/owner', requirePlatform('platform.orgs'), wrap((req, res) => {
   const body = parse(z.object({ user_id: z.string().max(64) }), req.body);
-  res.json({ roles: nameFirstOwner(req.ctx, req.user, String(req.params.orgId), body.user_id, ip(req)) });
+  res.json({ roles: nameFirstOwner(req.ctx, req.user, String(req.params.orgId), body.user_id, ip(req)) } satisfies OrgOwnerNamed);
 }));
 
 // Unit Manager assignment (ADR-0010 §5): any time, never yourself, members of the Unit Instance only.
 platformRouter.post('/orgs/:orgId/managers', requirePlatform('platform.managers'), wrap((req, res) => {
   const body = parse(z.object({ user_id: z.string().max(64), role: z.enum(UNIT_MANAGER_ROLES) }), req.body);
-  res.json({ roles: assignManager(req.ctx, req.user, String(req.params.orgId), body, ip(req)).map(({ username: _u, ...r }) => r) });
+  res.json({ roles: assignManager(req.ctx, req.user, String(req.params.orgId), body, ip(req)).map(({ username: _u, ...r }) => r) } satisfies PlatformOrgRoles);
 }));
 
 platformRouter.delete('/orgs/:orgId/managers/:userId/:role', requirePlatform('platform.managers'), wrap((req, res) => {
   const role = parse(z.enum(UNIT_MANAGER_ROLES), String(req.params.role));
-  res.json({ roles: removeManager(req.ctx, req.user, String(req.params.orgId), String(req.params.userId), role, ip(req)).map(({ username: _u, ...r }) => r) });
+  res.json({ roles: removeManager(req.ctx, req.user, String(req.params.orgId), String(req.params.userId), role, ip(req)).map(({ username: _u, ...r }) => r) } satisfies PlatformOrgRoles);
 }));
 
 // Accounts: sign-in help. Who someone is and how they sign in; never what they keep.
@@ -625,8 +642,8 @@ platformRouter.get('/accounts', requirePlatform('platform.accounts'), wrap((req,
       (SELECT GROUP_CONCAT(DISTINCT o.name) FROM unit_members um JOIN units un ON un.id = um.unit_id JOIN organizations o ON o.id = un.org_id WHERE um.user_id = u.id) AS organizations,
       (SELECT GROUP_CONCAT(p.role) FROM platform_roles p WHERE p.user_id = u.id) AS platform_roles
     FROM users u LEFT JOIN ranks r ON r.id = u.rank_id ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY u.active DESC, u.last_name COLLATE NOCASE LIMIT 200`).all(...params);
-  res.json({ accounts: rows });
+    ORDER BY u.active DESC, u.last_name COLLATE NOCASE LIMIT 200`).all(...params) as PlatformAccount[];
+  res.json({ accounts: rows } satisfies PlatformAccounts);
 }));
 
 /** The account a support action is on. `actor` is the staff member as they stand now, after a wait (ADR-0035). */
@@ -664,14 +681,14 @@ const approvedBy = (approval: UsedApproval | null) => (approval ? `; approved by
 
 platformRouter.post('/accounts/:userId/unlock', requirePlatform('platform.accounts'), wrap((req, res) => {
   const target = accountTarget(req);
-  res.json({ ok: true, unlocked: unlockAccount(req.ctx, target.id, req.user.id, ip(req), 'enterprise') });
+  res.json({ ok: true, unlocked: unlockAccount(req.ctx, target.id, req.user.id, ip(req), 'enterprise') } satisfies AccountUnlocked);
 }));
 
 platformRouter.post('/accounts/:userId/logout', requirePlatform('platform.accounts'), wrap((req, res) => {
   const target = accountTarget(req);
   const revoked = invalidateUserSessions(req.ctx, target.id);
   audit(req.ctx, { actor_id: req.user.id, action: 'force_logout', category: 'enterprise', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}`, ip: ip(req) });
-  res.json({ ok: true, sessionsRevoked: revoked });
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
 }));
 
 platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('platform.accounts'), wrap(async (req, res) => {
@@ -695,7 +712,7 @@ platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('pla
   audit(ctx, { actor_id: req.user.id, action: 'temporary_password', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}${approvedBy(approval)}`, ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, 'set a temporary password', ip(req), approval?.approverName);
   notify(ctx, target.id, { kind: 'security', title: 'Vantage support set a temporary password on your account', message: 'If you did not ask for this, contact Vantage support.', actionUrl: '/settings' });
-  res.json({ ok: true, password, sessionsRevoked: revoked });
+  res.json({ ok: true, password, sessionsRevoked: revoked } satisfies TemporaryPassword);
 }));
 
 platformRouter.post('/accounts/:userId/reset-mfa', requirePlatform('platform.accounts'), wrap((req, res) => {
@@ -713,7 +730,7 @@ platformRouter.post('/accounts/:userId/reset-mfa', requirePlatform('platform.acc
   audit(ctx, { actor_id: req.user.id, action: 'reset_mfa', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}${approvedBy(approval)}`, ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, 'reset the second factor', ip(req), approval?.approverName);
   notify(ctx, target.id, { kind: 'security', title: 'Vantage support reset your second factor', message: 'Set up an authenticator or passkey again from Settings.', actionUrl: '/settings' });
-  res.json({ ok: true, sessionsRevoked: revoked });
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
 }));
 
 /**
@@ -726,7 +743,7 @@ platformRouter.post('/accounts/:userId/edipi', requirePlatform('platform.account
   const { edipi, reason, approvalId } = parse(z.object({ edipi: z.string().trim().max(32).nullable(), reason: z.string().trim().min(10).max(300), approvalId: z.string().trim().min(1).max(64).optional() }), req.body);
   if (edipi !== null && !isEdipi(edipi)) throw badRequest('An EDIPI is exactly ten digits.', { fieldErrors: { edipi: 'Ten digits.' } });
   const before = (ctx.db.prepare('SELECT edipi FROM users WHERE id = ?').get(target.id) as { edipi: string | null }).edipi;
-  if (edipi === before) return res.json({ ok: true, changed: false, sessionsRevoked: 0 });
+  if (edipi === before) return res.json({ ok: true, changed: false, sessionsRevoked: 0 } satisfies EdipiCorrected);
   if (edipi && ctx.db.prepare('SELECT 1 FROM users WHERE edipi = ? AND id <> ?').get(edipi, target.id)) throw badRequest('Another account already carries that EDIPI.', { fieldErrors: { edipi: 'Already linked to another account.' } });
   const approval = ctx.db.transaction(() => {
     const used = useApproval(ctx, req.user, target.id, 'edipi', approvalId, edipi);
@@ -737,7 +754,7 @@ platformRouter.post('/accounts/:userId/edipi', requirePlatform('platform.account
   audit(ctx, { actor_id: req.user.id, action: 'edipi_corrected', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `${before ?? 'none'} → ${edipi ?? 'none'}; ${reason}; sessions revoked: ${revoked}${approvedBy(approval)}`.slice(0, 900), ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, edipi ? 'changed the linked CAC' : 'removed the linked CAC', ip(req), approval?.approverName);
   notify(ctx, target.id, { kind: 'security', title: 'Vantage support changed the CAC linked to your account', message: edipi ? `Your account now signs in with the card whose DoD ID ends ${edipi.slice(-4)}. If that is not your card, contact Vantage support.` : 'No card signs in to your account now. If you did not ask for this, contact Vantage support.', actionUrl: '/settings' });
-  res.json({ ok: true, changed: true, sessionsRevoked: revoked });
+  res.json({ ok: true, changed: true, sessionsRevoked: revoked } satisfies EdipiCorrected);
 }));
 
 platformRouter.post('/accounts/:userId/deactivate', requirePlatform('platform.accounts'), wrap((req, res) => {
@@ -752,7 +769,7 @@ platformRouter.post('/accounts/:userId/deactivate', requirePlatform('platform.ac
   const revoked = invalidateUserSessions(ctx, target.id);
   audit(ctx, { actor_id: req.user.id, action: 'deactivate_account', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `${String(req.body?.reason || '').slice(0, 200)}; supervisions ended: ${supervisionsEnded}; sessions revoked: ${revoked}`, ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, 'deactivated the account', ip(req));
-  res.json({ ok: true, sessionsRevoked: revoked });
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
 }));
 
 platformRouter.post('/accounts/:userId/reactivate', requirePlatform('platform.accounts'), wrap((req, res) => {
@@ -760,13 +777,13 @@ platformRouter.post('/accounts/:userId/reactivate', requirePlatform('platform.ac
   withPersonnelNote(req.ctx, { actorId: req.user.id, source: 'support' }, () => req.ctx.db.prepare('UPDATE users SET active = 1, updated_at = ? WHERE id = ?').run(now(), target.id));
   audit(req.ctx, { actor_id: req.user.id, action: 'reactivate_account', entity: 'user', entity_id: target.id, subject_id: target.id, ip: ip(req) });
   tellInstancesOfSupport(req.ctx, req.user, target.id, 'reactivated the account', ip(req));
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies OkAnswer);
 }));
 
 // Two people for a takeover (ADR-0013): a second staff member approves a credential change to an account with authority.
 
 platformRouter.get('/credential-approvals', requirePlatform('platform.accounts'), wrap((req, res) => {
-  res.json({ approvals: listApprovals(req.ctx), hours: APPROVAL_HOURS });
+  res.json({ approvals: listApprovals(req.ctx), hours: APPROVAL_HOURS } satisfies CredentialApprovals);
 }));
 
 platformRouter.post('/accounts/:userId/credential-approvals', requirePlatform('platform.accounts'), wrap((req, res) => {
@@ -776,21 +793,21 @@ platformRouter.post('/accounts/:userId/credential-approvals', requirePlatform('p
     reason: z.string().trim().min(10, 'Say why, naming the ticket.').max(300),
     edipi: z.string().trim().max(32).nullable().optional(),
   }), req.body);
-  res.status(201).json({ approval: requestApproval(req.ctx, req.user, target.id, body, ip(req)) });
+  res.status(201).json({ approval: requestApproval(req.ctx, req.user, target.id, body, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
 platformRouter.post('/credential-approvals/:id/approve', requirePlatform('platform.accounts'), wrap((req, res) => {
   const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
-  res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) });
+  res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
 platformRouter.post('/credential-approvals/:id/deny', requirePlatform('platform.accounts'), wrap((req, res) => {
   const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
-  res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) });
+  res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
 platformRouter.post('/credential-approvals/:id/cancel', requirePlatform('platform.accounts'), wrap((req, res) => {
-  res.json({ approval: cancelApproval(req.ctx, req.user, String(req.params.id), ip(req)) });
+  res.json({ approval: cancelApproval(req.ctx, req.user, String(req.params.id), ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
 platformRouter.post('/accounts/sign-in-details', requirePlatform('platform.accounts'), wrap(async (req, res) => {
@@ -799,7 +816,7 @@ platformRouter.post('/accounts/sign-in-details', requirePlatform('platform.accou
   if (!ctx.mailer.enabled) throw badRequest('Email is not configured. Set VANTAGE_EMAIL_PROVIDER and its credentials.');
   const results = [];
   for (const id of [...new Set(userIds)]) results.push(await sendSignInDetails(ctx, req.user, id, null, ip(req)));
-  res.json({ results });
+  res.json({ results } satisfies SignInResults);
 }));
 
 // Vantage staff
@@ -808,8 +825,8 @@ platformRouter.get('/staff', requirePlatform('platform.view'), wrap((req, res) =
   const rows = req.ctx.db.prepare(`SELECT p.user_id, p.role, p.granted_by, p.created_at, u.username, u.first_name, u.last_name, u.active, u.totp_enabled, u.last_login_at,
       (SELECT COUNT(*) FROM passkeys k WHERE k.user_id = u.id) AS passkeys, g.first_name || ' ' || g.last_name AS granted_by_name
     FROM platform_roles p JOIN users u ON u.id = p.user_id LEFT JOIN users g ON g.id = p.granted_by
-    ORDER BY CASE p.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'support' THEN 2 ELSE 3 END, u.last_name`).all();
-  res.json({ staff: rows, roles: PLATFORM_ROLES });
+    ORDER BY CASE p.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'support' THEN 2 ELSE 3 END, u.last_name`).all() as StaffRow[];
+  res.json({ staff: rows, roles: PLATFORM_ROLES } satisfies PlatformStaff);
 }));
 
 platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res) => {
@@ -827,7 +844,7 @@ platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res)
   invalidateUserSessions(ctx, user.id);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_granted', entity: 'platform', entity_id: user.id, subject_id: user.id, detail: body.role, ip: ip(req) });
   notifyStaff(ctx, 'platform.staff', { kind: 'system', title: `${user.first_name} ${user.last_name} is now ${PLATFORM_ROLES[body.role].label}`, message: `Granted by ${req.user.first_name} ${req.user.last_name}.`, actionUrl: '/admin/staff' }, req.user.id);
-  res.status(201).json({ ok: true });
+  res.status(201).json({ ok: true } satisfies OkAnswer);
 }));
 
 platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'), wrap((req, res) => {
@@ -844,7 +861,7 @@ platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'),
   if (!platformRolesOf(ctx, userId).length) ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE staff_user_id = ? AND status IN ('pending', 'active')").run(now(), req.user.id, userId);
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_revoked', entity: 'platform', entity_id: userId, subject_id: userId, detail: role, ip: ip(req) });
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies OkAnswer);
 }));
 
 // Vantage access to an organization
@@ -855,16 +872,16 @@ platformRouter.get('/access', requirePlatform('platform.view'), wrap((req, res) 
     grants: accessForPlatform(req.ctx, all ? { status: String(req.query.status || '') || undefined } : { staffId: req.user.id }),
     defaults: { minutes: ACCESS_DEFAULT_MINUTES, maxMinutes: ACCESS_MAX_MINUTES },
     canRequest: req.user.platformPermissions.includes('platform.access'),
-  });
+  } satisfies PlatformAccess);
 }));
 
 platformRouter.post('/access', requirePlatform('platform.access'), wrap((req, res) => {
   const body = parse(z.object({ org_id: z.string().max(64), reason: z.string().max(1000), minutes: z.coerce.number().int().min(15).max(ACCESS_MAX_MINUTES).optional() }), req.body);
-  res.status(201).json(requestAccess(req.ctx, req.user, body.org_id, body, ip(req)));
+  res.status(201).json(requestAccess(req.ctx, req.user, body.org_id, body, ip(req)) satisfies AccessGrant);
 }));
 
 platformRouter.post('/access/:id/end', requirePlatform('platform.access'), wrap((req, res) => {
-  res.json(endAccess(req.ctx, req.user, String(req.params.id), 'staff', undefined, ip(req)));
+  res.json(endAccess(req.ctx, req.user, String(req.params.id), 'staff', undefined, ip(req)) satisfies AccessGrant);
 }));
 
 // Audit, integrity, usage
@@ -878,7 +895,7 @@ const PLATFORM_TRAIL: AuditTrail = { where: 'al.org_id IS NULL AND al.unit_id IS
 
 // The platform trail's newest entries for the home's Recent activity tile (ADR-0054), with every EDIPI left out.
 platformRouter.get('/activity', requirePlatform('platform.audit'), wrap((req, res) => {
-  res.json({ items: activityFeed(req.ctx, PLATFORM_TRAIL) });
+  res.json({ items: activityFeed(req.ctx, PLATFORM_TRAIL) } satisfies ActivityFeed);
 }));
 
 platformRouter.get('/audit', requirePlatform('platform.audit'), wrap((req, res) => {
@@ -895,7 +912,7 @@ platformRouter.get('/audit', requirePlatform('platform.audit'), wrap((req, res) 
     // The action list, the whole trail's, on a first page that nothing narrows but one person at most; any other filter
     // keeps the one it was given (carriesActionList).
     actions: carriesActionList(q) ? auditActions(req.ctx, PLATFORM_TRAIL) : null,
-  });
+  } satisfies PlatformAuditPage);
 }));
 
 /**
@@ -934,14 +951,14 @@ platformRouter.get('/integrity', requirePlatform('platform.audit'), wrap((req, r
   audit: verifyAuditChain(req.ctx), cases: verifyAllCases(req.ctx),
   // The chain's head now, and the last head written into it, for whoever keeps a copy of anchors off the host.
   head: auditHead(req.ctx), lastAnchor: anchorView(req.ctx, lastAuditAnchor(req.ctx)),
-})));
+} satisfies Integrity)));
 
 platformRouter.post('/integrity/anchor', requirePlatform('platform.settings'), wrap((req, res) => {
   const anchored = anchorCaseHeads(req.ctx);
   audit(req.ctx, { actor_id: req.user.id, action: 'case_history_anchor_requested', entity: 'work_event_heads', detail: `${anchored.cases} cases`, ip: ip(req) });
   // Last, so the audit chain's anchor covers the case histories' anchor and its request.
   const head = anchorAuditChain(req.ctx, req.user.id, ip(req));
-  res.json({ ...anchored, audit: head });
+  res.json({ ...anchored, audit: head } satisfies Anchored);
 }));
 
 /**
@@ -959,7 +976,7 @@ platformRouter.post('/integrity/verify', requirePlatform('platform.audit'), wrap
       actionUrl: '/admin/audit',
     });
   }
-  res.json({ ...result, seq: body.seq, entry_hash: body.entry_hash.toLowerCase(), head: auditHead(req.ctx) });
+  res.json({ ...result, seq: body.seq, entry_hash: body.entry_hash.toLowerCase(), head: auditHead(req.ctx) } satisfies AnchorCheck);
 }));
 
 const usageQuery = z.object({ from: z.string().max(10).optional(), to: z.string().max(10).optional(), days: z.coerce.number().int().min(1).max(400).optional() });
@@ -968,32 +985,32 @@ platformRouter.get('/usage', requirePlatform('platform.usage'), wrap((req, res) 
   const days = q.days ?? 30;
   const to = q.to || zonedDay(req.ctx.config.timezone);
   const from = q.from || new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  res.json({ report: usageReport(req.ctx, { from, to }), minimumCohort: MIN_COHORT, catalogSize: Object.keys(EVENTS).length });
+  res.json({ report: usageReport(req.ctx, { from, to }), minimumCohort: MIN_COHORT, catalogSize: Object.keys(EVENTS).length } satisfies PlatformUsage);
 }));
 
 platformRouter.get('/privacy/inventory', requirePlatform('platform.audit'), wrap((req, res) => {
   const inventory = buildInventory(req.ctx);
   if (String(req.query.format || '') === 'markdown') { res.type('text/markdown').send(inventoryMarkdown(inventory)); return; }
-  res.json(inventory);
+  res.json(inventory satisfies Inventory);
 }));
 
 /** Accounts whose authority crosses a line the role model draws, for review (ADR-0013). Read-only. */
-platformRouter.get('/separation-of-duties', requirePlatform('platform.audit'), wrap((req, res) => res.json(separationOfDuties(req.ctx))));
+platformRouter.get('/separation-of-duties', requirePlatform('platform.audit'), wrap((req, res) => res.json(separationOfDuties(req.ctx) satisfies SeparationOfDuties)));
 
 // Platform-wide legal holds: a hold on the service itself, over every organization
 
 platformRouter.get('/holds', requirePlatform('platform.data'), wrap((req, res) => {
-  res.json({ holds: openHolds(req.ctx).filter((h) => !h.org_id), holdableTypes: HOLDABLE_TYPES });
+  res.json({ holds: openHolds(req.ctx).filter((h) => !h.org_id), holdableTypes: HOLDABLE_TYPES } satisfies PlatformHolds);
 }));
 
 platformRouter.post('/holds', requirePlatform('platform.data'), wrap((req, res) => {
   const body = parse(z.object({ scope: z.enum(['instance', 'user', 'record_type']), subject_id: z.string().max(64).nullable().optional(), record_type: z.string().max(40).nullable().optional(), reason: z.string().min(1).max(1000) }), req.body);
-  res.json(placeHold(req.ctx, null, body, req.user.id));
+  res.json(placeHold(req.ctx, null, body, req.user.id) satisfies LegalHold);
 }));
 
 platformRouter.delete('/holds/:id', requirePlatform('platform.data'), wrap((req, res) => {
   releaseHold(req.ctx, null, String(req.params.id), req.user.id);
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies OkAnswer);
 }));
 
 // Disaster recovery: the whole service. Lead Vantage Administrators only.
@@ -1018,7 +1035,7 @@ function browserCopy(req: Request, what: string) {
  * with the service stopped: node scripts/restore.ts.
  */
 platformRouter.get('/recovery', requirePlatform('platform.data'), wrap((req, res) => {
-  res.json({ backups: backupStatus(req.ctx), restores: restoreStatus(req.ctx) });
+  res.json({ backups: backupStatus(req.ctx), restores: restoreStatus(req.ctx) } satisfies RecoveryReport);
 }));
 
 platformRouter.get('/backup', requirePlatform('platform.data'), wrap(async (req, res) => {
@@ -1095,5 +1112,5 @@ platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req,
 platformRouter.post('/import', requirePlatform('platform.data'), express.json({ limit: '512mb' }), wrap((req, res) => {
   let counts;
   try { counts = importInstance(req.ctx, req.body, req.user.id); } catch (error) { throw badRequest((error as Error).message); }
-  res.json({ ok: true, counts, note: 'All sessions were reset. Sign in again.' });
+  res.json({ ok: true, counts, note: 'All sessions were reset. Sign in again.' } satisfies InstanceImported);
 }));

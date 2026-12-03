@@ -18,7 +18,7 @@ import { useAdmin } from './useAdmin';
 export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useAdmin<{ entries: GuidanceRecord[] }>('case-guidance', () => api.platformCaseGuidance());
+  const q = useAdmin('case-guidance', () => api.platformCaseGuidance());
   const [draft, setDraft] = useState<GuidanceDraft | null>(null);
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'case-guidance'] });

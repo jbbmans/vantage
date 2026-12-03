@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
-import { InstanceOperationsDetail, type InstanceOperations } from '@/components/InstanceOperations';
+import { InstanceOperationsDetail } from '@/components/InstanceOperations';
 import AccountImport from '@/components/AccountImport';
 import SharedAuditTrail from '@/components/AuditTrail';
 import SignInDetails from '@/components/SignInDetails';
@@ -21,8 +21,7 @@ import type { OrgPermission } from '../../shared/permissions';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
 import {
   ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining, tomorrowKey,
-  type AccessGrant, type OrgCounts, type OrgMember, type OrgMembersPage, type OrgRoleHolder, type OrgRoleKey, type OrgSummary, type OrgUnit, type PermissionCatalogEntry,
-  type PublicOrg, type RoleCatalogEntry, type UnitExplanation,
+  type AccessGrant, type OrgMember, type OrgMembersPage, type OrgRoleHolder, type OrgRoleKey, type OrgSummary,
 } from '@/lib/tenancy';
 
 /** One organization's data, behind a recent password confirmation like the rest of the console. */
@@ -43,19 +42,10 @@ export const Failed = ({ error, retry }: { error: unknown; retry: () => void }) 
 
 /** The Unit Instance's version, last upgrade, health, backup, restore and withheld features, as Vantage reports them. */
 export function Operations({ orgId }: { orgId: string }) {
-  const { data, isPending, error, refetch } = useOrg<InstanceOperations>(orgId, 'operations', () => api.orgOperations(orgId));
+  const { data, isPending, error, refetch } = useOrg(orgId, 'operations', () => api.orgOperations(orgId));
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   return <InstanceOperationsDetail instance={data} audience="manager" />;
-}
-
-// Overview
-
-export interface OverviewData {
-  organization: PublicOrg; counts: OrgCounts;
-  mine: { roles: OrgRoleKey[]; permissions: string[]; expiresAt: string | null };
-  holds: number; lastSync: { source: string; at: string; created: number; updated: number; separated: number } | null;
-  catalog: { roles: Record<OrgRoleKey, RoleCatalogEntry>; permissions: PermissionCatalogEntry[] };
 }
 
 // People: members, organization roles, and "why can they?"
@@ -91,7 +81,7 @@ export function People({ org }: { org: OrgSummary }) {
     },
     none: 'No active member by that name.',
   }), [org.id, identity?.user.id]);
-  const roles = useOrg<{ holders: OrgRoleHolder[]; catalog: { roles: Record<OrgRoleKey, RoleCatalogEntry> } }>(org.id, 'roles', () => api.orgRoles(org.id));
+  const roles = useOrg(org.id, 'roles', () => api.orgRoles(org.id));
   const [why, setWhy] = useState<OrgMember | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'unlock' | 'logout' | 'remove'; member: OrgMember } | null>(null);
   const [granting, setGranting] = useState(false);
@@ -240,7 +230,7 @@ export function People({ org }: { org: OrgSummary }) {
 
 /** "Why can they?": every grant behind a member's authority in the organization's units. */
 export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: { id: string; first_name: string; last_name: string; rank_abbr?: string | null } | null; onClose: () => void }) {
-  const { data, isPending, error } = useQuery<{ units: UnitExplanation[]; orgRoles: Array<{ role: string; label: string; expires_at: string | null; granted_by_name: string | null }> }>({
+  const { data, isPending, error } = useQuery({
     queryKey: ['org', orgId, 'why', member?.id], queryFn: () => withSudo(() => api.orgWhy(orgId, member!.id)), enabled: Boolean(member), retry: false,
   });
   return (
@@ -260,7 +250,7 @@ export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: {
 
 export function VantageAccess({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
-  const { data, isPending, error, refetch } = useOrg<{ grants: AccessGrant[] }>(org.id, 'access', () => api.orgAccess(org.id));
+  const { data, isPending, error, refetch } = useOrg(org.id, 'access', () => api.orgAccess(org.id));
   const act = useAct();
   const [deciding, setDeciding] = useState<{ grant: AccessGrant; approve: boolean; note: string } | null>(null);
   const [, tick] = useState(0);
@@ -309,7 +299,7 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
 
 /** The Unit Instance's trail, filtered and paged on the server, with a unit filter (ADR-0012). */
 export function AuditTrail({ orgId }: { orgId: string }) {
-  const units = useOrg<{ units: OrgUnit[] }>(orgId, 'units', () => api.orgUnits(orgId));
+  const units = useOrg(orgId, 'units', () => api.orgUnits(orgId));
   return (
     <SharedAuditTrail
       queryKey={['org', orgId]}
@@ -339,7 +329,7 @@ const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess'] as const;
 
 export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactNode }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
-  const { data, isPending, refetch } = useOrg<OverviewData>(org.id, 'overview', () => api.orgOverview(org.id));
+  const { data, isPending, refetch } = useOrg(org.id, 'overview', () => api.orgOverview(org.id));
   const latest = useOrgLatest(org.id, NAME_SETTINGS);
   const qc = useQueryClient();
   const toast = useToast();

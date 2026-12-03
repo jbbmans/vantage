@@ -5,15 +5,14 @@ import { Panel, Stat, Select, Skeleton, Badge, EmptyState, Progress } from '@/co
 import * as api from '@/lib/api';
 import { formatNumber, NO_VALUE } from '../../shared/metrics';
 import { formatRange, humanize } from '@/lib/utils';
+import type { UsageBucket, UsageDistribution } from '../../shared/api/platform';
 
-interface Distribution { count: number; median: number | null; p90: number | null; total: number }
-interface Bucket { key: string; events: number; people: number }
 
 const ms = (v: number | null) => (v == null ? NO_VALUE : v >= 60_000 ? `${Math.round(v / 60_000)} min` : `${Math.round(v / 1000)} s`);
 const minutes = (v: number | null) => (v == null ? NO_VALUE : `${Math.round(v)} min`);
 const pct = (v: number | null) => (v == null ? NO_VALUE : `${v}%`);
 
-function Buckets({ items, withheldCount, empty }: { items: Bucket[]; withheldCount?: number; empty: string }) {
+function Buckets({ items, withheldCount, empty }: { items: UsageBucket[]; withheldCount?: number; empty: string }) {
   const max = Math.max(1, ...items.map((i) => i.events));
   if (!items.length) return <p className="text-sm text-ink-3">{empty}{withheldCount ? ` ${withheldCount} withheld as too small to show.` : ''}</p>;
   return (
@@ -51,7 +50,7 @@ export default function UsageConsole() {
   if (query.isError) return <div className="card"><EmptyState icon={Activity} title="Could not read usage" description={api.errorText(query.error)} /></div>;
 
   const r = query.data.report;
-  const instrumented = r.coverage.filter((c: { instrumented: boolean }) => c.instrumented).length;
+  const instrumented = r.coverage.filter((c) => c.instrumented).length;
 
   return (
     <div className="space-y-4">
@@ -190,7 +189,7 @@ export default function UsageConsole() {
 
       <Panel title="What is measured" subtitle={`${r.coverage.length} declared measures; a client cannot send anything not on this list`}>
         <div className="flex flex-wrap gap-1.5">
-          {r.coverage.map((c: { name: string; family: string; instrumented: boolean; events: number }) => (
+          {r.coverage.map((c) => (
             <Badge key={c.name} tone={c.instrumented ? 'accent' : 'neutral'}>
               {c.name}{c.events ? ` · ${formatNumber(c.events)}` : ''}
             </Badge>
@@ -206,7 +205,7 @@ export default function UsageConsole() {
   );
 }
 
-function TimeCard({ title, body, d, format }: { title: string; body: string; d: Distribution; format: (v: number | null) => string }) {
+function TimeCard({ title, body, d, format }: { title: string; body: string; d: UsageDistribution; format: (v: number | null) => string }) {
   return (
     <div className="rounded-lg border border-line p-3">
       <p className="text-md font-semibold text-ink">{title}</p>

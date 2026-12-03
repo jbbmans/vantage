@@ -8,15 +8,12 @@ import { BACKUP_STATE, StatusBadge } from '@/components/InstanceOperations';
 import { timeAgo } from '@/lib/utils';
 import * as api from '@/lib/api';
 import type { FileCount, InstanceTile, WaitingItem } from '../../shared/consoleHome';
-import type { OverviewData } from './sections';
 
 /**
  * The Unit Manager console's home (ADR-0052): the Unit Instance as a live tile, what waits on the reader from the
  * Unit Instance roles they hold, its counts, their role, and its records and feed. Counts and dates only: a Unit Instance
  * role runs the Unit Instance and reads no Marine's record.
  */
-
-interface InstanceHome { at: string; overview: OverviewData; tile: InstanceTile; waiting: WaitingItem[] }
 
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
 const SECTION_LABEL: Record<string, string> = { people: 'People', units: 'Units and teams', personnel: 'Personnel feed', access: 'Vantage access' };
@@ -27,13 +24,13 @@ export default function UnitManagerHome({ orgId }: { orgId: string }) {
 }
 
 function Home({ orgId }: { orgId: string }) {
-  const home = useLiveHome<InstanceHome>(['org', orgId, 'home'], (background, signal) => api.orgHome(orgId, background, signal));
+  const home = useLiveHome(['org', orgId, 'home'], (background, signal) => api.orgHome(orgId, background, signal));
   if (home.isPending) return <HomeLoading />;
   if (!home.data) return <HomeFailed error={home.error} retry={() => { void home.retry(); }} />;
   const { overview: data, tile, waiting } = home.data;
   // Requests this reader may answer, as Waiting on you counts them: never their own, never one that has lapsed.
   const asked = waiting.find((w) => w.id === 'access_asked')?.count ?? 0;
-  const may = new Set(data.mine.permissions);
+  const may = new Set<string>(data.mine.permissions);
   // Each count opens the section that answers it, where the reader's roles show that section.
   const people = ['org.members', 'org.owners', 'org.roles'].some((p) => may.has(p)) ? `/${orgId}/people` : undefined;
   const access = may.has('org.access') || may.has('org.audit') ? `/${orgId}/access` : undefined;

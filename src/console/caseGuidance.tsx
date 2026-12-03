@@ -9,8 +9,6 @@ import { UNIT_GUIDANCE_AUTHORITIES } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 import { Failed, useAct, useOrg } from './sections';
 
-interface OrgGuidance { entries: GuidanceRecord[]; examples: GuidanceRecord[]; enterprise: GuidanceRecord[] }
-
 /**
  * The Unit Manager console's case guidance page (ADR-0022): the command's own approved SOPs and validated SME workflows,
  * which the case diagnoser gives every case of the Unit Instance ranked above the training reference; the past cases its
@@ -20,7 +18,7 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
   const can = org.permissions.includes('org.config');
   const qc = useQueryClient();
   const act = useAct();
-  const q = useOrg<OrgGuidance>(org.id, 'case-guidance', () => api.orgCaseGuidance(org.id));
+  const q = useOrg(org.id, 'case-guidance', () => api.orgCaseGuidance(org.id));
   const [draft, setDraft] = useState<GuidanceDraft | null>(null);
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id, 'case-guidance'] });
