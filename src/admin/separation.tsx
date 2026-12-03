@@ -5,22 +5,12 @@ import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
 import { useAdmin } from './useAdmin';
 import { NO_VALUE } from '../../shared/metrics';
+import type { SodInstance, SodPerson } from '../../shared/api/platform';
 
 /**
  * The separation-of-duties report (ADR-0013): accounts whose authority crosses a line the role model draws, for Vantage
  * staff who read the audit trail. Read-only: each row is a question for a person, settled where the authority is held.
  */
-
-interface SodPerson { id: string; username: string; name: string; active: boolean }
-interface SodInstance { orgId: string; orgName: string; roles: string[] }
-interface SeparationReport {
-  checkedAt: string;
-  platformAndInstance: Array<{ person: SodPerson; platformRoles: string[]; instances: SodInstance[] }>;
-  instanceAndRecords: Array<{ person: SodPerson; orgId: string; orgName: string; instanceRoles: string[]; reading: Array<{ unitId: string; unitName: string; role: string }> }>;
-  managersAcrossInstances: Array<{ person: SodPerson; instances: SodInstance[] }>;
-  leadersNotMembers: Array<{ person: SodPerson; unitId: string; unitName: string; orgId: string | null; orgName: string | null }>;
-  unprovenReaders: Array<{ person: SodPerson; unitId: string | null; unitName: string | null; orgId: string | null; orgName: string | null; role: string; grantedBy: SodPerson }>;
-}
 
 const Who = ({ person }: { person: SodPerson }) => (
   <><span className="block font-medium text-ink">{person.name}{person.active ? null : <Badge className="ml-1.5">Deactivated</Badge>}</span><span className="block text-xs text-ink-3">@{person.username}</span></>
@@ -38,7 +28,7 @@ function Finding({ id, title, explain, count, children, head }: { id: string; ti
 }
 
 export function SeparationOfDuties() {
-  const { data, isPending, error, refetch, isFetching } = useAdmin<SeparationReport>('separation-of-duties', api.platformSeparationOfDuties);
+  const { data, isPending, error, refetch, isFetching } = useAdmin('separation-of-duties', api.platformSeparationOfDuties);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   return (
