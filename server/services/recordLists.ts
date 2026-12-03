@@ -86,18 +86,16 @@ export function recordListQuery(table: RecordListTable, query: unknown): RecordL
 export type RecordListFilter = Omit<RecordListQuery, 'cursor' | 'limit'>;
 
 /**
- * A summary or a count read without a page takes only what its caller sends: Career's tiles their period and the bin,
- * the shell's task badge what the reader holds and whether it is done. Neither is audited, as a page is, so neither
- * takes a filter that picks out entries by what they say or whose they are.
+ * A summary or a count read without a page takes only what its caller sends: Career's tiles the bin alone, the shell's
+ * task badge what the reader holds and whether it is done. Neither is audited, as a page is, so neither takes a filter
+ * that picks out entries by what they say, whose they are or when they were: Career's tiles cover every readable row.
  */
-const careerSummaryQuery = z.strictObject({ deleted: flag, ...rangeFields });
+const careerSummaryQuery = z.strictObject({ deleted: flag });
 const taskCountQuery = z.strictObject({ mine: flag, status: z.enum(['open', 'completed']).optional() });
 
-/** The query of a Career list's summary read alone, its days checked by the one range rule. */
+/** The query of a Career list's summary read alone. */
 export function careerSummaryFilter(query: unknown): RecordListFilter {
-  const q = parse<RecordListFilter>(careerSummaryQuery as never, query);
-  checkRange(q);
-  return q;
+  return parse<Pick<RecordListFilter, 'deleted'>>(careerSummaryQuery as never, query);
 }
 
 /** The query of the task badge's count. */

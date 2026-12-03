@@ -69,7 +69,7 @@ recordRouter.get('/lists/projects/choices', wrap((req, res) => {
 // Readiness: the reader's own activities, whole, with how many there are should a lowered limit ever cut them.
 recordRouter.get('/lists/activities/own', wrap((req, res) => res.json(ownActivities(req.ctx, req.user, scopeFor(req.ctx, req.user, req), clientIp(req)) satisfies OwnActivities)));
 recordRouter.post('/lists/activities/screen', wrap((req, res) => res.json(screenActivityImport(req.ctx, req.user, parse(importScreenBody, req.body).rows) satisfies ActivityImportScreen)));
-// Read without a page, and so not audited: Career's tiles by period alone, and the shell's task badge. Any other list's
+// Read without a page, and so not audited: Career's tiles, of every row or the bin, and the shell's task badge. Any other list's
 // summary and count come with its first page, which is audited as the rows it gives.
 recordRouter.get('/lists/:table/summary', wrap((req, res) => {
   const table = listTable(req.params.table);

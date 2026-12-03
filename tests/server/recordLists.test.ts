@@ -311,12 +311,13 @@ test('the first page adds up the whole filtered list as the page did, and Career
   assert.equal(binned.count, 1, 'their recycle bin, as its page');
 
   // Read alone, unaudited, a summary is Career's and a count the task badge's, by what those send: never by what an
-  // entry says or whose it is. Every other list's come with its first page, audited as the rows it gives.
+  // entry says, whose it is or when it was. Every other list's come with its first page, audited as the rows it gives.
   for (const path of ['activities/summary', 'tasks/summary', 'projects/summary', 'goals/summary', 'activities/count', 'trainings/count', 'goals/count']) {
     assert.equal((await get(sgt.token, `/api/record/lists/${path}?owner=others&q=closed`)).status, 404, path);
     assert.equal((await get(sgt.token, `/api/record/lists/${path}`)).status, 404, path);
   }
   for (const path of ['trainings/summary?q=x', 'awards/summary?owner=others', 'counselings/summary?limit=1', 'trainings/summary?from=2026-01-01',
+    'trainings/summary?from=2026-03-11&to=2026-03-11', 'counselings/summary?from=2026-03-10&to=2026-03-10', 'awards/summary?to=2026-12-31',
     'tasks/count?project_id=prj-alpha', 'tasks/count?today=2026-05-08', 'tasks/count?deleted=1', 'tasks/count?status=waiting']) {
     assert.equal((await get(sgt.token, `/api/record/lists/${path}`)).status, 400, path);
   }
@@ -570,7 +571,7 @@ test('the client asks for a page, a summary, a count, the choices and the import
     const second = await client.recordListPage('tasks', { mine: true, status: 'open' }, first.next as string, 1);
     assert.ok([...first.rows, ...second.rows].every((t: R) => (t.assignee_id || t.user_id) === sgt.id && t.status !== 'completed'));
     assert.deepEqual([first.total, second.next, [...first.rows, ...second.rows].map((t: R) => t.id)], [2, null, ['tsk-to-sgt', 'tsk-sgt']]);
-    const hours = await client.recordListSummary('trainings', { from: '2026-01-01', to: '2026-12-31' });
+    const hours = await client.recordListSummary('trainings', {});
     assert.equal(typeof hours.hours, 'number');
     assert.equal((await client.recordListCount('tasks', { status: 'open' })).total_more, false);
     assert.ok((await client.projectChoices('prj-sgt')).projects.some((p: R) => p.id === 'prj-sgt'));
@@ -583,7 +584,7 @@ test('the client asks for a page, a summary, a count, the choices and the import
   assert.deepEqual(asked, [
     'GET /api/record/lists/tasks?mine=1&status=open&limit=1',
     `GET /api/record/lists/tasks?mine=1&status=open&cursor=${asked[1].split('cursor=')[1].split('&')[0]}&limit=1`,
-    'GET /api/record/lists/trainings/summary?from=2026-01-01&to=2026-12-31',
+    'GET /api/record/lists/trainings/summary?',
     'GET /api/record/lists/tasks/count?status=open',
     'GET /api/record/lists/projects/choices?include=prj-sgt',
     'POST /api/record/lists/activities/screen',
