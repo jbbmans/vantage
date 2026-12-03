@@ -28,7 +28,7 @@ import { withDutyNames, isAnonymizedDuty, type StoredDuty } from '../services/du
 import { dutyReviewHistory, reviewDuty } from '../services/dutyReview.ts';
 import {
   acknowledgeCounseling, amendCounseling, assertCounselingStillReadable, counselingRevisions, counselingWorksheet, finalizeCounseling, mayManageCounselingFiles,
-  shareCounseling, withCounselingDetail, withdrawCounseling, worksheetFileName,
+  shareCounseling, withCounselingDetail, withdrawCounseling, worksheetFileName, type CounselingRow,
 } from '../services/counselings.ts';
 import { renderCounselingPdf } from '../lib/pdfCounseling.ts';
 import { databaseRoom } from '../db/size.ts';
@@ -36,7 +36,7 @@ import { checkRange } from '../lib/dateRange.ts';
 import { limitOf } from '../services/limits.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import type { GoalContributor, RecordRead } from '../../shared/api/records.ts';
-import type { Duty, RecordRows } from '../../shared/types.ts';
+import type { Award, Duty, Goal, RecordRows, Training } from '../../shared/types.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { Discussion } from '../../shared/workflowMessages.ts';
 
@@ -85,13 +85,12 @@ recordsRouter.post('/activities/import', wrap((req, res) => {
 recordsRouter.get('/:table/:id', wrap((req, res) => {
   const table = tableParam(req);
   const raw = readableRecord(req.ctx, req.user, table, String(req.params.id), req);
-  // The table is the request's, so the row is read as a whole row of no fixed type and given its table's type here.
-  type Read = RecordRows[RecordTable];
-  const row = table === 'goals' ? withGoalProgress(req.ctx, [raw])[0] as unknown as Read : table === 'awards' ? withRecorderNames(req.ctx, req.user.id, [raw])[0] as unknown as Read
+  // The table is the request's, so the row is read as a whole row of no fixed type, and as its own table's stored row here.
+  const row = table === 'goals' ? withGoalProgress(req.ctx, [raw as Goal & typeof raw])[0] : table === 'awards' ? withRecorderNames(req.ctx, req.user.id, [raw as Award & typeof raw])[0]
     : table === 'duties' ? withDutyNames(req.ctx, req.user.id, [raw as StoredDuty], scopeFor(req.ctx, req.user, req))[0]
-    : table === 'counselings' ? withCounselingDetail(req.ctx, req.user.id, [raw], scopeFor(req.ctx, req.user, req))[0] as unknown as Read
+    : table === 'counselings' ? withCounselingDetail(req.ctx, req.user.id, [raw as CounselingRow], scopeFor(req.ctx, req.user, req))[0]
     // A training says what its course values were verified against, if anything (ADR-0029).
-    : table === 'trainings' ? withCourseDetail(req.ctx, [raw])[0] as unknown as Read : raw as unknown as Read;
+    : table === 'trainings' ? withCourseDetail(req.ctx, [raw as Training & typeof raw])[0] : raw as RecordRows['activities' | 'projects' | 'tasks'] & typeof raw;
   if (row.user_id !== req.user.id) audit(req.ctx, { actor_id: req.user.id, action: 'view_record', entity: table, entity_id: row.id, subject_id: row.user_id, unit_id: row.unit_id, ip: clientIp(req) });
   // A record an import brought in says so, and by whose word (ADR-0019); a duty a retention schedule anonymized says it
   // was imported, and names nobody (ADR-0023 §8).
