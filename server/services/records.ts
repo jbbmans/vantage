@@ -137,7 +137,7 @@ export function binClause(table: RecordTable, userId: string): { clause: string;
 export function listedRows(ctx: AppContext, userId: string, table: RecordTable, rows: Array<Record<string, unknown>>, scope: Scope) {
   const hydrated = rows.map((r) => hydrate(r, table)!);
   if (table === 'counselings') return withCounselingDetail(ctx, userId, hydrated, scope);
-  if (table === 'tasks') return withTaskPeople(ctx, userId, hydrated);
+  if (table === 'tasks') return withPeopleNames(ctx, userId, hydrated);
   if (table === 'awards') return withRecorderNames(ctx, userId, hydrated);
   if (table === 'duties') return withDutyNames(ctx, userId, hydrated, scope);
   if (table === 'trainings') return withCourseDetail(ctx, withEvidenceCounts(ctx, hydrated));
@@ -202,9 +202,10 @@ export function withRecorderNames(ctx: AppContext, viewerId: string, rows: Array
 
 /**
  * Who set a task and who holds it, for someone who can read the task but not the roster (a Marine sees "from SSgt
- * Diaz", not an id). Only the two people on a row the viewer may already read; the viewer's own name is left off.
+ * Diaz", not an id); on a page of activities, whose entry each is. Only the people on a row the viewer may already
+ * read; the viewer's own name is left off.
  */
-function withTaskPeople(ctx: AppContext, viewerId: string, rows: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+export function withPeopleNames(ctx: AppContext, viewerId: string, rows: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
   const ids = [...new Set(rows.flatMap((r) => [r.user_id, r.assignee_id]).filter((id): id is string => typeof id === 'string' && id !== viewerId))];
   if (!ids.length) return rows;
   const names = new Map((ctx.db.prepare(

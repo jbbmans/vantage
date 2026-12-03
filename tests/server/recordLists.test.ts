@@ -193,6 +193,9 @@ test('every list, in each of its orders, holds only what its reader may read, an
   // Each row carries what the whole list gives beside it.
   const tasks = rowsOf(await walk(sgt.token, 'tasks', '', 50));
   assert.equal(tasks.find((t) => t.id === 'tsk-to-sgt')!.owner_name, 'LCpl Alpha0');
+  const named = rowsOf(await walk(sgt.token, 'activities', '', 50));
+  assert.equal(named.find((r) => r.id === 'act-tie-1')!.owner_name, 'LCpl Alpha0', 'whose entry it is');
+  assert.equal(named.find((r) => r.id === 'act-sgt-1')!.owner_name, undefined, 'not their own name on their own');
   const counselings = rowsOf(await walk(sgt.token, 'counselings', '', 50));
   assert.ok(counselings.find((c) => c.id === 'cns-for-a0')!.workflow, 'a counseling’s workflow');
   assert.ok(!counselings.some((c) => c.id === 'cns-others-draft'), 'another counselor’s draft is nobody else’s');
