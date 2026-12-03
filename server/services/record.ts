@@ -89,7 +89,7 @@ export function caseworkFor(ctx: AppContext, userId: string, w: Window, unitId: 
 
 type ItemRow = WorkItemRow & { project_name?: string | null };
 
-export function assignedWork(ctx: AppContext, user: SessionUser) {
+export function assignedWork(ctx: AppContext, user: SessionUser): AssignedItem[] {
   const rows = ctx.db.prepare(
     `SELECT w.*, p.name AS project_name FROM work_items w LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
       WHERE w.claimed_by = ? AND w.deleted_at IS NULL AND COALESCE(w.stage, '') NOT IN ${OPEN} AND w.state NOT IN ${OPEN}

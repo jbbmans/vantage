@@ -11,6 +11,7 @@ import { sealBacklog } from './caseSeal.ts';
 import { addStandardDutyTypes } from './unitConfig.ts';
 import { saveReport } from './fitnessReports.ts';
 import { scoringPolicyProblems, type ScoringPolicyContent, type ScoringRule } from '../../shared/dutyScoring.ts';
+import type { DemoStatus } from '../../shared/api/demo.ts';
 
 export const DEMO_UNIT_NAME = 'G-8 Budget Execution (synthetic)';
 export const DEMO_UNIT_SHORT = 'G-8 BE';
@@ -91,7 +92,7 @@ export function personaOf(ws: WorkspaceRow, userId: string): Persona | null {
   return null;
 }
 
-export function demoStatus(ctx: AppContext, userId?: string | null) {
+export function demoStatus(ctx: AppContext, userId?: string | null): DemoStatus {
   const ws = userId ? workspaceOf(ctx, userId) : null;
   return {
     mode: 'demo' as const,

@@ -13,11 +13,15 @@ import type { ScoringPolicy, ScoringPolicyStatus } from '../dutyScoring.ts';
 import type { OrgPermission, OrgRole, RoleTemplate } from '../permissions.ts';
 import type { RecordTable } from '../schemas.ts';
 import type { SettingChange } from '../settings.ts';
-import type { Role } from '../types.ts';
+import type { MembershipPeriod, Role } from '../types.ts';
 import type { Billet, DutyType, TrainingRequirement, UNIT_SETTING_LIMITS, UnitSettings } from '../unitConfig.ts';
 import type { UnitExplanation } from './common.ts';
+import type { OrgSummary } from './me.ts';
 
 // The Unit Instance
+
+/** GET /api/orgs: the organizations the caller holds a role in, or belongs to. */
+export interface OrgList { organizations: OrgSummary[] }
 
 export type OrgStatus = 'active' | 'suspended' | 'archived';
 
@@ -110,6 +114,9 @@ export interface MemberExplanation {
   units: UnitExplanation[];
   orgRoles: Array<{ role: OrgRole; label: string; expires_at: string | null; granted_by_name: string | null }>;
 }
+
+/** Where a member has served in this Unit Instance, and when: its own units only. */
+export interface MemberHistory { history: MembershipPeriod[] }
 
 export interface AccountUnlocked { ok: true; unlocked: boolean }
 export interface OrgMemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }

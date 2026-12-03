@@ -31,9 +31,10 @@ import type { BulkWorkResponse, HandoffCandidate } from '../../shared/bulkWork.t
 import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../shared/caseView.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type {
-  CaseEntryResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
-  WorkItemList, WorkView, WorkViewRow,
+  CaseEntryResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
+  SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow, WorkItemList, WorkView, WorkViewRow,
 } from '../../shared/api/work.ts';
+import type { Discussion } from '../../shared/workflowMessages.ts';
 
 export const workRouter = Router();
 workRouter.use(requireAuth);
@@ -69,9 +70,9 @@ workRouter.get('/sources', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const units = scope.readableUnitIds;
   const rows = units.length
-    ? req.ctx.db.prepare(`SELECT id, user_id, unit_id, visibility, filename, kind, byte_size, sha256, scan_status, scan_detail, scanner, scanned_at, created_at FROM source_files WHERE deleted_at IS NULL AND (user_id = ? OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))) ORDER BY created_at DESC LIMIT 100`).all(req.user.id, ...units)
-    : req.ctx.db.prepare('SELECT id, user_id, unit_id, visibility, filename, kind, byte_size, sha256, scan_status, scan_detail, scanner, scanned_at, created_at FROM source_files WHERE deleted_at IS NULL AND user_id = ? ORDER BY created_at DESC LIMIT 100').all(req.user.id);
-  res.json(rows);
+    ? req.ctx.db.prepare(`SELECT id, user_id, unit_id, visibility, filename, kind, byte_size, sha256, scan_status, scan_detail, scanner, scanned_at, created_at FROM source_files WHERE deleted_at IS NULL AND (user_id = ? OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))) ORDER BY created_at DESC LIMIT 100`).all(req.user.id, ...units) as SourceFileListed[]
+    : req.ctx.db.prepare('SELECT id, user_id, unit_id, visibility, filename, kind, byte_size, sha256, scan_status, scan_detail, scanner, scanned_at, created_at FROM source_files WHERE deleted_at IS NULL AND user_id = ? ORDER BY created_at DESC LIMIT 100').all(req.user.id) as SourceFileListed[];
+  res.json(rows satisfies SourceFileListed[]);
 }));
 
 workRouter.get('/sources/:id', wrap((req, res) => {
@@ -115,14 +116,14 @@ workRouter.post('/imports', wrap((req, res) => {
 }));
 
 workRouter.get('/imports', wrap((req, res) => {
-  const rows = req.ctx.db.prepare('SELECT * FROM import_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').all(req.user.id);
-  res.json(rows);
+  const rows = req.ctx.db.prepare('SELECT * FROM import_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').all(req.user.id) as ImportJobRow[];
+  res.json(rows satisfies ImportJobRow[]);
 }));
 
 workRouter.get('/imports/:id', wrap((req, res) => {
-  const row = req.ctx.db.prepare('SELECT * FROM import_jobs WHERE id = ? AND user_id = ?').get(String(req.params.id), req.user.id);
+  const row = req.ctx.db.prepare('SELECT * FROM import_jobs WHERE id = ? AND user_id = ?').get(String(req.params.id), req.user.id) as ImportJobRow | undefined;
   if (!row) throw notFound('No such import.');
-  res.json(row);
+  res.json(row satisfies ImportJobRow);
 }));
 
 const listSchema = z.object({
@@ -181,7 +182,7 @@ workRouter.get('/items/:id', wrap((req, res) => {
 // A case's questions and review requests (ADR-0031): asked of one named person, kept with the case, apart from its sealed
 // history. A case takes no free comments; its notes are in its history.
 const caseArgs = (req: express.Request) => [req.ctx, req.user, scopeFor(req.ctx, req.user, req), 'work_items', String(req.params.id)] as const;
-workRouter.get('/items/:id/comments', wrap((req, res) => { res.json({ comments: listComments(...caseArgs(req)) }); }));
+workRouter.get('/items/:id/comments', wrap((req, res) => { res.json({ comments: listComments(...caseArgs(req)) } satisfies Discussion); }));
 workRouter.post('/items/:id/requests', wrap((req, res) => { res.status(201).json(addRequest(...caseArgs(req), req.body, clientIp(req))); }));
 workRouter.post('/items/:id/requests/:requestId/answer', wrap((req, res) => { res.json(answerRequest(...caseArgs(req), String(req.params.requestId), req.body, clientIp(req))); }));
 workRouter.post('/items/:id/requests/:requestId/withdraw', wrap((req, res) => { res.json(withdrawRequest(...caseArgs(req), String(req.params.requestId), clientIp(req))); }));
@@ -271,13 +272,13 @@ workRouter.get('/procedures', wrap((_req, res) => {
     key: p.key, version: p.version, title: p.title, short: p.short, family: p.family, trigger: p.trigger, objective: p.objective,
     authority: p.authority, references: p.references || [], steps: p.steps.length,
     versions: Object.keys(PROCEDURE_VERSIONS[p.key] || {}),
-  })));
+  })) satisfies ProcedureListEntry[]);
 }));
 
 workRouter.get('/procedures/:key', wrap((req, res) => {
   const versions = PROCEDURE_VERSIONS[String(req.params.key)];
   if (!versions) throw notFound('No such procedure.');
-  res.json({ current: PROCEDURES[String(req.params.key)], versions: Object.values(versions) });
+  res.json({ current: PROCEDURES[String(req.params.key)], versions: Object.values(versions) } satisfies ProcedureVersions);
 }));
 
 workRouter.get('/items/:id/suggestion', wrap((req, res) => {

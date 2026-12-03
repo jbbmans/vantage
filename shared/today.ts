@@ -1,7 +1,7 @@
 import type { AssignedItem } from './caseView.ts';
 import type { DraftItem } from './drafts.ts';
 import type { TodayAction } from './health.ts';
-import type { RequestSummary } from './workflowMessages.ts';
+import type { MyRequests, RequestSummary } from './workflowMessages.ts';
 
 /**
  * Today's one list (ADR-0055): everything that needs the person, in one order, built from what Today already reads.
@@ -44,7 +44,7 @@ export interface TodayInput {
   /** The person's own calendar day, yyyy-MM-dd. */
   today: string;
   me: string | null | undefined;
-  requests?: { asked_of_you: RequestSummary[]; you_asked: RequestSummary[] } | null;
+  requests?: MyRequests | null;
   assigned?: AssignedItem[] | null;
   tasks?: NeedTask[] | null;
   steps?: NeedStep[] | null;

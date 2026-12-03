@@ -24,7 +24,10 @@ import { readableSubtree, unitDashboard, unitOverview } from '../services/dashbo
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
 import { listPermissions, NAMED_ONLY_BITS, RECORD_READING_BITS, ROLE_TEMPLATE } from '../../shared/permissions.ts';
-import type { AccountRef, Counseling, DirectoryResponse, Duty, Goal, MemberActivity, MemberAward, MemberDetailResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse, Training, Unit } from '../../shared/types.ts';
+import type {
+  AccountRef, DirectoryResponse, Goal, MemberActivity, MemberAward, MemberDetailResponse, PersonnelRecordResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse,
+  Training, Unit,
+} from '../../shared/types.ts';
 import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite } from '../services/invites.ts';
 import { assertMayEndInstanceRoles } from '../services/organizations.ts';
 import { mailAllowance, limiters } from '../auth/limiter.ts';
@@ -36,8 +39,8 @@ import { checkRange } from '../lib/dateRange.ts';
 import type { Request } from 'express';
 import { zoneOf } from '../lib/zone.ts';
 import { membershipHistory } from '../services/membership.ts';
-import { withDutyNames } from '../services/duties.ts';
-import { withCounselingDetail } from '../services/counselings.ts';
+import { withDutyNames, type StoredDuty } from '../services/duties.ts';
+import { withCounselingDetail, type CounselingRow } from '../services/counselings.ts';
 import { addResponsibility, assignmentSchema, bulkPersonnel, bulkSchema, changeAssignment, endResponsibility, personnelAccess, personnelRecord, personnelRoster, profileUnitsFor, responsibilitySchema, supervisorCandidates, withPersonnelNote } from '../services/personnelRecords.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
 import { limitOf } from '../services/limits.ts';
@@ -45,7 +48,11 @@ import { sendExport } from '../services/exportLane.ts';
 import { unitExport } from '../services/unitExport.ts';
 import type { Ok, SessionsRevoked } from '../../shared/api/common.ts';
 import type { ProfileSaved } from '../../shared/api/me.ts';
-import type { InviteCreated, InviteList, InviteListed, JoinCodeCreated, JoinCodeList, JoinCodePeek, JoinedWithCode, MemberMoved, MemberRemoved, RoleGranted, RoleUpdated, UnitDashboard, UnitOverview, WhyCan } from '../../shared/api/org.ts';
+import type {
+  InviteCreated, InviteList, InviteListed, JoinCodeCreated, JoinCodeList, JoinCodePeek, JoinedWithCode, MemberMoved, MemberRemoved, MembershipSaved, ResponsibilityAdded, RoleGranted,
+  RoleUpdated, UnitAccessLogPage, UnitAccessRow, UnitDashboard, UnitOverview, WhyCan,
+} from '../../shared/api/org.ts';
+import type { InvitePayload } from '../../shared/api/auth.ts';
 
 export const orgRouter = Router();
 orgRouter.use(requireAuth);
@@ -168,9 +175,9 @@ orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
     ORDER BY seq DESC LIMIT @limit`).all({ unit: unitId, person: q.person, before, limit: limit + 1 })
     : req.ctx.db.prepare(`SELECT ${UNIT_AUDIT_COLUMNS}
     FROM audit_log al ${UNIT_AUDIT_JOINS}
-    WHERE al.unit_id = ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(unitId, before, limit + 1)) as Array<{ seq: number }>;
+    WHERE al.unit_id = ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(unitId, before, limit + 1)) as UnitAccessRow[];
   const page = rows.slice(0, limit);
-  res.json({ unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null });
+  res.json({ unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies UnitAccessLogPage);
 }));
 
 orgRouter.get('/units/:unitId/export', wrap(async (req, res) => {
@@ -269,7 +276,7 @@ orgRouter.put('/units/:unitId/members/:userId', wrap((req, res) => {
   const draftId = draftParam(req.query);
   const changed = draftId ? consumeDraft(ctx, req.user, scope, draftId, { kind: 'personnel_change', subjectId: userId, unitId }, change) : change();
   audit(ctx, { actor_id: req.user.id, action: 'edit_membership', entity: 'unit', entity_id: unitId, subject_id: userId, unit_id: unitId, detail: `${changed.join(', ') || 'no change'}${body.reason ? `; ${body.reason}` : ''}${draftId ? '; from saved form' : ''}`, ip: clientIp(req) });
-  res.json({ ok: true, changed });
+  res.json({ ok: true, changed } satisfies MembershipSaved);
 }));
 
 // Personnel records (ADR-0017)
@@ -303,7 +310,7 @@ orgRouter.post('/units/:unitId/members/:userId/responsibilities', wrap((req, res
   const scope = scopeFor(ctx, req.user, req);
   stepUpOnInstanceAuthority(req, scope, [String(req.params.unitId)]);
   const id = addResponsibility(ctx, { actor: req.user, scope }, String(req.params.unitId), String(req.params.userId), body, clientIp(req));
-  res.status(201).json({ id });
+  res.status(201).json({ id } satisfies ResponsibilityAdded);
 }));
 
 orgRouter.post('/responsibilities/:id/end', wrap((req, res) => {
@@ -322,7 +329,7 @@ orgRouter.get('/team/:userId/personnel', wrap((req, res) => {
   const scope = scopeFor(ctx, req.user, req);
   const { body, access } = personnelRecord(ctx, scope, req.user.id, id);
   if (!access.self) audit(ctx, { actor_id: req.user.id, action: 'view_personnel', entity: 'user', entity_id: id, subject_id: id, unit_id: access.seeIn[0], ip: clientIp(req) });
-  res.json(body);
+  res.json(body satisfies PersonnelRecordResponse);
 }));
 
 orgRouter.get('/units/:unitId/message', wrap((req, res) => {
@@ -458,7 +465,7 @@ orgRouter.get('/units/:unitId/invites', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot view invitations for that unit.');
   const rows = req.ctx.db.prepare(`SELECT t.id, t.email, t.payload, t.expires_at, t.used_at, t.created_at, u.first_name AS by_first, u.last_name AS by_last FROM tokens t LEFT JOIN users u ON u.id = t.created_by WHERE t.kind = 'invite' AND json_extract(t.payload, '$.unit_id') = ? AND t.expires_at > ? ORDER BY t.created_at DESC LIMIT 50`).all(unitId, now()) as Array<Omit<InviteListed, 'payload'> & { payload: string }>;
-  res.json({ invites: rows.map((r) => ({ ...r, payload: JSON.parse(String(r.payload || '{}')) })) } satisfies InviteList);
+  res.json({ invites: rows.map((r) => ({ ...r, payload: JSON.parse(String(r.payload || '{}')) as InvitePayload })) } satisfies InviteList);
 }));
 
 orgRouter.delete('/invites/:id', wrap((req, res) => {
@@ -491,7 +498,7 @@ orgRouter.post('/roles', wrap((req, res) => {
   const id = `${body.unit_id}:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${newId().slice(0, 6)}`.slice(0, 120);
   ctx.db.prepare('INSERT INTO roles (id, unit_id, name, description, color, position, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, body.unit_id, name, body.description || null, body.color || '#6b7a8f', body.position, body.permissions, now());
   audit(ctx, { actor_id: req.user.id, action: 'create_role', entity: 'role', entity_id: id, unit_id: body.unit_id, detail: `${name}; position ${body.position}; permissions: ${listPermissions(body.permissions).join(', ') || 'none'}`, ip: clientIp(req) });
-  res.status(201).json(ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(id) as Role);
+  res.status(201).json((ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(id) as RoleRow & Pick<Role, 'created_at'>) satisfies Role);
 }));
 
 orgRouter.put('/roles/:roleId', wrap((req, res) => {
@@ -727,24 +734,25 @@ orgRouter.get('/team/:userId', wrap((req, res) => {
   const activities = scoped('activities', MEMBER_ACTIVITY);
   const awards = scoped('awards', MEMBER_AWARD);
   const dutyList = scoped('duties');
-  const duties = withDutyNames(ctx, req.user.id, dutyList.rows, scope) as unknown as Duty[];
+  const duties = withDutyNames(ctx, req.user.id, dutyList.rows as StoredDuty[], scope);
   // How much evidence each training holds (ADR-0025), where this reader could open it: the files are theirs to list and
   // open by the same rule (canRead), so a count is never given for a training whose files would be refused.
   // Each says what its course values were verified against (ADR-0029): catalog entries name no one.
   const trainingList = scoped('trainings');
-  const trainings = withCourseDetail(ctx, trainingList.rows) as unknown as Training[];
+  const trainings = withCourseDetail(ctx, trainingList.rows as Array<Training & Record<string, unknown>>);
   const evidence = new Map(withEvidenceCounts(ctx, trainings.filter((t) => canRead(scope, req.user.id, t as unknown as RecordRow)) as unknown as Array<Record<string, unknown>>).map((t) => [String(t.id), t.evidence_count]));
   // A counseling still in draft is its counselor's alone; one shared for review is the Marine's to read too; the unit
   // reads a counseling once it is final (ADR-0027).
   const counselingList = isSelf
     ? listed('counselings', "user_id = ? AND deleted_at IS NULL AND (stage <> 'draft' OR counselor_id = user_id OR counselor_id IS NULL)", [id], 'date DESC')
     : listed('counselings', "user_id = ? AND deleted_at IS NULL AND (counselor_id = ? OR (visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?)) AND stage = 'final'))", [id, req.user.id, shared], 'date DESC');
-  const counselings = withCounselingDetail(ctx, req.user.id, counselingList.rows, scope) as unknown as Counseling[];
+  const counselings = withCounselingDetail(ctx, req.user.id, counselingList.rows as CounselingRow[], scope);
   // Goals and open tasks in the order they were set, as the page has always listed them: read newest first, so a cut
   // list keeps its newest like every other list here, then put back in that order.
   const goalList = listed('goals', `(user_id = ? OR assignee_id = ?) AND deleted_at IS NULL ${unitClause}`, [id, id, ...unitArgs], 'created_at DESC, id DESC');
   goalList.rows.reverse();
-  const goals = withGoalProgress(ctx, goalList.rows as never) as unknown as Goal[];
+  // Read as stored, so their filters are JSON until withGoalProgress parses them.
+  const goals = withGoalProgress(ctx, goalList.rows as Array<Omit<Goal, 'filters'> & { filters: string } & Record<string, unknown>>);
   const taskList = listed('tasks', `(user_id = ? OR assignee_id = ?) AND deleted_at IS NULL AND status <> 'completed' ${unitClause}`, [id, id, ...unitArgs], 'created_at DESC, id DESC');
   taskList.rows.reverse();
   const body: MemberDetailResponse = {

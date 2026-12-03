@@ -30,7 +30,7 @@ import type { CourseSourceInput } from '../../shared/courseSchemas.ts';
 import {
   CATALOG_FIELDS, CATALOG_HEADERS, CATALOG_LIMITS, CEUS_MAX, COURSE_CODE_MAX, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, STAGED_CATALOG_HOURS,
   cleanBlock, cleanCourseCode, cleanLine, courseKey, headerKey,
-  type CatalogField, type CatalogLoadRecord, type CatalogLoadStatus, type CatalogPreview, type CatalogProblem, type CourseEntry, type CourseSourceRecord,
+  type CatalogEntries, type CatalogField, type CatalogLoadRecord, type CatalogLoadStatus, type CatalogPreview, type CatalogProblem, type CourseSourceRecord,
 } from '../../shared/courses.ts';
 
 interface SourceRow {
@@ -403,7 +403,7 @@ export function discardCatalog(ctx: AppContext, actor: SessionUser, sourceId: st
 }
 
 /** One page of what a catalog lists, by code or name. A discarded file lists nothing. */
-export function browseCatalog(ctx: AppContext, sourceId: string, loadId: string, query: { q: string; offset: number }): { entries: CourseEntry[]; total: number; offset: number; limit: number } {
+export function browseCatalog(ctx: AppContext, sourceId: string, loadId: string, query: { q: string; offset: number }): CatalogEntries {
   const l = loadRow(ctx, sourceId, loadId);
   if (!l || l.status === 'discarded') throw notFound('No such catalog file.');
   const q = query.q.toLowerCase();

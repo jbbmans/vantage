@@ -1,5 +1,5 @@
 import type { AppContext, SessionUser } from '../context.ts';
-import { RECORD_KINDS } from '../../shared/recordKinds.ts';
+import { RECORD_KINDS, type TimelineResponse } from '../../shared/recordKinds.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { OPEN_END } from '../../shared/timeframe.ts';
 
@@ -54,7 +54,7 @@ const HREF: Record<keyof typeof SOURCES, (id: string) => string> = {
 interface Item { kind: string; source: keyof typeof SOURCES; id: string; day: string; last_day: string; end_date: string | null; ongoing: number; title: string; detail: string | null; status: string | null; created_at: string; from_work: number }
 
 
-export function recordTimeline(ctx: AppContext, user: SessionUser, query: Record<string, unknown>) {
+export function recordTimeline(ctx: AppContext, user: SessionUser, query: Record<string, unknown>): TimelineResponse {
   // Both days or neither, by the one rule (ADR-0038); neither is the whole record.
   const range = checkRange(query);
   const from = range?.from ?? null;

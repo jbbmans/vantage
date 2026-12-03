@@ -9,6 +9,7 @@ import * as api from '@/lib/api';
 import { FITREP_ATTRIBUTES, FITREP_METHOD, OCCASIONS, OCCASION_NAMES, REPORT_TYPES, REPORT_TYPE_NAMES, type Occasion, type ReportType, type Third } from '../../shared/fitrepMethod';
 import { averageOfMarks, fig, methodOn, profileKey, project, standingDay, standingOf, summarize, thirdLabel, type ReportStanding } from '../../shared/fitrepStanding';
 import { shiftDay } from '../../shared/dateRange';
+import type { FitnessReports } from '../../shared/api/me';
 
 /**
  * The fitness reports a Marine received and where each stands (ADR-0047): the Fitness Report Average, the place in the
@@ -122,7 +123,7 @@ function useKeepReport() {
   const qc = useQueryClient();
   return {
     saved: (row: api.FitnessReport) => {
-      qc.setQueryData<{ reports: api.FitnessReport[] }>(keys.fitnessReports, (old) => (old && old.reports.some((x) => x.id === row.id) ? { ...old, reports: old.reports.map((x) => (x.id === row.id ? row : x)) } : old));
+      qc.setQueryData<FitnessReports>(keys.fitnessReports, (old) => (old && old.reports.some((x) => x.id === row.id) ? { ...old, reports: old.reports.map((x) => (x.id === row.id ? row : x)) } : old));
       return qc.invalidateQueries({ queryKey: keys.fitnessReports });
     },
     refused: (e: unknown) => { if (e instanceof api.ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: keys.fitnessReports }); },

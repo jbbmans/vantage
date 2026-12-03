@@ -136,7 +136,7 @@ export function audit(ctx: AppContext, entry: AuditEntry) {
  * than one every five minutes for the same reader, record type, Marine and unit, so a page that refreshes does not fill
  * the trail.
  */
-export function auditListedRecords(ctx: AppContext, actorId: string, table: string, rows: ReadonlyArray<Record<string, unknown>>, ip?: string | null) {
+export function auditListedRecords(ctx: AppContext, actorId: string, table: string, rows: ReadonlyArray<{ user_id?: unknown; unit_id?: unknown; stage?: unknown }>, ip?: string | null) {
   const foreign = new Map<string, { subject: string; unit: string | null; count: number }>();
   for (const r of rows) {
     // A counseling draft in the list is the reader's own working paper, not yet the Marine's (ADR-0027 §1).

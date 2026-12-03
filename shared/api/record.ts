@@ -1,6 +1,7 @@
 import type { ContributionCounts } from '../caseView.ts';
 import type { Stage } from '../caseModel.ts';
 import type { CAREER_CATEGORIES, CAREER_STATUSES, CONTRIBUTION_DEFINITIONS } from '../record.ts';
+import type { Duty } from '../types.ts';
 
 /**
  * What the record router (/api/record) answers for the Record and Career pages, each defined once for the server that
@@ -63,4 +64,18 @@ export interface CareerOverview {
   } | null;
   steps: CareerStep[];
   training: { n: number; hours: number };
+}
+
+/**
+ * One page of a tab of the Duty page (GET /api/record/duty/list), newest first; `next` asks for the page after it and is
+ * null on the last. The first page also says how many the tab holds with its filters, counted up to a thousand
+ * (`total_more` past that).
+ */
+export interface DutyPage { duties: Duty[]; next: string | null; total?: number; total_more?: boolean }
+/** What the Duty page adds up from all of the reader's duty, and how many each tab holds, whatever page is open. */
+export interface DutySummary {
+  mine: { duties: number; hours: number; calculated_points: number; approved_points: number; pending: number; returned: number };
+  tabs: { mine: number; recorded: number; units: number; units_more: boolean };
+  /** The units a tab may be narrowed to: those whose shared records the reader views, and their own. */
+  units: Array<{ id: string; name: string }>;
 }
