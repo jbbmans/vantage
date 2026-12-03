@@ -31,6 +31,8 @@ export interface Activity extends BaseRecord, Timeframed {
   unit_label: string | null; dollar_amount: number | null; dollar_type: string | null; result: string | null;
   organization: string | null; system: string | null; project_id: string | null; status: string | null;
   notes: string | null; evidence_links: EvidenceLink[]; fingerprint?: string | null;
+  /** When its owner said it is work they did, so it is no longer offered to move to another kind of record (ADR-0015). */
+  kind_confirmed_at: string | null;
 }
 export interface EvidenceLink { label?: string | null; url?: string | null }
 
@@ -77,6 +79,8 @@ export interface Training extends BaseRecord, Timeframed {
   course_verified_at?: string | null;
   /** The catalog entry those values were verified against, when one was. Anything else filled in is manual. */
   course?: CourseProvenance;
+  /** The id of that catalog entry, as stored. */
+  course_entry_id: string | null;
 }
 
 export interface Award extends BaseRecord {
@@ -122,6 +126,8 @@ export interface Counseling extends BaseRecord {
   follow_up_date: string | null; acknowledged_at: string | null;
   /** Its workflow (ADR-0027): a draft, shared with its Marine for review, or final; which text it is; who finalized it. */
   stage: CounselingStage; revision: number; finalized_at: string | null; finalized_by: string | null;
+  /** Who it was about and who counseled, as they stood when it was finalized, stored as JSON; null until then. The worksheet sends them parsed. */
+  particulars: string | null;
   /** Sent when the reader is not the person counseled. */
   subject_name?: string;
   /** Who counseled, to anyone but its counselor. */

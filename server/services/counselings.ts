@@ -31,7 +31,7 @@ import { notify } from './notifications.ts';
 
 type Row = Record<string, unknown>;
 /** A counseling as its table holds it: every column, with who and what it is about as the JSON it was finalized with. */
-export type CounselingRow = Row & RecordRow & Omit<Counseling, 'subject_name' | 'counselor_display' | 'workflow'> & { particulars: string | null };
+export type CounselingRow = Row & RecordRow & Omit<Counseling, 'subject_name' | 'counselor_display' | 'workflow'>;
 
 const counselingRow = (ctx: AppContext, id: string) => ctx.db.prepare('SELECT * FROM counselings WHERE id = ?').get(id) as CounselingRow | undefined;
 const anonymized = (row: Row) => row.summary === REDACTED;
