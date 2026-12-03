@@ -130,6 +130,12 @@ export const useRecordPages = <T extends RecordListTable>(table: T, filters: Rec
   getNextPageParam: (last: RecordListPage<T>) => last.next,
   enabled,
 });
+/**
+ * The first page of a list alone, `limit` rows long (at most RECORD_PAGE_MAX): Today's own open tasks and goals. Its
+ * `next` says the list holds more than the page. Under ['records', table], so whatever refreshes the table refreshes it.
+ */
+export const useRecordFirstPage = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], limit: number, enabled = true) =>
+  useQuery({ queryKey: ['records', table, 'first', filters, limit], queryFn: () => api.recordListPage(table, filters, null, limit), enabled });
 /** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
 export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerListFilters, enabled = true) =>
   useQuery({ queryKey: ['records', table, 'summary', filters], queryFn: () => api.recordListSummary(table, filters), enabled });
