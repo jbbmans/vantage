@@ -8,11 +8,11 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { timeAgo } from '@/lib/utils';
 import * as api from '@/lib/api';
+import type { SignInAudience, SignInResult } from '../../shared/api/orgs';
 
-interface Person { id: string; username: string; name: string; email: string | null; last_login_at: string | null; must_change_password: boolean; sent_at: string | null }
-interface Audience { emailEnabled: boolean; provider: string; linkHours: number; recipients: Person[]; withoutEmail: Person[] }
 type Scope = 'all' | 'new' | 'unsent';
-type Outcome = { status: 'sent' | 'queued' | 'failed' | 'skipped'; error?: string };
+/** What became of one person's sign-in details. */
+type Outcome = Omit<SignInResult, 'id'>;
 
 const CHUNK = 10;
 const TONE = { sent: 'good', queued: 'warn', failed: 'bad', skipped: 'neutral' } as const;
@@ -25,7 +25,7 @@ const LABEL = { sent: 'Sent', queued: 'Queued', failed: 'Failed', skipped: 'Skip
 /** Email each member of an organization their username and a link to choose their own password. */
 export default function SignInDetails({ orgId, onDone }: { orgId: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  const [audience, setAudience] = useState<Audience | null>(null);
+  const [audience, setAudience] = useState<SignInAudience | null>(null);
   const [loading, setLoading] = useState(false);
   const [scope, setScope] = useState<Scope>('all');
   const [sending, setSending] = useState(false);
@@ -57,7 +57,7 @@ export default function SignInDetails({ orgId, onDone }: { orgId: string; onDone
     let broken = false;
     for (let i = 0; i < ids.length && !stop.current; i += CHUNK) {
       try {
-        const { results } = await withSudo(() => api.orgSendSignInDetails(orgId, ids.slice(i, i + CHUNK))) as { results: Array<{ id: string } & Outcome> };
+        const { results } = await withSudo(() => api.orgSendSignInDetails(orgId, ids.slice(i, i + CHUNK)));
         for (const r of results) collected[r.id] = { status: r.status, error: r.error };
         setOutcomes({ ...collected });
       } catch (e) {

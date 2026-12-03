@@ -24,6 +24,7 @@ import { DEFAULT_METRICS, CATEGORY_PALETTE, type MetricsConfig } from '../../sha
 import { DATA_TRANSFERS } from '../../shared/dataTransfer';
 import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking';
 import { NO_VALUE } from '../../shared/metrics';
+import type { AnchorCheck, BackupRecord, RestoreRecord } from '../../shared/api/platform';
 
 /** Each platform setting's history, as a history table or a "History" control reads it (ADR-0053). */
 export const platformHistory = (q: api.SettingHistoryFilter): HistorySource => ({
@@ -189,9 +190,9 @@ export function AiSettings() {
       <Panel title="Usage" subtitle="Today, across everyone">
         <div className="grid grid-cols-3 gap-3"><Stat label="Requests" value={data.daily.requests} /><Stat label="Tokens" value={Number(data.daily.total_tokens).toLocaleString()} hint={`budget ${Number(data.daily.budget_tokens).toLocaleString()}`} /><Stat label="Failures" value={data.daily.failures} tone={data.daily.failures ? 'warn' : undefined} /></div>
         <h3 className="mb-1.5 mt-4 text-xs font-semibold text-ink-2">Last 30 days by model</h3>
-        {!data.by_model_30d?.length ? <p className="text-sm text-ink-3">No requests yet.</p> : <Table label="Last 30 days by model" minWidth={320} head={<><th>Model</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Failures</th></>}>{data.by_model_30d.map((m: any) => <tr key={m.model}><td className="mono text-xs">{m.model}</td><td className="fig text-right">{m.requests}</td><td className="fig text-right">{Number(m.total_tokens).toLocaleString()}</td><td className="fig text-right">{m.failures}</td></tr>)}</Table>}
+        {!data.by_model_30d?.length ? <p className="text-sm text-ink-3">No requests yet.</p> : <Table label="Last 30 days by model" minWidth={320} head={<><th>Model</th><th className="text-right">Requests</th><th className="text-right">Tokens</th><th className="text-right">Failures</th></>}>{data.by_model_30d.map((m) => <tr key={m.model}><td className="mono text-xs">{m.model}</td><td className="fig text-right">{m.requests}</td><td className="fig text-right">{Number(m.total_tokens).toLocaleString()}</td><td className="fig text-right">{m.failures}</td></tr>)}</Table>}
         {data.last_error_code && <p className="mt-3 text-xs text-warn">Last gateway error: {data.last_error_code} {timeAgo(data.last_error_at)}.</p>}
-        <p className="mt-3 flex items-start gap-1.5 text-2xs text-ink-3"><Sparkles className="mt-0.5 h-3 w-3 shrink-0" />Workflows: {data.workflows.map((w: any) => w.label).join(', ')}.</p>
+        <p className="mt-3 flex items-start gap-1.5 text-2xs text-ink-3"><Sparkles className="mt-0.5 h-3 w-3 shrink-0" />Workflows: {data.workflows.map((w) => w.label).join(', ')}.</p>
       </Panel>
       <Panel title="History" subtitle="AI on or off, the models offered and the default, with what each replaced. Budgets and rates are on Limits.">
         <HistoryTable label="AI settings history" {...platformHistory({ prefix: 'ai' })} />
@@ -210,8 +211,6 @@ export function AuditLog() {
   );
 }
 
-interface AuditHeadView { seq: number; hash: string; count: number }
-interface AnchorCheck { ok: boolean; entry: 'match' | 'missing' | 'different'; chain: { ok: boolean; count: number; reason?: string }; seq: number; entry_hash: string }
 const ANCHOR_FINDING: Record<AnchorCheck['entry'], string> = {
   match: 'The entry at that position still carries the anchored hash.',
   missing: 'The chain has no entry at that position: entries were removed, or the trail was replaced.',
@@ -228,7 +227,7 @@ function AnchorRow({ label, value }: { label: string; value: React.ReactNode }) 
  * cannot rewrite. Checking one says whether the chain still holds it.
  */
 function AuditAnchors() {
-  const { data, isPending, error, refetch } = useAdmin<{ audit: { ok: boolean; count: number; reason?: string }; head: AuditHeadView | null; lastAnchor: (AuditHeadView & { at: string; by: string | null }) | null }>('integrity', api.platformIntegrity);
+  const { data, isPending, error, refetch } = useAdmin('integrity', api.platformIntegrity);
   const toast = useToast();
   const [seq, setSeq] = useState(''); const [hash, setHash] = useState(''); const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AnchorCheck | null>(null); const [problem, setProblem] = useState<string | null>(null);
@@ -275,31 +274,8 @@ function AuditAnchors() {
   );
 }
 
-interface BackupView {
-  at: string; method: 'browser' | 'server'; bytes: number | null; by: string | null; file: string | null; seq?: number | null;
-  sha256?: string | null; verified?: boolean; trail?: 'verified' | 'broken' | 'not_checked';
-}
-interface DrillView {
-  id: string; at: string; kind: 'drill' | 'dry_run'; ok: boolean; failure: string | null; refused?: 'authorization' | 'other_database' | 'space' | null; stopped?: boolean;
-  backup: { file: string; bytes: number | null; sha256: string | null; schema: number | null; seq: number | null; at: string | null; recorded: boolean };
-  upgraded: { from: number; to: number; status: string } | null; trail: number | null; sameDatabase: boolean | null;
-  wouldUndo: { entries: number; instances: number; changes: number } | null; by: string | null; hostUser: string | null; version: string; ms: number;
-}
-interface ChainPointView { seq: number | null; hash: string | null; at: string | null; count: number; database_id: string | null; schema: number }
-interface RestoreView {
-  id: string; at: string; method: 'script' | 'archive' | 'detected'; by: { id: string | null; username: string; name: string } | null; hostUser: string | null;
-  reason: string | null; change: string | null; restored: ChainPointView & { file: string | null; bytes: number | null }; replaced: ChainPointView | null;
-  sameDatabase: boolean | null; lost: { entries: number; since: string | null; instances: Record<string, number> } | null;
-  undone: { count: number; entries: Array<{ seq: number; at: string; action: string; subject_id: string | null; org_id: string | null; subject_username?: string | null }> } | null;
-  finding?: 'other_database' | 'missing_entry' | 'different_entry'; safetyCopy: string | null;
-}
-interface RecoveryReport {
-  backups: { state: 'fresh' | 'stale' | 'never'; last: BackupView | null; maxAgeHours: number; browserBackups: boolean; history: BackupView[]; drills: DrillView[]; lastArchiveExport: string | null; lastArchiveImport: string | null };
-  restores: { history: RestoreView[]; lineage: { kept: boolean; writtenAt: string | null }; usernames: Record<string, string> };
-}
-
-const RESTORE_HOW: Record<RestoreView['method'], string> = { script: 'Restore script', archive: 'Service archive', detected: 'Replaced outside Vantage' };
-const FINDING: Record<NonNullable<RestoreView['finding']>, string> = {
+const RESTORE_HOW: Record<RestoreRecord['method'], string> = { script: 'Restore script', archive: 'Service archive', detected: 'Replaced outside Vantage' };
+const FINDING: Record<NonNullable<RestoreRecord['finding']>, string> = {
   other_database: 'It is another database, not the one this service last ran.',
   missing_entry: 'It no longer holds the audit entry the service noted when it last ran: an older copy was put back.',
   different_entry: 'It holds another entry where the one the service noted should be.',
@@ -308,7 +284,7 @@ const RESTORE_COMMAND = 'VANTAGE_RESTORE=1 node scripts/restore.ts REPLACE-DATAB
 const DRILL_COMMAND = 'node scripts/restore.ts DRILL --from <backup.db>';
 
 /** Whether a backup passed its check as it was taken, and its SHA-256 shortened, in full on hover (ADR-0041). */
-function BackupCheckCell({ backup: b }: { backup: BackupView }) {
+function BackupCheckCell({ backup: b }: { backup: BackupRecord }) {
   if (!b.verified) return <span className="text-ink-3" title="Taken before backups were checked as they were taken">Not checked</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -319,7 +295,7 @@ function BackupCheckCell({ backup: b }: { backup: BackupView }) {
 }
 
 export function DataAdmin() {
-  const { data, isPending, error, refetch } = useAdmin<RecoveryReport>('recovery', api.platformRecovery);
+  const { data, isPending, error, refetch } = useAdmin('recovery', api.platformRecovery);
   const toast = useToast(); const [busy, setBusy] = useState(''); const [importFile, setImportFile] = useState<File | null>(null); const [confirmImport, setConfirmImport] = useState(false);
   const [openRestore, setOpenRestore] = useState<string | null>(null);
   const backup = async () => { setBusy('backup'); try { const n = await api.downloadFile('/api/platform/backup', 'vantage-backup.db'); toast.success(`Downloaded ${n}.`); refetch(); } catch (e: any) { if (e?.code === 'sudo_required') { try { await withSudo(() => api.platformOverview()); const n = await api.downloadFile('/api/platform/backup', 'vantage-backup.db'); toast.success(`Downloaded ${n}.`); refetch(); } catch (e2) { toast.error(api.errorText(e2)); } } else toast.error(api.errorText(e)); } finally { setBusy(''); } };
@@ -414,7 +390,7 @@ export function DataAdmin() {
   );
 }
 
-function RestoreDetail({ restore: r, usernames }: { restore: RestoreView; usernames: Record<string, string> }) {
+function RestoreDetail({ restore: r, usernames }: { restore: RestoreRecord; usernames: Record<string, string> }) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Authorized by', r.by ? `${r.by.name} (${r.by.username})` : 'Nobody: Vantage found it at a start'],
     ...(r.hostUser ? [['Run on the host as', <span key="h" className="mono">{r.hostUser}</span>] as [string, React.ReactNode]] : []),

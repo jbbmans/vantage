@@ -10,9 +10,7 @@ import { keys } from '@/lib/queries';
 import { downloadText } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { NO_VALUE } from '../../shared/metrics';
-
-interface Planned { line: number; username: string; name: string; rank_id: string | null; command: string | null; team: string | null; role: string; billet: string | null; status: 'create' | 'exists' | 'error'; problems: string[]; warnings: string[]; generated_password: boolean }
-interface Plan { accounts: Planned[]; units: Array<{ name: string; parent: string | null; exists: boolean }>; counts: { create: number; exists: number; error: number; new_units: number }; created?: number; generated?: Array<{ username: string; password: string }>; withheld?: Array<{ username: string; role: string }> }
+import type { AccountImport as AccountImportResult, AccountPlan } from '../../shared/api/orgs';
 
 const TONE = { create: 'good', exists: 'neutral', error: 'bad' } as const;
 const LABEL = { create: 'New', exists: 'Exists', error: 'Skipped' } as const;
@@ -21,8 +19,8 @@ const LABEL = { create: 'New', exists: 'Exists', error: 'Skipped' } as const;
 export default function AccountImport({ orgId, onDone }: { orgId: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [done, setDone] = useState<Plan | null>(null);
+  const [plan, setPlan] = useState<AccountPlan | null>(null);
+  const [done, setDone] = useState<AccountImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const toast = useToast();
@@ -37,7 +35,7 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
     if (!file) return;
     setBusy(true);
     try {
-      const result: Plan = await withSudo(() => api.orgImportAccounts(orgId, file, true));
+      const result = await withSudo(() => api.orgImportAccounts(orgId, file, true));
       setDone(result);
       toast.success(`${result.created} ${result.created === 1 ? 'account' : 'accounts'} created.`);
       qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: keys.me }); onDone();
