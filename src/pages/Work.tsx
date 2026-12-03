@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, CheckCircle2, Circle, Clock, FolderKanban, ListTodo } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, EmptyState, Badge, Progress, Skeleton, NumberInput } from '@/components/ui/primitives';
@@ -17,7 +17,8 @@ import { PERMISSIONS } from '../../shared/permissions';
 import { humanize, cn, shortName, todayIso } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
 import { shiftDay } from '../../shared/dateRange';
-import type { ListedTask, ProjectListFilters, TaskListFilters, TaskListSummary } from '../../shared/recordLists';
+import { RECORD_COUNTED, type ListedTask, type ProjectListFilters, type TaskListFilters, type TaskListSummary } from '../../shared/recordLists';
+import { formatNumber } from '../../shared/metrics';
 
 interface TaskDraft {
   id?: string; version?: number; title: string; notes: string; status: string; priority: string; due_date: string; project_id: string | null; assignee_id: string | null; visibility: 'private' | 'unit'; unit_id: string | null;
@@ -31,7 +32,12 @@ const taskFocus = (id: string) => `task-${id}`;
 const projectFocus = (id: string) => `project-${id}`;
 /** Every project the reader may read. */
 const ALL_PROJECTS: ProjectListFilters = {};
-type Group = [label: string, rows: ListedTask[], tone: string, count: keyof Omit<TaskListSummary, 'open'>];
+type GroupCount = keyof Omit<TaskListSummary, 'open'>;
+type Group = [label: string, rows: ListedTask[], tone: string, count: GroupCount];
+/** The groups Tasks shows, in this order, each with the summary's count of it. */
+const GROUPS: Array<[label: string, tone: string, count: GroupCount]> = [['Overdue', 'bad', 'overdue'], ['Due this week', 'warn', 'this_week'], ['Later', 'neutral', 'later'], ['Completed', 'good', 'done']];
+/** Which of GROUPS a task shows in, by the reader's today. */
+const groupOf = (t: ListedTask, today: string) => (t.status === 'completed' ? 3 : !t.due_date ? 2 : t.due_date < today ? 0 : t.due_date <= shiftDay(today, 7) ? 1 : 2);
 
 /** Tasks or projects: two pages of Work, at /work/tasks and /work/projects. */
 export default function Work({ section }: { section: 'tasks' | 'projects' }) {
@@ -48,7 +54,10 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
   // filters on the server; the groups' counts are of the whole list by the reader's today, whatever page is loaded.
   const taskFilters = useMemo<TaskListFilters>(() => ({ ...(showDone ? {} : { status: 'open' as const }), ...(projectFilter !== 'all' ? { project_id: projectFilter } : {}), today }), [showDone, projectFilter, today]);
   const taskList = useRecordPages('tasks', taskFilters, tab === 'tasks');
-  const { rows: tasks, first: firstTasks, showMore: moreTasks } = usePagedRows(taskList, taskFocus);
+  // The rows come soonest due first, but show in their groups with the completed ones last: Show more's focus goes to the
+  // first new row as the groups show it, so the reader meets every row it added from there.
+  const firstShownTask = useCallback((added: ListedTask[]) => added.reduce<ListedTask | undefined>((first, t) => (!first || groupOf(t, today) < groupOf(first, today) ? t : first), undefined), [today]);
+  const { rows: tasks, first: firstTasks, showMore: moreTasks } = usePagedRows(taskList, taskFocus, firstShownTask);
   // Projects the latest changed first, each with what is filed under it counted on the server.
   const projectList = useRecordPages('projects', ALL_PROJECTS, tab === 'projects');
   const { rows: projects, showMore: moreProjects } = usePagedRows(projectList, projectFocus);
@@ -65,6 +74,9 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
   // even past the first thousand. A task's project is named from them.
   const filterChoices = useProjectChoices(projectFilter !== 'all' ? projectFilter : null, tab === 'tasks');
   const formChoices = useProjectChoices(taskDraft?.project_id ?? null, Boolean(taskDraft));
+  // Past the first thousand the choices are the latest changed, and the person is told so beside the select.
+  const choicesNote = useId();
+  const choicesCut = `the ${formatNumber(RECORD_COUNTED)} projects changed most recently`;
   const projectNames = useMemo(() => new Map([...(filterChoices.data?.projects ?? []), ...(formChoices.data?.projects ?? [])].map((p) => [p.id, p.name])), [filterChoices.data, formChoices.data]);
   const me = identity?.user.id;
   const roster: any[] = team?.roster || [];
@@ -72,13 +84,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
   const nameOf = (id?: string | null, named?: string | null) => { if (!id) return ''; if (id === me) return 'Me'; const p = roster.find((r) => r.id === id); return p ? shortName(p) : named || 'a teammate'; };
 
   // The rows loaded so far, each in its group; the server has already left out what the filters do.
-  const groups = useMemo((): Group[] => {
-    const overdue = tasks.filter((t) => t.status !== 'completed' && t.due_date && t.due_date < today);
-    const week = tasks.filter((t) => !overdue.includes(t) && t.status !== 'completed' && t.due_date && t.due_date <= shiftDay(today, 7));
-    const later = tasks.filter((t) => !overdue.includes(t) && !week.includes(t) && t.status !== 'completed');
-    const done = tasks.filter((t) => t.status === 'completed');
-    return [['Overdue', overdue, 'bad', 'overdue'], ['Due this week', week, 'warn', 'this_week'], ['Later', later, 'neutral', 'later'], ['Completed', done, 'good', 'done']];
-  }, [tasks, today]);
+  const groups = useMemo(() => GROUPS.map(([label, tone, count], i): Group => [label, tasks.filter((t) => groupOf(t, today) === i), tone, count]), [tasks, today]);
   const groupCounts = firstTasks?.summary;
 
   const toggle = async (t: any) => {
@@ -112,8 +118,9 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
       {tab === 'tasks' && (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Select aria-label="Project filter" className="w-52" value={projectFilter} onValueChange={setProjectFilter} options={[{ value: 'all', label: 'All projects' }, ...(filterChoices.data?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} />
+            <Select aria-label="Project filter" aria-describedby={filterChoices.data?.more ? choicesNote : undefined} className="w-52" value={projectFilter} onValueChange={setProjectFilter} options={[{ value: 'all', label: 'All projects' }, ...(filterChoices.data?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} />
             <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show completed</label>
+            {filterChoices.data?.more && <p id={choicesNote} className="text-xs text-ink-3">The project filter lists {choicesCut}.</p>}
           </div>
           <DraftStrip kind="task" onContinue={resume.open} />
           {taskList.isPending ? <Skeleton className="h-40" /> : taskList.isError && !taskList.data ? <QueryFailure error={taskList.error} what="Your tasks" onRetry={() => taskList.refetch()} /> : tasks.length === 0 && !taskList.hasNextPage ? <div className="card"><EmptyState icon={ListTodo} title="No open tasks" description="Tasks are the things you owe. When one is done, log it as an activity so it counts." action={<Button variant="primary" onClick={() => newTask()}>New task</Button>} /></div> : (
@@ -178,7 +185,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
               <Field label="Status"><Select value={d.status} onValueChange={(v) => set('status', v)} options={WORK_STATUS.map((s) => ({ value: s, label: humanize(s) }))} /></Field>
               <Field label="Priority"><Select value={d.priority} onValueChange={(v) => set('priority', v)} options={PRIORITIES.map((s) => ({ value: s, label: humanize(s) }))} /></Field>
               <Field label="Due" error={errors.due_date}><Input type="date" value={d.due_date} onChange={onText(set, 'due_date')} /></Field>
-              <Field label="Project"><Select value={d.project_id || '__none'} onValueChange={(v) => set('project_id', v === '__none' ? null : v)} options={[{ value: '__none', label: 'None' }, ...(formChoices.data?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} /></Field>
+              <Field label="Project" hint={formChoices.data?.more ? choicesCut : undefined}><Select value={d.project_id || '__none'} onValueChange={(v) => set('project_id', v === '__none' ? null : v)} options={[{ value: '__none', label: 'None' }, ...(formChoices.data?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} /></Field>
             </div>
             {canAssign && d.visibility === 'unit' && <Field label="Assign to" hint="members of the shared unit"><Select value={d.assignee_id || '__me'} onValueChange={(v) => set('assignee_id', v === '__me' ? null : v)} options={[{ value: '__me', label: 'Myself' }, ...roster.filter((r) => r.id !== me && r.memberships.some((m: any) => m.unit_id === d.unit_id)).map((r) => ({ value: r.id, label: `${r.rank_abbr || ''} ${r.last_name}, ${r.first_name}`.trim() }))]} /></Field>}
             <AssignmentNote to={newAssignee(d)} value={d.assignment_note} error={errors.assignment_note} onChange={(v) => set('assignment_note', v)} />

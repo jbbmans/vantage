@@ -144,9 +144,12 @@ export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enable
   useQuery({ queryKey: ['records', table, 'count', filters], queryFn: () => api.recordListCount(table, filters), enabled });
 /** The shell's task badge: every open task the reader may read, as it has always counted them. */
 export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { status: 'open' }, enabled);
-/** The projects a form offers to file under, with the one it already holds. */
+/**
+ * The projects a form offers to file under, with the one it already holds. The choices on screen stay while those with
+ * another project are read: a select whose options vanish starts again, and the person picking loses their place.
+ */
 export const useProjectChoices = (include?: string | null, enabled = true) =>
-  useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled });
+  useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled, placeholderData: keepPreviousData });
 /** Readiness: the reader's own activities, whole, and how many there are (more than the rows only if a lowered limit cut them). */
 export const useOwnActivities = (enabled = true) => useQuery({ queryKey: ['records', 'activities', 'own'], queryFn: api.ownActivities, enabled });
 /** A CSV import's rows screened on the server against the reader's own activities, before anything is imported. */
