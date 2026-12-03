@@ -53,6 +53,8 @@ export interface GoalListFilters extends BinFilter {
 }
 export type ProjectListFilters = BinFilter;
 export type CareerListFilters = BinFilter & PeriodFilter;
+/** Career's tiles, read without a page: of every row the reader may read, or of their recycle bin, never of a period. */
+export type CareerSummaryFilters = BinFilter;
 /** The shell's task badge: the one count read without a page, by what the reader holds and whether it is done. */
 export type TaskCountFilters = Pick<TaskListFilters, 'mine' | 'status'>;
 

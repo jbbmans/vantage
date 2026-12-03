@@ -128,7 +128,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     // Kept as an activity when told it reads like an award or training: it is not offered for a move later (ADR-0015).
     const body = { ...payload()!, ...(kept ? { kind_confirmed: true } : {}) };
     try {
-      const saved = await create.mutateAsync(body) as { id?: string } | undefined;
+      const saved = await create.mutateAsync(body);
       capture.current?.completed({
         had_measure: body.quantity != null || body.dollar_amount != null,
         had_outcome: Boolean(record.result),
@@ -137,7 +137,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
       });
       capture.current = null;
       // A slip of the thumb is one tap to take back: the entry goes to the recycle bin, as a delete does.
-      toast.success('Activity logged.', saved?.id ? { label: 'Undo', onClick: () => { remove.mutateAsync(saved.id!).then(() => toast.info('Entry removed. It is in the recycle bin for 30 days.')).catch((e) => toast.error(errorText(e))); } } : undefined);
+      toast.success('Activity logged.', saved?.id ? { label: 'Undo', onClick: () => { remove.mutateAsync(saved.id).then(() => toast.info('Entry removed. It is in the recycle bin for 30 days.')).catch((e) => toast.error(errorText(e))); } } : undefined);
       writeDraft(key, null);
       onOpenChange(false);
     } catch (err) {
@@ -162,7 +162,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     setSaving(true);
     const body = payload()!;
     try {
-      const saved = await (to === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', body, to), visibility: record.visibility, unit_id: record.unit_id }) as { id?: string } | undefined;
+      const saved = await (to === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', body, to), visibility: record.visibility, unit_id: record.unit_id });
       capture.current?.completed({ had_measure: body.quantity != null || body.dollar_amount != null, had_outcome: Boolean(record.result), ai_assisted: aiUsed, source: aiUsed ? 'ai_draft' : 'manual' });
       capture.current = null;
       // The page opens an award or a course named by ?open= (src/pages/Career.tsx), so Open goes to the entry itself.
