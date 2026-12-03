@@ -6,6 +6,7 @@ import { platformRolesOf, staffWith } from '../authz/platform.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 import { isEdipi } from './personnel.ts';
+import type { CredentialAction, CredentialApproval } from '../../shared/api/platform.ts';
 
 /**
  * Two people for a takeover (ADR-0013). Vantage support can set a temporary password, reset a second factor or re-key
@@ -16,19 +17,11 @@ import { isEdipi } from './personnel.ts';
  * as before. scripts/recover-operator.ts, run on the server itself, stays the way back in when nobody can sign in.
  */
 
-export const CREDENTIAL_ACTIONS = ['temporary_password', 'reset_mfa', 'edipi'] as const;
-export type CredentialAction = (typeof CREDENTIAL_ACTIONS)[number];
+export const CREDENTIAL_ACTIONS = ['temporary_password', 'reset_mfa', 'edipi'] as const satisfies readonly CredentialAction[];
+export type { CredentialAction, CredentialApproval };
 
 /** A request lapses a day after it is made, approved or not, so an old approval cannot be used as a surprise. */
 export const APPROVAL_HOURS = 24;
-
-export interface CredentialApproval {
-  id: string; target_user_id: string; target_username: string; target_name: string; action: CredentialAction; edipi: string | null;
-  reason: string; requested_by: string; requested_by_name: string; requested_at: string;
-  status: 'pending' | 'approved' | 'denied' | 'used' | 'expired' | 'cancelled';
-  decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
-  used_at: string | null; expires_at: string;
-}
 
 const SELECT = `SELECT a.*, t.username AS target_username, t.first_name || ' ' || t.last_name AS target_name,
     r.first_name || ' ' || r.last_name AS requested_by_name, d.first_name || ' ' || d.last_name AS decided_by_name

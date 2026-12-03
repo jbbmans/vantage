@@ -2,6 +2,7 @@ import type { AppConfig, DeploymentConfig } from '../config.ts';
 import type { AppContext, RuntimeSettings } from '../context.ts';
 import type { Db } from '../db/index.ts';
 import { conflict, forbidden } from '../lib/errors.ts';
+import type { DeploymentPosture, McenTreatment, OutboundConnection, SignInMethods } from '../../shared/api/platform.ts';
 
 /**
  * The deployment's own rules (ADR-0007): which profile and topology it runs under, which runtime settings that fixes,
@@ -56,23 +57,7 @@ export function assertCanFoundUnitInstance(ctx: AppContext) {
   }
 }
 
-/**
- * How the MCEN profile treats a connection. refused: it will not start with it. approval: it reaches a service outside
- * the deployment that needs an approved connection before it is turned on (docs/engineering/INFRASTRUCTURE_QUESTIONS.md).
- * enterprise: a service the deployment itself names, expected to be the enterprise's own (relay, SIEM, scanner, IdP).
- */
-export type McenTreatment = 'refused' | 'approval' | 'enterprise';
-
-export interface OutboundConnection {
-  id: 'genai' | 'maradmins' | 'email' | 'indexnow' | 'm365' | 'oidc' | 'audit_syslog' | 'clamd';
-  purpose: string;
-  /** A host, host:port or description. Never a credential: an SMTP URL's user and password are left out. */
-  destination: string;
-  enabled: boolean;
-  /** The settings that turn it on or point it somewhere. */
-  settings: string[];
-  mcen: McenTreatment;
-}
+export type { McenTreatment, OutboundConnection };
 
 const hostOf = (url: string) => { try { return new URL(url).host || 'unreadable address'; } catch { return 'unreadable address'; } };
 
@@ -99,7 +84,7 @@ export function outboundConnections(ctx: AppContext): OutboundConnection[] {
 }
 
 /** The ways in this deployment accepts (ADR-0009): what the Vantage Administrator console shows beside what it reaches. */
-export function signInMethods(config: AppConfig) {
+export function signInMethods(config: AppConfig): SignInMethods {
   const { cac, oidc } = config;
   return {
     password: !cac.exclusive && !oidc.exclusive,
@@ -112,7 +97,7 @@ export function signInMethods(config: AppConfig) {
 }
 
 /** What the Vantage Administrator console shows about the deployment: its profile, its topology, and what it reaches. */
-export function deploymentPosture(ctx: AppContext) {
+export function deploymentPosture(ctx: AppContext): DeploymentPosture {
   const { deployment, security, email, production, cac, oidc } = ctx.config;
   const notes: string[] = [];
   if (deployment.inferred && production) notes.push('VANTAGE_DEPLOYMENT_PROFILE is not set, so this production deployment runs as legacy-public.');

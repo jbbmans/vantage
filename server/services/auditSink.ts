@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import type { AppContext } from '../context.ts';
 import type { AuditConfig } from '../config.ts';
+import type { AuditForwardingStatus } from '../../shared/api/platform.ts';
 
 /**
  * Audit records leave the host as they are written.
@@ -26,10 +27,7 @@ export interface ForwardedAudit {
   category?: string | null;
 }
 
-export interface AuditForwardingStatus {
-  stdout: boolean;
-  syslog: null | { target: string; transport: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null };
-}
+export type { AuditForwardingStatus };
 
 const MAX_QUEUE = 10_000;
 /** RFC 5424 facility 13 is "log audit"; severity 5 is notice. */

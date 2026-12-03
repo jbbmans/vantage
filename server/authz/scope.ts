@@ -2,6 +2,7 @@ import type { AppContext } from '../context.ts';
 import { PERMISSIONS, FULL_UNIT_AUTHORITY, NAMED_ONLY_BITS, VANTAGE_ACCESS_BITS, ORG_ROLE_KEYS, has, orgPermissionsOf, orgStructureBits, type OrgPermission, type OrgRole } from '../../shared/permissions.ts';
 import { now } from '../lib/ids.ts';
 import { forbidden } from '../lib/errors.ts';
+import type { OrgAuthority } from '../../shared/api/orgs.ts';
 
 export { PERMISSIONS, has };
 
@@ -19,7 +20,7 @@ export interface Source {
   grantId?: string;
 }
 
-export interface OrgAuthority { orgId: string; roles: OrgRole[]; permissions: OrgPermission[]; expiresAt: string | null }
+export type { OrgAuthority };
 export interface VantageAccess { grantId: string; orgId: string; expiresAt: string; reason: string }
 
 export interface Scope {
