@@ -138,7 +138,7 @@ test('the task groups count every task, not only the page loaded, and Today says
   // Today reads the 100 due soonest, so the overdue ones are there, and it says there are more and where they all are.
   await page.goto('/');
   await expect(page.getByText('Overdue paged task 1')).toBeVisible();
-  await expect(page.getByText('You hold 101 open tasks. Today lists the 100 due soonest.')).toBeVisible();
+  await expect(page.getByText('You hold 101 open tasks. Today reads the 100 due soonest.')).toBeVisible();
   await page.getByRole('link', { name: 'See them all on Tasks' }).click();
   await expect(page).toHaveURL(/\/work\/tasks$/);
 });
