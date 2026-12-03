@@ -18,7 +18,7 @@ import type { RecordTable } from '../../shared/schemas.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import {
   MENTION_MAX, PEOPLE_MAX, answerSchema, commentBodySchema, isRequestKind, requestSchema,
-  type CommentKind, type DiscussionEntry, type RequestKind, type RequestState, type RequestSummary, type Speaker, type SpeakersResponse, type Told,
+  type CommentKind, type DiscussionEntry, type MyRequests, type RequestKind, type RequestState, type RequestSummary, type Speaker, type SpeakersResponse, type Told,
 } from '../../shared/workflowMessages.ts';
 
 /**
@@ -619,7 +619,7 @@ function eachRequest(ctx: AppContext, user: { id: string }, scope: Scope, sql: s
   return { stopped: statement.all(...params, 1, REQUESTS_SCANNED).length > 0 };
 }
 
-export function myRequests(ctx: AppContext, user: { id: string }, scope: Scope): { asked_of_you: RequestSummary[]; you_asked: RequestSummary[] } {
+export function myRequests(ctx: AppContext, user: { id: string }, scope: Scope): MyRequests {
   const scopeOf = scopes(ctx);
   const since = new Date(Date.now() - RECENTLY_CLOSED_DAYS * 86_400_000).toISOString();
   // Checked as they are read, then cut to the list's length, so a list is short only when there is no more to show.
