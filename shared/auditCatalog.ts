@@ -194,8 +194,7 @@ export type AnchorFinding = 'match' | 'missing' | 'different';
 
 /**
  * One entry of a trail as a list page reads it: everything but the seals, which only an exported file carries, and the
- * usernames of who acted and whom it was about. A Unit Instance's trail also names people, and marks what Vantage
- * staff did in it.
+ * usernames of who acted and whom it was about. A Unit Instance's trail also names people and marks Vantage staff.
  */
 export type AuditRow = {
   seq: number; id: string; at: string; action: string;
@@ -204,6 +203,7 @@ export type AuditRow = {
   actor_id: string | null; subject_id: string | null; entity: string | null; entity_id: string | null; unit_id: string | null; org_id: string | null;
   detail: string | null; ip: string | null; actor_username: string | null; subject_username: string | null;
   prev_hash?: string | null; entry_hash?: string;
+  /** A Unit Instance's trail also names people, and marks what Vantage staff did in it. */
   actor_name?: string | null; subject_name?: string | null; actor_is_staff?: number | null;
 };
 /** A page of a trail, newest first: `next` is the `before` of the page after it; the chain and the action list come on a first page. */
