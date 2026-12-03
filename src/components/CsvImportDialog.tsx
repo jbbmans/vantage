@@ -14,7 +14,6 @@ import { Table } from '@/components/common';
 import { placeName } from '@/config/nav';
 import type { ActivityImportResult } from '../../shared/api/records';
 
-
 export default function CsvImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const toast = useToast();
   const qc = useQueryClient();
