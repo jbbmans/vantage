@@ -6,10 +6,11 @@ import { zonedDay } from '../lib/clock.ts';
 import { periodClause, coveredDaysSql } from './timeframes.ts';
 import {
   measuresOfAll, measuresByRow, catalog, selectMeasures, canonicalMetricId, aggregateValues, figuresOf, inDateOrder, bucketMeasures,
-  type Measure, type MetricFigure, type MetricPoint, type Bucket, type Aggregation, type AggregateOptions,
+  type Measure, type Bucket, type Aggregation, type AggregateOptions,
 } from '../../shared/metricEngine.ts';
 import { DRILL_LIMIT } from '../../shared/unitAnalytics.ts';
 import { badRequest } from '../lib/errors.ts';
+import type { MetricBreakdown, MetricContributorList, MetricsReport } from '../../shared/api/misc.ts';
 
 /**
  * A unit's records in a window, read by the index on the last day each record covers (migration 039), so a window costs
@@ -213,26 +214,6 @@ function shiftBack(from: string, to: string): { from: string; to: string } {
   };
 }
 
-export interface MetricBreakdown { dimension: string; value: string; totals: MetricFigure[] }
-
-/**
- * The report as /metrics answers it: every figure without the outcome ids behind it. The page opens a figure's outcomes
- * through /metrics/contributors, a page at a time, so the report stays the size of its figures however many records
- * they count.
- */
-export interface MetricsReport {
-  period: { from: string; to: string };
-  prior: { from: string; to: string };
-  headline: MetricFigure[];
-  tracked: MetricFigure[];
-  priorHeadline: MetricFigure[];
-  monthly: Array<{ metricId: string; metricLabel: string; unit: string; points: MetricPoint[] }>;
-  byCategory: MetricBreakdown[];
-  byArea: MetricBreakdown[];
-  catalog: ReturnType<typeof catalog>;
-  outcomesWithMeasures: number;
-}
-
 /**
  * The figures of a window and the window before it. The measures are chosen once and put in date order once; each then
  * goes to its figure, its category's figures, its area's figures and its month of a series in one pass. The cost is the
@@ -298,20 +279,12 @@ export function metricsReport(ctx: AppContext, user: SessionUser, scope: Scope, 
   };
 }
 
-export interface Contributor {
-  id: string; table: 'activities' | 'trainings'; date: string; end_date: string | null; ongoing: boolean; title: string;
-  user_id: string; unit_id: string | null; value: number; unit: string;
-}
-
-/** The outcomes behind one figure: how many, what they add to, and the first DRILL_LIMIT of them, newest first. */
-export interface ContributorList { count: number; value: number; records: Contributor[] }
-
 /**
  * The outcomes one figure counts, or one month of it. Read through the same authorization as the figure (readableClause,
  * or another Marine's units read), so the count and the sum are of what the reader may see, and cut to DRILL_LIMIT only
  * after that, with the count saying how many there are in all.
  */
-export function metricContributors(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions & { metricId: string; month?: string | null }): ContributorList {
+export function metricContributors(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions & { metricId: string; month?: string | null }): MetricContributorList {
   const rows = sourceRows(ctx, user, scope, opts);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const measures = measuresOfAll(counted(rows, opts.from) as never, ctx.runtime.metrics);
