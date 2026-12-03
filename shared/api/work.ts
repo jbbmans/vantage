@@ -71,16 +71,18 @@ export interface ImportJobResult extends ImportJobRow { procedures_applied?: num
 
 // The queue (server/services/work.ts)
 
-/** A row of GET /api/work/items: the work, who holds it, its project where the reader may see it, and a reading of it. */
-export interface WorkItemListEntry extends WorkItemView {
+/** A row of the queue: the work, who holds it, and its project where the reader may see it. */
+export interface WorkQueueEntry extends WorkItemView {
   holder_name: string | null;
   holder_rank: string | null;
   project_name: string | null;
-  /** The case diagnoser's one-line reading (ADR-0022); a list read without readings leaves it out. */
-  diagnosis?: DiagnosisSummary | null;
 }
 
-export interface WorkItemList { total: number; limit: number; offset: number; items: WorkItemListEntry[] }
+/** A row of GET /api/work/items: a queue row and the case diagnoser's one-line reading of it (ADR-0022). */
+export interface WorkItemListEntry extends WorkQueueEntry { diagnosis: DiagnosisSummary }
+
+/** A page of the queue. GET /api/work/items sends each row with its reading; the search box reads them without one. */
+export interface WorkItemList<Entry extends WorkQueueEntry = WorkItemListEntry> { total: number; limit: number; offset: number; items: Entry[] }
 
 /** One thing someone recorded doing on a piece of work, kept beside the case's sealed history. */
 export interface WorkActionRow {

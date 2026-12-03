@@ -15,7 +15,7 @@ import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
-import type { WorkActionResult, WorkActionRow, WorkItemList, WorkItemListEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
+import type { WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
@@ -97,7 +97,9 @@ const SORTABLE: Record<string, string> = {
   quantity: 'quantity', state: 'state', updated_at: 'updated_at', natural_key: 'natural_key',
 };
 
-export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions = {}): WorkItemList {
+export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions & { diagnose: true }): WorkItemList;
+export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts?: ListOptions): WorkItemList<WorkQueueEntry>;
+export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions = {}): WorkItemList<WorkQueueEntry> {
   const readableUnits = scope.unitIds;
   const where: string[] = ['w.deleted_at IS NULL'];
   const params: unknown[] = [];
@@ -141,7 +143,7 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
        FROM work_items w LEFT JOIN users h ON h.id = w.claimed_by LEFT JOIN ranks hr ON hr.id = h.rank_id
        LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND ${project.clause}
       WHERE ${clause} ORDER BY (w.${column} IS NULL), w.${column} ${direction}, w.natural_key ASC LIMIT ? OFFSET ?`
-  ).all(...project.params, ...params, limit, offset) as Array<WorkItemRow & Pick<WorkItemListEntry, 'holder_name' | 'holder_rank' | 'project_name'>>;
+  ).all(...project.params, ...params, limit, offset) as Array<WorkItemRow & Pick<WorkQueueEntry, 'holder_name' | 'holder_rank' | 'project_name'>>;
 
   const readings = opts.diagnose ? summariesFor(ctx, user, rows) : null;
   return { total, limit, offset, items: rows.map((r) => (readings ? { ...hydrate(r), diagnosis: readings[r.id] ?? null } : hydrate(r))) };
