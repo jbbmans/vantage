@@ -7,18 +7,23 @@ import { Button, Badge, Select } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { parseCsvText, guessMapping, applyMapping, ACTIVITY_CSV_COLUMNS, MAX_IMPORT_ROWS } from '../../shared/csv';
 import { formatTimeframe } from '../../shared/timeframe';
-import { screenImport } from '../../shared/duplicates';
 import * as api from '@/lib/api';
-import { invalidateRecords, useIdentity, useRecords } from '@/lib/queries';
+import { invalidateRecords, useActivityImportScreen, useIdentity } from '@/lib/queries';
 import { Table } from '@/components/common';
 import { placeName } from '@/config/nav';
 import type { ActivityImportResult } from '../../shared/api/records';
+import type { ActivityImportScreen, ImportScreenRow } from '../../shared/recordLists';
+
+/** A figure the server takes: a number a file wrote that is not one (too large to hold) screens as none. */
+const finite = (n: number | null) => (n != null && Number.isFinite(n) ? n : null);
+const NOTHING_SCREENED: ActivityImportScreen = { updates: [], exact: [], near: [] };
 
 export default function CsvImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
-  const { data: existing } = useRecords('activities', undefined, open);
+  const screen = useActivityImportScreen();
+  const runScreen = screen.mutate;
   const [parsed, setParsed] = useState<{ columns: string[]; rows: Array<Record<string, string>>; name: string } | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [visibility, setVisibility] = useState<'private' | 'unit' | 'keep'>('keep');
@@ -49,21 +54,32 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     } catch (e) { setError((e as Error).message); }
   };
 
+  const mapped = useMemo(() => (parsed ? applyMapping(parsed.rows, mapping) : null), [parsed, mapping]);
+  // The rows are screened on the server against the reader's own entries, as the import itself judges them: which
+  // update an entry by its Vantage ID, and which repeat one. Only what a duplicate is judged by is sent.
+  const screenRows = useMemo<ImportScreenRow[] | null>(() => mapped && mapped.records.map((r, index) => ({
+    index, id: r.id ? r.id.slice(0, 100) : null, title: r.title.slice(0, 2000), date: r.date || null, dollar_amount: finite(r.dollar_amount), quantity: finite(r.quantity),
+  })), [mapped]);
+  useEffect(() => { if (screenRows?.length) runScreen(screenRows); }, [screenRows, runScreen]);
+  // The answer for these rows, not for a mapping since changed.
+  const screened = screenRows && !screenRows.length ? NOTHING_SCREENED : screen.data && screen.variables === screenRows ? screen.data : null;
+  const screenFailed = Boolean(screenRows?.length) && screen.isError && screen.variables === screenRows;
+
   const preview = useMemo(() => {
-    if (!parsed) return null;
-    const { records, problems } = applyMapping(parsed.rows, mapping);
-    const byId = new Map((existing || []).map((e) => [e.id, e]));
-    const withVisibility = records.map((r) => {
-      const prior = r.id ? byId.get(r.id) : null;
-      const vis = visibility !== 'keep' ? visibility : r.visibility === 'unit' || r.visibility === 'private' ? r.visibility : prior?.visibility || 'private';
-      return { ...r, visibility: vis, unit_id: prior ? prior.unit_id : identity?.homeUnitId || null };
+    if (!mapped || !screened) return null;
+    const prior = new Map(screened.updates.map((u) => [u.index, u]));
+    const withVisibility = mapped.records.map((r, i) => {
+      const was = prior.get(i);
+      const vis = visibility !== 'keep' ? visibility : r.visibility === 'unit' || r.visibility === 'private' ? r.visibility : was?.visibility || 'private';
+      return { ...r, visibility: vis, unit_id: was ? was.unit_id : identity?.homeUnitId || null };
     });
-    const updates = withVisibility.filter((r) => r.id && (existing || []).some((e) => e.id === r.id));
-    const fresh = withVisibility.filter((r) => !updates.includes(r));
-    const screened = screenImport(fresh, existing || []);
-    const near = screened.near.map((n) => n.row);
-    return { records: withVisibility, problems, updates, fresh, duplicates: [...screened.exact, ...near], clean: screened.fresh };
-  }, [parsed, mapping, visibility, existing, identity?.homeUnitId]);
+    const exact = new Set(screened.exact);
+    const updates = withVisibility.filter((_, i) => prior.has(i));
+    const fresh = withVisibility.filter((_, i) => !prior.has(i));
+    // As the screen has always counted them: an exact repeat is skipped when asked, and a near one is named but kept.
+    const clean = withVisibility.filter((_, i) => !prior.has(i) && !exact.has(i));
+    return { updates, fresh, clean, duplicates: screened.exact.length + screened.near.length };
+  }, [mapped, screened, visibility, identity?.homeUnitId]);
 
   const run = async () => {
     if (!preview) return;
@@ -83,7 +99,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setParsed(null); setError(''); } }} title="Import activities from CSV" description="Files exported from Vantage round-trip exactly: rows with a Vantage ID update the original entry instead of duplicating it." size="lg"
-      footer={done ? <Button ref={doneButton} variant="primary" onClick={() => onOpenChange(false)}>Done</Button> : <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" onClick={run} loading={busy} disabled={!preview || preview.problems.length > 0 || !parsed}>Import {preview ? preview.updates.length + (skipDupes ? preview.clean.length : preview.fresh.length) : 0} rows</Button></>}>
+      footer={done ? <Button ref={doneButton} variant="primary" onClick={() => onOpenChange(false)}>Done</Button> : <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" onClick={run} loading={busy} disabled={!preview || !mapped || mapped.problems.length > 0 || !parsed}>Import {preview ? preview.updates.length + (skipDupes ? preview.clean.length : preview.fresh.length) : 0} rows</Button></>}>
       {done ? (
         <div className="space-y-3 text-sm">
           <p className="flex items-start gap-2 text-ink"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden />Imported {done.created} new, updated {done.updated}{done.duplicates ? `, skipped ${done.duplicates} exact duplicates` : ''}.</p>
@@ -117,18 +133,20 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
               <Select value={visibility} onValueChange={(v) => setVisibility(v as typeof visibility)} options={[{ value: 'keep', label: 'Use the file’s Visibility column (default private)' }, { value: 'private', label: 'Only me' }, { value: 'unit', label: 'Share with my unit', disabled: !identity?.homeUnitId }]} /></label>
             <label className="flex items-start gap-2 pt-5 text-sm text-ink-2"><input type="checkbox" checked={skipDupes} onChange={(e) => setSkipDupes(e.target.checked)} className="mt-1" />Skip rows that look like entries already logged</label>
           </div>
-          {preview && preview.problems.length > 0 && (
-            <div className="rounded-md border border-bad/40 bg-bad/5 p-3 text-sm"><p className="flex items-center gap-2 font-medium text-bad"><AlertTriangle className="h-4 w-4" />{preview.problems.length} row{preview.problems.length === 1 ? '' : 's'} cannot be imported</p>
-              <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-ink-2">{preview.problems.slice(0, 30).map((p) => <li key={p.row}>Row {p.row}: {p.issue}</li>)}</ul></div>
+          {mapped && mapped.problems.length > 0 && (
+            <div className="rounded-md border border-bad/40 bg-bad/5 p-3 text-sm"><p className="flex items-center gap-2 font-medium text-bad"><AlertTriangle className="h-4 w-4" />{mapped.problems.length} row{mapped.problems.length === 1 ? '' : 's'} cannot be imported</p>
+              <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-ink-2">{mapped.problems.slice(0, 30).map((p) => <li key={p.row}>Row {p.row}: {p.issue}</li>)}</ul></div>
           )}
-          {preview && (
+          {mapped && (
             <div className="text-sm text-ink-2">
-              <p><strong className="text-ink">{preview.updates.length}</strong> update existing entries · <strong className="text-ink">{preview.clean.length}</strong> new · <strong className="text-ink">{preview.duplicates.length}</strong> likely duplicates{skipDupes ? ' (skipped)' : ' (will import)'}</p>
+              <p aria-live="polite">{preview ? <><strong className="text-ink">{preview.updates.length}</strong> update existing entries · <strong className="text-ink">{preview.clean.length}</strong> new · <strong className="text-ink">{preview.duplicates}</strong> likely duplicates{skipDupes ? ' (skipped)' : ' (will import)'}</>
+                : screenFailed ? <span className="text-bad">These rows could not be checked against your entries. {api.errorText(screen.error)} <Button size="xs" variant="ghost" onClick={() => { if (screenRows) runScreen(screenRows); }}>Try again</Button></span>
+                  : 'Checking these rows against the entries you have logged…'}</p>
               <div className="mt-2 max-h-56 overflow-auto rounded-md border border-line">
                 <Table label="Rows to import" head={<><th>When</th><th>Title</th><th>Qty</th><th>Value</th><th>Area</th></>} className="" minWidth={520}>
-                  {preview.records.slice(0, 25).map((r, i) => <tr key={i}><td className="fig whitespace-nowrap">{formatTimeframe('activities', r, { pattern: 'yyyy-MM-dd' })}</td><td className="max-w-xs truncate">{r.title}</td><td className="fig">{r.quantity ?? ''} {r.unit_label || ''}</td><td className="fig">{r.dollar_amount ?? ''}</td><td>{r.eval_area || ''}</td></tr>)}
+                  {mapped.records.slice(0, 25).map((r, i) => <tr key={i}><td className="fig whitespace-nowrap">{formatTimeframe('activities', r, { pattern: 'yyyy-MM-dd' })}</td><td className="max-w-xs truncate">{r.title}</td><td className="fig">{r.quantity ?? ''} {r.unit_label || ''}</td><td className="fig">{r.dollar_amount ?? ''}</td><td>{r.eval_area || ''}</td></tr>)}
                 </Table>
-                {preview.records.length > 25 && <p className="px-3 py-1.5 text-2xs text-ink-3">…and {preview.records.length - 25} more</p>}
+                {mapped.records.length > 25 && <p className="px-3 py-1.5 text-2xs text-ink-3">…and {mapped.records.length - 25} more</p>}
               </div>
             </div>
           )}
