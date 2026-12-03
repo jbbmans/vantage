@@ -9,6 +9,7 @@ import { copyBeforeUpgrade, databaseState, sameState, type UpgradeCopy, type Upg
 import { VERSION } from '../version.ts';
 import { TIMEFRAMES, timeframeColumns, type TimeframedTable, type TimeframeSpec } from '../../shared/timeframe.ts';
 import { REDACTED } from '../../shared/constants.ts';
+import type { MigrationRun } from '../../shared/api/platform.ts';
 
 export type Db = Database.Database;
 
@@ -836,8 +837,7 @@ export const NEW_DATABASE = 'new';
 /** Migrations up to this one ran before Vantage audited them; a database that has not said otherwise audits from the next. */
 export const AUDITED_FROM = 21;
 
-/** One migration this database ran: when, how long it took, and under which version of Vantage. */
-export interface MigrationRun { id: number; name: string; at: string; ms: number; version: string }
+export type { MigrationRun };
 const MIGRATION_HISTORY_KEPT = 100;
 
 const columnsOf = (db: Db, table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name));

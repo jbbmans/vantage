@@ -129,7 +129,7 @@ export interface SessionsEnded { ok: true; sessionsRevoked: number }
 export interface MemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }
 
 export interface OrgUnit {
-  id: string; code: string; name: string; short_name: string | null; echelon: string | null; parent_id: string | null; active: number;
+  id: string; code: string; name: string; short_name: string | null; echelon: string; parent_id: string | null; active: number;
   owner_user_id: string | null; owner_first: string | null; owner_last: string | null; members: number;
 }
 export interface OrgUnits { units: OrgUnit[] }

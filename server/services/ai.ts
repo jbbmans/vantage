@@ -17,6 +17,7 @@ import { periodClause } from './timeframes.ts';
 import { rangeProblems } from '../../shared/dateRange.ts';
 import { readableSubtree } from './dashboard.ts';
 import { limitOf } from './limits.ts';
+import type { AiModelUsage } from '../../shared/api/platform.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const state = { lockedAt: null as string | null, unlockUrl: null as string | null, lastErrorAt: null as string | null, lastErrorCode: null as string | number | null };
@@ -404,7 +405,7 @@ export function aiStatus(ctx: AppContext, { operator = false, userId = null as s
   };
   if (!operator) return base;
   const totals = ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens, COALESCE(SUM(failures), 0) AS failures FROM ai_usage_daily WHERE day = ?').get(day) as { requests: number; total_tokens: number; failures: number };
-  const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)) as Array<{ model: string; requests: number; total_tokens: number; failures: number }>;
+  const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)) as AiModelUsage[];
   return {
     ...base, daily: { ...totals, budget_tokens: limitOf(ctx, 'aiDailyTokens') }, by_model_30d: byModel,
     locked_at: state.lockedAt, unlock_url: state.unlockUrl, last_error_at: state.lastErrorAt, last_error_code: state.lastErrorCode,
