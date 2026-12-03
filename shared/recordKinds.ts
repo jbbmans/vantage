@@ -247,3 +247,10 @@ export interface LineageMove {
   reason?: string | null; before?: Record<string, unknown> | null;
 }
 export interface LineageResponse { moves: LineageMove[]; undo: { from_table: LineageTable } | null }
+
+/** An entry as its table holds it after a move or its undo, its JSON fields read back. A page reads it again by id. */
+export type StoredEntry = Record<string, unknown>;
+/** POST /api/records/:table/:id/move: where the entry is now, and the line of its history the move wrote. */
+export interface RecordMoved { table: LineageTable; id: string; lineage_id: string; record: StoredEntry }
+/** POST /api/records/:table/:id/undo-move: the entry put back where it was moved from. */
+export interface MoveUndone { table: LineageTable; id: string; record: StoredEntry }

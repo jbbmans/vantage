@@ -50,8 +50,8 @@ import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold, MemberExplanation,
-  LatestChanges, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync, PersonnelSyncSummary,
-  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
+  LatestChanges, MemberHistory, OrgAccess, OrgCaseGuidance, OrgList, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
+  PersonnelSyncSummary, PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
 import type { Ok, SessionsRevoked } from '../../shared/api/common.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
@@ -88,7 +88,7 @@ const orgOf = (req: Request) => req.org!;
 const refuseBackup = (content: Uint8Array | string) => { const problem = infrastructureFileProblem(content); if (problem) throw badRequest(problem, { code: 'infrastructure_file' }); };
 
 /** The organizations the caller holds a role in, or belongs to. */
-orgsRouter.get('/', wrap((req, res) => res.json({ organizations: orgSummaries(req.ctx, scopeFor(req.ctx, req.user, req)) })));
+orgsRouter.get('/', wrap((req, res) => res.json({ organizations: orgSummaries(req.ctx, scopeFor(req.ctx, req.user, req)) } satisfies OrgList)));
 
 // Everything past the list is the console proper: re-authenticated, as the Vantage Administrator console is.
 orgsRouter.use('/:orgId', requireSudo);
@@ -232,7 +232,7 @@ orgsRouter.get('/:orgId/members/:userId/history', inOrg('org.members', 'org.audi
   const userId = String(req.params.userId);
   const history = membershipHistory(req.ctx, userId, [org.id]);
   if (!history.length && !isOrgMember(req.ctx, org.id, userId)) throw notFound('No such member of this Unit Instance.');
-  res.json({ history });
+  res.json({ history } satisfies MemberHistory);
 }));
 
 orgsRouter.post('/:orgId/members/:userId/unlock', inOrg('org.members'), wrap((req, res) => {

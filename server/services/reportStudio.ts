@@ -9,7 +9,7 @@ import { canRead, finalCounselings, readableClause } from '../authz/records.ts';
 import { isRecordTable, hydrate } from './records.ts';
 import { trackOf } from './reports.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
-import type { ReportDraft, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
+import type { ReportDraft, ReportRevision, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
 
 export type { ReportDraft, Section, SourceRef, SourceSnapshot, StaleSource };
 
@@ -295,7 +295,7 @@ export interface RevisionRow {
   sections: string; source_snapshots: string; note: string | null; created_by: string; created_at: string;
 }
 
-export function getRevision(ctx: AppContext, reportId: string, revision: number) {
+export function getRevision(ctx: AppContext, reportId: string, revision: number): ReportRevision | null {
   const row = ctx.db.prepare('SELECT * FROM report_revisions WHERE report_id = ? AND revision = ?').get(reportId, revision) as RevisionRow | undefined;
   if (!row) return null;
   return {

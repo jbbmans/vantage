@@ -43,8 +43,6 @@ const SECTION: Partial<Record<CareerSection, string>> = { training: 'trainings',
 /** How much evidence a training holds, as a list says it (ADR-0025). Nothing when the list did not count it. */
 export const evidenceCount = (n?: number | null) => (n == null ? null : n === 0 ? <span className="text-ink-3">None</span> : <span className="fig">{n} {n === 1 ? 'file' : 'files'}</span>);
 
-/** An award as the list sends it: who entered it, and their name for anyone but them (ADR-0015). */
-type AwardRow = Award & { recorded_by?: string | null; recorder_name?: string };
 /** A leader's recommendation: an award somebody entered for the Marine it is about. */
 const recordedByOther = (r: { user_id: string; recorded_by?: string | null }) => Boolean(r.recorded_by && r.recorded_by !== r.user_id);
 
@@ -191,13 +189,13 @@ export default function Career({ section }: { section: CareerSection }) {
   const [counselingPane, setCounselingPane] = useState<'record' | 'worksheet'>('record');
   const [view, setView] = useState<any>(null);
   const [confirm, setConfirm] = useState<{ store: 'trainings' | 'awards' | 'counselings'; row: any } | null>(null);
-  const [moving, setMoving] = useState<{ store: 'trainings' | 'awards'; row: Training | AwardRow } | null>(null);
+  const [moving, setMoving] = useState<{ store: 'trainings' | 'awards'; row: Training | Award } | null>(null);
   const [citationOut, setCitationOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
   const [importing, setImporting] = useState(false);
   const me = identity?.user.id;
   const vis = prefs.defaultVisibility || 'private';
   const unit = identity?.homeUnitId || null;
-  const awardRows: AwardRow[] = awardPages.rows;
+  const awardRows: Award[] = awardPages.rows;
   // A training or an award of one's own saved as a draft (ADR-0030) opens on its page from ?draft=, as the form it was saved from.
   const restoreTraining = (p: Record<string, unknown>) => ({ ...emptyTraining(vis, unit), ...p }) as TrainingDraft;
   const restoreAward = (p: Record<string, unknown>) => ({ ...emptyAward(vis, unit), ...p }) as AwardDraft;
@@ -251,7 +249,7 @@ export default function Career({ section }: { section: CareerSection }) {
   const canMove = (r: { user_id: string; frozen_at: string | null; recorded_by?: string | null }) => r.user_id === me && !r.frozen_at && !recordedByOther(r);
   // After a move, or an undo, the entry lives somewhere else: open it there.
   const goTo = (entry: MovedEntry) => { setView(null); navigate(entryHref(entry.table, entry.id)); };
-  const startMove = (store: 'trainings' | 'awards', row: Training | AwardRow) => { setView(null); if (openId) setOpenId(''); setMoving({ store, row }); };
+  const startMove = (store: 'trainings' | 'awards', row: Training | Award) => { setView(null); if (openId) setOpenId(''); setMoving({ store, row }); };
   // The counseling open in the dialog, as the list now holds it, or as its own read does when the list does not: a step
   // taken in the dialog shows there at once.
   const readCounseling = foundTable === 'counselings' && foundRow?.id === view?.row?.id ? foundRow as Counseling : undefined;

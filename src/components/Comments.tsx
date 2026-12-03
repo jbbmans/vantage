@@ -11,7 +11,7 @@ import { discussionKey, keys, useDiscussion, useIdentity } from '@/lib/queries';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import {
   ANSWER_MAX, COMMENT_MAX, REQUEST_KIND_LABELS, REQUEST_MAX, REQUEST_STATE_LABELS, isRequestKind,
-  type DiscussionEntry, type RequestKind, type RequestState, type Speaker, type Told,
+  type Discussion as DiscussionRead, type DiscussionEntry, type RequestKind, type RequestState, type Speaker, type Told,
 } from '../../shared/workflowMessages';
 
 /**
@@ -137,7 +137,7 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
     try {
       await api.deleteComment(host.table, host.id, entry.id);
       // Off the page before the dialog gives focus back, so it is not handed to a button about to vanish.
-      qc.setQueryData<{ comments: DiscussionEntry[] }>(discussionKey(host), (old) => (old ? { comments: old.comments.filter((c) => c.id !== entry.id) } : old));
+      qc.setQueryData<DiscussionRead>(discussionKey(host), (old) => (old ? { comments: old.comments.filter((c) => c.id !== entry.id) } : old));
       say('Comment removed.');
       window.setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) composer.current?.focus({ preventScroll: true }); }, 120);
       refresh();

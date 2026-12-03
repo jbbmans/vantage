@@ -9,7 +9,7 @@ import { humanize, timeAgo } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { visualOf } from '../../shared/unitAnalytics';
 import { formatNumber } from '../../shared/metrics';
-import { TREND_DAYS, type ActivityItem, type InstanceDay, type ServiceDay, type Trend, type TrendDays, type TrendMetric } from '../../shared/trends';
+import { TREND_DAYS, type ActivityFeed, type InstanceDay, type ServiceDay, type Trend, type TrendDays, type TrendMetric } from '../../shared/trends';
 
 /**
  * The homes' Trends and Recent activity tiles (ADR-0054). A trend is a Unit Instance's or the service's counts day by day,
@@ -98,8 +98,8 @@ export function TrendTile({ scopes, metricsFor, queryKey, read }: {
 }
 
 /** An audit trail's newest entries: when, who and what. The full trail is a link away. */
-export function ActivityTile({ queryKey, read, link }: { queryKey: readonly unknown[]; read: (background: boolean, signal: AbortSignal) => Promise<{ items: ActivityItem[] }>; link: string }) {
-  const feed = useLiveHome<{ items: ActivityItem[] }>(queryKey, read);
+export function ActivityTile({ queryKey, read, link }: { queryKey: readonly unknown[]; read: (background: boolean, signal: AbortSignal) => Promise<ActivityFeed>; link: string }) {
+  const feed = useLiveHome<ActivityFeed>(queryKey, read);
   return (
     <Panel title={<span className="flex items-center gap-2"><Activity className="h-4 w-4 text-ink-3" aria-hidden />Recent activity</span>} subtitle="From the audit trail, EDIPIs left out" action={<Link className="link text-sm" to={link}>Audit trail</Link>}>
       {feed.isPending ? <Skeleton className="h-32" /> : !feed.data ? (

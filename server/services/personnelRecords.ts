@@ -15,6 +15,7 @@ import type {
   AccountStatus, PersonnelAssignment, PersonnelBulkResponse, PersonnelEvent, PersonnelInstance, PersonnelPersonRef, PersonnelRecordResponse,
   PersonnelResponsibility, PersonnelRosterResponse, PersonnelRosterRow,
 } from '../../shared/types.ts';
+import type { SupervisorCandidates } from '../../shared/api/org.ts';
 
 /**
  * Personnel as a structured record (ADR-0017). A Marine's account carries who they are (rank, grade, MOS, EAS); each
@@ -423,7 +424,7 @@ const SUPERVISOR_CHOICES = 10;
  * Members of this unit's Unit Instance the reader can see, to choose a supervisor from. Never the Marine themselves.
  * `more` says the search stopped at its limit with others still matching, so typing more of the name finds them.
  */
-export function supervisorCandidates(ctx: AppContext, scope: Scope, unitId: string, q: string, exceptId: string | null): { results: PersonnelPersonRef[]; more: boolean } {
+export function supervisorCandidates(ctx: AppContext, scope: Scope, unitId: string, q: string, exceptId: string | null): SupervisorCandidates {
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot manage members in that unit.');
   const orgId = orgOfUnit(ctx, unitId);
   const term = q.trim().toLowerCase().slice(0, 40);

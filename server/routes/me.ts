@@ -38,8 +38,13 @@ import { myRequests } from '../services/comments.ts';
 import { NOTICE_GROUPS } from '../../shared/notifications.ts';
 import { limitOf } from '../services/limits.ts';
 import { liveNotices } from '../services/announcements.ts';
-import type { Ok } from '../../shared/api/common.ts';
-import type { DigestPreview, EmailConfirmed, FormEdipiSaved, Identity, OtherSessionsRevoked, PasskeyAdded, PasskeyRegistrationOptions, PasskeyRemoved, Passkeys, PasswordChanged, ProfileSaved, Readiness, RecoveryCodes, SessionRevoked, Sessions, TotpSetup } from '../../shared/api/me.ts';
+import type { AccessLogPage, Ok } from '../../shared/api/common.ts';
+import type {
+  DigestPreview, EmailConfirmed, FitnessReports, FormEdipiSaved, Identity, MemberFitnessReports, MyAccessRow, MyActivityRow, OtherSessionsRevoked, PasskeyAdded,
+  PasskeyRegistrationOptions, PasskeyRemoved, Passkeys, PasswordChanged, ProfileSaved, Readiness, ReadinessRead, RecoveryCodes, SessionRevoked, Sessions, TotpSetup,
+} from '../../shared/api/me.ts';
+import type { NoticesMarkedRead } from '../../shared/notifications.ts';
+import type { ImportList } from '../../shared/recordTransfer.ts';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -159,7 +164,7 @@ meRouter.put('/edipi', wrap((req, res) => {
   res.json({ ok: true, changed: true, on_file: Boolean(edipi) } satisfies FormEdipiSaved);
 }));
 
-meRouter.get('/prefs', wrap((req, res) => { let prefs = {}; try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {} res.json(prefs); }));
+meRouter.get('/prefs', wrap((req, res) => { let prefs: Prefs = {}; try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {} res.json(prefs); }));
 
 meRouter.put('/prefs', wrap((req, res) => {
   const { db } = req.ctx;
@@ -255,7 +260,7 @@ meRouter.post('/imports', importBody, wrap(async (req, res) => {
   const filename = String(req.get('x-filename') || 'import').slice(0, 255);
   res.status(201).json(await stageImport(req.ctx, req.user, { buffer, filename, sessionId: req.sessionId }, req, clientIp(req)));
 }));
-meRouter.get('/imports', wrap((req, res) => res.json({ imports: listImports(req.ctx, req.user) })));
+meRouter.get('/imports', wrap((req, res) => res.json({ imports: listImports(req.ctx, req.user) } satisfies ImportList)));
 meRouter.get('/imports/:id', wrap((req, res) => res.json(getImport(req.ctx, req.user, String(req.params.id), req))));
 meRouter.put('/imports/:id', wrap((req, res) => res.json(planImport(req.ctx, req.user, String(req.params.id), req.body, req))));
 meRouter.post('/imports/:id/commit', wrap((req, res) => res.json(commitImport(req.ctx, req.user, String(req.params.id), req.body, req, clientIp(req)))));
@@ -352,14 +357,14 @@ const READINESS_SELECT = `SELECT r.pft_score, r.cft_score, r.rifle_qual, r.mcmap
   ${JEPES_READINESS_COLUMNS.map((c) => `r.${c}`).join(', ')}, rk.grade AS rank_grade, rk.abbr AS rank_abbr
   FROM users u LEFT JOIN readiness r ON r.user_id = u.id LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ?`;
 
-meRouter.get('/readiness', wrap((req, res) => res.json(req.ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness | undefined || {})));
+meRouter.get('/readiness', wrap((req, res) => res.json(req.ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness | undefined || ({} satisfies ReadinessRead))));
 meRouter.put('/readiness', wrap((req, res) => {
   const ctx = req.ctx;
   const body = parse(readinessSchema, req.body);
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   ctx.db.prepare('INSERT OR IGNORE INTO readiness (user_id, updated_at) VALUES (?, ?)').run(req.user.id, now());
   if (entries.length) ctx.db.prepare(`UPDATE readiness SET ${entries.map(([k]) => `${k} = ?`).join(', ')}, updated_at = ? WHERE user_id = ?`).run(...entries.map(([, v]) => v), now(), req.user.id);
-  res.json(ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness);
+  res.json((ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness) satisfies Readiness);
 }));
 meRouter.get('/readiness/:id', wrap((req, res) => {
   const ctx = req.ctx;
@@ -370,12 +375,12 @@ meRouter.get('/readiness/:id', wrap((req, res) => {
     if (!units.length) throw forbidden('You cannot open that readiness record.');
     audit(ctx, { actor_id: req.user.id, action: 'view_readiness', entity: 'user', entity_id: id, subject_id: id, unit_id: units[0], ip: clientIp(req) });
   }
-  res.json(ctx.db.prepare(READINESS_SELECT).get(id) as Readiness | undefined || {});
+  res.json(ctx.db.prepare(READINESS_SELECT).get(id) as Readiness | undefined || ({} satisfies ReadinessRead));
 }));
 
 // The fitness reports a Marine received (ADR-0047): theirs to enter, change and remove, and private unless they share
 // one. A leader who may open the Marine's readiness reads the shared ones, and every such read is audited.
-meRouter.get('/fitness-reports', wrap((req, res) => res.json({ reports: listOwnReports(req.ctx, req.user.id) })));
+meRouter.get('/fitness-reports', wrap((req, res) => res.json({ reports: listOwnReports(req.ctx, req.user.id) } satisfies FitnessReports)));
 meRouter.post('/fitness-reports', wrap((req, res) => {
   res.status(201).json(saveReport(req.ctx, req.user.id, null, parse(fitnessReportSchema, req.body)));
 }));
@@ -389,13 +394,13 @@ meRouter.delete('/fitness-reports/:id', wrap((req, res) => {
 meRouter.get('/readiness/:id/fitness-reports', wrap((req, res) => {
   const ctx = req.ctx;
   const id = String(req.params.id);
-  if (id === req.user.id) return res.json({ reports: listOwnReports(ctx, id), shared_only: false });
+  if (id === req.user.id) return res.json({ reports: listOwnReports(ctx, id), shared_only: false } satisfies MemberFitnessReports);
   const scope = scopeFor(ctx, req.user, req);
   const units = detailUnitsFor(ctx, scope, id);
   if (!units.length) throw forbidden('You cannot open that readiness record.');
   const reports = listSharedReports(ctx, id);
   audit(ctx, { actor_id: req.user.id, action: 'view_fitness_reports', entity: 'user', entity_id: id, subject_id: id, unit_id: units[0], detail: `${reports.length} shared`, ip: clientIp(req) });
-  res.json({ reports, shared_only: true });
+  res.json({ reports, shared_only: true } satisfies MemberFitnessReports);
 }));
 
 // A person's notices, each checked again as it is read: one about a record they may no longer open is not shown or
@@ -421,7 +426,7 @@ meRouter.put('/notifications/:id/read', wrap((req, res) => {
 }));
 meRouter.post('/notifications/read-all', wrap((req, res) => {
   const { group } = parse(z.object({ group: z.enum(NOTICE_GROUPS).optional() }), req.body ?? {});
-  res.json({ ok: true, updated: markAllRead(req.ctx, req.user, group ?? null) });
+  res.json({ ok: true, updated: markAllRead(req.ctx, req.user, group ?? null) } satisfies NoticesMarkedRead);
 }));
 
 /**
@@ -432,12 +437,12 @@ meRouter.get('/audit', wrap((req, res) => {
   const q = parse(auditQuery.pick({ before: true, limit: true }), req.query);
   const limit = q.limit ?? 100;
   const rows = req.ctx.db.prepare(`SELECT al.seq, al.id, al.action, al.entity, al.entity_id, al.detail, al.at, u.first_name, u.last_name, r.abbr AS rank_abbr FROM audit_log al LEFT JOIN users u ON u.id = al.actor_id LEFT JOIN ranks r ON r.id = u.rank_id
-    WHERE al.subject_id = ? AND al.actor_id <> ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(req.user.id, req.user.id, q.before ?? Number.MAX_SAFE_INTEGER, limit + 1) as Array<{ seq: number }>;
+    WHERE al.subject_id = ? AND al.actor_id <> ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(req.user.id, req.user.id, q.before ?? Number.MAX_SAFE_INTEGER, limit + 1) as MyAccessRow[];
   const page = rows.slice(0, limit);
   // An EDIPI in an entry's words goes out masked, as GET /me sends one (ADR-0033): a CAC correction names two, and the
   // one it replaced may be somebody else's. The query stays as it is; only what is shown is masked.
   for (const row of page) withoutEdipis(row);
-  res.json({ rows: page, next: rows.length > limit ? page.at(-1)!.seq : null });
+  res.json({ rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies AccessLogPage<MyAccessRow>);
 }));
 
 /**
@@ -476,7 +481,7 @@ meRouter.get('/activity', wrap((req, res) => {
     detail: words(r.detail),
     by: r.actor_id == null || ON_THE_ACCOUNT.has(r.action) ? 'account' as const : 'you' as const,
   }));
-  res.json({ rows: page, next: rows.length > limit ? page.at(-1)!.seq : null });
+  res.json({ rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies AccessLogPage<MyActivityRow>);
 }));
 
 meRouter.get('/digest/preview', wrap((req, res) => {

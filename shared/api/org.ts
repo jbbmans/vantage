@@ -4,9 +4,9 @@
  * Types only.
  */
 import type { OrgRole } from '../permissions.ts';
-import type { GoalProgress, Role } from '../types.ts';
+import type { GoalProgress, PersonnelPersonRef, Role } from '../types.ts';
 import type { InvitePayload } from './auth.ts';
-import type { UnitExplanation } from './common.ts';
+import type { AccessLogPage, UnitExplanation } from './common.ts';
 
 /** A Marine moved from one team to another: the roles carried and those that could not be, and what happened to their entries. */
 export interface MoveResult { roles: string[]; rolesSkipped: string[]; entriesMoved: number; recordsFrozen: number; claimsReleased: number; sessionsRevoked: number }
@@ -95,3 +95,19 @@ export interface UnitDashboard {
   }>;
   awards_pipeline: Array<{ status: string; n: number }>;
 }
+
+/** An entry of a unit's access log (GET /org/units/:unitId/audit): who did it and whom it was about, by name. */
+export interface UnitAccessRow {
+  seq: number; id: string; action: string; entity: string | null; entity_id: string | null; detail: string | null; at: string;
+  actor_id: string | null; subject_id: string | null; actor_first: string | null; actor_last: string | null; actor_rank: string | null;
+  subject_first: string | null; subject_last: string | null;
+}
+/** A unit's access log a page at a time, and the unit it is of. */
+export type UnitAccessLogPage = AccessLogPage<UnitAccessRow> & { unit_id: string };
+
+/** PUT /org/units/:unitId/members/:userId: the fields the change saved. */
+export interface MembershipSaved { ok: true; changed: string[] }
+/** A responsibility added to someone's record in a unit. */
+export interface ResponsibilityAdded { id: string }
+/** Who may be named someone's supervisor in a unit, matching a search; `more` when the search stopped at its limit. */
+export interface SupervisorCandidates { results: PersonnelPersonRef[]; more: boolean }

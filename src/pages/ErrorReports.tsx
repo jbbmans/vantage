@@ -21,7 +21,7 @@ import { formatDate, formatNumber, NO_VALUE, pluralFormatted } from '../../share
 import {
   AGE_BASIS_LABELS, COLUMN_ROLES, COLUMN_ROLE_LABELS, DRILL_LABELS, FLAG_LABELS, SINGLE_ROLES, STANDING_LABELS, guessRole, normalStatus,
   type ChangeFlag, type ColumnRole, type Drill, type DrillGroup, type DrillResult, type DrillRow, type ErrorFigure, type ErrorReportLayout, type ErrorReportPreview,
-  type ErrorReportType, type ErrorReportsOverview, type GroupLine, type SnapshotSummary, type Standing,
+  type ErrorReportType, type ErrorReportsOverview, type FiledSnapshot, type GroupLine, type SnapshotSummary, type Standing,
 } from '../../shared/errorReports';
 
 const errorKeys = {
@@ -519,7 +519,6 @@ function WithdrawDialog({ report, code, onClose, onDone }: { report: SnapshotSum
 // Filing a report
 
 type Step = 'file' | 'sheet' | 'columns' | 'preview' | 'done';
-type Filed = SnapshotSummary & { unit_id: string; type_id: string };
 
 /** The headings are chosen from the rows the upload's inspection shows, as the Import wizard's are. */
 const HEADING_ROWS = 20;
@@ -539,7 +538,7 @@ const listed = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).jo
 
 function FileDialog({ types, units, initial, onClose, onFiled }: {
   types: ErrorReportType[]; units: Array<{ id: string; label: string }>; initial: { unitId: string; typeId: string };
-  onClose: () => void; onFiled: (s: Filed) => void;
+  onClose: () => void; onFiled: (s: FiledSnapshot) => void;
 }) {
   useFocusBack();
   const toast = useToast();
@@ -563,7 +562,7 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
   // Null until the first preview, which ticks the statuses that usually mean closed when no earlier report says.
   const [closed, setClosed] = useState<string[] | null>(null);
   const [preview, setPreview] = useState<ErrorReportPreview | null>(null);
-  const [filed, setFiled] = useState<Filed | null>(null);
+  const [filed, setFiled] = useState<FiledSnapshot | null>(null);
   // The file read, and the unit and report it was read for: a step sent back to the first goes on with it.
   const [picked, setPicked] = useState<{ name: string; for: string } | null>(null);
   // What the server refused, by field, shown at the field until it is changed.
