@@ -162,10 +162,12 @@ export interface AiStatus {
   notice: string;
 }
 
+export interface AiModelUsage { model: string; requests: number; total_tokens: number; failures: number }
+
 /** What the Vantage Administrator console is told: every reader's use today, and the provider's standing. */
 export interface AiOperatorStatus extends Omit<AiStatus, 'daily'> {
   daily: { requests: number; total_tokens: number; failures: number; budget_tokens: number };
-  by_model_30d: Array<{ model: string; requests: number; total_tokens: number; failures: number }>;
+  by_model_30d: AiModelUsage[];
   locked_at: string | null; unlock_url: string | null; last_error_at: string | null; last_error_code: string | number | null;
   key_fingerprint: string | null; base_url: string;
 }
@@ -186,11 +188,14 @@ export interface Maradmin {
   read_at: string | null; saved_at: string | null;
 }
 
-/** Where the list came from and how fresh it is; `error` is what a sync this request waited for ran into. */
-export interface MaradminSync { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number; error: string | null }
+export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number }
 
 /** GET /api/maradmins: the newest MARADMINs and the feed's standing. */
-export interface MaradminList { rows: Maradmin[]; sync: MaradminSync }
+export interface MaradminList {
+  rows: Maradmin[];
+  /** Where the list came from and how fresh it is; `error` is what a sync this request waited for ran into. */
+  sync: MaradminSyncState & { error: string | null };
+}
 
 /** PUT /api/maradmins/:id/state: when the reader read and saved it, now. */
 export interface MaradminMark { ok: boolean; read_at: string | null; saved_at: string | null }

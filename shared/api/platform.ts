@@ -15,6 +15,7 @@ import type {
   AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
   RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
 } from './orgs.ts';
+import type { MaradminSyncState } from './misc.ts';
 
 // The deployment
 
@@ -390,19 +391,7 @@ export interface TaskResult { task: string; label: string; ok: boolean; summary:
 
 // AI assistance and the MARADMIN feed
 
-export interface AiModelUsage { model: string; requests: number; total_tokens: number; failures: number }
-/** The assistant as the Vantage Administrator console reads it: its state, today's spend, the last 30 days by model, and why it is locked. */
-export interface PlatformAiStatus {
-  enabled: boolean; configured: boolean; available: boolean; locked: boolean; provider: string; models: string[]; default_model: string;
-  workflows: ReadonlyArray<{ id: string; label: string; data: string }>;
-  notice: string;
-  daily: { requests: number; total_tokens: number; failures: number; budget_tokens: number };
-  by_model_30d: AiModelUsage[];
-  locked_at: string | null; unlock_url: string | null; last_error_at: string | null; last_error_code: string | number | null;
-  key_fingerprint: string | null; base_url: string;
-}
 export interface AiModels { models: string[] }
-export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number }
 /** A sync by hand: what it fetched, or that the feed is off. */
 export type MaradminSync = ({ updated: number; inserted: number; fetchedAt: string } | { disabled: true } | { fresh: true; fetchedAt: string | null }) & { state: MaradminSyncState };
 

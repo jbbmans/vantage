@@ -5,10 +5,11 @@ import type { Inventory } from '../../../shared/privacyInventory';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailSetup, EmailTest, FlagReport,
   InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView, MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess,
-  PlatformAccounts, PlatformAiStatus, PlatformAuditPage, PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs,
+  PlatformAccounts, PlatformAuditPage, PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs,
   PlatformOverview, PlatformStaff, PlatformUsage, ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, TaskResult, TemporaryPassword,
   UpgradeRecord, WithheldFlags,
 } from '../../../shared/api/platform';
+import type { AiOperatorStatus } from '../../../shared/api/misc';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { CourseEntry, CourseSourceRecord } from '../../../shared/courses';
 import type { UnitManagerRole } from '../../../shared/permissions';
@@ -77,9 +78,9 @@ export const platformInstanceOperations = () => api.get<InstanceOperationsReport
 export const platformReviewUpgrade = (id: string, note: string) => api.post<UpgradeRecord>(`/platform/upgrades/${enc(id)}/review`, { note });
 export const platformInstanceFeature = (orgId: string, flag: string, body: { withheld: boolean; reason?: string | null }) => api.put<WithheldFlags>(`/platform/orgs/${enc(orgId)}/features/${enc(flag)}`, body);
 export const platformRecovery = () => api.get<RecoveryReport>('/platform/recovery');
-export const platformAi = () => api.get<PlatformAiStatus>('/platform/ai');
+export const platformAi = () => api.get<AiOperatorStatus>('/platform/ai');
 export const platformAiDiscover = () => api.post<AiModels>('/platform/ai/discover');
-export const platformAiUnlock = () => api.post<PlatformAiStatus>('/platform/ai/unlock');
+export const platformAiUnlock = () => api.post<AiOperatorStatus>('/platform/ai/unlock');
 export const platformSyncMaradmins = () => api.post<MaradminSync>('/platform/maradmins/sync');
 export const platformIntegrity = () => api.get<Integrity>('/platform/integrity');
 /** Accounts whose authority crosses a line the role model draws (ADR-0013). Read-only. */
