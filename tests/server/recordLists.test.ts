@@ -489,7 +489,7 @@ test('Readiness reads only the reader’s own activities, and a cut of them woul
   } finally { await capped.close(); }
 });
 
-test('a leader\'s own activities among a unit\'s entries past the list cap are reached by paging and counted, and only the page is audited', async () => {
+test('a leader’s own activities among a unit’s entries past the list cap are reached by paging and counted, and only the page is audited', async () => {
   // The cap stands in for 20,000: the whole list is cut at it; the pages are not.
   const capped = await startApp({ VANTAGE_MAX_RECORDS_PER_USER: '40', VANTAGE_REGISTRATIONS_PER_15_MINUTES: '100' });
   try {
