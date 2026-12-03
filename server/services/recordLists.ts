@@ -18,7 +18,7 @@ import {
   type ActivityImportScreen, type ActivityListSummary, type ActivityQuality, type ActivitySort, type AwardListSummary, type CounselingListSummary, type ImportScreenRow,
   type ProjectChoices, type RecordListCount, type RecordListPage, type RecordListSummaries, type RecordListTable, type SummarizedTable, type TaskListSummary, type TrainingListSummary,
 } from '../../shared/recordLists.ts';
-import { TABLES, binClause, listedRows } from './records.ts';
+import { TABLES, binClause, listedRows, withPeopleNames } from './records.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { auditListedRecords } from './audit.ts';
 import { trackOf } from './reports.ts';
@@ -378,7 +378,10 @@ export function recordList<T extends RecordListTable>(ctx: AppContext, user: Ses
   const summary = !q.cursor && table !== 'projects' && table !== 'goals' ? summaryOf(ctx, user, scope, table as SummarizedTable, q, screen) : undefined;
   auditListedRecords(ctx, user.id, table, page.rows, ip);
   let rows = listedRows(ctx, user.id, table, page.rows, scope) as Row[];
-  if (activities) { const dup = duplicatesOnPage(ctx, user, scope, q.deleted, page.rows); rows = rows.map((r) => ({ ...r, duplicate: dup.has(String(r.id)) })); }
+  if (activities) {
+    const dup = duplicatesOnPage(ctx, user, scope, q.deleted, page.rows);
+    rows = withPeopleNames(ctx, user.id, rows).map((r) => ({ ...r, duplicate: dup.has(String(r.id)) }));
+  }
   if (table === 'projects') rows = withProjectCounts(ctx, user, scope, rows);
   return {
     rows: rows as unknown as RecordListPage<T>['rows'], next: page.next,

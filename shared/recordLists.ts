@@ -59,8 +59,11 @@ export interface RecordListFilters {
   trainings: CareerListFilters; awards: CareerListFilters; counselings: CareerListFilters;
 }
 
-/** An activity on a list, with whether another readable entry looks like the same work (shared/duplicates.ts). */
-export type ListedActivity = Activity & { duplicate: boolean };
+/**
+ * An activity on a list, with whether another readable entry looks like the same work (shared/duplicates.ts), and on
+ * someone else's entry their rank and last name.
+ */
+export type ListedActivity = Activity & { duplicate: boolean; owner_name?: string };
 /** A project on a list, with what is filed under it that the reader may read. */
 export type ListedProject = Project & { task_count: number; tasks_done: number; activity_count: number };
 export interface RecordListRows {
