@@ -1,6 +1,7 @@
 import type { DiagnosisSummary, IssueHow } from '../caseDiagnosis.ts';
 import type { WorkItemView } from '../caseView.ts';
 import type { suggestProcedure } from '../procedures.ts';
+import type { Procedure } from '../procedureTypes.ts';
 import type { Rejection } from './common.ts';
 
 /**
@@ -22,6 +23,9 @@ export interface SourceFileRow {
   scan_status: 'quarantined' | 'clean' | 'rejected' | 'skipped'; scan_detail: string | null; scanner: string | null; scanned_at: string | null;
   notes: string; created_at: string; deleted_at: string | null;
 }
+
+/** GET /api/work/sources: the reader's recent uploads, without their notes or content type. */
+export type SourceFileListed = Omit<SourceFileRow, 'content_type' | 'notes' | 'deleted_at'>;
 
 export interface SheetSummary { name: string; rows: number; columns: number; sample: string[][]; truncated: boolean }
 
@@ -60,6 +64,7 @@ export interface PreviewResult {
   notes: string[];
 }
 
+/** An import job as stored. GET /api/work/imports answers the reader's last fifty, GET /api/work/imports/:id one. */
 export interface ImportJobRow {
   id: string; source_file_id: string; user_id: string; unit_id: string | null; visibility: string;
   sheet_name: string; header_row: number; mapping: string; key_columns: string;
@@ -116,3 +121,13 @@ export interface CaseEntryResult { event: WorkEventRow; replayed: boolean }
 
 /** GET /api/work/items/:id/suggestion: the procedure the work's own words point to, and why, or null. */
 export type ProcedureSuggestion = ReturnType<typeof suggestProcedure>;
+
+/** GET /api/work/procedures: each procedure at its newest version, its steps counted, and the versions on file. */
+export interface ProcedureListEntry extends Pick<Procedure, 'key' | 'version' | 'title' | 'short' | 'family' | 'trigger' | 'objective' | 'authority'> {
+  references: string[];
+  steps: number;
+  versions: string[];
+}
+
+/** GET /api/work/procedures/:key: a procedure at its newest version and every version on file. */
+export interface ProcedureVersions { current: Procedure; versions: Procedure[] }
