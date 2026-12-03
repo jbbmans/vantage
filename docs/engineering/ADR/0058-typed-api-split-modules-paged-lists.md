@@ -49,9 +49,15 @@ no page read a whole record list (decision 6).
   `settings.ts`, `trends.ts`, `privacyInventory.ts` and others). A payload two routers send is defined once and
   imported by both. A server-local or page-local copy moved there and both sides import it, so a field added on the
   server is a type error in the page that does not expect it.
-- On the server each route's success body is checked against its type, `res.json(body satisfies T)`, or the service
-  it sends declares `T` as its return type. `satisfies` is erased: the emitted JavaScript of every route and service
-  touched only for its types was compared before and after and is the same. Error bodies are left as they were.
+- On the server every route's success body (418 of them) is checked against its type, `res.json(body satisfies T)`,
+  or the service it sends declares `T` as its return type. `satisfies` is erased: the emitted JavaScript of every route
+  and service touched only for its types was compared before and after and is the same. Error bodies are left as they
+  were. Where a payload is free-form by design (a spreadsheet's columns, a moved record's snapshot, a setting's earlier
+  value, a saved view, a form draft, an assistant's answer), its type says `unknown` for that field, never `any`.
+- A row read from the database is cast to its stored type where it is read, and the compiler cannot see a column that
+  type does not name. A probe read every record store as its owner and as a second reader and found four fields sent
+  but not declared (when an activity was kept as one, the catalog entry a course was checked against, a counseling's
+  stored particulars, and a task's setter and holder names in a list); each is now declared as sent.
 - On the client every call names its type, and the transport's default is `unknown`, so a call without one cannot be
   read without a type error. The hand casts, `useQuery<T>` re-typings and `any` annotations the typed calls made
   redundant are gone.
@@ -146,7 +152,8 @@ which the thread's own page hides and `GET /items/:id/threads` already refused.
 
 ## Consequences
 
-- A route whose body changes without its type changing, or a page reading a field no route sends, no longer compiles.
+- A route whose body changes without its type changing, or a page reading a field no route sends, no longer compiles,
+  except a column a database row carries that its stored type does not name (decision 2).
   A new call must name its type (the transport answers `unknown`), and the `api` guard fails the lint for a call or
   hook whose result holds `any`.
 - Two entry files (`reportCenter.ts`, `db/index.ts`) only gather; new code goes in the module of its concern.

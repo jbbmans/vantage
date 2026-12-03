@@ -15,8 +15,8 @@ Today says when the reader holds more open tasks or goals than it lists; sorting
 entries asks the reader to narrow the list.
 
 - **One typed contract.** `src/lib/api.ts` is one module per server router. Every response body has one type in
-  `shared/`, which the route checks (`satisfies`, so the emitted JavaScript is unchanged) and the page reads. A call
-  without a type answers `unknown`. Typing found pages reading fields no route sends (an attachment's name, the mailbox
+  `shared/`, which the route checks (`satisfies`, so the emitted JavaScript is unchanged) and the page reads: all 418
+  success bodies are checked. A call without a type answers `unknown`. Typing found pages reading fields no route sends (an attachment's name, the mailbox
   plan's link, the MARADMIN sync's answers, a staff account action's temporary password), each now read as sent.
 - **The `any` budget** also counts API calls and hooks whose answer holds `any`: 260 of 404 calls did, none do now.
   Explicit `any`: client 165 to 52, server 4 to 1, shared 3 to 2.
