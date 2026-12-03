@@ -248,7 +248,7 @@ export function unitOverview(ctx: AppContext, unitId: string, opts: { from: stri
     ? db.prepare(`SELECT * FROM goals WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status IN ('active', 'achieved') ORDER BY period_end IS NULL, period_end LIMIT 24`).all(JSON.stringify(goalIds))
     : [];
   const goals = withTypedProgress(ctx, goalRows as never).map((g) => ({
-    id: g.id, title: g.title, status: g.status, unit_id: g.unit_id, period_end: g.period_end, unit_label: g.unit_label,
+    id: g.id, title: g.title, status: g.status, unit_id: g.unit_id!, period_end: g.period_end, unit_label: g.unit_label,
     target_value: g.target_value, current_value: g.current_value, progress: g.progress ?? null,
   }));
 

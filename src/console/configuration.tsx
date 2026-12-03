@@ -342,7 +342,7 @@ export function UnitRoles({ org }: { org: OrgSummary }) {
     if (!editing) return;
     const body = { unit_id: shownUnit, name: editing.name, description: editing.description || null, color: editing.color || null, position: Number(editing.position) || 0, permissions: editing.permissions };
     const r = await act('Role saved.', () => (editing.id ? api.updateRole(editing.id, body) : api.createRole(body)), refresh);
-    if (r) { if ((r as { sessionsRevoked?: number }).sessionsRevoked) toast.info('Everyone who holds it was signed out so the change applies.'); setEditing(null); }
+    if (r) { if ('sessionsRevoked' in r && r.sessionsRevoked) toast.info('Everyone who holds it was signed out so the change applies.'); setEditing(null); }
   };
   const toggle = (bit: number) => setEditing((e) => (e ? { ...e, permissions: e.permissions & bit ? e.permissions & ~bit : e.permissions | bit } : e));
   const unitPeople = (members.data?.members ?? []).filter((m) => m.active && m.units.some((u) => u.unit_id === shownUnit));
