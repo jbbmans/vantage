@@ -10,6 +10,7 @@ import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { usePlace } from '@/lib/place';
+import type { Maradmin, MaradminList } from '../../shared/api/misc';
 
 export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
   const place = usePlace();
@@ -22,12 +23,12 @@ export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
   const [filter, setFilter] = useState<'all' | 'unread' | 'saved'>('all');
   const [open, setOpen] = useParam('open');
   const [aiOut, setAiOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
-  const rows: any[] = useMemo(() => data?.rows || [], [data]);
-  const tags = useMemo(() => [...new Set(rows.flatMap((r) => r.tags || []))].sort() as string[], [rows]);
+  const rows = useMemo(() => data?.rows || [], [data]);
+  const tags = useMemo(() => [...new Set(rows.flatMap((r) => r.tags || []))].sort(), [rows]);
   const list = useMemo(() => rows.filter((r) => (tag === 'all' || (r.tags || []).includes(tag)) && (filter === 'all' || (filter === 'unread' ? !r.read_at : Boolean(r.saved_at))) && (!q.trim() || `${r.number} ${r.title} ${r.summary}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, tag, filter, q]);
   const current = rows.find((r) => r.number === open);
-  const mark = async (r: any, patch: { read?: boolean; saved?: boolean }) => {
-    try { const res = await api.maradminState(r.id, patch); qc.setQueryData(keys.maradmins, (d: any) => d ? { ...d, rows: d.rows.map((x: any) => (x.id === r.id ? { ...x, read_at: res.read_at, saved_at: res.saved_at } : x)) } : d); }
+  const mark = async (r: Maradmin, patch: { read?: boolean; saved?: boolean }) => {
+    try { const res = await api.maradminState(r.id, patch); qc.setQueryData<MaradminList>(keys.maradmins, (d) => d ? { ...d, rows: d.rows.map((x) => (x.id === r.id ? { ...x, read_at: res.read_at, saved_at: res.saved_at } : x)) } : d); }
     catch (e) { toast.error(api.errorText(e)); }
   };
   useEffect(() => { setAiOut(null); if (current && !current.read_at) mark(current, { read: true }); // eslint-disable-next-line react-hooks/exhaustive-deps

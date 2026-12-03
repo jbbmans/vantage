@@ -1,19 +1,14 @@
 import type { AppContext } from '../context.ts';
-import { buildAnalysis, type Analysis } from '../../shared/analytics.ts';
+import { buildAnalysis } from '../../shared/analytics.ts';
 import { areasFor, trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { previousRange, formatDTG } from '../../shared/metrics.ts';
 import { hydrate, withGoalProgress } from './records.ts';
-import { periodBounds, reportUnits, subjectWhere, type ReportUnit } from './reports.ts';
+import { periodBounds, reportUnits, subjectWhere } from './reports.ts';
 import { periodClause } from './timeframes.ts';
 import { isoDay, zonedNow } from '../lib/clock.ts';
+import type { AnalysisReport } from '../../shared/api/misc.ts';
 
-
-export interface AnalysisReport extends Analysis {
-  subject: string; person: { first_name: string; last_name: string; mos: string | null; rank_abbr: string | null } | undefined;
-  /** About another Marine, the unit it was drawn for (the anchor), and every unit it was drawn from, that one first. */
-  unit: ReportUnit | undefined; units: ReportUnit[];
-  track: Track; generatedAt: string; label: string; metricsConfig: AppContext['runtime']['metrics'];
-}
+export type { AnalysisReport };
 
 export function buildAnalysisReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; track?: Track | null }): AnalysisReport {
   const bounds = periodBounds(opts.period, opts.from, opts.to, ctx.config.timezone);

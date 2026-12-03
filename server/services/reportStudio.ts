@@ -9,24 +9,9 @@ import { canRead, finalCounselings, readableClause } from '../authz/records.ts';
 import { isRecordTable, hydrate } from './records.ts';
 import { trackOf } from './reports.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
+import type { ReportDraft, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
 
-export interface ReportDraft {
-  id: string; user_id: string; subject_id: string; unit_id: string | null; visibility: string;
-  title: string; period_start: string; period_end: string; track: string;
-  latest_revision: number; version: number; deleted_at: string | null; created_at: string; updated_at: string;
-}
-
-export interface Section { heading: string; body: string; source_ids?: string[] }
-
-export interface SourceRef { table: RecordTable; id: string; version: number }
-
-export interface SourceSnapshot extends SourceRef {
-  title: string; date: string | null; user_id: string;
-  quantity: number | null; unit_label: string | null;
-  dollar_amount: number | null; dollar_type: string | null; result: string | null;
-}
-
-export interface StaleSource { table: string; id: string; title: string; expected_version: number; actual_version: number | null; reason: string }
+export type { ReportDraft, Section, SourceRef, SourceSnapshot, StaleSource };
 
 const SOURCE_TABLES = new Set(['activities', 'trainings', 'awards', 'counselings']);
 
@@ -315,7 +300,7 @@ export function getRevision(ctx: AppContext, reportId: string, revision: number)
   if (!row) return null;
   return {
     ...row,
-    sections: JSON.parse(row.sections || '[]') as Section[],
+    sections: JSON.parse(row.sections || '[]') as SavedSection[],
     source_snapshots: JSON.parse(row.source_snapshots || '[]') as SourceSnapshot[],
   };
 }
@@ -326,7 +311,7 @@ export function listRevisions(ctx: AppContext, reportId: string) {
             u.first_name, u.last_name
        FROM report_revisions r JOIN users u ON u.id = r.created_by
       WHERE r.report_id = ? ORDER BY r.revision DESC`
-  ).all(reportId) as Array<Record<string, unknown>>;
+  ).all(reportId) as RevisionListing[];
   return rows;
 }
 

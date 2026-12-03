@@ -6,17 +6,6 @@ import { useToast } from '@/components/ui/toast';
 import { DateText, StatusBadge } from '@/components/common';
 import * as api from '@/lib/api';
 
-interface WorkRow {
-  id: string;
-  title: string;
-  reference: string | null;
-  due_date: string | null;
-  state: string;
-  claimed_by: string | null;
-  source_file_id: string | null;
-  version: number;
-}
-
 export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; unitId: string | null; canAdd: boolean }) {
   const toast = useToast();
   const [title, setTitle] = useState('');
@@ -28,7 +17,7 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
     queryFn: () => api.listWorkItems({ project_id: projectId, unit_id: unitId || undefined, limit: 200 }),
     enabled: Boolean(projectId),
   });
-  const items: WorkRow[] = data?.items || [];
+  const items = data?.items || [];
 
   const add = async () => {
     const text = title.trim();

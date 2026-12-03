@@ -54,7 +54,7 @@ export default function ReportAnalysis({ q, areaLabel, onDownload }: { q: Q; are
   // another Marine's analysis is audited, so it is not read again on focus or failure either.
   const { period, from, to, track, user_id, unit_id } = q;
   const ask = useMemo(() => ({ period, from, to, track, user_id, unit_id }), [period, from, to, track, user_id, unit_id]);
-  const query = useQuery<Analysis & { label: string; subject: string }>({ queryKey: keys.analysis(ask), queryFn: () => api.reportAnalysis(ask), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
+  const query = useQuery({ queryKey: keys.analysis(ask), queryFn: () => api.reportAnalysis(ask), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [ledgerShown, setLedgerShown] = useState(LEDGER_PAGE);
   const ledgerId = useId();

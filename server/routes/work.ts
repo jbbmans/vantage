@@ -27,19 +27,26 @@ import { isoDate } from '../../shared/schemas.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
 import { BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
 import { limitOf } from '../services/limits.ts';
+import type { BulkWorkResponse, HandoffCandidate } from '../../shared/bulkWork.ts';
+import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../shared/caseView.ts';
+import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
+import type {
+  CaseEntryResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
+  WorkItemList, WorkView, WorkViewRow,
+} from '../../shared/api/work.ts';
 
 export const workRouter = Router();
 workRouter.use(requireAuth);
 
 workRouter.post('/bulk/preview', wrap((req, res) => {
-  res.json(previewBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body)));
+  res.json(previewBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body)) satisfies BulkWorkResponse);
 }));
 workRouter.post('/bulk', wrap((req, res) => {
-  res.json(runBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body), req.get('idempotency-key') || ''));
+  res.json(runBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body), req.get('idempotency-key') || '') satisfies BulkWorkResponse);
 }));
 workRouter.post('/bulk/candidates', wrap((req, res) => {
   const { ids } = parse(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(BULK_WORK_LIMIT) }), req.body);
-  res.json(bulkHandoffCandidates(req.ctx, req.user, scopeFor(req.ctx, req.user, req), [...new Set(ids)]));
+  res.json(bulkHandoffCandidates(req.ctx, req.user, scopeFor(req.ctx, req.user, req), [...new Set(ids)]) satisfies HandoffCandidate[]);
 }));
 
 const uploadBody: express.RequestHandler = (req, res, next) =>
@@ -55,7 +62,7 @@ workRouter.post('/sources', uploadBody, wrap(async (req, res) => {
     filename, contentType: String(req.get('content-type') || 'application/octet-stream'), buffer, unitId, visibility,
   }, req.sessionId);
   audit(req.ctx, { actor_id: req.user.id, action: 'upload_source', entity: 'source_files', entity_id: row.id, unit_id: row.unit_id, detail: `${row.filename} (${row.byte_size} bytes, scan ${row.scan_status})`, ip: clientIp(req) });
-  res.status(201).json(row);
+  res.status(201).json(row satisfies SourceFileRow);
 }));
 
 workRouter.get('/sources', wrap((req, res) => {
@@ -70,7 +77,7 @@ workRouter.get('/sources', wrap((req, res) => {
 workRouter.get('/sources/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const row = readableSource(req.ctx, req.user, scope, String(req.params.id));
-  res.json({ source: row, ...inspectSource(req.ctx, row) });
+  res.json({ source: row, ...inspectSource(req.ctx, row) } satisfies SourceInspection);
 }));
 
 const planSchema = z.object({
@@ -95,7 +102,7 @@ const planFrom = (body: unknown): { plan: ImportPlan; sourceId: string } => {
 workRouter.post('/imports/preview', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const { plan, sourceId } = planFrom(req.body);
-  res.json(previewImport(req.ctx, req.user, scope, plan, sourceId));
+  res.json(previewImport(req.ctx, req.user, scope, plan, sourceId) satisfies PreviewResult);
 }));
 
 workRouter.post('/imports', wrap((req, res) => {
@@ -104,7 +111,7 @@ workRouter.post('/imports', wrap((req, res) => {
   const key = req.get('idempotency-key') ? String(req.get('idempotency-key')).slice(0, 120) : null;
   const job = runImport(req.ctx, req.user, scope, plan, sourceId, key);
   audit(req.ctx, { actor_id: req.user.id, action: 'run_import', entity: 'import_jobs', entity_id: job.id, unit_id: job.unit_id, detail: `${job.inserted_rows} new, ${job.updated_rows} updated, ${job.unchanged_rows} unchanged, ${job.rejected_rows} rejected`, ip: clientIp(req) });
-  res.status(201).json(job);
+  res.status(201).json(job satisfies ImportJobResult);
 }));
 
 workRouter.get('/imports', wrap((req, res) => {
@@ -142,7 +149,7 @@ workRouter.get('/items', wrap((req, res) => {
     unitId: q.unit_id ?? null, state: q.state ?? null, stage: q.stage ?? null, active: Boolean(q.active), claimed: q.claimed ?? null, q: q.q ?? null, projectId: q.project_id ?? null,
     procedure: q.procedure ?? null,
     dueBefore: q.due_before ?? null, sort: q.sort ?? null, direction: q.direction, limit: q.limit, offset: q.offset, diagnose: true,
-  }));
+  }) satisfies WorkItemList);
 }));
 
 // Overdue checks compare YYYY-MM-DD text, so any other format reads as overdue or never due. Blank clears.
@@ -163,12 +170,12 @@ workRouter.post('/items', wrap((req, res) => {
   res.status(201).json(createItem(req.ctx, req.user, scope, {
     unit_id: q.unit_id ?? null, title: q.title, reference: q.reference ?? null,
     due_date: q.due_date || null, project_id: q.project_id ?? null, visibility: q.visibility,
-  }));
+  }) satisfies WorkItemView);
 }));
 
 workRouter.get('/items/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(itemDetail(req.ctx, req.user, scope, String(req.params.id)));
+  res.json(itemDetail(req.ctx, req.user, scope, String(req.params.id)) satisfies WorkItemDetail);
 }));
 
 // A case's questions and review requests (ADR-0031): asked of one named person, kept with the case, apart from its sealed
@@ -185,11 +192,11 @@ workRouter.get('/items/:id/people', wrap((req, res) => { res.json(listSpeakers(.
 workRouter.post('/items/:id/example', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const body = parse(exampleSchema, req.body);
-  res.status(201).json(validateExample(req.ctx, req.user, scope, String(req.params.id), { text: body.text, section: body.section ?? null }, clientIp(req)));
+  res.status(201).json(validateExample(req.ctx, req.user, scope, String(req.params.id), { text: body.text, section: body.section ?? null }, clientIp(req)) satisfies GuidanceRecord);
 }));
 workRouter.post('/items/:id/example/withdraw', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(withdrawExample(req.ctx, req.user, scope, String(req.params.id), parse(retireSchema, req.body).reason, clientIp(req)));
+  res.json(withdrawExample(req.ctx, req.user, scope, String(req.params.id), parse(retireSchema, req.body).reason, clientIp(req)) satisfies GuidanceRecord);
 }));
 
 const versionOf = (body: unknown) => {
@@ -200,12 +207,12 @@ const versionOf = (body: unknown) => {
 workRouter.post('/items/:id/claim', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const item = claimItem(req.ctx, req.user, scope, String(req.params.id), versionOf(req.body));
-  res.json(item);
+  res.json(item satisfies WorkItemView);
 }));
 
 workRouter.post('/items/:id/release', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(releaseItem(req.ctx, req.user, scope, String(req.params.id), versionOf(req.body)));
+  res.json(releaseItem(req.ctx, req.user, scope, String(req.params.id), versionOf(req.body)) satisfies WorkItemView);
 }));
 
 const patchSchema = z.object({
@@ -224,7 +231,7 @@ workRouter.patch('/items/:id', wrap((req, res) => {
   res.json(updateItem(req.ctx, req.user, scope, String(req.params.id), {
     state: q.state, acknowledge_source_change: q.acknowledge_source_change,
     title: q.title, reference: q.reference, due_date: q.due_date, project_id: q.project_id,
-  }, q.version ?? null));
+  }, q.version ?? null) satisfies WorkItemView);
 }));
 
 const actionSchema = z.object({
@@ -249,14 +256,14 @@ workRouter.post('/items/:id/actions', wrap((req, res) => {
   if (!result.replayed) {
     audit(req.ctx, { actor_id: req.user.id, action: 'work_action', entity: 'work_items', entity_id: String(req.params.id), unit_id: result.item.unit_id, detail: q.kind, ip: clientIp(req) });
   }
-  res.status(result.replayed ? 200 : 201).json(result);
+  res.status(result.replayed ? 200 : 201).json(result satisfies WorkActionResult);
 }));
 
 workRouter.get('/workload', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const unitId = String(req.query.unit_id || '');
   if (!unitId) throw forbidden('Choose a unit.');
-  res.json(teamWorkload(req.ctx, req.user, scope, unitId, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>, 30)));
+  res.json(teamWorkload(req.ctx, req.user, scope, unitId, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>, 30)) satisfies WorkloadResponse);
 }));
 
 workRouter.get('/procedures', wrap((_req, res) => {
@@ -277,46 +284,46 @@ workRouter.get('/items/:id/suggestion', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const detail = itemDetail(req.ctx, req.user, scope, String(req.params.id));
   const data = detail.item.data as Record<string, string>;
-  res.json(suggestProcedure(detail.item.title, detail.item.reference, ...Object.values(data || {})));
+  res.json(suggestProcedure(detail.item.title, detail.item.reference, ...Object.values(data || {})) satisfies ProcedureSuggestion);
 }));
 
 workRouter.post('/items/:id/entries', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const key = req.get('idempotency-key') ? String(req.get('idempotency-key')).slice(0, 120) : null;
   const result = recordEntry(req.ctx, req.user, scope, String(req.params.id), req.body, key);
-  res.status(result.replayed ? 200 : 201).json(result);
+  res.status(result.replayed ? 200 : 201).json(result satisfies CaseEntryResult);
 }));
 
 workRouter.post('/items/:id/stage', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(changeStage(req.ctx, req.user, scope, String(req.params.id), req.body));
+  res.json(changeStage(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
 }));
 
 workRouter.get('/items/:id/handoff-candidates', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(handoffCandidates(req.ctx, req.user, scope, String(req.params.id)));
+  res.json(handoffCandidates(req.ctx, req.user, scope, String(req.params.id)) satisfies HandoffCandidate[]);
 }));
 
 workRouter.post('/items/:id/handoff', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(handOff(req.ctx, req.user, scope, String(req.params.id), req.body));
+  res.json(handOff(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
 }));
 
 workRouter.post('/items/:id/calculate', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const step = typeof req.body?.step === 'string' ? req.body.step.slice(0, 60) : null;
-  res.status(201).json(calculate(req.ctx, req.user, scope, String(req.params.id), step));
+  res.status(201).json(calculate(req.ctx, req.user, scope, String(req.params.id), step) satisfies WorkEventRow);
 }));
 
 workRouter.post('/items/:id/procedure', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const key = String((req.body as { key?: unknown })?.key || '');
-  res.json(applyProcedure(req.ctx, req.user, scope, String(req.params.id), key));
+  res.json(applyProcedure(req.ctx, req.user, scope, String(req.params.id), key) satisfies WorkItemRow);
 }));
 
 workRouter.get('/views', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(listViews(req.ctx, req.user, scope));
+  res.json(listViews(req.ctx, req.user, scope) satisfies WorkView[]);
 }));
 
 const viewSchema = z.object({
@@ -330,7 +337,7 @@ const viewSchema = z.object({
 workRouter.post('/views', wrap((req, res) => {
   const q = parse(viewSchema, req.body);
   const scope = scopeFor(req.ctx, req.user, req);
-  res.status(201).json(saveView(req.ctx, req.user, scope, { id: q.id ?? null, name: q.name, unit_id: q.unit_id ?? null, shared: q.shared, config: q.config }));
+  res.status(201).json(saveView(req.ctx, req.user, scope, { id: q.id ?? null, name: q.name, unit_id: q.unit_id ?? null, shared: q.shared, config: q.config }) satisfies WorkViewRow);
 }));
 
 workRouter.delete('/views/:id', wrap((req, res) => {

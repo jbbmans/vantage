@@ -8,7 +8,8 @@ import { useToast } from '@/components/ui/toast';
 import { PageShell, ScrollRegion, Table } from '@/components/common';
 import { clientVisual, VisualView } from '@/components/analytics';
 import { QueryFailure } from '@/components/QueryFailure';
-import { SamplePreview, ScanNotice, type ImportSource, type Inspection } from '@/components/ImportWizard';
+import { SamplePreview, ScanNotice } from '@/components/ImportWizard';
+import type { SourceFileRow, SourceInspection } from '../../shared/api/work';
 import { can, useIdentity } from '@/lib/queries';
 import { subtreeOf, useView, viewLabel } from '@/lib/view';
 import { usePlace } from '@/lib/place';
@@ -552,8 +553,8 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
   const [typeId, setTypeId] = useState(types.some((t) => t.id === initial.typeId) ? initial.typeId : types[0]?.id ?? '');
   const [asOf, setAsOf] = useState(todayIso());
   const [note, setNote] = useState('');
-  const [source, setSource] = useState<ImportSource | null>(null);
-  const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [source, setSource] = useState<SourceFileRow | null>(null);
+  const [inspection, setInspection] = useState<SourceInspection | null>(null);
   const [layout, setLayout] = useState<ErrorReportLayout | null>(null);
   const [sheetName, setSheetName] = useState('');
   const [headerRow, setHeaderRow] = useState(1);
@@ -599,8 +600,8 @@ function FileDialog({ types, units, initial, onClose, onFiled }: {
       // Shared with the unit when the filer belongs to it. Filed for a unit beneath theirs, it stays the filer's own
       // upload, since the intake shares a file only with a unit its uploader belongs to; the report keeps every row either way.
       const member = Boolean(identity?.memberships.some((m) => m.unit_id === unitId));
-      const uploaded: ImportSource = await api.uploadSource(file, member ? { unitId, visibility: 'unit' } : { unitId: null, visibility: 'private' });
-      const [detail, last] = await Promise.all([api.inspectSource(uploaded.id) as Promise<Inspection>, api.errorReportLayout(unitId, typeId)]);
+      const uploaded = await api.uploadSource(file, member ? { unitId, visibility: 'unit' } : { unitId: null, visibility: 'private' });
+      const [detail, last] = await Promise.all([api.inspectSource(uploaded.id), api.errorReportLayout(unitId, typeId)]);
       setSource(uploaded); setInspection(detail); setLayout(last.layout);
       setSheetName(last.layout && detail.sheets.some((s) => s.name === last.layout!.sheet_name) ? last.layout.sheet_name : detail.sheets[0]?.name || '');
       setHeaderRow(Math.min(last.layout?.header_row ?? 1, HEADING_ROWS));
