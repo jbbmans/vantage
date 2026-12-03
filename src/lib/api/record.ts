@@ -2,6 +2,9 @@ import type { AssignedItem } from '../../../shared/caseView';
 import type { DutyCandidatesResponse, DutyOptionsResponse, DutyStatus } from '../../../shared/duty';
 import type { DutyReviewQueueResponse } from '../../../shared/dutyReview';
 import type { MoveCandidatesResponse, TimelineResponse } from '../../../shared/recordKinds';
+import type {
+  ActivityImportScreen, ImportScreenRow, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable, SummarizedTable,
+} from '../../../shared/recordLists';
 import type { RecordRows } from '../../../shared/types';
 import { api, qs, request } from './client.ts';
 
@@ -36,6 +39,26 @@ export const dutySummary = () => api.get<DutySummary>('/record/duty/summary');
 export type DutyReviewQueue = DutyReviewQueueResponse<RecordRows['duties']>;
 /** The duty waiting for the reader's decision, in one unit they review it in or all of them. */
 export const dutyReviewQueue = (unitId?: string | null) => api.get<DutyReviewQueue>(`/record/duty/review-queue${unitId ? `?unit_id=${encodeURIComponent(unitId)}` : ''}`);
+
+// The record lists a page at a time (ADR-0032 §1): what the reader may read is decided on the server before a page is
+// cut, so the filters only narrow it; the first page says how many the list holds and what it adds up.
+/** A list's filters as its query: a flag that is set as 1, one that is not left out. */
+const listQuery = (filters: object, more: Record<string, string | number | null | undefined> = {}) =>
+  qs({ ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, typeof v === 'boolean' ? (v ? '1' : undefined) : (v as string | number | null | undefined)])), ...more });
+/** One page of a list in its order; `next` asks for the page after it and is null on the last. */
+export const recordListPage = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], cursor?: string | null, limit?: number) =>
+  api.get<RecordListPage<T>>(`/record/lists/${table}?${listQuery(filters, { cursor, limit })}`);
+/** What a list adds up with its filters, without reading a page of it. */
+export const recordListSummary = <T extends SummarizedTable>(table: T, filters: RecordListFilters[T]) =>
+  api.get<RecordListSummaries[T]>(`/record/lists/${table}/summary?${listQuery(filters)}`);
+/** How many rows a list holds with its filters, counted up to a thousand. */
+export const recordListCount = <T extends RecordListTable>(table: T, filters: RecordListFilters[T]) =>
+  api.get<RecordListCount>(`/record/lists/${table}/count?${listQuery(filters)}`);
+/** The projects the reader may file an entry or a task under, with the one a form already holds when they may read it. */
+export const projectChoices = (include?: string | null) => api.get<ProjectChoices>(`/record/lists/projects/choices${include ? `?include=${encodeURIComponent(include)}` : ''}`);
+/** A CSV file's rows screened against the reader's own activities: which update one, and which repeat one. */
+export const screenActivityImport = (rows: ImportScreenRow[]) => api.post<ActivityImportScreen>('/record/lists/activities/screen', { rows });
+
 export const recordDrafts = () => api.get('/record/drafts');
 export const draftFromWork = (workItemId: string) => api.post('/record/drafts/from-work', { work_item_id: workItemId });
 export const updateDraft = (id: string, body: Record<string, unknown>) => api.put(`/record/drafts/${encodeURIComponent(id)}`, body);
