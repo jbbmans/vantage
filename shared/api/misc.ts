@@ -5,7 +5,7 @@ import type { CatalogEntry, MetricFigure, MetricPoint } from '../metricEngine.ts
 import type { Metrics } from '../metrics.ts';
 import type { Narrative } from '../narrative.ts';
 import type { RecordTable } from '../schemas.ts';
-import type { Activity } from '../types.ts';
+import type { Activity, Timeframed } from '../types.ts';
 import type { CaseWork } from '../writer/compose.ts';
 import type { PackageGroup } from '../writer/package.ts';
 import type { WorksheetBlocks } from '../writer/worksheet.ts';
@@ -105,10 +105,14 @@ export interface ReportUnit { id: string; name: string; short_name: string | nul
 /** Whom a report is about. */
 export interface ReportPerson { first_name: string; last_name: string; mos: string | null; rank_abbr: string | null; rank_grade: string | null }
 
-/** An entry as a report reads it: what the narrative, the package, the worksheet and the measures use, and nothing else. */
+/**
+ * An entry as a report reads it: what the narrative, the package, the worksheet and the measures use, and nothing else.
+ * The whole timeframe is selected, so each part of it is there, null at most.
+ */
 export type ReportActivity = Pick<Activity,
-  'id' | 'unit_id' | 'visibility' | 'date' | 'end_date' | 'start_time' | 'end_time' | 'ongoing' | 'title' | 'category' | 'eval_area'
-  | 'quantity' | 'unit_label' | 'dollar_amount' | 'dollar_type' | 'result' | 'organization' | 'system' | 'status'>;
+  'id' | 'unit_id' | 'visibility' | 'date' | 'title' | 'category' | 'eval_area'
+  | 'quantity' | 'unit_label' | 'dollar_amount' | 'dollar_type' | 'result' | 'organization' | 'system' | 'status'>
+  & Required<Pick<Timeframed, 'end_date' | 'start_time' | 'end_time' | 'ongoing'>>;
 
 /** GET /api/reports: a Marine's evaluation input for a period, written as the narrative, the package and the worksheet. */
 export interface Report {
