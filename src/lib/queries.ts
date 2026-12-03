@@ -89,6 +89,8 @@ export function useCounselingStep() {
       (v.step === 'amend' ? api.amendCounseling(v.id, v.body) : api.counselingStep(v.id, v.step, v.version)),
     onSuccess: (saved) => {
       qc.setQueriesData({ queryKey: ['records', 'counselings'] }, (data: unknown) => withSaved(data, saved));
+      // A counseling opened by its id, off the loaded pages, shows the step at once too.
+      qc.setQueryData(keys.record('counselings', saved.id), (old: unknown) => (old ? saved : old));
     },
     onSettled: () => invalidateDomains(qc, 'counseling'),
   });

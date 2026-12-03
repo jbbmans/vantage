@@ -167,9 +167,11 @@ export default function Career({ section }: { section: CareerSection }) {
   const trainingSummary = useRecordListSummary('trainings', ALL, Boolean(table) && tab !== 'training');
   const awardSummary = useRecordListSummary('awards', ALL, Boolean(table) && tab !== 'awards');
   const counselingSummary = useRecordListSummary('counselings', ALL, Boolean(table) && tab !== 'counseling');
-  const trainingTotals = tab === 'training' ? trainingPages.first?.summary : trainingSummary.data;
-  const awardTotals = tab === 'awards' ? awardPages.first?.summary : awardSummary.data;
-  const counselingTotals = tab === 'counseling' ? counselingPages.first?.summary : counselingSummary.data;
+  // Each tile reads the open list's first page or its summary alone, and while the one it reads loads it keeps the other's
+  // figures when a visit to another section left them, rather than going blank on every move between sections.
+  const trainingTotals = tab === 'training' ? trainingPages.first?.summary ?? trainingSummary.data : trainingSummary.data ?? trainingPages.first?.summary;
+  const awardTotals = tab === 'awards' ? awardPages.first?.summary ?? awardSummary.data : awardSummary.data ?? awardPages.first?.summary;
+  const counselingTotals = tab === 'counseling' ? counselingPages.first?.summary ?? counselingSummary.data : counselingSummary.data ?? counselingPages.first?.summary;
   // A tile whose read failed says so rather than loading for good: the open list's failure is said by the list, and a
   // summary's under the tiles, each with a way to try again.
   const unread = (q: { isError: boolean; data?: unknown }) => q.isError && !q.data;
