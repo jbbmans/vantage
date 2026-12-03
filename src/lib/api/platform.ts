@@ -1,6 +1,7 @@
 import type {
-  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, PublicOrg, SignInResults,
 } from '../../../shared/api/orgs';
+import type { Ok, SessionsRevoked } from '../../../shared/api/common';
 import type { Inventory } from '../../../shared/privacyInventory';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailSetup, EmailTest, FlagReport,
@@ -101,7 +102,7 @@ export const platformAssignManager = (orgId: string, userId: string, role: UnitM
 export const platformRemoveManager = (orgId: string, userId: string, role: UnitManagerRole) => api.del<PlatformOrgRoles>(`/platform/orgs/${enc(orgId)}/managers/${enc(userId)}/${role}`);
 export const platformAccounts = (q = '', filter = '') => api.get<PlatformAccounts>(`/platform/accounts?${qs({ q, filter })}`);
 /** What each sign-in action on an account answers. */
-interface AccountActionAnswers { unlock: AccountUnlocked; logout: SessionsEnded; 'temporary-password': TemporaryPassword; 'reset-mfa': SessionsEnded; deactivate: SessionsEnded; reactivate: OkAnswer }
+interface AccountActionAnswers { unlock: AccountUnlocked; logout: SessionsRevoked; 'temporary-password': TemporaryPassword; 'reset-mfa': SessionsRevoked; deactivate: SessionsRevoked; reactivate: Ok }
 export const platformAccountAction = <A extends keyof AccountActionAnswers>(userId: string, action: A, body: unknown = {}) =>
   api.post<AccountActionAnswers[A]>(`/platform/accounts/${enc(userId)}/${action}`, body);
 export const platformSendSignInDetails = (userIds: string[]) => api.post<SignInResults>('/platform/accounts/sign-in-details', { userIds });
@@ -114,8 +115,8 @@ export const platformRequestCredentialApproval = (userId: string, body: { action
 export const platformDecideCredentialApproval = (id: string, decision: 'approve' | 'deny', note?: string) => api.post<CredentialApprovalAnswer>(`/platform/credential-approvals/${enc(id)}/${decision}`, { note: note || undefined });
 export const platformCancelCredentialApproval = (id: string) => api.post<CredentialApprovalAnswer>(`/platform/credential-approvals/${enc(id)}/cancel`);
 export const platformStaff = () => api.get<PlatformStaff>('/platform/staff');
-export const platformGrantStaff = (body: { user_id?: string; username?: string; role: string }) => api.post<OkAnswer>('/platform/staff', body);
-export const platformRevokeStaff = (userId: string, role: string) => api.del<OkAnswer>(`/platform/staff/${enc(userId)}/${enc(role)}`);
+export const platformGrantStaff = (body: { user_id?: string; username?: string; role: string }) => api.post<Ok>('/platform/staff', body);
+export const platformRevokeStaff = (userId: string, role: string) => api.del<Ok>(`/platform/staff/${enc(userId)}/${enc(role)}`);
 export const platformAccess = (status = '') => api.get<PlatformAccess>(`/platform/access?${qs({ status })}`);
 export const platformRequestAccess = (body: { org_id: string; reason: string; minutes?: number }) => api.post<AccessGrant>('/platform/access', body);
 export const platformEndAccess = (id: string) => api.post<AccessGrant>(`/platform/access/${enc(id)}/end`);
@@ -128,5 +129,5 @@ export const platformUsage = (params: Record<string, string | number | undefined
 export const platformPrivacyInventory = () => api.get<Inventory>('/platform/privacy/inventory');
 export const platformHolds = () => api.get<PlatformHolds>('/platform/holds');
 export const platformPlaceHold = (body: unknown) => api.post<LegalHold>('/platform/holds', body);
-export const platformReleaseHold = (id: string) => api.del<OkAnswer>(`/platform/holds/${enc(id)}`);
+export const platformReleaseHold = (id: string) => api.del<Ok>(`/platform/holds/${enc(id)}`);
 export const platformImport = (archive: unknown) => api.post<InstanceImported>('/platform/import', archive);

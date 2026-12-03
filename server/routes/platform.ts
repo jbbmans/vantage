@@ -75,8 +75,9 @@ import { signInHealth } from '../services/signInHealth.ts';
 import { probeProvider } from '../auth/oidc.ts';
 import { recordBackup } from '../services/backupLog.ts';
 import type {
-  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, OkAnswer, PublicOrg, SessionsEnded, SignInResults,
+  AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, PublicOrg, SignInResults,
 } from '../../shared/api/orgs.ts';
+import type { Ok, SessionsRevoked } from '../../shared/api/common.ts';
 import type { Inventory } from '../../shared/privacyInventory.ts';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup,
@@ -687,7 +688,7 @@ platformRouter.post('/accounts/:userId/logout', requirePlatform('platform.accoun
   const target = accountTarget(req);
   const revoked = invalidateUserSessions(req.ctx, target.id);
   audit(req.ctx, { actor_id: req.user.id, action: 'force_logout', category: 'enterprise', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}`, ip: ip(req) });
-  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('platform.accounts'), wrap(async (req, res) => {
@@ -729,7 +730,7 @@ platformRouter.post('/accounts/:userId/reset-mfa', requirePlatform('platform.acc
   audit(ctx, { actor_id: req.user.id, action: 'reset_mfa', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}${approvedBy(approval)}`, ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, 'reset the second factor', ip(req), approval?.approverName);
   notify(ctx, target.id, { kind: 'security', title: 'Vantage support reset your second factor', message: 'Set up an authenticator or passkey again from Settings.', actionUrl: '/settings' });
-  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 /**
@@ -768,7 +769,7 @@ platformRouter.post('/accounts/:userId/deactivate', requirePlatform('platform.ac
   const revoked = invalidateUserSessions(ctx, target.id);
   audit(ctx, { actor_id: req.user.id, action: 'deactivate_account', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `${String(req.body?.reason || '').slice(0, 200)}; supervisions ended: ${supervisionsEnded}; sessions revoked: ${revoked}`, ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, 'deactivated the account', ip(req));
-  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsEnded);
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 platformRouter.post('/accounts/:userId/reactivate', requirePlatform('platform.accounts'), wrap((req, res) => {
@@ -776,7 +777,7 @@ platformRouter.post('/accounts/:userId/reactivate', requirePlatform('platform.ac
   withPersonnelNote(req.ctx, { actorId: req.user.id, source: 'support' }, () => req.ctx.db.prepare('UPDATE users SET active = 1, updated_at = ? WHERE id = ?').run(now(), target.id));
   audit(req.ctx, { actor_id: req.user.id, action: 'reactivate_account', entity: 'user', entity_id: target.id, subject_id: target.id, ip: ip(req) });
   tellInstancesOfSupport(req.ctx, req.user, target.id, 'reactivated the account', ip(req));
-  res.json({ ok: true } satisfies OkAnswer);
+  res.json({ ok: true } satisfies Ok);
 }));
 
 // Two people for a takeover (ADR-0013): a second staff member approves a credential change to an account with authority.
@@ -843,7 +844,7 @@ platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res)
   invalidateUserSessions(ctx, user.id);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_granted', entity: 'platform', entity_id: user.id, subject_id: user.id, detail: body.role, ip: ip(req) });
   notifyStaff(ctx, 'platform.staff', { kind: 'system', title: `${user.first_name} ${user.last_name} is now ${PLATFORM_ROLES[body.role].label}`, message: `Granted by ${req.user.first_name} ${req.user.last_name}.`, actionUrl: '/admin/staff' }, req.user.id);
-  res.status(201).json({ ok: true } satisfies OkAnswer);
+  res.status(201).json({ ok: true } satisfies Ok);
 }));
 
 platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'), wrap((req, res) => {
@@ -860,7 +861,7 @@ platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'),
   if (!platformRolesOf(ctx, userId).length) ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE staff_user_id = ? AND status IN ('pending', 'active')").run(now(), req.user.id, userId);
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_revoked', entity: 'platform', entity_id: userId, subject_id: userId, detail: role, ip: ip(req) });
-  res.json({ ok: true } satisfies OkAnswer);
+  res.json({ ok: true } satisfies Ok);
 }));
 
 // Vantage access to an organization
@@ -1009,7 +1010,7 @@ platformRouter.post('/holds', requirePlatform('platform.data'), wrap((req, res) 
 
 platformRouter.delete('/holds/:id', requirePlatform('platform.data'), wrap((req, res) => {
   releaseHold(req.ctx, null, String(req.params.id), req.user.id);
-  res.json({ ok: true } satisfies OkAnswer);
+  res.json({ ok: true } satisfies Ok);
 }));
 
 // Disaster recovery: the whole service. Lead Vantage Administrators only.
