@@ -134,7 +134,11 @@ test('a leader’s drafted award recommendation stays theirs; its Marine sees an
   expect(JSON.stringify(awards)).not.toContain(award);
   await page.goto('/career/awards');
   await expect(page.getByRole('heading', { level: 1, name: 'Awards' })).toBeVisible();
+  // The list has loaded, and holds nothing: the award is on no page of it, nor in what the server lists a page at a time.
+  await expect(page.getByText('No awards tracked')).toBeVisible();
   await expect(page.getByText(award)).toHaveCount(0);
+  const listed = await (await page.request.get('/api/record/lists/awards')).json();
+  expect(listed.total, JSON.stringify(listed)).toBe(0);
   const theirs = await (await page.request.get('/api/drafts')).json();
   expect(theirs.items.some((d: { title: string }) => d.title.includes(award))).toBe(false);
   const notices = await (await page.request.get('/api/me/notifications?limit=40')).json();

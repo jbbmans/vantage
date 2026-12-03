@@ -10,7 +10,9 @@ import VisibilityPicker from '@/components/VisibilityPicker';
 import { AiAction } from '@/components/AiPanel';
 import { track } from '@/lib/telemetry';
 import { DateText, StatusBadge, onText } from '@/components/common';
-import { can, unitsWith, useDeleteRecord, useRestoreRecord, useGoals, useIdentity, usePrefs, useMetrics, useGoalContributors, useMetricsReport, useTeam } from '@/lib/queries';
+import { QueryFailure } from '@/components/QueryFailure';
+import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
+import { can, unitsWith, useDeleteRecord, useRestoreRecord, useIdentity, usePrefs, useMetrics, useGoalContributors, useMetricsReport, useRecordPages, useTeam } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { GOAL_TYPES, GOAL_STATUS, categoryNames } from '../../shared/constants';
 import { DEFAULT_PERIOD, formatNumber, formatDollars, rangeForPeriod, dayKey } from '../../shared/metrics';
@@ -47,6 +49,9 @@ const AGGREGATION_OPTIONS = [
   { value: 'distinct', label: 'Count how many outcomes' },
 ];
 
+/** What focus goes to on a goal: its title, which names it. */
+const goalFocus = (id: string) => `goal-${id}`;
+
 const PACE: Record<Pace, { label: string; tone: string }> = {
   ahead: { label: 'Ahead of pace', tone: 'text-good' },
   on: { label: 'On pace', tone: 'text-ink-2' },
@@ -59,13 +64,15 @@ export default function Goals() {
   const toast = useToast();
   const { data: identity } = useIdentity();
   const prefs = usePrefs();
-  const { data: goals, isPending } = useGoals();
+  const [filter, setFilter] = useState<'active' | 'all'>('active');
+  // A page at a time, those ending soonest first (ADR-0032 §1): the server keeps only the active ones when that is the view.
+  const goalList = useRecordPages('goals', { status: filter });
+  const { rows: list, showMore } = usePagedRows(goalList, goalFocus);
   const remove = useDeleteRecord('goals');
   const restore = useRestoreRecord('goals');
   const [draft, setDraft] = useState<GoalDraft | null>(null);
   const [confirm, setConfirm] = useState<any>(null);
   const [counted, setCounted] = useState<any>(null);
-  const [filter, setFilter] = useState<'active' | 'all'>('active');
   const me = identity?.user.id;
   // A leader assigns a shared goal to a member of its unit, as a task is assigned (ADR-0031: with a note if they like).
   const { data: team } = useTeam(Boolean(identity?.canLead));
@@ -87,11 +94,6 @@ export default function Goals() {
     return [...seen.entries()].map(([value, label]) => ({ value, label }));
   }, [cfg, catalogQuery.data]);
 
-  const list = useMemo(
-    () => (goals || []).filter((g) => filter === 'all' || g.status === 'active').sort((a, b) => (a.period_end || '9999').localeCompare(b.period_end || '9999')),
-    [goals, filter],
-  );
-
   const blankGoal = (): GoalDraft => ({
     title: '', description: '', type: 'quarterly', category: null,
     metric: 'manual', metric_id: null, direction: 'increase', aggregation: 'sum', measure_scope: 'subject',
@@ -108,14 +110,12 @@ export default function Goals() {
   // Whom the form assigns the goal to, by name, when that is someone else and not who the goal already had: the only time
   // it takes an assignment note.
   const newAssignee = (d: GoalDraft) => {
-    const before = d.id ? (goals || []).find((g) => g.id === d.id)?.assignee_id ?? null : null;
+    const before = d.id ? list.find((g) => g.id === d.id)?.assignee_id ?? null : null;
     return canAssign && d.visibility === 'unit' && d.assignee_id && d.assignee_id !== me && d.assignee_id !== before ? nameOf(d.assignee_id) : null;
   };
   // "21 of 30 UMTs", "60 of 100% complete": the unit once, on the target, and a percent sign against its number.
   const bare = (g: { metric_id?: string | null }, n: number) => (String(g.metric_id || '').startsWith('money:') ? formatDollars(n) : formatNumber(n));
   const format = (g: { metric_id?: string | null; unit_label?: string | null }, n: number) => (String(g.metric_id || '').startsWith('money:') || !g.unit_label ? bare(g, n) : `${formatNumber(n)}${String(g.unit_label).startsWith('%') ? '' : ' '}${g.unit_label}`);
-
-  if (isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40" /></div>;
 
   return (
     <div className="page">
@@ -126,10 +126,12 @@ export default function Goals() {
 
       <DraftStrip kind="goal" onContinue={resume.open} />
 
-      {list.length === 0 ? (
+      {goalList.isPending ? <Skeleton className="h-40" /> : goalList.isError && !goalList.data ? (
+        <QueryFailure error={goalList.error} what="Your goals" onRetry={() => goalList.refetch()} />
+      ) : list.length === 0 && !goalList.hasNextPage ? (
         <div className="card"><EmptyState icon={Target} title={filter === 'active' ? 'No active goals' : 'No goals yet'} description="Pick one number you want to move this quarter, in the unit the work is measured in." action={<Button variant="primary" onClick={newGoal}>New goal</Button>} /></div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <><RefreshFailed list={goalList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {list.map((g) => {
             const p = g.progress || { current: Number(g.current_value) || 0, percent: 0, met: false, auto: false, basis: '', measuresEntries: false, outcomes: 0 };
             const days = daysUntil(g.period_end);
@@ -138,7 +140,7 @@ export default function Goals() {
               <article key={g.id} className="card card-hover p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="text-base font-semibold text-ink">{g.title}</h3>
+                    <h3 id={goalFocus(g.id)} tabIndex={-1} className="text-base font-semibold text-ink outline-none focus-visible:underline">{g.title}</h3>
                     <p className="mt-0.5 text-xs text-ink-3">
                       {humanize(g.type)}
                       {p.auto ? ` · ${DIRECTION_OPTIONS.find((d) => d.value === g.direction)?.label || 'Tracked automatically'}` : ' · Tracked by hand'}
@@ -194,6 +196,7 @@ export default function Goals() {
             );
           })}
         </div>
+        <PagedFooter list={goalList} shown={list.length} order="those ending soonest first" more="More goals" onMore={showMore} className="card mt-3" /></>
       )}
 
       <RecordDialog<GoalDraft>
