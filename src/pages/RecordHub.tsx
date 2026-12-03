@@ -80,7 +80,7 @@ function Figure({ label, value, definition, to }: { label: string; value: number
 /** Evidence of what the Marine can do, read from the cases they worked. It stays true without Vantage in the room. */
 function Practiced() {
   const { data, isPending } = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
-  const rows: Array<{ key: string; title: string; short: string; worked: number; verified: number; last: string }> = data?.procedures || [];
+  const rows = data?.procedures || [];
   return (
     <Panel title="What you can do" subtitle="Procedures you have worked, from the case histories. Yours to cite, and to keep practising." padded={false}
       action={<Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>

@@ -194,11 +194,12 @@ export type AnchorFinding = 'match' | 'missing' | 'different';
 
 /**
  * One entry of a trail as a list page reads it: everything but the seals, which only an exported file carries, and the
- * usernames of who acted and whom it was about. A Unit Instance's trail also names people and marks Vantage staff.
+ * usernames of who acted and whom it was about. A Unit Instance's trail also names people, and marks what Vantage
+ * staff did in it.
  */
 export type AuditRow = {
   seq: number; id: string; at: string; action: string;
-  /** User activity, unit administration or enterprise administration; null only for an action nobody catalogued. */
+  /** User activity, unit administration or enterprise administration (ADR-0013); null only for an action nobody catalogued. */
   category: string | null;
   actor_id: string | null; subject_id: string | null; entity: string | null; entity_id: string | null; unit_id: string | null; org_id: string | null;
   detail: string | null; ip: string | null; actor_username: string | null; subject_username: string | null;

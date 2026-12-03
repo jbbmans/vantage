@@ -6,12 +6,7 @@ import { audit } from './audit.ts';
 import { metaGet } from '../db/index.ts';
 import type { CaseIntegrity } from '../../shared/caseView.ts';
 import type { CaseSealCheck } from '../../shared/api/platform.ts';
-
-interface SealableEvent {
-  id: string; work_item_id: string; unit_id: string | null; actor_id: string | null; kind: string; step: string | null;
-  subject_id: string | null; body: string; supersedes_id: string | null; correlation_id: string | null;
-  idempotency_key: string | null; occurred_at: string; created_at: string;
-}
+import type { WorkEventRow as SealableEvent } from '../../shared/api/work.ts';
 
 const canonical = (e: SealableEvent, prev: string | null) => JSON.stringify([
   prev || '', e.id, e.work_item_id, e.unit_id ?? null, e.actor_id ?? null, e.kind, e.step ?? null, e.subject_id ?? null,
