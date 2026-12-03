@@ -33,7 +33,7 @@ import { teamSections, type TeamSection } from '@/lib/teamAccess';
 import { useFocusWhenShown } from '@/lib/keyboard';
 import { UnitOverviewPanel } from '@/components/UnitOverview';
 import { markTeamSeen } from '@/components/GettingStarted';
-import type { DirectoryCandidate, PersonnelRosterRow, TeamPerson, Unit } from '../../shared/types';
+import type { AccountRef, PersonnelRosterRow, TeamPerson, Unit } from '../../shared/types';
 import type { InviteCreated, JoinCode } from '../../shared/api/org';
 import type { Speaker } from '../../shared/workflowMessages';
 import { groupFor } from '@/config/nav';
@@ -439,13 +439,13 @@ function MoveDialog({ move, onClose, targets, unitLabel }: { move: { person: Mov
 }
 
 /** A name the enroll search offers, carrying the account it is. */
-type Enrollable = Speaker & { candidate: DirectoryCandidate };
+type Enrollable = Speaker & { candidate: AccountRef };
 const isEnrollable = (p: Speaker): p is Enrollable => 'candidate' in p;
 
 function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: boolean; onOpenChange: (o: boolean) => void; unitId: string; unitLabel: string }) {
   const toast = useToast(); const qc = useQueryClient();
   const { data: rolesData } = useRoles(open);
-  const [picked, setPicked] = useState<DirectoryCandidate | null>(null);
+  const [picked, setPicked] = useState<AccountRef | null>(null);
   const [roleId, setRoleId] = useState(''); const [billet, setBillet] = useState(''); const [primary, setPrimary] = useState(false); const [busy, setBusy] = useState(false);
   // Every choice starts again, Make this their primary unit included: the next Marine's primary unit never changes unasked.
   useEffect(() => { if (!open) { setPicked(null); setRoleId(''); setBillet(''); setPrimary(false); } }, [open]);

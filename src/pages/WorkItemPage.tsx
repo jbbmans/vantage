@@ -26,11 +26,11 @@ import {
 } from '../../shared/caseModel';
 import {
   AUTHORITY_LABEL, PROCEDURE_LIST, PROCEDURES, observedStep, stepApplies, isVerified, FORMULAS, stepObject, actedOn, midSentence,
-  type CaseEvent, type CalcInput, type Procedure, type ProcedureField, type ProcedureStep, type StoredAnomaly, type StoredFinding,
+  type CaseEvent, type Procedure, type ProcedureField, type ProcedureStep,
 } from '../../shared/procedures';
 import { diagnose, METHODS, responsibilityName, type MethodKey } from '../../shared/fmra';
 import { formatCents, parseMoney } from '../../shared/money';
-import type { CaseEventView, CaseIntegrity, CaseView, EventBody, WorkItemView } from '../../shared/caseView';
+import type { CalculationBody, CaseEventView, CaseIntegrity, CaseView, WorkItemView } from '../../shared/caseView';
 import { REQUEST_MAX, type Speaker } from '../../shared/workflowMessages';
 import TutorialPrompt from '@/components/TutorialPrompt';
 import { NO_VALUE } from '../../shared/metrics';
@@ -469,10 +469,10 @@ function StepHelp({ step }: { step: ProcedureStep }) {
 }
 
 /** The one figure each calculation produces, so a Marine's own answer can be checked against it. */
-const HEADLINE_FIGURE: Record<string, (body: EventBody) => number | null> = {
-  umt2way_award_adjustment: (b) => b.adjustment_cents ?? null,
-  umt_award_shortfall: (b) => b.shortfall_cents ?? null,
-  lifecycle_residual: (b) => b.findings?.[0]?.residual_cents ?? null,
+const HEADLINE_FIGURE: Record<string, (body: CalculationBody) => number | null> = {
+  umt2way_award_adjustment: (b) => (b.formula === 'umt2way_award_adjustment' ? b.adjustment_cents : null),
+  umt_award_shortfall: (b) => (b.formula === 'umt_award_shortfall' ? b.shortfall_cents : null),
+  lifecycle_residual: (b) => (b.formula === 'lifecycle_residual' ? b.findings[0]?.residual_cents ?? null : null),
 };
 
 const CALCULATE_LABEL: Record<string, string> = {
@@ -581,7 +581,7 @@ function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, 
           try {
             // The entry comes back as stored, its body JSON text.
             const event = await api.calculateCase(itemId, step.key);
-            const figure = formula && event?.body ? HEADLINE_FIGURE[formula.key]?.(JSON.parse(event.body) as EventBody) ?? null : null;
+            const figure = formula && event?.body ? HEADLINE_FIGURE[formula.key]?.(JSON.parse(event.body) as CalculationBody) ?? null : null;
             if (mine?.ok && figure != null) {
               if (mine.cents === figure) toast.success(`Calculated. Your figure matched: ${formatCents(figure)}.`);
               else toast.info(`Calculated: ${formatCents(figure)}. You had ${formatCents(mine.cents)}; the cited inputs below show the difference.`);
@@ -785,8 +785,8 @@ function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_calcula
         )}
         {calc.formula === 'lifecycle_residual' && (
           <div className="flex flex-wrap gap-2">
-            {((calc.findings || []) as StoredFinding[]).map((f) => <span key={f.condition} className="inline-flex items-center gap-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-sm ring-1 ring-inset ring-warn/25"><span className="font-semibold text-ink">{f.abbr}</span><span className="text-ink-2">{f.pattern}</span><span className="fig font-semibold text-ink">{formatCents(f.residual_cents)}</span></span>)}
-            {((calc.anomalies || []) as StoredAnomaly[]).map((a) => <span key={a.key} className="inline-flex items-center gap-2 rounded-lg bg-bad/10 px-2.5 py-1.5 text-sm text-bad ring-1 ring-inset ring-bad/25">{a.title}</span>)}
+            {(calc.findings || []).map((f) => <span key={f.condition} className="inline-flex items-center gap-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-sm ring-1 ring-inset ring-warn/25"><span className="font-semibold text-ink">{f.abbr}</span><span className="text-ink-2">{f.pattern}</span><span className="fig font-semibold text-ink">{formatCents(f.residual_cents)}</span></span>)}
+            {(calc.anomalies || []).map((a) => <span key={a.key} className="inline-flex items-center gap-2 rounded-lg bg-bad/10 px-2.5 py-1.5 text-sm text-bad ring-1 ring-inset ring-bad/25">{a.title}</span>)}
             {calc.complete && <span className="inline-flex items-center gap-2 rounded-lg bg-good/10 px-2.5 py-1.5 text-sm text-good ring-1 ring-inset ring-good/25">Nothing open between phases</span>}
           </div>
         )}
@@ -794,11 +794,11 @@ function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_calcula
           <caption className="sr-only">Inputs to the calculation</caption>
           <thead><tr className="text-left text-xs text-ink-3"><th className="py-1 font-medium">Input</th><th className="py-1 font-medium">Source</th><th className="py-1 text-right font-medium">Amount</th></tr></thead>
           <tbody>
-            {((calc.inputs || []) as CalcInput[]).map((i) => (
+            {(calc.inputs || []).map((i) => (
               <tr key={i.event_id} className="border-t border-line">
                 <td className="py-2 text-ink">{i.label}</td>
                 <td className="py-2 text-xs text-ink-3">{VALUE_SOURCES[i.source as keyof typeof VALUE_SOURCES]}</td>
-                <td className="fig py-2 text-right text-ink">{i.field === 'purchase_method' ? (METHODS[calc.method as MethodKey]?.short || NO_VALUE) : i.not_shown ? 'Not shown' : i.cents == null ? NO_VALUE : formatCents(i.cents)}</td>
+                <td className="fig py-2 text-right text-ink">{i.field === 'purchase_method' ? ((calc.formula === 'lifecycle_residual' && calc.method ? METHODS[calc.method]?.short : null) || NO_VALUE) : i.not_shown ? 'Not shown' : i.cents == null ? NO_VALUE : formatCents(i.cents)}</td>
               </tr>
             ))}
           </tbody>
@@ -978,12 +978,12 @@ function HistoryPanel({ itemId, events, people, procedure, canCorrect, onDone, i
                   {(e.body.changes as Array<{ field: string; from: string | null; to: string | null }>).slice(0, 8).map((ch) => <span key={ch.field} className="block text-ink-2"><span className="font-medium text-ink">{ch.field}</span>: <span className="line-through">{ch.from ?? NO_VALUE}</span> → {ch.to ?? NO_VALUE}</span>)}
                 </span>
               )}
-              {(e.body.note || e.body.rationale || (e.body.text && !['note', 'finding', 'question'].includes(e.kind)) || e.body.reason) && (
-                <span className="mt-0.5 block text-ink-2">“{e.body.note || e.body.rationale || e.body.text || e.body.reason}”</span>
+              {Boolean(e.body.note || e.body.rationale || (e.body.text && !['note', 'finding', 'question'].includes(e.kind)) || e.body.reason) && (
+                <span className="mt-0.5 block text-ink-2">“{String(e.body.note || e.body.rationale || e.body.text || e.body.reason)}”</span>
               )}
               <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                {e.body.source && e.kind === 'observation' && <Badge tone={e.body.source === 'source_file' ? 'neutral' : 'info'}>{e.body.source === 'source_file' ? 'From the imported sheet' : 'Read by hand'}</Badge>}
-                {e.body.reference && <Badge>{e.body.reference}</Badge>}
+                {Boolean(e.body.source) && e.kind === 'observation' && <Badge tone={e.body.source === 'source_file' ? 'neutral' : 'info'}>{e.body.source === 'source_file' ? 'From the imported sheet' : 'Read by hand'}</Badge>}
+                {typeof e.body.reference === 'string' && e.body.reference && <Badge>{e.body.reference}</Badge>}
                 {e.step && stepTitle(e.step) && <span className="text-xs text-ink-3">{stepTitle(e.step)}</span>}
                 {e.superseded && <Badge tone="warn">Corrected later</Badge>}
                 {e.supersedes_id && <Badge tone="info">Correction</Badge>}
@@ -1064,9 +1064,9 @@ function CorrectDialog({ itemId, entry, onClose, onDone }: { itemId: string; ent
         finally { setBusy(false); }
       }}>Record the correction</Button></>}>
       <div className="space-y-3">
-        <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{entry.body.display}</span></p>
+        <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{String(entry.body.display ?? '')}</span></p>
         <Field label="Correct value">{money ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder="0.00" /> : <Input value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
-        {entry.body.field?.endsWith('_amount') && <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={notShown} onChange={(e) => setNotShown(e.target.checked)} />The source shows no amount</label>}
+        {typeof entry.body.field === 'string' && entry.body.field.endsWith('_amount') && <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={notShown} onChange={(e) => setNotShown(e.target.checked)} />The source shows no amount</label>}
         <Field label="Why" required><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Read the wrong line; the award is 91,000.00." /></Field>
       </div>
     </Dialog>

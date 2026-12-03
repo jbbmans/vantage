@@ -15,6 +15,8 @@ import type {
   AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
   RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
 } from './orgs.ts';
+import type { AccountRef } from '../types.ts';
+import type { MaradminSyncState } from './misc.ts';
 
 // The deployment
 
@@ -112,7 +114,7 @@ export interface BackupRecord {
 }
 
 /** A restore drill run against this database: a backup restored into a scratch copy, opened with this build and checked. */
-export interface DrillRecord {
+export interface RestoreDrillRecord {
   id: string;
   at: string;
   /** drill: `restore.ts DRILL`. dry_run: `REPLACE-DATABASE --dry-run`, which also checks who authorized it. */
@@ -159,7 +161,7 @@ export interface BackupStatus {
   maxAgeHours: number;
   browserBackups: boolean;
   history: BackupRecord[];
-  drills: DrillRecord[];
+  drills: RestoreDrillRecord[];
   lastArchiveExport: string | null;
   lastArchiveImport: string | null;
 }
@@ -218,6 +220,7 @@ export interface RestoreRecord {
 export interface RestoreStatus { history: RestoreRecord[]; lineage: { kept: boolean; writtenAt: string | null }; usernames: Record<string, string> }
 export interface RecoveryReport { backups: BackupStatus; restores: RestoreStatus }
 
+/** The copy a start kept before it upgraded the database, as the upgrade record names it. */
 /** A copy kept before an upgrade. `trail` says whether its audit trail verified when it was taken, where a start checked. */
 export interface UpgradeCopy { file: string; bytes: number; sha256: string; trail?: { ok: boolean; reason?: string } }
 /**
@@ -279,7 +282,7 @@ export interface JobRun {
 export interface SavedRun extends JobRun { byName: string | null }
 export interface JobsReport { jobs: JobStatus[]; canRun: boolean; kept: { newest: number; exceptions: number; days: number } }
 export interface JobRuns { runs: SavedRun[] }
-/** A run started by hand: the run, or that it goes on past the wait. */
+/** What Run now answers: the run, or that it goes on past the wait. */
 export type RunAnswer = { run: JobRun } | { running: true; startedAt: string };
 
 // Operations, the Database page and each Unit Instance's operations
@@ -378,7 +381,7 @@ export interface MaintenanceReport {
   overrun: boolean;
   maxHours: number;
   tasks: MaintenanceTaskInfo[];
-  /** Maintenance planned ahead, and how far ahead and how long it may be. */
+  /** Maintenance planned ahead (ADR-0053), and how far ahead and how long it may be. */
   scheduled: ScheduledMaintenance[];
   scheduleLimits: { aheadDays: number; longestHours: number };
   history: MaintenanceStep[];
@@ -390,19 +393,7 @@ export interface TaskResult { task: string; label: string; ok: boolean; summary:
 
 // AI assistance and the MARADMIN feed
 
-export interface AiModelUsage { model: string; requests: number; total_tokens: number; failures: number }
-/** The assistant as the Vantage Administrator console reads it: its state, today's spend, the last 30 days by model, and why it is locked. */
-export interface PlatformAiStatus {
-  enabled: boolean; configured: boolean; available: boolean; locked: boolean; provider: string; models: string[]; default_model: string;
-  workflows: ReadonlyArray<{ id: string; label: string; data: string }>;
-  notice: string;
-  daily: { requests: number; total_tokens: number; failures: number; budget_tokens: number };
-  by_model_30d: AiModelUsage[];
-  locked_at: string | null; unlock_url: string | null; last_error_at: string | null; last_error_code: string | number | null;
-  key_fingerprint: string | null; base_url: string;
-}
 export interface AiModels { models: string[] }
-export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number }
 /** A sync by hand: what it fetched, or that the feed is off. */
 export type MaradminSync = ({ updated: number; inserted: number; fetchedAt: string } | { disabled: true } | { fresh: true; fetchedAt: string | null }) & { state: MaradminSyncState };
 
@@ -431,6 +422,7 @@ export interface EmailTest { ok: true; queued: boolean }
 
 // The service at a glance
 
+/** What GET /api/platform/overview answers. */
 export interface PlatformOverview {
   version: string; schemaVersion: number; uptime: number; node: string;
   organizations: { active: number; suspended: number; archived: number; withoutOwner: number };
@@ -460,8 +452,7 @@ export interface PlatformHome { at: string; overview: PlatformOverview; instance
 
 // Unit Instances, as containers
 
-export interface OrgOwner { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null }
-export interface OrgListing extends PublicOrg { counts: OrgCounts; owners: OrgOwner[] }
+export interface OrgListing extends PublicOrg { counts: OrgCounts; owners: AccountRef[] }
 export interface PlatformOrgs { organizations: OrgListing[] }
 /** A role holder as the Vantage Administrator console lists them: without the username. */
 export type PlatformRoleHolder = Omit<OrgRoleHolder, 'username'>;
@@ -484,8 +475,8 @@ export interface PlatformAccounts { accounts: PlatformAccount[] }
 export interface TemporaryPassword { ok: true; password: string; sessionsRevoked: number }
 export interface EdipiCorrected { ok: true; changed: boolean; sessionsRevoked: number }
 
+/** A credential change to an account that holds authority, and the second staff member it waits on (ADR-0013). */
 export type CredentialAction = 'temporary_password' | 'reset_mfa' | 'edipi';
-/** A credential change to an account with authority, asked by one staff member and approved by a second (ADR-0013). */
 export interface CredentialApproval {
   id: string; target_user_id: string; target_username: string; target_name: string; action: CredentialAction; edipi: string | null;
   reason: string; requested_by: string; requested_by_name: string; requested_at: string;
@@ -560,7 +551,7 @@ export interface PlatformUsage { report: UsageReport; minimumCohort: number; cat
 
 // Operational limits (ADR-0053)
 
-/** One operational limit as the Limits page shows it: its bounds, the value in force and its last change. */
+/** One operational limit as the Limits page shows it (ADR-0053). */
 export interface LimitRow {
   key: LimitKey; group: LimitGroup; label: string; hint: string; unit: LimitUnit; env: string; security: boolean; lowering: string | null;
   floor: number; ceiling: number; set: number | null; value: number; held: boolean; lastChange: SettingChange | null;

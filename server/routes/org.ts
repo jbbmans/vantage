@@ -24,7 +24,7 @@ import { readableSubtree, unitDashboard, unitOverview } from '../services/dashbo
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
 import { listPermissions, NAMED_ONLY_BITS, RECORD_READING_BITS, ROLE_TEMPLATE } from '../../shared/permissions.ts';
-import type { Counseling, Duty, Goal, MemberActivity, MemberAward, MemberDetailResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse, Training, Unit } from '../../shared/types.ts';
+import type { AccountRef, Counseling, DirectoryResponse, Duty, Goal, MemberActivity, MemberAward, MemberDetailResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse, Training, Unit } from '../../shared/types.ts';
 import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite } from '../services/invites.ts';
 import { assertMayEndInstanceRoles } from '../services/organizations.ts';
 import { mailAllowance, limiters } from '../auth/limiter.ts';
@@ -204,13 +204,12 @@ orgRouter.get('/directory', wrap((req, res) => {
       AND NOT EXISTS (SELECT 1 FROM unit_members um WHERE um.user_id = u.id AND um.unit_id = ?)
       AND (u.last_name, u.first_name, u.id) > (?, ?, ?)
     ORDER BY u.last_name, u.first_name, u.id LIMIT ?`);
-  type Candidate = { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null };
-  const results: Candidate[] = [];
+  const results: AccountRef[] = [];
   let after: [string, string, string] = ['', '', ''];
   let scanned = 0;
   let more = false;
   while (!more && scanned < DIRECTORY_SCAN) {
-    const rows = batch.all(pattern, pattern, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as Candidate[];
+    const rows = batch.all(pattern, pattern, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as AccountRef[];
     const targets = scopesFor(ctx, rows.map((r) => r.id), req);
     for (const r of rows) {
       const offered = leadsForEnrollment(scope, targets.get(r.id)!, destinationOrg);
@@ -224,7 +223,7 @@ orgRouter.get('/directory', wrap((req, res) => {
   }
   // Read to the limit: there may be more only if someone is left past it.
   if (!more && scanned >= DIRECTORY_SCAN) more = batch.all(pattern, pattern, managed, unitId, ...after, 1).length > 0;
-  res.json({ results, more });
+  res.json({ results, more } satisfies DirectoryResponse);
 }));
 
 orgRouter.post('/units/:unitId/members', wrap((req, res) => {

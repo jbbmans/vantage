@@ -10,11 +10,12 @@ import type { TRAINING_TYPES } from '../constants.ts';
 import type { BackupState, HealthCheck, HealthStatus, InstanceTile, WaitingItem } from '../consoleHome.ts';
 import type { ErrorReportType } from '../errorReports.ts';
 import type { ScoringPolicy, ScoringPolicyStatus } from '../dutyScoring.ts';
-import type { OrgPermission, OrgRole, PermissionKey, RoleTemplate } from '../permissions.ts';
+import type { OrgPermission, OrgRole, RoleTemplate } from '../permissions.ts';
 import type { RecordTable } from '../schemas.ts';
 import type { SettingChange } from '../settings.ts';
 import type { Role } from '../types.ts';
 import type { Billet, DutyType, TrainingRequirement, UNIT_SETTING_LIMITS, UnitSettings } from '../unitConfig.ts';
+import type { UnitExplanation } from './common.ts';
 
 // The Unit Instance
 
@@ -105,28 +106,13 @@ export interface OrgRoleHolder {
 export interface OrgRoles { holders: OrgRoleHolder[]; catalog: OrgCatalog }
 export interface OrgRoleHolders { holders: OrgRoleHolder[] }
 
-/** One grant behind what a person can do in a unit. */
-export interface ExplainedSource {
-  kind: 'role' | 'inherited' | 'owner' | 'org' | 'vantage';
-  label: string;
-  fromUnitId: string;
-  fromUnitName: string | null;
-  role: string | null;
-  orgRole: string | null;
-  expiresAt: string | null;
-  permissions: PermissionKey[];
-}
-/** "Why can they?" for one unit: every grant behind what a person can do there. */
-export interface UnitExplanation { unitId: string; unitName: string; permissions: PermissionKey[]; readsRecords: boolean; sources: ExplainedSource[] }
 export interface MemberExplanation {
   units: UnitExplanation[];
   orgRoles: Array<{ role: OrgRole; label: string; expires_at: string | null; granted_by_name: string | null }>;
 }
 
-export interface OkAnswer { ok: true }
 export interface AccountUnlocked { ok: true; unlocked: boolean }
-export interface SessionsEnded { ok: true; sessionsRevoked: number }
-export interface MemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }
+export interface OrgMemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }
 
 export interface OrgUnit {
   id: string; code: string; name: string; short_name: string | null; echelon: string; parent_id: string | null; active: number;
@@ -198,7 +184,7 @@ export interface RosterDivergence {
   rosterWithoutAccount: Array<{ edipi: string; last_name: string; first_name: string; rank_id: string | null; unit_code: string | null }>;
 }
 export interface FieldChange { field: string; from: string | null; to: string | null }
-/** A roster sync plan as the server sums it up: its counts, and the first hundred of each kind. */
+/** A roster sync plan as the server summarises it (summarizePlan in server/services/personnel.ts). */
 export interface SyncPlanSummary {
   source: string;
   rowsSeen: number;
@@ -268,35 +254,6 @@ export interface DispositionLine {
   discussions?: number;
 }
 export interface DispositionRunResult { lines: DispositionLine[]; blocked: string | null; applied: boolean }
-
-// Privacy inventory
-
-export type PiiCategory =
-  | 'none'            // not about a person
-  | 'identifier'      // names a person: EDIPI, username, email
-  | 'contact'
-  | 'employment'      // rank, unit, MOS, billet, dates of service
-  | 'performance'     // what somebody did and how it was judged
-  | 'authentication'  // secrets and credential material
-  | 'technical';      // addresses, agents, timestamps
-export interface InventoryTable {
-  table: string;
-  purpose: string | null;
-  authority: string | null;
-  access: string | null;
-  rows: number;
-  retention: { retain_days: number; disposition: string; authority: string | null; enabled: boolean } | null;
-  columns: Array<{ column: string; category: PiiCategory | 'unclassified' }>;
-  unclassified: string[];
-  stale: string[];
-}
-/** Every table, what it is for, who reads it and what it holds about people: the service's, or one Unit Instance's. */
-export interface Inventory {
-  generatedAt: string;
-  instance: string;
-  tables: InventoryTable[];
-  summary: { tables: number; declared: number; undeclared: string[]; unclassifiedColumns: number; staleColumns: number; piiTables: number };
-}
 
 // Unit roles and configuration (ADR-0012)
 

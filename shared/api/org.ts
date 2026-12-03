@@ -3,9 +3,10 @@
  * membership changes, invitations and join codes, roles, units, a unit's overview and output, and "why can they?".
  * Types only.
  */
-import type { OrgRole, PermissionKey } from '../permissions.ts';
+import type { OrgRole } from '../permissions.ts';
 import type { GoalProgress, Role } from '../types.ts';
 import type { InvitePayload } from './auth.ts';
+import type { UnitExplanation } from './common.ts';
 
 /** A Marine moved from one team to another: the roles carried and those that could not be, and what happened to their entries. */
 export interface MoveResult { roles: string[]; rolesSkipped: string[]; entriesMoved: number; recordsFrozen: number; claimsReleased: number; sessionsRevoked: number }
@@ -54,18 +55,6 @@ export interface RoleGranted { ok: true; sessionsRevoked: number; expires_at: st
 /** Leadership handed on, or nothing to do when the successor already leads the unit. */
 export type LeadershipTransferred = { ok: true; already: true } | { ok: true; sessionsRevoked: number };
 
-/** "Why can they?" (ADR-0006): one grant behind someone's authority in a unit, and what it carries. */
-export interface ExplainedSource {
-  kind: 'role' | 'inherited' | 'owner' | 'org' | 'vantage';
-  label: string;
-  fromUnitId: string;
-  fromUnitName: string | null;
-  role: string | null;
-  orgRole: string | null;
-  expiresAt: string | null;
-  permissions: PermissionKey[];
-}
-export interface UnitExplanation { unitId: string; unitName: string; permissions: PermissionKey[]; readsRecords: boolean; sources: ExplainedSource[] }
 export interface WhyCan { units: UnitExplanation[] }
 
 /** Figures a reader who cannot read the records sees only when enough people are behind them; otherwise null and withheld. */

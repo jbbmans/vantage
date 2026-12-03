@@ -186,7 +186,7 @@ export function auditActionsIn(category: AuditCategory): string[] {
 
 /** Whether the chain of entries holds: every entry's seal recomputed, how many there are, and where it broke. */
 export interface ChainCheck { ok: boolean; count: number; reason?: string }
-/** The newest entry of the chain and how many entries it holds. */
+/** The newest entry of the chain and how many entries it holds. Null for an empty log. */
 export interface AuditHead { seq: number; hash: string; count: number }
 /** A head written into the chain: when, by whom, and the entry that holds it. */
 export interface AuditAnchor extends AuditHead { at: string; actor_id: string | null; anchored_seq: number }
@@ -198,11 +198,12 @@ export type AnchorFinding = 'match' | 'missing' | 'different';
  */
 export type AuditRow = {
   seq: number; id: string; at: string; action: string;
-  /** User activity, unit administration or enterprise administration; null only for an action nobody catalogued. */
+  /** User activity, unit administration or enterprise administration (ADR-0013); null only for an action nobody catalogued. */
   category: string | null;
   actor_id: string | null; subject_id: string | null; entity: string | null; entity_id: string | null; unit_id: string | null; org_id: string | null;
   detail: string | null; ip: string | null; actor_username: string | null; subject_username: string | null;
   prev_hash?: string | null; entry_hash?: string;
+  /** A Unit Instance's trail also names people, and marks what Vantage staff did in it. */
   actor_name?: string | null; subject_name?: string | null; actor_is_staff?: number | null;
 };
 /** A page of a trail, newest first: `next` is the `before` of the page after it; the chain and the action list come on a first page. */

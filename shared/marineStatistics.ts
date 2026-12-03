@@ -1,6 +1,7 @@
 import type { Visual } from './unitAnalytics.ts';
 import type { ReportFileFormat } from './reportCatalog.ts';
 import type { Track } from './evaluationTracks.ts';
+import type { ReportUnit } from './api/misc.ts';
 
 /**
  * A Marine's statistics (ADR-0051): one read of their record over a range, in the sections the Statistics tab shows and
@@ -29,8 +30,6 @@ export interface StatisticsSection {
   notes: string[];
 }
 
-export interface StatisticsUnit { id: string; name: string; short_name: string | null }
-
 export interface MarineStatistics {
   user_id: string;
   /** Rank and name, as their record shows them. */
@@ -43,7 +42,7 @@ export interface MarineStatistics {
   as_of: string;
   /** About another Marine, the unit asked for or chosen, and every unit read, that one first. None about oneself. */
   unit_id: string | null;
-  units: StatisticsUnit[];
+  units: ReportUnit[];
   sections: StatisticsSection[];
   notes: string[];
   /** The deployment's Privacy Act statement, shown with the figures; null when the deployment sets none. */
