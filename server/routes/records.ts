@@ -52,6 +52,9 @@ recordsRouter.get('/:table', wrap((req, res) => {
   const rows = listRecords(req.ctx, req.user, table, scope, {
     unitId: req.query.unit_id ? String(req.query.unit_id) : null, from: range?.from ?? null, to: range?.to ?? null,
     limit: Number(req.query.limit) || undefined, offset: Number(req.query.offset) || undefined, deleted: req.query.deleted === '1',
+    // ?owner=mine: only the reader's own, as Readiness reads them. Still cut at the cap with X-Vantage-Rows, should a
+    // lowered per-person limit ever leave someone holding more than it.
+    owner: req.query.owner === 'mine' ? 'mine' : null,
     counted: (shown, total) => res.setHeader('X-Vantage-Rows', `${shown}/${total}`),
   });
   auditListedRecords(req.ctx, req.user.id, table, rows, clientIp(req));
