@@ -20,8 +20,11 @@ export interface OrgSummary {
   roles: OrgRole[]; permissions: OrgPermission[]; expiresAt: string | null; member: boolean;
 }
 
-/** The account as the person's own pages read it: never its credentials, its preferences (sent beside it) or a whole EDIPI. */
-export interface IdentityUser {
+/**
+ * The signed-in account as each request holds it, less its stored preferences: never its credentials, lockout or epoch,
+ * and with its Vantage staff roles. The server's SessionUser adds the preferences; GET /me sends it as IdentityUser.
+ */
+export interface SignedInAccount {
   id: string; username: string; email: string | null; first_name: string; last_name: string; middle_initial: string | null;
   rank_id: string | null; mos: string | null; eas: string | null; active: number; must_change_password: number;
   totp_enabled: number; last_login_at: string | null; created_at: string; updated_at: string;
@@ -30,6 +33,10 @@ export interface IdentityUser {
   platformPermissions: PlatformPermission[];
   /** The person's own timezone, when they set one. */
   timezone?: string | null;
+}
+
+/** The account as the person's own pages read it: never its credentials, its preferences (sent beside it) or a whole EDIPI. */
+export interface IdentityUser extends SignedInAccount {
   rank: Rank | null;
   /** How many passkeys the account holds. */
   passkeys: number;
