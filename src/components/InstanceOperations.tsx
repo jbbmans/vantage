@@ -2,6 +2,8 @@ import { Badge, Panel, type Tone } from '@/components/ui/primitives';
 import { Table } from '@/components/common';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { plural } from '../../shared/metrics';
+import type { BackupState, HealthCheck, HealthStatus } from '../../shared/consoleHome';
+import type { CountChange, InstanceOperations, OrgOperations, RestoreMethod, UpgradeState } from '../../shared/api/orgs';
 
 /**
  * One Unit Instance's operations (ADR-0014), for the Vantage Administrator console's Unit Instance operations page and the
@@ -9,9 +11,6 @@ import { plural } from '../../shared/metrics';
  * its rows, its health, the backup that holds it, its last restore and what Vantage turned off for it. Both consoles read
  * the same shape; the Unit Manager's has the service's own checks folded into one status, and names Vantage staff only.
  */
-
-export type HealthStatus = 'ok' | 'warn' | 'fail' | 'info';
-export interface HealthCheck { id: string; label: string; status: HealthStatus; summary: string }
 
 const STATUS: Record<HealthStatus, { label: string; tone: Tone }> = {
   ok: { label: 'OK', tone: 'good' },
@@ -38,28 +37,6 @@ export function CheckList({ checks }: { checks: HealthCheck[] }) {
   );
 }
 
-export type UpgradeState = 'current' | 'attention' | 'failed' | 'ahead' | 'behind';
-export type BackupState = 'fresh' | 'stale' | 'never' | 'not_yet';
-export type UpgradeStatus = 'verified' | 'changed' | 'failed';
-export interface CountChange { table: string; before: number; after: number | null; intended?: boolean }
-export interface UpgradeReview { at: string; by?: string; byName: string; note: string }
-export interface WithheldFlag { org_id: string; org_name: string; flag: string; label: string; reason: string; set_at: string; set_by?: string | null; set_by_name: string | null }
-
-export interface InstanceOperations {
-  id: string; slug: string; name: string; short_name: string | null; status: string; created_at: string;
-  version: { version: string; build: string; since: string };
-  schema: { database: number; code: number; state: 'current' | 'behind' | 'ahead' };
-  upgrade: {
-    state: UpgradeState;
-    last: { at: string; release: { version: string; build: string; replaced: string | null } | null; schema: { from: number; to: number; status: UpgradeStatus } | null } | null;
-    record: { id: string; at: string; status: UpgradeStatus; changes: CountChange[]; failed: { id: number; name: string; error?: string } | null; reviewed: UpgradeReview | null } | null;
-  };
-  health: { status: HealthStatus; checks: HealthCheck[] };
-  backup: { state: BackupState; last: { at: string; method: string; ageHours: number } | null; maxAgeHours: number; changesSince: number | null };
-  restore: { last: { id: string; at: string; method: 'script' | 'archive' | 'detected'; restoredTo: string | null; lost: number | null; reason: string | null; by: string | null } | null };
-  flags: WithheldFlag[];
-}
-
 export const UPGRADE_STATE: Record<UpgradeState, { label: string; tone: Tone }> = {
   current: { label: 'Current', tone: 'good' },
   attention: { label: 'Rows changed', tone: 'warn' },
@@ -75,7 +52,7 @@ export const BACKUP_STATE: Record<BackupState, { label: string; tone: Tone }> = 
   not_yet: { label: 'Not in a backup yet', tone: 'warn' },
 };
 
-const RESTORE_METHOD: Record<'script' | 'archive' | 'detected', string> = {
+const RESTORE_METHOD: Record<RestoreMethod, string> = {
   script: 'restored on the host with the restore script',
   archive: 'loaded from a service archive',
   detected: 'replaced outside Vantage’s restore command',
@@ -98,7 +75,7 @@ export function RowChanges({ changes }: { changes: CountChange[] }) {
   );
 }
 
-export function InstanceOperationsDetail({ instance, audience, reviewAction }: { instance: InstanceOperations; audience: 'staff' | 'manager'; reviewAction?: React.ReactNode }) {
+export function InstanceOperationsDetail({ instance, audience, reviewAction }: { instance: InstanceOperations | OrgOperations; audience: 'staff' | 'manager'; reviewAction?: React.ReactNode }) {
   const { version, schema, upgrade, health, backup, restore, flags } = instance;
   const staff = audience === 'staff';
   const record = upgrade.record;
@@ -128,7 +105,7 @@ export function InstanceOperationsDetail({ instance, audience, reviewAction }: {
             </div>
           )}
           {record && record.status === 'failed' && (
-            <p className="mt-3 text-sm text-ink-2">The schema upgrade of {formatStamp(record.at)} failed{record.failed ? ` at ${record.failed.name}` : ''} and was rolled back, so nothing it started was kept.{staff && record.failed ? <span className="mt-1 block font-mono text-2xs text-ink-3">{record.failed.error}</span> : null}</p>
+            <p className="mt-3 text-sm text-ink-2">The schema upgrade of {formatStamp(record.at)} failed{record.failed ? ` at ${record.failed.name}` : ''} and was rolled back, so nothing it started was kept.{staff && record.failed && 'error' in record.failed ? <span className="mt-1 block font-mono text-2xs text-ink-3">{record.failed.error}</span> : null}</p>
           )}
           {record?.reviewed && <p className="mt-3 rounded-md border border-line bg-surface-2/60 px-3 py-2 text-xs text-ink-2">Reviewed {timeAgo(record.reviewed.at)} by {record.reviewed.byName}: {record.reviewed.note}</p>}
           {reviewAction}

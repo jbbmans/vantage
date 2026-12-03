@@ -3,42 +3,19 @@
  * requests, accounts as Vantage support sees them, and "why can they?" explanations.
  */
 import type { Tone } from '@/components/ui/primitives';
+import type { AccessGrant, OrgStatus } from '../../shared/api/orgs';
 
-export type OrgStatus = 'active' | 'suspended' | 'archived';
+export type {
+  AccessGrant, ExplainedSource, OrgCounts, OrgRoleHolder, OrgStatus, OrgUnit, PermissionCatalogEntry, PublicOrg, RoleCatalogEntry, UnitExplanation,
+} from '../../shared/api/orgs';
+export type { OrgListing, PlatformAccount } from '../../shared/api/platform';
+
 export type OrgRoleKey = 'owner' | 'admin' | 'records' | 'auditor';
 export type PlatformRoleKey = 'owner' | 'admin' | 'support' | 'auditor';
 
 export interface OrgSummary {
   id: string; name: string; short_name: string | null; status: OrgStatus; root_unit_id: string | null;
   roles: OrgRoleKey[]; permissions: string[]; expiresAt: string | null; member: boolean;
-}
-
-export interface OrgCounts { units: number; members: number; owners: number; lastActive: string | null; pendingAccess: number }
-export interface PublicOrg {
-  id: string; slug: string; name: string; short_name: string | null; status: OrgStatus; root_unit_id: string | null;
-  settings: { vantageAccess: 'approval' | 'notify' }; suspended_reason: string | null; suspended_at: string | null; created_at: string; created_by: string | null;
-}
-export interface PersonRef { id: string; username?: string; first_name: string; last_name: string; rank_abbr: string | null }
-export interface OrgListing extends PublicOrg { counts: OrgCounts; owners: PersonRef[] }
-
-export interface OrgRoleHolder {
-  user_id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null; role: OrgRoleKey;
-  granted_by: string | null; granted_by_name: string | null; expires_at: string | null; created_at: string; member: boolean;
-}
-
-export interface AccessGrant {
-  id: string; org_id: string; org_name: string; staff_user_id: string; staff_name: string; reason: string; minutes: number;
-  status: 'pending' | 'active' | 'denied' | 'revoked' | 'expired' | 'ended' | 'withdrawn';
-  requested_at: string; decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
-  starts_at: string | null; expires_at: string | null; ended_at: string | null;
-}
-
-export interface PlatformAccount {
-  id: string; username: string; email: string | null; first_name: string; last_name: string; rank_abbr: string | null; active: number;
-  totp_enabled: number; must_change_password: number; last_login_at: string | null; locked_until: string | null; created_at: string;
-  passkeys: number; organizations: string | null; platform_roles: string | null;
-  /** The CAC sign-in key, and when the person's own card last proved it (ADR-0009). */
-  edipi?: string | null; edipi_verified_at?: string | null;
 }
 
 export interface OrgMember {
@@ -49,17 +26,6 @@ export interface OrgMember {
 
 /** A page of members: `more` says another follows, and `next` is where it starts. */
 export interface OrgMembersPage { members: OrgMember[]; more: boolean; next: string | null }
-
-export interface OrgUnit {
-  id: string; code: string; name: string; short_name: string | null; echelon: string | null; parent_id: string | null; active: number;
-  owner_user_id: string | null; owner_first: string | null; owner_last: string | null; members: number;
-}
-
-export interface ExplainedSource { kind: 'role' | 'inherited' | 'owner' | 'org' | 'vantage'; label: string; fromUnitId: string; fromUnitName: string | null; role: string | null; orgRole: string | null; expiresAt: string | null; permissions: string[] }
-export interface UnitExplanation { unitId: string; unitName: string; permissions: string[]; readsRecords: boolean; sources: ExplainedSource[] }
-
-export interface RoleCatalogEntry { label: string; description: string; permissions: string[] }
-export interface PermissionCatalogEntry { key: string; label: string; hint: string }
 
 export const ACCESS_TONE: Record<AccessGrant['status'], Tone> = { pending: 'warn', active: 'accent', denied: 'neutral', revoked: 'bad', expired: 'neutral', ended: 'neutral', withdrawn: 'neutral' };
 export const ACCESS_LABEL: Record<AccessGrant['status'], string> = { pending: 'Waiting', active: 'Open', denied: 'Denied', revoked: 'Ended by the Unit Instance', expired: 'Expired', ended: 'Finished', withdrawn: 'Withdrawn' };
