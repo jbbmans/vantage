@@ -68,6 +68,9 @@ export interface ReportDraftView {
 /** POST /api/studio/reports/:id/revisions: the package after the save, and the revision saved. */
 export interface SavedRevision { draft: ReportDraft; revision: ReportRevision }
 
+/** GET /api/studio/reports/:id/revisions/:revision: the package, one saved revision, and what changed since it was saved. */
+export interface RevisionRead { draft: ReportDraft; revision: ReportRevision; drift: StaleSource[] }
+
 // Figures (server/services/metrics.ts)
 
 export interface MetricBreakdown { dimension: string; value: string; totals: MetricFigure[] }
