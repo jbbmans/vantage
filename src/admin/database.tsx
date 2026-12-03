@@ -7,14 +7,15 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
 import { ColumnChart, FigureFrame, summaryOf } from '@/components/analytics';
-import { CheckList, plural, type HealthCheck } from '@/components/InstanceOperations';
+import { CheckList, plural } from '@/components/InstanceOperations';
 import * as api from '@/lib/api';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { visualOf } from '../../shared/unitAnalytics';
 import { useAdmin } from './useAdmin';
 import { usePlatformCan } from './people';
-import { BACKUP_TONE, Failed, ReviewUpgradeDialog, SCHEMA_TONE, UPGRADE_RESULT, mb, type OperationsReport, type TaskResult, type UpgradeRecordView } from './operations';
-import { RunAnswerNote, RunHistory, useRunNow, type JobRunView, type JobView } from './jobs';
+import { BACKUP_TONE, Failed, ReviewUpgradeDialog, SCHEMA_TONE, UPGRADE_RESULT, mb } from './operations';
+import { RunAnswerNote, RunHistory, useRunNow } from './jobs';
+import type { DatabaseReport, TaskResult, UpgradeRecord, UpkeepRecord } from '../../shared/api/platform';
 
 /**
  * The Database page (ADR-0054): the database's size and how it grew, its backups and restore drills, its upkeep with Run
@@ -23,22 +24,6 @@ import { RunAnswerNote, RunHistory, useRunNow, type JobRunView, type JobView } f
  * here restores, imports or downloads the database, and nothing takes SQL: a restore is run on the host (ADR-0014), and
  * each task is one of a fixed list.
  */
-
-interface UpkeepRecord { at: string; outcome: 'done' | 'damaged' | 'failed'; problems: number; messages: string[]; analyzed: string[]; checkpoint: { folded: number; emptied: boolean } | null; skipped: string[]; error: string | null; ms: number }
-interface DatabaseReport {
-  checks: HealthCheck[];
-  size: { bytes: number; usedBytes: number; freeBytes: number; pageSize: number; maxBytes: number };
-  sizeTrend: Array<{ day: string; bytes: number | null }>;
-  backups: OperationsReport['backups'];
-  upkeep: { last: UpkeepRecord | null; due: boolean; running: boolean; everyHours: number; job: JobView | null; runs: JobRunView[] };
-  maintenance: boolean;
-  tasks: Array<{ key: string; label: string; hint: string; needsMaintenance: boolean }>;
-  schema: OperationsReport['schema'];
-  upgrades: UpgradeRecordView[];
-  instanceNames: Record<string, string>;
-  canRun: boolean;
-  canReview: boolean;
-}
 
 const UPKEEP_OUTCOME: Record<UpkeepRecord['outcome'], { label: string; tone: 'good' | 'bad' | 'warn' }> = { done: { label: 'No damage', tone: 'good' }, damaged: { label: 'Damage found', tone: 'bad' }, failed: { label: 'Stopped', tone: 'warn' } };
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -64,14 +49,14 @@ function SizeGraph({ days }: { days: DatabaseReport['sizeTrend'] }) {
 }
 
 export function DatabasePage() {
-  const { data, isPending, error, refetch } = useAdmin<DatabaseReport>('database', api.platformDatabase);
+  const { data, isPending, error, refetch } = useAdmin('database', api.platformDatabase);
   // Whether maintenance is on, from the read the console's banner keeps current, so turning it on or off anywhere shows here.
-  const state = useAdmin<{ maintenance: boolean }>('maintenance', api.platformMaintenanceState);
+  const state = useAdmin('maintenance', api.platformMaintenanceState);
   const can = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient();
   const [allMigrations, setAllMigrations] = useState(false);
   const [results, setResults] = useState<Record<string, TaskResult>>({}); const [running, setRunning] = useState('');
-  const [reviewing, setReviewing] = useState<UpgradeRecordView | null>(null);
+  const [reviewing, setReviewing] = useState<UpgradeRecord | null>(null);
   const upkeepNow = useRunNow(() => { void refetch(); void qc.invalidateQueries({ queryKey: ['admin', 'jobs'] }); });
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
@@ -81,10 +66,10 @@ export function DatabasePage() {
   const share = Math.round((size.bytes / size.maxBytes) * 100);
   const runTask = async (key: string) => {
     setRunning(key);
-    try { const r = await withSudo(() => api.platformMaintenanceTask(key)) as TaskResult; setResults((all) => ({ ...all, [key]: r })); void refetch(); }
+    try { const r = await withSudo(() => api.platformMaintenanceTask(key)); setResults((all) => ({ ...all, [key]: r })); void refetch(); }
     catch (e) { toast.error(api.errorText(e)); } finally { setRunning(''); }
   };
-  const reviewButton = (u: UpgradeRecordView) => (data.canReview && u.status !== 'verified' && !u.reviewed ? <Button size="sm" onClick={() => setReviewing(u)}>Mark reviewed</Button> : null);
+  const reviewButton = (u: UpgradeRecord) => (data.canReview && u.status !== 'verified' && !u.reviewed ? <Button size="sm" onClick={() => setReviewing(u)}>Mark reviewed</Button> : null);
   const last = upkeep.last;
   return (
     <div className="space-y-4">
