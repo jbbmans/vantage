@@ -40,8 +40,8 @@ export const passkeyDelete = (id: string) => api.del<PasskeyRemoved>(`/me/passke
 export const readiness = () => api.get<ReadinessRead>('/me/readiness');
 export const saveReadiness = (payload: unknown) => api.put<Readiness>('/me/readiness', payload);
 export const memberReadiness = (id: string) => api.get<ReadinessRead>(`/me/readiness/${encodeURIComponent(id)}`);
-/** The fitness reports the person received (ADR-0047): theirs alone, a leader reads only the ones shared. */
 export type { FitnessReport, MyAccessRow, MyActivityRow } from '../../../shared/api/me';
+/** The fitness reports the person received (ADR-0047): theirs alone, a leader reads only the ones shared. */
 export const fitnessReports = () => api.get<FitnessReports>('/me/fitness-reports');
 export const saveFitnessReport = (id: string | null, body: Record<string, unknown>) => (id
   ? api.put<FitnessReport>(`/me/fitness-reports/${encodeURIComponent(id)}`, body)
