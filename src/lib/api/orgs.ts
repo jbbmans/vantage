@@ -1,7 +1,6 @@
-import type { Announcement } from '../../../shared/announcements';
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold,
-  MemberExplanation, MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, Inventory, LegalHold,
+  LatestChanges, MemberExplanation, MemberRemoved, OkAnswer, OrgAccess, OrgCaseGuidance, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SessionsEnded, SignInAudience, SignInResults, UnitRoles,
 } from '../../../shared/api/orgs';
 import type { AuditPage } from '../../../shared/auditCatalog';
@@ -9,12 +8,11 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { ScoringPolicy } from '../../../shared/dutyScoring';
 import type { ErrorReportType } from '../../../shared/errorReports';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../../shared/unitConfig';
-import type { SettingChange, SettingHistoryPage } from '../../../shared/settings';
+import type { SettingHistoryPage } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, Trend, TrendDays } from '../../../shared/trends';
-import type { OrgMembersPage } from '../tenancy';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
-import type { AnnouncementBody, AnnouncementsResponse, SettingHistoryFilter } from './common';
+import type { AnnouncementBody, SettingHistoryFilter } from './common';
 import type { PlatformAuditFilter } from './platform';
 
 // Unit Manager console (/api/orgs/:orgId): one Unit Instance, for the people who hold its roles
@@ -73,11 +71,11 @@ export const orgSaveTrainingRequirement = (orgId: string, body: unknown, id?: st
 export const orgSaveUnitSettings = (orgId: string, body: unknown) => api.patch<UnitSettings>(orgPath(orgId, '/configuration/settings'), body);
 // The Unit Instance's settings history and its own announcements (ADR-0053).
 export const orgSettingHistory = (orgId: string, q: SettingHistoryFilter = {}) => api.get<SettingHistoryPage>(orgPath(orgId, `/settings/history?${qs(historyQuery(q))}`));
-export const orgLatestChanges = (orgId: string, settings: readonly string[]) => api.get<{ latest: Record<string, SettingChange> }>(orgPath(orgId, `/settings/latest?${qs({ settings: settings.join(',') })}`));
+export const orgLatestChanges = (orgId: string, settings: readonly string[]) => api.get<LatestChanges>(orgPath(orgId, `/settings/latest?${qs({ settings: settings.join(',') })}`));
 export const orgAnnouncements = (orgId: string) => api.get<AnnouncementsResponse>(orgPath(orgId, '/announcements'));
-export const orgPostAnnouncement = (orgId: string, body: AnnouncementBody) => api.post<{ announcement: Announcement }>(orgPath(orgId, '/announcements'), body);
-export const orgEditAnnouncement = (orgId: string, id: string, body: Partial<AnnouncementBody>) => api.patch<{ announcement: Announcement }>(orgPath(orgId, `/announcements/${enc(id)}`), body);
-export const orgWithdrawAnnouncement = (orgId: string, id: string) => api.post<{ announcement: Announcement }>(orgPath(orgId, `/announcements/${enc(id)}/withdraw`));
+export const orgPostAnnouncement = (orgId: string, body: AnnouncementBody) => api.post<AnnouncementAnswer>(orgPath(orgId, '/announcements'), body);
+export const orgEditAnnouncement = (orgId: string, id: string, body: Partial<AnnouncementBody>) => api.patch<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}`), body);
+export const orgWithdrawAnnouncement = (orgId: string, id: string) => api.post<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}/withdraw`));
 export const orgConfigurationExportUrl = (orgId: string) => `/api${orgPath(orgId, '/configuration/export')}`;
 export const orgImportConfiguration = (orgId: string, file: unknown, apply: boolean) => api.post<ConfigurationImport>(orgPath(orgId, `/configuration/import${apply ? '?apply=1' : ''}`), file);
 // Duty scoring versions (ADR-0012): published once, withdrawn only before they take effect.

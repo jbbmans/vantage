@@ -3,6 +3,7 @@
  * people who hold its roles. The Unit Instance's own shapes the Vantage Administrator console also reads (its public
  * face, its role holders, Vantage access, holds, the privacy inventory, its operations) are defined here once.
  */
+import type { Announcement } from '../announcements.ts';
 import type { GuidanceRecord } from '../caseGuidance.ts';
 import type { PERIOD_OPTIONS, PeriodKey } from '../metrics.ts';
 import type { TRAINING_TYPES } from '../constants.ts';
@@ -11,6 +12,7 @@ import type { ErrorReportType } from '../errorReports.ts';
 import type { ScoringPolicy, ScoringPolicyStatus } from '../dutyScoring.ts';
 import type { OrgPermission, OrgRole, PermissionKey, RoleTemplate } from '../permissions.ts';
 import type { RecordTable } from '../schemas.ts';
+import type { SettingChange } from '../settings.ts';
 import type { Role } from '../types.ts';
 import type { Billet, DutyType, TrainingRequirement, UNIT_SETTING_LIMITS, UnitSettings } from '../unitConfig.ts';
 
@@ -131,6 +133,17 @@ export interface OrgUnit {
   owner_user_id: string | null; owner_first: string | null; owner_last: string | null; members: number;
 }
 export interface OrgUnits { units: OrgUnit[] }
+
+/** A member's place in one unit of the Unit Instance, and the unit roles they hold there. */
+export interface MemberUnit { unit_id: string; unit: string; billet: string | null; billet_id: string | null; is_primary: number; roles: string | null }
+/** A member as the Unit Manager console lists them: who they are, how they sign in, and their units here. */
+export interface OrgMember {
+  id: string; username: string; email: string | null; first_name: string; last_name: string; rank_abbr: string | null; edipi: string | null; active: number;
+  last_login_at: string | null; totp_enabled: number; must_change_password: number; locked_until: string | null; passkeys: number; other_orgs: number;
+  units: MemberUnit[];
+}
+/** A page of members: `more` says another follows, and `next` is where it starts. */
+export interface OrgMembersPage { members: OrgMember[]; more: boolean; next: string | null }
 
 // Accounts
 
@@ -343,3 +356,11 @@ export interface AccessGrant {
   starts_at: string | null; expires_at: string | null; ended_at: string | null; ended_by: string | null;
 }
 export interface OrgAccess { grants: AccessGrant[] }
+
+// Settings history and announcements (ADR-0053), the same from either console
+
+/** The newest change of each setting asked for, by setting. */
+export interface LatestChanges { latest: Record<string, SettingChange> }
+/** A console's announcements, and how many may be open at once. */
+export interface AnnouncementsResponse { announcements: Announcement[]; most: number }
+export interface AnnouncementAnswer { announcement: Announcement }
