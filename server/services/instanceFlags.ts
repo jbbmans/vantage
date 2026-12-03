@@ -19,6 +19,8 @@ export const INSTANCE_FLAGS = [
   { key: 'attachments', label: 'File attachments', hint: 'Attaching files to records. Files already attached stay readable.' },
   { key: 'intake', label: 'Spreadsheet intake', hint: 'Uploading spreadsheets to import as work. Imports already run stay.' },
 ] as const satisfies ReadonlyArray<{ key: InstanceFlag; label: string; hint: string }>;
+// Flags are checked and labelled from the list, so a flag the shared type names and the list leaves out fails to compile here.
+type _EveryFlag<Unlisted extends never = Exclude<InstanceFlag, (typeof INSTANCE_FLAGS)[number]['key']>> = Unlisted;
 
 export type { InstanceFlag, WithheldFlag };
 export const INSTANCE_FLAG_KEYS = INSTANCE_FLAGS.map((f) => f.key) as InstanceFlag[];

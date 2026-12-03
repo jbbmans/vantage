@@ -29,13 +29,13 @@ import type { Configuration, ConfigurationKind, EnterpriseControls, ImportLine, 
  * database refuses any other (instanceBoundaryTriggers), and this service says so first, without saying where it is.
  */
 
-// ConfigurationKind spelled out, because the audit catalogue reads the actions this service writes from this line; TABLE
-// is keyed by the shared type, so the two cannot drift apart.
+// ConfigurationKind spelled out, because the audit catalogue reads the actions this service writes from this line. LABEL
+// is keyed by both, so a kind in one and not the other fails to compile.
 type Kind = 'billet' | 'duty_type' | 'training_requirement' | 'error_report_type';
 const TABLE: Record<ConfigurationKind, 'unit_billets' | 'duty_types' | 'training_requirements' | 'error_report_types'> = {
   billet: 'unit_billets', duty_type: 'duty_types', training_requirement: 'training_requirements', error_report_type: 'error_report_types',
 };
-const LABEL: Record<Kind, string> = { billet: 'billet', duty_type: 'duty type', training_requirement: 'training requirement', error_report_type: 'error report type' };
+const LABEL: Record<Kind, string> = { billet: 'billet', duty_type: 'duty type', training_requirement: 'training requirement', error_report_type: 'error report type' } satisfies Record<ConfigurationKind, string>;
 
 const isUnique = (e: unknown) => ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_PRIMARYKEY'].includes((e as { code?: string } | null)?.code ?? '');
 const text = (v: string | null | undefined) => (v == null ? null : v.trim() || null);
