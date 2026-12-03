@@ -144,6 +144,8 @@ before(async () => {
   task(sgt.id, { id: 'tsk-sgt-given', assignee_id: a[0].id, due_date: '2026-06-02' });
   task(a[1].id, { id: 'tsk-private', visibility: 'private', due_date: '2026-05-05' });
   task(b.id, { id: 'tsk-bravo', unit_id: 'RLB', due_date: '2026-05-05' });
+  // Shared with the section, filed under a project private to another Marine.
+  task(a[1].id, { id: 'tsk-filed-private', project_id: 'prj-private', due_date: '2026-05-06' });
 
   // Goals: an end or none, ties, active and done.
   const goal = (userId: string, row: R) => put('goals', { user_id: userId, unit_id: 'RLA', title: 'A goal', status: 'active', ...row });
@@ -351,6 +353,20 @@ test('tasks and goals narrow to what Today and Work ask for, and the task groups
   assert.deepEqual(idsOf(await walk(sgt.token, 'goals', 'status=active', 2)), sorted(goals.filter((g) => g.status === 'active'), 'ending'));
   assert.deepEqual(idsOf(await walk(sgt.token, 'goals', 'mine=1', 2)), sorted(goals.filter(held), 'ending'));
   assert.deepEqual(idsOf(await walk(sgt.token, 'goals', 'mine=1', 2)), ['gol-to-sgt', 'gol-sgt']);
+});
+
+test('a task names the project it is filed under where the reader may read that project, and those named are audited', async () => {
+  const named = async (who: Person) => new Map(rowsOf(await walk(who.token, 'tasks', '', 50)).map((t) => [t.id as string, t.project_name as string | undefined]));
+  const forSgt = await named(sgt);
+  const tasks = await readable(sgt.token, 'tasks');
+  assert.ok(tasks.some((t) => t.id === 'tsk-filed-private') && tasks.some((t) => t.project_id === 'prj-alpha'));
+  for (const t of tasks) assert.equal(forSgt.get(t.id), t.project_id === 'prj-alpha' ? 'Alpha cleanup' : undefined, t.id);
+  assert.equal((await named(a[2])).get('tsk-filed-private'), 'Not theirs', 'their own private project, by name');
+  // A Marine who has listed no projects: the one named to them is audited, as its choices would be, and no other.
+  assert.equal(auditCount(a[1].id, 'projects'), 0);
+  assert.equal((await named(a[1])).get('tsk-filed-private'), undefined);
+  const audited = app.ctx.db.prepare("SELECT subject_id, unit_id FROM audit_log WHERE actor_id = ? AND action = 'list_records' AND entity = 'projects'").all(a[1].id) as R[];
+  assert.deepEqual(audited.map((r) => [r.subject_id, r.unit_id]), [[a[0].id, 'RLA']]);
 });
 
 test('projects carry what is filed under them that the reader may read, and the choices a form offers', async () => {

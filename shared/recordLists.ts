@@ -65,8 +65,11 @@ export interface RecordListFilters {
 export type ListedActivity = Activity & { duplicate: boolean };
 /** A project on a list, with what is filed under it that the reader may read. */
 export type ListedProject = Project & { task_count: number; tasks_done: number; activity_count: number };
-/** A task on a list, with the rank and last name of who set it and who holds it, where that is not the reader. */
-export type ListedTask = Task & { owner_name?: string; assignee_name?: string };
+/**
+ * A task on a list, with the rank and last name of who set it and who holds it, where that is not the reader, and the
+ * name of the project it is filed under, where the reader may read that project.
+ */
+export type ListedTask = Task & { owner_name?: string; assignee_name?: string; project_name?: string };
 export interface RecordListRows {
   activities: ListedActivity; projects: ListedProject; tasks: ListedTask; goals: RecordRows['goals'];
   trainings: RecordRows['trainings']; awards: RecordRows['awards']; counselings: RecordRows['counselings'];
