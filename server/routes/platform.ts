@@ -64,7 +64,7 @@ import { addEnterpriseGuidance, enterpriseGuidance, retireEnterpriseGuidance } f
 import { guidanceInputSchema, retireSchema, type GuidanceInput } from '../../shared/caseGuidance.ts';
 import { applyCatalog, browseCatalog, discardCatalog, listCourseSources, registerCourseSource, stageCatalog, withdrawCourseSource } from '../services/courseCatalog.ts';
 import { applyCatalogSchema, browseCatalogQuery, courseSourceSchema, stageCatalogQuery, withdrawSourceSchema } from '../../shared/courseSchemas.ts';
-import { MAX_CATALOG_BYTES } from '../../shared/courses.ts';
+import { MAX_CATALOG_BYTES, type CourseSources } from '../../shared/courses.ts';
 import { instanceFlagStatus, isInstanceFlag, setInstanceFlag } from '../services/instanceFlags.ts';
 import { instanceOperations, operationsSummary } from '../services/instanceOperations.ts';
 import { instanceTiles, platformWaiting } from '../services/consoleHome.ts';
@@ -83,7 +83,7 @@ import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailLogRow, EmailSetup,
   EmailTest, FlagReport, InstanceImported, InstanceOperationsReport, Integrity, JobRuns, JobsReport, LimitApprovalAnswer, LimitChanged, LimitsView,
   MaintenanceReport, MaradminSync, OperationsReport, OrgOwnerNamed, PlatformAccess, PlatformAccount, PlatformAccounts, PlatformAuditPage,
-  PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformOrg, PlatformOrgRoles, PlatformOrgs, PlatformOverview, PlatformStaff, PlatformUsage,
+  PlatformCaseGuidance, PlatformHolds, PlatformHome, PlatformMe, PlatformOrg, PlatformOrgRoles, PlatformOrgs, PlatformOverview, PlatformStaff, PlatformUsage,
   ProviderCheck, RecoveryReport, RunAnswer, ScheduledAnswer, SeparationOfDuties, SignInHealth, StaffRow, TaskResult, TemporaryPassword, UpgradeRecord,
   WithheldFlags,
 } from '../../shared/api/platform.ts';
@@ -106,7 +106,7 @@ platformRouter.get('/me', wrap((req, res) => res.json({
   roles: req.user.platform,
   permissions: req.user.platformPermissions,
   catalog: { roles: PLATFORM_ROLES, permissions: PLATFORM_PERMISSION_LIST, orgRoles: ORG_ROLES, orgPermissions: ORG_PERMISSION_LIST },
-})));
+} satisfies PlatformMe)));
 
 /** The service at a glance, as the Overview and the console home read it. */
 function overviewOf(req: Request): PlatformOverview {
@@ -318,7 +318,7 @@ platformRouter.post('/case-guidance/:id/retire', requirePlatform('platform.setti
 
 // Approved course sources and their catalogs (ADR-0029): what a course code on a training is verified against.
 // Registering a source names the authorization that approves it; a catalog file is staged, looked at, then applied.
-platformRouter.get('/course-sources', requirePlatform('platform.view'), wrap((req, res) => res.json({ sources: listCourseSources(req.ctx) })));
+platformRouter.get('/course-sources', requirePlatform('platform.view'), wrap((req, res) => res.json({ sources: listCourseSources(req.ctx) } satisfies CourseSources)));
 platformRouter.post('/course-sources', requirePlatform('platform.settings'), wrap((req, res) => {
   res.status(201).json(registerCourseSource(req.ctx, req.user, parse(courseSourceSchema, req.body), ip(req)));
 }));
