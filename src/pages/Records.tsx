@@ -77,7 +77,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
   const openMove = async (c: MoveCandidate) => {
     const live = liveRows?.find((a) => a.id === c.id);
     if (live) { setMoving({ row: live, to: c.to }); return; }
-    try { setMoving({ row: await api.getRecord('activities', c.id) as Activity, to: c.to }); }
+    try { setMoving({ row: await api.getRecord('activities', c.id), to: c.to }); }
     catch (err) { toast.error(api.errorText(err)); }
   };
 

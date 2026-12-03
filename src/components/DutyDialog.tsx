@@ -150,7 +150,7 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
     try {
       let saved: { id: string };
       if (mode.kind === 'edit') {
-        saved = await api.updateRecord('duties', mode.row.id, { ...fields, version: mode.row.version }) as { id: string };
+        saved = await api.updateRecord('duties', mode.row.id, { ...fields, version: mode.row.version });
         toast.success(returned ? 'Corrected and sent back for review.' : 'Duty updated.');
       } else if (mode.kind === 'move') {
         const moved = await api.moveRecord('activities', mode.activity.id, { to: 'duties', fields, reason: reason.trim() || null, version: mode.activity.version });
@@ -160,7 +160,7 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
         invalidateDomains(qc, 'activity');
         toast.success('Recorded as duty. You can undo the move from the duty.');
       } else {
-        saved = await api.createRecord('duties', { ...fields, visibility: 'unit', ...(mode.forUser ? { user_id: mode.forUser.id } : {}) }) as { id: string };
+        saved = await api.createRecord('duties', { ...fields, visibility: 'unit', ...(mode.forUser ? { user_id: mode.forUser.id } : {}) });
         toast.success(mode.forUser ? `Duty recorded for ${mode.forUser.name}.` : 'Duty recorded and submitted for review.');
       }
       invalidateDomains(qc, 'duty');

@@ -20,6 +20,7 @@ import { DRAFT_ACTIVE_DAYS, DRAFT_KIND_LABELS, DRAFT_KINDS, type DraftItem } fro
 import { QueryFailure } from '@/components/QueryFailure';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
+import type { RecordDraft, RecordSummary } from '../../shared/api/record';
 
 const recordSeed = windowSeed(RECORD_WINDOW);
 
@@ -104,7 +105,7 @@ function Practiced() {
   );
 }
 
-function Overview({ summary, loading, kept, onTimeline }: { summary: any; loading: boolean; /** The window, as the links from here carry it. */ kept: string; /** The window's days, for the Timeline. */ onTimeline: string }) {
+function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSummary | undefined; loading: boolean; /** The window, as the links from here carry it. */ kept: string; /** The window's days, for the Timeline. */ onTimeline: string }) {
   const navigate = useNavigate();
   const assigned = useAssignedWork();
   if (loading || !summary) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
@@ -189,7 +190,7 @@ function Contributions({ params }: { params: { from: string; to: string } }) {
           </div>
           <p className="mt-2 text-xs text-ink-3">{[row.research && `${row.research} research`, row.submitted && `${row.submitted} submitted`, row.verified && `${row.verified} verified`].filter(Boolean).join(' · ')}</p>
           <ol className="mt-2 space-y-1 border-l border-line pl-3">
-            {row.events.slice(0, 5).map((e: any) => (
+            {row.events.slice(0, 5).map((e) => (
               <li key={e.id} className="text-sm text-ink-2"><span className="mr-2 text-xs text-ink-3"><DateText value={e.occurred_at} /></span>{e.summary}</li>
             ))}
           </ol>
@@ -356,7 +357,7 @@ function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => 
   );
 }
 
-function DraftEditor({ draft, onChanged, onDelete }: { draft: any; onChanged: () => void; onDelete: () => void }) {
+function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onChanged: () => void; onDelete: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -394,7 +395,7 @@ function DraftEditor({ draft, onChanged, onDelete }: { draft: any; onChanged: ()
         <h3 className="text-sm font-semibold text-ink">Facts from your recorded work</h3>
         <p className="text-xs text-ink-3">Taken from your own entries. These are not edited here; each points to the entry it came from.</p>
         <ul className="mt-2 space-y-1.5">
-          {draft.facts.map((f: any) => (
+          {draft.facts.map((f) => (
             <li key={f.source.event_id} className="flex items-start gap-2 text-sm text-ink-2"><CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" aria-hidden /><span><span className="mr-2 text-xs text-ink-3"><DateText value={f.date} /></span>{f.text}</span></li>
           ))}
         </ul>
