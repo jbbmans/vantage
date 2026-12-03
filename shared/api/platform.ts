@@ -421,7 +421,7 @@ export interface EmailTest { ok: true; queued: boolean }
 
 // The service at a glance
 
-/** What GET /api/platform/overview answers, as far as the home shows it. */
+/** What GET /api/platform/overview answers. */
 export interface PlatformOverview {
   version: string; schemaVersion: number; uptime: number; node: string;
   organizations: { active: number; suspended: number; archived: number; withoutOwner: number };
