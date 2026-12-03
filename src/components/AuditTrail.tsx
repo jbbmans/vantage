@@ -10,18 +10,9 @@ import { PersonChip, ShowOnlyPerson, personNamed } from '@/components/PersonFilt
 import { useFocusWhenShown } from '@/lib/keyboard';
 import * as api from '@/lib/api';
 import { formatStamp, humanize } from '@/lib/utils';
-import { AUDIT_CATEGORIES, AUDIT_CATEGORY_LABELS, isAuditCategory } from '../../shared/auditCatalog';
+import { AUDIT_CATEGORIES, AUDIT_CATEGORY_LABELS, isAuditCategory, type AuditPage, type AuditRow } from '../../shared/auditCatalog';
 import { rangeProblems, type RangeProblem } from '../../shared/dateRange';
 
-export interface AuditRow {
-  id: string; seq: number; at: string; action: string; actor_username: string | null; subject_username: string | null; entity: string | null; entity_id: string | null;
-  unit_id: string | null; detail: string | null; ip: string | null; actor_id?: string | null; subject_id?: string | null;
-  /** User activity, unit administration or enterprise administration (ADR-0013); null only for an action nobody catalogued. */
-  category?: string | null;
-  /** A Unit Instance's trail also names people, and marks what Vantage staff did in it. */
-  actor_name?: string | null; subject_name?: string | null; actor_is_staff?: number | null;
-}
-export interface AuditPage { rows: AuditRow[]; next: number | null; chain: { ok: boolean; count: number; reason?: string } | null; actions: string[] | null }
 /** The filter the form sets. One person, by id, comes from the address (`?person=`) or from a name in an entry. */
 export interface AuditFilter { q: string; action: string; category: string; from: string; to: string; unit: string; person?: string }
 const NO_FILTER: AuditFilter = { q: '', action: '', category: '', from: '', to: '', unit: '' };
