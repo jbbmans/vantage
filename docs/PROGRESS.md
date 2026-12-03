@@ -1,6 +1,42 @@
 # Progress
 
-_Updated 2026-12-01_
+_Updated 2026-12-03_
+
+## What changed (2026-12-03: structure, part 1)
+
+**In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
+
+Round 2, from `35c073b` ([ADR-0058](engineering/ADR/0058-typed-api-split-modules-paged-lists.md)). No migration. The
+schema fingerprint and every route's answer are unchanged, but for three things. The record lists and the
+correspondence list come a page at a time. A task names its project. A correspondence list asked for a work item the
+reader cannot open is refused. What a reader may notice: "Showing N of M" with Show more under Activities, Career's
+lists, Goals, Tasks, Projects and Correspondence; counts past 1,000 read "1,000+"; Today says when the reader holds
+more open tasks or goals than it lists; Activities' search folds case for plain letters only.
+
+- **One typed contract.** `src/lib/api.ts` is one module per server router. Every response body has one type in
+  `shared/`, which the route checks (`satisfies`, so the emitted JavaScript is unchanged) and the page reads. A call
+  without a type answers `unknown`. Typing found pages reading fields no route sends (an attachment's name, the mailbox
+  plan's link, the MARADMIN sync's answers, a staff account action's temporary password), each now read as sent.
+- **The `any` budget** also counts API calls and hooks whose answer holds `any`: 260 of 404 calls did, none do now.
+  Explicit `any`: client 165 to 52, server 4 to 1, shared 3 to 2.
+- **Split by concern.** `server/services/reportCenter.ts` (1,797 lines) is 14 modules under `reportCenter/` with a
+  31-line entry file and the same 35 names, which ends its import cycle with `statistics.ts`. `server/db/index.ts`
+  (1,735 lines) is the base schema, the Unit Instance triggers, the audit and history triggers, the backfills, the 48
+  migrations, the runner, opening and private copies, with a 22-line entry file and the same 41 names. Code moved
+  verbatim; migrations byte for byte.
+- **Record lists a page at a time** (`GET /api/record/lists/:table`, `server/services/recordLists.ts`): what may be
+  read decided in SQL before the cut, 50 rows a page, a keyset cursor, the filters, search and sorts on the server,
+  totals and summaries over the whole filtered list, and only the rows on a page audited. An Activities load of a large
+  unit was about 15 MB and audited every row it carried. The readiness gate's `record-lists-silent-cut-own-entries` is
+  closed.
+- **Correspondence a page at a time**: a total, the follow-up due count by the Unit Instance's day and a Mine filter
+  from the server; the shell's mail badge and the work item's link picker read them. `correspondence-threads-cut-300`
+  is closed.
+- **Tests:** `tests/server/recordLists.test.ts` (every list and order paged once, outsiders, filters, summaries, the
+  bin, bounds, statements per page, page-only audit, the import screen, Readiness, a task's project name, the defect
+  probe), `tests/server/correspondencePaging.test.ts` (paging, counts, the Mine filter, the work item refusal, the
+  defect probe), and browser coverage of "Showing N of M", Show more and the server filters in specs 02, 14, 15, 39,
+  48, 49 and 53.
 
 ## What changed (2026-12-01: speed, part 2)
 
