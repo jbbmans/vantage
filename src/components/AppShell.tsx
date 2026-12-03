@@ -40,6 +40,7 @@ import WhatsNewDialog, { useWhatsNew } from '@/components/WhatsNewDialog';
 import { useBuildWatch } from '@/lib/build';
 import { useView, roleLine, viewLabel } from '@/lib/view';
 import { NOTICE_KINDS, isNoticeKind, type NoticeRow } from '../../shared/notifications';
+import { THREADS_COUNTED } from '../../shared/api/correspondence';
 
 /** What the header says about where you are: the group and the page, or a page and what it is for. */
 // A page about one thing (a case, an entry) is named for what it is, under its group, not "Vantage".
@@ -325,7 +326,7 @@ function surfaceOf(pathname: string, search: string): string {
 }
 
 /** The figures beside a group's pages, fetched only while you are in that group (its pages fetch them anyway). */
-function useCounts(group: string | undefined): Record<Count, number> {
+function useCounts(group: string | undefined): Record<Count, number | string> {
   const tasks = useTasks(group === 'work');
   // Counted by the server over every thread the reader may read, not the length of a page.
   const threads = useThreadCount({ state: 'awaiting_reply' }, group === 'work');
@@ -333,7 +334,8 @@ function useCounts(group: string | undefined): Record<Count, number> {
   const drafts = useDrafts(group === 'records');
   return {
     tasks: (tasks.data || []).filter((t: { status: string }) => t.status !== 'completed').length,
-    mail: threads.data?.total ?? 0,
+    // The server stops counting at THREADS_COUNTED and says when there are more.
+    mail: threads.data?.total_more ? `${THREADS_COUNTED}+` : threads.data?.total ?? 0,
     drafts: drafts.data?.waiting ?? 0,
   };
 }
