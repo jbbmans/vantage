@@ -3,7 +3,8 @@ import type { DutyCandidatesResponse, DutyOptionsResponse, DutyStatus } from '..
 import type { DutyReviewQueueResponse } from '../../../shared/dutyReview';
 import type { MoveCandidatesResponse, TimelineResponse } from '../../../shared/recordKinds';
 import type {
-  ActivityImportScreen, ImportScreenRow, OwnActivities, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable, SummarizedTable,
+  ActivityImportScreen, CareerListFilters, CareerTable, ImportScreenRow, OwnActivities, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable,
+  TaskCountFilters,
 } from '../../../shared/recordLists';
 import type { RecordRows } from '../../../shared/types';
 import type { CareerOverview, CareerStep, Contribution, DraftFromWork, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
@@ -49,11 +50,11 @@ const listQuery = (filters: object, more: Record<string, string | number | null 
 /** One page of a list in its order; `next` asks for the page after it and is null on the last. */
 export const recordListPage = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], cursor?: string | null, limit?: number) =>
   api.get<RecordListPage<T>>(`/record/lists/${table}?${listQuery(filters, { cursor, limit })}`);
-/** What a list adds up with its filters, without reading a page of it. */
-export const recordListSummary = <T extends SummarizedTable>(table: T, filters: RecordListFilters[T]) =>
+/** What a Career list adds up, without reading a page of it. Every other list's summary comes with its first page. */
+export const recordListSummary = <T extends CareerTable>(table: T, filters: CareerListFilters) =>
   api.get<RecordListSummaries[T]>(`/record/lists/${table}/summary?${listQuery(filters)}`);
-/** How many rows a list holds with its filters, counted up to a thousand. */
-export const recordListCount = <T extends RecordListTable>(table: T, filters: RecordListFilters[T]) =>
+/** How many tasks the reader may read with these filters, counted up to a thousand: the shell's task badge. */
+export const recordListCount = (table: 'tasks', filters: TaskCountFilters) =>
   api.get<RecordListCount>(`/record/lists/${table}/count?${listQuery(filters)}`);
 /** The projects the reader may file an entry or a task under, with the one a form already holds when they may read it. */
 export const projectChoices = (include?: string | null) => api.get<ProjectChoices>(`/record/lists/projects/choices${include ? `?include=${encodeURIComponent(include)}` : ''}`);

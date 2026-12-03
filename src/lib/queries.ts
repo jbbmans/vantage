@@ -16,7 +16,7 @@ import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesRespons
 import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
 // Types only: the import registry reads its goal options from the record schemas, which would put zod in every page's first load.
 import type { ImportTable } from '../../shared/recordTransfer';
-import type { ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, SummarizedTable } from '../../shared/recordLists';
+import type { CareerListFilters, CareerTable, ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, TaskCountFilters } from '../../shared/recordLists';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -170,11 +170,11 @@ export const useRecordPages = <T extends RecordListTable>(table: T, filters: Rec
   getNextPageParam: (last: RecordListPage<T>) => last.next,
   enabled,
 });
-/** What a list adds up with its filters, without a page of it: Career's tiles for the sections it does not have open. */
-export const useRecordListSummary = <T extends SummarizedTable>(table: T, filters: RecordListFilters[T], enabled = true) =>
+/** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
+export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerListFilters, enabled = true) =>
   useQuery({ queryKey: ['records', table, 'summary', filters], queryFn: () => api.recordListSummary(table, filters), enabled });
-/** How many rows a list holds with its filters, counted up to a thousand. */
-export const useRecordCount = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true) =>
+/** How many tasks the reader may read with these filters, counted up to a thousand. */
+export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enabled = true) =>
   useQuery({ queryKey: ['records', table, 'count', filters], queryFn: () => api.recordListCount(table, filters), enabled });
 /** The shell's task badge: every open task the reader may read, as it has always counted them. */
 export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { status: 'open' }, enabled);

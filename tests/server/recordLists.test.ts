@@ -193,9 +193,7 @@ test('every list, in each of its orders, holds only what its reader may read, an
   // Each row carries what the whole list gives beside it.
   const tasks = rowsOf(await walk(sgt.token, 'tasks', '', 50));
   assert.equal(tasks.find((t) => t.id === 'tsk-to-sgt')!.owner_name, 'LCpl Alpha0');
-  const named = rowsOf(await walk(sgt.token, 'activities', '', 50));
-  assert.equal(named.find((r) => r.id === 'act-tie-1')!.owner_name, 'LCpl Alpha0', 'whose entry it is');
-  assert.equal(named.find((r) => r.id === 'act-sgt-1')!.owner_name, undefined, 'not their own name on their own');
+  assert.ok(rowsOf(await walk(sgt.token, 'activities', '', 50)).every((r) => !('owner_name' in r)), 'an entry names nobody, as the whole list gives it');
   const counselings = rowsOf(await walk(sgt.token, 'counselings', '', 50));
   assert.ok(counselings.find((c) => c.id === 'cns-for-a0')!.workflow, 'a counseling’s workflow');
   assert.ok(!counselings.some((c) => c.id === 'cns-others-draft'), 'another counselor’s draft is nobody else’s');
@@ -218,8 +216,8 @@ test('an outsider reads none of it and counts none of it, and a Marine of anothe
   // A peer's private entry is never counted for the sergeant, whatever the filter.
   const all = await get(sgt.token, '/api/record/lists/activities?owner=others');
   assert.equal(all.body.total, (await readable(sgt.token, 'activities')).filter((r) => r.user_id !== sgt.id).length);
-  const count = await get(sgt.token, '/api/record/lists/activities/count');
-  assert.deepEqual(count.body, { total: (await readable(sgt.token, 'activities')).length, total_more: false });
+  const count = await get(sgt.token, '/api/record/lists/activities?limit=1');
+  assert.deepEqual([count.body.total, count.body.total_more], [(await readable(sgt.token, 'activities')).length, false]);
   assert.equal((await app.call('GET', '/api/record/lists/activities')).status, 401);
 });
 
@@ -273,7 +271,7 @@ test('the strongest first: every entry the filters hold ranked by the writer, th
   assert.ok(crossed.body.fieldErrors.cursor);
 });
 
-test('the first page adds up the whole filtered list as the page did, and the summary reads alone', async () => {
+test('the first page adds up the whole filtered list as the page did, and Career’s summaries read alone', async () => {
   const all = await readable(sgt.token, 'activities');
   const metrics = app.ctx.runtime.metrics;
   const sum = (rows: R[]) => { const m = aggregateMetrics(rows, metrics); return { count: rows.length, summable_dollars: m.totalDollars, with_outcome: m.withOutcome }; };
@@ -283,8 +281,11 @@ test('the first page adds up the whole filtered list as the page did, and the su
   // Filtered: the count and the dollars follow the filters; the duplicates and whether any are shared do not, as before.
   const mine = await get(sgt.token, '/api/record/lists/activities?owner=mine&limit=1');
   assert.deepEqual(mine.body.summary, { ...sum(all.filter((r) => r.user_id === sgt.id)), duplicates: 3, has_shared: true });
-  assert.deepEqual((await get(sgt.token, '/api/record/lists/activities/summary?owner=mine')).body, mine.body.summary);
-  assert.deepEqual((await get(b.token, '/api/record/lists/activities/summary')).body, { count: 1, summable_dollars: 0, with_outcome: 0, duplicates: 0, has_shared: false });
+  // The duplicates kept are the screen's, counted and added up as the rows the pages give.
+  const dups = await walk(sgt.token, 'activities', 'quality=duplicates', 1);
+  assert.deepEqual(idsOf(dups).sort(), ['act-dup-1', 'act-dup-2', 'act-sgt-dup']);
+  assert.deepEqual(dups[0].summary, { ...sum(all.filter((r) => idsOf(dups).includes(r.id))), duplicates: 3, has_shared: true });
+  assert.deepEqual((await get(b.token, '/api/record/lists/activities?limit=1')).body.summary, { count: 1, summable_dollars: 0, with_outcome: 0, duplicates: 0, has_shared: false });
   const later = await get(sgt.token, `/api/record/lists/activities?limit=1&cursor=${encodeURIComponent(first.body.next)}`);
   assert.equal(later.body.summary, undefined);
 
@@ -305,7 +306,20 @@ test('the first page adds up the whole filtered list as the page did, and the su
     own_drafts: counselings.filter((c) => c.counselor_id && c.counselor_id !== c.user_id && c.counselor_id === sgt.id && c.stage !== 'final').length,
   });
   assert.deepEqual([csum.awaiting_ack, csum.own_drafts], [1, 2], 'acknowledged and anonymized ones wait for nothing');
-  assert.equal((await get(sgt.token, '/api/record/lists/projects/summary')).status, 404);
+  const binned = (await get(sgt.token, '/api/record/lists/counselings/summary?deleted=1')).body;
+  assert.deepEqual(binned, (await get(sgt.token, '/api/record/lists/counselings?deleted=1&limit=1')).body.summary);
+  assert.equal(binned.count, 1, 'their recycle bin, as its page');
+
+  // Read alone, unaudited, a summary is Career's and a count the task badge's, by what those send: never by what an
+  // entry says or whose it is. Every other list's come with its first page, audited as the rows it gives.
+  for (const path of ['activities/summary', 'tasks/summary', 'projects/summary', 'goals/summary', 'activities/count', 'trainings/count', 'goals/count']) {
+    assert.equal((await get(sgt.token, `/api/record/lists/${path}?owner=others&q=closed`)).status, 404, path);
+    assert.equal((await get(sgt.token, `/api/record/lists/${path}`)).status, 404, path);
+  }
+  for (const path of ['trainings/summary?q=x', 'awards/summary?owner=others', 'counselings/summary?limit=1', 'trainings/summary?from=2026-01-01',
+    'tasks/count?project_id=prj-alpha', 'tasks/count?today=2026-05-08', 'tasks/count?deleted=1', 'tasks/count?status=waiting']) {
+    assert.equal((await get(sgt.token, `/api/record/lists/${path}`)).status, 400, path);
+  }
 });
 
 test('tasks and goals narrow to what Today and Work ask for, and the task groups are counted by the reader’s today', async () => {
@@ -328,9 +342,10 @@ test('tasks and goals narrow to what Today and Work ask for, and the task groups
   const first = await get(sgt.token, `/api/record/lists/tasks?status=open&today=${today}&limit=1`);
   assert.deepEqual(first.body.summary, group(tasks), 'every status, whatever the page shows');
   assert.ok(first.body.summary.overdue && first.body.summary.this_week && first.body.summary.later && first.body.summary.done);
-  assert.deepEqual((await get(sgt.token, `/api/record/lists/tasks/summary?project_id=prj-alpha&today=${today}`)).body, group(tasks.filter((t) => t.project_id === 'prj-alpha')));
+  assert.deepEqual((await get(sgt.token, `/api/record/lists/tasks?project_id=prj-alpha&today=${today}&limit=1`)).body.summary, group(tasks.filter((t) => t.project_id === 'prj-alpha')));
   // The shell's badge: every open task the reader may read, as it always counted.
   assert.deepEqual((await get(sgt.token, '/api/record/lists/tasks/count?status=open')).body, { total: tasks.filter((t) => t.status !== 'completed').length, total_more: false });
+  assert.deepEqual((await get(sgt.token, '/api/record/lists/tasks/count?status=open&mine=1')).body, { total: tasks.filter((t) => t.status !== 'completed' && held(t)).length, total_more: false });
 
   const goals = await readable(sgt.token, 'goals');
   assert.deepEqual(idsOf(await walk(sgt.token, 'goals', 'status=active', 2)), sorted(goals.filter((g) => g.status === 'active'), 'ending'));
@@ -413,13 +428,14 @@ test('a page reads a fixed number of statements however many Marines are on it, 
   const subjects = new Set(fresh.body.rows.map((r: R) => `${r.user_id}|${r.unit_id}`));
   const listed = app.ctx.db.prepare("SELECT subject_id, unit_id FROM audit_log WHERE actor_id = ? AND action = 'list_records' AND entity = 'activities'").all(sgt.id) as R[];
   assert.ok(listed.length >= subjects.size);
-  // The summary, the count and the choices of a form are totals or the reader's own: a fresh reader's summary audits nothing.
-  const quiet = auditCount(a[0].id, 'activities');
-  await get(a[0].token, '/api/record/lists/activities/summary');
-  await get(a[0].token, '/api/record/lists/activities/count');
-  assert.equal(auditCount(a[0].id, 'activities'), quiet);
+  // A summary and a count read alone are totals: a fresh reader's audit nothing.
+  const quiet = () => ['activities', 'trainings', 'tasks'].map((entity) => auditCount(a[0].id, entity));
+  const still = quiet();
+  await get(a[0].token, '/api/record/lists/trainings/summary');
+  await get(a[0].token, '/api/record/lists/tasks/count?status=open');
+  assert.deepEqual(quiet(), still);
   await get(a[0].token, '/api/record/lists/activities?limit=1&owner=mine');
-  assert.equal(auditCount(a[0].id, 'activities'), quiet, 'their own entries are no one else’s read');
+  assert.deepEqual(quiet(), still, 'their own entries are no one else’s read');
 });
 
 test('a CSV import is screened against the reader’s own entries, never another Marine’s', async () => {

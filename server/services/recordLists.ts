@@ -15,10 +15,10 @@ import { strength } from '../../shared/bullets.ts';
 import { MAX_IMPORT_ROWS } from '../../shared/csv.ts';
 import {
   ACTIVITY_QUALITIES, ACTIVITY_SORTS, RECORD_COUNTED, RECORD_PAGE, RECORD_PAGE_MAX,
-  type ActivityImportScreen, type ActivityListSummary, type ActivityQuality, type ActivitySort, type AwardListSummary, type CounselingListSummary, type ImportScreenRow,
+  type ActivityImportScreen, type ActivityListSummary, type ActivityQuality, type ActivitySort, type AwardListSummary, type CareerTable, type CounselingListSummary, type ImportScreenRow,
   type OwnActivities, type ProjectChoices, type RecordListCount, type RecordListPage, type RecordListSummaries, type RecordListTable, type SummarizedTable, type TaskListSummary, type TrainingListSummary,
 } from '../../shared/recordLists.ts';
-import { TABLES, binClause, listRecords, listedRows, withPeopleNames } from './records.ts';
+import { TABLES, binClause, listRecords, listedRows } from './records.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { auditListedRecords } from './audit.ts';
 import { trackOf } from './reports.ts';
@@ -82,6 +82,29 @@ export function recordListQuery(table: RecordListTable, query: unknown): RecordL
   return q;
 }
 
+/** What narrows a list's rows, without the page: what a summary or a count is worked out over. */
+export type RecordListFilter = Omit<RecordListQuery, 'cursor' | 'limit'>;
+
+/**
+ * A summary or a count read without a page takes only what its caller sends: Career's tiles their period and the bin,
+ * the shell's task badge what the reader holds and whether it is done. Neither is audited, as a page is, so neither
+ * takes a filter that picks out entries by what they say or whose they are.
+ */
+const careerSummaryQuery = z.strictObject({ deleted: flag, ...rangeFields });
+const taskCountQuery = z.strictObject({ mine: flag, status: z.enum(['open', 'completed']).optional() });
+
+/** The query of a Career list's summary read alone, its days checked by the one range rule. */
+export function careerSummaryFilter(query: unknown): RecordListFilter {
+  const q = parse<RecordListFilter>(careerSummaryQuery as never, query);
+  checkRange(q);
+  return q;
+}
+
+/** The query of the task badge's count. */
+export function taskCountFilter(query: unknown): RecordListFilter {
+  return { ...parse<Pick<RecordListFilter, 'mine' | 'status'>>(taskCountQuery as never, query), deleted: false };
+}
+
 // Which rows a list holds
 
 /** Every row the reader may read (or, with `deleted`, their own recycle bin), before any filter. */
@@ -120,7 +143,7 @@ const SEARCHED = ['title', 'result', 'organization', 'system', 'notes', 'categor
  * false leaves out a task list's status, for the summary's groups; `duplicates` is the duplicate screen's ids, which the
  * quality filter "duplicates" keeps.
  */
-export function recordListWhere(ctx: AppContext, user: SessionUser, scope: Scope, table: RecordListTable, q: RecordListQuery, opts: { status?: boolean; duplicates?: ReadonlySet<string> } = {}): Where {
+export function recordListWhere(ctx: AppContext, user: SessionUser, scope: Scope, table: RecordListTable, q: RecordListFilter, opts: { status?: boolean; duplicates?: ReadonlySet<string> } = {}): Where {
   const { where, params } = baseWhere(ctx, user, scope, table, q.deleted);
   const add = (sql: string, ...values: unknown[]) => { where.push(sql); params.push(...values); };
   if ((q.from || q.to) && table !== 'projects' && table !== 'goals') { const period = recordPeriodClause(table, 't', q.from, q.to); add(period.sql, ...period.params); }
@@ -271,6 +294,8 @@ function strengthPage(ctx: AppContext, user: SessionUser, w: Where, q: RecordLis
 // Possible duplicates
 
 const DUPLICATE_COLUMNS = 't.id, t.date, t.dollar_amount, t.quantity, t.title, t.created_at';
+/** The reader's own entries first, then newest first: what a duplicate read keeps when the per-person limit cuts it. */
+const OWN_FIRST = `CASE WHEN t.user_id = ? THEN 0 ELSE 1 END, ${LIST_ORDERS.date.keys.map((k) => `${k.sql} DESC`).join(', ')}`;
 const idsOf = (rows: DupSource[]) => new Set(findDuplicates(rows).flatMap((g) => g.records.map((r) => String(r.id))));
 
 /**
@@ -282,21 +307,22 @@ const idsOf = (rows: DupSource[]) => new Set(findDuplicates(rows).flatMap((g) =>
 function duplicateScreen(ctx: AppContext, user: SessionUser, scope: Scope, deleted: boolean): { ids: Set<string>; more: boolean } {
   const base = baseWhere(ctx, user, scope, 'activities', deleted);
   const cap = ctx.config.limits.maxRecordsPerUser;
-  const rows = ctx.db.prepare(`SELECT ${DUPLICATE_COLUMNS} FROM activities t WHERE ${base.where.join(' AND ')}
-      ORDER BY CASE WHEN t.user_id = ? THEN 0 ELSE 1 END, ${LIST_ORDERS.date.keys.map((k) => `${k.sql} DESC`).join(', ')} LIMIT ?`).all(...base.params, user.id, cap + 1) as DupSource[];
+  const rows = ctx.db.prepare(`SELECT ${DUPLICATE_COLUMNS} FROM activities t WHERE ${base.where.join(' AND ')} ORDER BY ${OWN_FIRST} LIMIT ?`)
+    .all(...base.params, user.id, cap + 1) as DupSource[];
   return { ids: idsOf(rows.slice(0, cap)), more: rows.length > cap };
 }
 
 /**
  * Which entries on a page look like another the reader may read. A duplicate shares its day, so only that day's entries
- * are read, however long the list.
+ * are read, however long the list: at most the per-person record limit of them, the reader's own first, as the screen
+ * reads them, since every undated entry shares one day.
  */
 function duplicatesOnPage(ctx: AppContext, user: SessionUser, scope: Scope, deleted: boolean, rows: Row[]): Set<string> {
   if (!rows.length) return new Set();
   const base = baseWhere(ctx, user, scope, 'activities', deleted);
   const days = [...new Set(rows.map((r) => String(r.date || '').slice(0, 10)))];
-  return idsOf(ctx.db.prepare(`SELECT ${DUPLICATE_COLUMNS} FROM activities t WHERE ${base.where.join(' AND ')} AND substr(COALESCE(t.date, ''), 1, 10) IN (SELECT value FROM json_each(?))`)
-    .all(...base.params, JSON.stringify(days)) as DupSource[]);
+  return idsOf(ctx.db.prepare(`SELECT ${DUPLICATE_COLUMNS} FROM activities t WHERE ${base.where.join(' AND ')} AND substr(COALESCE(t.date, ''), 1, 10) IN (SELECT value FROM json_each(?))
+      ORDER BY ${OWN_FIRST} LIMIT ?`).all(...base.params, JSON.stringify(days), user.id, ctx.config.limits.maxRecordsPerUser) as DupSource[]);
 }
 
 // What a list adds up
@@ -304,17 +330,18 @@ function duplicatesOnPage(ctx: AppContext, user: SessionUser, scope: Scope, dele
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** Each table's summary over `w`, the whole filtered list. Totals of rows the reader may read, with no names, so nothing is audited. */
-function summaryOf(ctx: AppContext, user: SessionUser, scope: Scope, table: SummarizedTable, q: RecordListQuery, screen: { ids: Set<string>; more: boolean } | null): RecordListSummaries[SummarizedTable] {
-  const w = recordListWhere(ctx, user, scope, table, q, { status: table !== 'tasks', duplicates: screen?.ids });
+function summaryOf(ctx: AppContext, user: SessionUser, scope: Scope, table: SummarizedTable, q: RecordListFilter, screen: { ids: Set<string>; more: boolean } | null): RecordListSummaries[SummarizedTable] {
+  // The quality filter "duplicates" keeps the screen's entries, so the screen is read before the list it narrows.
+  const dup = table === 'activities' ? screen ?? duplicateScreen(ctx, user, scope, q.deleted) : null;
+  const w = recordListWhere(ctx, user, scope, table, q, { status: table !== 'tasks', duplicates: dup?.ids });
   const from = `FROM ${table} t WHERE ${w.where.join(' AND ')}`;
-  if (table === 'activities') {
+  if (dup) {
     // aggregateMetrics (shared/metrics.ts): the dollars of a summable value type, or of none; an outcome that says something.
     const sums = ctx.db.prepare(`SELECT COUNT(*) AS count,
         COALESCE(SUM(CASE WHEN t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?)) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
         COALESCE(SUM(TRIM(COALESCE(t.result, ''), ${BLANK}) <> ''), 0) AS with_outcome ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; dollars: number; with_outcome: number };
     const base = baseWhere(ctx, user, scope, 'activities', q.deleted);
     const shared = (ctx.db.prepare(`SELECT EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')} AND t.user_id <> ?) AS shared`).get(...base.params, user.id) as { shared: number }).shared;
-    const dup = screen ?? duplicateScreen(ctx, user, scope, q.deleted);
     return {
       count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_outcome, duplicates: dup.ids.size, has_shared: shared === 1,
       ...(dup.more ? { duplicates_more: true } : {}),
@@ -378,10 +405,7 @@ export function recordList<T extends RecordListTable>(ctx: AppContext, user: Ses
   const summary = !q.cursor && table !== 'projects' && table !== 'goals' ? summaryOf(ctx, user, scope, table as SummarizedTable, q, screen) : undefined;
   auditListedRecords(ctx, user.id, table, page.rows, ip);
   let rows = listedRows(ctx, user.id, table, page.rows, scope) as Row[];
-  if (activities) {
-    const dup = duplicatesOnPage(ctx, user, scope, q.deleted, page.rows);
-    rows = withPeopleNames(ctx, user.id, rows).map((r) => ({ ...r, duplicate: dup.has(String(r.id)) }));
-  }
+  if (activities) { const dup = duplicatesOnPage(ctx, user, scope, q.deleted, page.rows); rows = rows.map((r) => ({ ...r, duplicate: dup.has(String(r.id)) })); }
   if (table === 'projects') rows = withProjectCounts(ctx, user, scope, rows);
   return {
     rows: rows as unknown as RecordListPage<T>['rows'], next: page.next,
@@ -390,15 +414,14 @@ export function recordList<T extends RecordListTable>(ctx: AppContext, user: Ses
   };
 }
 
-/** What a list adds up with its filters, without a page: Career's tiles for the lists it does not have open. */
-export function recordListSummary<T extends SummarizedTable>(ctx: AppContext, user: SessionUser, scope: Scope, table: T, q: RecordListQuery): RecordListSummaries[T] {
+/** What a Career list adds up, without a page: Career's tiles for the lists it does not have open. */
+export function recordListSummary<T extends CareerTable>(ctx: AppContext, user: SessionUser, scope: Scope, table: T, q: RecordListFilter): RecordListSummaries[T] {
   return summaryOf(ctx, user, scope, table, q, null) as RecordListSummaries[T];
 }
 
-/** How many rows a list holds with its filters, counted up to RECORD_COUNTED: the shell's task badge reads it. */
-export function recordListCount(ctx: AppContext, user: SessionUser, scope: Scope, table: RecordListTable, q: RecordListQuery): RecordListCount {
-  const screen = table === 'activities' && q.quality === 'duplicates' ? duplicateScreen(ctx, user, scope, q.deleted) : null;
-  const c = counted(ctx, table, recordListWhere(ctx, user, scope, table, q, { duplicates: screen?.ids }));
+/** How many tasks the reader may read with the badge's filters, counted up to RECORD_COUNTED: the shell's task badge. */
+export function recordListCount(ctx: AppContext, user: SessionUser, scope: Scope, table: 'tasks', q: RecordListFilter): RecordListCount {
+  const c = counted(ctx, table, recordListWhere(ctx, user, scope, table, q));
   return { total: c.n, total_more: c.more };
 }
 
