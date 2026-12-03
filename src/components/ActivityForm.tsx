@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Field, Input, NumberInput, Select, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
@@ -7,11 +7,13 @@ import { KindNote } from '@/components/KindNote';
 import { ACTIVITY_STATUS, categoryNames, valueType } from '../../shared/constants';
 import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import { MOVABLE_LABELS, recordKindOf, kindText, movedFields } from '../../shared/recordKinds';
-import { useCreateRecord, useProjects, useTrack, useMetrics } from '@/lib/queries';
+import { useCreateRecord, useProjectChoices, useTrack, useMetrics } from '@/lib/queries';
 import { errorText } from '@/lib/api';
 import { onText } from '@/components/common';
 import { TimeframeFields, timeframeDraft, type TimeframeDraft } from '@/components/Timeframe';
 import { humanize, todayIso } from '@/lib/utils';
+import { formatNumber } from '../../shared/metrics';
+import { RECORD_COUNTED } from '../../shared/recordLists';
 import { placeName } from '@/config/nav';
 
 export interface ActivityDraft extends TimeframeDraft { id?: string; version?: number; title: string; date: string; category: string | null; eval_area: string | null; quantity: number | string | null; unit_label: string; dollar_amount: number | string | null; dollar_type: string | null; result: string; organization: string; system: string; project_id: string | null; status: string; notes: string; evidence_links: Array<{ label?: string | null; url?: string | null }>; visibility: 'private' | 'unit'; unit_id: string | null; kind_confirmed?: boolean }
@@ -28,7 +30,9 @@ export const toActivityDraft = (a: Record<string, any>): ActivityDraft => ({ ...
 export function ActivityFields({ draft, set, errors, onSavedAs }: { draft: ActivityDraft; set: (k: any, v: unknown) => void; errors: Record<string, string>; onSavedAs?: () => void }) {
   const track = useTrack();
   const cfg = useMetrics();
-  const { data: projects } = useProjects();
+  // The projects the entry may be filed under, with the one it is filed under now, whatever its age.
+  const { data: choices } = useProjectChoices(draft.project_id);
+  const moreProjects = useId();
   const links = draft.evidence_links || [];
   const setLink = (i: number, patch: Partial<{ label: string; url: string }>) => set('evidence_links', links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   // A new entry that reads like an award received or a course completed can be saved as its own record (ADR-0015). An
@@ -80,7 +84,10 @@ export function ActivityFields({ draft, set, errors, onSavedAs }: { draft: Activ
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Organization"><Input value={draft.organization} onChange={onText(set, 'organization')} placeholder="G-8" /></Field>
         <Field label="System"><Input value={draft.system} onChange={onText(set, 'system')} placeholder="DAI" /></Field>
-        <Field label="Project"><Select value={draft.project_id || '__none'} onValueChange={(v) => set('project_id', v === '__none' ? null : v)} options={[{ value: '__none', label: 'No project' }, ...(projects || []).map((p) => ({ value: p.id, label: p.name }))]} /></Field>
+        <div className="min-w-0">
+          <Field label="Project"><Select value={draft.project_id || '__none'} onValueChange={(v) => set('project_id', v === '__none' ? null : v)} options={[{ value: '__none', label: 'No project' }, ...(choices?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} aria-describedby={choices?.more ? moreProjects : undefined} /></Field>
+          {choices?.more && <p id={moreProjects} className="mt-1 text-2xs leading-snug text-ink-3">Listing the {formatNumber(RECORD_COUNTED)} most recently changed projects; there are more.</p>}
+        </div>
       </div>
       <Field label="Notes"><Textarea rows={3} value={draft.notes} onChange={onText(set, 'notes')} /></Field>
       <div>
