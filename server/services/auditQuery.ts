@@ -80,7 +80,7 @@ const TEN_DIGITS_GLOB = `'*${'[0-9]'.repeat(10)}*'`;
  * EDIPI its words carry, masked to the last four digits as the screen masks one (shared/counseling.ts). The entry in the
  * log is untouched; only what is shown or handed over is masked.
  */
-export function withoutEdipis<T extends Record<string, unknown>>(row: T): T {
+export function withoutEdipis<T extends Record<string, unknown> | { entity?: unknown; entity_id?: unknown; detail?: unknown }>(row: T): T {
   const out: Record<string, unknown> = row;
   if (out.entity === 'personnel_roster' && typeof out.entity_id === 'string') out.entity_id = maskEdipi(out.entity_id);
   if (typeof out.detail === 'string') out.detail = out.detail.replace(EDIPI_IN_WORDS, (d) => maskEdipi(d));

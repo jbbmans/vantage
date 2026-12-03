@@ -37,7 +37,7 @@ export const passkeys = () => api.get<Passkeys>('/me/passkeys');
 export const passkeyRegisterOptions = () => api.post<PasskeyRegistrationOptions>('/me/passkeys/options');
 export const passkeyRegister = (response: unknown, name: string) => api.post<PasskeyAdded>('/me/passkeys', { response, name });
 export const passkeyDelete = (id: string) => api.del<PasskeyRemoved>(`/me/passkeys/${encodeURIComponent(id)}`);
-export const readiness = () => api.get<Readiness>('/me/readiness');
+export const readiness = () => api.get<ReadinessRead>('/me/readiness');
 export const saveReadiness = (payload: unknown) => api.put<Readiness>('/me/readiness', payload);
 export const memberReadiness = (id: string) => api.get<ReadinessRead>(`/me/readiness/${encodeURIComponent(id)}`);
 /** The fitness reports the person received (ADR-0047): theirs alone, a leader reads only the ones shared. */
