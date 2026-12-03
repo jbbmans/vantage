@@ -1,5 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, quickLog, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, logout, quickLog, registerAs, showMoreUntil, unique, OPERATOR } from './fixtures';
+
+const H = { 'x-vantage-client': '1' };
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
@@ -81,7 +83,8 @@ test('tasks, goals, training and awards can be created and appear on the dashboa
   await goal.getByLabel('Goal', { exact: true }).fill('Log 20 entries this quarter');
   await goal.getByLabel('Target').fill('20');
   await goal.getByRole('button', { name: 'Add goal' }).click();
-  await expect(page.getByRole('heading', { name: 'Log 20 entries this quarter' })).toBeVisible();
+  // A goal with no end comes after every goal that has one, which on a long list is past the first page.
+  await showMoreUntil(page, page.getByRole('heading', { name: 'Log 20 entries this quarter' }).first());
 
   await page.goto('/career/awards');
   await page.getByRole('button', { name: 'New award' }).first().click();
@@ -93,7 +96,51 @@ test('tasks, goals, training and awards can be created and appear on the dashboa
   await page.goto('/');
   await expect(page.getByText('Close out FY obligations').first()).toBeVisible();
   await page.goto('/goals');
-  await expect(page.getByRole('heading', { name: 'Log 20 entries this quarter' })).toBeVisible();
+  await showMoreUntil(page, page.getByRole('heading', { name: 'Log 20 entries this quarter' }).first());
+});
+
+test('the task groups count every task, not only the page loaded, and Today says when it lists only part of them', async ({ page }) => {
+  test.setTimeout(120_000);
+  await logout(page);
+  await registerAs(page, unique('tpage'));
+  // Three overdue and 98 with no due day: 101 open tasks, more than a page of the list and more than Today reads at once.
+  const tasks = [
+    ...[1, 2, 3].map((n) => ({ title: `Overdue paged task ${n}`, due_date: `2020-01-0${n}` })),
+    ...Array.from({ length: 98 }, (_, i) => ({ title: `Later paged task ${String(i + 1).padStart(3, '0')}` })),
+  ];
+  for (let start = 0; start < tasks.length; start += 20) {
+    await Promise.all(tasks.slice(start, start + 20).map(async (data) => {
+      const res = await page.request.post('/api/records/tasks', { headers: H, data: { ...data, status: 'planned', priority: 'medium', visibility: 'private' } });
+      expect(res.ok(), await res.text()).toBeTruthy();
+    }));
+  }
+
+  await page.goto('/work/tasks');
+  const group = (name: string) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const status = page.getByRole('status').filter({ hasText: /^Showing / });
+  await expect(status).toHaveText('Showing 50 of 101, soonest due first.');
+  await expect(group('Overdue').getByRole('listitem')).toHaveCount(3);
+  await expect(group('Overdue').locator('header .fig')).toHaveText('3');
+  // The first page holds 47 of the later tasks; the group counts all 98.
+  await expect(group('Later').getByRole('listitem')).toHaveCount(47);
+  await expect(group('Later').locator('header .fig')).toHaveText('98');
+  await expect(page.getByRole('link', { name: /^Tasks\s*101$/ }).first()).toBeVisible();
+
+  // Show more adds the next page under the last task, and focus goes to the first task it added.
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 100 of 101, soonest due first.');
+  await expect(group('Later').getByRole('listitem')).toHaveCount(97);
+  await expect(group('Later').getByRole('listitem').nth(47).getByRole('link')).toBeFocused();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 101 of 101, soonest due first.');
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  // Today reads the 100 due soonest, so the overdue ones are there, and it says there are more and where they all are.
+  await page.goto('/');
+  await expect(page.getByText('Overdue paged task 1')).toBeVisible();
+  await expect(page.getByText('You hold 101 open tasks. Today lists the 100 due soonest.')).toBeVisible();
+  await page.getByRole('link', { name: 'See them all on Tasks' }).click();
+  await expect(page).toHaveURL(/\/work\/tasks$/);
 });
 
 test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field, and closing gives focus back', async ({ page }) => {
