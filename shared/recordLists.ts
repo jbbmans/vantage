@@ -74,11 +74,12 @@ export interface RecordListRows {
 
 /**
  * What the Activities page adds up from the whole filtered list: how many, the dollars that add up (aggregateMetrics),
- * how many say an outcome. The possible duplicates and whether any entry is someone else's are of every entry the reader
- * may read in the live list (or the bin), as the page has always counted them, whatever the filters.
+ * how many say an outcome. The possible duplicates, whether any entry is someone else's and whether there is any entry
+ * at all are of every entry the reader may read in the live list (or the bin), as the page has always counted them,
+ * whatever the filters: an empty list then says whether nothing is logged yet or nothing matches.
  */
 export interface ActivityListSummary {
-  count: number; summable_dollars: number; with_outcome: number; duplicates: number; has_shared: boolean;
+  count: number; summable_dollars: number; with_outcome: number; duplicates: number; has_shared: boolean; has_entries: boolean;
   /** The duplicate screen reads at most the per-person record limit, the reader's own first; set when there were more. */
   duplicates_more?: boolean;
 }
