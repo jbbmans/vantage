@@ -16,7 +16,7 @@ import {
   type CaseEvent, type Procedure, type ProcedureStep,
 } from '../../shared/procedures.ts';
 import { formatCents } from '../../shared/money.ts';
-import type { CaseView } from '../../shared/caseView.ts';
+import type { CalculationBody, CaseView, FundsCheckBody } from '../../shared/caseView.ts';
 import type { CaseEntryResult, WorkEventRow as EventRow } from '../../shared/api/work.ts';
 import { parse } from '../lib/http.ts';
 import {
@@ -106,9 +106,9 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
     procedure: procedure ? { ...procedure, pinned_version: pinned.pinned ?? procedure.version, newer_version: pinned.newer } : null,
     procedure_unavailable: pinned.unavailable && row.procedure_key ? { key: row.procedure_key, version: pinned.pinned, current: PROCEDURES[row.procedure_key]?.version || null } : null,
     progress: prog,
-    latest_calculation: calc ? { id: calc.id, step: calc.body.step ?? null, ...calc.body, ...calculationState(calc, caseEvents) } : null,
+    latest_calculation: calc ? { id: calc.id, step: calc.body.step ?? null, ...(calc.body as CalculationBody), ...calculationState(calc, caseEvents) } : null,
     calculations: calcEvents.map((c) => ({ id: c.id, formula: c.body.formula, step: c.body.step ?? null, ...calculationState(c, caseEvents) })),
-    latest_funds_check: funds ? { id: funds.id, ...funds.body } : null,
+    latest_funds_check: funds ? { id: funds.id, ...(funds.body as FundsCheckBody) } : null,
     resolution,
     integrity: caseIntegrity(ctx, row.id, events),
     events: events.map((e) => ({
