@@ -9,11 +9,10 @@ import type { OrgPermission, OrgRole, PlatformPermission, PlatformRole } from '.
 import type { Prefs } from '../schemas.ts';
 import type { Rank } from '../types.ts';
 import type { DemoStatus } from './demo.ts';
+import type { OrgStatus } from './orgs.ts';
 
 /** A unit a person can switch to (ADR-0006): "full" reads its shared records, "overview" is what a member sees. */
 export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
-
-export type OrgStatus = 'active' | 'suspended' | 'archived';
 
 /** A Unit Instance the person belongs to or holds a role in, with what they may do in it (ADR-0006). */
 export interface OrgSummary {

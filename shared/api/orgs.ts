@@ -10,11 +10,12 @@ import type { TRAINING_TYPES } from '../constants.ts';
 import type { BackupState, HealthCheck, HealthStatus, InstanceTile, WaitingItem } from '../consoleHome.ts';
 import type { ErrorReportType } from '../errorReports.ts';
 import type { ScoringPolicy, ScoringPolicyStatus } from '../dutyScoring.ts';
-import type { OrgPermission, OrgRole, PermissionKey, RoleTemplate } from '../permissions.ts';
+import type { OrgPermission, OrgRole, RoleTemplate } from '../permissions.ts';
 import type { RecordTable } from '../schemas.ts';
 import type { SettingChange } from '../settings.ts';
 import type { Role } from '../types.ts';
 import type { Billet, DutyType, TrainingRequirement, UNIT_SETTING_LIMITS, UnitSettings } from '../unitConfig.ts';
+import type { UnitExplanation } from './common.ts';
 
 // The Unit Instance
 
@@ -105,19 +106,6 @@ export interface OrgRoleHolder {
 export interface OrgRoles { holders: OrgRoleHolder[]; catalog: OrgCatalog }
 export interface OrgRoleHolders { holders: OrgRoleHolder[] }
 
-/** One grant behind what a person can do in a unit. */
-export interface ExplainedSource {
-  kind: 'role' | 'inherited' | 'owner' | 'org' | 'vantage';
-  label: string;
-  fromUnitId: string;
-  fromUnitName: string | null;
-  role: string | null;
-  orgRole: string | null;
-  expiresAt: string | null;
-  permissions: PermissionKey[];
-}
-/** "Why can they?" for one unit: every grant behind what a person can do there. */
-export interface UnitExplanation { unitId: string; unitName: string; permissions: PermissionKey[]; readsRecords: boolean; sources: ExplainedSource[] }
 export interface MemberExplanation {
   units: UnitExplanation[];
   orgRoles: Array<{ role: OrgRole; label: string; expires_at: string | null; granted_by_name: string | null }>;
@@ -126,7 +114,7 @@ export interface MemberExplanation {
 export interface OkAnswer { ok: true }
 export interface AccountUnlocked { ok: true; unlocked: boolean }
 export interface SessionsEnded { ok: true; sessionsRevoked: number }
-export interface MemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }
+export interface OrgMemberRemoved { units: number; claimsReleased: number; sessionsRevoked: number }
 
 export interface OrgUnit {
   id: string; code: string; name: string; short_name: string | null; echelon: string; parent_id: string | null; active: number;

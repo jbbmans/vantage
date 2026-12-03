@@ -3,18 +3,15 @@
  * requests, accounts as Vantage support sees them, and "why can they?" explanations.
  */
 import type { Tone } from '@/components/ui/primitives';
-import type { OrgStatus } from '../../shared/api/me';
-import type { AccessGrant } from '../../shared/api/orgs';
+import type { AccessGrant, OrgStatus } from '../../shared/api/orgs';
 
-export type { OrgStatus, OrgSummary } from '../../shared/api/me';
-export type { ExplainedSource, UnitExplanation } from '../../shared/api/org';
+export type { OrgSummary } from '../../shared/api/me';
+export type { ExplainedSource, UnitExplanation } from '../../shared/api/common';
 export type {
-  AccessGrant, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgUnit, PermissionCatalogEntry, PublicOrg, RoleCatalogEntry,
+  AccessGrant, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgStatus, OrgUnit, PermissionCatalogEntry, PublicOrg, RoleCatalogEntry,
 } from '../../shared/api/orgs';
 export type { OrgListing, PlatformAccount } from '../../shared/api/platform';
-
-export type OrgRoleKey = 'owner' | 'admin' | 'records' | 'auditor';
-export type PlatformRoleKey = 'owner' | 'admin' | 'support' | 'auditor';
+export type { OrgRole as OrgRoleKey, PlatformRole as PlatformRoleKey } from '../../shared/permissions';
 
 export const ACCESS_TONE: Record<AccessGrant['status'], Tone> = { pending: 'warn', active: 'accent', denied: 'neutral', revoked: 'bad', expired: 'neutral', ended: 'neutral', withdrawn: 'neutral' };
 export const ACCESS_LABEL: Record<AccessGrant['status'], string> = { pending: 'Waiting', active: 'Open', denied: 'Denied', revoked: 'Ended by the Unit Instance', expired: 'Expired', ended: 'Finished', withdrawn: 'Withdrawn' };

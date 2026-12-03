@@ -11,7 +11,7 @@ import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { recordChanges } from './settingHistory.ts';
-import type { MemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
+import type { OrgMemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHolder, OrgSettings, OrgUnit, PublicOrg, SessionsEnded } from '../../shared/api/orgs.ts';
 import type { OrgListing, OrgOwner } from '../../shared/api/platform.ts';
 
 /**
@@ -339,7 +339,7 @@ export function assertMayEndInstanceRoles(ctx: AppContext, actor: Pick<SessionUs
 }
 
 /** Take someone out of every unit of the Unit Instance: their claims are released, their account is theirs to keep. */
-export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): MemberRemoved {
+export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): OrgMemberRemoved {
   if (userId === actor.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
   // Taking someone out also ends their Unit Instance roles: a Lead Unit Manager's to do on a role holder, never the last one.
   assertMayEndInstanceRoles(ctx, actor, orgId, userId);
