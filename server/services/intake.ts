@@ -25,8 +25,9 @@ import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
 import type {
-  ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind,
+  ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
 } from '../../shared/api/work.ts';
+import type { Rejection } from '../../shared/api/common.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 

@@ -6,6 +6,7 @@
  * The comparison and its figures are worked out here, from rows alone, so the page, the report library's document and
  * the tests count the same way. Money is whole cents (ADR-0005); a day is YYYY-MM-DD.
  */
+import type { Rejection } from './api/common.ts';
 
 /** The standard kinds of report, offered to every Unit Instance. A Unit Instance keeps its own. */
 export const STANDARD_ERROR_REPORT_TYPES: ReadonlyArray<{ code: string; name: string; description: string }> = [
@@ -378,14 +379,11 @@ export interface ErrorReportLayout {
   sheet_name: string; header_row: number; key_columns: string[]; columns: Record<string, ColumnRole>; closed_statuses: string[];
 }
 
-/** A row the file could not be read into, with why. */
-export interface ErrorReportRejection { source_row: number; reason: string; value?: string }
-
 /** A filing's preview: what the file holds, how it compares with the report before it, and what would stop it. */
 export interface ErrorReportPreview {
   type: { id: string; code: string; name: string };
   headers: string[]; rows: number; open: number; open_cents: number;
-  rejected: number; rejections: ErrorReportRejection[]; rejection_count: number;
+  rejected: number; rejections: Rejection[]; rejection_count: number;
   /** The statuses on the sheet, most rows first (at most 100), and whether each closes a row. */
   statuses: Array<{ status: string; rows: number; closed: boolean }>;
   /** Every status, as compared, that closed a row in this preview: the plan's, or those that usually mean closed when it gave none. */
