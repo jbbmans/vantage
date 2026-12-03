@@ -10,10 +10,6 @@ import { api, request } from './client.ts';
 
 export const STORES = ['activities', 'projects', 'tasks', 'goals', 'trainings', 'awards', 'counselings', 'duties'] as const;
 export type Store = (typeof STORES)[number];
-export const listRecords = <S extends Store>(store: S, params: Record<string, string | undefined> = {}) => {
-  const qs = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
-  return api.get<Array<RecordRows[S]>>(`/records/${store}${qs ? `?${qs}` : ''}`);
-};
 export const getRecord = <S extends Store>(store: S, id: string) => api.get<RecordRead<S>>(`/records/${store}/${encodeURIComponent(id)}`);
 /** A form sent from its saved draft names it, and the version its sender read, so its route removes it (ADR-0030). */
 export type DraftRef = { id: string; version: number };

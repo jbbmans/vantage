@@ -6,7 +6,7 @@ export { ApiError, errorText, isOffline, sessionExpiresAt, acceptConsent, consen
 export type { SettingHistoryFilter, AnnouncementsResponse, AnnouncementBody, AccessLogPage } from './api/common.ts';
 export * from './api/auth.ts';
 export * from './api/me.ts';
-export { STORES, listRecords, getRecord, createRecord, updateRecord, deleteRecord, restoreRecord, importActivities, counselingStep, amendCounseling, counselingRevisions, counselingWorksheet, counselingPdfUrl, counselingPrintUrl, attachments, uploadAttachment, updateAttachment, deleteAttachment, attachmentUrl, moveRecord, undoMove, recordLineage, keepAsActivity, addComment, discussion, askRequest, answerRequest, withdrawRequest, discussionPeople, editComment, deleteComment, goalContributors, recordExportUrl, reviewDuty, dutyReviews } from './api/records.ts';
+export { STORES, getRecord, createRecord, updateRecord, deleteRecord, restoreRecord, importActivities, counselingStep, amendCounseling, counselingRevisions, counselingWorksheet, counselingPdfUrl, counselingPrintUrl, attachments, uploadAttachment, updateAttachment, deleteAttachment, attachmentUrl, moveRecord, undoMove, recordLineage, keepAsActivity, addComment, discussion, askRequest, answerRequest, withdrawRequest, discussionPeople, editComment, deleteComment, goalContributors, recordExportUrl, reviewDuty, dutyReviews } from './api/records.ts';
 export type { Store, DraftRef, CounselingStep, CounselingAmendment, DiscussionHost, DutyReviewBody } from './api/records.ts';
 export * from './api/record.ts';
 export * from './api/drafts.ts';

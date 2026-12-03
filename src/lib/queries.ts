@@ -11,7 +11,6 @@ import { trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { has } from '../../shared/permissions.ts';
 import type { MetricPoint } from '../../shared/metricEngine.ts';
 import type { AssignedItem } from '../../shared/caseView';
-import type { RecordRows } from '../../shared/types';
 import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesResponse, TimelineResponse } from '../../shared/recordKinds';
 import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
 // Types only: the import registry reads its goal options from the record schemas, which would put zod in every page's first load.
@@ -33,7 +32,6 @@ export type { MetricContributor, MetricContributorList, MetricsReport } from '..
 export const keys = {
   me: ['me'] as const,
   org: ['org'] as const,
-  records: (store: Store, params?: Record<string, unknown>) => ['records', store, params || {}] as const,
   record: (store: Store, id: string) => ['record', store, id] as const,
   team: ['team'] as const,
   member: (id: string) => ['member', id] as const,
@@ -77,16 +75,6 @@ export function useMetrics(): MetricsConfig {
 export function useOrg() {
   return useQuery({ queryKey: keys.org, queryFn: api.org, staleTime: 5 * 60_000 });
 }
-export function useRecords<S extends Store>(store: S, params?: Record<string, string | undefined>, enabled = true) {
-  return useQuery<Array<RecordRows[S]>>({ queryKey: keys.records(store, params), queryFn: () => api.listRecords(store, params), enabled });
-}
-export const useActivities = () => useRecords('activities');
-export const useTasks = (enabled = true) => useRecords('tasks', undefined, enabled);
-export const useProjects = () => useRecords('projects');
-export const useGoals = () => useRecords('goals');
-export const useTrainings = () => useRecords('trainings');
-export const useAwards = () => useRecords('awards');
-export const useCounselings = () => useRecords('counselings');
 /** A counseling's amendment history (ADR-0027): what it said before each amendment, who amended it and why. */
 export const useCounselingRevisions = (id: string | null, enabled = true) => useQuery({ queryKey: ['counseling-revisions', id], queryFn: () => api.counselingRevisions(id!), enabled: Boolean(id) && enabled });
 /**
