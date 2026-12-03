@@ -9,7 +9,7 @@ import { DraftStrip, useResumeDraft } from '@/components/FormDrafts';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { DueText, PageShell, StatusBadge, useParam, onText } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
-import { PagedFooter, usePagedRows } from '@/components/PagedList';
+import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
 import { can, unitsWith, useDeleteRecord, useRestoreRecord, useIdentity, useProjectChoices, useRecordPages, useTeam, useUpdateRecord, usePrefs } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { WORK_STATUS, PRIORITIES } from '../../shared/constants';
@@ -71,13 +71,12 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
   const [projectDraft, setProjectDraft] = useState<ProjectDraft | null>(null);
   const [confirm, setConfirm] = useState<{ store: 'tasks' | 'projects'; row: any } | null>(null);
   // The projects a task may be filed under, by name: the filter's and the form's choices, each with the project it holds
-  // even past the first thousand. A task's project is named from them.
+  // even past the first thousand. A task's row names its own project, where the reader may read it.
   const filterChoices = useProjectChoices(projectFilter !== 'all' ? projectFilter : null, tab === 'tasks');
   const formChoices = useProjectChoices(taskDraft?.project_id ?? null, Boolean(taskDraft));
   // Past the first thousand the choices are the latest changed, and the person is told so beside the select.
   const choicesNote = useId();
   const choicesCut = `the ${formatNumber(RECORD_COUNTED)} projects changed most recently`;
-  const projectNames = useMemo(() => new Map([...(filterChoices.data?.projects ?? []), ...(formChoices.data?.projects ?? [])].map((p) => [p.id, p.name])), [filterChoices.data, formChoices.data]);
   const me = identity?.user.id;
   const roster: any[] = team?.roster || [];
   // A leader has the roster; anyone else has the names the row carries (who set it, who holds it).
@@ -125,6 +124,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
           <DraftStrip kind="task" onContinue={resume.open} />
           {taskList.isPending ? <Skeleton className="h-40" /> : taskList.isError && !taskList.data ? <QueryFailure error={taskList.error} what="Your tasks" onRetry={() => taskList.refetch()} /> : tasks.length === 0 && !taskList.hasNextPage ? <div className="card"><EmptyState icon={ListTodo} title="No open tasks" description="Tasks are the things you owe. When one is done, log it as an activity so it counts." action={<Button variant="primary" onClick={() => newTask()}>New task</Button>} /></div> : (
             <div className="space-y-4">
+              <RefreshFailed list={taskList} className="" />
               {groups.filter(([, list]) => list.length).map(([label, list, tone, count]) => (
                 <section key={label} className="card" style={{ overflow: 'hidden' }}>
                   <header className="flex items-center gap-2 border-b border-line px-4 py-2"><span className={cn('badge-dot', tone === 'bad' ? 'bg-bad' : tone === 'warn' ? 'bg-warn' : tone === 'good' ? 'bg-good' : 'bg-line-strong')} /><h2 className="text-md font-semibold text-ink">{label}</h2><span className="fig text-xs text-ink-3">{groupCounts ? groupCounts[count] : list.length}</span></header>
@@ -135,7 +135,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
                         <Link id={taskFocus(t.id)} to={`/records/tasks/${t.id}`} className={cn('line-clamp-2 text-left text-sm font-medium text-ink hover:underline sm:line-clamp-1', t.status === 'completed' && 'line-through text-ink-3')}>{t.title}</Link>
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-3">
                           {t.due_date && <span className={cn('flex items-center gap-1', t.status !== 'completed' && t.due_date < today && 'text-bad')}><Clock className="h-3 w-3" /><DueText value={t.due_date} done={t.status === 'completed'} prefix="" /></span>}
-                          {t.project_id && <span>{projectNames.get(t.project_id)}</span>}
+                          {t.project_name && <span>{t.project_name}</span>}
                           {t.assignee_id && t.assignee_id !== me && <span>→ {nameOf(t.assignee_id, t.assignee_name)}</span>}
                           {t.user_id !== me && t.user_id !== t.assignee_id && <span>from {nameOf(t.user_id, t.owner_name)}</span>}
                           {t.notes && <span className="truncate">{t.notes}</span>}
@@ -156,7 +156,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
 
       {tab === 'projects' && (
         projectList.isPending ? <Skeleton className="h-40" /> : projectList.isError && !projectList.data ? <QueryFailure error={projectList.error} what="Your projects" onRetry={() => projectList.refetch()} /> : projects.length === 0 && !projectList.hasNextPage ? <div className="card"><EmptyState icon={FolderKanban} title="No projects" description="A project groups tasks and activities under one effort so the roll-up writes itself." action={<Button variant="primary" onClick={newProject}>New project</Button>} /></div> : (
-          <><div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <><RefreshFailed list={projectList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {projects.map((p) => {
               // What is filed under it that the reader may read, counted on the server.
               const { task_count: taskCount, tasks_done: done, activity_count: acts } = p;

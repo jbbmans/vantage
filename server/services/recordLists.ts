@@ -391,6 +391,22 @@ function withProjectCounts(ctx: AppContext, user: SessionUser, scope: Scope, row
 }
 
 /**
+ * The name of the project each task on a page is filed under, where the reader may read that project: Tasks names a
+ * task's project from it, as it named it from the whole projects list. One read for the page, and the projects named
+ * are audited as a list of them, as their choices are.
+ */
+function withProjectNames(ctx: AppContext, user: SessionUser, scope: Scope, rows: Row[], ip?: string | null): Row[] {
+  const ids = [...new Set(rows.map((r) => r.project_id).filter((id): id is string => typeof id === 'string' && id !== ''))];
+  if (!ids.length) return rows;
+  const base = baseWhere(ctx, user, scope, 'projects', false);
+  const named = ctx.db.prepare(`SELECT t.id, t.name, t.user_id, t.unit_id FROM projects t WHERE ${base.where.join(' AND ')} AND t.id IN (SELECT value FROM json_each(?))`)
+    .all(...base.params, JSON.stringify(ids)) as Array<{ id: string; name: string; user_id: string; unit_id: string | null }>;
+  auditListedRecords(ctx, user.id, 'projects', named, ip);
+  const names = new Map(named.map((p) => [p.id, p.name]));
+  return rows.map((r) => (names.has(String(r.project_id)) ? { ...r, project_name: names.get(String(r.project_id)) } : r));
+}
+
+/**
  * One page of a list, with what each row shows beside it (as the whole list gives it), `next` to carry on, and on the
  * first page how many the list holds and its summary. Reading a page is a read of the Marines on it, audited as any list
  * of records is: the rows returned, not the list behind them.
@@ -407,6 +423,7 @@ export function recordList<T extends RecordListTable>(ctx: AppContext, user: Ses
   let rows = listedRows(ctx, user.id, table, page.rows, scope) as Row[];
   if (activities) { const dup = duplicatesOnPage(ctx, user, scope, q.deleted, page.rows); rows = rows.map((r) => ({ ...r, duplicate: dup.has(String(r.id)) })); }
   if (table === 'projects') rows = withProjectCounts(ctx, user, scope, rows);
+  if (table === 'tasks') rows = withProjectNames(ctx, user, scope, rows, ip);
   return {
     rows: rows as unknown as RecordListPage<T>['rows'], next: page.next,
     ...(total ? { total: total.n, total_more: total.more } : {}),
