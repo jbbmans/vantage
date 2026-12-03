@@ -23,7 +23,7 @@ export const dutyCandidates = () => api.get<DutyCandidatesResponse>('/record/dut
 export type DutyTab = 'mine' | 'recorded' | 'units';
 /** What narrows a tab. The server ANDs each with what the reader may read, so none of them widens it. */
 export interface DutyListFilters { unit_id?: string; from?: string; to?: string; status?: DutyStatus }
-export type { DutyPage } from '../../../shared/api/record';
+export type { DutyPage, DutySummary } from '../../../shared/api/record';
 export const dutyList = (who: DutyTab, filters: DutyListFilters, cursor?: string | null) => api.get<DutyPage>(`/record/duty/list?${qs({ who, ...filters, cursor })}`);
 export const dutySummary = () => api.get<DutySummary>('/record/duty/summary');
 export type { DutyReviewQueue } from '../../../shared/dutyReview';
