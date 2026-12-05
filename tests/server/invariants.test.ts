@@ -58,7 +58,8 @@ test('the metric engine never adds across unit keys', () => {
 });
 
 test('no client screen recomputes a total the server already computed', () => {
-  const dashboard = readFileSync('src/pages/Dashboard.tsx', 'utf8');
+  // Today is Dashboard.tsx and its parts in src/pages/dashboard/.
+  const dashboard = ['src/pages/Dashboard.tsx', ...readdirSync('src/pages/dashboard').map((f) => join('src/pages/dashboard', f))].map((f) => readFileSync(f, 'utf8')).join('\n');
   assert.ok(!/aggregateMetrics/.test(dashboard), 'The dashboard must read totals from the metrics endpoint, not derive them from a page of rows.');
   assert.match(dashboard, /useMetricsReport/);
 });
