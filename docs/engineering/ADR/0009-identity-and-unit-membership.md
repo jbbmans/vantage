@@ -4,12 +4,11 @@
 
 ## Context
 
-The governing specification (VANTAGE_CLAUDE_MASTER.md, Task 3) asks Vantage to separate a person's
-identity from their unit membership. It should preserve one identity through transfers, model
-membership historically, prepare approved CAC/PIV integration, inspect the existing mTLS and proxy
+Vantage needs to separate a person's identity from their unit membership. It should preserve one identity through
+transfers, model membership historically, prepare approved CAC/PIV integration, inspect the existing mTLS and proxy
 approach, keep development and test sign-in out of production authentication, and keep the session
-and security hardening already in place. It is done when an identity persists while its memberships
-change safely.
+and security hardening already in place. The work is done when an identity persists while its
+memberships change safely.
 
 An inspection of the identity and membership code found the separation half built:
 
@@ -35,7 +34,7 @@ An inspection of the identity and membership code found the separation half buil
   - What CAC/PIV lacked: a password was the only step-up, so an account a card or the roster created,
     which has no password, could never confirm a sensitive change. And a card-only deployment
     (`CAC_EXCLUSIVE`) still issued password reset links and accepted invitation sign-ups with a password.
-- **Two governance gaps were deferred from Task 2** (ADR-0008, "Found in review"):
+- **Two governance gaps were deferred by ADR-0008** ("Found in review and not fixed here"):
   - **Shared accounts.** An account that serves in two Unit Instances is one account. ADR-0008 left
     open which instance may unlock it, sign it out, edit its profile or feed it from a roster, and
     how the other instance learns of it.

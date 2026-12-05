@@ -7,13 +7,13 @@
 
 ## Context
 
-Task 24 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P2) is Workflow Messaging / Comments / Notifications:
+The requirement for workflow messaging, comments and notifications reads:
 
 > Do not create generic chat unless needed. Use workflow communication: comments, @mentions, review request,
 > clarification request, return for correction, approval/rejection note, assignment note. Notifications should cover
 > meaningful state changes. Avoid spam. Respect Unit Instance and record permissions.
 
-What main held before this Task (at `b11b676`):
+What main held before this decision (at `b11b676`):
 
 - **Comments and @mentions** on every record table (`server/services/comments.ts`), not on work cases. Anyone who could
   read a record could write on it, including Vantage staff reading through an access grant. A mention was looked up among
@@ -180,7 +180,7 @@ Marine across the boundary. There are no update triggers: a Marine's own comment
 
 ## Not doing
 
-- Direct messages, channels or a free-text inbox (the specification).
+- Direct messages, channels or a free-text inbox (the requirement says not to create generic chat unless needed).
 - Per-event e-mail. The weekly digest stays the only personal e-mail; instant mail needs MCEN mail policy.
 - A notice to duty reviewers on every submission (ADR-0024 decided against it). A Marine can ask a named reviewer.
 - A per-record mute: coalescing gives one unread notice per record.

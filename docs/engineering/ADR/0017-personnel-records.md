@@ -7,13 +7,13 @@
 
 ## Context
 
-Task 11 of the governing specification (VANTAGE_CLAUDE_MASTER.md) is the personnel management redesign, at P0:
-"Personnel should become a structured administrative source of truth." It lists rank, grade, MOS, billet, primary
-unit, secondary unit, team or fire team, supervisor, leadership chain, Vantage roles, functional responsibilities,
-account status, check-in, assignment start and end, training, education, awards, counseling, duty, goals and
-work/performance links, and asks that history be preserved and bulk operations supported.
+Personnel management needs a redesign, at P0: "Personnel should become a structured administrative source of truth."
+The record should cover rank, grade, MOS, billet, primary unit,
+secondary unit, team or fire team, supervisor, leadership chain, Vantage roles, functional responsibilities, account
+status, check-in, assignment start and end, training, education, awards, counseling, duty, goals and work/performance
+links. History is to be preserved and bulk operations supported.
 
-What main held before this Task (at `34600b6`):
+What main held before this decision (at `34600b6`):
 
 - **Who the Marine is** lived on `users`: name, rank (grade from `ranks`), MOS and EAS, set by the person, by a leader
   (PUT /api/org/team/:id/profile) or by the personnel feed (`personnel_roster`, ADR-0009). Changes left nothing but
@@ -25,7 +25,8 @@ What main held before this Task (at `34600b6`):
 - **Roles** were `member_roles`, `org_roles` and `platform_roles` (ADR-0010). Account status was shown only in the Unit
   Manager console.
 - **Records** (training, education, awards, counseling, goals, tasks, activities) were on the Marine page, read by the
-  rules ADR-0015 kept. Duty is logged as an Operations activity until Task 17.
+  rules ADR-0015 kept. Duty is logged as an Operations activity until duty records exist
+  ([ADR-0023](0023-duty-records.md)).
 - **Nothing** held a supervisor, a leadership chain, a functional responsibility, a check-in date, or when an
   assignment began and is due to end. The roster had no bulk actions.
 
@@ -187,8 +188,9 @@ a Unit Auditor are refused on each and nothing changes.
 - History is complete whichever path changed a fact, as it is for memberships. What the service cannot name stays
   unnamed (no actor) rather than guessed.
 - Bulk changes are as safe as single ones: the same checks, the same audit, nothing half-applied.
-- Duty is counted from Operations activities until Task 17 gives it records of its own. A CSV of the personnel roster
-  is Task 13's. Role-change history stays in the audit trail.
+- Duty is counted from Operations activities until it has records of its own
+  ([ADR-0023](0023-duty-records.md)). A CSV of the personnel roster belongs to
+  [ADR-0019](0019-import-export-restore.md). Role-change history stays in the audit trail.
 
 ## Alternatives considered
 

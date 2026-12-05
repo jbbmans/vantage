@@ -7,13 +7,13 @@
 
 ## Context
 
-Task 23 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P2) is the Drafts Redesign:
+The requirement for redesigned drafts reads:
 
 > Drafts should become contextual. Examples: Draft Counseling, Draft Report, Draft Goal, Draft Award, Draft Training
 > Entry, Draft Personnel Change, Draft Task. A central Drafts page may aggregate these. It should not be a separate
 > duplicate data silo.
 
-What main held before this Task (at `f5c1e0e`):
+What main held before this decision (at `f5c1e0e`):
 
 - **Records → Drafts** (`/record/drafts`) listed one kind only: entries drawn from a case the person worked
   (`record_drafts`, "Prepare a private draft from my work"). Its menu count counted those.
@@ -215,7 +215,7 @@ no longer applies. Every run records a disposition run, including those a hold s
 
 ## Consequences
 
-- The spec's seven kinds are all drafts in context. Five are new; counseling, report and the entry from work already
+- The requirement's seven kinds are all drafts in context. Five are new; counseling, report and the entry from work already
   were. Correspondence is listed too.
 - No count, list, report, analytic, export of another person or notification changed. None reads `form_drafts`.
 - A saved form is a second place unsent text lives, beside session storage, until it is sent or removed. It is bounded,

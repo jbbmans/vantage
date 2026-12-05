@@ -6,7 +6,7 @@
 
 ## Context
 
-Task 21 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Unified Analytics:
+The requirement for unified analytics reads:
 
 - "Create reusable analytics components. Potential visuals: KPI cards, trends, aging, distributions, completion rates,
   resolution rates, dollar trends, duty workload, training progress, personnel distribution, performance history."
@@ -16,7 +16,7 @@ Task 21 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Unified
   exist". Reporting: "graphs print; render charts clearly; underlying metrics traceable".
 - Recharts is named as a dependency to add only if the current chart system is inadequate.
 
-What main held before this Task (at `7f1b203`):
+What main held before this decision (at `7f1b203`):
 
 - **Two chart components** in `src/components/charts/index.tsx`: `AreaChart` (an SVG line over months, a hover
   tooltip, one `role="img"` label for the whole chart) and `BarList` (labelled bars). Four pages used them: the Unit
@@ -36,7 +36,7 @@ What main held before this Task (at `7f1b203`):
 
 ### 1. No chart library
 
-The charts the Task needs (bars, stacked bars, columns over time, paired columns, a rate) are drawn in HTML on the
+The charts this decision needs (bars, stacked bars, columns over time, paired columns, a rate) are drawn in HTML on the
 design tokens. That keeps them in both themes and every accent, prints them in colour (`print-color-adjust: exact`),
 lets every bar be a real button, and adds no dependency, bundle weight or supply-chain review. Recharts is not added.
 
@@ -174,8 +174,8 @@ Chart/Table switch (`FigureTable`, the accessible alternative, captioned by the 
 - The custom report grouped by month still draws bars, newest first, with every month labelled; making it columns would
   need its quiet months filled as the unit report's weeks now are.
 - A position-0 role now reads only its own unit's analytics while the dashboard's Output and the report center still
-  read the subtree on the root check. Aligning those is a change to ADR-0020's rule and is left for John.
-- Performance history across periods (the spec's "performance history") is the individual report and the personal
+  read the subtree on the root check. Aligning those is a change to ADR-0020's rule and is left open.
+- Performance history across periods (the requirement's "performance history") is the individual report and the personal
   analysis, which already compare against the period before; no new trend across years was added.
 - HawkScan did not run (no API key).
 

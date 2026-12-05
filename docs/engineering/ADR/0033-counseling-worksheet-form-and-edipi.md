@@ -6,27 +6,27 @@ worksheet) · **Builds on:** [ADR-0009](0009-identity-and-unit-membership.md),
 
 ## Context
 
-Task 20 printed a counseling as a worksheet "in the layout of NAVMC 2795 Appendix A": Figure A-1 for a Lance Corporal
-and below, Figure A-2 for the rest, labelled "Not an official form", with no SSN box. Between Task 25 and Task 26, John
-(2026-11-17 00:06 UTC) asked for:
+[ADR-0027](0027-counseling-workflow-navmc-2795.md) printed a counseling as a worksheet "in the layout of NAVMC 2795
+Appendix A": Figure A-1 for a Lance Corporal and below, Figure A-2 for the rest, labelled "Not an official form", with no
+SSN box. On 2026-11-17 (00:06 UTC) this was requested:
 
 > SSN on Counseling: Box visible, editable after export
 > Form for Counseling: the actual NAV FORMAT, THE ACTUAL FORM. not a custom, the actual one used.
 
-marines.mil and the archives that hold the guide refuse this environment, so the form could not be fetched. John sent
-a photograph of the form his command uses (00:17): a one-page **COUNSELING WORKSHEET**, references NAVMC 2795, MCI
+marines.mil and the archives that hold the guide refuse this environment, so the form could not be fetched. A
+photograph of the form the command uses was supplied (00:17): a one-page **COUNSELING WORKSHEET**, references NAVMC 2795, MCI
 8002, MCI 7104, IRAM and MCO P1610.7E (PES), with black bars over sections A to G, and "font in the black boxes is NOT
-italic". Its ID box reads **EDIPI**, not SSN; John confirmed that label on a card (00:24, "EDIPI, as on your form").
+italic". Its ID box reads **EDIPI**, not SSN; that label was confirmed (00:24, "EDIPI, as on your form").
 
 Then (00:24): "Make it take EDIPI from user's profile. If not there, make them type. Once typed, it would save to that
-persons profile." And on a second card (00:27), whether a counselor may type the Marine's missing EDIPI into the
-Marine's profile: **"Each person types their own."**
+persons profile." Asked (00:27) whether a counselor may type the Marine's missing EDIPI into the Marine's profile, the
+answer was **"Each person types their own."**
 
 ## Decision
 
 ### 1. One form, drawn three ways
 
-The worksheet is the COUNSELING WORKSHEET in John's photograph, for every grade. `shared/counseling.ts`
+The worksheet is the COUNSELING WORKSHEET in the photograph, for every grade. `shared/counseling.ts`
 (`counselingWorksheet`) says what goes in each box; the dialog preview, the print page and the PDF draw it from that
 one description. Figures A-1 and A-2, their head boxes and their narrative blocks are gone (`worksheetFor`,
 `worksheetBlocks`, `worksheetHead`, `sessionKindFor`, `SSN_NOTICE`). The document's form id is now
@@ -72,8 +72,7 @@ draft or replaced band, amendment history, own notes, or particulars that are as
   form must never be able to link a card to an account, so it never goes there: `form_edipi` is not unique, no sign-in
   path reads it, and the account's EDIPI is corrected only as ADR-0009 says.
 - **Only its own person sets it** (`PUT /api/me/edipi`, ten digits or null). A person whose account already carries an
-  EDIPI is refused (`edipi_on_account`). A Unit Manager, a counselor and Vantage support cannot set anyone's: John's
-  "Each person types their own". A box still missing stays blank and fillable.
+  EDIPI is refused (`edipi_on_account`). A Unit Manager, a counselor and Vantage support cannot set anyone's ("Each person types their own"). A box still missing stays blank and fillable.
 - **When it is asked for.** Downloading a worksheet whose own EDIPI box is empty asks for it first, in a dialog; the
   print page asks inline and keeps Print and the PDF off until it is saved (Print opens that page on the click itself,
   so the browser does not block the tab). The preview offers "Add yours" in the box. Settings → Profile has it too.
@@ -97,7 +96,7 @@ one, which refuses schema 40: restore the backup taken before the upgrade.
 
 ## Consequences
 
-- The worksheet is the form John's command uses, and a Marine can hand it over as is. It is still produced from the
+- The worksheet is the form the command uses, and a Marine can hand it over as is. It is still produced from the
   record, and the record stays the source.
 - The SSN never appears. The EDIPI does, which makes a downloaded or printed worksheet PII: the notice on its last page
   says so, and only its two parties get it.
