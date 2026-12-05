@@ -158,7 +158,7 @@ orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   if (!getUnit(req.ctx, unitId)) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.VIEW_AUDIT, unitId)) throw forbidden('You cannot read the access log for that unit.');
-  // At most 500 a page, as before paging: a page joins two people to every entry.
+  // At most 500 a page: a page joins two people to every entry.
   const q = parse(unitAuditQuery, req.query);
   const limit = q.limit ?? 200;
   const before = q.before ?? Number.MAX_SAFE_INTEGER;
