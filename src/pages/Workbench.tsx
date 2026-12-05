@@ -101,7 +101,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       {showFilters && <QueueFilters query={query} setQuery={setQuery} identity={identity} setSearch={setSearch} setActiveViewId={setActiveViewId} />}
 
       {selected.size > 0 && (
-        <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection} setSelected={setSelected} />
+        <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection}
+          setSelected={setSelected} />
       )}
 
       {list.isPending ? (
