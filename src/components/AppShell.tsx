@@ -141,14 +141,14 @@ function Shell() {
     return () => { disarm(); window.removeEventListener('keydown', onKey); window.removeEventListener('vantage:open-palette', openPalette); };
   }, [navigate, openQuickLog, openDrawer, goKeys, identity?.views, collapsed, keysOn]);
 
-  const { switchPersona, startOver, CommandPalette, TutorialPanel, toggleTheme, paletteActions } = useShellActions({
+  const { switchPersona, startOver, CommandPalette, TutorialPanel, toggleTheme, paletteActions } = useShellActions(
     qc, navigate, toast, palette, setPalette, theme, setTheme, savePrefs, keysOn, setShortcuts, openWhatsNew, location,
-  });
+  );
   function toggleRail() { setCollapsed((c) => { const n = !c; try { localStorage.setItem('vantage.rail', n ? 'collapsed' : 'open'); } catch {} return n; }); }
   const user = identity?.user;
   const who = [user?.rank?.abbr, user?.first_name, user?.last_name].filter(Boolean).join(' ');
 
-  const { isOpen, setGroupOpen } = useOpenGroups(activeGroup);
+  const [isOpen, setGroupOpen] = useOpenGroups(activeGroup);
   // The page this address is, by the same lookup as the header and title, so /record/ marks Overview as /record does.
   // The rail's links are plain Links: a NavLink sets aria-current by its own prefix match, which would mark Personnel
   // (/team) on Administration → Roles (/team/roles) and leave Records unmarked on Awards (/career/awards).
