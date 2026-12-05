@@ -44,7 +44,6 @@ export function zonedDayStart(timezone: string, day: string): Date {
   return new Date(t);
 }
 
-/** The local calendar day an instant falls on in the instance's timezone. */
 export const zonedDateOf = (timezone: string, instant: string | Date): string => isoDay(zonedNow(timezone, new Date(instant)));
 
 /**

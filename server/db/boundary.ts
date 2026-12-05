@@ -1,10 +1,5 @@
 import { type Db, columnsOf, orgOf } from './common.ts';
 
-/**
- * The Unit Instance boundary in the database (ADR-0008): the triggers that keep it, the rows already across it, and
- * lifting the triggers while an archive loads.
- */
-
 /** Two units across the boundary: both organizations known, and different. `<>` is not true when either is NULL. */
 const across = (a: string, b: string) => `${orgOf(a)} <> ${orgOf(b)}`;
 const projectUnit = (id: string) => `(SELECT unit_id FROM projects WHERE id = ${id})`;

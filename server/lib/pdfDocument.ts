@@ -69,10 +69,8 @@ export async function pdfBytes(doc: PDFKit.PDFDocument, draw: () => void | Promi
   return done;
 }
 
-/** The width between the page's side margins. */
 export const textWidth = (doc: PDFKit.PDFDocument) => doc.page.width - doc.page.margins.left - doc.page.margins.right;
 export const pageBottom = (doc: PDFKit.PDFDocument) => doc.page.height - doc.page.margins.bottom;
-/** A new page unless this much fits under the cursor. */
 export const ensureRoom = (doc: PDFKit.PDFDocument, height: number) => { if (doc.y + height > pageBottom(doc)) doc.addPage(); };
 
 /** A rule across the text, with room above and below it in lines. */
@@ -104,7 +102,6 @@ export function eachPage(doc: PDFKit.PDFDocument, draw: (n: number, count: numbe
 }
 export const pageOf = (n: number, count: number) => `Page ${n} of ${count}`;
 
-/** The handling line, in bold on one line centred across its width, cut short when it must be. */
 export function handlingLine(doc: PDFKit.PDFDocument, marking: string, at: { x: number; y: number; width: number; size: number; color: string }) {
   doc.font('Helvetica-Bold').fontSize(at.size).fillColor(at.color).text(pdfText(marking), at.x, at.y, { width: at.width, align: 'center', lineBreak: false, ellipsis: true });
 }

@@ -1,10 +1,5 @@
 import type Database from 'better-sqlite3';
 
-/**
- * The database's type, a migration's shape, and two helpers: the columns a table holds, which the migrations, backfills
- * and triggers read, and the Unit Instance a row belongs to, which the triggers and the boundary triggers read.
- */
-
 export type Db = Database.Database;
 
 /**
