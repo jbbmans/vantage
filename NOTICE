@@ -20,3 +20,12 @@ OWASP Application Security Verification Standard 5.0.0 (tag v5.0.0, file
 98c8fe911b9edb403af8ee05d3ce8201ecac2659e313b053890a62847cdcf680), © the OWASP
 Foundation, licensed under CC BY-SA 4.0. No requirement text is reproduced; the
 assessment is Vantage's own.
+
+film/fonts/CharisSIL-Regular.woff2 is Charis SIL 6.200 by SIL International,
+unmodified, under the SIL Open Font License 1.1 with Reserved Font Name "Charis";
+the licence is in film/fonts/OFL-CharisSIL.txt. The films use it for titles.
+
+The films' scores are Vantage's own, played on the MuseScore General soundfont
+(Debian package musescore-general-soundfont 0.2.1-1, MIT, with CC0 and public
+domain parts) by FluidSynth 2.3.4. Neither is distributed with Vantage; their
+licences and credits are in film/MUSIC.md.

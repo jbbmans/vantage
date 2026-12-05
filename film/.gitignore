@@ -4,10 +4,8 @@ out/
 .work/
 smoke/
 public/footage/
-public/screens/
 public/mix/
 public/fonts/
 public/brand/
 src/generated/takes.json
 src/generated/media.json
-src/generated/stills.json

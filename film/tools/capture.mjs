@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync, existsSync, readdirSync, readFileSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { chromium as chromiumPath } from './toolchain.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(ROOT, '..');
@@ -14,7 +15,7 @@ export const SCALE = 2;
 export const FPS = 30;
 const PUB = join(ROOT, 'public');
 const FF_DIR = join(ROOT, 'node_modules', '@remotion', 'compositor-linux-x64-gnu');
-const CHROME = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const CHROME = chromiumPath();
 
 const FILM_CSS = `
   [aria-label="Synthetic demo"] { display: none !important; }
@@ -69,18 +70,6 @@ export async function settle(page, ms = 250) {
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.evaluate(() => document.fonts?.ready).catch(() => {});
   await page.waitForTimeout(ms);
-}
-
-/** A still, in public/screens. Full page, a clip, or one element. */
-export async function still(page, name, opts = {}) {
-  mkdirSync(join(PUB, 'screens'), { recursive: true });
-  await settle(page);
-  const path = join(PUB, 'screens', `${name}.png`);
-  const el = opts.locator ? opts.locator.first() : opts.selector ? page.locator(opts.selector).first() : null;
-  if (el) { await el.scrollIntoViewIfNeeded(); await settle(page, 150); await el.screenshot({ path, animations: 'disabled' }); }
-  else await page.screenshot({ path, fullPage: Boolean(opts.fullPage), clip: opts.clip });
-  const box = el ? await el.boundingBox() : null;
-  return { name, path, box };
 }
 
 let cursorAt = { x: VIEW.width * 0.62, y: VIEW.height * 0.9 };
