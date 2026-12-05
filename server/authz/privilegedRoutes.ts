@@ -58,7 +58,6 @@ export const PRIVILEGED_ROUTERS = [
 /** A GET whose path reads as a download: an export, a backup, or a file by its extension. Each is listed below or excused here. */
 export const DOWNLOAD_PATH = /\/(?:export|backup)(?:[/.]|$)|[/.](?:csv|pdf|zip)$/;
 
-/** Downloads that are not bulk data, and why. */
 export const NOT_BULK: ReadonlyArray<{ method: 'GET'; path: string; why: string }> = [
   { method: 'GET', path: '/api/demo/sample.csv', why: 'A fixed sample file for the import dialog. It holds no one’s records.' },
   { method: 'GET', path: '/api/studio/reports/:id/revisions/:revision/export.txt', why: 'One revision of one report its reader may already open. Audited as export_report_revision.' },
