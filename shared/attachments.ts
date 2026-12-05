@@ -79,6 +79,7 @@ export type ScanStatus = (typeof SCAN_STATUSES)[number];
 export const SCAN_STATUS_LABELS: Record<ScanStatus, string> = { clean: 'Scanned clean', skipped: 'Not scanned', unrecorded: 'No scan on record' };
 export const scanStatusOf = (verdict: string): ScanStatus => (verdict === 'clean' ? 'clean' : 'skipped');
 
+/** A file on a record, as the API lists it. Never its content: that is the download. */
 export interface AttachmentRow {
   id: string;
   record_table: string;

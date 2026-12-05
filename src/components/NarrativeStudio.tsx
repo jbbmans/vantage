@@ -143,6 +143,7 @@ export function choicesToParams(c: NarrativeChoices): Record<string, string | nu
   return {
     seed: c.seed || undefined, density: c.density === 'auto' ? undefined : c.density, chars: c.chars ?? undefined,
     exclude: c.exclude.length ? c.exclude.join(',') : undefined, pin: c.pin.length ? c.pin.join(',') : undefined,
+    // An emptied box is no edit: the PDF prints the written version, as the studio says under the box.
     narrative: c.edited != null && printable(c.edited) ? c.edited : undefined, format: c.format, spell: c.spell ? '1' : '0',
   };
 }

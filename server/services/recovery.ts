@@ -119,6 +119,7 @@ export function auditDrills(ctx: AppContext): number {
   const done = new Set<string>();
   const failed: DrillRecord[] = [];
   ctx.db.transaction(() => {
+    // Read again inside the write lock: another process may have audited them already.
     for (const r of drillHistory(ctx.db).filter((d) => !d.audited)) {
       audit(ctx, { actor_id: null, action: 'restore_drill', entity: 'database', entity_id: r.id, detail: drillText(r).slice(0, 1000) });
       done.add(r.id);
