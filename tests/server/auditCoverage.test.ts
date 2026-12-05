@@ -45,8 +45,6 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
-// C. The external anchor
-
 test('anchoring writes the chain’s head into the chain, and the integrity view shows it', async () => {
   const head = auditHead(app.ctx)!;
   const res = await post(op.token, '/api/platform/integrity/anchor');
@@ -158,8 +156,6 @@ test('an anchor goes off the host like every entry', async () => {
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
-
-// D. Coverage
 
 test('a new release is audited once, and a restart of the same one is not', () => {
   const before = count('release_deployed');
@@ -274,7 +270,6 @@ test('a failed sign-in is audited against the account, and a name that matches n
   assert.ok(!JSON.stringify(anon).includes('nobody-by-this-name'), 'the name typed is not recorded');
   assert.ok(!JSON.stringify(anon).includes('whatever-they-typed'));
 
-  // A wrong second factor.
   const person = await app.register('covtotp');
   await sudo(person.token);
   const start = await post(person.token, '/api/me/mfa/totp/start');
@@ -287,7 +282,6 @@ test('a failed sign-in is audited against the account, and a name that matches n
 
 test('a refusal at the administration routes is audited once in ten minutes, never for a step-up or a 401', async () => {
   const denials = () => app.ctx.db.prepare("SELECT * FROM audit_log WHERE action = 'access_denied' AND actor_id = ? ORDER BY seq").all(marine.id) as Array<Record<string, any>>;
-  // Not signed in: 401, nothing written.
   assert.equal((await app.call('GET', '/api/platform/overview')).status, 401);
   // A Unit Auditor whose password confirmation from signing in has lapsed is asked to confirm it: a step-up, not a denial.
   assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: marine.id, role: 'auditor' })).status, 201);
@@ -296,7 +290,6 @@ test('a refusal at the administration routes is audited once in ten minutes, nev
   assert.equal((await get(auditor, '/api/orgs/G8/overview')).body.code, 'sudo_required');
   assert.equal(denials().length, 0);
 
-  // The Vantage Administrator console: enterprise administration.
   const platform = await get(auditor, '/api/platform/overview');
   assert.equal(platform.status, 403);
   assert.equal((await get(auditor, '/api/platform/overview')).status, 403);
@@ -306,7 +299,7 @@ test('a refusal at the administration routes is audited once in ten minutes, nev
   assert.equal(rows[0].detail, 'GET /api/platform/*: not_staff (/api/platform/overview)', 'the console’s own guard: its mount, and the address asked for');
   assert.equal(rows[0].org_id, null);
 
-  // A Unit Instance's routes: unit administration, in that instance's trail too. A Unit Auditor changes no settings.
+  // A Unit Auditor changes no settings.
   await sudo(auditor);
   const instance = await app.call('PATCH', '/api/orgs/G8', { token: auditor, body: { name: 'Renamed by an auditor' } });
   assert.equal(instance.status, 403, JSON.stringify(instance.body));
@@ -316,7 +309,6 @@ test('a refusal at the administration routes is audited once in ten minutes, nev
   assert.equal(rows[1].org_id, 'G8');
   assert.equal(rows[1].detail, 'PATCH /api/orgs/:orgId: org_permission', 'the route as declared, not the address with its ids');
 
-  // A unit's routes.
   const role = await post(auditor, '/api/org/roles', { unit_id: 'G8', name: 'Shadow admin', position: 90, permissions: 1 });
   assert.equal(role.status, 403, JSON.stringify(role.body));
   rows = denials();
@@ -342,7 +334,6 @@ test('made-up addresses under a console’s own guard are one refusal, not one e
 });
 
 test('amending a counseling names the fields that changed, never what they say', async () => {
-  // While it is a draft its counselor edits it; the trail names the fields, not their words.
   const created = await post(op.token, '/api/records/counselings', { user_id: marine.id, type: 'monthly', date: '2026-09-01', summary: 'Solid month.', visibility: 'unit', unit_id: 'G8', stage: 'draft' });
   assert.equal(created.status, 201, JSON.stringify(created.body));
   assert.equal(last('create')!.detail, 'counseling draft');

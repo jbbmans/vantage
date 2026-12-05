@@ -279,7 +279,6 @@ export interface EnterpriseControls {
   features: { ai: boolean; email: boolean; maradmins: boolean };
 }
 export interface ScoringOverview { today: string; current: string | null; policies: Array<ScoringPolicy & { status: ScoringPolicyStatus }> }
-/** The Unit Instance's configuration: billets, duty types, training requirements, error report types and settings. */
 export interface Configuration {
   billets: Billet[];
   dutyTypes: DutyType[];

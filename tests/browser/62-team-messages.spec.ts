@@ -54,7 +54,6 @@ test('the dialog takes files, asks for the confirmation before Send, and shows a
   await expect(send).toBeEnabled();
   await axe(page, '[role="dialog"]');
 
-  // A third file chosen and removed again leaves the two.
   await dialog.getByLabel('Add files').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes\n') });
   await expect(list.getByRole('listitem')).toHaveCount(3);
   await dialog.getByRole('button', { name: 'Remove notes.txt' }).click();
@@ -130,7 +129,6 @@ test('a sent message opens on its own page for the Marines it went to, and for n
     expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
     await joinUnit(leader, page.request);
 
-    // The leader sends from the dialog and opens what was sent from the toast.
     await logout(page);
     await loginAs(page, OPERATOR.username);
     await page.goto('/team?unit=G8');
@@ -150,7 +148,6 @@ test('a sent message opens on its own page for the Marines it went to, and for n
     await expect(page.getByText(/Vantage keeps this message until/)).toBeVisible();
     await axe(page, 'main');
 
-    // The Marine it went to opens it from their notice; one who was not on it gets nothing.
     await logout(page);
     await loginAs(page, name);
     await page.goto(url);

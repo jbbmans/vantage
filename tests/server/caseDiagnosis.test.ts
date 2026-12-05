@@ -121,7 +121,6 @@ test('a Unit Manager puts the command’s SOPs on file; nobody else does, and no
   assert.equal(d.sources.find((s) => s.authority === 'approved_local_sop')!.on_file, 1);
   assert.ok(!has((await diagnosis(nco.token, ids['OB-1'])).diagnosis, SOP.text), 'a UDOU SOP is not given to an OCMT case');
 
-  // A change is a new wording that retires the old; the old keeps its words.
   const reworded = await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'Ask the supply chief for the back-order report first.', supersedes_id: first });
   assert.equal(reworded.status, 201, JSON.stringify(reworded.body));
   const old = app.ctx.db.prepare('SELECT text, retired_at, retired_reason FROM case_guidance WHERE id = ?').get(first) as { text: string; retired_at: string | null; retired_reason: string };
@@ -149,7 +148,6 @@ test('a Unit Manager puts the command’s SOPs on file; nobody else does, and no
   assert.equal(listed.body.entries.length, 2, 'both wordings are kept, retired');
   assert.ok(listed.body.entries.every((g: any) => g.retired_at));
 
-  // A command's SOP binds its own Unit Instance only.
   const live = await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'A live G-8 SOP step.' });
   assert.equal(live.status, 201);
   const other = guidanceForCase(app.ctx, { id: g1lead.id } as SessionUser, { unitIds: [], permissions: {}, orgs: {} } as unknown as Scope, { id: 'elsewhere', unit_id: 'G1' } as WorkItemRow);
@@ -317,7 +315,7 @@ test('an import’s pick from the words alone waits for a person to confirm it; 
   assert.ok(!has(now.diagnosis, 'Confirm the issue type.'));
   assert.equal((await post(nco.token, `/api/work/items/${id('TO-1')}/procedure`, { key: 'oto_research' })).status, 400, 'confirmed once, it is not confirmed again');
 
-  // TO-2: chosen from the figures, which is a reading, not a lead. Applying it again is refused as before.
+  // TO-2: chosen from the figures, which is a reading, not a lead. Applying it again is refused.
   assert.equal(JSON.parse(pickOf(id('TO-2'))!.body).picked, 'figures');
   assert.equal((await diagnosis(nco.token, id('TO-2'))).diagnosis.issue.confirmed, true);
   assert.equal((await post(nco.token, `/api/work/items/${id('TO-2')}/claim`)).status, 200);
@@ -351,7 +349,6 @@ test('a new wording takes effect no later than the one it replaces would, so no 
   assert.equal((await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'The 2027 SOP step, reworded.', supersedes_id: scheduled.body.id, effective_on: shift(11) })).status, 400);
   assert.equal((await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'The 2027 SOP step, reworded.', supersedes_id: scheduled.body.id, effective_on: shift(10) })).status, 201);
 
-  // The service’s own guidance follows the same rule.
   const body = { authority: 'official_policy', issue: 'udou', section: 'research', text: 'Review each obligation.', citation: 'DoD 7000.14-R Vol 3 Ch 8' };
   const policy = await post(op.token, '/api/platform/case-guidance', body);
   assert.equal(policy.status, 201, JSON.stringify(policy.body));

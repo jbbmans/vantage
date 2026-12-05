@@ -1,4 +1,3 @@
-// The Readiness page's state, reads, figures and handlers.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
@@ -14,7 +13,6 @@ import { areaAmong, areasFor, daysUntil } from '../../../shared/evaluationTracks
 import { usePlace } from '@/lib/place';
 import { dayAfter, lastPeriodEnd } from '@/components/FitrepStanding';
 
-/** Every readiness figure the page saves: the ones readiness always kept, and the ones the JEPES estimate reads. */
 const SAVED = ['pft_score', 'cft_score', 'rifle_qual', 'mcmap_belt', 'ceus', 'college_credits', 'degree', 'pme_complete', 'cmd_character', 'cmd_mos', 'cmd_leadership', 'fitrep_period_end', ...JEPES_READINESS_COLUMNS];
 const FLAGS = new Set(['mcmap_instructor', 'bonus_di_school', 'bonus_recruiter_school', 'bonus_msg_school', 'bonus_combat_instructor', 'bonus_security_forces', 'bonus_reserve_affiliation']);
 

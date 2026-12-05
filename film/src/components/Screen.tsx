@@ -34,7 +34,6 @@ export function Screen({ take: key, width, offset = 0, startCam = WIDE, radius =
             <Pointer x={cur.x * s} y={cur.y * s} size={pointerSize} press={cur.press} opacity={cur.visible} />
           </div>
         </div>
-        {/* Glass: a faint sheen from the upper left, as on every plate in the film. */}
         <AbsoluteFill style={{ background: 'linear-gradient(125deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 72%, rgba(255,255,255,0.04) 100%)', pointerEvents: 'none' }} />
       </div>
       {keys.map((k, i) => <Keycap key={i} label={k.key} k={k.k} pressed={k.pressed} />)}

@@ -95,7 +95,6 @@ test('the Unit Manager home is for those who hold a Unit Instance role there, an
     assert.equal(res.body.tile.id, 'G8');
     assert.deepEqual(res.body.overview.mine.roles, [role]);
   }
-  // A Marine of the Unit Instance, the Lead Unit Manager of another, and Vantage staff without a role there: none.
   for (const [who, label] of [[marine, 'Marine'], [g1lead, 'another Unit Instance'], [staff.admin!, 'Vantage Administrator']] as const) {
     assert.equal((await get(who.token, '/api/orgs/G8/home')).status, 404, label);
   }
@@ -166,7 +165,6 @@ test("each Unit Instance's tile counts its own people, files and jobs, never ano
   assert.equal(g8.leads, 1); assert.equal(g1.leads, 1);
   assert.equal(g8.jobs.feed, null, 'no feed loaded yet');
 
-  // The same tile on the Unit Manager home.
   const home = (await get(org.admin!.token, '/api/orgs/G8/home')).body;
   assert.deepEqual(home.tile.storage, g8.storage);
   assert.deepEqual(home.tile.users, g8.users);
@@ -195,11 +193,9 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
     assert.ok(!mine.includes('leads'), `${role}: only a Lead Unit Manager names another`);
   }
   for (const role of ['records', 'auditor'] as const) assert.ok(!(await ids(org[role]!.token)).includes('locked'), `${role} manages no members`);
-  // The one who asked sees it waiting on the Unit Instance; another Vantage Administrator does not.
   assert.ok((await ids(staff.support!.token, '/api/platform/home')).includes('access_asked'));
   assert.ok(!(await ids(staff.admin!.token, '/api/platform/home')).includes('access_asked'));
 
-  // Once approved, the look is open: the Lead Unit Manager and the auditor see it, with when it ends.
   const approved = await post(op.token, `/api/orgs/G8/access/${asked.body.id}/approve`, { note: 'Look at September only.' });
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   for (const token of [op.token, org.auditor!.token]) {
@@ -228,8 +224,7 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
   assert.ok(home.instances.find((t: { id: string }) => t.id === 'G4').health.alerts.some((a: { id: string }) => a.id === 'leaders'));
   assert.ok(!(await ids(staff.support!.token, '/api/platform/home')).includes('leaderless'), 'support names no Lead Unit Managers');
 
-  // A credential change waits for a second member of staff, never for the one who asked.
-  // One that needs a second person: an account that holds authority, as the Unit Manager does.
+  // A credential change that needs a second person: one for an account that holds authority, as the Unit Manager does.
   const requested = await post(staff.support!.token, `/api/platform/accounts/${org.admin!.id}/credential-approvals`, { action: 'temporary_password', reason: 'Ticket 78: locked out before the deadline' });
   assert.equal(requested.status, 201, JSON.stringify(requested.body));
   assert.ok((await ids(staff.admin!.token, '/api/platform/home')).includes('approvals'));
@@ -296,7 +291,6 @@ test('no console tile shows what a Unit Instance keeps', async () => {
     assert.equal(res.status, 200, path);
     assert.ok(!res.text.includes(MARKER), `${path} shows nothing a Unit Instance keeps`);
   }
-  // The files are counted, by size.
   const tile = (await get(op.token, '/api/orgs/G8/home')).body.tile;
   assert.ok(tile.storage.messages.files >= 1 && tile.storage.messages.bytes > 0);
 
@@ -350,7 +344,6 @@ test('each console keeps its own layout, checked, saved to the account, kept acr
     { consoleHome: { order: [], hidden: [], pinned: ['x'.repeat(81)] } },
   ]) assert.equal((await put(token, '/api/me/prefs', bad)).status, 400, JSON.stringify(bad).slice(0, 60));
 
-  // Sign out, sign in: both homes as they were left, and Today's layout untouched.
   assert.equal((await post(token, '/api/auth/logout')).status, 200);
   token = await login('homelayout');
   const prefs = (await get(token, '/api/me')).body.prefs;

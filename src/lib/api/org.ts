@@ -50,7 +50,6 @@ export const archiveUnit = (id: string) => withSudo(() => api.del<Ok>(`/org/unit
 export const transferOwnership = (id: string, userId: string) => withSudo(() => api.post<LeadershipTransferred>(`/org/units/${encodeURIComponent(id)}/owner`, { user_id: userId }));
 export const unitOverview = (id: string, opts: { roster?: boolean } = {}) => api.get<UnitOverview>(`/org/units/${encodeURIComponent(id)}/overview${opts.roster ? '?roster=1' : ''}`);
 export const unitDashboard = (id: string, from?: string, to?: string) => api.get<UnitDashboard>(`/org/units/${encodeURIComponent(id)}/dashboard${from && to ? `?from=${from}&to=${to}` : ''}`);
-/** The unit's analytics: one section's figures over a window, and the records behind one of them. */
 export const unitAnalytics = (id: string, section: AnalyticsSection, from: string, to: string) =>
   api.get<AnalyticsResponse>(`/org/units/${encodeURIComponent(id)}/analytics/${section}?${qs({ from, to })}`);
 export const unitAnalyticsDrill = (id: string, section: AnalyticsSection, q: { from: string; to: string; visual: string; key: string; series?: string | null }) =>
@@ -61,7 +60,6 @@ export const unitAudit = (id: string, before?: number | null, person?: string) =
   const query = qs({ before: before || undefined, person });
   return api.get<UnitAccessLogPage>(`/org/units/${encodeURIComponent(id)}/audit${query ? `?${query}` : ''}`);
 };
-/** A unit's shared work: the records in two days, or every date with none (ADR-0039). */
 /** A unit's shared records as one JSON file, the dates given or every date (ADR-0039), downloaded with downloadFile. */
 export const unitExportUrl = (id: string, range?: { from: string; to: string }) => `/api/org/units/${encodeURIComponent(id)}/export${range ? `?${qs(range)}` : ''}`;
 /** "Why can they?": every grant behind someone's authority, in the units the caller manages. */

@@ -52,7 +52,6 @@ test('Records keeps custom dates in its address, and its CSV carries them', asyn
   await expect(page.getByLabel('To', { exact: true })).toHaveAttribute('aria-invalid', 'true');
   await expect(page).toHaveURL(IN_URL);
 
-  // A preset clears the days from the address.
   await page.getByRole('combobox', { name: 'Period' }).click();
   await page.getByRole('option', { name: 'All time' }).click();
   await expect(page).not.toHaveURL(/from=|to=/);
@@ -94,7 +93,6 @@ test('Analysis asks for custom dates and carries them to its files and to Print 
   await csv;
   await expect(page.getByRole('link', { name: 'Print or file' })).toHaveAttribute('href', IN_URL);
 
-  // Period over period reads the same days.
   const delta = page.waitForRequest((r) => asks('/api/reports/delta')(r.url()));
   await page.getByRole('tab', { name: 'Period over period' }).click();
   await delta;
@@ -174,7 +172,6 @@ test("Today's outcomes take custom dates in the address and keep a preset as the
 
 test('the Unit dashboard keeps custom dates in its address, and its requests, Print or file and export carry them', async ({ page }) => {
   test.setTimeout(90_000);
-  // A Last year link still opens on Last year.
   await page.goto('/team/dashboard?unit=G8&days=365');
   const window = page.getByRole('combobox', { name: 'Window' });
   await expect(window).toContainText('Last year');
@@ -188,7 +185,6 @@ test('the Unit dashboard keeps custom dates in its address, and its requests, Pr
   // Custom dates go to the Report library by name, so it runs and saves them as dates.
   await expect(page.getByRole('link', { name: 'Print or file' })).toHaveAttribute('href', IN_URL);
 
-  // The export holds the dates on screen, or every date.
   const ranged = page.waitForRequest((r) => asks('/api/org/units/G8/export')(r.url()));
   await page.getByRole('button', { name: 'Export unit data' }).click();
   await page.getByRole('menuitem', { name: /These dates/ }).click();
@@ -256,7 +252,6 @@ test('Your record keeps its reporting window, and the links from it keep the win
   await expect(page.getByText('05 Jan 26 – 20 Feb 26').first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Your timeline' })).toHaveAttribute('href', new RegExp(`/record/timeline\\?${IN_URL.source}`));
 
-  // A figure opens Contributions on the same days.
   const contributions = page.waitForRequest((r) => asks('/api/record/contributions')(r.url()));
   await page.getByRole('link', { name: 'Research entries', exact: true }).click();
   await contributions;

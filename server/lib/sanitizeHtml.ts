@@ -145,8 +145,8 @@ const MAX_DEPTH = 256;
 const BREAK_AFTER = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'table']);
 
 /**
- * A readable plain-text rendering, for search and for a preview line. One pass forward: the patterns this replaces
- * searched to the end of the text from every unclosed "<script" or "<", which made a crafted message quadratic.
+ * A readable plain-text rendering, for search and for a preview line. One pass forward: a pattern that searches to the
+ * end of the text from every unclosed "<script" or "<" makes a crafted message quadratic.
  */
 export function htmlToText(html: string, limits: { maxBytes?: number } = {}): string {
   const source = String(html || '').slice(0, limits.maxBytes ?? 512 * 1024);

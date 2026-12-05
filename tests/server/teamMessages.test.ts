@@ -85,7 +85,6 @@ test('a message with files is kept, each file attached to the email and listed i
   assert.ok(mail.text.includes(`http://localhost:5173/team/messages/${id}`), 'the button opens the kept copy');
   assert.ok(mail.html.includes('Close-out checklist.pdf'));
 
-  // Kept as sent, with who it went to and how, and each file with its verdict.
   const row = app.ctx.db.prepare('SELECT * FROM team_messages WHERE id = ?').get(id) as Record<string, unknown>;
   assert.equal(row.subject, 'Close-out packet');
   assert.ok(row.files_confirmed_at, 'the sender confirmed the files cannot be withdrawn');
@@ -109,7 +108,6 @@ test('a message with files is kept, each file attached to the email and listed i
   assert.match(summary.detail, new RegExp(`^message ${id}; 2 recipients: 1 emailed, 0 queued, 0 failed, 1 in Vantage only \\(0 refused by the address check\\); 2 files, ${PDF.length + CSV.length} bytes; subject: Close-out packet$`));
   assert.equal(verifyAuditChain(app.ctx).ok, true);
 
-  // Each Marine's notice opens the message.
   const notices = app.ctx.db.prepare("SELECT user_id, action_url FROM notifications WHERE title = 'G8: Close-out packet'").all() as Array<{ user_id: string; action_url: string }>;
   assert.deepEqual(new Set(notices.map((n) => n.user_id)), new Set([inside.id, noEmail.id]));
   assert.ok(notices.every((n) => n.action_url === `/team/messages/${id}`));
@@ -447,7 +445,6 @@ test('a team message is kept 180 days, then removed with its files and recipient
   const everywhere = hold('instance', {});
   assert.deepEqual(expireTeamMessages(app.ctx), { expired: 0, held: 1, blocked: true });
   release(everywhere);
-  // A hold on its own Unit Instance, or on team messages there, keeps it.
   for (const h of [hold('instance', { org_id: orgId }), hold('record_type', { record_type: 'team_messages', org_id: orgId })]) {
     assert.deepEqual(expireTeamMessages(app.ctx), { expired: 0, held: 1, blocked: false });
     release(h);

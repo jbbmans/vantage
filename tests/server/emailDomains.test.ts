@@ -105,7 +105,6 @@ test('a refused send never reaches the provider: it is logged as refused and aud
   assert.equal(row.status, 'refused');
   assert.equal(row.to_address, 'someone@gmail.com');
   assert.match(row.error!, REASON);
-  // An address inside the list still goes.
   assert.equal((await app.ctx.mailer.send({ to: 'someone@fleet.navy.mil', subject: 'Hello', text: 't', html: '<p>h</p>', kind: 'test' })).ok, true);
   assert.equal(app.ctx.mailer.outbox.length, outbox + 1);
 });
@@ -312,7 +311,6 @@ test('a provider’s own error stays in the mail log; the person asking is told 
     const change = await broken.call('POST', '/api/me/email/verify', { token: marine.token, body: { email: 'relay.new@example.mil' } });
     assert.equal(change.status, 400);
     assert.equal(change.body.error, 'The confirmation could not be sent. Try again later.');
-    // Sign-in details tell the Unit Manager the same, and the Unit Instance's trail carries no more than they see.
     const member = await broken.register('relaydown', { email: 'relay.down@example.mil' });
     await enroll(broken, marine.token, 'G8', member.id);
     const details = await broken.call('POST', '/api/orgs/G8/accounts/sign-in-details', { token: marine.token, body: { userIds: [member.id] } });
@@ -320,7 +318,6 @@ test('a provider’s own error stays in the mail log; the person asking is told 
     assert.deepEqual(details.body.results[0], { id: member.id, status: 'failed', error: 'The sign-in details could not be sent. Try again later.' });
     const trail = broken.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'sign_in_details_sent' AND subject_id = ?").get(member.id) as { detail: string };
     assert.equal(trail.detail, 'relaydown; failed; The sign-in details could not be sent. Try again later.');
-    // An invitation says what the leader can do about it.
     const invite = await broken.call('POST', '/api/org/units/G8/invites', { token: marine.token, body: { email: 'new.hand@example.mil' } });
     assert.equal(invite.status, 201, JSON.stringify(invite.body));
     assert.equal(invite.body.emailError, 'The invitation could not be sent. Try again later. Copy the link and send it yourself.');

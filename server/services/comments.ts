@@ -128,7 +128,6 @@ const nameOf = (u: { first_name?: string | null; last_name?: string | null; user
 
 export { whoActs };
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Who can be named or asked: the record's Marine and its Unit Instance's members, never the whole service.
 
 interface Candidate { id: string; username: string; first_name: string; last_name: string; rank: string | null }
@@ -245,7 +244,6 @@ export function listSpeakers(ctx: AppContext, user: SessionUser, scope: Scope, t
   return { people, more: candidates(1, PEOPLE_SCAN).length > 0 };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Reading a discussion.
 
 const ENTRY = `SELECT c.id, c.record_table, c.record_id, c.kind, c.author_id, c.body, c.mentions, c.addressee_id, c.state, c.reply_to,
@@ -305,7 +303,6 @@ function assertSpeaks(ctx: AppContext, host: Host, user: SessionUser, scope: Sco
   if (!speaks(ctx, host, user.id, scope)) throw forbidden('You can read this record, but not speak on it.', 'not_a_speaker');
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Comments.
 
 /**
@@ -406,7 +403,6 @@ export function deleteComment(ctx: AppContext, user: SessionUser, scope: Scope, 
   return { ok: true };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Requests: a question or a review request to one named person, and its answer.
 
 const requestNoticeKey = (requestId: string) => `request:${requestId}`;
@@ -417,7 +413,6 @@ function requestLimit(userId: string) {
   limiters.workflowRequests.bump(userId);
 }
 
-/** Why this person may not be asked this on this record, or null when they may. */
 function addresseeProblem(ctx: AppContext, host: Host, kind: RequestKind, addresseeId: string, authorId: string): string | null {
   if (addresseeId === authorId) return 'Ask somebody else.';
   const s = ownScope(scopeFor(ctx, { id: addresseeId }));
@@ -537,7 +532,6 @@ export function openReviewRequesters(ctx: AppContext, table: NoticeEntity, id: s
     .all(table, id) as Array<{ author_id: string }>).map((r) => r.author_id);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The note an assignment carries (ADR-0031).
 
 /**
@@ -553,7 +547,6 @@ export function addAssignmentNote(ctx: AppContext, actorId: string, table: 'task
   return id;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // A person's requests: asked of them, and asked by them (GET /api/me/requests).
 
 type RequestListRow = CommentRow & {
@@ -569,7 +562,6 @@ const REQUEST_LIST = `SELECT c.*, u.first_name AS author_first_name, u.last_name
 /** How long a request someone sent stays in their "You asked" list once it is answered or closed. */
 const RECENTLY_CLOSED_DAYS = 14;
 
-/** How many requests each list shows. */
 const REQUESTS_LISTED = 100;
 /** Requests read at a time while a list looks for ones its reader may still see. */
 const REQUESTS_PAGE = 200;

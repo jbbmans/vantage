@@ -1,4 +1,3 @@
-// The JEPES figures a Marine enters, by pillar, with the bonuses that apply.
 import { type ReactNode } from 'react';
 import { Field, Select, NumberInput, Switch } from '@/components/ui/primitives';
 import { fitnessClass } from '../../../shared/jepes';

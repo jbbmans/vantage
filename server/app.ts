@@ -291,7 +291,6 @@ function operatorTarget(hosts: HostPlan, query: string): string {
   return consoleTarget(hosts, '/console', '');
 }
 
-/** The Vantage Administrator console's address for an /admin path, on whichever host it lives. */
 function adminTarget(hosts: HostPlan, path: string, query: string): string {
   const rest = path.startsWith('/admin') ? path.slice('/admin'.length) : '';
   return hosts.url('admin', `${hosts.adminBase}${rest || '/'}${query}`);
@@ -372,8 +371,6 @@ export function createApp(ctx: AppContext) {
   const MAINTENANCE_OPEN = new Set(['/auth/login', '/auth/login/mfa', '/auth/passkey/options', '/auth/passkey/verify', '/auth/logout', '/auth/sudo', '/auth/cac', '/auth/cac/step-up']);
   app.use('/api', (req, res, next) => {
     const path = req.path.toLowerCase().replace(/\/+$/, '');
-    // Each host answers only the calls its own pages make: the public site none, the console only its own, and
-    // administration nowhere but the console, so a session on the application can never reach it.
     if (!apiAllowed(facesOf(res), path)) return res.status(404).json({ error: 'No such API route.', code: 'not_found' });
     if (ctx.runtime.maintenance && path.startsWith('/auth') && !MAINTENANCE_OPEN.has(path) && req.method !== 'GET') {
       res.setHeader('Cache-Control', 'no-store');
@@ -467,7 +464,6 @@ export function createApp(ctx: AppContext) {
     const shell = withLinks(publicSite ? shellHtml : unpublished(shellHtml));
     const read = (name: string) => { try { return readFileSync(join(distDir, name), 'utf8'); } catch { return null; } };
     const publicPage = publicSite ? read('public.html')?.replace('<!--site-verification-->', siteVerification(config.search)) ?? null : null;
-    // The plain-language pages, each prerendered into a document of its own by scripts/prerender.mjs.
     const trustPages = new Map(Object.entries(TRUST_DOCUMENTS).map(([path, file]) => [path, (() => { const html = read(file); return html ? served(html) : null; })()] as const));
     const consolePage = read('console.html');
     const consoleDocument = consolePage ? withLinks(consolePage) : null;
@@ -572,7 +568,7 @@ export function createApp(ctx: AppContext) {
   return app;
 }
 
-/** A scheduled job: what it is called, how often it runs, its run, and whether it may be started by hand (ADR-0054). */
+/** A scheduled job (ADR-0054). */
 export interface ScheduledJob {
   name: string;
   label: string;

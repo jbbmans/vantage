@@ -76,7 +76,6 @@ test('a page keeps its address when it changes group, and its group is read from
   assert.equal(group('/team/access-log'), 'Administration');
   assert.equal(group('/console'), 'Administration');
   assert.equal(group('/help'), 'Help');
-  // Detail pages belong to the group that claims them.
   assert.equal(group('/work/items/abc'), 'Work');
   assert.equal(group('/records/abc'), 'Records');
   assert.equal(group('/team/4b1e'), 'Personnel');
@@ -84,7 +83,6 @@ test('a page keeps its address when it changes group, and its group is read from
   assert.equal(group('/records/goals/abc'), 'Training & Development');
   assert.equal(group('/records/tasks/abc'), 'Work');
   assert.equal(group('/records/projects/abc'), 'Work');
-  // Today and Settings stand alone.
   assert.equal(group('/'), undefined);
   assert.equal(group('/settings'), undefined);
   // The longest match wins: Awards, not Career plan.

@@ -27,7 +27,6 @@ export interface PerfBudget { scenarios: Record<string, ScenarioBudget>; bundles
 
 export const readBudget = (): PerfBudget => JSON.parse(readFileSync(BUDGET_FILE, 'utf8')) as PerfBudget;
 
-/** Counts every statement run (each run, get, all or iterate) on this connection while `work` runs. */
 async function countingStatements<T>(db: Database, work: () => Promise<T>): Promise<{ result: T; statements: number }> {
   const proto = Object.getPrototypeOf(db.prepare('SELECT 1')) as Record<'run' | 'get' | 'all' | 'iterate', (...args: unknown[]) => unknown>;
   const methods = ['run', 'get', 'all', 'iterate'] as const;

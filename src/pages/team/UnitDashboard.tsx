@@ -88,7 +88,6 @@ export function UnitDashboard({ unitId, unitLabel, canExport, canDetail }: { uni
  */
 const AUDITED_READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 
-/** One area of the unit's analytics: every figure answers a question, and every bar opens the records it counts. */
 function UnitAnalyticsPanel({ unitId, section, from, to }: { unitId: string; section: AnalyticsSection; from: string; to: string }) {
   const q = useQuery({ queryKey: keys.unitAnalytics(unitId, section, from, to), queryFn: () => api.unitAnalytics(unitId, section, from, to), ...AUDITED_READ });
   const [drill, setDrill] = useState<DrillTarget | null>(null);

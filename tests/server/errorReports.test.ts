@@ -377,13 +377,11 @@ test('a figure’s rows go out a page at a time: every page of the same drill, c
     }
     assert.deepEqual(keys, whole.rows.map((r) => r.key), `${f.id}: the pages are the drill, in its order`);
   }
-  // Narrowed to a group, a later page holds that group's rows only.
   const byOwner = (await drill(op.token, { drill: 'open', group: 'owner', value: `user:${ftl.id}`, offset: '1', limit: '1' })).body as DrillResult;
   assert.deepEqual([byOwner.total, byOwner.rows.length, byOwner.next_offset, byOwner.group_label], [2, 1, null, 'LCpl Ftl Marine']);
   assert.ok(byOwner.rows.every((r) => r.marine === 'LCpl Ftl Marine'));
   // By Marine needs opening member records, on any page.
   assert.equal((await drill(nco.token, { drill: 'open', group: 'owner', value: `user:${ftl.id}`, offset: '2', limit: '2' })).status, 403);
-  // Each page is a read of the unit's error reports, and says which rows.
   const seq = lastSeq();
   await drill(snco.token, { drill: 'open', offset: '2', limit: '2' });
   assert.match(auditSince(seq).find((e) => e.action === 'view_error_report')!.detail, /: open rows \(3\), from row 3$/);
@@ -506,7 +504,6 @@ test('reading needs the unit’s shared records, filing posting its work, and fi
     app.ctx.db.prepare("DELETE FROM instance_feature_flags WHERE org_id = 'G8' AND flag = 'intake'").run();
   }
 
-  // A file uploaded in another Unit Instance is filed there, never here.
   const g1file = await upload(g1lead.token, 'G1 ULO.csv', R2, 'G1');
   assert.equal(g1file.status, 201, JSON.stringify(g1file.body));
   assert.equal((await post(g1lead.token, '/api/error-reports/preview', { ...p, source_file_id: g1file.body.id })).status, 403, 'not a reader of G8');

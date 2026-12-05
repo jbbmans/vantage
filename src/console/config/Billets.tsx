@@ -11,8 +11,6 @@ import { Failed, useAct } from '../sections';
 import { useIdentity } from '@/lib/queries';
 import { NONE, StatusBadge, unitName, unitOptions, useConfiguration, useUnitMembers, useUnits } from './common';
 
-// Billets
-
 type BilletDraft = { id?: string; title: string; code: string; unit_id: string; description: string };
 const sameTitle = (a: string | null | undefined, b: string) => (a || '').trim().toLowerCase() === b.trim().toLowerCase();
 /** Holds this billet: filled from the catalogue, or (from before memberships named one) the same title and no other. */

@@ -28,7 +28,6 @@ test('a Marine finds their sign-in and an entry they made under Your activity, a
   const made = await page.request.post('/api/records/activities', { headers: H, data: { title, date: '2026-09-01', visibility: 'private' } });
   expect(made.ok(), await made.text()).toBeTruthy();
   await logout(page);
-  // A wrong password on the account, then the Marine signing in.
   const wrong = await page.request.post('/api/auth/login', { headers: H, data: { username, password: `${PASSWORD}-not` } });
   expect(wrong.status()).toBe(401);
   await loginAs(page, username);
@@ -47,7 +46,6 @@ test('a Marine finds their sign-in and an entry they made under Your activity, a
   // No address is on the screen, the Marine's own or anyone's.
   await expect(table).not.toContainText(/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1/);
 
-  // Narrowed by category and action, on the server.
   await page.getByRole('combobox', { name: 'Category' }).click();
   await page.getByRole('option', { name: 'User activity' }).click();
   await page.getByRole('combobox', { name: 'Action' }).click();
@@ -64,7 +62,6 @@ test('a Marine finds their sign-in and an entry they made under Your activity, a
   await page.getByRole('button', { name: 'Clear' }).click();
   await expect(rows.filter({ hasText: 'Added an activity' })).toHaveCount(1);
 
-  // A day range the server would refuse is said at the field, before anything is sent.
   await page.getByLabel('From (UTC)').fill('2026-11-20');
   await page.getByLabel('To (UTC)').fill('2026-11-01');
   await page.getByRole('button', { name: 'Apply' }).click();

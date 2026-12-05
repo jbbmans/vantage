@@ -14,10 +14,6 @@ const teamSeen = (userId: string) => { try { return localStorage.getItem(seenKey
 /** A step with somewhere to go names its link; logging an entry has none here, because Log activity is on every page. */
 interface Step { key: string; title: string; hint: string; done: boolean; icon: React.ComponentType<{ className?: string }>; to?: string; action?: string }
 
-/**
- * The first week, as a short list that ticks itself off: a password of your own, a second factor, a profile
- * leaders can rely on, a first entry, and a look at your team. It goes away when it is done or dismissed.
- */
 export default function GettingStarted() {
   const { data: identity } = useIdentity();
   const { view } = useView(identity);
@@ -50,7 +46,6 @@ export default function GettingStarted() {
       <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-4">
         <div>
           <h2 id="getting-started" className="text-md font-semibold text-ink">Your first week</h2>
-          {/* What Vantage is, and where things live, for somebody who has not been told. The map itself is on Help, built from the menu. */}
           <p className="mt-0.5 text-sm text-ink-2">Vantage keeps your work, your records and your training in one place, and turns them into evaluation input. <Link to="/help#find-your-way" className="link font-medium">Where everything is</Link>{tour && <>{' · '}<button type="button" onClick={() => tutorials!.start(tour.id)} className="link font-medium">Take the {tour.title} tutorial</button></>}</p>
           <p className="mt-1 text-xs text-ink-3">{done} of {steps.length} done. Each step ticks itself off.</p>
         </div>

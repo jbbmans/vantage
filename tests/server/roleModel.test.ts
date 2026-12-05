@@ -290,7 +290,6 @@ test('a Unit Instance role lasts only while its holder belongs to the Unit Insta
   assert.equal((await app.call('DELETE', `/api/orgs/G8/roles/${unseated.id}/owner`, { token: op.token })).status, 200);
 });
 
-/** Post a roster extract to a Unit Instance's personnel feed and apply it. */
 const feed = (token: string, orgId: string, rows: string[]) => app.call('POST', `/api/orgs/${orgId}/personnel/sync?source=MCTFS&apply=1&confirm_separations=1`, {
   token, raw: Buffer.from(['DoD ID,Last,First,MI,Grade,PMOS,EAS,RUC,Status', ...rows].join('\n')), headers: { 'content-type': 'text/plain' },
 });

@@ -64,7 +64,6 @@ const day = (v: unknown): string | null => (typeof v === 'string' && DAY.test(v.
 const time = (v: unknown): string | null => (typeof v === 'string' && /^\d{2}:\d{2}$/.test(v) ? v : null);
 export const isOngoing = (v: unknown) => v === true || v === 1 || v === '1';
 
-/** One record's timeframe, read from its row by its type's columns. */
 export interface Timeframe { start: string | null; end: string | null; startTime: string | null; endTime: string | null; ongoing: boolean }
 
 export function timeframeOf(table: TimeframedTable, row: object): Timeframe {
@@ -139,7 +138,6 @@ export function anchorDay(table: TimeframedTable, row: object, from: string | nu
   return from && days.first < from ? from : days.first;
 }
 
-/** What to type for a time of day. */
 export const TIME_HINT = 'Use a 24-hour time: 0800 or 08:00.';
 
 /** A time of day as a person types it ("0800", "800", "08:00", "8:00") as HH:MM on a 24-hour clock; null when it is not one. */

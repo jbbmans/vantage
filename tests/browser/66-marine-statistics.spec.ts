@@ -59,7 +59,6 @@ test('a leader opens a Marine’s Statistics tab: read once opened, what they sh
     await expect(privacy).toContainText('PRINCIPAL PURPOSE: A placeholder for the browser tests.');
     expect(await scan(page)).toEqual([]);
 
-    // The export menu offers the Statistics report in each file the leader may take, and the PDF downloads.
     await view.getByRole('button', { name: 'Export statistics' }).click();
     for (const name of [/^PDF/, /^Spreadsheet \(CSV\)/, /^Excel workbook/, /^Vantage file \(JSON\)/]) await expect(page.getByRole('menuitem', { name })).toBeVisible();
     const exported = page.waitForRequest(/\/api\/report-center\/export/);
@@ -69,7 +68,6 @@ test('a leader opens a Marine’s Statistics tab: read once opened, what they sh
     expect(Object.fromEntries(['type', 'subject', 'user_id', 'unit_id', 'format'].map((k) => [k, sent.get(k)]))).toEqual({ type: 'statistics', subject: 'member', user_id: marine.id, unit_id: 'G8', format: 'pdf' });
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 
-    // A period picked is in the address, and read again for it.
     await view.getByRole('combobox', { name: 'Period' }).click();
     await page.getByRole('option', { name: 'Last 30 days' }).click();
     await expect(page).toHaveURL(/[?&]period=last30/);
@@ -125,7 +123,6 @@ test('a Marine’s own Statistics, from Reports & Analytics, count what they kee
     expect(file.status()).toBe(200);
     expect(new URL(file.url()).searchParams.get('period')).toBe(period);
 
-    // Somebody else's, asked for by a Marine who does not lead them, is refused.
     const leader = await (await page.request.get('/api/me')).json();
     const refused = await own.request.get(`/api/statistics?${new URLSearchParams({ user_id: leader.user.id })}`, { headers: H });
     expect(refused.status()).toBe(403);

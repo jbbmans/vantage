@@ -1,4 +1,3 @@
-// The training and award forms' drafts, and the empty ones a new record starts from.
 import { timeframeDraft, type TimeframeDraft } from '@/components/Timeframe';
 import type { CourseDraft } from '@/components/Course';
 import { todayIso } from '@/lib/utils';

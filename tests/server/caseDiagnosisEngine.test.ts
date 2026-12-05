@@ -213,7 +213,6 @@ test('a procedure an import chose from the words alone stays a lead until a pers
   const issueGuidance = diagnoseCase({ ...words, procedure: PROCEDURES.oto_research, events: [picked], guidance: [sop({ issue: 'oto' })] });
   assert.ok(!all(issueGuidance).some((s) => s.basis?.guidance_id === 'g-sop'), 'guidance for the issue waits for confirmation');
 
-  // A person confirms it: the diagnosis builds on the procedure, and says who confirmed it.
   const confirmed = diagnoseCase({ ...words, procedure: PROCEDURES.oto_research, events: [picked, ev('procedure_applied', { procedure: 'oto_research', version: PROCEDURES.oto_research.version, confirms: true }, 'u2')], people: { u1: 'Sgt Importer', u2: 'SSgt Lead' } });
   assert.equal(confirmed.issue.how, 'procedure');
   assert.equal(confirmed.issue.confirmed, true);
@@ -246,7 +245,6 @@ test('a case marked resolved without a resolution in Vantage is not asked to be 
   // Closed by a stage change rather than the import: who closed it is the source.
   const moved = diagnoseCase({ ...closed, events: [ev('stage_changed', { from: 'researching', to: 'resolved' }, 'u2')], people: { u2: 'SSgt Lead' } });
   assert.match(section(moved, 'resolution_criteria').find((s) => s.text === 'The case is marked resolved.')!.from || '', /Recorded by SSgt Lead/);
-  // An open case is still asked.
   assert.ok(section(diagnoseCase(udouSheet), 'resolution_criteria').some((s) => s.text === 'Resolve the case.'));
 });
 

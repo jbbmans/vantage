@@ -13,8 +13,8 @@ import type { CredentialAction, CredentialApproval } from '../../shared/api/plat
  * a CAC on any account, and on an account that holds authority each of those is a way to sign in as that person. So
  * there, one staff member asks, saying why, and a second approves before the change can be made: somebody who holds
  * account support too, is neither the one asking nor the account itself, and is a Lead Vantage Administrator when the
- * account is staff. The one who asked then makes the change, once, within a day. Accounts with no authority are helped
- * as before. scripts/recover-operator.ts, run on the server itself, stays the way back in when nobody can sign in.
+ * account is staff. The one who asked then makes the change, once, within a day. Accounts with no authority need no
+ * approval. scripts/recover-operator.ts, run on the server itself, stays the way back in when nobody can sign in.
  */
 
 export const CREDENTIAL_ACTIONS = ['temporary_password', 'reset_mfa', 'edipi'] as const satisfies readonly CredentialAction[];

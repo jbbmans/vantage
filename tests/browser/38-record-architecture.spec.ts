@@ -50,7 +50,6 @@ test('Quick Log says when an entry reads like an award, and Save as award files 
   const saved = toast(page, 'Saved to Records → Awards.');
   await expect(saved).toBeVisible();
 
-  // It is an award, not an activity.
   const awards = await list(page, 'awards');
   expect(awards.map((a) => a.name)).toEqual(['Navy and Marine Corps Achievement Medal']);
   expect(awards[0].status).toBe('presented');
@@ -91,7 +90,6 @@ test('Quick Log keeps an ordinary entry an activity and says nothing about award
   await expect(dialog.getByText(/Reads like/)).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: /^Save as / })).toHaveCount(0);
 
-  // An award-like line, kept as an activity on purpose, saves as one.
   await dialog.getByLabel('What did you do?').fill('Received a challenge coin from the Sergeant Major');
   await expect(dialog.getByText('Reads like an award you received.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Keep as activity' }).click();
@@ -118,7 +116,6 @@ test('the Activities suggestions move an award-like entry to Awards, and Undo br
   await expect(suggestions.getByRole('listitem')).toHaveCount(1);
   const entry = suggestions.getByRole('listitem').filter({ hasText: 'Received a challenge coin' });
   await expect(entry).toContainText('Reads like an award you received.');
-  // The ordinary entry is not suggested.
   await expect(suggestions).not.toContainText('Reconciled 30 ULOs');
 
   await entry.getByRole('button', { name: 'Move to Awards' }).click();
@@ -175,13 +172,11 @@ test('Keep as activity takes an entry off the suggestions for good', async ({ pa
   await expect(left).toBeVisible();
   await expect(left.getByRole('listitem')).toHaveCount(1);
   await expect(left).not.toContainText('challenge coin');
-  // It stays an activity, and stays off the list after a reload.
   await expect(page.getByRole('link', { name: 'Received a challenge coin from the Sergeant Major' }).first()).toBeVisible();
   await page.reload();
   await expect(left.getByRole('listitem')).toHaveCount(1);
   await expect(left).toContainText('Sergeants Course');
 
-  // Hidden, the list stays folded away for this Marine.
   await left.getByRole('button', { name: 'Hide suggestions' }).click();
   await expect(left.getByRole('listitem')).toHaveCount(0);
   await page.reload();
@@ -205,7 +200,6 @@ test('the New activity form saves an award-like title as an award or keeps it, a
   expect(awards[0].notes).toBe('Received the Navy and Marine Corps Achievement Medal from the CO');
   expect((await list(page, 'activities')).length).toBe(0);
 
-  // Kept as an activity on purpose, it saves as one and is not suggested for a move later.
   await page.getByRole('button', { name: 'New activity' }).click();
   await expect(form).toBeVisible();
   await title.fill('Coined by the Sergeant Major for the audit close-out');
@@ -259,7 +253,6 @@ test('Move to… on an entry’s page makes it training, which opens at /career/
   await expect(dialog.getByText('MarineNet', { exact: true })).toBeVisible();
   expect(await axe(page, '[role="dialog"]')).toEqual([]);
 
-  // The title is required, and the dialog says so.
   await dialog.getByRole('textbox', { name: 'Title' }).fill('');
   await dialog.getByRole('button', { name: 'Move to Training' }).click();
   await expect(dialog.getByText('A title is required.')).toBeVisible();
@@ -284,7 +277,6 @@ test('Move to… on an entry’s page makes it training, which opens at /career/
   expect(missing).toEqual([]);
   expect(await axe(page, '[role="dialog"]')).toEqual([]);
 
-  // Undo from its history puts the activity back, on its own page, as it was.
   await lineage.getByRole('button', { name: 'Undo move' }).click();
   await expect(page).toHaveURL(new RegExp(`/records/${course.id}$`));
   await expect(page.getByRole('heading', { name: 'Completed Corporals Course via MarineNet' })).toBeVisible();
@@ -313,21 +305,19 @@ test('the Timeline lists each kind from its own record, filters by kind, and rea
   for (const [name, n] of [['Activities', 1], ['Training', 1], ['PME', 1], ['Awards', 1], ['Recognition', 1], ['Counselings', 1]] as const) {
     await expect(chip(name), name).toContainText(String(n));
   }
-  // Nothing in a kind it does not have: no Goals reached, no Certifications.
   await expect(kinds.getByRole('button', { name: /^Goals reached/ })).toHaveCount(0);
   await expect(kinds.getByRole('button', { name: /^Certifications/ })).toHaveCount(0);
 
   const entries = page.locator('main ol > li');
   await expect(entries).toHaveCount(6);
   for (const month of ['September 2026', 'August 2026', 'July 2026', 'June 2026']) await expect(page.getByRole('heading', { name: month, level: 2 })).toBeVisible();
-  // Newest first, each linked to its own record.
   await expect(entries.first()).toContainText('Reconciled 30 ULOs in DAI');
   await expect(page.getByRole('link', { name: /Reconciled 30 ULOs in DAI/ })).toHaveAttribute('href', `/records/${activity.id}`);
   await expect(page.getByRole('link', { name: /Corporals Course/ })).toHaveAttribute('href', `/career/training?open=${pme.id}`);
   await expect(page.getByRole('link', { name: /Navy and Marine Corps Achievement Medal/ })).toHaveAttribute('href', `/career/awards?open=${award.id}`);
   await expect(page.getByRole('link', { name: /Quarterly counseling/ })).toContainText('by SSgt Reyes');
-  // Every kind has its own record now that duty does: nothing is listed as not yet recorded, and no Duty
-  // chip shows for a Marine with no duty.
+  // Every kind has its own record: nothing is listed as not yet recorded, and no Duty chip shows for a Marine with no
+  // duty.
   await expect(page.getByText(/not on your timeline yet/)).toHaveCount(0);
   await expect(kinds.getByRole('button', { name: /^Duty/ })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
@@ -368,7 +358,6 @@ test('the Timeline lists each kind from its own record, filters by kind, and rea
   await expect(page).toHaveURL(/\/record\/timeline$/);
   await expect(entries).toHaveCount(6);
 
-  // Custom dates narrow every kind at once, and the counts follow them.
   await page.getByRole('combobox', { name: 'Period' }).click();
   await page.getByRole('option', { name: 'Custom dates' }).click();
   await page.getByLabel('From', { exact: true }).fill('2026-08-01');
@@ -387,7 +376,6 @@ test('the Timeline lists each kind from its own record, filters by kind, and rea
   await expect(page).toHaveURL(/\/record\/timeline$/);
   await expect(entries).toHaveCount(6);
 
-  // Opening an entry opens its own record.
   await page.getByRole('link', { name: /Navy and Marine Corps Achievement Medal/ }).click();
   await expect(page).toHaveURL(new RegExp(`/career/awards\\?open=${award.id}$`));
   await expect(page.getByRole('dialog', { name: 'Navy and Marine Corps Achievement Medal' })).toBeVisible();

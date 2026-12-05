@@ -31,7 +31,6 @@ const entries = (app: TestApp, action: string) => app.ctx.db.prepare('SELECT det
 const filesIn = (dir: string) => readdirSync(dir).sort();
 const readDb = <T>(file: string, read: (db: Database.Database) => T): T => { const d = new Database(file, { readonly: true, fileMustExist: true }); try { return read(d); } finally { d.close(); } };
 
-/** A Vantage staff member in this role, granted by the owner. */
 async function staffMember(app: TestApp, ownerToken: string, username: string, role: string) {
   const person = await app.register(username);
   app.ctx.db.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(person.id);
@@ -624,7 +623,7 @@ test('a trail that cannot be read through is a trail that does not verify, never
     const keyless = variant('keyless.db', (d) => { d.exec("DELETE FROM meta WHERE key = 'chain_key'; UPDATE meta SET value = '{not json' WHERE key = 'audit_head'"); });
     assert.deepEqual(faults(keyless), ['trail_broken']);
     assert.match(checkBackup(keyless, { config }).trail?.reason ?? '', /^it cannot be read through: /);
-    // A backup from before case seals, with no chain key and a head another secret signed, is sealed elsewhere, as before.
+    // A backup from before case seals, with no chain key and a head another secret signed, is sealed elsewhere.
     const older = variant('before-case-seals.db', (d) => { d.exec("DELETE FROM meta WHERE key = 'chain_key'; DROP TABLE work_event_heads"); });
     assert.deepEqual(faults(older), ['sealed_elsewhere']);
     // A damaged audit row that only the trail's walk reads: the first row's ip claims more bytes than its record holds.
@@ -650,7 +649,7 @@ test('a trail that cannot be read through is a trail that does not verify, never
     assert.doesNotThrow(() => { check = checkBackup(damaged, { config }); });
     const found = (check as ReturnType<typeof checkBackup> | null)!.faults.map((f) => f.fault);
     assert.ok(found.includes('corrupt') && found.includes('trail_broken'), found.join(', '));
-    // The script says so and exits 1, where it threw before.
+    // The script says so and exits 1.
     const verified = run(['scripts/backup.ts', '--verify', join(dir, 'junk-head.db')], envFor(join(dir, 'none.db')));
     assert.equal(verified.status, 1, verified.stderr);
     assert.match(verified.stdout + verified.stderr, /Its audit trail does not verify \(audit head cannot be read\)/);

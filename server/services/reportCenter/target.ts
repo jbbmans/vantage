@@ -43,8 +43,6 @@ export interface ReportTarget {
  */
 export const auditUnits = (t: ReportTarget): Array<string | null> => (t.subject === 'member' && t.detailUnits.length ? t.detailUnits : [t.unitId]);
 
-// Who a report is about
-
 /**
  * Decides whom the report is about and what the reader may see and take away, or refuses. Nothing is read or written
  * before it answers, so a refusal leaves only the access_denied entry the app writes.

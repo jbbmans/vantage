@@ -194,7 +194,6 @@ test('a training’s file says what it is, and the list shows its type, descript
   assert.equal(listed.body.maxPerRecord, 10);
   assert.deepEqual(listed.body.allowedTypes, ['application/pdf', 'image/jpeg', 'image/png', 'text/plain', 'text/csv']);
 
-  // The list of trainings says how much evidence each holds.
   const mine = await get(diaz.token, '/api/records/trainings');
   assert.equal(mine.body.find((t: any) => t.id === id).evidence_count, 1);
   const bare = await training(diaz.token, { title: 'No evidence yet' });
@@ -401,7 +400,6 @@ test('a file’s content, type, size and name are checked on the server, and a d
   // A name or a type that is a word every object answers to is refused as any unknown type is.
   for (const name of ['a.constructor', 'a.__proto__']) assert.match((await up({ name, type: 'application/octet-stream' })).body.error, /file type is not allowed/, name);
   for (const type of ['constructor', '__proto__']) assert.match((await up({ type })).body.error, /file type is not allowed/, type);
-  // The same file twice is one file.
   assert.equal((await up({ body: Buffer.from('%PDF-2.0\n% transcript\n%%EOF\n'), name: 'again.pdf' })).body.code, 'duplicate_attachment');
 
   // A name is kept as it reads: nothing hidden in it, nothing that reorders it, its extension kept when it is shortened.
@@ -528,7 +526,6 @@ test('evidence keeps its type, description and uploader’s name in exports, and
   for (const column of ['kind', 'description', 'uploader_label', 'original_name', 'mime_type', 'created_at']) assert.ok(sheetCsv.split('\r\n')[0].includes(`"${column}"`), `attachments.csv has ${column}`);
   assert.match(sheetCsv, /Completion certificate, signed/);
 
-  // Brought into a clean Vantage, each file is on its training again and says what it is.
   const first = await bringIn(exported.buffer!);
   try {
     const back = first.clean.ctx.db.prepare(`SELECT a.* FROM attachments a JOIN trainings t ON t.id = a.record_id WHERE a.record_table = 'trainings' AND t.title = 'Sergeants Course' ORDER BY a.original_name`).all() as Array<Record<string, any>>;
@@ -610,7 +607,6 @@ test('an export says what a file is only while the one exporting can still open 
   assert.doesNotMatch(JSON.stringify(shut.doc), /A note Diaz wrote/);
   assert.doesNotMatch(shut.csv, /A note Diaz wrote/);
 
-  // Diaz's own export says all of it.
   const own = await exportOf(diaz.token);
   assert.deepEqual([own.row.kind, own.row.description, own.row.uploader_label], ['other', words, 'SSgt Reyes, Sam']);
 });
@@ -672,7 +668,6 @@ test('a training anonymized by an earlier run loses a file it still holds at the
     const late = await attach(diaz.token, 'trainings', aged, { kind: 'certificate', description: 'Names the Marine', name: 'Diaz Ana certificate.pdf' });
     assert.equal(late.status, 201, JSON.stringify(late.body));
 
-    // A preview finds no record to anonymize and one file to remove, and removes nothing.
     const preview = trainingsLine(runDisposition(app.ctx, { orgId: 'G8', dryRun: true, actorId: op.id }));
     assert.deepEqual([preview.eligible, preview.acted, preview.files], [0, 0, 1]);
     assert.match(lastRun('trainings').detail, /; 1 attached file to remove$/);
@@ -832,7 +827,6 @@ test('the trail says what the scanner found in a rejected file and never the fil
     assert.deepEqual([entry.entity, entry.entity_id, entry.actor_id, entry.subject_id, entry.unit_id], ['trainings', id, snco.id, marine.id, 'G8']);
     assert.equal((await files(marine.token, 'trainings', id, on)).body.attachments.length, 0, 'a rejected file is never stored');
 
-    // An import: the file as a whole, then a file inside a Vantage ZIP.
     const whole = await on.call('POST', '/api/me/imports', { token: marine.token, raw: EICAR, headers: { 'content-type': 'text/csv', 'x-filename': 'Diaz Ana records.csv' } });
     assert.equal(whole.status, 422, JSON.stringify(whole.body));
     const note = await attach(marine.token, 'trainings', id, { kind: 'other', name: 'Diaz Ana notes.txt', type: 'text/plain', body: Buffer.from('Completed 1 May.'), on });

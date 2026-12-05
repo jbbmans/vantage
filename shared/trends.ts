@@ -17,7 +17,6 @@ export interface InstanceDay {
   bytes: number | null;
 }
 
-/** One day of the service. */
 export interface ServiceDay {
   day: string;
   signedIn: number | null;
@@ -49,7 +48,6 @@ export const SERVICE_METRICS: ReadonlyArray<TrendMetric<Exclude<keyof ServiceDay
   { key: 'databaseBytes', label: 'Database size', question: 'How large was the database each day?', format: 'bytes', level: true },
 ];
 
-/** How many entries an activity feed shows. */
 export const ACTIVITY_FEED_SIZE = 12;
 
 /** One entry of an activity feed: who, what and when, with no address, no account id and no EDIPI. */

@@ -47,7 +47,6 @@ demoRouter.post('/persona', requireAuth, wrap((req, res) => {
   return finishSignIn(req, res, target, 'demo', 'demo_persona');
 }));
 
-/** Throw this workspace away and start a clean one. */
 demoRouter.post('/reset', requireAuth, wrap((req, res) => {
   const ws = workspaceOf(req.ctx, req.user.id);
   if (!ws) throw forbidden('Only a demo persona can reset the demo.');

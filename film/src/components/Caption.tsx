@@ -6,10 +6,7 @@ import { FONT } from '../theme';
 /** Figures stand out in the film's accent: a number is usually the point of the sentence. */
 const isFigure = (w: string) => /\d/.test(w) || /^\$/.test(w);
 
-/**
- * A card of on-screen text. Words rise out of a blur one after another, hold, and leave together as the next
- * card arrives. Sized from its length so a long sentence still sits on two lines.
- */
+/** A card of on-screen text, sized from its length so a long sentence still sits on two lines. */
 export function Caption({ text, from, to, accent, size, maxWidth = 1460, align = 'left', style, color = '#fff', leave = true }: {
   text: string; from: number; to: number; accent: string; size?: number; maxWidth?: number; align?: 'left' | 'center';
   style?: CSSProperties; color?: string; leave?: boolean;

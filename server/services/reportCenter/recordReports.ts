@@ -16,8 +16,6 @@ import { type ReportTarget, ownership, type Period, type Built, sourceNote, SPAN
  * The individual performance, statistics and activity reports.
  */
 
-// Individual performance: the analysis, as tables
-
 export function buildIndividual(ctx: AppContext, t: ReportTarget, q: ReportQuery): Built {
   const report = buildAnalysisReport(ctx, { userId: t.userId!, unitId: t.subject === 'member' ? t.unitId : null, unitIds: t.subject === 'member' ? t.detailUnits : undefined, period: q.period || 'last12', from: q.from, to: q.to, track: q.track });
   const cfg = report.metricsConfig;
@@ -157,8 +155,6 @@ export function buildStatistics(ctx: AppContext, user: SessionUser, scope: Scope
     privacy: stats.privacy_act,
   };
 }
-
-// Activity: the ledger
 
 export function buildActivity(ctx: AppContext, t: ReportTarget, q: ReportQuery, period: Period | null): Built {
   const cfg = ctx.runtime.metrics;

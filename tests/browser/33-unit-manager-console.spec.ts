@@ -37,7 +37,6 @@ test('the configuration pages open for a Lead Unit Manager and have no serious a
     const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
     expect(serious(results.violations), `/console/G8/${path}`).toEqual([]);
   }
-  // Settings show what Vantage sets for every Unit Instance, read-only.
   await openConsole(page, 'settings', 'Settings');
   await expect(page.getByRole('heading', { name: 'Set by Vantage' })).toBeVisible();
   await expect(page.getByText('Idle sign-out')).toBeVisible();
@@ -72,7 +71,6 @@ test('a Unit Manager lists a billet, sees it vacant, and assigns it to a member 
   await expect(line).toContainText(last);
   await expect(line).not.toContainText('Vacant');
 
-  // Retiring it keeps the trail of it, and it can come back.
   await page.getByRole('button', { name: `Retire ${title}` }).click();
   await toast(page, /Billet retired/);
   await page.getByRole('button', { name: `Restore ${title}` }).click();
@@ -132,7 +130,6 @@ test('a Unit Manager publishes a duty scoring version after trying it, and it is
   await expect(dialog.getByLabel('Takes effect')).toBeVisible();
   const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
   expect(serious(results.violations), 'the new scoring version dialog').toEqual([]);
-  // DNCO, 5 points; a holiday multiplies it by 1.5.
   await dialog.getByRole('combobox', { name: 'How DNCO is scored', exact: true }).click();
   await page.getByRole('option', { name: 'Fixed', exact: true }).click();
   await dialog.getByLabel('Points for DNCO', { exact: true }).fill('5');
@@ -145,7 +142,6 @@ test('a Unit Manager publishes a duty scoring version after trying it, and it is
   await trial.getByRole('checkbox', { name: 'Holiday' }).check();
   await expect(dialog.getByTestId('scoring-trial')).toContainText('7.5 points');
 
-  // It says why before it can be published.
   const publish = dialog.getByRole('button', { name: 'Publish' });
   await expect(publish).toBeDisabled();
   const note = unique('Policy letter ');
@@ -241,7 +237,6 @@ test('a Unit Auditor reads the configuration pages and finds no control that cha
   await openConsole(auditor, 'work', 'Work and reports');
   await expect(auditor.getByLabel('A claim lapses after')).toBeDisabled();
   await expect(auditor.getByText('a Unit Manager changes them')).toBeVisible();
-  // And the server says the same as the page.
   const refused = await auditor.request.post('/api/orgs/G8/billets', { headers: H, data: { title: 'Not mine to add' } });
   expect(refused.status()).toBe(403);
   await context.close();

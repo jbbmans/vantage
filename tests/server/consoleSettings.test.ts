@@ -85,7 +85,6 @@ test('a platform setting change keeps who, when, and the whole value before and 
   assert.equal(change.actor, 'John Boletz');
   assert.ok(Date.parse(change.at) >= at - 1000 && Date.parse(change.at) <= Date.now() + 1000);
 
-  // The same value again: no history row.
   const rows = count("SELECT COUNT(*) AS n FROM setting_changes WHERE setting = 'displayName'");
   assert.equal((await put(op.token, '/api/platform/runtime', { displayName: 'G-8 Vantage' })).status, 200);
   assert.equal(count("SELECT COUNT(*) AS n FROM setting_changes WHERE setting = 'displayName'"), rows);
@@ -105,7 +104,6 @@ test('a platform setting change keeps who, when, and the whole value before and 
   assert.deepEqual(latest.body.latest.metrics.after, metrics);
   assert.equal(latest.body.latest.reportMarking, undefined);
 
-  // Nobody outside Vantage staff reads it.
   for (const who of [marine, manager]) assert.equal((await get(who.token, '/api/platform/settings/history')).status, 403);
   assert.equal((await put(op.token, '/api/platform/runtime', { displayName: was })).status, 200);
 });
@@ -141,7 +139,6 @@ test('a Unit Instance keeps its own history, read by its console roles and nobod
   // Another Unit Instance's Lead Unit Manager, a Marine and Vantage staff without Vantage access do not read it.
   for (const who of [g1lead, marine, admin]) assert.equal((await get(who.token, '/api/orgs/G8/settings/history')).status, 404);
   assert.equal((await get(g1lead.token, '/api/orgs/G1/settings/history')).body.changes.length, 0);
-  // Nor does it reach the platform's.
   assert.equal((await get(op.token, '/api/platform/settings/history?setting=name')).body.changes.length, 0);
   assert.equal((await patch(op.token, '/api/orgs/G8', { name: 'G-8 Comptroller', settings: { vantageAccess: 'approval' } })).status, 200);
 });
@@ -265,7 +262,6 @@ test('a security-relevant limit changes only once a second Vantage Administrator
     assert.ok(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND category = 'enterprise'", action) >= 1, action);
   }
 
-  // A request that lapses is never carried out; a denial needs a note; back the same way.
   const lapse = (await post(op.token, '/api/platform/limits/idleMinutes/approvals', { value: null, reason: 'Back to what the deployment sets' })).body.approval.id;
   assert.equal((await post(admin.token, `/api/platform/limit-approvals/${lapse}/approve`)).status, 200);
   app.ctx.db.prepare('UPDATE limit_approvals SET expires_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), lapse);
@@ -377,7 +373,6 @@ test('a Unit Instance announcement shows only to its members, in the app and its
   for (const who of [marine, g1lead, admin]) assert.equal((await get(who.token, '/api/orgs/G8/announcements')).status, 404);
   assert.equal((await post(op.token, `/api/platform/announcements/${id}/withdraw`)).status, 404, 'the service\'s page cannot reach a Unit Instance announcement');
 
-  // A showing one keeps its start; its words and end change, each in the history.
   assert.equal((await patch(manager.token, `/api/orgs/G8/announcements/${id}`, { startsAt: ahead(HOUR) })).body.code, 'already_showing');
   const end = ahead(3 * HOUR);
   assert.equal((await patch(manager.token, `/api/orgs/G8/announcements/${id}`, { message: 'G-8 all hands at 1000 Monday', endsAt: end })).status, 200);
@@ -483,7 +478,6 @@ test('at its start the service closes on its own, and at its planned end it open
     assert.equal(signIn.announcements.notices.filter((n: { kind: string }) => n.kind === 'maintenance').length, 0);
     assert.equal(signIn.maintenance, true);
 
-    // While it runs only its planned end moves; moving it keeps the service closed until the new end.
     assert.equal((await patch(admin.token, `/api/platform/maintenance/schedule/${id}`, { reason: 'Changing the reason late' })).body.code, 'already_started');
     const later = ahead(5 * HOUR);
     const moved = await patch(admin.token, `/api/platform/maintenance/schedule/${id}`, { endsAt: later });
@@ -496,7 +490,6 @@ test('at its start the service closes on its own, and at its planned end it open
     const history = (await get(op.token, `/api/platform/settings/history?setting=scheduledMaintenance&item=${id}`)).body.changes[0];
     assert.deepEqual([history.after.endsAt, history.actor], [new Date(later).toISOString(), 'Setadmin Marine']);
 
-    // At the planned end: open again, in the trail as the service, and the staff are told.
     const told = () => count("SELECT COUNT(*) AS n FROM notifications WHERE title = 'Scheduled maintenance ended on time'");
     const was = told();
     assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 5 * HOUR + 1000).reopened, 1);
@@ -559,7 +552,6 @@ test('back-to-back windows keep the service closed from the first start to the l
     assert.ok(count("SELECT COUNT(*) AS n FROM notifications WHERE title = 'Scheduled maintenance continues'") > told);
     assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'maintenance_off' AND entity_id = ?", first), 0);
     assert.match((app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'maintenance_window_started' AND entity_id = ?").get(second) as { detail: string }).detail, /took over/);
-    // Its own end can be moved now, and it opens the service at that end.
     assert.equal((await patch(admin.token, `/api/platform/maintenance/schedule/${second}`, { endsAt: ahead(12 * HOUR + 30 * 60_000) })).status, 200);
     assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 12 * HOUR + 1000).reopened, 0);
     assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 12 * HOUR + 31 * 60_000).reopened, 1);

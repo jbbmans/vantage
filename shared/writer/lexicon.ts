@@ -148,7 +148,6 @@ export const NOMINAL_OPENERS: Record<string, string> = {
   training: 'Conducted', report: 'Prepared', plan: 'Prepared', study: 'Completed', survey: 'Conducted', drill: 'Conducted',
 };
 
-/** A noun-phrase opener: the first word reads as a noun when a preposition or "and" follows it. */
 /**
  * Words that end in "-ed" and are not a past tense ("Speed drills", "Need for", "Shred day"), so a title that opens
  * with one is not read as a verb, and a bullet that opens with one does not open with what was done.
@@ -159,6 +158,7 @@ export const NOT_VERBS = new Set([
   'steed', 'med', 'ted', 'fred', 'ned',
 ]);
 
+/** A noun-phrase opener: the first word reads as a noun when a preposition or "and" follows it. */
 export const NOUN_FOLLOWERS = new Set(['of', 'for', 'on', 'to', 'with', 'at', 'from', 'about', 'regarding', 'and', 'session', 'sessions', 'brief', 'report', 'plan', 'class', 'course']);
 
 /** Openers that hide who did the work. The suggestion names the stronger statement, which only the Marine can make. */

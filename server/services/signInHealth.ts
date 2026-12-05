@@ -118,7 +118,6 @@ export function signInChecks(ctx: AppContext, at = Date.now()): HealthCheck[] {
   return checks;
 }
 
-/** The Sign-in health page. */
 export function signInHealth(ctx: AppContext, at = Date.now()): SignInHealth {
   const { cac, oidc, security } = ctx.config;
   const checks = signInChecks(ctx, at);

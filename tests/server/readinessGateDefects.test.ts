@@ -662,7 +662,6 @@ test('a Unit Manager who has not confirmed it is them names no unit leader and r
     assert.equal(owner.owner_user_id, lead.id, 'nobody new leads DISB');
     assert.ok(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE unit_id = 'DISB' AND user_id = ?").get(marine.id), 'the Marine is still in DISB');
 
-    // Confirmed, the same changes go through.
     assert.equal((await post(manager.token, '/api/auth/sudo', { password: PASSWORD })).status, 200);
     assert.equal((await post(manager.token, '/api/org/units/DISB/owner', { user_id: marine.id })).status, 200);
     assert.equal((app.ctx.db.prepare("SELECT owner_user_id FROM units WHERE id = 'DISB'").get() as { owner_user_id: string }).owner_user_id, marine.id);
@@ -926,7 +925,6 @@ test('a security setting that is negative, a fraction, written as an exponent or
       assert.match(message!, new RegExp(`^${name} must be a whole number from`), `${name}=${value}: ${message}`);
     }
   }
-  // In range, the setting is read as written.
   const ok = loadConfig({ ...MCEN_ENV, VANTAGE_IDLE_MINUTES: '15', VANTAGE_LOCKOUT_MINUTES: ' 30 ', VANTAGE_LOCKOUT_ATTEMPTS: '5' } as NodeJS.ProcessEnv);
   assert.deepEqual([ok.sessions.idleMinutes, ok.security.lockoutMinutes, ok.security.lockoutAttempts], [15, 30, 5]);
   // An older name is read only when its new name is not set, so a value the new name replaces stops nothing.
@@ -992,7 +990,7 @@ test('an SMTP_URL whose sign-in holds a % that starts no escape stops the start 
   assert.equal(refusal({ ...smtp, SMTP_URL: 'smtps://mailer:50%25off@relay.example.mil:465' }), null);
   assert.deepEqual(tlsOnlyTransport('smtps://mailer:50%25off@relay.example.mil:465').auth, { user: 'mailer', pass: '50%off' });
   assert.doesNotThrow(() => tlsOnlyTransport('smtps://mailer:50%off@relay.example.mil:465'), 'the transport never throws on what the start would refuse');
-  // 0 keeps uploaded workbooks until their owners remove them, as it did.
+  // 0 keeps uploaded workbooks until their owners remove them.
   assert.equal(refusal({ ...MCEN_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' }), null);
   assert.equal(loadConfig({ ...TEST_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' } as NodeJS.ProcessEnv).intake.retainDays, 0);
 });
@@ -1020,7 +1018,6 @@ test('every copy of the database is its owner’s alone from its first page, the
     const copy = new Database(dest, { readonly: true });
     assert.equal(copy.pragma('quick_check', { simple: true }), 'ok');
     copy.close();
-    // A copy that fails takes its file with it.
     const failed = join(dir, 'failed.db');
     await assert.rejects(backupDatabase({ backup: async () => { throw new Error('disk full'); } }, failed), /disk full/);
     assert.equal(existsSync(failed), false);
@@ -1224,7 +1221,7 @@ test('what a Marine does to a private entry stays out of every unit’s access l
   assert.deepEqual([...new Set(trail.map((r) => r.action))].sort(), ['create', 'delete', 'delete_attachment', 'edit', 'record_moved', 'restore', 'upload_attachment']);
   assert.ok(trail.every((r) => r.unit_id === null && r.org_id === 'G8'), 'every entry is under its Unit Instance and no unit');
 
-  // A shared entry's are its unit's to read, as before.
+  // A shared entry's are its unit's to read.
   const shared = await call('POST', '/api/records/activities', { title: 'ZZSHARED reconciled the ULO list', date: day(-1), visibility: 'unit', unit_id: 'FISCAL' });
   assert.equal(shared.status, 201, JSON.stringify(shared.body));
   assert.ok((await unitLog('FISCAL')).some((r) => r.entity_id === shared.body.id && r.action === 'create'));

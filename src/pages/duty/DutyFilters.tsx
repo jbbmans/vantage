@@ -1,4 +1,3 @@
-// The filters that narrow a duty list: its period, unit and status.
 import { Field, Select } from '@/components/ui/primitives';
 import DateRangePicker from '@/components/DateRangePicker';
 import { DUTY_STATUSES, DUTY_STATUS_LABELS } from '../../../shared/duty';

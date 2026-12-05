@@ -439,7 +439,6 @@ function buildPersonnel(r: Reading): Built {
     ];
     if (!p.supervisor) m.push({ visual: 'people_now', key: 'no_supervisor', value: 1 });
     if (!p.assignment.billet) m.push({ visual: 'people_now', key: 'no_billet', value: 1 });
-    // Ends within 90 days and has not ended yet.
     if (p.assignment.assignment_end && p.assignment.assignment_end >= r.today && p.assignment.assignment_end <= soon) m.push({ visual: 'people_now', key: 'ending', value: 1 });
     return {
       record: {

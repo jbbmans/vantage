@@ -39,7 +39,6 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   const lastB = `Vance${unique('')}`;
   const a = await marineInG8(page, browser, lastA);
   await marineInG8(page, browser, lastB);
-  // A billet on the unit's list, as a Unit Manager keeps it.
   await page.goto('/console/G8/billets');
   await confirmSudoIfAsked(page);
   const title = unique('Fiscal Clerk ');
@@ -61,7 +60,6 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await rowA.getByRole('button', { name: `Change ${lastA}’s billet` }).click();
   const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
   await dialog.getByLabel('Billet').fill(title);
-  // The supervisor is chosen from a combobox that says how many match.
   const supervisor = dialog.getByRole('combobox', { name: 'Supervisor' });
   await supervisor.fill('Bolet');
   await expect(supervisor).toHaveAttribute('aria-expanded', 'true');
@@ -77,7 +75,6 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await page.waitForLoadState('networkidle');
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'roster').toEqual([]);
 
-  // Two at once: previewed first, then applied to both.
   await rowA.getByRole('checkbox', { name: `Select LCpl ${lastA}` }).check();
   await page.getByRole('row').filter({ hasText: lastB }).getByRole('checkbox', { name: `Select LCpl ${lastB}` }).check();
   const selection = page.getByRole('region', { name: 'Selected Marines' });
@@ -96,7 +93,6 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await expect(rowA).toContainText('Ends 30 Sep 27');
   await expect(page.getByRole('row').filter({ hasText: lastB })).toContainText('Ends 30 Sep 27');
 
-  // The filters find who is missing what.
   await page.getByRole('tab', { name: /^No supervisor/ }).click();
   await expect(page.getByRole('row').filter({ hasText: lastB })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: lastA })).toHaveCount(0);
@@ -119,7 +115,6 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await expect(history).toContainText('Supervisor set to');
   await expect(history).toContainText('“Reported aboard”');
   await expect(history).toContainText('part of a bulk change');
-  // A responsibility, added and ended, stays on the record as ended.
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   const resp = page.getByRole('dialog', { name: `New responsibility for LCpl ${lastA}` });
   await resp.getByLabel('Responsibility').fill('Safety NCO');
@@ -130,11 +125,9 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await toast(page, 'Safety NCO ended for');
   await page.waitForLoadState('networkidle');
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'Personnel tab').toEqual([]);
-  // Their records are a tab away, for a leader who may open them.
   await page.getByRole('tab', { name: /Activities/ }).click();
   await expect(page).toHaveURL(new RegExp(`/team/${a.id}\\?tab=activities`));
 
-  // Their duty on a phone is a list, not a table to scroll sideways.
   expect((await page.request.post('/api/orgs/G8/duty-types/standard', { headers: H })).ok()).toBeTruthy();
   const options = await (await page.request.get('/api/record/duty/options')).json();
   const saf = (options.types as Array<{ id: string; code: string }>).find((t) => t.code === 'SAF');
@@ -181,7 +174,6 @@ test('a Unit Manager manages the roster without opening a record, and a Marine r
   expect(granted.ok(), await granted.text()).toBeTruthy();
   await manager.close();
 
-  // The Unit Manager: the roster and the personnel record, no records.
   const umContext = await browser.newContext();
   const um = await umContext.newPage();
   await loginAs(um, managerName);
@@ -209,7 +201,6 @@ test('a Unit Manager manages the roster without opening a record, and a Marine r
   expect((await um.request.get(`/api/org/team/${marine.id}`)).status(), 'their records stay closed').toBe(403);
   await umContext.close();
 
-  // The Marine, on a phone: Settings links to their own record, which they read and cannot change.
   // Axe reads only pages of a context the test made.
   const ownContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const own = await ownContext.newPage();
@@ -226,7 +217,6 @@ test('a Unit Manager manages the roster without opening a record, and a Marine r
   expect(serious((await new AxeBuilder({ page: own }).analyze()).violations), 'own record on a phone').toEqual([]);
   await ownContext.close();
 
-  // The leader's roster on a phone is a list, and only a list.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/team/roster?unit=G8');
   await expect(page.getByRole('list', { name: 'Roster' })).toContainText(last);
@@ -262,7 +252,6 @@ test('a long roster shows a hundred at a time, says how many it shows, and keeps
   await expect(page.getByRole('button', { name: /^Show \d+ more$/ })).toHaveCount(0);
   // The button is gone, so the keyboard is on the first Marine it brought in.
   await expect(page.getByRole('row').filter({ hasText: 'Roster100' }).getByRole('link', { name: /Roster100/ })).toBeFocused();
-  // A search starts again from the top of what it finds.
   await page.getByLabel('Search roster').fill('Roster14');
   await expect(status).toHaveText('Showing 10 of 10 matching, 150 on the roster.');
   await page.waitForLoadState('networkidle');
@@ -272,7 +261,6 @@ test('a long roster shows a hundred at a time, says how many it shows, and keeps
 test('a bulk move offers only teams in the roster’s view, and of two billets with one title the one held is kept', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
-  // Two sections side by side under G8, and a team beneath the first.
   const tag = unique('');
   const unit = async (name: string, short: string, parent: string) => {
     const made = await page.request.post('/api/org/units', { headers: H, data: { name, short_name: short, echelon: 'section', parent_id: parent } });
@@ -286,7 +274,7 @@ test('a bulk move offers only teams in the roster’s view, and of two billets w
   const marine = await marineInG8(page, browser, last);
   const moved = await page.request.post(`/api/org/units/G8/members/${marine.id}/move`, { headers: H, data: { to: left } });
   expect(moved.ok(), await moved.text()).toBeTruthy();
-  // Out of G8 now, but in a team its leader leads: the enroll search offers them, and says how many it found.
+  // Out of G8 now, but in a team its leader leads, so the enroll search offers them.
   await page.goto('/team/roster?unit=G8');
   await page.getByRole('button', { name: 'Enroll an existing account' }).click();
   const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
@@ -367,7 +355,6 @@ test('a supervisor offered again from the search already made, once the dialog i
   await change.click();
   await supervisor.fill(lastSup);
   await expect(option).toBeVisible();
-  // Escape closes the list first, then Cancel the dialog.
   await supervisor.press('Escape');
   await expect(supervisor).toHaveAttribute('aria-expanded', 'false');
   await dialog.getByRole('button', { name: 'Cancel' }).click();

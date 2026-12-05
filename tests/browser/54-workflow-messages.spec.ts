@@ -86,7 +86,6 @@ test('a question asked through the picker reaches its person in the bell and Ask
   const question = `Which statement are you reconciling against, September or October? ${unique('q')}`;
   const answer = `October. The September statement closed on the 30th. ${unique('r')}`;
 
-  // The asker opens the task they both read, and asks a question of one person, chosen from those who can read it.
   const a = asker.page;
   await a.goto(`/records/tasks/${taskId}`);
   await expect(a.getByRole('heading', { level: 1, name: title })).toBeVisible();
@@ -102,7 +101,6 @@ test('a question asked through the picker reaches its person in the bell and Ask
   await expect(whom).toHaveAttribute('aria-expanded', 'true');
   await bothThemes(a, 'the discussion with the person picker open');
   await expect(option, 'still open after the scans').toBeVisible();
-  // By keyboard: Down onto the one person, Enter to choose them.
   await whom.press('ArrowDown');
   await expect(option).toHaveAttribute('aria-selected', 'true');
   await expect(whom).toHaveAttribute('aria-activedescendant', /.+/);
@@ -119,14 +117,12 @@ test('a question asked through the picker reaches its person in the bell and Ask
   await expect(mine.getByRole('button', { name: `Withdraw your question to LCpl ${asked.name}` }), 'only the asker withdraws').toBeVisible();
   await expect(box).toHaveValue('');
 
-  // Today puts it under what the asker is waiting on.
   await a.goto('/');
   await expect(a.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
   const waiting = a.getByRole('region', { name: 'You asked' });
   await expect(waiting).toContainText(title);
   await expect(waiting).toContainText(`You asked LCpl ${asked.name}`);
 
-  // The person asked signs in: the bell has it, and so does Today.
   const b = asked.page;
   await logout(b);
   await loginAs(b, asked.username);
@@ -151,7 +147,6 @@ test('a question asked through the picker reaches its person in the bell and Ask
   await expect(bell).toHaveCount(0);
   await expect(b.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
 
-  // The Notifications page: the notice under Notices, the question itself under Asked of you.
   await expect(b.getByRole('tab', { name: /^Notices/ })).toHaveAttribute('aria-selected', 'true');
   const listed = b.getByRole('list', { name: 'Notices' }).getByRole('listitem').filter({ hasText: 'asked you a question' }).filter({ hasText: title });
   await expect(listed).toHaveCount(1);
@@ -168,7 +163,6 @@ test('a question asked through the picker reaches its person in the bell and Ask
   await expect(panel(b, 'You asked')).toContainText('You have not asked anyone');
   await bothThemes(b, 'Notifications, Asked of you / You asked');
 
-  // They answer it on the record, where it was asked.
   await request.getByRole('link', { name: title }).click();
   await expect(b).toHaveURL(new RegExp(`/records/tasks/${taskId}$`));
   const theirs = b.getByRole('heading', { level: 2, name: 'Discussion', exact: true }).locator('xpath=ancestor::section[1]');
@@ -182,12 +176,10 @@ test('a question asked through the picker reaches its person in the bell and Ask
   await expect(toThem.getByRole('list', { name: 'Answers to this question' })).toContainText(answer);
   await expect(toThem.getByLabel(/^Your answer/)).toHaveCount(0);
 
-  // Answered, it waits on them no more, and its notice is taken back.
   await b.goto('/notifications?tab=asked');
   await expect(panel(b, 'Asked of you')).toContainText('Nothing is waiting on you');
   expect((await notices(b)).filter((n) => n.kind === 'clarification_request' && n.label === title)).toEqual([]);
 
-  // The asker sees the answer on the record, and the bell says it came.
   await a.goto(`/records/tasks/${taskId}`);
   const back = entryFor(discussion, question);
   await expect(back).toContainText('Answered');
@@ -203,13 +195,11 @@ test('a question asked through the picker reaches its person in the bell and Ask
   expect(told!.group).toBe('asked');
   expect(told!.message, 'no words in a notice about a record').toBeNull();
   expect(JSON.stringify((await notices(a)).filter((n) => n.label === title))).not.toContain(answer.slice(0, 20));
-  // Following it opens the record and marks it read.
   await answered.click();
   await expect(theBell).toHaveCount(0);
   await expect(a).toHaveURL(new RegExp(`/records/tasks/${taskId}$`));
   await expect.poll(async () => (await notices(a)).find((n) => n.id === told!.id)?.read_at ?? null).not.toBeNull();
 
-  // What they asked, and how it ended, under You asked.
   await a.goto('/notifications?tab=asked');
   const sent = panel(a, 'You asked').getByRole('listitem').filter({ hasText: title });
   await expect(sent).toContainText('Question');
@@ -244,7 +234,6 @@ test('Discussion can be turned off and on in Settings, the choice holds after a 
   await expect(told.getByRole('switch', { name: /^Asked of you/ })).toHaveCount(0);
   await expect(told.getByText('Always arrives', { exact: true })).toHaveCount(6);
 
-  // Off, and still off after a reload; comments on their task tell them nothing.
   await discussion.click();
   await toast(page, 'Discussion turned off.');
   await expect(discussion).toHaveAttribute('aria-checked', 'false');
@@ -255,7 +244,6 @@ test('Discussion can be turned off and on in Settings, the choice holds after a 
   expect((await comment('Use the JTR checklist from last quarter.')).ok()).toBeTruthy();
   expect(await commented(), 'Discussion is off').toEqual([]);
 
-  // On again, by keyboard, and still on after a reload; the next comment tells them.
   await discussion.focus();
   await page.keyboard.press('Space');
   await toast(page, 'Discussion turned on.');
@@ -301,7 +289,6 @@ test('Notifications fits a phone: both tabs, the bell and the record the questio
   await noSidewaysScroll(page, 'Notifications, Asked of you, at 390px');
   expect(await axe(page), 'Notifications, Asked of you, on a phone').toEqual([]);
 
-  // The bell opens inside the screen.
   await bellButton(page).click();
   const bell = page.getByRole('dialog', { name: 'Notifications' });
   await expect(bell.getByRole('link', { name: /asked you a question/ }).first()).toBeVisible();
@@ -314,7 +301,6 @@ test('Notifications fits a phone: both tabs, the bell and the record the questio
   await page.keyboard.press('Escape');
   await expect(bell).toHaveCount(0);
 
-  // The record it is asked on, with the answer waiting to be written.
   await request.getByRole('link', { name: title }).click();
   await expect(page).toHaveURL(new RegExp(`/records/tasks/${taskId}$`));
   const discussion = page.getByRole('heading', { level: 2, name: 'Discussion', exact: true }).locator('xpath=ancestor::section[1]');
@@ -351,7 +337,6 @@ test('on a duty, Ask for review offers only who may decide it, and the decision 
   const dutyId = await dutyStood(owner.page, title);
   const words = `The DNCO log has the relief at 1600. ${unique('w')}`;
 
-  // The Marine asks for review from their duty's Discussion, of someone who may decide it.
   const m = owner.page;
   await m.goto(`/record/duty?open=${dutyId}`);
   const own = m.getByRole('dialog', { name: title });
@@ -367,7 +352,6 @@ test('on a duty, Ask for review offers only who may decide it, and the decision 
   await expect(discussion.getByRole('status').filter({ hasText: /^Asked .*Boletz\. They are told/ })).toBeVisible();
   await expect(entryFor(discussion, words)).toContainText('Open');
 
-  // The reviewer opens it from the notice's link and sees the request open.
   const l = lead.page;
   await l.goto(`/record/duty?open=${dutyId}`);
   const deciding = l.getByRole('dialog', { name: title });

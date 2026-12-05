@@ -11,7 +11,6 @@ import * as api from '@/lib/api';
 import type { SignInAudience, SignInResult } from '../../shared/api/orgs';
 
 type Scope = 'all' | 'new' | 'unsent';
-/** What became of one person's sign-in details. */
 type Outcome = Omit<SignInResult, 'id'>;
 
 const CHUNK = 10;
@@ -22,7 +21,6 @@ const LABEL = { sent: 'Sent', queued: 'Queued', failed: 'Failed', skipped: 'Skip
  * Emails everyone their username and a one-time link to choose a password. The browser sends in small batches so
  * progress is visible, a provider's rate limit is respected, and closing the dialog stops before the next batch.
  */
-/** Email each member of an organization their username and a link to choose their own password. */
 export default function SignInDetails({ orgId, onDone }: { orgId: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState<SignInAudience | null>(null);

@@ -1,4 +1,3 @@
-// The Work pages' lists, forms and handlers.
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/toast';

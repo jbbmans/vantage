@@ -39,7 +39,6 @@ export function ConsoleFrame({ basename, documentTitle, loaderLabel, variant, ad
   documentTitle: string;
   loaderLabel: string;
   variant: 'console' | 'admin';
-  /** Whether this signed-in person is this console's audience. */
   admits: (identity: Identity) => boolean;
   denied: { title: string; description: string };
   children: (identity: Identity) => React.ReactNode;
@@ -96,8 +95,8 @@ function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }:
 }
 
 /**
- * The console's chrome: a rail of sections, a header, and the page. `prefix` puts every section under a path of its
- * own (the Unit Manager console's organization); `context` sits under the logo (the organization switcher).
+ * `prefix` puts every section under a path of its own (the Unit Manager console's organization); `context` sits under
+ * the logo (the organization switcher).
  */
 export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow, sections, prefix = '', context, banner }: {
   identity: Identity;

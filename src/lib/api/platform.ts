@@ -101,7 +101,6 @@ export const platformNameOwner = (orgId: string, userId: string) => api.post<Org
 export const platformAssignManager = (orgId: string, userId: string, role: UnitManagerRole) => api.post<PlatformOrgRoles>(`/platform/orgs/${enc(orgId)}/managers`, { user_id: userId, role });
 export const platformRemoveManager = (orgId: string, userId: string, role: UnitManagerRole) => api.del<PlatformOrgRoles>(`/platform/orgs/${enc(orgId)}/managers/${enc(userId)}/${role}`);
 export const platformAccounts = (q = '', filter = '') => api.get<PlatformAccounts>(`/platform/accounts?${qs({ q, filter })}`);
-/** What each sign-in action on an account answers. */
 interface AccountActionAnswers { unlock: AccountUnlocked; logout: SessionsRevoked; 'temporary-password': TemporaryPassword; 'reset-mfa': SessionsRevoked; deactivate: SessionsRevoked; reactivate: Ok }
 export const platformAccountAction = <A extends keyof AccountActionAnswers>(userId: string, action: A, body: unknown = {}) =>
   api.post<AccountActionAnswers[A]>(`/platform/accounts/${enc(userId)}/${action}`, body);

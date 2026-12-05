@@ -3,7 +3,6 @@ import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 
 export const prefersReducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-/** A number that counts up to its value when it first appears, and glides when it changes. */
 export function CountUp({ value, format = (n: number) => Math.round(n).toLocaleString(), duration = 700 }: { value: number; format?: (n: number) => string; duration?: number }) {
   const [shown, setShown] = useState(() => (prefersReducedMotion() ? value : 0));
   const from = useRef(prefersReducedMotion() ? value : 0);

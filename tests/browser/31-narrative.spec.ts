@@ -28,10 +28,8 @@ test('the narrative studio writes JEPES input in the order’s form, explains ea
   await expect(narrative).toContainText('-Processed 18 military interdepartmental purchase requests (MIPRs)');
   await expect(narrative).toContainText('unliquidated obligations (ULOs)');
   await expect(narrative).not.toContainText('Cyber Awareness');
-  // Required annual training is held back, with the rule, and offered back.
   await expect(page.getByText('Required annual training is not a billet accomplishment (MCO 1616.1, Appendix E).').first()).toBeVisible();
 
-  // A sentence opens onto where it came from and why it made the cut.
   const mipr = narrative.getByRole('button', { name: /Processed 18/ });
   await mipr.click();
   await expect(mipr).toHaveAttribute('aria-pressed', 'true');
@@ -43,7 +41,6 @@ test('the narrative studio writes JEPES input in the order’s form, explains ea
   await page.getByRole('button', { name: 'Put them back' }).click();
   await expect(narrative).toContainText('Processed 18');
 
-  // Paragraph form, and another wording that keeps every figure.
   await page.getByRole('tab', { name: 'Paragraph' }).click();
   await expect(narrative).toContainText('MISSION:');
   await page.getByRole('button', { name: 'Another wording' }).click();
@@ -60,7 +57,6 @@ test('the narrative studio writes JEPES input in the order’s form, explains ea
   await expect(ring).toHaveAttribute('aria-label', written!);
   await expect(parts.getByText('From: Result', { exact: true })).toBeVisible();
 
-  // Edited by hand, it is reviewed as typed.
   const box = page.getByRole('textbox', { name: 'Narrative text' });
   await box.fill('MISSION: I helped with several ULOs. Outstanding Marine.');
   await expect(page.getByText(/leaves out the first person/)).toBeVisible();

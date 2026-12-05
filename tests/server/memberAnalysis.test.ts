@@ -268,13 +268,11 @@ test('another Unit Instance’s unit is refused rather than answered, on every r
       assert.deepEqual(titlesIn(res.text), [], path);
     }
   }
-  // A Marine who opens nobody's records is refused whatever unit they name.
   for (const path of paths(dual.id, 'FISCAL')) {
     const res = await get(plain.token, path);
     assert.equal(res.status, 403, path);
     assert.deepEqual(titlesIn(res.text), [], path);
   }
-  // G1's owner reads Dual through G1 alone.
   const g1 = await get(g1lead.token, `/api/reports/analysis?${q({ user_id: dual.id, period: 'last30' })}`);
   assert.equal(g1.status, 200, JSON.stringify(g1.body));
   assert.deepEqual(titlesIn(JSON.stringify(g1.body)), [TITLES.manpower]);
@@ -294,7 +292,6 @@ test('the Marine’s page counts what their Analysis counts, for a leader in one
   assert.equal(page.body.counts.activities, 2);
   assert.deepEqual(analysis.body.units.map((u: { id: string }) => u.id), page.body.detailUnits);
 
-  // The page's figures, read through the same unit, count the same entries.
   const figures = await get(op.token, `/api/metrics?${q({ user_id: dual.id, unit_id: page.body.detailUnits[0], period: 'last12' })}`);
   assert.equal(figures.status, 200, JSON.stringify(figures.body));
   assert.equal(figures.body.headline.find((t: { metricId: string }) => t.metricId === 'quantity:ulo').outcomes, analysis.body.counts.current);
@@ -317,13 +314,11 @@ test('a read about another Marine is in the access log of every unit it read, an
     assert.equal(r.entity_id, dual.id);
     assert.equal(r.subject_id, dual.id);
   }
-  // Each unit's own access log lists the read.
   for (const unit of ['FISCAL', 'BUDGET']) {
     const log = await get(op.token, `/api/org/units/${unit}/audit`);
     assert.equal(log.status, 200, JSON.stringify(log.body));
     assert.ok(log.body.rows.some((r: { action: string; actor_id: string; seq: number }) => r.action === 'build_report' && r.actor_id === reyes.id && r.seq > from), `${unit}'s log lists the read`);
   }
-  // Read through MANPOWER, only MANPOWER's log has it.
   const next = lastSeq();
   assert.equal((await get(reyes.token, `/api/reports?${q({ user_id: dual.id, unit_id: 'MANPOWER', period: 'last30' })}`)).status, 200);
   assert.deepEqual(auditedSince(next, 'build_report', reyes.id).map((r) => r.unit_id), ['MANPOWER']);
@@ -356,7 +351,6 @@ test('a Report library read, print or file about another Marine is in the access
   for (const action of ['view_report', 'print_report', 'export_report']) {
     assert.ok(budget.body.rows.some((r: { action: string; actor_id: string; subject_id: string; seq: number }) => r.action === action && r.actor_id === reyes.id && r.subject_id === dual.id && r.seq > from), `BUDGET's log lists the ${action}`);
   }
-  // Read through MANPOWER, only MANPOWER's log has it.
   const there = lastSeq();
   assert.equal((await get(reyes.token, `/api/report-center/run?${q({ type: 'individual', user_id: dual.id, unit_id: 'MANPOWER', period: 'last30' })}`)).status, 200);
   assert.deepEqual(auditedSince(there, 'view_report', reyes.id).map((r) => r.unit_id), ['MANPOWER']);
@@ -380,7 +374,6 @@ test('opening a Marine’s page is in the access log of every unit it lists, in 
   const rows = app.ctx.db.prepare("SELECT unit_id, org_id, entity, entity_id, subject_id FROM audit_log WHERE seq > ? AND action = 'view_member' AND actor_id = ? ORDER BY seq").all(from, reyes.id) as Array<{ unit_id: string; org_id: string; entity: string; entity_id: string; subject_id: string }>;
   assert.deepEqual(rows.map((r) => [r.unit_id, r.org_id]), [['FISCAL', 'G8'], ['BUDGET', 'G8'], ['MANPOWER', 'G1']], 'one entry for each unit the page lists, each in its own Unit Instance');
   for (const r of rows) assert.deepEqual([r.entity, r.entity_id, r.subject_id], ['user', dual.id, dual.id]);
-  // Each unit's own access log lists the read, and so does each instance's trail.
   for (const [unit, reader] of [['FISCAL', op], ['BUDGET', op], ['MANPOWER', g1lead]] as const) {
     const log = await get(reader.token, `/api/org/units/${unit}/audit?${q({ person: reyes.id })}`);
     assert.equal(log.status, 200, JSON.stringify(log.body));
@@ -452,7 +445,6 @@ test('goals and case work about another Marine come from the same units, and a p
   const both = [GOALS.budget, GOALS.fiscal].sort();
   // Opened through FISCAL: what was shared with FISCAL and BUDGET, never MANPOWER's, never the private goal or case.
   assert.deepEqual(await through(reyes.token, 'FISCAL'), { analysis: both, individual: both, dataset: both, researched: 2 });
-  // Through MANPOWER: that instance's unit alone.
   assert.deepEqual(await through(reyes.token, 'MANPOWER'), { analysis: [GOALS.manpower], individual: [GOALS.manpower], dataset: [GOALS.manpower], researched: 1 });
   // G8's owner, a leader in one instance, reads the same set through FISCAL.
   assert.deepEqual(await through(op.token, 'FISCAL'), { analysis: both, individual: both, dataset: both, researched: 2 });
@@ -507,7 +499,6 @@ test('a file about another Marine needs the export permission in every unit read
       PDFDocument.prototype.end = realEnd;
       for (const g of grants) app.ctx.db.prepare(`INSERT OR IGNORE INTO member_roles (${Object.keys(g).join(', ')}) VALUES (${Object.keys(g).map(() => '?').join(', ')})`).run(...Object.values(g) as never[]);
     }
-    // With the role back, the same PDF leaves, and is audited as sent.
     assert.equal((await file(mixed.token, `${path}?${q(about)}`)).status, 200, path);
     assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'export_pdf' AND actor_id = ?").get(mixed.id) as { n: number }).n, sent + 1, path);
   }

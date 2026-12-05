@@ -221,12 +221,6 @@ export function emailOf(claims: OidcClaims): string | null {
   return null;
 }
 
-/**
- * The account a verified sign-in belongs to. An account linked before is found by issuer and subject, which a
- * provider never reassigns. The first time, it is linked by the configured claim: the email address (the provider is
- * the organization's own tenant, which owns its addresses) or the EDIPI; with roster provisioning on, a Marine on the
- * roster who has no account yet gets one.
- */
 /** What a first sign-in that found its account by a matching claim ended on it (endOtherWaysIn). */
 export interface LinkEnded { by: 'email' | 'edipi'; password: boolean; passkeys: number; secondFactor: boolean; links: number; sessions: number }
 
@@ -263,6 +257,12 @@ function cardStillOpens(ctx: AppContext, userId: string, asserted: string): bool
   return Boolean(held) && held !== asserted;
 }
 
+/**
+ * The account a verified sign-in belongs to. An account linked before is found by issuer and subject, which a
+ * provider never reassigns. The first time, it is linked by the configured claim: the email address (the provider is
+ * the organization's own tenant, which owns its addresses) or the EDIPI; with roster provisioning on, a Marine on the
+ * roster who has no account yet gets one.
+ */
 export function resolveOidcAccount(ctx: AppContext, claims: OidcClaims): { userId: string; linked: boolean; provisioned: boolean; ended?: LinkEnded } {
   const { db } = ctx;
   const cfg = ctx.config.oidc;

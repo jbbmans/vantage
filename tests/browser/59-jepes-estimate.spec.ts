@@ -59,7 +59,6 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Readiness saved.')).toBeVisible();
 
-  // Each pillar opens to its lines: the figure, the value the table gives it, the reason, and the order's page.
   await estimate.getByText('Warfighting', { exact: true }).click();
   await expect(estimate).toContainText('Rifle 310 is value 55 on Table 3 (Lance Corporal and below).');
   await expect(estimate).toContainText('Line 1d: 122 × 1.25 = 152.5, rounded to 153.');
@@ -68,14 +67,12 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await estimate.getByText(/The tables this estimate reads/).click();
   await expect(estimate).toContainText('maradmin-367-21');
 
-  // The steps, ranked by the points the estimator says each adds.
   const steps = panel(page, 'Where the points are');
   const points = (await steps.locator('li').filter({ hasText: 'From the order’s tables' }).locator('text=/^\\+\\d+ points?$/').allTextContents()).map((t) => Number(t.replace(/\D/g, '')));
   expect(points.length).toBeGreaterThan(2);
   expect(points).toEqual([...points].sort((a, b) => b - a));
   await expect(steps).toContainText('Also worth doing');
 
-  // A step tried in the what-if: the answer is said where focus lands, and nothing is saved.
   const whatIf = panel(page, 'What if');
   await steps.getByRole('button', { name: /^Try it in the what-if: Advance to Green belt/ }).click();
   const result = whatIf.locator('[aria-live="polite"]');
@@ -97,7 +94,6 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await expect(panel(page, 'Your JEPES estimate').locator('.text-3xl')).toHaveText('656');
   await expect(panel(page, 'What if').locator('[aria-live="polite"]')).toHaveText(/Type a figure above/);
 
-  // A leader in the Marine's unit sees the same estimate on the Marine's page, and the read is recorded.
   const me = await (await page.request.get('/api/me')).json();
   const leader = await playwrightRequest.newContext({ baseURL: page.url().replace(/^(https?:\/\/[^/]+).*$/, '$1') });
   const signedIn = await leader.post('/api/auth/login', { headers: H, data: { username: OPERATOR.username, password: PASSWORD } });

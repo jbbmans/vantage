@@ -1,4 +1,3 @@
-// The Career pages' lists and totals, their forms, the record a link opens, and their handlers.
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -21,7 +20,6 @@ import type { CareerSection } from '../Career';
 import { emptyAward, emptyTraining, type AwardDraft, type TrainingDraft } from './drafts';
 import { recordedByOther, rowFocus } from './common';
 
-/** Each section's list, the record a link opens there, and the address of the section a record of a list lives on. */
 const TABLE_OF: Partial<Record<CareerSection, CareerTable>> = { training: 'trainings', awards: 'awards', counseling: 'counselings' };
 const KIND_OF = { trainings: 'training', awards: 'award', counselings: 'counseling' } as const;
 const PATH_OF: Record<CareerTable, string> = { trainings: 'training', awards: 'awards', counselings: 'counseling' };
@@ -88,12 +86,11 @@ export function useCareerPage(section: CareerSection) {
   const restoreAward = (p: Record<string, unknown>) => ({ ...emptyAward(vis, unit), ...p }) as AwardDraft;
   const resumeTraining = useResumeDraft('training', (d) => setTraining(restoreTraining(d.payload)), { enabled: tab === 'training' });
   const resumeAward = useResumeDraft('award', (d) => { setCitationOut(null); setAward(restoreAward(d.payload)); }, { enabled: tab === 'awards' });
-  // A notification opens the record it is about: a counseling to acknowledge, or an award or counseling somebody commented on.
-  // A move opens the entry where it now lives: an award, or a course. From the open list when it holds the record,
-  // otherwise read on its own, since the list holds only the pages loaded and a notice may be about one from long ago: in
-  // its own section's list first, then the others, as the page has always looked for it. The list is let finish reading
-  // first, so a record just saved opens from it. Each link opens its record once: closing it is not undone by a read
-  // that comes in after.
+  // A notification opens the record it is about: a counseling to acknowledge, or an award or counseling somebody
+  // commented on. A move opens the entry where it now lives: an award, or a course. From the open list when it holds
+  // the record, otherwise read on its own, since the list holds only the pages loaded and a notice may be about one
+  // from long ago: in its own section's list first, then the others. The list is let finish reading first, so a record
+  // just saved opens from it. Each link opens its record once: closing it is not undone by a read that comes in after.
   const openList = tab === 'training' ? trainingList : tab === 'awards' ? awardList : tab === 'counseling' ? counselingList : null;
   const listed = table === 'trainings' ? trainings : table === 'awards' ? awardRows : table === 'counselings' ? counselings : [];
   const loadedRow = openId ? listed.find((r) => r.id === openId) : undefined;
@@ -134,7 +131,6 @@ export function useCareerPage(section: CareerSection) {
   };
   // Only its owner moves an entry to another record type, and an award a leader recorded stays an award (ADR-0015).
   const canMove = (r: { user_id: string; frozen_at: string | null; recorded_by?: string | null }) => r.user_id === me && !r.frozen_at && !recordedByOther(r);
-  // After a move, or an undo, the entry lives somewhere else: open it there.
   const goTo = (entry: MovedEntry) => { setView(null); navigate(entryHref(entry.table, entry.id)); };
   const startMove = (store: 'trainings' | 'awards', row: Training | Award) => { setView(null); if (openId) setOpenId(''); setMoving({ store, row }); };
   // The counseling open in the dialog, as the list now holds it, or as its own read does when the list does not: a step

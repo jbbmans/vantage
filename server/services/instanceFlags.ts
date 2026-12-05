@@ -32,7 +32,6 @@ export function serviceOn(ctx: AppContext, flag: InstanceFlag): boolean {
   return flag === 'attachments' ? Boolean(ctx.runtime.attachmentsEnabled) : Boolean(ctx.config.intake.enabled);
 }
 
-/** Every withheld feature, by Unit Instance, or one Unit Instance's. */
 export function withheldFlags(ctx: AppContext, orgId?: string): WithheldFlag[] {
   const rows = ctx.db.prepare(`SELECT f.org_id, o.name AS org_name, f.flag, f.reason, f.set_at, f.set_by, trim(u.first_name || ' ' || u.last_name) AS set_by_name
       FROM instance_feature_flags f JOIN organizations o ON o.id = f.org_id LEFT JOIN users u ON u.id = f.set_by
@@ -53,7 +52,6 @@ export function governingInstance(ctx: AppContext, unitId: string | null | undef
   return orgOfUnit(ctx, unitId) ?? (ownerId ? primaryOrgOf(ctx, ownerId)?.orgId ?? null : null);
 }
 
-/** Whether the feature runs for something in this unit, owned by this person. */
 export function featureOn(ctx: AppContext, flag: InstanceFlag, unitId: string | null | undefined, ownerId: string | null | undefined): boolean {
   return serviceOn(ctx, flag) && !isWithheld(ctx, governingInstance(ctx, unitId, ownerId), flag);
 }
@@ -79,7 +77,6 @@ export function setInstanceFlag(ctx: AppContext, actor: SessionUser, orgId: stri
       ctx.db.prepare(`INSERT INTO instance_feature_flags (org_id, flag, reason, set_by, set_at) VALUES (?, ?, ?, ?, ?)
                       ON CONFLICT(org_id, flag) DO UPDATE SET reason = excluded.reason, set_by = excluded.set_by, set_at = excluded.set_at`).run(orgId, flag, text.slice(0, 500), actor.id, now());
       const detail = `${label} off for ${org.name}${current ? ' (reason changed)' : ''}: ${text.slice(0, 500)}`;
-      // One entry in the platform trail, and one in the Unit Instance's.
       audit(ctx, { actor_id: actor.id, action: 'instance_feature_withheld', entity: 'organization', entity_id: orgId, detail, ip });
       audit(ctx, { actor_id: actor.id, action: 'instance_feature_withheld', category: 'enterprise', entity: 'organization', entity_id: orgId, org_id: orgId, detail, ip });
     })();

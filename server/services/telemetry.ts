@@ -10,7 +10,6 @@ export interface PropertySpec {
 }
 
 export interface EventSpec {
-  /** Which of the reported families this event belongs to. */
   family: 'adoption' | 'capture' | 'work' | 'import' | 'editor' | 'correspondence' | 'goal' | 'report' | 'ai' | 'reliability' | 'security' | 'quality';
   properties: Record<string, PropertySpec>;
   serverOnly?: boolean;

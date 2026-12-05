@@ -30,7 +30,6 @@ test('a leader switches between the whole command and a team beneath it, from th
   await page.getByRole('option', { name: /View G8/ }).click();
   await expect(switcher).toContainText('G8');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('G8');
-  // The eyebrow names the group, and that this view is the whole command.
   await expect(page.getByRole('main').locator('.eyebrow').first()).toHaveText('Personnel · whole command');
 });
 

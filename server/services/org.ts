@@ -53,7 +53,6 @@ export function seedRoles(ctx: AppContext, unitId: string) {
 export const ownerRoleId = (unitId: string) => `${unitId}:${ROLE_TEMPLATE.find((r) => r.owner)!.key}`.slice(0, 120);
 export const defaultRoleId = (ctx: AppContext, unitId: string) => (ctx.db.prepare('SELECT id FROM roles WHERE unit_id = ? AND is_default = 1 LIMIT 1').get(unitId) as { id: string } | undefined)?.id ?? null;
 
-/** The Unit Instance a person's primary unit sits in, when they have one. */
 export function primaryOrgOf(ctx: AppContext, userId: string): { unitId: string; orgId: string | null } | null {
   const row = ctx.db.prepare('SELECT um.unit_id, u.org_id FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = ? AND um.is_primary = 1 LIMIT 1')
     .get(userId) as { unit_id: string; org_id: string | null } | undefined;

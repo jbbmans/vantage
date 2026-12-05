@@ -65,7 +65,6 @@ export function Profile() {
   );
 }
 
-/** Enter the join code a leader read out or posted, see which unit it is for, then join. */
 function JoinUnit() {
   const toast = useToast(); const qc = useQueryClient();
   const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);

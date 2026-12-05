@@ -27,7 +27,6 @@ for (const [i, x] of BULLET_EXAMPLES.entries()) {
     assert.equal(bulletFor(x.entry, 'fitrep'), fitrep);
     assert.deepEqual(checkSentence(jepes, { sources: [x.entry] }), []);
     assert.deepEqual(checkSentence(fitrep, { sources: [x.entry], track: 'fitrep' }), []);
-    // Section C's shorthand is never the longer of the two.
     assert.ok(fitrep.length <= jepes.length, `${fitrep} / ${jepes}`);
     // Another wording changes the words that join, never a figure or the claim.
     const other = bulletFor(x.entry, 'jepes', 1);
@@ -60,7 +59,6 @@ test('the stricter checks catch the faults the review named', () => {
   assert.ok(rule('Processed 22 MIPRs obligating $240,000 for the G-8; zero returned.', mipr, 'fitrep').includes('number form'));
   assert.deepEqual(rule('Processed 22 MIPRs obligating $240K for the G-8; zero returned.', mipr, 'fitrep'), []);
   assert.deepEqual(rule('Obligated $4,500 for the range.', [{ title: 'Obligated funds for the range', dollar_amount: 4500, dollar_type: 'obligated' }], 'fitrep'), [], 'under $10K stays in full');
-  // The count is where it reads.
   assert.ok(rule('Processed 22 several MIPRs obligating $240,000 for the G-8.').includes('count placement'));
   assert.ok(rule('Processed and 22 approved MIPRs obligating $240,000 for the G-8.').includes('count placement'));
   assert.ok(rule('Processed submitted 22 MIPRs obligating $240,000 for the G-8.').includes('count placement'));
@@ -74,7 +72,6 @@ test('the stricter checks catch the faults the review named', () => {
   assert.deepEqual(rule('Accounted for 300 items during the inventory.', inventory), []);
   // What the Marine typed that way stands: the rule is for where the writer puts the count.
   assert.ok(!rule('Trained 20+ Marines on the M27.', [{ title: 'Trained 20+ Marines on the M27' }]).includes('count placement'));
-  // Two verbs at the opening, a unit twice in parentheses, a time or a grade as a result.
   assert.ok(rule('Processed routed to the G-8 (22 MIPRs, $240,000).').includes('past-tense opener'));
   const ompf: EntryInput[] = [{ title: 'Audited records for the battalion', quantity: 85, unit_label: 'OMPFs' }];
   assert.ok(rule('Audited records for the battalion (OMPFs; 85 OMPFs).', ompf).includes('figure twice'));
@@ -127,14 +124,12 @@ test('each check catches the fault it names', () => {
   const swim = (text: string) => checkSentence(text, { sources: [{ title: 'Ran swim qualification for the company', quantity: 30, unit_label: 'Marines', result: '28 Marines passed on the first attempt' }] }).map((b) => b.split(':')[0]);
   assert.ok(swim('Ran swim qualification for the company (30 Marines), resulting in 28 Marines passed on the first attempt.').includes('resulting in'));
   assert.ok(!swim('Ran swim qualification for 30 Marines; 28 Marines passed on the first attempt.').includes('resulting in'));
-  // The joins: no outcome glued on with a semicolon, no verb twice, no two "-ing" phrases, no verb after "in support of".
   const tracker = (text: string) => checkSentence(text, { sources: [{ title: 'Built a UMT tracker in Excel', result: 'cut the weekly review from 3 hours to 1 hour' }] }).map((b) => b.split(':')[0]);
   assert.ok(tracker('Built a UMT tracker in Excel; cut the weekly review from 3 hours to 1 hour.').includes('join'));
   assert.deepEqual(tracker('Built a UMT tracker in Excel, cutting the weekly review from 3 hours to 1 hour.'), []);
   assert.ok(rule('Obligated 22 MIPRs obligating $240,000 for the G-8.').includes('verb twice'));
   assert.ok(rule('Processed 22 MIPRs, saving $240,000, supporting the close.').includes('join'));
   assert.ok(rule('Processed 22 MIPRs obligating $240,000, in support of closed out the year.').includes('join'));
-  // The figure as it is read, one sentence, nothing left dangling.
   const big: EntryInput[] = [{ title: 'Processed MIPRs for the G-8', quantity: 22, unit_label: 'MIPRs', dollar_amount: 999999, dollar_type: 'obligated' }];
   assert.ok(checkSentence('Processed 22 MIPRs obligating $1000K for the G-8.', { sources: big }).some((b) => b.startsWith('number form')));
   assert.deepEqual(checkSentence('Processed 22 MIPRs obligating $1M for the G-8.', { sources: big }), []);
@@ -143,7 +138,6 @@ test('each check catches the fault it names', () => {
   assert.ok(rule('Processed 22 MIPRs obligating $240,000 for the G-8; zero returned for correction. CO was pleased.').includes('period'));
   assert.deepEqual(rule('Processed 22 MIPRs obligating $240,000 for Lt. Col. Smith; zero returned.'), [], 'an abbreviation is not the end of a sentence');
 
-  // What reads right is not flagged: "Phase I", "Class I", "I MEF", "AT at", "mine-resistant", "had had".
   const right: Array<[string, EntryInput]> = [
     ['Completed Phase I of SNCOA DEP, with a 3.6 GPA.', { title: 'Completed Phase I of SNCOA DEP', result: '3.6 GPA' }],
     ['Issued Class I rations to the battalion (40 pallets).', { title: 'Issued Class I rations to the battalion', quantity: 40, unit_label: 'pallets' }],

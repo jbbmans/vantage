@@ -82,7 +82,6 @@ export interface Training extends BaseRecord, Timeframed {
   course_verified_at?: string | null;
   /** The catalog entry those values were verified against, when one was. Anything else filled in is manual. */
   course?: CourseProvenance;
-  /** The id of that catalog entry, as stored. */
   course_entry_id: string | null;
 }
 

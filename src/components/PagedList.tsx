@@ -7,7 +7,6 @@ import { RECORD_COUNTED } from '../../shared/recordLists';
 
 /** What the first page of a list says of the whole of it: how many rows it holds, counted up to RECORD_COUNTED. */
 interface FirstPage { total?: number; total_more?: boolean }
-/** One page of a list: its rows, and on the first what the whole list holds. */
 type ListPage = FirstPage & { rows: Array<{ id: string }> };
 /** The part of a list read a page at a time (useRecordPages) that a page shows it by. */
 export interface PagedQuery<P extends ListPage = ListPage> {
@@ -65,10 +64,6 @@ export function RefreshFailed({ list, className = 'mb-2' }: { list: Pick<PagedQu
   return <p className={cn(className, 'text-xs text-warn')} role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>;
 }
 
-/**
- * The line under a paged list: how many it shows of how many there are, and "Show more" while there are more, which
- * turns into "Try again" when the next page failed, with what went wrong said beside it.
- */
 export function PagedFooter({ list, shown, order, more, onMore, className }: {
   list: PagedQuery; shown: number; order: string;
   /** What the next page holds, for its failure: "More training" could not load. */

@@ -1,4 +1,3 @@
-// The goal form's draft, and the names the Goals page and its parts share.
 export interface GoalDraft {
   id?: string; version?: number; title: string; description: string; type: string; category: string | null;
   metric: string; metric_id: string | null; direction: string; aggregation: string; measure_scope: string;

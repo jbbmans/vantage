@@ -139,8 +139,6 @@ test('every audit action listed is catalogued, and every action a route writes i
   assert.deepEqual(orgUnlock.audit, [{ action: 'account_unlock', category: 'unit' }]);
 });
 
-// Runtime: people who must not reach these routes are refused, and nothing changes
-
 let app: TestApp;
 let op: { token: string; id: string };
 let member: { token: string; id: string };
@@ -213,7 +211,6 @@ function snapshot(): Record<string, string> {
   const tables = (app.ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('audit_log', 'sessions') ORDER BY name").all() as Array<{ name: string }>).map((t) => t.name);
   return Object.fromEntries(tables.map((t) => [t, JSON.stringify(app.ctx.db.prepare(`SELECT * FROM "${t}"${REFUSAL_RECORDS[t] ? ` WHERE ${REFUSAL_RECORDS[t]}` : ''}`).all())]));
 }
-/** The tables whose rows differ from a snapshot. */
 const changedSince = (then: Record<string, string>) => {
   const now = snapshot();
   return Object.keys({ ...then, ...now }).filter((t) => then[t] !== now[t]);

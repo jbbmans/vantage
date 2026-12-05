@@ -43,7 +43,6 @@ test('a new Marine finds out what Vantage is and where everything lives, from To
   await expect(people.getByRole('link')).toHaveCount(0);
   await expect(answer(page, 'How do I see how I am doing?').getByRole('link', { name: /Unit dashboard/ })).toHaveCount(0);
 
-  // Each link opens the page it names.
   await answer(page, 'Where does training live?').getByRole('link', { name: 'Training & Development → Training' }).click();
   await expect(page).toHaveURL(/\/career\/training$/);
   await expect(page.getByRole('heading', { name: 'Training', level: 1 })).toBeVisible();
@@ -192,7 +191,6 @@ test('Activities keeps search and period in view, and folds the other filters be
   await expect(page.getByRole('combobox', { name: 'Quality filter' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Sort' })).toBeVisible();
 
-  // A link that sets a folded filter opens them, and the button counts it.
   await page.goto('/record/activities?quality=needs-detail');
   await expect(filters).toHaveAttribute('aria-expanded', 'true');
   await expect(filters).toHaveAccessibleName(/^Filters\s*1$/);
@@ -257,7 +255,6 @@ test('Activities filters and searches on the server: the list and its count both
   await expect(page.getByRole('link', { name: /Filed the travel claims/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Briefed Bravo company/ })).toHaveCount(0);
 
-  // The two entries that read as the same work are counted in the choice and marked on the list.
   await quality.click();
   await page.getByRole('option', { name: 'Possible duplicates (2)' }).click();
   await expect(shown(page)).toHaveText('Showing 2 of 2, newest first.');
@@ -298,7 +295,6 @@ test('a unit leader’s shortcut list has Personnel and Administration, and G A 
   await page.keyboard.press('?');
   const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   for (const where of ['Go to Personnel', 'Go to Administration', 'Go to Unit Manager console']) await expect(list.getByText(where, { exact: true }), where).toBeVisible();
-  // Each letter is listed once.
   const letters = await list.locator('li').filter({ hasText: /^Go to / }).locator('kbd, .kbd').allInnerTexts();
   const second = letters.filter((_, i) => i % 2 === 1);
   expect(new Set(second).size).toBe(second.length);
@@ -438,7 +434,6 @@ test('KB-12/KB-07: a tab strip is one stop for Tab and arrows move along it, and
   await page.keyboard.press('Home');
   await expect(profile).toBeFocused();
 
-  // The chosen tab names the panel it shows, and the panel is labelled by it.
   const panelId = await profile.getAttribute('aria-controls');
   expect(panelId).toBeTruthy();
   const panel = page.locator(`[id="${panelId}"]`);

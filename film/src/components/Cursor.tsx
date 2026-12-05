@@ -15,7 +15,6 @@ export function Ripple({ x, y, k, size }: { x: number; y: number; k: number; siz
   );
 }
 
-/** A keycap, for "press N". */
 export function Keycap({ label, k, pressed }: { label: string; k: number; pressed: boolean }) {
   const inT = Math.min(1, k / 0.15);
   const outT = k > 0.8 ? (k - 0.8) / 0.2 : 0;

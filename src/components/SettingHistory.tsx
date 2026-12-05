@@ -82,7 +82,6 @@ export function metricsChanges(before: unknown, after: unknown): string[] {
 
 const who = (c: SettingChange) => c.actor ?? 'Vantage';
 
-/** The newest change of one setting, in a line. */
 export function LastChanged({ change, className = 'text-xs text-ink-3' }: { change?: SettingChange | null; className?: string }) {
   if (!change) return <p className={className}>Not changed from the console.</p>;
   return <p className={className}>Last changed <time dateTime={change.at} title={formatStamp(change.at)}>{timeAgo(change.at)}</time> by {who(change)}{change.approvedBy ? `, approved by ${change.approvedBy}` : ''}.</p>;
@@ -95,7 +94,6 @@ export interface HistorySource {
   load: (before: number | null) => Promise<SettingHistoryPage>;
 }
 
-/** Every change, newest first, a page at a time. */
 export function HistoryTable({ label, queryKey, load, showSetting = true }: HistorySource & { label: string; showSetting?: boolean }) {
   const q = useInfiniteQuery({
     queryKey: [HISTORY_KEY, ...queryKey],
@@ -129,7 +127,6 @@ export function HistoryTable({ label, queryKey, load, showSetting = true }: Hist
   );
 }
 
-/** A "History" control that opens one setting's table below it. */
 export function HistoryDisclosure({ subject, showSetting = false, ...source }: HistorySource & { subject: string; showSetting?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -144,10 +141,7 @@ export function HistoryDisclosure({ subject, showSetting = false, ...source }: H
   );
 }
 
-/**
- * One setting read in place and changed in place: its value, Edit, then Save or Cancel, with its last change and history
- * beneath. A refusal from the server stays beside the field.
- */
+/** One setting read and changed in place. A refusal from the server stays beside the field. */
 export function InlineSetting({ label, hint, value, editable, onSave, multiline = false, maxLength, placeholder, lastChange, history, emptyLabel = 'Blank' }: {
   label: string; hint?: string; value: string; editable: boolean; onSave: (value: string) => Promise<unknown>;
   multiline?: boolean; maxLength?: number; placeholder?: string; lastChange?: SettingChange | null; history: HistorySource; emptyLabel?: string;

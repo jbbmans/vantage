@@ -265,9 +265,6 @@ function shimmer(bus, t, dur, notes, { amp = 0.03 } = {}) {
   bus.stereo(t, L, R, amp / notes.length);
 }
 
-
-// ─── New instruments ──────────────────────────────────────────────────────────────────────────────────
-
 /** A two-operator FM voice: an electric piano when the ratio is 1, a bell when it is not a whole number. */
 function fm(bus, t, m, { vel = 0.5, dur = 1.6, ratio = 1, index = 2.6, decay = 0.9, pan = 0, tine = 0.25, gain = 0.2 } = {}) {
   const f = mtof(m); const n = Math.ceil(dur * SR); const s = new Float32Array(n);
@@ -444,7 +441,6 @@ function arrange(tl, id) {
       }
       if (lv === 'dark' && k === 0 && b % 2 === 0) kicks.push(t);
 
-      // The lead.
       if (!(full || low || lv === 'break')) continue;
       const lead = music.lead;
       if (lead === 'pluck' || lead === 'arp16') {
@@ -507,7 +503,6 @@ function arrange(tl, id) {
     for (let t = s.start + 0.4, j = 0; t < s.end - 0.6; t += beat * 2, j++) felt(B.lead, t, v.arp[[2, 1, 3, 0][j % 4]], { vel: 0.38, dur: 4, pan: j % 2 ? 0.3 : -0.3 });
   }
 
-  // The product's own sounds.
   for (const s of tl.scenes) takeSounds(B.ui, `${id}/${s.id}`, s.start, { amp: 1 });
   outcomeMarks(B, tl);
 

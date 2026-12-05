@@ -16,8 +16,6 @@ import { TEAM_ECHELONS } from '../../../shared/unitConfig';
 import { Failed, useAct } from '../sections';
 import { treeOf, unitOptions, useUnits } from './common';
 
-// Units and teams
-
 type UnitDraft = { id?: string; name: string; short_name: string; echelon: string; location: string; parent_id: string };
 
 export function UnitsAndTeams({ org }: { org: OrgSummary }) {

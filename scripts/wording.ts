@@ -155,7 +155,6 @@ export function countAll(files: readonly string[], read: (f: string) => string):
   return { counts, findings };
 }
 
-/** Files over budget, rule by rule. */
 export function overBudget(counts: Counts, budget: Budget): Array<{ rule: RuleId; file: string; count: number; allowed: number }> {
   const over: Array<{ rule: RuleId; file: string; count: number; allowed: number }> = [];
   for (const rule of RULE_IDS) {

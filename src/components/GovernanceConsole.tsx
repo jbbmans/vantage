@@ -145,7 +145,6 @@ function GapList<R extends { id?: string; edipi?: string }>({ title, rows, rende
   );
 }
 
-/** A schedule as it is edited: the days as typed, and whether it runs. */
 type ScheduleDraft = Pick<RetentionSchedule, 'record_type' | 'disposition' | 'authority' | 'notes'> & { retain_days: number | string; enabled: boolean };
 /** A hold as it is placed: an empty subject or record type is none. */
 type HoldDraft = Pick<LegalHold, 'scope' | 'reason'> & { subject_id: string; record_type: string };

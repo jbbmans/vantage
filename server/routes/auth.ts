@@ -633,7 +633,6 @@ authRouter.get('/oidc/start', wrap(async (req, res) => {
   }
 }));
 
-/** The provider sends the browser back here with a code; on success a session is opened and the browser goes on. */
 authRouter.get('/oidc/callback', wrap(async (req, res) => {
   const ctx = req.ctx;
   if (!ctx.config.oidc.enabled) throw notFound('Organization sign-in is not enabled here.');
