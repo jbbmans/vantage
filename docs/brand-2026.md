@@ -1,4 +1,4 @@
-# Vantage Brand System — 2026
+# Vantage Brand System, 2026
 
 ## Brand direction
 

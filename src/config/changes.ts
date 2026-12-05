@@ -1,7 +1,7 @@
 /**
  * What changed, for the people who use Vantage: newest first, in their words rather than the code's. "What's new" shows
  * these, and marks the menu until someone has read the newest. Add an entry for a change a Marine would notice; the
- * engineering record stays in docs/PROGRESS.md.
+ * engineering record is the pull requests and the decision records in docs/engineering/ADR.
  */
 export interface Change { date: string; title: string; items: string[] }
 

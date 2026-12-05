@@ -57,8 +57,9 @@ records `schema_version` in `meta`. No migration deletes or rewrites what a pers
 checks the stage and history backfill, and opens it again to show nothing changes the second time.
 `tests/server/databaseFixtures.test.ts` upgrades databases that earlier builds wrote through their own API, kept in
 `tests/fixtures/databases/` with a manifest of their source commit, SHA-256, rows and the scenario each build answered
-(`v5.0.0.db` at schema 14, `main-2b2ccf2.db` at 22, `main-caebfab.db` at 42), and requires each to reach a new
-database's schema, now 43. It also checks the copy a start keeps before an upgrade.
+(`v5.0.0.db` at schema 14, `main-2b2ccf2.db` at 22, `main-caebfab.db` at 42, `main-eb0f5ca.db` at 43,
+`main-7be00d3.db` at 44, `main-4594c2b.db` at 45, `main-4e14a97.db` at 46 and `main-88b6c12.db` at 47), and requires
+each to reach a new database's schema, now 48. It also checks the copy a start keeps before an upgrade.
 
 **Upgrade procedure (current):** take the backup the run book asks for, stop the service, start the new version.
 Before the first migration the start keeps a checked, owner-only copy of the database as it was
@@ -86,9 +87,10 @@ Stages, per ADR-0003. None has started.
 
 This is not a separate cutover. The same database serves the same routes. Old paths redirect with
 their query strings. Nothing a Marine recorded moves or changes meaning. Activities, training, awards,
-counseling, goals, reports and correspondence are all where the parity checklist says they are.
+counseling, goals, reports and correspondence are all still there, each in the menu group that answers its question
+(`src/config/nav.ts`, ADR-0016).
 
 Entries already in Activities that read like an award received or training completed stay there through
 the upgrade. Each Marine sees them listed in Activities and moves the ones that really are, or keeps them
-as activities. A move keeps the entry's files, comments and lineage and can be undone (ADR-0015; John,
-2026-10-17, "Marine confirms").
+as activities. A move keeps the entry's files, comments and lineage and can be undone (ADR-0015, decided
+2026-10-17: "Marine confirms").
