@@ -27,7 +27,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const FIRST_YEAR = 1940;
 export const LAST_YEAR = 2100;
 
-/** A calendar day inside the years a range may name. */
 export function isRangeDay(value: string): boolean {
   if (!isCalendarDay(value)) return false;
   const year = Number(value.slice(0, 4));
@@ -56,7 +55,6 @@ export const RANGE_TEXT = {
   tooLong: `Choose a range of ${MAX_RANGE_DAYS} days or fewer.`,
 } as const;
 
-/** What is wrong with one side of a range, or null when it is a day a range may name. */
 export function dayProblem(value: string): string | null {
   if (!DAY.test(value)) return RANGE_TEXT.notDate;
   if (!isCalendarDay(value)) return RANGE_TEXT.notReal;

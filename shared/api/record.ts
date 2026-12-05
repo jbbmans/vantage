@@ -45,7 +45,6 @@ export interface SavedDraft { draft: RecordDraft; activity_id: string }
 
 export type CareerCategory = (typeof CAREER_CATEGORIES)[number];
 export type CareerStatus = (typeof CAREER_STATUSES)[number];
-/** A step of a person's career plan. */
 export interface CareerStep {
   id: string; user_id: string; title: string; category: CareerCategory; status: CareerStatus; due_date: string | null; notes: string | null;
   source_label: string | null; source_url: string | null; source_checked_on: string | null;

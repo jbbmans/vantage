@@ -220,7 +220,6 @@ export interface RestoreRecord {
 export interface RestoreStatus { history: RestoreRecord[]; lineage: { kept: boolean; writtenAt: string | null }; usernames: Record<string, string> }
 export interface RecoveryReport { backups: BackupStatus; restores: RestoreStatus }
 
-/** The copy a start kept before it upgraded the database, as the upgrade record names it. */
 /** A copy kept before an upgrade. `trail` says whether its audit trail verified when it was taken, where a start checked. */
 export interface UpgradeCopy { file: string; bytes: number; sha256: string; trail?: { ok: boolean; reason?: string } }
 /**

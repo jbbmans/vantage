@@ -10,11 +10,9 @@ import type { Duty } from './types.ts';
  * exactly the decisions that will be accepted. Pure: nothing here reads the database.
  */
 
-/** What can be asked of a duty's review. */
 export const DUTY_REVIEW_ACTIONS = ['approve', 'return', 'reject', 'resubmit', 'reopen', 'change_points'] as const;
 export type DutyReviewAction = (typeof DUTY_REVIEW_ACTIONS)[number];
 
-/** What a duty's review history records: each decision, each change to its approved points, each time it went back for review. */
 export const DUTY_REVIEW_EVENTS = ['approved', 'returned', 'rejected', 'resubmitted', 'reopened', 'points_changed'] as const;
 export type DutyReviewEvent = (typeof DUTY_REVIEW_EVENTS)[number];
 export const DUTY_REVIEW_EVENT_LABELS: Record<DutyReviewEvent, string> = {
@@ -111,14 +109,12 @@ export function overridePoints(value: unknown): number | null {
   return round2(n);
 }
 
-/** One entry of a duty's review history, as a read gives it. */
 export interface DutyReviewEntry {
   id: string;
   event: DutyReviewEvent;
   at: string;
   /** Who did it, by rank and name; absent on a duty a retention schedule anonymized, and for the reader's own acts. */
   actor_name?: string;
-  /** The reader did it. */
   by_me: boolean;
   /** The Marine whose duty it is did it (a self-approval, a resubmission). */
   by_owner: boolean;

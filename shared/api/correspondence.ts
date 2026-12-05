@@ -45,7 +45,6 @@ export interface ThreadPage {
   today: string;
 }
 
-/** A contact as the contacts table holds it. */
 export interface ContactRow {
   id: string; owner_id: string; unit_id: string | null; visibility: CorrespondenceVisibility;
   name: string; email: string | null; organization: string | null; role: string | null; phone: string | null; notes: string | null;
@@ -118,7 +117,6 @@ export interface AuthorizationStart { url: string; expires_in: number }
 /** A mailbox disconnected, and where its owner withdraws consent at Microsoft too. */
 export interface ConnectorDisconnected { connector: ConnectorView; revoke_consent_at: string }
 
-/** What one sync of a mailbox did. */
 export interface SyncResult {
   fetched: number;
   stored: number;

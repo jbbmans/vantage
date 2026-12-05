@@ -16,7 +16,6 @@ export const ROLE_ENDING_DAYS = 14;
 export type HealthStatus = 'ok' | 'warn' | 'fail' | 'info';
 export type BackupState = 'fresh' | 'stale' | 'never' | 'not_yet';
 
-/** One check of the service's health report, as it words it. */
 export interface HealthCheck { id: string; label: string; status: HealthStatus; summary: string }
 /** A check that needs attention, as the health report words it. */
 export type HomeAlert = HealthCheck;
@@ -49,8 +48,6 @@ export interface InstanceTile {
  * for the page to show in the reader's own time.
  */
 export interface WaitingItem { id: string; tone: 'warn' | 'info'; count: number | null; title: string; detail: string; until?: string; section?: string; app?: string }
-
-// Layouts
 
 export const HOME_KEYS = ['adminHome', 'consoleHome'] as const;
 export type HomeKey = (typeof HOME_KEYS)[number];

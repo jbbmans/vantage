@@ -3,7 +3,6 @@
  */
 import type { PermissionKey } from '../permissions.ts';
 
-/** A change that answers only that it was made. */
 export interface Ok { ok: true }
 
 /** A change to someone's authority: their sessions end, so they pick it up when they sign in again. */

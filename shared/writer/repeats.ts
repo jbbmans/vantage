@@ -21,8 +21,8 @@ const daysApart = (a: string | null, b: string | null) => (a && b ? Math.abs(Dat
  * kind), at most a day apart, with no system, organization or outcome that sets them apart, and every word of the
  * shorter title in the longer. "Processed 22 MIPRs for the G-8" and "Processed 22 MIPRs for G-8" the next day are one
  * piece of work; the same 22 MIPRs a week later, 14 ULOs against 9, or DAI against SABRS are two. With no figure at
- * all, or with no date on either, only the same words count (and, with no figure, on the same day), as they always have:
- * nothing says two undated entries were logged a day apart.
+ * all, or with no date on either, only the same words count (and, with no figure, on the same day): nothing says two
+ * undated entries were logged a day apart.
  */
 export function sameWork(a: Fact, b: Fact): boolean {
   if ((a.verb?.lemma ?? null) !== (b.verb?.lemma ?? null)) return false;

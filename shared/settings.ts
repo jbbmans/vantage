@@ -43,7 +43,6 @@ export function settingLabel(scope: SettingScope, setting: string): string {
   return (scope === 'platform' ? PLATFORM_SETTING_LABELS : ORG_SETTING_LABELS)[setting] ?? setting;
 }
 
-/** One change as either console shows it. */
 export interface SettingChange {
   id: number;
   setting: string;

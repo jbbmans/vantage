@@ -75,5 +75,4 @@ export function weigh(f: Fact, ctx: { peakByUnit: Map<string, number>; recentFro
   return { score: Math.round(score * 10) / 10, tier, reasons };
 }
 
-/** The order entries rank in: tier first, then score. */
 export const byRank = (a: Weighed, b: Weighed) => b.tier - a.tier || b.score - a.score;

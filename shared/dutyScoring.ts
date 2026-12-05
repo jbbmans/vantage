@@ -80,7 +80,6 @@ export function policyOn<T extends { effective_from: string; withdrawn_at: strin
   return policies.filter((p) => !p.withdrawn_at && p.effective_from <= day).sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ?? null;
 }
 
-/** Where each version stands on a day. */
 export function policyStatus(policies: readonly ScoringPolicy[], policy: ScoringPolicy, day: string): ScoringPolicyStatus {
   if (policy.withdrawn_at) return 'withdrawn';
   if (policy.effective_from > day) return 'scheduled';

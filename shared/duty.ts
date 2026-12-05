@@ -125,7 +125,6 @@ export function dutyProblems(row: DutyTimes, today: string): DutyProblem | null 
   return message ? { fieldErrors: errors, message } : null;
 }
 
-/** A scoring version as a duty is scored under it. */
 export interface DutyScoringVersion extends ScoringPolicyContent { id: string; version: number; effective_from: string; withdrawn_at: string | null }
 
 /** How a duty's points were worked out, kept with it so its score can be explained after the version is superseded. */
@@ -180,7 +179,6 @@ const DUTY_WORDS = /\b(?:dnco|adnco|sdnco|ood|officer of the day|staff duty|duty
 /** Organizing, scheduling or writing up duty for others is work, and stays an Activity. */
 const OTHERS_DUTY = /\b(?:scheduled|scheduling|built|building|drafted|drafting|published|publishing|managed|managing|coordinated|coordinating|tracked|tracking|assigned|assigning)\b[^.]*\b(?:roster|duty|watch bill|schedule)\b|\bduty (?:roster|schedule|bill)\b/i;
 
-/** Whether an Activity reads like duty its owner stood. */
 export const readsLikeDuty = (text: string | null | undefined) => {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
   return Boolean(t) && DUTY_WORDS.test(t) && !OTHERS_DUTY.test(t);

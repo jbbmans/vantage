@@ -166,7 +166,6 @@ export function diagnose(input: BalanceInput): DiagnosisResult {
   }
   verification.push('A submitted amendment, acknowledgement or request is an action taken, not proof the residual cleared. Recheck the report after posting.');
 
-  // Method-specific cautions the book spells out.
   const methodNotes = methodCautions(input.method || null, findings.map((f) => f.condition));
   limits.push(...methodNotes);
 
@@ -281,7 +280,6 @@ export function describeError(kind: ErrorKind, key: string): ErrorDescription | 
   return i ? { label: i.label, correction: `${i.correction} ${INTERFACE_ERRORS.guard}`, route: null, validate: i.research, roles: rolesFor(i.responsibility), procedure: 'interface_error', cite: citeText(INTERFACE_ERRORS.cite) } : null;
 }
 
-/** The error labels a person can pick, grouped by report. */
 export const ERROR_OPTIONS: Array<{ kind: ErrorKind; report: string; options: Array<{ key: string; label: string }> }> = [
   { kind: 'umt', report: 'Unmatched Transactions', options: [...UMT_ERRORS.map((e) => ({ key: e.key, label: e.label })), { key: UMT_INSUFFICIENT_FUNDS.key, label: UMT_INSUFFICIENT_FUNDS.label }] },
   { kind: 'hold', report: 'Invoices on Hold', options: INVOICE_HOLDS.causes.map((h) => ({ key: h.key, label: h.label })) },

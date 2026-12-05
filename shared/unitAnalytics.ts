@@ -230,8 +230,6 @@ export function summaryOf(v: Visual): string {
   return `${top.label} is the largest, at ${bucketFigure(v, top)} of ${formatFigure(v.value, v.format)}.`;
 }
 
-// Months
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Every calendar month a window touches, as keys (YYYY-MM) and labels (Mar 2026). */
