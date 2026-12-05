@@ -1,0 +1,15 @@
+{
+  "node": "22.18.0",
+  "remotion": "4.0.543",
+  "react": "19.3.0",
+  "ffmpeg": "n7.1",
+  "fluidsynth": "2.3",
+  "soundfont": {
+    "file": "MuseScore_General_Full.sf3",
+    "paths": ["/usr/share/sounds/sf3/MuseScore_General_Full.sf3"],
+    "package": "musescore-general-soundfont",
+    "version": "0.2.1",
+    "sha256": "f9a37b36655f23e167c66ec91bef6097c8e99be29286219a54062919eb41aeae",
+    "licence": "MIT (MuseScore General by S. Christian Collins, built on Fluid R3 GM by Frank Wen, mono version by Michael Cowgill); its VSCO 2 Community Edition strings, MuseScore Drumline and VCSL cymbals are CC0, its Splendid Grand piano is public domain. See MUSIC.md."
+  }
+}

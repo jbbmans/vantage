@@ -3,17 +3,22 @@
   "version": "5.0.0",
   "private": true,
   "type": "module",
-  "description": "The Vantage hero film and chapter videos: composition, voice, score and render pipeline.",
+  "description": "The Vantage trailer and field guide films: script, capture, score, captions and render pipeline.",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "node tools/render.mjs"
+    "render": "node tools/render.mjs",
+    "doctor": "node tools/toolchain.mjs",
+    "check": "node tools/check.mjs"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.543",
     "@remotion/cli": "4.0.543",
     "@remotion/renderer": "4.0.543",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "remotion": "4.0.543"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }
