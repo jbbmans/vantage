@@ -1,10 +1,6 @@
 import { existsSync, chmodSync, rmSync, writeFileSync, openSync, closeSync, fchmodSync, readSync, writeSync } from 'node:fs';
 
 /**
- * Copies of a database file that are the service's alone from their first byte (ADR-0040).
- */
-
-/**
  * A copy of a database that is the service's alone from its first page (ADR-0040): the file is made owner-only before
  * SQLite writes a byte to it, so no other account on the host reads the copy while it is drawn, and a copy that fails is
  * removed when this call made the file. Every copy the service or its scripts take comes through here.

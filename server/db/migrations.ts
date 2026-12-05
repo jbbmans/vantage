@@ -11,10 +11,6 @@ import {
   widenRecordLineage, linkBilletsByTitle, backfillAwardRecorders, stampAttachmentUnits,
 } from './backfills.ts';
 
-/**
- * The migrations this build carries, in order, and the schema version and catalog drawn from them.
- */
-
 /** Ordered migrations applied after the base schema. Keep each idempotent. */
 export const MIGRATIONS: Migration[] = [
   { id: 1, name: '001_initial', run: () => {} },
@@ -38,7 +34,6 @@ export const MIGRATIONS: Migration[] = [
   },
   // Correspondence tables come from schema.sql, which is safe to replay.
   { id: 4, name: '004_correspondence', run: () => {} },
-  // The product_events table comes from schema.sql, which is safe to replay.
   { id: 5, name: '005_product_events', run: () => {} },
   {
     id: 6,
@@ -172,7 +167,6 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
-  // The email_queue table comes from schema.sql, which is safe to replay.
   { id: 12, name: '012_email_queue', run: () => {} },
   {
     id: 13,
@@ -345,21 +339,21 @@ export const MIGRATIONS: Migration[] = [
     id: 27,
     name: '027_record_imports',
     // A person imports their own records back, each into its own record type, staged first and undoable (ADR-0019). The
-    // two tables come from schema.sql, which is safe to replay. Nothing already written is read, moved or reshaped.
+    // two tables come from schema.sql. Nothing already written is read, moved or reshaped.
     run: () => {},
   },
   {
     id: 28,
     name: '028_report_definitions',
-    // Saved reports (ADR-0020): a report's choices kept under a name, never its data. The table comes from schema.sql,
-    // which is safe to replay. Nothing already written is read, moved or reshaped.
+    // Saved reports (ADR-0020): a report's choices kept under a name, never its data. The table comes from schema.sql.
+    // Nothing already written is read, moved or reshaped.
     run: () => {},
   },
   {
     id: 29,
     name: '029_error_report_snapshots',
     // Financial error reports filed and compared (ADR-0021). The tables, and the triggers that keep a filed report as it
-    // was filed, come from schema.sql, which is safe to replay; the boundary keeps a report, its type and its file in one
+    // was filed, come from schema.sql; the boundary keeps a report, its type and its file in one
     // Unit Instance. Nothing already written is read, moved or reshaped: the queue's cases stay as they are.
     run: (db) => instanceBoundaryTriggers(db),
   },
@@ -368,14 +362,14 @@ export const MIGRATIONS: Migration[] = [
     name: '030_case_guidance',
     // Guidance on file for the case diagnoser (ADR-0022): command SOPs, validated SME workflows, validated past cases and,
     // service-wide, cited official policy and system guidance. The table and the triggers that keep an entry as it was put
-    // on file come from schema.sql, which is safe to replay; the boundary keeps a validated case and its entry in one Unit
+    // on file come from schema.sql; the boundary keeps a validated case and its entry in one Unit
     // Instance. Nothing already written is read, moved or reshaped: a diagnosis is derived on read, never stored.
     run: (db) => instanceBoundaryTriggers(db),
   },
   {
     id: 31,
     name: '031_duty_records',
-    // Duty as a record of its own (ADR-0023). The duties table comes from schema.sql, which is safe to replay; the
+    // Duty as a record of its own (ADR-0023). The duties table comes from schema.sql; the
     // boundary keeps a duty, its type and its scoring version in one Unit Instance, and its start and end are kept in
     // order as every record's are (ADR-0018). The move history widens to name duty, so an activity that was a duty can be
     // moved to it by its owner and back. Nothing already written moves: an activity logged as duty stays one until its
@@ -391,7 +385,7 @@ export const MIGRATIONS: Migration[] = [
     name: '032_duty_review',
     // Duty is reviewed (ADR-0024). A duty gains who set its approved points apart from the calculated ones, when
     // and why; a database that had the duties table before these columns gets them here, with the check schema.sql gives a
-    // new one. Its review history (duty_reviews) comes from schema.sql, which is safe to replay, and the boundary keeps a
+    // new one. Its review history (duty_reviews) comes from schema.sql, and the boundary keeps a
     // review in its duty's Unit Instance. The standard SNCO and SNCOIC roles of every unit gain the review permissions the
     // role template now gives them, so duty already waiting has reviewers: a role a unit made itself is left as it is, one
     // it cut back gains nothing it was cut back from, and no role gains the permission to approve one's own duty. No row
@@ -421,7 +415,7 @@ export const MIGRATIONS: Migration[] = [
       if (!have.has('description')) db.exec('ALTER TABLE attachments ADD COLUMN description TEXT CHECK (description IS NULL OR length(description) <= 500)');
     },
   },
-  // The new ephemeral challenge table and its index are created idempotently by schema.sql. No existing rows change.
+  // The ephemeral challenge table and its index come from schema.sql. No existing rows change.
   { id: 34, name: '034_durable_passkey_challenges', run: () => {} },
   {
     id: 35,
@@ -432,7 +426,7 @@ export const MIGRATIONS: Migration[] = [
     // with the checks schema.sql gives a new one. Every counseling already written is final at revision 1, as it read to
     // its Marine the moment it was written, with no finalization stamp or particulars, because nothing recorded them: its
     // worksheet says so. No row is removed or reshaped, and no counseling's text, people, unit or acknowledgement is
-    // touched. Its amendment history (counseling_revisions) comes from schema.sql, which is safe to replay, and the
+    // touched. Its amendment history (counseling_revisions) comes from schema.sql, and the
     // boundary keeps an amendment in its counseling's Unit Instance.
     run: (db) => {
       const have = columnsOf(db, 'counselings');
@@ -457,7 +451,7 @@ export const MIGRATIONS: Migration[] = [
     // A database that had the trainings table before these columns gets them here, with the checks schema.sql gives a new
     // one, last and in its order. Every training already written has no course code and nothing verified: its values are
     // what its person typed, and nothing is guessed from a title. The approved sources, their catalogs and their entries
-    // come from schema.sql, which is safe to replay; they are the service's, not a Unit Instance's, so no boundary trigger
+    // come from schema.sql; they are the service's, not a Unit Instance's, so no boundary trigger
     // is needed. No row is removed or reshaped.
     run: (db) => {
       const have = columnsOf(db, 'trainings');
@@ -472,7 +466,7 @@ export const MIGRATIONS: Migration[] = [
   },
   // Drafts (ADR-0030). A form its author saves to finish later, a goal, an award, a training entry, a task or a
   // change to a Marine's assignment, is kept in form_drafts until it is sent through its kind's own route, discarded or
-  // left 90 days. The table and its indexes come from schema.sql, which is safe to replay. Every other draft stays where it
+  // left 90 days. The table and its indexes come from schema.sql. Every other draft stays where it
   // always was: a counseling's stage, a report package with no revision, correspondence not sent, an entry from work not
   // kept. A draft about a Marine names its unit, checked when it is saved; no boundary trigger, as with report_drafts
   // (ADR-0008). No row is removed or reshaped.
@@ -635,7 +629,7 @@ export const MIGRATIONS: Migration[] = [
     id: 45,
     name: '045_fitness_reports',
     // The fitness reports a Marine received, as they copy them off their Master Brief Sheet (ADR-0047). The table and
-    // its index come from schema.sql, which is safe to replay; every column's range is checked there. Nothing already
+    // its index come from schema.sql; every column's range is checked there. Nothing already
     // written is read, moved or reshaped, and no report's standing is stored: it is worked on read. Rolled back by
     // restoring the pre-upgrade copy with the previous build.
     run: () => {},
@@ -645,7 +639,7 @@ export const MIGRATIONS: Migration[] = [
     name: '046_team_messages',
     // A leader's team message kept as it was sent, who it went to, and the files it carried as email attachments
     // (ADR-0049). The three tables, their indexes and the triggers that keep a message and its files as sent come from
-    // schema.sql, which is safe to replay. Nothing already written is read, moved or reshaped; messages sent before this
+    // schema.sql. Nothing already written is read, moved or reshaped; messages sent before this
     // build were never kept and stay so. Rolled back by restoring the pre-upgrade copy with the previous build.
     run: () => {},
   },
@@ -654,7 +648,7 @@ export const MIGRATIONS: Migration[] = [
     name: '047_console_settings',
     // Each setting's history, the requests to change a security-relevant limit, timed announcements and maintenance
     // planned ahead (ADR-0053). The four tables, their indexes and the trigger that keeps a change as it was made come
-    // from schema.sql, which is safe to replay. The one announcement the settings held becomes the first announcement,
+    // from schema.sql. The one announcement the settings held becomes the first announcement,
     // shown from now until withdrawn, and leaves the settings; nothing else is read, moved or reshaped. Rolled back by
     // restoring the pre-upgrade copy with the previous build.
     run: (db) => carryLegacyAnnouncement(db),
@@ -663,7 +657,7 @@ export const MIGRATIONS: Migration[] = [
     id: 48,
     name: '048_jobs_and_daily_counts',
     // Each scheduled job's runs, and each Unit Instance's and the service's counts day by day (ADR-0054). The three tables
-    // and their indexes come from schema.sql, which is safe to replay. The index on when each audit entry was written
+    // and their indexes come from schema.sql. The index on when each audit entry was written
     // keeps a day's count a read of that day's entries. Nothing already written is read, moved or reshaped: the first
     // count fills the last 30 days from the trail. Rolled back by restoring the pre-upgrade copy with the previous build.
     run: (db) => db.exec('CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at, org_id, unit_id)'),

@@ -56,7 +56,6 @@ export function tableDefinitions(sql: string): string[] {
   return parts.sort();
 }
 
-/** The shape of every table, index, trigger and view in the database. */
 export function schemaShape(db: Db): SchemaShape {
   const rows = db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL ORDER BY type, name").all() as Array<{ type: string; name: string; sql: string }>;
   const shape: SchemaShape = {};
@@ -91,7 +90,6 @@ export function shapeDifferences(first: SchemaShape, second: SchemaShape): Shape
   return out;
 }
 
-/** The differences as lines a person can read, at most `limit` of them. */
 export function describeDifferences(differences: ShapeDifference[], limit = 20): string {
   const lines = differences.slice(0, limit).map((d) => {
     if (d.only === 'first') return `${d.object}: only in the first`;

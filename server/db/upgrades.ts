@@ -21,7 +21,6 @@ const NOT_COUNTED = new Set([
 ]);
 
 export interface RowCounts {
-  /** Rows in each table counted. */
   tables: Record<string, number>;
   /** Rows each Unit Instance holds, by table: tables that name it (org_id), and tables that name one of its units (unit_id). */
   instances: Record<string, Record<string, number>>;

@@ -9,11 +9,6 @@ import { auditAppendOnlyTriggers } from './triggers.ts';
 import { MIGRATIONS } from './migrations.ts';
 import type { MigrationRun } from '../../shared/api/platform.ts';
 
-/**
- * Bringing a database up to this build's schema: the base schema, the migrations it has not run, each in its history,
- * and the ranks.
- */
-
 /** What `migration_audited_through` holds for a database created by this start whose creation is not audited yet. */
 export const NEW_DATABASE = 'new';
 

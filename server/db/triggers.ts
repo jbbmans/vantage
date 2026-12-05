@@ -3,11 +3,6 @@ import { REDACTED } from '../../shared/constants.ts';
 import { type Db, columnsOf, orgOf } from './common.ts';
 
 /**
- * The other rules the database keeps itself: the shape of a discussion, the append-only audit log, membership and
- * personnel history, billets and their holders, and timeframes.
- */
-
-/**
  * What the database keeps of a discussion's shape (ADR-0031), as the second line behind the code: an answer is on its
  * request's record, and what a request, an answer or an assignment note said is never rewritten, except by a retention
  * schedule's redaction. A reference to a request that is not there yet passes, as an archive loads table by table.

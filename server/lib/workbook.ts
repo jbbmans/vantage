@@ -33,9 +33,9 @@ function decode(text: string): string {
 }
 
 /**
- * Each <tag …>body</tag> or <tag …/> in order, found by scanning forward once. The global lazy patterns this replaces
- * rescanned to the end of the part from every unterminated opening tag, so a workbook of a few hundred bytes
- * ('<row>' repeated) held the server for seconds. A missing close ends the scan: no later element can have one either.
+ * Each <tag …>body</tag> or <tag …/> in order, found by scanning forward once. A global lazy pattern rescans to the end
+ * of the part from every unterminated opening tag, so a workbook of a few hundred bytes ('<row>' repeated) holds the
+ * server for seconds. A missing close ends the scan: no later element can have one either.
  */
 function* elements(xml: string, tag: string): Generator<{ attrs: string; body: string }> {
   const open = `<${tag}`;

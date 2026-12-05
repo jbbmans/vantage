@@ -46,7 +46,6 @@ export class Spool {
     if (this.#file ? this.#held >= SPOOL_FLUSH : this.bytes > SPOOL_IN_MEMORY) await this.#flush();
   }
 
-  /** Whether it moved to disk. */
   get onDisk() { return this.#path !== null; }
 
   async #flush(): Promise<void> {
@@ -88,7 +87,6 @@ export class Spool {
     }
   }
 
-  /** Drops what it holds, its file and its directory with it. */
   async discard(): Promise<void> {
     this.#chunks = [];
     this.#held = 0;
