@@ -128,7 +128,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     // Kept as an activity when told it reads like an award or training: it is not offered for a move later (ADR-0015).
     const body = { ...payload()!, ...(kept ? { kind_confirmed: true } : {}) };
     try {
-      const saved = await create.mutateAsync(body) as { id?: string } | undefined;
+      const saved = await create.mutateAsync(body);
       capture.current?.completed({
         had_measure: body.quantity != null || body.dollar_amount != null,
         had_outcome: Boolean(record.result),
@@ -137,7 +137,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
       });
       capture.current = null;
       // A slip of the thumb is one tap to take back: the entry goes to the recycle bin, as a delete does.
-      toast.success('Activity logged.', saved?.id ? { label: 'Undo', onClick: () => { remove.mutateAsync(saved.id!).then(() => toast.info('Entry removed. It is in the recycle bin for 30 days.')).catch((e) => toast.error(errorText(e))); } } : undefined);
+      toast.success('Activity logged.', saved?.id ? { label: 'Undo', onClick: () => { remove.mutateAsync(saved.id).then(() => toast.info('Entry removed. It is in the recycle bin for 30 days.')).catch((e) => toast.error(errorText(e))); } } : undefined);
       writeDraft(key, null);
       onOpenChange(false);
     } catch (err) {
@@ -162,7 +162,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     setSaving(true);
     const body = payload()!;
     try {
-      const saved = await (to === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', body, to), visibility: record.visibility, unit_id: record.unit_id }) as { id?: string } | undefined;
+      const saved = await (to === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', body, to), visibility: record.visibility, unit_id: record.unit_id });
       capture.current?.completed({ had_measure: body.quantity != null || body.dollar_amount != null, had_outcome: Boolean(record.result), ai_assisted: aiUsed, source: aiUsed ? 'ai_draft' : 'manual' });
       capture.current = null;
       // The page opens an award or a course named by ?open= (src/pages/Career.tsx), so Open goes to the entry itself.
@@ -180,14 +180,14 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
     } finally { setSaving(false); }
   };
 
-  const applyAi = (out: Record<string, any>) => {
+  const applyAi = (out: Record<string, unknown>) => {
     const next: Record<string, unknown> = {};
     for (const [src, dst] of [['title', 'title'], ['date', 'date'], ['action_amount', 'quantity'], ['action_unit', 'unit_label'], ['transaction_value', 'dollar_amount'], ['organization', 'organization'], ['system', 'system'], ['result', 'result'], ['status', 'status']]) {
       if (out[src] != null && out[src] !== '') next[dst] = out[src];
     }
-    if (categoryNames(cfg).includes(out.category)) next.category = out.category;
-    if (EVAL_AREAS.includes(out.evaluation_area)) next.eval_area = mapAreaToTrack(out.evaluation_area, track);
-    if (valueType(out.dollar_type, cfg)) next.dollar_type = out.dollar_type;
+    if (typeof out.category === 'string' && categoryNames(cfg).includes(out.category)) next.category = out.category;
+    if (typeof out.evaluation_area === 'string' && EVAL_AREAS.includes(out.evaluation_area)) next.eval_area = mapAreaToTrack(out.evaluation_area, track);
+    if (typeof out.dollar_type === 'string' && valueType(out.dollar_type, cfg)) next.dollar_type = out.dollar_type;
     setOverrides((o) => ({ ...o, ...next }));
     setExpanded(true);
     setAiUsed(true);

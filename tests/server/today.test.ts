@@ -157,4 +157,6 @@ test('the masthead says how many things need the person, how many are overdue, a
   const paused = todayList({ today: TODAY, me: ME, tasks: [task('p', { status: 'waiting' })] });
   assert.equal(needsLede(paused), 'Nothing needs you right now. 1 is waiting on someone else.', 'a waiting task is counted as waiting');
   assert.equal(needsLede(one, { capped: true }), '1 or more things need you, 1 of them overdue.');
+  assert.equal(needsLede(one, { capped: true, overdueCapped: true }), '1 or more things need you, 1 or more of them overdue.');
+  assert.equal(needsLede(empty, { overdueCapped: true }), 'Nothing needs you right now.', 'nothing overdue is said of nothing');
 });

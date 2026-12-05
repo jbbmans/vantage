@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, logout, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Record timeframes (ADR-0018): an activity, a course or an award takes a start and an end, an activity or a
@@ -104,6 +104,9 @@ test('KB-09: a duty time that is not one takes focus, and the form says it once'
 });
 
 test('a course runs from its first day to its last, and an award names the period it recognizes', async ({ page }) => {
+  // A new Marine's training and awards are only this test's, so each is on the first page of its list.
+  await logout(page);
+  await registerAs(page, unique('tframe'));
   const course = unique('Sergeants Course ');
   await page.goto('/career/training');
   await page.getByRole('button', { name: 'New training' }).first().click();
@@ -127,7 +130,7 @@ test('a course runs from its first day to its last, and an award names the perio
   await award.getByLabel('Period start').fill('2026-01-01');
   await award.getByRole('button', { name: 'Add award' }).click();
   await toast(page, 'Award added.');
-  await expect(page.getByText('01 Jan 26 – 30 Jun 26').first()).toBeVisible();
+  await expect(page.locator('article').filter({ hasText: name }).getByText('01 Jan 26 – 30 Jun 26')).toBeVisible();
 });
 
 test('on a phone the dates stack and nothing scrolls sideways', async ({ page }) => {

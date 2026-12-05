@@ -10,6 +10,7 @@ import { audit, verifyAuditChain } from '../services/audit.ts';
 import { buildInventory } from '../services/privacyInventory.ts';
 import { verifyAllCases } from '../services/caseSeal.ts';
 import { createWorkspace, demoStatus, workspaceOf, purgeWorkspace, sampleSheet, type Persona } from '../services/demo.ts';
+import type { DemoGovernance } from '../../shared/api/demo.ts';
 
 export const demoRouter = Router();
 
@@ -67,7 +68,7 @@ demoRouter.get('/governance', requireAuth, wrap((req, res) => {
     inventory: { ...inventory, tables: inventory.tables.map((t) => ({ ...t, rows: null })) },
     caseHistories: verifyAllCases(req.ctx).ok,
     auditChain: verifyAuditChain(req.ctx).ok,
-  });
+  } satisfies DemoGovernance);
 }));
 
 /** The synthetic sheet a section lead can import, to watch a tasker arrive. */

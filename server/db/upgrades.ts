@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
-import type { DatabaseState, UpgradeCopy } from './copies.ts';
+import type { CountChange } from '../../shared/api/orgs.ts';
+import type { UpgradeRecord } from '../../shared/api/platform.ts';
 
 type Db = Database.Database;
 
@@ -26,35 +27,7 @@ export interface RowCounts {
   instances: Record<string, Record<string, number>>;
 }
 
-export interface CountChange { table: string; before: number; after: number | null; intended?: boolean }
-
-export interface UpgradeRecord {
-  id: string;
-  at: string;
-  kind: 'schema';
-  /** The version of Vantage that ran it. */
-  version: string;
-  schema: { from: number; to: number };
-  /** verified: no table lost rows. changed: some did. failed: a migration threw, and the start stopped. */
-  status: 'verified' | 'changed' | 'failed';
-  ms: number;
-  migrations: number[];
-  failed?: { id: number; name: string; error: string };
-  /** Tables whose service-wide count fell, or that are gone. */
-  service: CountChange[];
-  /** Unit Instances that hold fewer rows than before, and in which tables. */
-  instances: Array<{ org_id: string; changes: CountChange[] }>;
-  /** How many tables were counted. */
-  checked: number;
-  /** Written to the audit trail by the start that ran it (auditUpgrades). */
-  audited: boolean;
-  /** A Vantage Administrator looked at the losses and said so. */
-  reviewed?: { at: string; by: string; byName: string; note: string } | null;
-  /** The copy of the database the start kept before it migrated, checked and with its SHA-256 (ADR-0041). Absent before it was kept. */
-  copy?: UpgradeCopy | null;
-  /** For a failed upgrade, the database as the start left it: the next start reuses `copy` only while it still is (ADR-0041). */
-  left?: DatabaseState;
-}
+export type { CountChange, UpgradeRecord };
 
 const UPGRADES_KEPT = 50;
 const INSTANCES_KEPT = 200;

@@ -7,19 +7,20 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
-import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE, type CountChange, type HealthCheck, type HealthStatus, type InstanceOperations, type UpgradeStatus, type WithheldFlag } from '@/components/InstanceOperations';
+import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE } from '@/components/InstanceOperations';
 import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { platformHistory } from './sections';
 import { useAdmin } from './useAdmin';
-import type { MaintenanceReport } from './maintenanceBanner';
 import { HistoryDisclosure, HistoryTable, useHistoryRefresh } from '@/components/SettingHistory';
 import { NOTICES_KEY } from '@/components/AnnouncementBanner';
 import { fromLocalInput, toLocalInput } from '@/components/Announcements';
 import { SCHEDULED_MAINTENANCE_MESSAGE, type ScheduledMaintenance, type ScheduledMaintenanceState } from '../../shared/announcements';
 import { usePlatformCan } from './people';
 import { NO_VALUE } from '../../shared/metrics';
+import type { InstanceOperations, UpgradeStatus } from '../../shared/api/orgs';
+import type { InstanceFlagStatus, MaintenanceReport, OperationsReport, ProviderCheck, RuntimeFlag, UpgradeRecord } from '../../shared/api/platform';
 
 /**
  * The Vantage Administrator console's operations pages (ADR-0011): the service's health, its sign-in health, its feature
@@ -36,23 +37,11 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
 
 // Operations
 
-export interface MigrationRun { id: number; name: string; at: string; ms: number; version: string }
-export interface BackupRecord { at: string; method: 'browser' | 'server'; bytes: number | null; by: string | null; file: string | null; sha256?: string | null; verified?: boolean; trail?: 'verified' | 'broken' | 'not_checked' }
-export interface DrillRecord { id: string; at: string; ok: boolean; failure: string | null; refused?: string | null; stopped?: boolean; backup: { file: string } }
-export interface JobState { name: string; label: string; everyMs: number; runs: number; failures: number; consecutiveFailures: number; lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; lastMs: number | null; overdue: boolean; status: HealthStatus }
-export interface OperationsReport {
-  health: { checkedAt: string; status: HealthStatus; checks: HealthCheck[]; process: { uptime: number; rssBytes: number; heapUsedBytes: number } };
-  version: { version: string; build: string; client: string | null; node: string; startedAt: string | null; uptime: number; releases: Array<{ version: string; build: string; client: string | null; firstStartedAt: string }> };
-  schema: { code: number; database: number; state: 'current' | 'behind' | 'ahead'; historySince: { at: string; schema: number } | null; catalog: Array<{ id: number; name: string; applied: boolean; run: MigrationRun | null }>; notes: string[] };
-  backups: { state: 'fresh' | 'stale' | 'never'; last: BackupRecord | null; ageHours: number | null; maxAgeHours: number; browserBackups: boolean; history: BackupRecord[]; drills: DrillRecord[]; lastArchiveExport: string | null; lastArchiveImport: string | null };
-  jobs: JobState[];
-}
-
 export const SCHEMA_TONE: Record<OperationsReport['schema']['state'], Tone> = { current: 'good', behind: 'bad', ahead: 'warn' };
 export const BACKUP_TONE: Record<OperationsReport['backups']['state'], Tone> = { fresh: 'good', stale: 'warn', never: 'warn' };
 
 export function Operations() {
-  const { data, isPending, error, refetch, isFetching } = useAdmin<OperationsReport>('operations', api.platformOperations);
+  const { data, isPending, error, refetch, isFetching } = useAdmin('operations', api.platformOperations);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const { health, version, schema, backups, jobs } = data;
@@ -104,29 +93,17 @@ export function Operations() {
 
 // Unit Instance operations (ADR-0014)
 
-export interface UpgradeRecordView {
-  id: string; at: string; version: string; schema: { from: number; to: number }; status: UpgradeStatus; ms: number; migrations: number[];
-  failed?: { id: number; name: string; error: string }; service: CountChange[]; instances: Array<{ org_id: string; changes: CountChange[] }>; checked: number;
-  reviewed?: { at: string; by: string; byName: string; note: string } | null;
-}
-interface InstanceOperationsReport {
-  service: { health: { checkedAt: string; status: HealthStatus }; version: { version: string; build: string }; schema: { code: number; database: number; state: 'current' | 'behind' | 'ahead' }; upgrades: UpgradeRecordView[] };
-  instances: InstanceOperations[];
-  summary: { instances: number; health: Record<string, number>; upgrade: Record<string, number>; backup: Record<string, number> };
-  canReview: boolean;
-}
-
 export const UPGRADE_RESULT: Record<UpgradeStatus, { label: string; tone: Tone }> = { verified: { label: 'Rows kept', tone: 'good' }, changed: { label: 'Rows changed', tone: 'warn' }, failed: { label: 'Failed', tone: 'bad' } };
 const needsAttention = (i: InstanceOperations) => i.health.status === 'warn' || i.health.status === 'fail' || i.upgrade.state !== 'current' || i.backup.state !== 'fresh';
 
 export function InstanceOperationsPage() {
-  const { data, isPending, error, refetch, isFetching } = useAdmin<InstanceOperationsReport>('instance-operations', api.platformInstanceOperations);
+  const { data, isPending, error, refetch, isFetching } = useAdmin('instance-operations', api.platformInstanceOperations);
   const [query, setQuery] = useState(''); const [onlyAttention, setOnlyAttention] = useState(false);
   // A Unit Instance's tile on the home opens its operations here (?open=), and closing them leaves the address clean.
   const [params, setParams] = useSearchParams();
   const openId = params.get('open');
   const setOpenId = (id: string | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('open', id); else next.delete('open'); return next; }, { replace: true });
-  const [reviewing, setReviewing] = useState<UpgradeRecordView | null>(null);
+  const [reviewing, setReviewing] = useState<UpgradeRecord | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const { service, instances, summary, canReview } = data;
@@ -137,7 +114,7 @@ export function InstanceOperationsPage() {
   const toReview = service.upgrades.filter((u) => u.status !== 'verified' && !u.reviewed);
   const attention = (summary.health.warn ?? 0) + (summary.health.fail ?? 0);
   const notFresh = summary.instances - (summary.backup.fresh ?? 0);
-  const reviewButton = (u: UpgradeRecordView | undefined) => (u && canReview && u.status !== 'verified' && !u.reviewed
+  const reviewButton = (u: UpgradeRecord | undefined) => (u && canReview && u.status !== 'verified' && !u.reviewed
     ? <Button size="sm" onClick={() => setReviewing(u)}>Mark reviewed</Button> : null);
   return (
     <div className="space-y-4">
@@ -182,7 +159,7 @@ export function InstanceOperationsPage() {
 }
 
 /** Marking an upgrade that failed or lost rows reviewed, with what was found: from Instance operations and the Database page. */
-export function ReviewUpgradeDialog({ upgrade, names, onClose, onDone }: { upgrade: UpgradeRecordView | null; names: Map<string, string>; onClose: () => void; onDone: () => void }) {
+export function ReviewUpgradeDialog({ upgrade, names, onClose, onDone }: { upgrade: UpgradeRecord | null; names: Map<string, string>; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const qc = useQueryClient();
   const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const reviewing = upgrade;
@@ -211,23 +188,10 @@ export function ReviewUpgradeDialog({ upgrade, names, onClose, onDone }: { upgra
 
 // Sign-in health
 
-interface CrlStatus { file: string; issuer: string | null; thisUpdate: string | null; nextUpdate: string | null; error: string | null; status: HealthStatus }
-interface SignInReport {
-  checkedAt: string; status: HealthStatus; checks: HealthCheck[];
-  methods: { password: boolean; passkey: boolean; cac: { mode: 'off' | 'direct' | 'proxy'; exclusive: boolean; autoProvision: boolean; revocation: string | null; stepUp: boolean }; oidc: { enabled: boolean; exclusive: boolean; linkBy: string; autoProvision: boolean } };
-  cac: { mode: 'off' | 'direct' | 'proxy'; revocation: string | null; crls: CrlStatus[]; cas: Array<{ subject: string; validTo: string; status: HealthStatus }>; lastSignIn: string | null; policyOids: number };
-  oidc: { enabled: boolean; issuerHost: string | null; label: string | null; linkBy: string; exclusive: boolean; lastSignIn: string | null };
-  lockout: { attempts: number; minutes: number; lockedNow: number };
-  coverage: { staff: number; staffWithoutSecondFactor: number; managers: number; managersPasswordOnly: number };
-  last24h: { signIns: Record<string, number>; lockouts: number; cacRejected: number; oidcRejected: number; consoleRefused: number; stepUpRefused: number };
-  sessions: { open: number; byMethod: Record<string, number> };
-}
-interface ProviderCheck { ok: boolean; issuer?: string; authorizationHost?: string; keys?: number; error?: string; checkedAt: string }
-
 const METHOD_LABEL: Record<string, string> = { password: 'Password', 'password+totp': 'Password and authenticator', passkey: 'Passkey', cac: 'CAC', oidc: 'Organization sign-in' };
 
 export function SignInHealth() {
-  const { data, isPending, error, refetch, isFetching } = useAdmin<SignInReport>('sign-in-health', api.platformSignInHealth);
+  const { data, isPending, error, refetch, isFetching } = useAdmin('sign-in-health', api.platformSignInHealth);
   const toast = useToast();
   const can = usePlatformCan();
   const [probe, setProbe] = useState<ProviderCheck | null>(null); const [probing, setProbing] = useState(false);
@@ -297,15 +261,10 @@ export function SignInHealth() {
 
 // Feature flags
 
-interface RuntimeFlag { key: string; label: string; hint: string; settings: string[]; on: boolean; blockedBy: string | null; reaches: { destination: string; mcen: 'refused' | 'approval' | 'enterprise' } | null; changedAt: string | null; changedBy: string | null }
-interface EnvironmentFlag { key: string; label: string; on: boolean; value?: string; settings: string[]; hint: string }
-interface InstanceFlagReport { flags: Array<{ key: string; label: string; hint: string; serviceOn: boolean }>; withheld: WithheldFlag[] }
-interface FlagReport { profile: string; runtime: RuntimeFlag[]; selfServiceUnitLimit: number; environment: EnvironmentFlag[]; instances: InstanceFlagReport }
-
 const REACH: Record<NonNullable<RuntimeFlag['reaches']>['mcen'], string> = { enterprise: 'an enterprise service', approval: 'a connection MCEN must approve', refused: 'a connection MCEN refuses' };
 
 export function FeatureFlags() {
-  const { data, isPending, error, refetch } = useAdmin<FlagReport>('flags', api.platformFlags);
+  const { data, isPending, error, refetch } = useAdmin('flags', api.platformFlags);
   const can = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const [pending, setPending] = useState<{ flag: RuntimeFlag; on: boolean } | null>(null);
@@ -370,8 +329,8 @@ export function FeatureFlags() {
  * A feature withheld from one Unit Instance, with a reason its Lead Unit Managers are told (ADR-0014). Withholding never
  * turns on for one Unit Instance what the service has off.
  */
-function InstanceFlags({ report, editable, refresh }: { report: InstanceFlagReport; editable: boolean; refresh: () => void }) {
-  const { data: orgs } = useAdmin<{ organizations: Array<{ id: string; name: string; status: string }> }>('orgs', api.platformOrgs);
+function InstanceFlags({ report, editable, refresh }: { report: InstanceFlagStatus; editable: boolean; refresh: () => void }) {
+  const { data: orgs } = useAdmin('orgs', api.platformOrgs);
   const toast = useToast(); const qc = useQueryClient();
   const [draft, setDraft] = useState({ orgId: '', flag: '', reason: '' });
   const [confirm, setConfirm] = useState<null | { orgId: string; orgName: string; flag: string; label: string; withheld: boolean; reason: string }>(null);
@@ -428,8 +387,6 @@ function InstanceFlags({ report, editable, refresh }: { report: InstanceFlagRepo
 
 // Controlled maintenance
 
-export interface TaskResult { task: string; label: string; ok: boolean; summary: string; detail: string[]; ms: number; at: string }
-
 const STEP_LABEL: Record<string, string> = {
   maintenance_on: 'Started maintenance', maintenance_off: 'Ended maintenance', maintenance_task: 'Ran a task', database_upkeep: 'Scheduled upkeep',
   maintenance_scheduled: 'Scheduled maintenance', maintenance_rescheduled: 'Rescheduled maintenance', maintenance_window_cancelled: 'Cancelled scheduled maintenance',
@@ -437,7 +394,7 @@ const STEP_LABEL: Record<string, string> = {
 };
 
 export function Maintenance() {
-  const { data, isPending, error, refetch } = useAdmin<MaintenanceReport>('maintenance', api.platformMaintenanceState);
+  const { data, isPending, error, refetch } = useAdmin('maintenance', api.platformMaintenanceState);
   const can = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient();
   const [draft, setDraft] = useState({ reason: '', message: '', until: '' });

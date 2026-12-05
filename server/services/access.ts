@@ -5,6 +5,7 @@ import { audit } from './audit.ts';
 import { notify, notifyOrg } from './notifications.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { getOrg, orgSettings } from './organizations.ts';
+import type { AccessGrant } from '../../shared/api/orgs.ts';
 
 /**
  * Vantage access (ADR-0006): the only way Vantage staff see inside an organization. A staff member asks, with a reason
@@ -18,12 +19,7 @@ export const ACCESS_MAX_MINUTES = 1440;
 /** A request no Lead Unit Manager answers lapses after a day, so an old ask cannot be approved into a surprise. */
 export const PENDING_TTL_MS = 24 * 3600_000;
 
-export interface AccessGrant {
-  id: string; org_id: string; org_name: string; staff_user_id: string; staff_name: string; reason: string; minutes: number;
-  status: 'pending' | 'active' | 'denied' | 'revoked' | 'expired' | 'ended' | 'withdrawn';
-  requested_at: string; decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null;
-  starts_at: string | null; expires_at: string | null; ended_at: string | null; ended_by: string | null;
-}
+export type { AccessGrant };
 
 const SELECT = `SELECT g.*, o.name AS org_name, s.first_name || ' ' || s.last_name AS staff_name, d.first_name || ' ' || d.last_name AS decided_by_name
   FROM access_grants g JOIN organizations o ON o.id = g.org_id JOIN users s ON s.id = g.staff_user_id LEFT JOIN users d ON d.id = g.decided_by`;

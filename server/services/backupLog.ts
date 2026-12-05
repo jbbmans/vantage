@@ -1,5 +1,6 @@
 import type { Db } from '../db/index.ts';
 import { metaGet, metaSet } from '../db/index.ts';
+import type { BackupRecord } from '../../shared/api/platform.ts';
 
 /**
  * The backups Vantage knows were taken: a download from the Vantage Administrator console, or `scripts/backup.ts` on the
@@ -8,35 +9,7 @@ import { metaGet, metaSet } from '../db/index.ts';
  * (I-09). Only this module and scripts/backup.ts write it; it imports nothing beyond the database helpers, so the script
  * can use it without starting the application.
  */
-export interface BackupRecord {
-  at: string;
-  method: 'browser' | 'server';
-  bytes: number | null;
-  /** Who took it from the console. A server backup is taken by whoever runs the script, which Vantage cannot see. */
-  by: string | null;
-  /** The copy's file name, without its directory. */
-  file: string | null;
-  /**
-   * The newest audit entry the copy holds: what a restore from it goes back to, and how a Unit Instance's changes since
-   * are counted (ADR-0014). Absent on a backup recorded before it was kept.
-   */
-  seq?: number | null;
-  /**
-   * False until the backup is in the audit trail. A console backup is audited as it is taken; one taken on the server is
-   * audited by the running service, which holds the key the trail is sealed with (auditServerBackups). Absent on a
-   * backup recorded before it was kept, which is never audited after the fact.
-   */
-  audited?: boolean;
-  /**
-   * The copy's SHA-256 as it was taken (ADR-0041): how a file brought back later is matched to this record, and told from
-   * one that changed since. Absent on a backup recorded before it was kept.
-   */
-  sha256?: string | null;
-  /** True when the copy passed the backup check as it was taken; a copy that fails is never recorded. Absent before it was kept. */
-  verified?: boolean;
-  /** Whether the copy's audit trail verified as it was taken, or could not be checked there (no VANTAGE_SECRET for the script). */
-  trail?: 'verified' | 'broken' | 'not_checked';
-}
+export type { BackupRecord };
 
 const KEPT = 20;
 

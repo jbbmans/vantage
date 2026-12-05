@@ -201,6 +201,79 @@ test('Activities keeps search and period in view, and folds the other filters be
   await expect(page.getByRole('combobox', { name: 'Quality filter' })).toHaveText('All entries');
 });
 
+/** One's own entries, put there in one import as the CSV dialog sends them. */
+async function importOwn(page: Page, rows: Array<Record<string, unknown>>) {
+  const res = await page.request.post('/api/records/activities/import', { headers: { 'x-vantage-client': '1' }, data: { rows } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  expect((await res.json()).created).toBe(rows.length);
+}
+const shown = (page: Page) => page.getByRole('status').filter({ hasText: /^Showing / });
+
+test('Activities reads a page at a time: Show more adds the rest, and the totals above cover every entry', async ({ page }) => {
+  await signUp(page, 'pager');
+  // 62 entries, the first newest; every other one says what came of it, and each is worth $10.
+  await importOwn(page, Array.from({ length: 62 }, (_, i) => ({
+    title: `Paged entry ${i + 1}`, date: new Date(Date.UTC(2026, 5, 30 - i)).toISOString().slice(0, 10), dollar_amount: 10, quantity: 1, result: i % 2 ? null : 'closed it out',
+  })));
+  await page.goto('/record/activities?period=all');
+  const table = page.getByRole('table', { name: 'Activities' });
+  await expect(shown(page)).toHaveText('Showing 50 of 62, newest first.');
+  await expect(table.locator('tbody tr')).toHaveCount(50);
+  // The totals are the server's, of all 62, not of the 50 on the page.
+  await expect(page.getByText('62 entries · $620 summable · 31 with an outcome')).toBeVisible();
+  await expect(table.getByRole('link', { name: 'Paged entry 51' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(shown(page)).toHaveText('Showing 62 of 62, newest first.');
+  await expect(table.locator('tbody tr')).toHaveCount(62);
+  // Focus goes to the first of the new rows, so a keyboard reader carries on from where they were.
+  await expect(table.getByRole('link', { name: /^Paged entry 51\b/ })).toBeFocused();
+  await expect(table.getByRole('link', { name: /^Paged entry 62\b/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expect(page.getByText('62 entries · $620 summable · 31 with an outcome')).toBeVisible();
+});
+
+test('Activities filters and searches on the server: the list and its count both narrow', async ({ page }) => {
+  await signUp(page, 'narrow');
+  await importOwn(page, [
+    { title: 'Audited the GTCC accounts', date: '2026-05-02', dollar_amount: 250, quantity: 4, result: 'zero findings' },
+    { title: 'The GTCC accounts audited', date: '2026-05-02', dollar_amount: 250, quantity: 4 },
+    { title: 'Briefed Bravo company on travel', date: '2026-05-03', result: 'all briefed' },
+    { title: 'Filed the travel claims', date: '2026-05-04' },
+    { title: 'Closed the ULO review', date: '2026-05-05', result: 'cleared' },
+  ]);
+  await page.goto('/record/activities?period=all');
+  await expect(shown(page)).toHaveText('Showing 5 of 5, newest first.');
+  await expect(page.getByText('5 entries · $500 summable · 3 with an outcome')).toBeVisible();
+
+  // Missing an outcome: the server's filter, so the count above the list follows it.
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const quality = page.getByRole('combobox', { name: 'Quality filter' });
+  await quality.click();
+  await page.getByRole('option', { name: 'Missing an outcome' }).click();
+  await expect(page).toHaveURL(/quality=needs-detail/);
+  await expect(shown(page)).toHaveText('Showing 2 of 2, newest first.');
+  await expect(page.getByText('2 entries · $250 summable · 0 with an outcome')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Filed the travel claims/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Briefed Bravo company/ })).toHaveCount(0);
+
+  // The two entries that read as the same work are counted in the choice and marked on the list.
+  await quality.click();
+  await page.getByRole('option', { name: 'Possible duplicates (2)' }).click();
+  await expect(shown(page)).toHaveText('Showing 2 of 2, newest first.');
+  await expect(page.getByRole('link', { name: /GTCC accounts/ })).toHaveCount(2);
+
+  // A search, lower case, finds what it names among all of them.
+  await page.locator('#record-filters').getByRole('button', { name: 'Clear filters' }).click();
+  await expect(shown(page)).toHaveText('Showing 5 of 5, newest first.');
+  await page.getByLabel('Search records').fill('bravo');
+  await expect(shown(page)).toHaveText('Showing 1 of 1, newest first.');
+  await expect(page.getByText('1 entries · $0 summable · 1 with an outcome')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Briefed Bravo company/ })).toBeVisible();
+  await page.getByLabel('Search records').fill('no such entry');
+  await expect(page.getByText('Nothing matches those filters', { exact: true })).toBeVisible();
+});
+
 test('the keyboard reaches every group, and the shortcut list names only what a Marine can open', async ({ page }) => {
   await signUp(page, 'keys');
   await page.keyboard.press('?');

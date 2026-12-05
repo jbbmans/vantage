@@ -6,7 +6,7 @@ import { canRead, type RecordRow } from '../authz/records.ts';
 import { orgPermissionsOf, type OrgPermission, type PlatformPermission } from '../../shared/permissions.ts';
 import {
   NOTICE_KINDS, NOTICE_RETENTION_DAYS, coalesces, groupOf, inAppLink, isMutableGroup, isNoticeKind, kindsIn,
-  type NoticeGroup, type NoticeKind, type NoticeRow,
+  type NoticeGroup, type NoticeKind, type NoticeRow, type NoticesResponse,
 } from '../../shared/notifications.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import { audit } from './audit.ts';
@@ -255,7 +255,7 @@ function filters(user: { id: string }, opts: { unread?: boolean; group?: NoticeG
 }
 
 /** A person's notices, newest first, each checked again; and how many unread ones they may still open. */
-export function listNotices(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListNoticesOptions) {
+export function listNotices(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListNoticesOptions): NoticesResponse {
   const check = checker(ctx, user, scope);
   const orgName = orgNames(ctx);
   const { where, params } = filters(user, opts);

@@ -16,8 +16,10 @@ export const ROLE_ENDING_DAYS = 14;
 export type HealthStatus = 'ok' | 'warn' | 'fail' | 'info';
 export type BackupState = 'fresh' | 'stale' | 'never' | 'not_yet';
 
+/** One check of the service's health report, as it words it. */
+export interface HealthCheck { id: string; label: string; status: HealthStatus; summary: string }
 /** A check that needs attention, as the health report words it. */
-export interface HomeAlert { id: string; label: string; status: HealthStatus; summary: string }
+export type HomeAlert = HealthCheck;
 
 export interface FileCount { files: number; bytes: number }
 

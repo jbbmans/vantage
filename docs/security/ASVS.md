@@ -99,7 +99,7 @@ are under `tests/browser`.
 | Section | Status | Evidence | Gaps |
 |---|---|---|---|
 | V1.1 Encoding and sanitization architecture | Met | Input decoded once by the JSON body parser and zod; output encoded by React and by `shared/csv.ts` at the point of use | — |
-| V1.2 Injection prevention | Met | Every query is a better-sqlite3 prepared statement with bound parameters; the few built SQL fragments are made from constants (`server/db/index.ts`, `server/authz/scope.ts`); no shell is run with user input; CSV formula cells written as text (`shared/csv.ts`), in report files too, and workbooks written as inline strings (ADR-0019, ADR-0020) | — |
+| V1.2 Injection prevention | Met | Every query is a better-sqlite3 prepared statement with bound parameters; the few built SQL fragments are made from constants (`server/db/boundary.ts`, `server/db/triggers.ts`, `server/db/common.ts`, `server/authz/scope.ts`); no shell is run with user input; CSV formula cells written as text (`shared/csv.ts`), in report files too, and workbooks written as inline strings (ADR-0019, ADR-0020) | — |
 | V1.3 Sanitization | Met | `server/lib/sanitizeHtml.ts` (allowlist, re-quoted attributes); link schemes checked as a browser reads them; remote images stripped; direct mail refuses private addresses (SSRF); tests `securityHardening`, `correspondenceParsing`, `stigControls` | — |
 | V1.4 Memory, string and unmanaged code | Not applicable | TypeScript on Node.js; no unmanaged code of Vantage's own | — |
 | V1.5 Safe deserialization | Met | JSON only, parsed by the platform; workbooks and archives charged by their real expanded size (`server/lib/zip.ts`, `server/lib/workbook.ts`); tests `workbook`, `parserFuzz` | — |

@@ -5,8 +5,10 @@ import { badRequest, forbidden } from '../lib/errors.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import {
   CLAIMED_CONDITIONS, DUTY_STATUSES, DUTY_STATUS_LABELS, dutyConditions, dutyFacts, dutyFromActivity, dutyProblems, isDecidedDuty, readsLikeDuty, scoreDuty,
-  type DutyScoringVersion, type DutyStatus,
+  type DutyCandidate, type DutyCandidatesResponse, type DutyOptionsResponse, type DutyScoringBasis, type DutyScoringVersion, type DutyStatus,
 } from '../../shared/duty.ts';
+import type { Duty } from '../../shared/types.ts';
+import type { DutyPage, DutySummary } from '../../shared/api/record.ts';
 import { rangeFields } from '../lib/dateRange.ts';
 import { isDrawnFromWork } from '../../shared/recordKinds.ts';
 import { listScoringPolicies, scoringToday } from './dutyScoring.ts';
@@ -23,6 +25,13 @@ import { NO_REVIEW_OPTIONS, dutyReviewOptions, type DutyReviewOptions } from '..
  */
 
 type Row = Record<string, unknown>;
+
+/**
+ * A duty as its table holds it (SELECT * FROM duties): its conditions and scoring basis as the JSON they are stored as,
+ * or already read back, and none of what a list adds beside it (withDutyNames).
+ */
+export type StoredDuty = Omit<Duty, 'conditions' | 'scoring_basis' | 'duty_type_name' | 'duty_type_code' | 'duty_type_active' | 'subject_name' | 'recorder_name' | 'reviewer_name' | 'overrider_name' | 'review'>
+  & { conditions: string | string[]; scoring_basis: string | DutyScoringBasis | null };
 
 interface DutyTypeRow { id: string; org_id: string; code: string; name: string; description: string | null; active: number }
 
@@ -85,7 +94,7 @@ export function assertDutyOpen(row: Row, doing: 'edit' | 'delete' | 'move') {
 }
 
 const label = (r: { abbr: string | null; last_name: string; first_name?: string }) => `${r.abbr ? `${r.abbr} ` : ''}${r.last_name}${r.first_name ? `, ${r.first_name}` : ''}`;
-const parsedBasis = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : v ?? null; } catch { return null; } };
+const parsedBasis = (v: StoredDuty['scoring_basis']): DutyScoringBasis | null => { try { return typeof v === 'string' ? JSON.parse(v) : v ?? null; } catch { return null; } };
 
 /**
  * A duty a retention schedule anonymized: its words are gone, and its row names no one on a list, a Marine's page, an
@@ -121,8 +130,8 @@ export function dutyReviewFor(scope: Scope, userId: string, row: Row): DutyRevie
  * them), who recorded it (when not its Marine), who reviewed it and who set its points apart. No names on a duty a
  * retention schedule anonymized, where a name would put back what it took out.
  */
-export function withDutyNames(ctx: AppContext, viewerId: string, rows: Row[], scope: Scope = scopeFor(ctx, { id: viewerId })): Row[] {
-  if (!rows.length) return rows;
+export function withDutyNames(ctx: AppContext, viewerId: string, rows: StoredDuty[], scope: Scope = scopeFor(ctx, { id: viewerId })): Duty[] {
+  if (!rows.length) return rows as [];
   const typeIds = [...new Set(rows.map((r) => String(r.duty_type_id)))];
   const types = new Map((ctx.db.prepare('SELECT id, code, name, active FROM duty_types WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(typeIds)) as Array<{ id: string; code: string; name: string; active: number }>).map((t) => [t.id, t]));
   const anonymized = isAnonymizedDuty;
@@ -140,7 +149,7 @@ export function withDutyNames(ctx: AppContext, viewerId: string, rows: Row[], sc
     const overrider = !hidden && r.points_overridden_by ? names.get(String(r.points_overridden_by)) : undefined;
     return {
       ...r,
-      conditions: parseList(r.conditions),
+      conditions: parseList(r.conditions) as Duty['conditions'],
       scoring_basis: parsedBasis(r.scoring_basis),
       duty_type_name: type?.name ?? null, duty_type_code: type?.code ?? null, duty_type_active: type ? type.active === 1 : null,
       ...(owner ? { subject_name: label(owner) } : {}),
@@ -158,7 +167,7 @@ export function withDutyNames(ctx: AppContext, viewerId: string, rows: Row[], sc
  * published, so the form shows the points the server will work out. Only what a version scores, never who published it
  * or why.
  */
-export function dutyOptions(ctx: AppContext, user: SessionUser, reqKey: object, subjectId?: string | null) {
+export function dutyOptions(ctx: AppContext, user: SessionUser, reqKey: object, subjectId?: string | null): DutyOptionsResponse {
   const scope = scopeFor(ctx, user, reqKey);
   const forOther = Boolean(subjectId && subjectId !== user.id);
   const unitIds = forOther ? detailUnitsFor(ctx, scope, String(subjectId)).filter((u) => can(scope, PERMISSIONS.COUNSEL, u)) : scope.unitIds.filter((u) => isMember(scope, u));
@@ -181,11 +190,11 @@ export function dutyOptions(ctx: AppContext, user: SessionUser, reqKey: object, 
  * never stored (ADR-0015, ADR-0023). Each is theirs to move to Duty with its type and times, or to keep. Leaves out
  * what may not move (`problem`, the moves' own check), and what its owner has said is work they did.
  */
-export function dutyCandidates(ctx: AppContext, user: SessionUser, problem: (row: RecordRow & Row, holds: HoldState) => unknown) {
+export function dutyCandidates(ctx: AppContext, user: SessionUser, problem: (row: RecordRow & Row, holds: HoldState) => unknown): DutyCandidatesResponse {
   const rows = ctx.db.prepare(`SELECT * FROM activities WHERE user_id = ? AND deleted_at IS NULL AND frozen_at IS NULL AND kind_confirmed_at IS NULL
                                ORDER BY date DESC, created_at DESC LIMIT 5000`).all(user.id) as Array<RecordRow & Row>;
   const holds = new Map<string | null, HoldState>();
-  const found: Array<{ id: string; title: string; date: string | null; end_date: string | null; start_time: string | null; end_time: string | null; unit_id: string | null; notes: string | null; version: number }> = [];
+  const found: DutyCandidate[] = [];
   for (const r of rows) {
     if (isDrawnFromWork(r.fingerprint) || !readsLikeDuty([r.title, r.result].filter(Boolean).join('. '))) continue;
     const org = orgOfUnit(ctx, r.unit_id);
@@ -278,9 +287,9 @@ function countedDuty(ctx: AppContext, where: string[], params: unknown[]): { n: 
  * counted up to DUTY_COUNTED. Reading a page is a read of the Marines on it, audited as any list of records is: the rows
  * returned, not the history behind them.
  */
-export function dutyList(ctx: AppContext, user: SessionUser, scope: Scope, q: DutyListQuery, ip?: string | null) {
+export function dutyList(ctx: AppContext, user: SessionUser, scope: Scope, q: DutyListQuery, ip?: string | null): DutyPage {
   const page = dutyPageSql(ctx, user.id, scope, q);
-  const rows = ctx.db.prepare(page.sql).all(...page.params) as Array<Row & DutyKey>;
+  const rows = ctx.db.prepare(page.sql).all(...page.params) as StoredDuty[];
   const more = rows.length > q.limit;
   const shown = more ? rows.slice(0, q.limit) : rows;
   let counted: { n: number; more: boolean } | null = null;
@@ -299,7 +308,7 @@ export function dutyList(ctx: AppContext, user: SessionUser, scope: Scope, q: Du
  * DUTY_COUNTED); and the units its lists may be narrowed to. Each count is of rows the reader may read, by the clause the
  * lists use. Totals of what the reader already reads, with no names, so nothing is audited.
  */
-export function dutySummary(ctx: AppContext, user: SessionUser, scope: Scope) {
+export function dutySummary(ctx: AppContext, user: SessionUser, scope: Scope): DutySummary {
   const own = dutyListWhere(ctx, user.id, scope, { who: 'mine' });
   const mine = ctx.db.prepare(`SELECT COUNT(*) AS duties, COALESCE(SUM(t.hours), 0) AS hours, COALESCE(SUM(t.calculated_points), 0) AS calculated_points,
       COALESCE(SUM(CASE WHEN t.approval_status = 'approved' THEN COALESCE(t.approved_points, 0) ELSE 0 END), 0) AS approved_points,

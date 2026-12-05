@@ -10,9 +10,10 @@ import { REDACTED, valueType } from '../../shared/constants.ts';
 import { isDrawnFromWork, isLineageTable, kindText, recordKindOf, type LineageTable } from '../../shared/recordKinds.ts';
 import { isTimeframed, timeframeColumns, timeframeProblems } from '../../shared/timeframe.ts';
 import { recordPeriodClause } from './timeframes.ts';
-import { assertDutyOpen, assertDutyWords, dutyColumns, rescoresDuty, withDutyNames } from './duties.ts';
+import { assertDutyOpen, assertDutyWords, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import type { Award, Goal, RecordRows, Task, Training } from '../../shared/types.ts';
 import { RESUBMIT_SETS, resubmittedByCorrection } from './dutyReview.ts';
-import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail } from './counselings.ts';
+import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail, type CounselingRow } from './counselings.ts';
 import { courseColumns, rechecksCourse, withCourseDetail } from './courses.ts';
 
 /** A goal that measures a whole unit reads its members' shared entries, so setting one takes the right to view them. */
@@ -55,6 +56,7 @@ import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests } from './comments.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
+import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
 
 interface TableSpec { fields: string[]; json: string[]; shareFlag: number; personal?: boolean; memberReadable?: boolean; counselor?: boolean; assignee?: boolean; orderBy: string }
 
@@ -123,14 +125,46 @@ function keptFirst(table: RecordTable, userId: string): { sql: string; params: u
   };
 }
 
-export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTable, scope: Scope, opts: { unitId?: string | null; from?: string | null; to?: string | null; limit?: number; offset?: number; q?: string | null; deleted?: boolean; counted?: (shown: number, total: number) => void } = {}) {
+/**
+ * The reader's recycle bin of a table, as SQL over `t`: only the owner sees their own deleted rows. A counseling not yet
+ * final is its counselor's, deleted or not: it is in their bin, never in its Marine's (ADR-0027).
+ */
+export function binClause(table: RecordTable, userId: string): { clause: string; params: unknown[] } {
+  return table === 'counselings'
+    ? { clause: "((t.user_id = ? AND t.stage = 'final') OR (t.counselor_id = ? AND t.stage <> 'final'))", params: [userId, userId] }
+    : { clause: 't.user_id = ?', params: [userId] };
+}
+
+/** A whole row of a record table, as SELECT * reads it. */
+type Row = Record<string, unknown>;
+
+/**
+ * Rows of a list as a list gives them: JSON fields read back, and what each table shows beside its rows. The rows are
+ * whole rows of `table`, so each table's are read as its stored row, and what its decoration adds is checked against the
+ * row the API declares for that table (RecordRows).
+ */
+export function listedRows(ctx: AppContext, userId: string, table: RecordTable, rows: Row[], scope: Scope) {
+  const hydrated = rows.map((r) => hydrate(r, table)!);
+  if (table === 'counselings') return withCounselingDetail(ctx, userId, hydrated as CounselingRow[], scope) satisfies Array<RecordRows['counselings']>;
+  if (table === 'tasks') return withTaskPeople(ctx, userId, hydrated as Array<Task & Row>) satisfies Array<RecordRows['tasks']>;
+  if (table === 'awards') return withRecorderNames(ctx, userId, hydrated as Array<Award & Row>) satisfies Array<RecordRows['awards']>;
+  if (table === 'duties') return withDutyNames(ctx, userId, hydrated as StoredDuty[], scope) satisfies Array<RecordRows['duties']>;
+  if (table === 'trainings') return withCourseDetail(ctx, withEvidenceCounts(ctx, hydrated as Array<Training & Row>)) satisfies Array<RecordRows['trainings']>;
+  return table === 'goals' ? withGoalProgress(ctx, hydrated as Array<Goal & Row>) satisfies Array<RecordRows['goals']> : hydrated as Array<RecordRows['activities' | 'projects'] & Row>;
+}
+
+type ListOptions = { unitId?: string | null; from?: string | null; to?: string | null; limit?: number; offset?: number; q?: string | null; deleted?: boolean; owner?: 'mine' | null; counted?: (shown: number, total: number) => void };
+
+/** A table's rows as GET /records/:table lists them: each table's checked as that table's (listedRows). */
+export function listRecords<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, scope: Scope, opts?: ListOptions): Array<RecordRows[T]>;
+export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTable, scope: Scope, opts: ListOptions = {}): Array<RecordRows[RecordTable]> {
   const spec = TABLES[table];
-  const { clause, params } = readableClause(ctx, scope, user.id, 't', { memberReadable: spec.memberReadable, counselor: spec.counselor, assignee: spec.assignee });
-  // The recycle bin is personal: only the owner sees their own deleted rows. A counseling not yet final is its
-  // counselor's, deleted or not: it is in their bin, never in its Marine's (ADR-0027).
-  const binClause = table === 'counselings' ? "((t.user_id = ? AND t.stage = 'final') OR (t.counselor_id = ? AND t.stage <> 'final'))" : 't.user_id = ?';
-  const where = opts.deleted ? ['t.deleted_at IS NOT NULL', binClause] : [`t.deleted_at IS NULL`, clause];
-  if (opts.deleted) params.splice(0, params.length, ...(table === 'counselings' ? [user.id, user.id] : [user.id]));
+  const readable = readableClause(ctx, scope, user.id, 't', { memberReadable: spec.memberReadable, counselor: spec.counselor, assignee: spec.assignee });
+  const bin = binClause(table, user.id);
+  const where = opts.deleted ? ['t.deleted_at IS NOT NULL', bin.clause] : [`t.deleted_at IS NULL`, readable.clause];
+  const params = [...(opts.deleted ? bin.params : readable.params)];
+  // Only the reader's own: Readiness reads nothing of anyone else's, so it audits nothing either.
+  if (opts.owner === 'mine') { where.push('t.user_id = ?'); params.push(user.id); }
   if (opts.unitId) { where.push('t.unit_id = ?'); params.push(opts.unitId); }
   // A record with a timeframe is in the period when any day of it is (ADR-0018); a task by its due date, a counseling by its date.
   const period = recordPeriodClause(table, 't', opts.from, opts.to);
@@ -149,13 +183,7 @@ export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTab
     const total = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} t WHERE ${where.join(' AND ')}`).get(...params) as { n: number }).n;
     if (total > offset + rows.length) opts.counted(rows.length, total);
   }
-  const hydrated = rows.map((r) => hydrate(r, table)!);
-  if (table === 'counselings') return withCounselingDetail(ctx, user.id, hydrated, scope);
-  if (table === 'tasks') return withTaskPeople(ctx, user.id, hydrated);
-  if (table === 'awards') return withRecorderNames(ctx, user.id, hydrated);
-  if (table === 'duties') return withDutyNames(ctx, user.id, hydrated, scope);
-  if (table === 'trainings') return withCourseDetail(ctx, withEvidenceCounts(ctx, hydrated));
-  return table === 'goals' ? withGoalProgress(ctx, hydrated as never) : hydrated;
+  return listedRows(ctx, user.id, table, rows, scope);
 }
 
 /**
@@ -175,7 +203,7 @@ export function withEvidenceCounts<T extends Record<string, unknown>>(ctx: AppCo
  * retention schedule has anonymized: its recommending official is gone, and the recorder's name would put it back.
  */
 const anonymized = (r: Record<string, unknown>) => r.citation === REDACTED || r.recommending_official === REDACTED;
-export function withRecorderNames(ctx: AppContext, viewerId: string, rows: Array<Record<string, unknown>>) {
+export function withRecorderNames<T extends Row>(ctx: AppContext, viewerId: string, rows: T[]): Array<T & { recorder_name?: string }> {
   const named = (r: Record<string, unknown>) => recordedByOther(r as unknown as RecordRow) && r.recorded_by !== viewerId && !anonymized(r);
   const ids = [...new Set(rows.filter(named).map((r) => String(r.recorded_by)))];
   if (!ids.length) return rows;
@@ -189,7 +217,7 @@ export function withRecorderNames(ctx: AppContext, viewerId: string, rows: Array
  * Who set a task and who holds it, for someone who can read the task but not the roster (a Marine sees "from SSgt
  * Diaz", not an id). Only the two people on a row the viewer may already read; the viewer's own name is left off.
  */
-function withTaskPeople(ctx: AppContext, viewerId: string, rows: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+function withTaskPeople(ctx: AppContext, viewerId: string, rows: Task[]): Task[] {
   const ids = [...new Set(rows.flatMap((r) => [r.user_id, r.assignee_id]).filter((id): id is string => typeof id === 'string' && id !== viewerId))];
   if (!ids.length) return rows;
   const names = new Map((ctx.db.prepare(
@@ -202,16 +230,24 @@ function withTaskPeople(ctx: AppContext, viewerId: string, rows: Array<Record<st
   }));
 }
 
-export function withGoalProgress<T extends Record<string, unknown>>(ctx: AppContext, goals: T[]): T[] {
-  return withTypedProgress(ctx, goals as never) as unknown as T[];
+/** A goal as withGoalProgress gives it back: its filters parsed, whether they came as stored (JSON) or parsed already. */
+type WithParsedFilters<T> = { [K in keyof T]: K extends 'filters' ? Goal['filters'] : T[K] };
+
+export function withGoalProgress<T extends Record<string, unknown>>(ctx: AppContext, goals: T[]): Array<WithParsedFilters<T>> {
+  return withTypedProgress(ctx, goals as never) as unknown as Array<WithParsedFilters<T>>;
 }
 
-/** A record as its writer gets it back: as a read of it gives it, with a goal's progress and a duty's names. */
-function readBack(ctx: AppContext, table: RecordTable, id: string, viewerId: string) {
+/**
+ * A record as its writer gets it back: as a read of it gives it, with a goal's progress and a duty's names. The table is
+ * chosen when the request comes in, so its row is read as a whole row of no fixed type; each table's is read as its
+ * stored row and checked against the row the API declares for it, as a list of it is (listedRows).
+ */
+function readBack<T extends RecordTable>(ctx: AppContext, table: T, id: string, viewerId: string): RecordRows[T];
+function readBack(ctx: AppContext, table: RecordTable, id: string, viewerId: string): RecordRows[RecordTable] {
   const row = getRecord(ctx, table, id)!;
-  return table === 'goals' ? withGoalProgress(ctx, [row as never])[0] : table === 'duties' ? withDutyNames(ctx, viewerId, [row])[0] as typeof row
-    : table === 'counselings' ? withCounselingDetail(ctx, viewerId, [row])[0] as typeof row
-    : table === 'trainings' ? withCourseDetail(ctx, withEvidenceCounts(ctx, [row]))[0] as typeof row : row;
+  return table === 'goals' ? withGoalProgress(ctx, [row as Goal & Row])[0] satisfies RecordRows['goals'] : table === 'duties' ? withDutyNames(ctx, viewerId, [row as StoredDuty])[0] satisfies RecordRows['duties']
+    : table === 'counselings' ? withCounselingDetail(ctx, viewerId, [row as CounselingRow])[0] satisfies RecordRows['counselings']
+    : table === 'trainings' ? withCourseDetail(ctx, withEvidenceCounts(ctx, [row as Training & Row]))[0] satisfies RecordRows['trainings'] : row as RecordRows['activities' | 'projects' | 'tasks' | 'awards'] & Row;
 }
 
 export function getRecord(ctx: AppContext, table: RecordTable, id: string, { includeDeleted = false } = {}) {
@@ -404,7 +440,7 @@ function assignmentNoteOf(table: RecordTable, body: unknown): string | null {
 
 const noAssignmentForNote = () => badRequest('A note goes with assigning this to someone else.', { fieldErrors: { assignment_note: 'Choose someone to assign it to first.' } });
 
-export function createRecord(ctx: AppContext, user: SessionUser, table: RecordTable, body: unknown, reqKey: object, ip?: string, opts: CreateOptions = {}) {
+export function createRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, body: unknown, reqKey: object, ip?: string, opts: CreateOptions = {}): RecordRows[T] {
   const spec = TABLES[table];
   const assignmentNote = assignmentNoteOf(table, body);
   const data = parse(RECORD_SCHEMAS[table] as never, body) as Record<string, unknown>;
@@ -533,7 +569,7 @@ function tellAssigned(ctx: AppContext, user: SessionUser, table: RecordTable, id
   });
 }
 
-export function updateRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, body: unknown, reqKey: object, ip?: string) {
+export function updateRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, body: unknown, reqKey: object, ip?: string): RecordRows[T] {
   const spec = TABLES[table];
   const row = getRecord(ctx, table, id);
   if (!row) throw notFound('No such record.');
@@ -653,7 +689,7 @@ export function updateRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   return readBack(ctx, table, id, user.id);
 }
 
-export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string) {
+export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string): OkId {
   const row = getRecord(ctx, table, id);
   if (!row) throw notFound('No such record.');
   const scope = scopeFor(ctx, user, reqKey);
@@ -676,7 +712,7 @@ export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   return { ok: true, id };
 }
 
-export function restoreRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string) {
+export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, reqKey: object, ip?: string): RecordRows[T] {
   const row = getRecord(ctx, table, id, { includeDeleted: true });
   if (!row || !row.deleted_at) throw notFound('No such deleted record.');
   const scope = scopeFor(ctx, user, reqKey);
@@ -701,7 +737,7 @@ export function readableRecord(ctx: AppContext, user: SessionUser, table: Record
   return row;
 }
 
-export function importActivities(ctx: AppContext, user: SessionUser, rows: unknown[], reqKey: object, ip?: string) {
+export function importActivities(ctx: AppContext, user: SessionUser, rows: unknown[], reqKey: object, ip?: string): ActivityImportResult {
   if (!Array.isArray(rows) || !rows.length) throw badRequest('No rows to import.');
   if (rows.length > 1000) throw badRequest('Imports are limited to 1000 activities per request. Split the file and import in batches.');
   const scope = scopeFor(ctx, user, reqKey);

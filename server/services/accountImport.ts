@@ -9,6 +9,7 @@ import { ROLE_TEMPLATE } from '../../shared/permissions.ts';
 import { addMember, mayCarryRole, seedRoles } from './org.ts';
 import { audit } from './audit.ts';
 import { isPlainEmail } from '../../shared/emailAddress.ts';
+import type { AccountImport, AccountPlan, PlannedAccount } from '../../shared/api/orgs.ts';
 
 export const MAX_ACCOUNT_ROWS = 500;
 
@@ -72,27 +73,7 @@ export function readRoster(buffer: Buffer, filename: string): RosterRow[] {
 
 interface UnitRef { name: string; parent: string | null; id: string | null }
 
-export interface PlannedAccount {
-  line: number;
-  username: string;
-  name: string;
-  rank_id: string | null;
-  email: string | null;
-  command: string | null;
-  team: string | null;
-  role: string;
-  billet: string | null;
-  status: 'create' | 'exists' | 'error';
-  problems: string[];
-  warnings: string[];
-  generated_password: boolean;
-}
-
-export interface AccountPlan {
-  accounts: PlannedAccount[];
-  units: Array<{ name: string; parent: string | null; exists: boolean }>;
-  counts: { create: number; exists: number; error: number; new_units: number };
-}
+export type { AccountPlan, PlannedAccount };
 
 const USERNAME = /^[a-z0-9._-]{3,40}$/;
 
@@ -219,7 +200,7 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
    * now, or an error that stops the import with nothing written.
    */
   stillAllowed?: () => SessionUser;
-} = {}) {
+} = {}): Promise<AccountImport> {
   const byLine = new Map(rows.map((r) => [r.line, r.values]));
   const passwords = new Map<number, { username: string; password: string; given: boolean }>();
   for (const a of planAccounts(ctx, orgId, rows).accounts) {

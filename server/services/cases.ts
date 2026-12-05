@@ -16,7 +16,8 @@ import {
   type CaseEvent, type Procedure, type ProcedureStep,
 } from '../../shared/procedures.ts';
 import { formatCents } from '../../shared/money.ts';
-import type { CaseView } from '../../shared/caseView.ts';
+import type { CalculationBody, CaseView, FundsCheckBody } from '../../shared/caseView.ts';
+import type { CaseEntryResult, WorkEventRow as EventRow } from '../../shared/api/work.ts';
 import { parse } from '../lib/http.ts';
 import {
   getItem, mayClaim, mayReassign, mayResolve, mayProgress, mayAct, readable, readableItem, type WorkItemRow,
@@ -25,11 +26,7 @@ import { diagnosisFor } from './caseDiagnosis.ts';
 import { exampleState } from './caseGuidance.ts';
 import { replayedWorkRequest, workRequestKey, type WorkRequest } from './workRequests.ts';
 
-export interface EventRow {
-  id: string; work_item_id: string; unit_id: string | null; actor_id: string | null; kind: string; step: string | null;
-  subject_id: string | null; body: string; supersedes_id: string | null; correlation_id: string | null;
-  idempotency_key: string | null; occurred_at: string; created_at: string;
-}
+export type { EventRow };
 
 export interface AppendInput {
   item: Pick<WorkItemRow, 'id' | 'unit_id'>;
@@ -109,9 +106,9 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
     procedure: procedure ? { ...procedure, pinned_version: pinned.pinned ?? procedure.version, newer_version: pinned.newer } : null,
     procedure_unavailable: pinned.unavailable && row.procedure_key ? { key: row.procedure_key, version: pinned.pinned, current: PROCEDURES[row.procedure_key]?.version || null } : null,
     progress: prog,
-    latest_calculation: calc ? { id: calc.id, step: calc.body.step ?? null, ...calc.body, ...calculationState(calc, caseEvents) } : null,
+    latest_calculation: calc ? { id: calc.id, step: calc.body.step ?? null, ...(calc.body as CalculationBody), ...calculationState(calc, caseEvents) } : null,
     calculations: calcEvents.map((c) => ({ id: c.id, formula: c.body.formula, step: c.body.step ?? null, ...calculationState(c, caseEvents) })),
-    latest_funds_check: funds ? { id: funds.id, ...funds.body } : null,
+    latest_funds_check: funds ? { id: funds.id, ...(funds.body as FundsCheckBody) } : null,
     resolution,
     integrity: caseIntegrity(ctx, row.id, events),
     events: events.map((e) => ({
@@ -180,7 +177,7 @@ const stepFor = (procedure: Procedure | null, key: string | null | undefined): P
 /** Entries that need no procedure rule to be read safely. */
 const FREE_KINDS = new Set(['question', 'finding', 'note']);
 
-export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown, idempotencyKey: string | null) {
+export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown, idempotencyKey: string | null): CaseEntryResult {
   const input = parse(entrySchema, body) as EntryInput;
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
   const scopedKey = idempotencyKey ? `${user.id}:${id}:${idempotencyKey}` : null;

@@ -14,7 +14,7 @@ import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
 import { DEFAULT_PERIOD, PERIOD_OPTIONS, formatDate, NO_VALUE, type PeriodKey } from '../../shared/metrics';
 import { REPORT_FILE_LABELS } from '../../shared/reportCatalog';
-import type { MarineStatistics, StatisticsFact, StatisticsSection } from '../../shared/marineStatistics';
+import type { StatisticsFact, StatisticsSection } from '../../shared/marineStatistics';
 
 /**
  * A Marine's statistics over a range (ADR-0051): their entries and outcomes, duty, training and awards, counseling, and
@@ -70,7 +70,7 @@ export default function MarineStatisticsView({ userId, instances = [] }: {
   const days = useMemo(() => ({ period, ...(from && to ? { from, to } : {}) }), [period, from, to]);
   const subject = useMemo(() => (userId ? { subject: 'member', user_id: userId, ...(unitId ? { unit_id: unitId } : {}) } : { subject: 'self' }), [userId, unitId]);
   const ask = useMemo(() => ({ ...days, ...(userId ? { user_id: userId, ...(unitId ? { unit_id: unitId } : {}) } : {}) }), [days, userId, unitId]);
-  const query = useQuery<MarineStatistics>({ queryKey: keys.statistics(ask), queryFn: () => api.marineStatistics(ask), ...AUDITED_READ });
+  const query = useQuery({ queryKey: keys.statistics(ask), queryFn: () => api.marineStatistics(ask), ...AUDITED_READ });
   const s = query.data;
   const files: DownloadChoice[] = (s?.files || []).map((fmt) => ({
     label: REPORT_FILE_LABELS[fmt][0], hint: REPORT_FILE_LABELS[fmt][1],

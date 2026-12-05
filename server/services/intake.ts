@@ -15,7 +15,7 @@ import { PROCEDURES, fieldsOf, standing, suggestProcedure } from '../../shared/p
 import { diagnose } from '../../shared/fmra/diagnose.ts';
 import { parseMoney } from '../../shared/money.ts';
 import { methodFromText, type MethodKey } from '../../shared/fmra/methods.ts';
-import { issueReading, type IssueHow, type SheetField } from '../../shared/caseDiagnosis.ts';
+import { issueReading, type SheetField } from '../../shared/caseDiagnosis.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import type { Scanner } from './scanner.ts';
@@ -24,20 +24,17 @@ import { governingInstance, isWithheld } from './instanceFlags.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import type {
+  ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
+} from '../../shared/api/work.ts';
+import type { Rejection } from '../../shared/api/common.ts';
+
+export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
 export const SUPPORTED = {
   xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel.sheet.macroEnabled.12'],
   delimited: ['text/csv', 'text/plain', 'text/tab-separated-values', 'application/csv'],
 };
-
-export type SourceKind = 'xlsx' | 'delimited';
-
-export interface SourceFileRow {
-  id: string; user_id: string; unit_id: string | null; visibility: string;
-  filename: string; content_type: string; kind: SourceKind; byte_size: number; sha256: string;
-  scan_status: 'quarantined' | 'clean' | 'rejected' | 'skipped'; scan_detail: string | null; scanner: string | null; scanned_at: string | null;
-  notes: string; created_at: string; deleted_at: string | null;
-}
 
 const OOXML_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
@@ -189,8 +186,6 @@ function sourceBytes(ctx: AppContext, id: string): Buffer {
   return row.content;
 }
 
-export interface SheetSummary { name: string; rows: number; columns: number; sample: string[][]; truncated: boolean }
-
 export function inspectSource(ctx: AppContext, row: SourceFileRow): { sheets: SheetSummary[]; notes: string[] } {
   if (row.scan_status === 'quarantined') throw conflict('This upload is still being scanned. Try again in a moment.');
   if (row.scan_status === 'rejected') throw forbidden('The malware scanner rejected this upload, so Vantage will not open it.');
@@ -262,23 +257,6 @@ export interface ImportPlan {
   unit_id: string | null;
   procedure?: string | null;
 }
-
-export interface NormalizedRow {
-  source_row: number;
-  natural_key: string;
-  row_hash: string;
-  title: string;
-  reference: string | null;
-  due_date: string | null;
-  amount: number | null;
-  amount_type: string | null;
-  quantity: number | null;
-  unit_label: string | null;
-  state: string;
-  data: Record<string, string>;
-}
-
-export interface Rejection { source_row: number; reason: string; value?: string }
 
 function damagedIdentifier(value: string): string | null {
   const text = value.trim();
@@ -398,22 +376,6 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   return { rows: out, rejections, headers };
 }
 
-/** How many of the new rows read as each issue type, and from what (ADR-0022). A reading from words alone is a lead. */
-export interface PreviewReading { issue: string | null; short: string | null; how: IssueHow | null; rows: number }
-
-export interface PreviewResult {
-  headers: string[];
-  sheet_name: string;
-  total_rows: number;
-  will_insert: NormalizedRow[];
-  will_update: Array<NormalizedRow & { existing_id: string; claimed_by: string | null; changes: string[]; revisions: Array<{ field: string; from: string | null; to: string | null }> }>;
-  procedures?: Record<string, number>;
-  readings: PreviewReading[];
-  unchanged: number;
-  rejections: Rejection[];
-  notes: string[];
-}
-
 const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label', 'state'];
 
 // Private work belongs to its owner, not a unit. Keys are unique per unit regardless of owner, so a private
@@ -500,14 +462,6 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
   };
 }
 
-export interface ImportJobRow {
-  id: string; source_file_id: string; user_id: string; unit_id: string | null; visibility: string;
-  sheet_name: string; header_row: number; mapping: string; key_columns: string;
-  status: string; total_rows: number; processed_rows: number; inserted_rows: number; updated_rows: number;
-  unchanged_rows: number; rejected_rows: number; rejections: string; error: string | null;
-  started_at: string | null; finished_at: string | null; created_at: string; updated_at: string;
-}
-
 export function runImport(
   ctx: AppContext,
   user: SessionUser,
@@ -515,7 +469,7 @@ export function runImport(
   requested: ImportPlan,
   sourceId: string,
   idempotencyKey: string | null,
-): ImportJobRow {
+): ImportJobResult {
   const plan = placed(requested);
   if (idempotencyKey) {
     const prior = ctx.db.prepare('SELECT * FROM import_jobs WHERE idempotency_key = ?').get(`${user.id}:${idempotencyKey}`) as ImportJobRow | undefined;
@@ -593,7 +547,7 @@ export function runImport(
     reimport: preview.will_insert.length === 0 && preview.total_rows > 0,
   }, { id: user.id });
   const job = ctx.db.prepare('SELECT * FROM import_jobs WHERE id = ?').get(jobId) as ImportJobRow;
-  return { ...job, procedures_applied: applied } as ImportJobRow;
+  return { ...job, procedures_applied: applied };
 }
 
 const columnFor = (plan: ImportPlan, target: MappableField) => Object.entries(plan.mapping).find(([, t]) => t === target)?.[0] || null;

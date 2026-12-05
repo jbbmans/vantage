@@ -24,7 +24,10 @@ import { readableSubtree, unitDashboard, unitOverview } from '../services/dashbo
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
 import { listPermissions, NAMED_ONLY_BITS, RECORD_READING_BITS, ROLE_TEMPLATE } from '../../shared/permissions.ts';
-import type { Counseling, Duty, Goal, MemberActivity, MemberAward, MemberDetailResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse, Training } from '../../shared/types.ts';
+import type {
+  AccountRef, DirectoryResponse, Goal, MemberActivity, MemberAward, MemberDetailResponse, PersonnelRecordResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse,
+  Training, Unit,
+} from '../../shared/types.ts';
 import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite } from '../services/invites.ts';
 import { assertMayEndInstanceRoles } from '../services/organizations.ts';
 import { mailAllowance, limiters } from '../auth/limiter.ts';
@@ -36,13 +39,20 @@ import { checkRange } from '../lib/dateRange.ts';
 import type { Request } from 'express';
 import { zoneOf } from '../lib/zone.ts';
 import { membershipHistory } from '../services/membership.ts';
-import { withDutyNames } from '../services/duties.ts';
-import { withCounselingDetail } from '../services/counselings.ts';
+import { withDutyNames, type StoredDuty } from '../services/duties.ts';
+import { withCounselingDetail, type CounselingRow } from '../services/counselings.ts';
 import { addResponsibility, assignmentSchema, bulkPersonnel, bulkSchema, changeAssignment, endResponsibility, personnelAccess, personnelRecord, personnelRoster, profileUnitsFor, responsibilitySchema, supervisorCandidates, withPersonnelNote } from '../services/personnelRecords.ts';
 import { sourcedFieldsFor } from '../services/personnel.ts';
 import { limitOf } from '../services/limits.ts';
 import { sendExport } from '../services/exportLane.ts';
 import { unitExport } from '../services/unitExport.ts';
+import type { Ok, SessionsRevoked } from '../../shared/api/common.ts';
+import type { ProfileSaved } from '../../shared/api/me.ts';
+import type {
+  InviteCreated, InviteList, InviteListed, JoinCodeCreated, JoinCodeList, JoinCodePeek, JoinedWithCode, MemberMoved, MemberRemoved, MembershipSaved, ResponsibilityAdded, RoleGranted,
+  RoleUpdated, UnitAccessLogPage, UnitAccessRow, UnitDashboard, UnitOverview, WhyCan,
+} from '../../shared/api/org.ts';
+import type { InvitePayload } from '../../shared/api/auth.ts';
 
 export const orgRouter = Router();
 orgRouter.use(requireAuth);
@@ -58,7 +68,7 @@ function dashboardWindow(req: Request) {
 orgRouter.post('/units', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   stepUpOnInstanceAuthority(req, scope, [parentIdIn(req.body || {}) ?? null]);
-  res.status(201).json(createUnit(req.ctx, req.user, scope, req.body || {}, clientIp(req)));
+  res.status(201).json(createUnit(req.ctx, req.user, scope, req.body || {}, clientIp(req)) satisfies Unit);
 }));
 orgRouter.put('/units/:unitId', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
@@ -68,7 +78,7 @@ orgRouter.put('/units/:unitId', wrap((req, res) => {
   stepUpOnInstanceAuthority(req, scope, [unitId]);
   const parentId = parentIdIn(req.body || {});
   if (parentId && parentId !== getUnit(req.ctx, unitId)?.parent_id) stepUpOnInstanceAuthority(req, scope, [parentId]);
-  res.json(updateUnit(req.ctx, req.user, scope, unitId, req.body || {}, clientIp(req)));
+  res.json(updateUnit(req.ctx, req.user, scope, unitId, req.body || {}, clientIp(req)) satisfies Unit);
 }));
 orgRouter.delete('/units/:unitId', wrap((req, res) => {
   const unitId = String(req.params.unitId);
@@ -79,7 +89,7 @@ orgRouter.delete('/units/:unitId', wrap((req, res) => {
   const member = req.ctx.db.prepare('SELECT 1 FROM unit_members m JOIN units u ON u.id = m.unit_id WHERE m.user_id = ? AND m.unit_id = ? AND u.parent_id IS NOT NULL').get(req.user.id, unitId);
   if (member && lastUnitInInstance(req.ctx, req.user.id, unitId) && assertMayEndInstanceRoles(req.ctx, req.user, orgOfUnit(req.ctx, unitId), req.user.id).length) assertSudo(req);
   archiveUnit(req.ctx, req.user, scope, unitId, clientIp(req));
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 orgRouter.post('/units/:unitId/owner', wrap((req, res) => {
   const unitId = String(req.params.unitId);
@@ -98,7 +108,7 @@ orgRouter.get('/units/:unitId/dashboard', wrap((req, res) => {
   // member records, as the analytics and /metrics decide.
   const reach = readableSubtree(req.ctx, scope, unitId);
   audit(req.ctx, { actor_id: req.user.id, action: 'view_unit_dashboard', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${from}..${to}`, ip: clientIp(req) });
-  res.json(unitDashboard(req.ctx, unitId, from, to, reach));
+  res.json(unitDashboard(req.ctx, unitId, from, to, reach) satisfies UnitDashboard);
 }));
 
 /**
@@ -132,7 +142,7 @@ orgRouter.get('/units/:unitId/overview', wrap((req, res) => {
   const goalUnits = [...new Set([...scope.readableUnitIds, ...scope.unitIds, ...ancestorIds(req.ctx, scope.unitIds)])];
   // Full figures unit by unit, where the reader views that unit's shared records; the roster only when asked for.
   const readable = new Set(readableSubtree(req.ctx, scope, unitId).units);
-  res.json(unitOverview(req.ctx, unitId, { from, to, readable, goalUnits, roster: req.query.roster === '1' }));
+  res.json(unitOverview(req.ctx, unitId, { from, to, readable, goalUnits, roster: req.query.roster === '1' }) satisfies UnitOverview);
 }));
 
 /**
@@ -165,9 +175,9 @@ orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
     ORDER BY seq DESC LIMIT @limit`).all({ unit: unitId, person: q.person, before, limit: limit + 1 })
     : req.ctx.db.prepare(`SELECT ${UNIT_AUDIT_COLUMNS}
     FROM audit_log al ${UNIT_AUDIT_JOINS}
-    WHERE al.unit_id = ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(unitId, before, limit + 1)) as Array<{ seq: number }>;
+    WHERE al.unit_id = ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(unitId, before, limit + 1)) as UnitAccessRow[];
   const page = rows.slice(0, limit);
-  res.json({ unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null });
+  res.json({ unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies UnitAccessLogPage);
 }));
 
 orgRouter.get('/units/:unitId/export', wrap(async (req, res) => {
@@ -201,13 +211,12 @@ orgRouter.get('/directory', wrap((req, res) => {
       AND NOT EXISTS (SELECT 1 FROM unit_members um WHERE um.user_id = u.id AND um.unit_id = ?)
       AND (u.last_name, u.first_name, u.id) > (?, ?, ?)
     ORDER BY u.last_name, u.first_name, u.id LIMIT ?`);
-  type Candidate = { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null };
-  const results: Candidate[] = [];
+  const results: AccountRef[] = [];
   let after: [string, string, string] = ['', '', ''];
   let scanned = 0;
   let more = false;
   while (!more && scanned < DIRECTORY_SCAN) {
-    const rows = batch.all(pattern, pattern, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as Candidate[];
+    const rows = batch.all(pattern, pattern, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as AccountRef[];
     const targets = scopesFor(ctx, rows.map((r) => r.id), req);
     for (const r of rows) {
       const offered = leadsForEnrollment(scope, targets.get(r.id)!, destinationOrg);
@@ -221,7 +230,7 @@ orgRouter.get('/directory', wrap((req, res) => {
   }
   // Read to the limit: there may be more only if someone is left past it.
   if (!more && scanned >= DIRECTORY_SCAN) more = batch.all(pattern, pattern, managed, unitId, ...after, 1).length > 0;
-  res.json({ results, more });
+  res.json({ results, more } satisfies DirectoryResponse);
 }));
 
 orgRouter.post('/units/:unitId/members', wrap((req, res) => {
@@ -250,7 +259,7 @@ orgRouter.post('/units/:unitId/members', wrap((req, res) => {
   // Told only when they join. Enrolling someone already in the unit (a retry, or two leaders at once) is not news. The
   // key is dated, so someone added again after a removal is told again.
   if (joined) notify(ctx, user_id, { kind: 'unit', title: 'Added to a unit', message: `${req.user.first_name} ${req.user.last_name} added you to ${getUnit(ctx, unitId)?.name}. Sign in again to see it.`, actionUrl: '/', actorId: req.user.id, orgId: orgOfUnit(ctx, unitId), dedupeKey: `member:${unitId}:${user_id}:${now()}` });
-  res.status(201).json({ ok: true, sessionsRevoked: revoked });
+  res.status(201).json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 // One membership and the Marine's personnel record in its Unit Instance: billet (from the catalogue or typed), primary
@@ -267,7 +276,7 @@ orgRouter.put('/units/:unitId/members/:userId', wrap((req, res) => {
   const draftId = draftParam(req.query);
   const changed = draftId ? consumeDraft(ctx, req.user, scope, draftId, { kind: 'personnel_change', subjectId: userId, unitId }, change) : change();
   audit(ctx, { actor_id: req.user.id, action: 'edit_membership', entity: 'unit', entity_id: unitId, subject_id: userId, unit_id: unitId, detail: `${changed.join(', ') || 'no change'}${body.reason ? `; ${body.reason}` : ''}${draftId ? '; from saved form' : ''}`, ip: clientIp(req) });
-  res.json({ ok: true, changed });
+  res.json({ ok: true, changed } satisfies MembershipSaved);
 }));
 
 // Personnel records (ADR-0017)
@@ -301,7 +310,7 @@ orgRouter.post('/units/:unitId/members/:userId/responsibilities', wrap((req, res
   const scope = scopeFor(ctx, req.user, req);
   stepUpOnInstanceAuthority(req, scope, [String(req.params.unitId)]);
   const id = addResponsibility(ctx, { actor: req.user, scope }, String(req.params.unitId), String(req.params.userId), body, clientIp(req));
-  res.status(201).json({ id });
+  res.status(201).json({ id } satisfies ResponsibilityAdded);
 }));
 
 orgRouter.post('/responsibilities/:id/end', wrap((req, res) => {
@@ -311,7 +320,7 @@ orgRouter.post('/responsibilities/:id/end', wrap((req, res) => {
   if (!unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS).length) throw forbidden('You cannot manage members.');
   const { reason } = parse(z.object({ reason: z.string().trim().max(200).nullish() }), req.body || {});
   endResponsibility(ctx, { actor: req.user, scope, stepUp: (units) => stepUpOnInstanceAuthority(req, scope, units) }, String(req.params.id), reason || null, clientIp(req));
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 orgRouter.get('/team/:userId/personnel', wrap((req, res) => {
@@ -320,7 +329,7 @@ orgRouter.get('/team/:userId/personnel', wrap((req, res) => {
   const scope = scopeFor(ctx, req.user, req);
   const { body, access } = personnelRecord(ctx, scope, req.user.id, id);
   if (!access.self) audit(ctx, { actor_id: req.user.id, action: 'view_personnel', entity: 'user', entity_id: id, subject_id: id, unit_id: access.seeIn[0], ip: clientIp(req) });
-  res.json(body);
+  res.json(body satisfies PersonnelRecordResponse);
 }));
 
 orgRouter.get('/units/:unitId/message', wrap((req, res) => {
@@ -393,7 +402,7 @@ orgRouter.post('/units/:unitId/members/:userId/move', wrap((req, res) => {
   const to = getUnit(ctx, body.to)!;
   audit(ctx, { actor_id: req.user.id, action: 'move_member', entity: 'unit', entity_id: body.to, subject_id: userId, unit_id: unitId, detail: `from ${from.short_name || from.name} to ${to.short_name || to.name}; roles kept: ${moved.roles.join(', ') || 'none'}; not carried: ${moved.rolesSkipped.join(', ') || 'none'}; entries ${body.entries === 'move' ? `moved: ${moved.entriesMoved}` : `stayed (frozen: ${moved.recordsFrozen})`}; sessions revoked: ${moved.sessionsRevoked}`, ip: clientIp(req) });
   notify(ctx, userId, { kind: 'unit', title: 'Moved to a new team', message: `${req.user.first_name} ${req.user.last_name} moved you from ${from.name} to ${to.name}. Sign in again to see it.`, actionUrl: '/team', actorId: req.user.id, orgId: orgOfUnit(ctx, body.to), dedupeKey: `move:${body.to}:${userId}:${now()}` });
-  res.json({ ok: true, ...moved });
+  res.json({ ok: true, ...moved } satisfies MemberMoved);
 }));
 
 orgRouter.delete('/units/:unitId/members/:userId', wrap((req, res) => {
@@ -414,7 +423,7 @@ orgRouter.delete('/units/:unitId/members/:userId', wrap((req, res) => {
   const removed = removeMember(ctx, userId, unitId, req.user.id);
   const revoked = invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'remove_member', entity: 'unit', entity_id: unitId, subject_id: userId, unit_id: unitId, detail: `roles: ${removed.roles}; records frozen: ${removed.recordsFrozen}; work released: ${removed.claimsReleased}; responsibilities ended: ${removed.responsibilitiesEnded}; supervisions ended: ${removed.supervisionsEnded}; sessions revoked: ${revoked}`, ip: clientIp(req) });
-  res.json({ ok: true, ...removed, sessionsRevoked: revoked });
+  res.json({ ok: true, ...removed, sessionsRevoked: revoked } satisfies MemberRemoved);
 }));
 
 orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
@@ -448,15 +457,15 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
     emailError = sent.ok ? null : sent.refused ? sent.error! : `${notSentMessage(sent, 'The invitation')} Copy the link and send it yourself.`;
   }
   audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${body.email || 'link'}; emailed: ${emailed}`, ip: clientIp(req) });
-  res.status(201).json({ ok: true, id, url, emailed, ...(emailError ? { emailError } : {}), expiresInDays: 7 });
+  res.status(201).json({ ok: true, id, url, emailed, ...(emailError ? { emailError } : {}), expiresInDays: 7 } satisfies InviteCreated);
 }));
 
 orgRouter.get('/units/:unitId/invites', wrap((req, res) => {
   const unitId = String(req.params.unitId);
   const scope = scopeFor(req.ctx, req.user, req);
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot view invitations for that unit.');
-  const rows = req.ctx.db.prepare(`SELECT t.id, t.email, t.payload, t.expires_at, t.used_at, t.created_at, u.first_name AS by_first, u.last_name AS by_last FROM tokens t LEFT JOIN users u ON u.id = t.created_by WHERE t.kind = 'invite' AND json_extract(t.payload, '$.unit_id') = ? AND t.expires_at > ? ORDER BY t.created_at DESC LIMIT 50`).all(unitId, now()) as Array<Record<string, unknown>>;
-  res.json({ invites: rows.map((r) => ({ ...r, payload: JSON.parse(String(r.payload || '{}')) })) });
+  const rows = req.ctx.db.prepare(`SELECT t.id, t.email, t.payload, t.expires_at, t.used_at, t.created_at, u.first_name AS by_first, u.last_name AS by_last FROM tokens t LEFT JOIN users u ON u.id = t.created_by WHERE t.kind = 'invite' AND json_extract(t.payload, '$.unit_id') = ? AND t.expires_at > ? ORDER BY t.created_at DESC LIMIT 50`).all(unitId, now()) as Array<Omit<InviteListed, 'payload'> & { payload: string }>;
+  res.json({ invites: rows.map((r) => ({ ...r, payload: JSON.parse(String(r.payload || '{}')) as InvitePayload })) } satisfies InviteList);
 }));
 
 orgRouter.delete('/invites/:id', wrap((req, res) => {
@@ -468,7 +477,7 @@ orgRouter.delete('/invites/:id', wrap((req, res) => {
   stepUpOnInstanceAuthority(req, scope, [unitId]);
   req.ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE id = ?').run(now(), row.id);
   audit(req.ctx, { actor_id: req.user.id, action: 'invite_revoked', entity: 'invite', entity_id: row.id, unit_id: unitId || null, ip: clientIp(req) });
-  res.json({ ok: true });
+  res.json({ ok: true } satisfies Ok);
 }));
 
 orgRouter.get('/roles', wrap((req, res) => {
@@ -489,7 +498,7 @@ orgRouter.post('/roles', wrap((req, res) => {
   const id = `${body.unit_id}:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${newId().slice(0, 6)}`.slice(0, 120);
   ctx.db.prepare('INSERT INTO roles (id, unit_id, name, description, color, position, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, body.unit_id, name, body.description || null, body.color || '#6b7a8f', body.position, body.permissions, now());
   audit(ctx, { actor_id: req.user.id, action: 'create_role', entity: 'role', entity_id: id, unit_id: body.unit_id, detail: `${name}; position ${body.position}; permissions: ${listPermissions(body.permissions).join(', ') || 'none'}`, ip: clientIp(req) });
-  res.status(201).json(ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(id));
+  res.status(201).json((ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(id) as RoleRow & Pick<Role, 'created_at'>) satisfies Role);
 }));
 
 orgRouter.put('/roles/:roleId', wrap((req, res) => {
@@ -545,7 +554,7 @@ orgRouter.put('/roles/:roleId', wrap((req, res) => {
   ].filter(Boolean);
   const detail = `${name}; permissions added: ${added.join(', ') || 'none'}; removed: ${removed.join(', ') || 'none'}; other changes: ${fields.join(', ') || 'none'}; sessions revoked: ${revoked}`;
   audit(ctx, { actor_id: req.user.id, action: 'edit_role', entity: 'role', entity_id: role.id, unit_id: role.unit_id, detail, ip: clientIp(req) });
-  res.json({ ...(ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(role.id) as RoleRow), sessionsRevoked: revoked });
+  res.json({ ...(ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(role.id) as Role), sessionsRevoked: revoked } satisfies RoleUpdated);
 }));
 
 orgRouter.delete('/roles/:roleId', wrap((req, res) => {
@@ -563,7 +572,7 @@ orgRouter.delete('/roles/:roleId', wrap((req, res) => {
     ctx.db.prepare('DELETE FROM roles WHERE id = ?').run(role.id);
   })();
   audit(ctx, { actor_id: req.user.id, action: 'delete_role', entity: 'role', entity_id: role.id, unit_id: role.unit_id, detail: `${role.name}; sessions revoked: ${revoked}`, ip: clientIp(req) });
-  res.json({ ok: true, sessionsRevoked: revoked });
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 orgRouter.post('/team/:userId/roles', wrap((req, res) => {
@@ -587,7 +596,7 @@ orgRouter.post('/team/:userId/roles', wrap((req, res) => {
     .run(userId, role_id, unit_id, req.user.id, now(), until ? until.toISOString() : null);
   const revoked = invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'grant_role', entity: 'role', entity_id: role_id, subject_id: userId, unit_id, detail: `${role!.name}${until ? ` until ${until.toISOString().slice(0, 10)}` : ''}; sessions revoked: ${revoked}`, ip: clientIp(req) });
-  res.json({ ok: true, sessionsRevoked: revoked, expires_at: until ? until.toISOString() : null });
+  res.json({ ok: true, sessionsRevoked: revoked, expires_at: until ? until.toISOString() : null } satisfies RoleGranted);
 }));
 
 /** "Why can they?": every grant behind what a member can do, in the units the caller manages roles or reads detail in. */
@@ -599,7 +608,7 @@ orgRouter.get('/team/:userId/why', wrap((req, res) => {
     ? undefined
     : [...new Set([...unitsWith(scope, PERMISSIONS.MANAGE_ROLES), ...unitsWith(scope, PERMISSIONS.VIEW_MEMBER_DETAIL)])];
   if (units && !units.length) throw forbidden('You do not manage roles anywhere.');
-  res.json({ units: explainAccess(ctx, userId, units) });
+  res.json({ units: explainAccess(ctx, userId, units) } satisfies WhyCan);
 }));
 
 orgRouter.delete('/team/:userId/roles/:roleId', wrap((req, res) => {
@@ -619,7 +628,7 @@ orgRouter.delete('/team/:userId/roles/:roleId', wrap((req, res) => {
   if (!r.changes) throw notFound('That Marine does not hold that role.');
   const revoked = invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'revoke_role', entity: 'role', entity_id: role.id, subject_id: userId, unit_id: role.unit_id, detail: `${role.name}; sessions revoked: ${revoked}`, ip: clientIp(req) });
-  res.json({ ok: true, sessionsRevoked: revoked });
+  res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 
 orgRouter.get('/team', wrap((req, res) => {
@@ -725,24 +734,25 @@ orgRouter.get('/team/:userId', wrap((req, res) => {
   const activities = scoped('activities', MEMBER_ACTIVITY);
   const awards = scoped('awards', MEMBER_AWARD);
   const dutyList = scoped('duties');
-  const duties = withDutyNames(ctx, req.user.id, dutyList.rows, scope) as unknown as Duty[];
+  const duties = withDutyNames(ctx, req.user.id, dutyList.rows as StoredDuty[], scope);
   // How much evidence each training holds (ADR-0025), where this reader could open it: the files are theirs to list and
   // open by the same rule (canRead), so a count is never given for a training whose files would be refused.
   // Each says what its course values were verified against (ADR-0029): catalog entries name no one.
   const trainingList = scoped('trainings');
-  const trainings = withCourseDetail(ctx, trainingList.rows) as unknown as Training[];
+  const trainings = withCourseDetail(ctx, trainingList.rows as Array<Training & Record<string, unknown>>);
   const evidence = new Map(withEvidenceCounts(ctx, trainings.filter((t) => canRead(scope, req.user.id, t as unknown as RecordRow)) as unknown as Array<Record<string, unknown>>).map((t) => [String(t.id), t.evidence_count]));
   // A counseling still in draft is its counselor's alone; one shared for review is the Marine's to read too; the unit
   // reads a counseling once it is final (ADR-0027).
   const counselingList = isSelf
     ? listed('counselings', "user_id = ? AND deleted_at IS NULL AND (stage <> 'draft' OR counselor_id = user_id OR counselor_id IS NULL)", [id], 'date DESC')
     : listed('counselings', "user_id = ? AND deleted_at IS NULL AND (counselor_id = ? OR (visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?)) AND stage = 'final'))", [id, req.user.id, shared], 'date DESC');
-  const counselings = withCounselingDetail(ctx, req.user.id, counselingList.rows, scope) as unknown as Counseling[];
+  const counselings = withCounselingDetail(ctx, req.user.id, counselingList.rows as CounselingRow[], scope);
   // Goals and open tasks in the order they were set, as the page has always listed them: read newest first, so a cut
   // list keeps its newest like every other list here, then put back in that order.
   const goalList = listed('goals', `(user_id = ? OR assignee_id = ?) AND deleted_at IS NULL ${unitClause}`, [id, id, ...unitArgs], 'created_at DESC, id DESC');
   goalList.rows.reverse();
-  const goals = withGoalProgress(ctx, goalList.rows as never) as unknown as Goal[];
+  // Read as stored, so their filters are JSON until withGoalProgress parses them.
+  const goals = withGoalProgress(ctx, goalList.rows as Array<Omit<Goal, 'filters'> & { filters: string } & Record<string, unknown>>);
   const taskList = listed('tasks', `(user_id = ? OR assignee_id = ?) AND deleted_at IS NULL AND status <> 'completed' ${unitClause}`, [id, id, ...unitArgs], 'created_at DESC, id DESC');
   taskList.rows.reverse();
   const body: MemberDetailResponse = {
@@ -788,13 +798,13 @@ orgRouter.put('/team/:userId/profile', wrap((req, res) => {
       { code: 'field_is_sourced', fieldErrors: Object.fromEntries(attempted.map((f) => [f, 'Set by the personnel feed.'])) });
   }
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
-  if (!entries.length) return res.json({ ok: true, changed: [] });
+  if (!entries.length) return res.json({ ok: true, changed: [] } satisfies ProfileSaved);
   withPersonnelNote(ctx, { actorId: req.user.id, source: 'leader' }, () =>
     ctx.db.prepare(`UPDATE users SET ${entries.map(([k]) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...entries.map(([, v]) => v), now(), id));
   audit(ctx, { actor_id: req.user.id, action: 'edit_member_profile', entity: 'user', entity_id: id, subject_id: id, unit_id: units[0] || null, detail: entries.map(([k]) => k).join(', '), ip: clientIp(req) });
   // Told only when the rank really changed (ADR-0031): saving the same rank, or a name alone, is not news to them.
   if (entries.some(([k, v]) => k === 'rank_id' && v !== target.rank_id)) notify(ctx, id, { kind: 'profile', title: 'Profile updated by your leadership', message: `${req.user.first_name} ${req.user.last_name} updated: ${entries.map(([k]) => k).join(', ')}.`, actionUrl: '/settings', actorId: req.user.id, orgId: orgOfUnit(ctx, units[0]) });
-  res.json({ ok: true, changed: entries.map(([k]) => k) });
+  res.json({ ok: true, changed: entries.map(([k]) => k) } satisfies ProfileSaved);
 }));
 
 const joinCodeSchema = z.object({
@@ -807,25 +817,25 @@ const joinCodeSchema = z.object({
 orgRouter.post('/units/:unitId/join-codes', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   stepUpOnInstanceAuthority(req, scope, [String(req.params.unitId)]);
-  res.status(201).json(createInvite(req.ctx, req.user, scope, String(req.params.unitId), parse(joinCodeSchema, req.body), clientIp(req)));
+  res.status(201).json(createInvite(req.ctx, req.user, scope, String(req.params.unitId), parse(joinCodeSchema, req.body), clientIp(req)) satisfies JoinCodeCreated);
 }));
 
 orgRouter.get('/units/:unitId/join-codes', wrap((req, res) => {
-  res.json({ invites: listInvites(req.ctx, scopeFor(req.ctx, req.user, req), String(req.params.unitId)) });
+  res.json({ invites: listInvites(req.ctx, scopeFor(req.ctx, req.user, req), String(req.params.unitId)) } satisfies JoinCodeList);
 }));
 
 orgRouter.delete('/units/:unitId/join-codes/:inviteId', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   stepUpOnInstanceAuthority(req, scope, [String(req.params.unitId)]);
-  res.json(revokeInvite(req.ctx, req.user, scope, String(req.params.unitId), String(req.params.inviteId), clientIp(req)));
+  res.json(revokeInvite(req.ctx, req.user, scope, String(req.params.unitId), String(req.params.inviteId), clientIp(req)) satisfies Ok);
 }));
 
 orgRouter.get('/join-codes/:code', wrap((req, res) => {
   const found = peekInvite(req.ctx, String(req.params.code));
   if (!found) throw notFound('That invite code is not valid.');
-  res.json(found);
+  res.json(found satisfies JoinCodePeek);
 }));
 
 orgRouter.post('/join-codes/:code/join', wrap((req, res) => {
-  res.json(redeemInvite(req.ctx, req.user, String(req.params.code), clientIp(req)));
+  res.json(redeemInvite(req.ctx, req.user, String(req.params.code), clientIp(req)) satisfies JoinedWithCode);
 }));

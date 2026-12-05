@@ -1,0 +1,139 @@
+import { clearDrafts } from '../drafts.ts';
+import { clearRecentVisits } from '../recent.ts';
+
+/**
+ * The signed-in marker: the cookie the page can read (the session's own is httpOnly). Each sign-in sets a value of its
+ * own, so the value a request left with says which sign-in it was sent under. `undefined` when the cookie cannot be read.
+ */
+const signedInMarker = (): string | null | undefined => {
+  try { return /(?:^|;\s*)vantage_signed_in=([^;]*)/.exec(document.cookie)?.[1] ?? null; } catch { return undefined; }
+};
+
+let sessionState: 'none' | 'unknown' | 'active' = signedInMarker() === null ? 'none' : 'unknown';
+
+export class ApiError extends Error {
+  status: number; code: string | null; fieldErrors: Record<string, string> | null; extra: Record<string, unknown>;
+  constructor(message: string, status: number, extra: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.code = (extra.code as string) || null;
+    this.fieldErrors = (extra.fieldErrors as Record<string, string>) || null;
+    this.extra = extra;
+  }
+}
+
+export const errorText = (err: unknown): string => {
+  if (err instanceof ApiError) {
+    const fields = err.fieldErrors ? Object.values(err.fieldErrors).join(' ') : '';
+    return err.fieldErrors && Object.keys(err.fieldErrors).length ? fields : err.message;
+  }
+  return err instanceof Error ? err.message : 'Request failed.';
+};
+
+export const isOffline = (err: unknown) => err instanceof ApiError && err.status === 0;
+
+/** Set when the person accepts the sign-in notice; sent with each sign-in, and forgotten at sign-out so it is shown again. */
+let consentAccepted = false;
+let sessionExpiry: number | null = null;
+/** The latest server deadline, including a response received before IdleGuard mounted. */
+export const sessionExpiresAt = () => sessionExpiry;
+export const acceptConsent = () => { consentAccepted = true; };
+export const consentWasAccepted = () => consentAccepted;
+
+export function markSignedOut() {
+  sessionExpiry = null;
+  sessionState = 'none';
+  consentAccepted = false;
+  clearDrafts();
+  clearRecentVisits();
+  try { document.cookie = 'vantage_signed_in=; Max-Age=0; path=/'; } catch {}
+}
+
+export const hasSession = () => sessionState !== 'none';
+export const markSignedIn = () => { sessionState = 'active'; window.dispatchEvent(new CustomEvent('vantage:signed-in')); };
+
+/**
+ * A request was answered 401. If someone signed in again after it left (in this tab or another: a role grant ends a
+ * person's sessions, and they sign in anew), the 401 is about the session that sign-in replaced, and the browser is
+ * signed in: the page picks up the new session rather than clear the marker that sign-in set. Otherwise the session it
+ * was sent with has ended, and the page signs out. A clearing can still land after a sign-in this page could not see
+ * yet; the next document served to the live session puts the marker back (restoreSignedInMarker, server/routes/auth.ts).
+ */
+function sessionEnded(sentWith: string | null | undefined) {
+  if (sessionState === 'none') return;
+  const current = signedInMarker();
+  if (current && sentWith !== undefined && current !== sentWith) { markSignedIn(); return; }
+  markSignedOut();
+  window.dispatchEvent(new CustomEvent('vantage:signed-out'));
+}
+
+export async function request<T = unknown>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  const sentWith = signedInMarker();
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      method,
+      credentials: 'same-origin',
+      headers: { ...(body instanceof Blob || body instanceof ArrayBuffer ? {} : { 'content-type': 'application/json' }), ...(init.headers as Record<string, string> | undefined), 'x-vantage-client': '1', ...(consentAccepted ? { 'x-vantage-consent': '1' } : {}) },
+      body: body === undefined ? undefined : body instanceof Blob || body instanceof ArrayBuffer ? (body as BodyInit) : JSON.stringify(body),
+    });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new ApiError('Cannot reach the Vantage server. Check your connection.', 0, { code: 'offline' });
+  }
+  if (res.status === 401) {
+    sessionEnded(sentWith);
+    const text = await res.text().catch(() => '');
+    let payload: any = null; try { payload = JSON.parse(text); } catch {}
+    throw new ApiError(payload?.error || 'Your session has expired. Sign in again.', 401, payload || {});
+  }
+  const expires = res.headers.get('x-session-expires');
+  if (expires && Number.isFinite(Date.parse(expires))) {
+    sessionExpiry = Date.parse(expires);
+    window.dispatchEvent(new CustomEvent('vantage:session-expires', { detail: sessionExpiry }));
+  }
+  const text = await res.text();
+  let payload: any = null;
+  if (text) {
+    try { payload = JSON.parse(text); }
+    catch {
+      if (res.ok) throw new ApiError('The server returned an unreadable response. Refresh to check whether your change was applied before submitting it again.', 502, { code: 'invalid_response' });
+    }
+  }
+  if (!res.ok) throw new ApiError(payload?.error || `Request failed (${res.status}).`, res.status, payload || {});
+  if (!/^\/auth\/(setup|forgot|reset|invite|passkey)/.test(path) && path !== '/health') sessionState = 'active';
+  return payload as T;
+}
+
+export const api = {
+  get: <T = unknown>(p: string) => request<T>('GET', p),
+  post: <T = unknown>(p: string, b?: unknown) => request<T>('POST', p, b ?? {}),
+  put: <T = unknown>(p: string, b?: unknown) => request<T>('PUT', p, b ?? {}),
+  patch: <T = unknown>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {}),
+  del: <T = unknown>(p: string) => request<T>('DELETE', p),
+};
+
+export const qs = (params: Record<string, string | number | undefined | null>) => Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+
+// Vantage Administrator console (/api/platform): the service, for Vantage staff
+export const enc = encodeURIComponent;
+/** A console home's read (ADR-0052). A refresh is a background read: it never keeps an idle session alive. */
+export const homeRead = <T>(path: string, background: boolean, signal?: AbortSignal) => request<T>('GET', path, undefined, { signal, ...(background ? { headers: { 'x-vantage-background': '1' } } : {}) });
+
+export async function downloadFile(url: string, fallbackName: string) {
+  const sentWith = signedInMarker();
+  const res = await fetch(url, { credentials: 'same-origin' });
+  if (res.status === 401) { sessionEnded(sentWith); throw new ApiError('Your session has expired.', 401); }
+  if (!res.ok) { let payload: Record<string, unknown> = {}; try { payload = await res.json(); } catch {} throw new ApiError((payload.error as string) || `Download failed (${res.status}).`, res.status, payload); }
+  const blob = await res.blob();
+  const name = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] || fallbackName;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  return name;
+}

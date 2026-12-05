@@ -17,6 +17,7 @@ import { periodClause } from './timeframes.ts';
 import { rangeProblems } from '../../shared/dateRange.ts';
 import { readableSubtree } from './dashboard.ts';
 import { limitOf } from './limits.ts';
+import type { AiAssistResult, AiModelUsage, AiOperatorStatus, AiStatus } from '../../shared/api/misc.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const state = { lockedAt: null as string | null, unlockUrl: null as string | null, lastErrorAt: null as string | null, lastErrorCode: null as string | number | null };
@@ -303,7 +304,7 @@ export function assertAiInputStillAllowed(ctx: AppContext, user: SessionUser, wo
   buildPayload(ctx, user, workflow, input, {});
 }
 
-export async function runAiWorkflow(ctx: AppContext, user: SessionUser, workflow: string, input: unknown, requestedModel: unknown, reqKey: object) {
+export async function runAiWorkflow(ctx: AppContext, user: SessionUser, workflow: string, input: unknown, requestedModel: unknown, reqKey: object): Promise<AiAssistResult> {
   const startedAt = Date.now();
   try {
     const result = await runAiWorkflowInner(ctx, user, workflow, input, requestedModel, reqKey);
@@ -392,7 +393,10 @@ export async function discoverModels(ctx: AppContext): Promise<string[]> {
   return (body.data || []).map((m) => String(m.id || '')).filter(Boolean).sort();
 }
 
-export function aiStatus(ctx: AppContext, { operator = false, userId = null as string | null } = {}) {
+/** What a reader is told of AI assistance; with `operator`, what the Vantage Administrator console is told. */
+export function aiStatus(ctx: AppContext, opts?: { operator?: false; userId?: string | null }): AiStatus;
+export function aiStatus(ctx: AppContext, opts: { operator: true; userId?: string | null }): AiOperatorStatus;
+export function aiStatus(ctx: AppContext, { operator = false, userId = null as string | null } = {}): AiStatus | AiOperatorStatus {
   const day = zonedDay(ctx.config.timezone);
   const models = ctx.runtime.aiModels.length ? ctx.runtime.aiModels : ctx.config.ai.models;
   const mine = userId ? (ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens FROM ai_usage_daily WHERE day = ? AND user_id = ?').get(day, userId) as { requests: number; total_tokens: number }) : null;
@@ -403,8 +407,8 @@ export function aiStatus(ctx: AppContext, { operator = false, userId = null as s
     notice: 'AI suggestions may be incomplete or wrong. Verify every fact before using or saving the result.',
   };
   if (!operator) return base;
-  const totals = ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens, COALESCE(SUM(failures), 0) AS failures FROM ai_usage_daily WHERE day = ?').get(day) as Record<string, number>;
-  const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
+  const totals = ctx.db.prepare('SELECT COALESCE(SUM(requests), 0) AS requests, COALESCE(SUM(total_tokens), 0) AS total_tokens, COALESCE(SUM(failures), 0) AS failures FROM ai_usage_daily WHERE day = ?').get(day) as { requests: number; total_tokens: number; failures: number };
+  const byModel = ctx.db.prepare('SELECT model, SUM(requests) AS requests, SUM(total_tokens) AS total_tokens, SUM(failures) AS failures FROM ai_usage_daily WHERE day >= ? GROUP BY model ORDER BY requests DESC').all(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)) as AiModelUsage[];
   return {
     ...base, daily: { ...totals, budget_tokens: limitOf(ctx, 'aiDailyTokens') }, by_model_30d: byModel,
     locked_at: state.lockedAt, unlock_url: state.unlockUrl, last_error_at: state.lastErrorAt, last_error_code: state.lastErrorCode,

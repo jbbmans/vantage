@@ -10,9 +10,12 @@ import { RECORD_TABLE_NAMES } from './records.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import { ORG_ROLES, type OrgRole } from '../../shared/permissions.ts';
 import { timeframeProblems } from '../../shared/timeframe.ts';
+import type { FieldChange, PersonnelSyncRun, RosterDivergence, RosterStats, SourcedField, SyncPlanSummary } from '../../shared/api/orgs.ts';
 
-export const SOURCED_FIELDS = ['first_name', 'last_name', 'middle_initial', 'rank_id', 'mos', 'eas'] as const;
-export type SourcedField = (typeof SOURCED_FIELDS)[number];
+export const SOURCED_FIELDS = ['first_name', 'last_name', 'middle_initial', 'rank_id', 'mos', 'eas'] as const satisfies readonly SourcedField[];
+// The sync copies the fields in the list onto accounts, so a field the shared type names and the list leaves out fails to compile here.
+type _EveryField<Unlisted extends never = Exclude<SourcedField, (typeof SOURCED_FIELDS)[number]>> = Unlisted;
+export type { FieldChange, SourcedField };
 
 export interface RosterRow {
   edipi: string;
@@ -132,7 +135,6 @@ export function parseRoster(text: string, maxRows = 200_000): ParseResult {
   return { rows, rejected };
 }
 
-export interface FieldChange { field: string; from: string | null; to: string | null }
 export interface SyncPlan {
   /** The organization the extract is for (ADR-0006): its roster, its memberships. */
   orgId: string;
@@ -348,7 +350,7 @@ export function holdBackRoleHolders(ctx: AppContext, plan: SyncPlan, mayEndRoles
 }
 
 /** A plan as the console shows it: counts, and the first hundred of each kind of change. */
-export function summarizePlan(plan: SyncPlan) {
+export function summarizePlan(plan: SyncPlan): SyncPlanSummary {
   return {
     source: plan.source,
     rowsSeen: plan.rowsSeen,
@@ -546,27 +548,27 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
 }
 
 /** Accounts and roster entries that do not line up, for one organization: none of it is resolved automatically. */
-export function divergence(ctx: AppContext, orgId: string) {
+export function divergence(ctx: AppContext, orgId: string): RosterDivergence {
   const { db } = ctx;
   const members = `SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = ?`;
   return {
     accountsWithoutRoster: db.prepare(`
       SELECT u.id, u.username, u.edipi, u.first_name, u.last_name FROM users u
       WHERE u.id IN (${members}) AND u.edipi IS NOT NULL AND NOT EXISTS (SELECT 1 FROM personnel_roster r WHERE r.org_id = ? AND r.edipi = u.edipi)
-      ORDER BY u.last_name LIMIT 500`).all(orgId, orgId),
+      ORDER BY u.last_name LIMIT 500`).all(orgId, orgId) as RosterDivergence['accountsWithoutRoster'],
     accountsWithoutEdipi: db.prepare(`
-      SELECT id, username, first_name, last_name FROM users WHERE id IN (${members}) AND edipi IS NULL AND active = 1 ORDER BY last_name LIMIT 500`).all(orgId),
+      SELECT id, username, first_name, last_name FROM users WHERE id IN (${members}) AND edipi IS NULL AND active = 1 ORDER BY last_name LIMIT 500`).all(orgId) as RosterDivergence['accountsWithoutEdipi'],
     rosterWithoutAccount: db.prepare(`
       SELECT r.edipi, r.last_name, r.first_name, r.rank_id, r.unit_code FROM personnel_roster r
       WHERE r.org_id = ? AND r.status = 'active' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.edipi = r.edipi)
-      ORDER BY r.last_name LIMIT 500`).all(orgId),
+      ORDER BY r.last_name LIMIT 500`).all(orgId) as RosterDivergence['rosterWithoutAccount'],
   };
 }
 
-export function rosterStats(ctx: AppContext, orgId: string) {
+export function rosterStats(ctx: AppContext, orgId: string): Omit<RosterStats, 'sourcedFields'> {
   const { db } = ctx;
   const counts = db.prepare('SELECT status, COUNT(*) AS n FROM personnel_roster WHERE org_id = ? GROUP BY status').all(orgId) as Array<{ status: string; n: number }>;
-  const last = db.prepare('SELECT * FROM personnel_sync_runs WHERE org_id = ? ORDER BY at DESC LIMIT 1').get(orgId) as Record<string, unknown> | undefined;
+  const last = db.prepare('SELECT * FROM personnel_sync_runs WHERE org_id = ? ORDER BY at DESC LIMIT 1').get(orgId) as PersonnelSyncRun | undefined;
   return {
     active: counts.find((c) => c.status === 'active')?.n || 0,
     separated: counts.find((c) => c.status === 'separated')?.n || 0,

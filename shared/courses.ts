@@ -183,6 +183,10 @@ export interface CourseSourceRecord {
   /** How many earlier catalogs there are in all. */
   history_total: number;
 }
+/** GET /api/platform/course-sources: every approved source, withdrawn ones too. */
+export interface CourseSources { sources: CourseSourceRecord[] }
+/** A page of one catalog's entries, matching a search. */
+export interface CatalogEntries { entries: CourseEntry[]; total: number; offset: number; limit: number }
 
 export type CatalogLoadStatus = 'staged' | 'current' | 'superseded' | 'discarded';
 

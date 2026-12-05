@@ -5,11 +5,12 @@ import { Badge, Button, Panel, Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
-import { StatusBadge, type HealthStatus } from '@/components/InstanceOperations';
+import { StatusBadge } from '@/components/InstanceOperations';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { useAdmin } from './useAdmin';
 import { Failed, every } from './operations';
+import type { JobRun, JobStatus, RunAnswer, SavedRun } from '../../shared/api/platform';
 
 /**
  * The Jobs page (ADR-0054): every scheduled job of this server process, its state, each run saved with its result, and
@@ -17,25 +18,15 @@ import { Failed, every } from './operations';
  * trail; the start itself is in it as job_run.
  */
 
-export interface JobView {
-  name: string; label: string; everyMs: number; runs: number; failures: number; consecutiveFailures: number; running: boolean; skipped: number;
-  lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; lastMs: number | null; lastSummary: string | null; byHand: boolean;
-  overdue: boolean; status: HealthStatus;
-}
-export interface JobRunView { id: string; job: string; byHand: boolean; actorId: string | null; byName: string | null; startedAt: string; finishedAt: string; ms: number; ok: boolean; summary: string | null; error: string | null }
-interface JobsReport { jobs: JobView[]; canRun: boolean; kept: { newest: number; exceptions: number; days: number } }
-/** What Run now answers: the run, or that it goes on past the wait. */
-export type RunAnswer = { run: JobRunView } | { running: true; startedAt: string };
-
 const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 /** A run's result as a line: what it did, or why it stopped. */
-export function RunResult({ run }: { run: Pick<JobRunView, 'ok' | 'summary' | 'error'> }) {
+export function RunResult({ run }: { run: Pick<JobRun, 'ok' | 'summary' | 'error'> }) {
   return run.ok ? <span className="text-ink-2">{run.summary ?? 'Done.'}</span> : <span className="text-bad">{run.error ?? 'Failed.'}</span>;
 }
 
 /** A job's saved runs, newest first. */
-export function RunHistory({ runs, label }: { runs: JobRunView[]; label: string }) {
+export function RunHistory({ runs, label }: { runs: SavedRun[]; label: string }) {
   if (!runs.length) return <p className="text-sm text-ink-3">No runs saved yet.</p>;
   return (
     <Table label={label} minWidth={560} head={<><th className="w-36">When</th><th className="w-36">How</th><th className="w-20 text-right">Took</th><th>Result</th></>}>
@@ -59,7 +50,7 @@ export function useRunNow(after: (name: string) => void) {
   const run = async (name: string) => {
     setRunning(name);
     try {
-      const answer = await withSudo(() => api.platformRunJob(name)) as RunAnswer;
+      const answer = await withSudo(() => api.platformRunJob(name));
       setAnswers((all) => ({ ...all, [name]: answer }));
       after(name);
     } catch (e) { toast.error(api.errorText(e)); } finally { setRunning(''); }
@@ -79,8 +70,8 @@ export function RunAnswerNote({ answer }: { answer: RunAnswer | undefined }) {
   );
 }
 
-function JobHistory({ job }: { job: JobView }) {
-  const { data, isPending, error, refetch } = useAdmin<{ runs: JobRunView[] }>(`job-runs:${job.name}`, () => api.platformJobRuns(job.name));
+function JobHistory({ job }: { job: JobStatus }) {
+  const { data, isPending, error, refetch } = useAdmin(`job-runs:${job.name}`, () => api.platformJobRuns(job.name));
   return (
     <Panel title={`History: ${job.label}`} subtitle="Every process’s saved runs, newest first">
       {isPending ? <Skeleton className="h-32" /> : error || !data ? <Failed error={error} retry={() => refetch()} /> : <RunHistory runs={data.runs} label={`${job.label} runs`} />}
@@ -89,7 +80,7 @@ function JobHistory({ job }: { job: JobView }) {
 }
 
 export function Jobs() {
-  const { data, isPending, error, refetch } = useAdmin<JobsReport>('jobs', api.platformJobs);
+  const { data, isPending, error, refetch } = useAdmin('jobs', api.platformJobs);
   const qc = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   const now = useRunNow((name) => { setOpen(name); void refetch(); void qc.invalidateQueries({ queryKey: ['admin', `job-runs:${name}`] }); });

@@ -14,31 +14,13 @@ import { humanize, timeAgo } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { NO_VALUE } from '../../shared/metrics';
 import { instanceTileId, type FileCount, type HealthStatus, type InstanceTile, type WaitingItem } from '../../shared/consoleHome';
+import type { AuditForwardingStatus, CaseSealCheck, DeploymentPosture, HomeJob, PlatformOverview } from '../../shared/api/platform';
 
 /**
  * The Vantage Administrator console's home (ADR-0052): the service's health and counts, what waits on the reader, each
  * Unit Instance as a live tile, the scheduled jobs, and the service, email, audit chain and deployment panels the
  * Overview always had. Counts and dates only; nothing here reads a record.
  */
-
-interface JobView { name: string; label: string; everyMs: number; running: boolean; lastRunAt: string | null; lastOkAt: string | null; consecutiveFailures: number; overdue: boolean; status: HealthStatus }
-type AuditForwardingStatus = { stdout: boolean; syslog: null | { target: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null } };
-/** What GET /api/platform/overview answers, as far as the home shows it. */
-interface PlatformOverview {
-  version: string; schemaVersion: number; uptime: number; node: string; build?: string | null;
-  organizations: { active: number; suspended: number; archived: number; withoutOwner: number };
-  users: number; inactiveUsers: number; lockedUsers: number; staff: number; units: number; sessions: number; mfaUsers: number; passkeyUsers: number;
-  access: { pending: number; active: number }; support: { open: number };
-  database: { sizeBytes: number; freeBytes: number; maxBytes: number; status: HealthStatus };
-  email: { provider: string; enabled: boolean; from: string; recent: Array<{ kind: string; to_address: string; status: string; error: string | null }> };
-  maradmins: { enabled: boolean; count: number; lastSuccess: string | null; lastError: string | null };
-  urls: { site: string; app: string; console: string; admin: string }; rpId: string; timezone: string;
-  audit: { ok: boolean; count: number; reason?: string };
-  auditForwarding?: AuditForwardingStatus;
-  deployment?: DeploymentPosture;
-  health: { status: HealthStatus; attention: Array<{ id: string; label: string; status: HealthStatus; summary: string }> };
-}
-interface PlatformHome { at: string; overview: PlatformOverview; instances: InstanceTile[]; jobs: JobView[]; waiting: WaitingItem[] }
 
 const mb = (n: number | null | undefined) => (n == null ? NO_VALUE : storageText(n));
 const files = (c: FileCount) => `${c.files} ${c.files === 1 ? 'file' : 'files'}, ${mb(c.bytes)}`;
@@ -47,7 +29,7 @@ const SECTION_LABEL: Record<string, string> = { accounts: 'Accounts', instances:
 const SERVICE_SCOPE = 'service';
 
 export default function AdminHome() {
-  const home = useLiveHome<PlatformHome>(['admin', 'home'], (background, signal) => api.platformHome(background, signal));
+  const home = useLiveHome(['admin', 'home'], (background, signal) => api.platformHome(background, signal));
   const may = new Set(useIdentity().data?.platform?.permissions ?? []);
   if (home.isPending) return <HomeLoading />;
   if (!home.data) return <HomeFailed error={home.error} retry={() => { void home.retry(); }} />;
@@ -90,7 +72,7 @@ const waitingLink = (item: WaitingItem) => item.app
 const HEALTH: Record<HealthStatus, [string, Tone]> = { ok: ['Healthy', 'good'], warn: ['Needs attention', 'warn'], fail: ['Failing', 'bad'], info: ['Healthy', 'good'] };
 
 /** The service's health in one line, with what needs attention; the Operations page has every check (ADR-0011). */
-function HealthStrip({ health }: { health: { status: HealthStatus; attention: Array<{ id: string; label: string; status: HealthStatus; summary: string }> } }) {
+function HealthStrip({ health }: { health: PlatformOverview['health'] }) {
   const [label, tone] = HEALTH[health.status];
   return (
     <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-ink-3" aria-hidden />Health <Badge tone={tone}>{label}</Badge></span>} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
@@ -113,7 +95,7 @@ function Counts({ data }: { data: PlatformOverview }) {
 }
 
 /** The service's scheduled jobs as they stand; the Jobs page has each one's runs and last error. */
-function Jobs({ jobs }: { jobs: JobView[] }) {
+function Jobs({ jobs }: { jobs: HomeJob[] }) {
   const every = (ms: number) => (ms >= 3_600_000 ? `every ${Math.round(ms / 3_600_000)} h` : `every ${Math.max(1, Math.round(ms / 60_000))} min`);
   const late = jobs.filter((j) => j.status !== 'ok').length;
   return (
@@ -235,7 +217,7 @@ function Service({ data }: { data: PlatformOverview }) {
   return <Panel title="Service"><dl className="space-y-1.5 text-sm">{rows.map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-ink-3">{k}</dt><dd className="fig truncate text-right text-ink">{String(v)}</dd></div>)}</dl></Panel>;
 }
 
-function Email({ email }: { email: { enabled: boolean; provider: string; from: string; recent: Array<{ kind: string; to_address: string; status: string; error: string | null }> } }) {
+function Email({ email }: { email: PlatformOverview['email'] }) {
   const toast = useToast();
   return (
     <Panel title="Email" subtitle={email.enabled ? `${email.provider} · from ${email.from}` : 'not configured'} action={email.enabled ? <Button size="sm" onClick={async () => { try { await withSudo(() => api.platformEmailTest()); toast.success('Test email sent to you.'); } catch (e) { toast.error(api.errorText(e)); } }}><Mail className="h-3.5 w-3.5" />Send test</Button> : undefined}>
@@ -253,16 +235,11 @@ function AuditChain({ data, refresh }: { data: PlatformOverview; refresh: () => 
       <AuditForwarding status={data.auditForwarding} />
       <CaseHistories />
       <p className="mt-3 text-sm text-ink-2">MARADMIN feed: {data.maradmins.enabled ? `${data.maradmins.count} cached · last sync ${data.maradmins.lastSuccess ? timeAgo(data.maradmins.lastSuccess) : 'never'}` : 'off'}{data.maradmins.lastError ? <span className="block text-xs text-warn">{data.maradmins.lastError}</span> : null}</p>
-      {data.maradmins.enabled && <Button size="sm" className="mt-2" onClick={async () => { try { const r = await withSudo(() => api.platformSyncMaradmins()); toast.success(`Synced: ${r.inserted ?? 0} new, ${r.updated ?? 0} updated.`); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}><RefreshCw className="h-3.5 w-3.5" />Sync now</Button>}
+      {data.maradmins.enabled && <Button size="sm" className="mt-2" onClick={async () => { try { const r = await withSudo(() => api.platformSyncMaradmins()); toast.success('inserted' in r ? `Synced: ${r.inserted} new, ${r.updated} updated.` : 'disabled' in r ? 'The MARADMIN feed is off.' : 'The MARADMIN feed is already up to date.'); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}><RefreshCw className="h-3.5 w-3.5" />Sync now</Button>}
     </Panel>
   );
 }
 
-interface DeploymentPosture {
-  profile: 'mcen' | 'legacy-public' | 'development'; inferred: boolean; topology: 'shared' | 'dedicated'; publicSite: boolean; unitInstances: number;
-  locked: string[]; notes: string[];
-  outbound: Array<{ id: string; purpose: string; destination: string; enabled: boolean; settings: string[]; mcen: 'refused' | 'approval' | 'enterprise' }>;
-}
 const PROFILE_LABEL: Record<DeploymentPosture['profile'], string> = { mcen: 'MCEN', 'legacy-public': 'Legacy public site', development: 'Development' };
 const MCEN_LABEL: Record<DeploymentPosture['outbound'][number]['mcen'], [string, 'good' | 'warn' | 'bad']> = { enterprise: ['Enterprise service', 'good'], approval: ['Needs an approved connection', 'warn'], refused: ['Refused on MCEN', 'bad'] };
 
@@ -305,14 +282,14 @@ function AuditForwarding({ status }: { status?: AuditForwardingStatus }) {
 /** Every case's history is sealed entry by entry, and the heads are written into the audit chain each day. */
 function CaseHistories() {
   const toast = useToast();
-  const [result, setResult] = useState<any>(null); const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CaseSealCheck | null>(null); const [busy, setBusy] = useState(false);
   const check = async () => { setBusy(true); try { setResult((await withSudo(() => api.platformIntegrity())).cases); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   const anchor = async () => { try { const r = await withSudo(() => api.platformAnchorCases()); toast.success(`${r.cases} case ${r.cases === 1 ? 'history' : 'histories'} and the audit chain’s head written into the audit chain.`); } catch (e) { toast.error(api.errorText(e)); } };
   return (
     <div className="mt-3 border-t border-line pt-3">
       <p className="text-sm text-ink-2">Case histories</p>
       {result && <p className="mt-1 text-sm"><Badge tone={result.ok ? 'good' : 'bad'}>{result.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{result.checked} checked{result.unsealed ? ` · ${result.unsealed} from before sealing` : ''}</span></p>}
-      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b: { work_item_id: string; reason?: string }) => <li key={b.work_item_id}><a className="link" href={`/work/items/${b.work_item_id}`}>Case {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
+      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b) => <li key={b.work_item_id}><a className="link" href={`/work/items/${b.work_item_id}`}>Case {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
       <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={check} loading={busy}><ShieldCheck className="h-3.5 w-3.5" />Check them</Button><Button size="sm" variant="ghost" onClick={anchor}>Anchor now</Button></div>
     </div>
   );

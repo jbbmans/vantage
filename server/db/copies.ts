@@ -4,13 +4,14 @@ import { chmodSync, closeSync, existsSync, fchmodSync, mkdirSync, openSync, read
 import { basename, dirname, join, resolve } from 'node:path';
 import { databaseSize } from './size.ts';
 import { metaGet } from './upgrades.ts';
+import type { DatabaseState, UpgradeCopy } from '../../shared/api/platform.ts';
 
 type Db = Database.Database;
 
 /**
  * Copies of the database that are checked and can be checked again (ADR-0041): the copy a start keeps before it
  * upgrades the database, and the SHA-256 kept beside every copy. Like upgrades.ts, this imports nothing from
- * server/db/index.ts, which imports it.
+ * server/db/open.ts or server/db/migrate.ts, which import it.
  */
 
 /** The SHA-256 of a file's bytes, in hex, read a megabyte at a time. */
@@ -79,9 +80,7 @@ export function copyDatabaseInto(db: Db, dest: string): void {
   chmodSync(dest, 0o600);
 }
 
-/** The copy a start kept before it upgraded the database, as the upgrade record names it. */
-/** A copy kept before an upgrade. `trail` says whether its audit trail verified when it was taken, where a start checked. */
-export interface UpgradeCopy { file: string; bytes: number; sha256: string; trail?: { ok: boolean; reason?: string } }
+export type { UpgradeCopy };
 
 export interface UpgradeCopyOptions {
   /** Where the copies go: the database's own directory unless VANTAGE_UPGRADE_COPY_DIR says otherwise. */
@@ -96,15 +95,7 @@ export interface UpgradeCopyOptions {
   trail?: (copy: Database.Database) => { ok: boolean; reason?: string };
 }
 
-/**
- * What a database holds: its name, its schema, its newest audit entry, how many rows it holds outside `meta`, and a
- * SHA-256 of every row of every table, `meta` included but for the upgrade history (which the failed start writes after
- * this is taken). A failed upgrade records it as the start left the database, so the next start can tell whether
- * anything at all was written to the database since: a row added, removed or changed, or a setting, by a restore, by
- * the previous build serving it, or by hand. Reading every row takes a while on a large database; it is done only when
- * an upgrade has failed, by that start and by the next.
- */
-export interface DatabaseState { databaseId: string | null; schema: string | null; seq: number | null; hash: string | null; rows: number; contents?: string }
+export type { DatabaseState };
 
 /** One value as the hash reads it: its type, then its bytes, so no two different rows can read alike. */
 function hashValue(hash: ReturnType<typeof createHash>, value: unknown) {

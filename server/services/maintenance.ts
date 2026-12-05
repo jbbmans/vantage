@@ -15,6 +15,7 @@ import { stopDatabaseUpkeep, upkeepRunning } from './databaseUpkeep.ts';
 import { scheduledMaintenanceList } from './maintenanceSchedule.ts';
 import { MAINTENANCE_AHEAD_DAYS, MAINTENANCE_LONGEST_HOURS } from '../../shared/announcements.ts';
 import { plural } from '../../shared/metrics.ts';
+import type { MaintenanceReport, MaintenanceStep, TaskResult } from '../../shared/api/platform.ts';
 
 /**
  * Controlled maintenance (ADR-0011): closing the service to everyone but Vantage staff, always with a reason, and the
@@ -85,14 +86,14 @@ export function endMaintenance(ctx: AppContext, actor: SessionUser, note: string
   return { changed: true, minutes };
 }
 
-export interface TaskResult { ok: boolean; summary: string; detail: string[] }
+type TaskOutcome = Pick<TaskResult, 'ok' | 'summary' | 'detail'>;
 
 interface MaintenanceTask {
   label: string;
   hint: string;
   /** Holds the database for its whole run, so it waits for maintenance mode. */
   needsMaintenance: boolean;
-  run: (ctx: AppContext) => TaskResult;
+  run: (ctx: AppContext) => TaskOutcome;
 }
 
 /**
@@ -199,14 +200,14 @@ export const MAINTENANCE_TASKS: Record<string, MaintenanceTask> = {
 
 const WAITS_FOR_UPKEEP = new Set(['vacuum', 'checkpoint']);
 
-export function runMaintenanceTask(ctx: AppContext, actor: SessionUser, key: string, ip?: string | null) {
+export function runMaintenanceTask(ctx: AppContext, actor: SessionUser, key: string, ip?: string | null): TaskResult {
   const task = Object.hasOwn(MAINTENANCE_TASKS, key) ? MAINTENANCE_TASKS[key] : null;
   if (!task) throw badRequest('No such maintenance task.', { code: 'unknown_task' });
   if (task.needsMaintenance && !ctx.runtime.maintenance) throw conflict(`${task.label} runs only during maintenance. Start maintenance first.`, 'maintenance_required');
   // Compacting and emptying the log need nobody else in the database; a scheduled upkeep thread still ending its step is.
   if (WAITS_FOR_UPKEEP.has(key) && upkeepRunning(ctx)) throw conflict(`The scheduled upkeep is finishing a step on the database. Run ${task.label.toLowerCase()} again in a minute.`, 'upkeep_running');
   const started = performance.now();
-  let result: TaskResult;
+  let result: TaskOutcome;
   try { result = task.run(ctx); } catch (error) { result = { ok: false, summary: `It stopped: ${(error as Error).message}`.slice(0, 300), detail: [] }; }
   const ms = Math.round(performance.now() - started);
   audit(ctx, { actor_id: actor.id, action: 'maintenance_task', entity: 'database', entity_id: key, detail: `${key}: ${result.ok ? 'ok' : 'attention'}; ${result.summary}`.slice(0, 900), ip });
@@ -214,13 +215,13 @@ export function runMaintenanceTask(ctx: AppContext, actor: SessionUser, key: str
 }
 
 /** What the Maintenance page shows: the window, the tasks, and the most recent maintenance steps from the platform trail. */
-export function maintenanceState(ctx: AppContext) {
+export function maintenanceState(ctx: AppContext): MaintenanceReport {
   // The last 30 steps people took, and the last 5 scheduled upkeep runs beside them: a daily run never pushes out who
   // ran Compact last month.
   const steps = (actions: string, limit: number) => ctx.db.prepare(`SELECT al.seq, al.at, al.action, al.entity_id AS task, al.detail, u.first_name || ' ' || u.last_name AS actor
       FROM audit_log al LEFT JOIN users u ON u.id = al.actor_id
      WHERE al.org_id IS NULL AND al.unit_id IS NULL AND al.action IN (${actions})
-     ORDER BY al.seq DESC LIMIT ${limit}`).all() as Array<{ seq: number }>;
+     ORDER BY al.seq DESC LIMIT ${limit}`).all() as Array<MaintenanceStep & { seq: number }>;
   const history = [...steps("'maintenance_on', 'maintenance_off', 'maintenance_task', 'maintenance_scheduled', 'maintenance_rescheduled', 'maintenance_window_cancelled', 'maintenance_window_missed', 'maintenance_window_started'", 30), ...steps("'database_upkeep'", 5)]
     .sort((a, b) => b.seq - a.seq)
     .map(({ seq: _seq, ...step }) => step);

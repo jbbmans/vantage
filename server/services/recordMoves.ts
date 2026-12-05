@@ -3,9 +3,9 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { RECORD_SCHEMAS, type RecordTable } from '../../shared/schemas.ts';
 import {
   LINEAGE_LABELS, MOVABLE_TABLES, isDrawnFromWork, isLineageTable, isMovableTable, kindText, movedFields, recordKindOf,
-  type KindReading, type LineageTable, type MovableTable,
+  type LineageTable, type MovableTable,
 } from '../../shared/recordKinds.ts';
-import { dutyFromActivity, isDecidedDuty } from '../../shared/duty.ts';
+import { dutyFromActivity, isDecidedDuty, type DutyCandidatesResponse } from '../../shared/duty.ts';
 import { orgOfUnit, sameInstance, scopeFor } from '../authz/scope.ts';
 import { assertFileableProject, canPlace, canPlaceOwnDuty, recordedByOther, type RecordRow } from '../authz/records.ts';
 import { TABLES, activityFingerprint, assertCarriesNothingAcross, checkTimeframe, getRecord, mayLeaveInstance, readableRecord } from './records.ts';
@@ -18,6 +18,8 @@ import { courseColumns } from './courses.ts';
 import { newId, now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { moveNotices } from './notifications.ts';
+import type { OkId } from '../../shared/api/records.ts';
+import type { LineageResponse, MoveCandidate, MoveCandidatesResponse, MoveUndone, RecordMoved } from '../../shared/recordKinds.ts';
 
 /**
  * Moving an entry between record types (ADR-0015). An activity that was really an award received or a course completed
@@ -134,7 +136,7 @@ function inLineage(table: string): LineageTable {
 }
 
 /** Moves an entry its owner holds to another record type. */
-export function moveRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, body: unknown, reqKey: object, ip?: string) {
+export function moveRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, body: unknown, reqKey: object, ip?: string): RecordMoved {
   const from = movable(table);
   const input = parse(moveBody, body);
   const to = input.to;
@@ -180,7 +182,7 @@ export function moveRecord(ctx: AppContext, user: SessionUser, table: RecordTabl
     lineageId = writeLineage(ctx, { user_id: row.user_id, unit_id: row.unit_id, from_table: from, from_id: id, to_table: to, to_id: toId, snapshot, method: 'move', reason: input.reason || null, moved_by: user.id, at });
     auditMove(ctx, false, user.id, { table: from, id, unitId: row.unit_id, private: row.visibility === 'private' }, { table: to, id: toId, unitId: row.unit_id }, ip);
   })();
-  return { table: to, id: toId, lineage_id: lineageId, record: getRecord(ctx, to, toId) };
+  return { table: to, id: toId, lineage_id: lineageId, record: getRecord(ctx, to, toId)! };
 }
 
 /** Every move in an entry's history, newest first: a chain of moves and undos ends in this one record. */
@@ -207,7 +209,7 @@ function lineageOf(ctx: AppContext, table: LineageTable, id: string): LineageRow
 }
 
 /** Puts back the entry this one was moved from, exactly as it was, with the files and comments it has gathered since. */
-export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string) {
+export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string): MoveUndone {
   const current = inLineage(table);
   const row = readableRecord(ctx, user, current, id, reqKey) as Row;
   const problem = moveProblem(ctx, user.id, current, row);
@@ -247,7 +249,7 @@ export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable,
     writeLineage(ctx, { user_id: row.user_id, unit_id: row.unit_id, from_table: current, from_id: id, to_table: back, to_id: last.from_id, snapshot, method: 'undo', reason: null, moved_by: user.id, at });
     auditMove(ctx, true, user.id, { table: current, id, unitId: row.unit_id, private: row.visibility === 'private' }, { table: back, id: last.from_id, unitId: row.unit_id }, ip);
   })();
-  return { table: back, id: last.from_id, record: getRecord(ctx, back, last.from_id) };
+  return { table: back, id: last.from_id, record: getRecord(ctx, back, last.from_id)! };
 }
 
 /**
@@ -255,7 +257,7 @@ export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable,
  * of the entry now is not thereby a reader of what it said before. What a legal hold kept after the entry was anonymized
  * is nobody's to read back here: that the entry moved still shows.
  */
-export function recordLineage(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object) {
+export function recordLineage(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object): LineageResponse {
   const current = inLineage(table);
   const row = readableRecord(ctx, user, current, id, reqKey) as Row;
   const owner = row.user_id === user.id;
@@ -265,7 +267,7 @@ export function recordLineage(ctx: AppContext, user: SessionUser, table: RecordT
   return {
     moves: moves.map((l) => ({
       id: l.id, from_table: l.from_table, from_id: l.from_id, to_table: l.to_table, to_id: l.to_id, method: l.method, at: l.at, by_owner: l.moved_by === row.user_id,
-      ...(owner && !l.kept_for_hold_at ? { reason: l.reason, before: parseJson<unknown>(l.snapshot, null) } : {}),
+      ...(owner && !l.kept_for_hold_at ? { reason: l.reason, before: parseJson<Record<string, unknown> | null>(l.snapshot, null) } : {}),
     })),
     undo: undoable ? { from_table: last.from_table } : null,
   };
@@ -275,11 +277,11 @@ export function recordLineage(ctx: AppContext, user: SessionUser, table: RecordT
  * The person's activities that read like an award received or training completed, worked out when asked and never
  * stored (ADR-0015). Leaves out what may not move, and what its owner has said is work they did.
  */
-export function moveCandidates(ctx: AppContext, user: SessionUser) {
+export function moveCandidates(ctx: AppContext, user: SessionUser): MoveCandidatesResponse {
   const rows = ctx.db.prepare(`SELECT * FROM activities WHERE user_id = ? AND deleted_at IS NULL AND frozen_at IS NULL AND kind_confirmed_at IS NULL
                                ORDER BY date DESC, created_at DESC LIMIT 5000`).all(user.id) as Row[];
   const holds = new Map<string | null, HoldState>();
-  const candidates: Array<{ id: string; title: string; date: string | null; result: string | null; reading: KindReading; to: MovableTable }> = [];
+  const candidates: MoveCandidate[] = [];
   for (const r of rows) {
     if (isDrawnFromWork(r.fingerprint)) continue;
     const reading = recordKindOf(kindText('activities', r));
@@ -293,7 +295,7 @@ export function moveCandidates(ctx: AppContext, user: SessionUser) {
 }
 
 /** The owner says this entry is work they did: it is no longer offered for a move. */
-export function keepAsActivity(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string) {
+export function keepAsActivity(ctx: AppContext, user: SessionUser, id: string, reqKey: object, ip?: string): OkId {
   const row = readableRecord(ctx, user, 'activities', id, reqKey) as Row;
   if (row.user_id !== user.id) throw forbidden('Only the Marine an entry belongs to can say what kind of record it is.', 'owner_only');
   if (row.kind_confirmed_at) return { ok: true, id };
@@ -308,7 +310,7 @@ export function keepAsActivity(ctx: AppContext, user: SessionUser, id: string, r
  * and the unit it was stood for (one they serve in, inside the Unit Instance the activity is in). It is worked out and
  * scored as a duty recorded now is, and submitted for review.
  */
-function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.infer<typeof moveBody>, reqKey: object, ip?: string) {
+function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.infer<typeof moveBody>, reqKey: object, ip?: string): RecordMoved {
   const row = readableRecord(ctx, user, 'activities', id, reqKey) as Row;
   const problem = moveProblem(ctx, user.id, 'activities', row);
   if (problem) throw forbidden(problem.message, problem.code);
@@ -343,8 +345,8 @@ function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.inf
     lineageId = writeLineage(ctx, { user_id: row.user_id, unit_id: unitId, from_table: 'activities', from_id: id, to_table: 'duties', to_id: toId, snapshot, method: 'move', reason: input.reason || null, moved_by: user.id, at });
     auditMove(ctx, false, user.id, { table: 'activities', id, unitId: row.unit_id, private: row.visibility === 'private' }, { table: 'duties', id: toId, unitId }, ip);
   })();
-  return { table: 'duties' as const, id: toId, lineage_id: lineageId, record: getRecord(ctx, 'duties', toId) };
+  return { table: 'duties' as const, id: toId, lineage_id: lineageId, record: getRecord(ctx, 'duties', toId)! };
 }
 
 /** The person's activities that read like duty they stood, for them to move to Duty or keep (ADR-0023). */
-export const dutyMoveCandidates = (ctx: AppContext, user: SessionUser) => dutyCandidates(ctx, user, (r, holds) => moveProblem(ctx, user.id, 'activities', r, holds));
+export const dutyMoveCandidates = (ctx: AppContext, user: SessionUser): DutyCandidatesResponse => dutyCandidates(ctx, user, (r, holds) => moveProblem(ctx, user.id, 'activities', r, holds));

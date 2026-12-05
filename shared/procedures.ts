@@ -514,7 +514,19 @@ const LIFECYCLE = [
   ['commitment_amount', 'Commitment'], ['obligation_amount', 'Obligation'], ['delivered_amount', 'Delivered'], ['paid_amount', 'Paid'],
 ] as const;
 
-export function lifecycleResidual(allEvents: CaseEvent[]) {
+/** What lifecycleResidual works out: the residual left open between lifecycle phases, and anything odd in the figures. */
+export interface LifecycleCalculation {
+  ok: true;
+  inputs: CalcInput[];
+  method: MethodKey | null;
+  findings: StoredFinding[];
+  anomalies: StoredAnomaly[];
+  complete: boolean;
+  display: string;
+  requires_review: boolean;
+}
+
+export function lifecycleResidual(allEvents: CaseEvent[]): LifecycleCalculation | { ok: false; missing: string[] } {
   const events = standing(order(allEvents));
   const latestOf = (field: string) => latestBySeq(events.filter((e) => e.kind === 'observation' && e.body.field === field));
   const missing: string[] = [];
@@ -546,7 +558,19 @@ export function lifecycleResidual(allEvents: CaseEvent[]) {
   };
 }
 
-export function awardShortfall(allEvents: CaseEvent[]) {
+/** What awardShortfall works out: how far the billed amount is over the PO line. */
+export interface ShortfallCalculation {
+  ok: true;
+  inputs: CalcInput[];
+  po_line_cents: number;
+  billed_cents: number;
+  shortfall_cents: number;
+  direction: 'upward' | 'zero' | 'downward';
+  display: string;
+  requires_review: boolean;
+}
+
+export function awardShortfall(allEvents: CaseEvent[]): ShortfallCalculation | { ok: false; missing: string[] } {
   const events = standing(order(allEvents));
   const latestOf = (field: string) => latestBySeq(events.filter((e) => e.kind === 'observation' && e.body.field === field && Number.isSafeInteger(e.body.amount_cents)));
   const po = latestOf('po_line_amount');

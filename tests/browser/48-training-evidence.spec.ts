@@ -242,6 +242,60 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await lead.context.close();
 });
 
+test('the training list shows 50 at a time, its tiles count every training, and a link opens one past the first page', async ({ page }) => {
+  test.setTimeout(120_000);
+  await registerAs(page, unique('tpage'));
+  // 55 private trainings of two hours and one CEU each, a day apart: the oldest five are past the first page.
+  const made: Array<{ id: string }> = [];
+  for (let start = 0; start < 55; start += 20) {
+    made.push(...await Promise.all(Array.from({ length: Math.min(20, 55 - start) }, (_, k) => {
+      const n = start + k + 1;
+      return train(page, `Paged course ${String(n).padStart(2, '0')}`, { date: day(n + 3), hours: 2, ceus: 1, visibility: 'private', unit_id: null });
+    })));
+  }
+
+  await page.goto('/career/training');
+  const status = page.getByRole('status').filter({ hasText: /^Showing / });
+  await expect(status).toHaveText('Showing 50 of 55, newest first.');
+  const rows = page.getByRole('table', { name: 'Training' }).locator('tbody tr');
+  await expect(rows).toHaveCount(50);
+  // The tiles add up every training on the server, not the page loaded.
+  const hours = page.locator('.stat').filter({ hasText: 'Training hours' });
+  await expect(hours).toContainText('110');
+  await expect(hours).toContainText('55 entries · 55 CEUs');
+
+  // A link to the oldest, which no loaded page holds, opens it all the same.
+  await page.goto(`/career/training?open=${made[54].id}`);
+  const dialog = page.getByRole('dialog', { name: 'Paged course 55' });
+  await expect(dialog).toBeVisible();
+  await expect(rows.filter({ hasText: 'Paged course 55' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/career\/training$/);
+
+  // Show more adds the rest, and focus goes to the first training it added.
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 55 of 55, newest first.');
+  await expect(rows).toHaveCount(55);
+  await expect(page.getByRole('button', { name: 'Paged course 51' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  // A tile whose totals could not load says so rather than loading for good, and they are read again on asking.
+  const awardsSummary = (url: URL) => url.pathname === '/api/record/lists/awards/summary';
+  await page.route(awardsSummary, (route) => route.fulfill({ status: 500, json: { error: 'The totals are down.' } }));
+  await page.reload();
+  const failed = page.getByRole('alert').filter({ hasText: 'Your career totals could not load' });
+  const awards = page.locator('.stat').filter({ hasText: 'Awards in progress' });
+  await expect(failed).toBeVisible();
+  await expect(awards).toContainText('Could not load');
+  await expect(awards).not.toContainText('Loading');
+  await expect(hours).toContainText('110');
+  await page.unroute(awardsSummary);
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(awards).toContainText('0 presented');
+  await expect(failed).toHaveCount(0);
+});
+
 test('whoever reads a unit’s shared records opens a Marine’s training evidence from their page; only someone who may correct the record changes it', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);

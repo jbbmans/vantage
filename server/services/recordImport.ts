@@ -36,6 +36,8 @@ import {
 } from '../../shared/recordTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import type { Ok } from '../../shared/api/common.ts';
+import type { RecordImportOrigin } from '../../shared/api/records.ts';
 
 /**
  * A person's import of their own records (ADR-0019): Upload, Detect, Map, Validate, Duplicate check, Preview, Correct,
@@ -722,7 +724,7 @@ function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, m
 function careerInput(body: Row) {
   const parsed = careerStepSchema.safeParse(Object.fromEntries(CAREER_FIELDS.filter((f) => body[f] != null && body[f] !== '').map((f) => [f, body[f]])));
   if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'That is not a career step.', { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])) });
-  return parsed.data as Row;
+  return parsed.data;
 }
 
 /**
@@ -749,7 +751,7 @@ function withDutyType(ctx: AppContext, record: Row, unitId: string | null, only:
 
 function insertOne(ctx: AppContext, user: SessionUser, table: ImportTable, body: Row, reqKey: object, ip: string | undefined, importId: string, fingerprint: string | null, review: boolean): string {
   if (table === 'career_steps') return String(saveCareerStep(ctx, user, null, careerInput(body)).id);
-  const created = createRecord(ctx, user, table as RecordTable, body, reqKey, ip, { importId, fingerprint: fingerprint ?? undefined, review }) as Row;
+  const created = createRecord(ctx, user, table as RecordTable, body, reqKey, ip, { importId, fingerprint: fingerprint ?? undefined, review });
   return String(created.id);
 }
 
@@ -792,7 +794,7 @@ function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: Impo
   try {
     const saved = savepoint(ctx, () => (table === 'career_steps'
       ? saveCareerStep(ctx, user, String(current.id), careerInput({ ...current, ...changes }))
-      : updateRecord(ctx, user, table as RecordTable, String(current.id), changes, reqKey, ip))) as Row;
+      : updateRecord(ctx, user, table as RecordTable, String(current.id), changes, reqKey, ip)));
     // What it said before, as stored, in every column the update changed: the row's own changes and what came with them
     // (its fingerprint; an assignment a record made private lets go). The undo writes these back as they are.
     const after = stored();
@@ -1183,7 +1185,7 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
 }
 
 /** Cancel an import not yet made: its file goes. */
-export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?: string) {
+export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?: string): Ok {
   const row = importRow(ctx, user.id, id);
   if (row.status !== 'staged') throw conflict('That import is no longer waiting.', 'import_closed');
   ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
@@ -1204,7 +1206,7 @@ export function pruneStagedImports(ctx: AppContext): number {
 }
 
 /** Where a record came from, for its page: when it was imported, and who the file says wrote it. */
-export function importedFrom(ctx: AppContext, table: string, id: string, viewerId: string): { at: string; filename: string | null; author: string | null } | null {
+export function importedFrom(ctx: AppContext, table: string, id: string, viewerId: string): RecordImportOrigin | null {
   const hit = ctx.db.prepare(`SELECT o.created_at AS at, o.author, o.user_id, i.filename FROM record_import_origins o JOIN record_imports i ON i.id = o.import_id
     WHERE o.record_table = ? AND o.record_id = ? AND o.action = 'created' ORDER BY o.created_at DESC LIMIT 1`).get(table, id) as { at: string; author: string | null; user_id: string; filename: string | null } | undefined;
   if (!hit) return null;
