@@ -1,99 +1,42 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FileDown, MessageSquare, Award as AwardIcon, Pencil, ShieldCheck, Sparkles, Activity, Timer, Printer, BarChart3, ScrollText } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, FileDown, MessageSquare, Award as AwardIcon, Pencil, ShieldCheck, Activity, Timer, Printer, BarChart3, ScrollText } from 'lucide-react';
 import { PageHeader, Button, Field, Input, Select, Tabs, TabPanel, Panel, EmptyState, Badge, Skeleton, Stat } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
-import { useToast } from '@/components/ui/toast';
 import RecordDialog from '@/components/RecordDialog';
-import { DraftStrip, useResumeDraft } from '@/components/FormDrafts';
-import { AiAction, AiResult } from '@/components/AiPanel';
-import { DateText, StatusBadge, CategoryDot, DescriptionList, Table, useParam } from '@/components/common';
+import { DraftStrip } from '@/components/FormDrafts';
+import { AiAction } from '@/components/AiPanel';
+import { DateText, StatusBadge, CategoryDot, DescriptionList, Table } from '@/components/common';
 import { AwardFields, emptyAward, evidenceCount } from '@/pages/Career';
-import { AmendDialog, CounselingActions, CounselingDialog, CounselingHistory, CounselingStatus, counselingDraft, emptyCounseling, openCounselingPrint, type CounselingDraft } from '@/components/Counseling';
+import { AmendDialog, CounselingActions, CounselingDialog, CounselingHistory, CounselingStatus, counselingDraft, emptyCounseling, openCounselingPrint } from '@/components/Counseling';
 import { counselorWritten } from '../../shared/counseling';
 import { Attachments } from '@/components/Attachments';
 import { CourseCodeText, TrainingCourse } from '@/components/Course';
 import { TimeframeText, timeframeCheck } from '@/components/Timeframe';
-import { can, canCorrectDuty, keys, useIdentity, useMemberFitnessReports, useOrg, useRoles, useTrack, useMetrics, useMetricsReport } from '@/lib/queries';
+import { can, canCorrectDuty, keys } from '@/lib/queries';
 import { MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
-import { useForgetVisit, useRememberVisit } from '@/lib/recent';
-import { DEFAULT_PERIOD, aggregateMetrics, formatDollars, formatNumber, rangeForPeriod, dayKey, NO_VALUE } from '../../shared/metrics';
-import { trackForGrade, trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
-import { estimateJepes } from '../../shared/jepesEstimate';
-import { EstimateBreakdown, EstimateSources, EstimateTotal } from '@/components/JepesEstimate';
-import { SharedFitnessReports } from '@/components/FitrepStanding';
-import { humanize, fullName, cn, useMediaQuery } from '@/lib/utils';
-import WhyList from '@/components/WhyList';
+import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
+import { trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
+import { humanize, fullName } from '@/lib/utils';
 import { PersonnelPanel } from '@/components/PersonnelRecord';
 import MarineStatisticsView from '@/components/MarineStatistics';
-import { endOfDay, tomorrowKey } from '@/lib/tenancy';
-import DutyDialog, { DUTY_TONE, DutyDetail, type DutyMode } from '@/components/DutyDialog';
-import { ApprovedPoints, DutyReviewActions, DutyReviewHistory } from '@/components/DutyReview';
+import { endOfDay } from '@/lib/tenancy';
+import DutyDialog, { DutyDetail } from '@/components/DutyDialog';
+import { DutyReviewActions, DutyReviewHistory } from '@/components/DutyReview';
 import { hasReviewOptions } from '../../shared/dutyReview';
-import { DUTY_STATUS_LABELS, formatHours } from '../../shared/duty';
-import type { Counseling, Duty, Training } from '../../shared/types';
 import { PERMISSIONS } from '../../shared/permissions';
 import { formatTimeframe } from '../../shared/timeframe';
+import { useMemberDetail } from './memberDetail/useMemberDetail';
+import { MemberOverview } from './memberDetail/MemberOverview';
+import { MemberDuties } from './memberDetail/MemberDuties';
+import { MemberRoles } from './memberDetail/MemberRoles';
 
 export default function MemberDetail() {
-  const cfg = useMetrics();
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const { data: identity } = useIdentity();
-  const { data: org } = useOrg();
-  // The personnel record first (ADR-0017): anyone who sees the Marine on a roster may open it. Their records only for
-  // those who may read them (ADR-0015), so a Unit Manager never asks for what they would be refused. Each read of either
-  // is logged, so neither is read again on returning to the window within a minute. Once a read is a minute old, or a
-  // change made it stale, coming back reads it again, so a training the Marine took back is not still shown.
-  const personnel = useQuery({ queryKey: keys.personnel(id), queryFn: () => api.personnelRecord(id), staleTime: 60_000, retry: false });
-  const record = personnel.data;
-  const { data, isPending, error, refetch } = useQuery({ queryKey: keys.member(id), queryFn: () => api.member(id), staleTime: 60_000, retry: false, enabled: Boolean(record?.canOpenRecords) });
-  const { data: readiness } = useQuery({ queryKey: ['readiness', id], queryFn: () => api.memberReadiness(id), enabled: Boolean(data) });
-  const { data: rolesData } = useRoles(Boolean(data?.canManageMembers?.length));
-  const [tab, setTab] = useParam('tab', 'personnel');
-  // One layout at a time: on a phone the duty is a list, not a table to scroll sideways.
-  const wide = useMediaQuery('(min-width: 640px)');
-  const [counseling, setCounseling] = useState<{ draft: CounselingDraft; row?: Counseling } | null>(null);
-  const [amending, setAmending] = useState<Counseling | null>(null);
-  const [award, setAward] = useState<any>(null);
-  const [duty, setDuty] = useState<DutyMode | null>(null);
-  const [dutyView, setDutyView] = useState<Duty | null>(null);
-  const [trainingView, setTrainingView] = useState<Training | null>(null);
-  const [profile, setProfile] = useState<any>(null);
-  const [prep, setPrep] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
-  const myTrack = useTrack();
-  const person = record?.person;
-  useForgetVisit(identity?.user.id, `/team/${id}`, Boolean(personnel.error));
-  useRememberVisit(identity?.user.id, person && id !== identity?.user.id ? { to: `/team/${id}`, title: `${person.rank_abbr ? `${person.rank_abbr} ` : ''}${person.last_name}, ${person.first_name}`, kind: 'marine' } : null);
-  const track = person ? trackForGrade(person.rank_grade) : myTrack;
-  const metrics = useMemo(() => aggregateMetrics(data?.activities || [], cfg), [data, cfg]);
-  // The Marine's own figures worked on the published tables, as they see it (ADR-0046); opening them is audited.
-  const est = useMemo(() => (readiness && Object.keys(readiness).length ? estimateJepes(readiness) : null), [readiness]);
-  // A Marine's fitness reports are read only when the overview shows them: each read by someone else is logged (ADR-0047).
-  const fitrep = useMemberFitnessReports(data && track === 'fitrep' && tab === 'overview' ? id : '');
-  const isSelf = id === identity?.user.id;
-  const unitId = data?.detailUnits?.[0] ?? null;
-  // Another Marine's figures count what their Analysis counts: what they shared with the units of the first Unit Instance
-  // the page lists, read through its first unit. One's own count every record one keeps.
-  const figureUnit = isSelf ? null : unitId;
-  const memberParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD); return { from: dayKey(r.start), to: dayKey(r.end), user_id: id, ...(figureUnit ? { unit_id: figureUnit } : {}) }; }, [id, figureUnit]);
-  const memberMetrics = useMetricsReport(memberParams, Boolean(data));
-  const figurePeriod = rangeForPeriod(DEFAULT_PERIOD).label;
-  const canCounsel = Boolean(data?.canCounsel?.length) && !isSelf;
-  // An award recommendation for this Marine saved as a draft (ADR-0030) opens here from ?draft=, in the unit it names.
-  const restoreAward = (p: Record<string, unknown>) => ({ ...emptyAward('unit', unitId), ...p, user_id: id });
-  const resumeAward = useResumeDraft('award', (d) => setAward(restoreAward(d.payload)), { subjectId: id, enabled: !isSelf });
-  const canManage = Boolean(data?.canManageMembers?.length);
-  const [until, setUntil] = useState('');
-  const why = useQuery({ queryKey: ['why', id], queryFn: () => api.whyCan(id!), enabled: Boolean(id) && Boolean(data) && tab === 'roles', retry: false });
-  const unitLabel = (u: string) => { const x = data?.detailInstances?.flatMap((i) => i.units).find((y) => y.id === u) || (org?.units || []).find((y) => y.id === u); return x ? x.short_name || x.name : u; };
-  // A training open here closes once the page has been read again and no longer lists it: un-shared, moved or removed.
-  // A read that failed closes nothing, and nothing reopens by itself.
-  useEffect(() => { if (trainingView && data && !error && !data.trainings.some((t) => t.id === trainingView.id)) setTrainingView(null); }, [data, error, trainingView]);
+  const {
+    id, navigate, toast, qc, identity, org, personnel, record, data, isPending, error, refetch, readiness, rolesData, tab, setTab, wide, counseling, setCounseling,
+    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
+    metrics, est, fitrep, isSelf, unitId, memberParams, memberMetrics, figurePeriod, canCounsel, restoreAward, resumeAward, canManage, until, setUntil, why, unitLabel,
+  } = useMemberDetail();
 
   // The page paints once the personnel record is in; their records fill their tabs when they arrive.
   if (personnel.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
@@ -174,14 +117,8 @@ export default function MemberDetail() {
       {/* Read only while the tab is open: another Marine's statistics are logged to each unit's access log. */}
       {tab === 'statistics' && <MarineStatisticsView userId={isSelf ? undefined : id} instances={instances.map((i) => ({ unitId: i.units[0].id, label: i.org_name || i.units.map((u) => u.short_name || u.name).join(', ') }))} />}
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Panel title={`${trackMeta(track).areaLabel} balance`} subtitle={records.counts.activities > records.activities.length ? `From the newest ${records.activities.length} of ${records.counts.activities} shared activities` : undefined} className="lg:col-span-1"><ul className="space-y-1.5">{Object.entries(metrics.byArea).map(([area, b]) => <li key={area} className="flex items-center justify-between text-sm"><span className="text-ink">{mapAreaToTrack(area, track)}</span><span className="fig text-xs text-ink-3">{b.count}</span></li>)}{!Object.keys(metrics.byArea).length && <li className="text-sm text-ink-3">No shared entries.</li>}</ul></Panel>
-          <Panel title="Readiness" subtitle="As entered by the Marine">{!readiness || !Object.keys(readiness).length ? <p className="text-sm text-ink-3">Nothing entered.</p> : <dl className="grid grid-cols-2 gap-2 text-sm">{[['PFT', readiness.pft_score], ['CFT', readiness.cft_score], ['Rifle', readiness.rifle_qual], ['MCMAP', readiness.mcmap_belt], ['PME', readiness.pme_complete ? humanize(readiness.pme_complete) : null], ['CEUs', readiness.ceus]].map(([k, v]) => <div key={String(k)} className="rounded-md border border-line px-3 py-2"><dt className="eyebrow">{k}</dt><dd className={cn('fig mt-0.5 font-semibold', v == null || v === '' ? 'text-ink-3' : 'text-ink')}>{v == null || v === '' ? NO_VALUE : String(v)}</dd></div>)}</dl>}</Panel>
-          <Panel title="Open work and goals">{records.tasks.length === 0 && records.goals.length === 0 ? <p className="text-sm text-ink-3">Nothing shared.</p> : <ul className="space-y-1.5 text-sm">{records.tasks.slice(0, 5).map((t) => <li key={t.id} className="flex justify-between gap-2"><span className="truncate text-ink">{t.title}</span><span className="text-xs text-ink-3"><DateText value={t.due_date} fallback="" /></span></li>)}{records.goals.filter((g) => g.status === 'active').slice(0, 4).map((g) => <li key={g.id} className="flex justify-between gap-2"><span className="truncate text-ink-2">Goal: {g.title}</span><span className="fig text-xs text-ink-3">{g.target_value ? `${Math.round((Number(g.current_value) / Number(g.target_value)) * 100)}%` : ''}</span></li>)}</ul>}</Panel>
-          {est && track === 'jepes' && est.applies && <Panel title="JEPES estimate" subtitle="From the figures the Marine entered" className="lg:col-span-3"><EstimateTotal est={est} /><p className="mt-1 text-xs text-ink-2">The score of record is the one on MOL. This works the MCO 1616.1 worksheet on the Marine’s own figures, as they see it on Readiness.</p><div className="mt-3"><EstimateBreakdown est={est} /></div><div className="mt-3"><EstimateSources est={est} /></div></Panel>}
-          {track === 'fitrep' && <Panel title={isSelf ? 'Your fitness reports' : 'Shared fitness reports'} subtitle={isSelf ? 'As you entered them on Readiness' : 'The reports the Marine chose to share'} className="lg:col-span-3">{fitrep.isPending ? <Skeleton className="h-16" /> : fitrep.isError ? <p role="alert" className="text-sm text-bad">{api.errorText(fitrep.error)}</p> : <SharedFitnessReports reports={fitrep.data?.reports ?? []} sharedOnly={fitrep.data?.shared_only ?? true} />}</Panel>}
-          {canCounsel && identity?.instance.aiEnabled && <Panel className="lg:col-span-3" title="Counseling preparation" subtitle="AI drafts talking points from shared records; verify before the sit-down" action={<AiAction workflow="counseling_prep" input={{ user_id: id, unit_id: unitId, days: 90 }} label="Prepare" onResult={(output, meta) => setPrep({ output, meta })} />}>{prep ? <AiResult output={prep.output} meta={prep.meta} /> : <p className="flex items-center gap-2 text-sm text-ink-3"><Sparkles className="h-4 w-4" />Uses the last 90 days of shared entries, goals, and prior counselings.</p>}</Panel>}
-        </div>
+        <MemberOverview records={records} track={track} metrics={metrics} readiness={readiness} est={est} isSelf={isSelf} fitrep={fitrep} canCounsel={canCounsel}
+          identity={identity} id={id} unitId={unitId} prep={prep} setPrep={setPrep} />
       )}
 
       {tab === 'activities' && (records.activities.length === 0 ? <div className="card"><EmptyState icon={Activity} title="No shared activities" /></div> : (
@@ -215,24 +152,12 @@ export default function MemberDetail() {
 
       {tab === 'duty' && (records.duties.length === 0 ? <div className="card"><EmptyState icon={Timer} title="No duty shared with your units" description="Duty this Marine stood for a unit you lead shows here, with its hours, its points and where it stands with its reviewers." action={canCounsel ? <Button variant="primary" onClick={() => setDuty({ kind: 'new', forUser: { id, name: fullName(person) } })}>Record duty</Button> : undefined} /></div> : (
         <>{cut(records.duties.length, records.counts.duties, 'duties')}
-        {wide ? <div className="card" style={{ overflow: 'hidden' }}><Table label="Shared duty" minWidth={760} head={<><th scope="col" className="w-44">When</th><th scope="col">Duty</th><th scope="col" className="w-20 text-right">Hours</th><th scope="col" className="w-24 text-right">Calculated</th><th scope="col" className="w-24 text-right">Approved</th><th scope="col" className="w-28">Status</th><th scope="col" className="relative w-28"><span className="sr-only">Actions</span></th></>}>
-          {records.duties.map((r) => <tr key={r.id}><td className="text-xs"><TimeframeText table="duties" row={r} /></td><td><button type="button" className="text-left font-medium text-ink hover:underline" onClick={() => setDutyView(r)}>{r.title || r.duty_type_name || 'Duty'}</button><span className="block text-xs text-ink-3">{[r.title ? r.duty_type_name : null, r.recorded_by && r.recorded_by !== r.user_id ? `recorded by ${r.recorded_by === identity?.user.id ? 'you' : r.recorder_name || 'a leader'}` : null].filter(Boolean).join(' · ')}</span></td><td className="fig text-right text-xs">{formatHours(r.hours)}</td><td className="fig text-right text-xs">{r.calculated_points == null ? <span className="text-ink-3">None</span> : formatNumber(r.calculated_points)}</td><td className="fig text-right text-xs"><ApprovedPoints row={r} /></td><td><Badge tone={DUTY_TONE[r.approval_status]}>{DUTY_STATUS_LABELS[r.approval_status]}</Badge></td><td className="text-right">{hasReviewOptions(r.review) && <Button size="xs" variant="soft" onClick={() => setDutyView(r)}>Review</Button>}{canCorrectDuty(identity, r) && <Button size="xs" variant="ghost" onClick={() => setDuty({ kind: 'edit', row: r })}>Edit</Button>}</td></tr>)}
-        </Table></div>
-          : <ul className="card divide-y divide-line overflow-hidden p-0" aria-label="Shared duty">
-            {records.duties.map((r) => <li key={r.id} className="space-y-1.5 px-4 py-3">
-              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><button type="button" className="text-left font-medium text-ink hover:underline" onClick={() => setDutyView(r)}>{r.title || r.duty_type_name || 'Duty'}</button><span className="block text-xs text-ink-3"><TimeframeText table="duties" row={r} /></span><span className="block text-xs text-ink-3">{[r.title ? r.duty_type_name : null, r.recorded_by && r.recorded_by !== r.user_id ? `recorded by ${r.recorded_by === identity?.user.id ? 'you' : r.recorder_name || 'a leader'}` : null].filter(Boolean).join(' · ')}</span></div><Badge tone={DUTY_TONE[r.approval_status]}>{DUTY_STATUS_LABELS[r.approval_status]}</Badge></div>
-              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3"><div className="flex gap-1"><dt>Hours</dt><dd className="fig text-ink-2">{formatHours(r.hours)}</dd></div><div className="flex gap-1"><dt>Calculated</dt><dd className="fig text-ink-2">{r.calculated_points == null ? <span className="text-ink-3">None</span> : formatNumber(r.calculated_points)}</dd></div><div className="flex gap-1"><dt>Approved</dt><dd className="fig text-ink-2"><ApprovedPoints row={r} /></dd></div></dl>
-              {(hasReviewOptions(r.review) || canCorrectDuty(identity, r)) && <div className="flex flex-wrap gap-2">{hasReviewOptions(r.review) && <Button size="xs" variant="soft" onClick={() => setDutyView(r)}>Review</Button>}{canCorrectDuty(identity, r) && <Button size="xs" variant="ghost" onClick={() => setDuty({ kind: 'edit', row: r })}>Edit</Button>}</div>}
-            </li>)}
-          </ul>}</>
+        <MemberDuties records={records} wide={wide} identity={identity} setDutyView={setDutyView} setDuty={setDuty} /></>
       ))}
 
       {tab === 'roles' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Panel title="Held roles">{!records.roles.length ? <p className="text-sm text-ink-3">Only the default Marine role.</p> : <ul className="space-y-2">{records.roles.map((r) => <li key={`${r.unit_id}-${r.id}`} className="flex items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2"><span className="badge-dot" style={{ backgroundColor: r.color || '#6b7a8f' }} /><span className="text-ink">{r.name}</span><span className="text-xs text-ink-3">{unitLabel(r.unit_id)}</span>{r.expires_at ? <Badge tone="warn">until {new Date(r.expires_at).toLocaleDateString()}</Badge> : null}</span>{canManage && !isSelf && r.key !== 'unit-leader' && !(rolesData?.roles || []).find((x) => x.id === r.id)?.is_default && <Button size="xs" variant="ghost" onClick={() => revoke(r.id)}>Remove</Button>}</li>)}</ul>}</Panel>
-          {canManage && !isSelf && <Panel title="Grant a role" subtitle="Only roles below your own position; granting resets their sessions"><Field label="Until" hint="optional: an acting billet or a leave period ends on its own" className="mb-3"><Input type="date" value={until} min={tomorrowKey()} onChange={(e) => setUntil(e.target.value)} /></Field><ul className="space-y-1.5">{(rolesData?.roles || []).filter((r) => records.detailUnits.includes(r.unit_id) && r.editable && !r.is_default && r.key !== 'unit-leader' && !records.roles.some((h) => h.id === r.id)).map((r) => <li key={r.id} className="flex items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2"><span className="badge-dot" style={{ backgroundColor: r.color || '#6b7a8f' }} /><span className="text-ink">{r.name}</span><span className="text-xs text-ink-3">{unitLabel(r.unit_id)}</span></span><Button size="xs" onClick={() => grant(r.id, r.unit_id)}>Grant</Button></li>)}</ul></Panel>}
-          <Panel title="Why can they?" subtitle="Every grant behind what they can do, in the units you manage" className="lg:col-span-2">{why.isPending ? <Skeleton className="h-24" /> : why.error ? <p className="text-sm text-ink-3">{api.errorText(why.error)}</p> : <WhyList units={why.data?.units ?? []} />}</Panel>
-        </div>
+        <MemberRoles records={records} unitLabel={unitLabel} canManage={canManage} isSelf={isSelf} rolesData={rolesData} revoke={revoke} until={until}
+          setUntil={setUntil} grant={grant} why={why} />
       )}
       </>}
       </TabPanel>
