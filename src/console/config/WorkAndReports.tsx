@@ -1,0 +1,56 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Save } from 'lucide-react';
+import { Button, Field, NumberInput, Panel, Select, Skeleton } from '@/components/ui/primitives';
+import * as api from '@/lib/api';
+import type { OrgSummary } from '@/lib/tenancy';
+import type { OrgPermission } from '../../../shared/permissions';
+import type { PeriodKey } from '../../../shared/metrics';
+import { Failed, orgHistory, useAct, useOrgLatest } from '../sections';
+import { HistoryDisclosure, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
+import { useConfiguration } from './common';
+
+// Work and reports
+
+const WORK_SETTINGS = ['claimExpiryHours', 'reportPeriod'] as const;
+
+export function WorkAndReports({ org }: { org: OrgSummary }) {
+  const can = (p: OrgPermission) => org.permissions.includes(p);
+  const qc = useQueryClient();
+  const act = useAct();
+  const { data, isPending, error, refetch } = useConfiguration(org.id);
+  const latest = useOrgLatest(org.id, WORK_SETTINGS);
+  const refreshHistory = useHistoryRefresh();
+  const [hours, setHours] = useState<string | null>(null);
+  const [period, setPeriod] = useState<PeriodKey | null>(null);
+  if (isPending) return <Skeleton className="h-64" />;
+  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  const limit = data.limits.claimExpiryHours;
+  const shownHours = hours ?? String(data.settings.work.claimExpiryHours);
+  const shownPeriod = period ?? data.settings.reports.defaultPeriod;
+  const n = Number(shownHours);
+  const valid = Number.isInteger(n) && n >= limit.min && n <= limit.max;
+  // Each panel saves its own setting and leaves the other's unsaved change as it is.
+  const save = (body: unknown, label: string, saved: () => void) => act(label, () => api.orgSaveUnitSettings(org.id, body), () => { saved(); qc.invalidateQueries({ queryKey: ['org', org.id] }); refreshHistory(); });
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Panel title="Work queue" subtitle="The cases your units work from a queue, financial management work among them.">
+        <Field label="A claim lapses after" hint={`hours untouched: ${limit.min} to ${limit.max}; ${limit.default} unless you change it`} error={valid ? null : `Between ${limit.min} and ${limit.max} hours.`}>
+          <NumberInput min={limit.min} max={limit.max} disabled={!can('org.config')} value={shownHours} onChange={(e) => setHours(e.target.value)} className="w-28" />
+        </Field>
+        <p className="mt-2 text-xs text-ink-3">When nobody touches a claimed case for this long, the claim is released and the case goes back to the queue, so the work does not wait on someone who has moved on. The case history and the audit trail record it.</p>
+        {can('org.config') && <Button className="mt-3" variant="primary" disabled={!valid || n === data.settings.work.claimExpiryHours} onClick={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}><Save className="h-4 w-4" />Save</Button>}
+        <LastChanged change={latest.data?.latest.claimExpiryHours} className="mt-3 text-xs text-ink-3" />
+        <HistoryDisclosure subject="How long a claim holds" {...orgHistory(org.id, { setting: 'claimExpiryHours' })} />
+      </Panel>
+      <Panel title="Reports" subtitle="Where Reports and Records open for your Marines.">
+        <Field label="Default period"><Select value={shownPeriod} disabled={!can('org.config')} onValueChange={(v) => setPeriod(v as PeriodKey)} options={data.catalog.periods.map((p) => ({ value: p.value, label: p.label }))} /></Field>
+        <p className="mt-2 text-xs text-ink-3">For the members whose primary unit is in this Unit Instance, until they choose a period themselves. It decides where a page opens, never what anyone can see.</p>
+        {can('org.config') && <Button className="mt-3" variant="primary" disabled={shownPeriod === data.settings.reports.defaultPeriod} onClick={() => save({ reports: { defaultPeriod: shownPeriod } }, 'Saved.', () => setPeriod(null))}><Save className="h-4 w-4" />Save</Button>}
+        <LastChanged change={latest.data?.latest.reportPeriod} className="mt-3 text-xs text-ink-3" />
+        <HistoryDisclosure subject="Default report period" {...orgHistory(org.id, { setting: 'reportPeriod' })} />
+      </Panel>
+      {!can('org.config') && <p className="text-xs text-ink-3 lg:col-span-2">Your Unit Instance role shows these settings; a Unit Manager changes them.</p>}
+    </div>
+  );
+}

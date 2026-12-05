@@ -1,0 +1,50 @@
+import { isoDay, todayIso } from '@/lib/utils';
+import { PROCEDURE_LIST } from '../../../shared/procedures';
+
+export const STATES = [
+  { value: '', label: 'Any state' },
+  { value: 'open', label: 'Open' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'waiting', label: 'Waiting' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'not_applicable', label: 'Not applicable' },
+];
+
+export const STATE_LABEL: Record<string, string> = Object.fromEntries(STATES.filter((s) => s.value).map((s) => [s.value, s.label]));
+
+export const COLUMNS = [
+  { key: 'reference', label: 'Document', width: 'w-36' },
+  { key: 'title', label: 'What it is', width: '' },
+  { key: 'state', label: 'Stage', width: 'w-40' },
+  { key: 'due_date', label: 'Due', width: 'w-28' },
+  { key: 'amount', label: 'Amount', width: 'w-28' },
+  { key: 'claimed', label: 'Held by', width: 'w-32' },
+];
+
+export const ROW_HEIGHT = 52;
+export const WINDOW_OVERSCAN = 8;
+
+export interface Query {
+  state: string; active: boolean; claimed: string; q: string; sort: string; direction: 'asc' | 'desc'; unit_id: string; procedure: string; limit: number; offset: number;
+  /** Past due and still open. */
+  overdue: boolean;
+}
+
+export const DEFAULT_QUERY: Query = { state: '', active: true, claimed: '', q: '', sort: 'due_date', direction: 'asc', unit_id: '', procedure: '', limit: 200, offset: 0, overdue: false };
+
+/** The day before today on the viewer's calendar: due on or before it, and still open, is overdue. */
+export const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoDay(d); };
+export const isClosedRow = (row: { state?: string }) => ['resolved', 'not_applicable'].includes(String(row.state));
+/** Where the cursor is now: on its case if that case is still listed, otherwise at the same place in the list. */
+export const cursorIndex = (at: { id: string | null; index: number }, rows: Array<{ id: string }>) => {
+  const found = at.id ? rows.findIndex((row) => row.id === at.id) : -1;
+  return found >= 0 ? found : Math.max(0, Math.min(at.index, rows.length - 1));
+};
+export const isOverdue = (row: { due_date?: string | null; state?: string }) => Boolean(row.due_date && row.due_date < todayIso() && !isClosedRow(row));
+/** What a row's checkbox selects, by the case's reference and title: a case with no reference is not named by its key. */
+export const selectLabel = (row: { reference?: string | null; title?: string | null }) => `Select ${[row.reference, row.title].filter(Boolean).join(', ')}`;
+export const PROCEDURE_FILTER = [
+  { value: '', label: 'Any procedure' },
+  ...PROCEDURE_LIST.map((p) => ({ value: p.key, label: p.short })),
+  { value: 'none', label: 'No procedure' },
+];

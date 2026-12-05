@@ -160,9 +160,9 @@ test('B11b: a different report keyed by the same document number does not overwr
 });
 
 test('B12: the case action form reads typed figures like Quick Log and refuses text that is not a number', () => {
-  const page = readFileSync('src/pages/WorkItemPage.tsx', 'utf8');
-  const form = page.slice(page.indexOf('function ActionForm'), page.indexOf('const FREE_KINDS'));
-  assert.ok(form.length > 0);
+  const file = readFileSync('src/pages/workItem/ActionForm.tsx', 'utf8');
+  const form = file.slice(file.indexOf('function ActionForm'));
+  assert.ok(file.includes('function ActionForm'));
   assert.doesNotMatch(form, /Number\(amount\)|Number\(quantity\)/, 'Number("1,118.38") is NaN, which JSON sends as null');
   assert.match(form, /parseMoney\(amount\)/);
   assert.match(form, /error=\{amountError\}/);

@@ -1,0 +1,70 @@
+import { useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
+import { Button, Field, NumberInput, Select, Textarea } from '@/components/ui/primitives';
+import { useToast } from '@/components/ui/toast';
+import * as api from '@/lib/api';
+import type { Procedure } from '../../../shared/procedures';
+import { newKey } from './newKey';
+
+const FREE_KINDS = [
+  { value: 'question', label: 'Question' },
+  { value: 'finding', label: 'Finding' },
+  { value: 'note', label: 'Note' },
+  { value: 'observation', label: 'Observation (a value you read)' },
+] as const;
+
+export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; procedure: Procedure | null; onDone: () => void }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<string>('finding');
+  const [text, setText] = useState('');
+  const [amount, setAmount] = useState('');
+  const [field, setField] = useState('other');
+  const [busy, setBusy] = useState(false);
+  const [key, setKey] = useState(newKey);
+  const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else' }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label }))], [procedure]);
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const body = kind === 'observation'
+        ? { kind, field, label: field === 'other' ? text.slice(0, 120) || 'Observation' : null, amount: amount || null, value_text: amount ? null : text || null, system: 'DAI' }
+        : { kind, text };
+      await api.recordEntry(itemId, body, key);
+      toast.success('Added to the history.');
+      setText(''); setAmount(''); setKey(newKey()); setOpen(false);
+      onDone();
+    } catch (e) { toast.error(api.errorText(e)); }
+    finally { setBusy(false); }
+  };
+
+  if (!open) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        {FREE_KINDS.map((k) => (
+          <Button key={k.value} size="sm" onClick={() => { setKind(k.value); setOpen(true); }}>{k.value === 'observation' ? 'Record a value' : `Add a ${k.label.toLowerCase()}`}</Button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <section className="card p-5" aria-label="Add to the history">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[14rem_1fr]">
+        <Field label="Kind"><Select value={kind} onValueChange={setKind} options={FREE_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></Field>
+        {kind === 'observation' ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Which value"><Select value={field} onValueChange={setField} options={fieldOptions} /></Field>
+            <Field label="Amount" hint="Leave blank to describe it instead"><NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></Field>
+          </div>
+        ) : <span />}
+      </div>
+      <Field label={kind === 'observation' ? 'What you saw' : kind === 'question' ? 'What you need to find out' : 'What you found'} className="mt-3">
+        <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <div className="mt-3 flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button variant="primary" loading={busy} disabled={kind === 'observation' ? !amount && !text.trim() : !text.trim()} onClick={submit}><Check className="h-4 w-4" />Add</Button>
+      </div>
+    </section>
+  );
+}

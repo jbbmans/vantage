@@ -1,0 +1,84 @@
+import { Bookmark, ClipboardCopy, Filter, Search, Trash2, X } from 'lucide-react';
+import { Button, Input, Select } from '@/components/ui/primitives';
+import { BULK_WORK_LIMIT } from '../../../shared/bulkWork';
+import { DEFAULT_QUERY, PROCEDURE_FILTER, STATES } from './queue';
+import type { Queue } from './useQueue';
+
+export function WhoseWork({ query, setQuery }: Pick<Queue, 'query' | 'setQuery'>) {
+  return (
+    <div className="scroll-x-quiet -mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Whose work">
+      {([
+        ['open', 'All open work', { active: true, claimed: '', state: '', overdue: false }],
+        ['nobody', 'Open to claim', { active: true, claimed: 'nobody', state: '', overdue: false }],
+        ['me', 'Mine', { active: true, claimed: 'me', state: '', overdue: false }],
+        ['overdue', 'Overdue', { active: true, claimed: '', state: '', overdue: true }],
+        ['resolved', 'Resolved', { active: false, claimed: '', state: 'resolved', overdue: false }],
+      ] as const).map(([key, label, patch]) => {
+        const on = query.active === patch.active && query.claimed === patch.claimed && query.state === patch.state && query.overdue === patch.overdue;
+        return <Button key={key} size="sm" variant={on ? 'primary' : 'default'} className="shrink-0" aria-pressed={on} onClick={() => setQuery((q) => ({ ...q, ...patch, offset: 0 }))}>{label}</Button>;
+      })}
+    </div>
+  );
+}
+
+export function QueueToolbar({
+  search, setSearch, showFilters, setShowFilters, views, activeView, applyView, setActiveViewId, identity, setDeletingView, setShareViewUnit, setSaveViewOpen,
+}: Pick<Queue, 'search' | 'setSearch' | 'showFilters' | 'setShowFilters' | 'views' | 'setActiveViewId' | 'identity' | 'setDeletingView' | 'setShareViewUnit'
+  | 'setSaveViewOpen'> & { activeView: NonNullable<Queue['views']['data']>[number] | null; applyView: (config: Record<string, unknown>) => void }) {
+  return (
+    <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
+      <div className="relative min-w-[12rem] flex-1">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+        <Input aria-label="Search the queue" className="pl-8" placeholder="Identifier, title or reference" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      <Button variant={showFilters ? 'primary' : 'default'} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}><Filter className="h-4 w-4" />Filter</Button>
+      {views.data && views.data.length > 0 && (
+        <Select
+          aria-label="Saved views" className="w-44" value={activeView?.id ?? ''} placeholder="Saved views"
+          onValueChange={(id) => { const v = views.data.find((x) => x.id === id); if (v) { applyView(v.config); setActiveViewId(v.id); } }}
+          options={views.data.map((v) => ({ value: v.id, label: v.shared ? `${v.name} (shared)` : v.name }))}
+        />
+      )}
+      {activeView && activeView.user_id === identity?.user.id && (
+        <Button variant="ghost" size="sm" aria-label={`Delete the saved view “${activeView.name}”`} onClick={() => setDeletingView(true)}><Trash2 className="h-4 w-4" /></Button>
+      )}
+      <Button onClick={() => { setShareViewUnit(''); setSaveViewOpen(true); }}><Bookmark className="h-4 w-4" />Save this view</Button>
+    </div>
+  );
+}
+
+export function QueueFilters({ query, setQuery, identity, setSearch, setActiveViewId }:
+  Pick<Queue, 'query' | 'setQuery' | 'identity' | 'setSearch' | 'setActiveViewId'>) {
+  return (
+    <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
+      <Select aria-label="State" className="w-40" value={query.state} onValueChange={(v) => setQuery((q) => ({ ...q, state: v, offset: 0 }))} options={STATES} />
+      <Select
+        aria-label="Who is holding it" className="w-44" value={query.claimed}
+        onValueChange={(v) => setQuery((q) => ({ ...q, claimed: v, offset: 0 }))}
+        options={[{ value: '', label: 'Anyone or nobody' }, { value: 'me', label: 'Held by me' }, { value: 'nobody', label: 'Nobody has it' }, { value: 'anyone', label: 'Someone has it' }]}
+      />
+      <Select aria-label="Procedure" className="w-40" value={query.procedure} onValueChange={(v) => setQuery((q) => ({ ...q, procedure: v, offset: 0 }))} options={PROCEDURE_FILTER} />
+      {identity && identity.memberships.length > 0 && (
+        <Select
+          aria-label="Unit" className="w-44" value={query.unit_id}
+          onValueChange={(v) => setQuery((q) => ({ ...q, unit_id: v, offset: 0 }))}
+          options={[{ value: '', label: 'Every unit I am in' }, ...identity.memberships.map((m) => ({ value: m.unit_id, label: m.unit_short || m.unit_name }))]}
+        />
+      )}
+      <Button variant="ghost" onClick={() => { setQuery(DEFAULT_QUERY); setSearch(''); setActiveViewId(null); }}>Clear</Button>
+    </div>
+  );
+}
+
+export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected }:
+  Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected'>) {
+  return (
+    <div className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
+      <span className="text-sm font-medium text-ink">{selected.size} selected</span>
+      <Button variant="primary" onClick={() => { setBulkItems(rows.filter((row) => selected.has(row.id)).map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
+      <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
+      <Button variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" />Clear</Button>
+      {selected.size > BULK_WORK_LIMIT && <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} cases to update together.</p>}
+    </div>
+  );
+}

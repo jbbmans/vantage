@@ -1,30 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Panel, Badge, NumberInput, Skeleton, Switch } from '@/components/ui/primitives';
 import { PageShell } from '@/components/common';
-import { useToast } from '@/components/ui/toast';
-import { keys, useFitnessReports, useOwnActivities, useReadiness, useTrack } from '@/lib/queries';
 import * as api from '@/lib/api';
-import { ARQ_BANDS, recommend, fitnessClass, EFFORT_ORDER } from '../../shared/jepes';
-import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS, MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
-import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, EVIDENCE_LEVELS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
+import { ARQ_BANDS, fitnessClass } from '../../shared/jepes';
+import { MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
+import { EVIDENCE_LEVELS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
 import { STRENGTH_MAX } from '../../shared/writer/strength';
 import { EVAL_REFERENCES, EVAL_VERIFIED, REC_KINDS } from '../../shared/evalRefs';
 import { RIFLE_QUALS, MCMAP_BELTS, DEGREES, PME_STATUS } from '../../shared/constants';
-import { formatNumber } from '../../shared/metrics';
-import { areaBalance } from '../../shared/narrative';
-import { areaAmong, areasFor, daysUntil, FITREP_SECTIONS } from '../../shared/evaluationTracks';
+import { FITREP_SECTIONS } from '../../shared/evaluationTracks';
 import { EstimateBreakdown, EstimateSources, EstimateTotal, showRange, totalText } from '@/components/JepesEstimate';
 import { humanize } from '@/lib/utils';
-import { usePlace } from '@/lib/place';
-import { ComingReport, MyFitnessReports, dayAfter, lastPeriodEnd } from '@/components/FitrepStanding';
-
-/** Every readiness figure the page saves: the ones readiness always kept, and the ones the JEPES estimate reads. */
-const SAVED = ['pft_score', 'cft_score', 'rifle_qual', 'mcmap_belt', 'ceus', 'college_credits', 'degree', 'pme_complete', 'cmd_character', 'cmd_mos', 'cmd_leadership', 'fitrep_period_end', ...JEPES_READINESS_COLUMNS];
-const FLAGS = new Set(['mcmap_instructor', 'bonus_di_school', 'bonus_recruiter_school', 'bonus_msg_school', 'bonus_combat_instructor', 'bonus_security_forces', 'bonus_reserve_affiliation']);
-/** The belts at which a certified instructor reads a higher row (MCTFS codes MME and MMG). */
-const INSTRUCTOR_BELTS = new Set(['Green', 'Brown']);
+import { ComingReport, MyFitnessReports } from '@/components/FitrepStanding';
+import { INSTRUCTOR_BELTS } from './readiness/common';
+import { useReadinessPage } from './readiness/useReadinessPage';
+import { JepesFigures } from './readiness/JepesFigures';
 
 /** The figures a what-if can change: the ones the levers move. */
 const WHAT_IF: Array<{ key: string; label: string; kind: 'number' | 'belt' | 'degree'; hint?: string }> = [
@@ -42,8 +32,6 @@ const WHAT_IF: Array<{ key: string; label: string; kind: 'number' | 'belt' | 'de
   { key: 'recruiting_referrals', label: 'Recruiting referrals who enlisted', kind: 'number' },
 ];
 
-const nonBlank = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== ''));
-
 /** How the what-if moves the estimate, in words. */
 function difference(now: JepesEstimate, then: JepesEstimate): string {
   if (now.exact && then.exact) {
@@ -54,82 +42,13 @@ function difference(now: JepesEstimate, then: JepesEstimate): string {
 }
 
 export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
-  const place = usePlace();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const track = useTrack();
-  const { data: readiness, isPending } = useReadiness();
-  // Only the reader's own entries, whole: nobody else's are read for this page, and the unit's never crowd them out.
-  const ownList = useOwnActivities();
-  const own = ownList.data;
-  const fitness = useFitnessReports(track === 'fitrep');
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
-  const [whatIf, setWhatIf] = useState<Record<string, string>>({});
-  const whatIfResult = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (readiness) { setForm(Object.fromEntries(Object.entries(readiness).map(([k, v]) => [k, v == null ? '' : String(v)]))); setDirty(false); } }, [readiness]);
-  const save = useMutation({ mutationFn: (payload: unknown) => api.saveReadiness(payload), onSuccess: (data) => { qc.setQueryData(keys.readiness, data); qc.invalidateQueries({ queryKey: keys.readiness }); toast.success('Readiness saved.'); setDirty(false); }, onError: (e) => toast.error(api.errorText(e)) });
-  const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
-  const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
-
-  const mine = useMemo(() => own?.rows ?? [], [own]);
-  // Own entries stop at the per-person record limit; should a lowered limit leave more, the figures say they count part.
-  // Entries that could not load are said to be missing, never read as none logged.
-  const cut = own && own.total > own.rows.length
-    ? <p className="mb-3 text-xs text-warn">Counting {formatNumber(own.rows.length)} of your {formatNumber(own.total)} entries: the rest are past this Unit Instance’s per-person limit.</p>
-    : !own && ownList.isError ? <p role="alert" className="mb-3 text-xs text-bad">Your entries could not load, so nothing here counts them. {api.errorText(ownList.error)}</p>
-      : null;
-  // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
-  const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => a.result).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
-  const profile = useMemo(() => ({ ...(readiness || {}), ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])) }), [readiness, form]);
-  const est = useMemo(() => estimateJepes(profile), [profile]);
-  // A what-if is never saved: it is the figures as typed with the changes laid over them, worked the same way.
-  const tried = useMemo(() => ({ ...profile, ...nonBlank(whatIf) }), [profile, whatIf]);
-  const triedEst = useMemo(() => estimateJepes(tried), [tried]);
-  const trying = Object.keys(nonBlank(whatIf)).length > 0;
-  const reports = useMemo(() => fitness.data?.reports ?? [], [fitness.data]);
-  // The coming report's period: from the day after the last report entered to the period end on the page.
-  const lastEnd = lastPeriodEnd(reports);
-  const periodFrom = lastEnd ? dayAfter(lastEnd) : null;
-  // A period end on or before the last report entered is the last one's, not the coming one's: the period runs on.
-  const staleEnd = Boolean(periodFrom && form.fitrep_period_end && form.fitrep_period_end < periodFrom);
-  const period = useMemo(() => ({ from: periodFrom, to: staleEnd ? null : form.fitrep_period_end || null }), [periodFrom, staleEnd, form.fitrep_period_end]);
-  const evidence = useMemo(() => fitrepEvidence(mine, period), [mine, period]);
-  // On the FITREP track the coaching counts the coming report's entries, as evidence strength does.
-  const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => a.result).length }; }, [mine, period]);
-  const daysToEnd = daysUntil(form.fitrep_period_end || null);
-  const annual = useMemo(() => annualEnd(String(readiness?.rank_grade || '')), [readiness?.rank_grade]);
-  // Until the entries are in, the steps leave them out rather than coach from an empty list.
-  const recs = useMemo(() => (track === 'fitrep' ? recommendFitrep(profile, own ? fitrepStats : {}, { evidence: own ? evidence : [], daysToEnd }) : recommend(profile, own ? stats : {})), [track, profile, own, stats, fitrepStats, evidence, daysToEnd]);
-  const ref = EVAL_REFERENCES[track];
-  const [effortSort, setEffortSort] = useState(false);
-  const byEffort = (list: Recommendation[]) => (effortSort ? [...list].sort((a, b) => EFFORT_ORDER[a.effort] - EFFORT_ORDER[b.effort] || b.priority - a.priority) : list);
-  // On the JEPES track the estimator's levers come first, in its order; the coaching no table scores follows.
-  const levers = recs.filter((r) => r.upTo !== undefined);
-  const coaching = recs.filter((r) => r.upTo === undefined);
-  const bonuses = useMemo(() => bonusItems(est.on), [est.on]);
-
-  const tryLever = (r: Recommendation) => {
-    if (!r.change) return;
-    setWhatIf((w) => ({ ...w, ...Object.fromEntries(Object.entries(r.change!).map(([k, v]) => [k, String(v)])) }));
-    // To where the answer is, so it is seen and, read aloud, heard.
-    requestAnimationFrame(() => whatIfResult.current?.focus());
-  };
+  const {
+    place, track, readiness, isPending, ownList, own, fitness, form, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
+  } = useReadinessPage();
 
   if (isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
 
-  const num = (k: string, label: string, hint?: string, placeholder?: string) => (
-    <Field key={k} label={label} hint={hint}><NumberInput value={form[k] || ''} onChange={(e) => set(k)(e.target.value)} placeholder={placeholder} /></Field>
-  );
-  const flag = (k: string, label: string, description?: string) => (
-    <Switch key={k} checked={form[k] === '1'} onChange={(v) => set(k)(v ? '1' : '0')} label={label} description={description} />
-  );
-  const group = (legend: string, children: ReactNode) => (
-    <fieldset className="min-w-0">
-      <legend className="eyebrow mb-2">{legend}</legend>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{children}</div>
-    </fieldset>
-  );
   const recItem = (r: Recommendation) => (
     <li key={r.id} className="rounded-md border border-line p-3">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -225,38 +144,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
           </Panel>
 
           <Panel title="Your figures" subtitle="Enter what MOL and MCTIMS show; leave unknowns blank">
-            <div className="space-y-4">
-              {group('Warfighting', <>
-                {num('rifle_score', 'Rifle score', '0 to 350, as MOL lists it', 'Not entered')}
-                <Field label="Rifle qualification"><Select value={form.rifle_qual || ''} onValueChange={set('rifle_qual')} options={RIFLE_QUALS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
-                <Field label="MCMAP belt"><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
-                {INSTRUCTOR_BELTS.has(form.mcmap_belt) && <div className="col-span-2 sm:col-span-3">{flag('mcmap_instructor', `Certified Martial Arts Instructor at ${form.mcmap_belt} belt`)}</div>}
-              </>)}
-              {group('Physical Toughness', <>
-                {num('pft_score', 'PFT', fitnessClass(form.pft_score) || undefined, '0-300')}
-                {num('cft_score', 'CFT', fitnessClass(form.cft_score) || undefined, '0-300')}
-              </>)}
-              {group('Mental Agility', <>
-                {num('ceus', 'MarineNet CEUs', 'Since your date of rank')}
-                <Field label="Degree"><Select value={form.degree || ''} onValueChange={set('degree')} options={DEGREES.map((r) => ({ value: r, label: humanize(r) }))} placeholder="None" /></Field>
-                {num('associate_degrees', 'Associate degrees')}
-                {num('courses_in_service', 'Off-duty courses in service', 'Before your date of rank')}
-                {num('courses_in_grade', 'Off-duty courses in grade', 'Since your date of rank')}
-                {num('mos_qual_points', 'MOS qualification points', 'From the MOL table, 0 to 100')}
-                {num('college_credits', 'College credits')}
-                <Field label="PME for grade"><Select value={form.pme_complete || ''} onValueChange={set('pme_complete')} options={PME_STATUS.map((r) => ({ value: r, label: humanize(r) }))} placeholder="Not entered" /></Field>
-              </>)}
-              {group('Command Input', <>
-                {num('cmd_mos', MARK_NAMES.cmd_mos, '0.0 to 5.0')}
-                {num('cmd_leadership', MARK_NAMES.cmd_leadership, '0.0 to 5.0')}
-                {num('cmd_character', MARK_NAMES.cmd_character, '0.0 to 5.0')}
-              </>)}
-              <fieldset className="min-w-0">
-                <legend className="eyebrow mb-2">Bonus</legend>
-                <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">{bonuses.filter((b) => b.key !== 'bonus_reserve_affiliation' || est.grade !== 'lcpl').map((b) => flag(b.key, b.label, b.key === 'bonus_reserve_affiliation' ? `${b.points} points, for an eligible Corporal` : `${b.points} points`))}</div>
-                <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{num('recruiting_referrals', 'Recruiting referrals who enlisted', '20 points each')}</div>
-              </fieldset>
-            </div>
+            <JepesFigures form={form} set={set} bonuses={bonuses} est={est} />
           </Panel>
 
           <Panel title="What if" subtitle="Change a figure to see what it does. Nothing here is saved." action={trying ? <button type="button" className="inline-flex items-center gap-1 text-xs text-accent hover:underline" onClick={() => { setWhatIf({}); requestAnimationFrame(() => whatIfResult.current?.focus()); }}><RotateCcw className="h-3 w-3" aria-hidden />Start over</button> : undefined}>

@@ -1,6 +1,24 @@
 # Progress
 
-_Updated 2026-12-03_
+_Updated 2026-12-05_
+
+## What changed (2026-12-05: structure, part 2)
+
+**In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
+
+Round 2, from `16332cf` ([ADR-0059](engineering/ADR/0059-client-component-size-limit.md)). No migration and no server
+change. Nothing a person sees or does changes: 298 pages and opened dialogs render the same HTML as on `main`.
+
+- **A size limit for client code.** No function in `src/` over 150 code lines and no component file over 400, counted
+  without blank lines and comments, held by ESLint (`max-lines-per-function`, `max-lines`) in `npm run lint`. On
+  `16332cf` 30 functions and 16 files were over it.
+- **The large components split into parts**, each beside its entry file in a folder named for it (`shell/`,
+  `workItem/`, `workbench/`, `login/`, `console/config/` and the others), the entry keeping its path and its exports.
+  Logic moved into hooks called from the same component, in the same order; markup into child components with no state
+  of their own. The shell, the work queue, the work item page, the sign-in screen, Report Studio, the error report
+  filing dialog, the record pages, the record dialogs and the console sections are each now under the limit.
+- **First load** about 1 KB larger gzipped (251.6 of 253.0 KB): prop names and hook results are not shortened by the
+  minifier.
 
 ## What changed (2026-12-03: structure, part 1)
 
