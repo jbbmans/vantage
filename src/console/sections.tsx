@@ -50,8 +50,7 @@ export function Operations({ orgId }: { orgId: string }) {
 
 // People: members, organization roles, and "why can they?"
 
-export function People({ org }: { org: OrgSummary }) {
-  const can = (p: OrgPermission) => org.permissions.includes(p);
+function usePeople(org: OrgSummary) {
   const { data: identity } = useIdentity();
   const qc = useQueryClient();
   const act = useAct();
@@ -98,6 +97,25 @@ export function People({ org }: { org: OrgSummary }) {
     if (r) setCac(null);
   };
   const rolesOf = (userId: string) => (roles.data?.holders ?? []).filter((h) => h.user_id === userId);
+  const run = async () => {
+    if (!confirm) return;
+    const { kind, member } = confirm;
+    setConfirm(null);
+    if (kind === 'remove') await act(`${personName(member)} left the Unit Instance.`, () => api.orgRemoveMember(org.id, member.id), refresh);
+    else await act(kind === 'unlock' ? 'Unlocked.' : 'Signed out everywhere.', () => api.orgMemberAction(org.id, member.id, kind), refresh);
+  };
+  return {
+    identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
+    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run,
+  };
+}
+
+export function People({ org }: { org: OrgSummary }) {
+  const can = (p: OrgPermission) => org.permissions.includes(p);
+  const {
+    identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
+    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run,
+  } = usePeople(org);
   // Each member's parts, the same in the table and in the phone list, so the two never offer different things.
   const personCell = (m: OrgMember) => (
     <>
@@ -121,14 +139,6 @@ export function People({ org }: { org: OrgSummary }) {
       </>}
     </>
   );
-
-  const run = async () => {
-    if (!confirm) return;
-    const { kind, member } = confirm;
-    setConfirm(null);
-    if (kind === 'remove') await act(`${personName(member)} left the Unit Instance.`, () => api.orgRemoveMember(org.id, member.id), refresh);
-    else await act(kind === 'unlock' ? 'Unlocked.' : 'Signed out everywhere.', () => api.orgMemberAction(org.id, member.id, kind), refresh);
-  };
 
   return (
     <div className="space-y-4">
