@@ -1,8 +1,7 @@
 # Users
 
-What each user needs from Vantage, and the product behavior that answers it. These come from the
-owner's conversations with junior Marines and section leaders. They are product inputs, not research
-findings.
+What each user needs from Vantage, and the product behavior that answers it. These come from
+conversations with junior Marines and section leaders. They are product inputs, not research findings.
 
 | User | What they need | What Vantage does |
 |---|---|---|
@@ -10,7 +9,7 @@ findings.
 | NCO | Work cases and help others; see shared work without a roll call | Handoff with a note; the queue shows who holds what; NCO role sees section totals |
 | SNCO / SNCOIC / Team leader | See workload, blockers, waiting, aging, and who carries what; assign work | Team → Workload and the leader's Today: unassigned, overdue, blocked, waiting by category, per-person counts with definitions; handoff and assignment |
 | Officer (3404) / section OIC | Understand section throughput and bottlenecks without judging individuals | Section totals count distinct documents; limitations stated on the page |
-| Reviewer | Review decisions and verifications with their evidence | Every decision carries a rationale, every verification a reference; history shows who, when and where each value came from. A dedicated reviewer role is not yet built (ROADMAP). |
+| Reviewer | Review decisions and verifications with their evidence | Every decision carries a rationale, every verification a reference; history shows who, when and where each value came from. A dedicated reviewer role is not yet built. |
 | Command leadership | Evidence that the tool is used and the work moves | Section workload and resolved/verified counts; the usage console reports adoption without naming people |
 | Unit Leader or roster manager | Manage members, roles and units without reading private records | Team → Roster, Roles, Units, Invitations; private entries, drafts and career plans never appear |
 | Lead Unit Manager or Unit Manager | Run a command's Unit Instance: people, units, roles, roster feed, retention | Unit Manager console, one Unit Instance at a time; Unit Instance roles never read records |
