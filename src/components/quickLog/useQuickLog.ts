@@ -6,18 +6,14 @@ import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { parseQuickLog, primaryQuantity } from '../../../shared/quickLog';
 import { EVAL_AREAS, categoryNames, valueType } from '../../../shared/constants';
-import { kindText, movedFields, recordKindOf } from '../../../shared/recordKinds';
+import { movedFields } from '../../../shared/recordKinds';
 import { mapAreaToTrack } from '../../../shared/evaluationTracks';
 import { useCreateRecord, useDeleteRecord, useIdentity, usePrefs, useTrack, useMetrics } from '@/lib/queries';
 import { draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { errorText, isOffline } from '@/lib/api';
 import { outbox } from '@/lib/outbox';
 import { OutboxContext } from '@/components/outboxContext';
-import { useAfterPage } from '@/lib/later';
 import { placeName } from '@/config/nav';
-
-// The bullet preview's coaching is the writer: it loads after the page, so Log activity itself opens with the page, offline too.
-const loadCoach = () => import('../../../shared/writer/coach');
 
 export const offlineNote = (to: 'awards' | 'trainings') => `You are offline, and only activities wait to sync. Keep it as an activity, or save it as ${to === 'awards' ? 'an award' : 'training'} once you are back online.`;
 export const UNTITLED = 'Give the entry a title before saving.';
@@ -183,20 +179,8 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
     setAiUsed(true);
     trackEvent('ai.accepted', { workflow: 'quick_log', edited: false });
   };
-
-  // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed. A
-  // load that failed is tried again each time Log activity opens, and the dialog says so while it is missing.
-  const [coachFailed, setCoachFailed] = useState(false);
-  const coaching = useAfterPage(loadCoach, open, () => setCoachFailed(true));
-  // A failure is this opening's: closed, the dialog forgets it, and opening tries again before saying anything.
-  useEffect(() => { if (!open) setCoachFailed(false); }, [open]);
-  const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
-  const s = coach?.strength.points ?? 0;
-  const offline = typeof navigator !== 'undefined' && !navigator.onLine;
-  const reading = useMemo(() => (record && !kept ? recordKindOf(kindText('activities', record)) : null), [record, kept]);
-  const target = reading?.kind === 'award' ? 'awards' : 'trainings';
   return {
-    pending, saving, offline, save, body, untitled, input, text, setText, setUntitled, reading, target, saveAs, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
-    expanded, setExpanded, setOverrides, coaching, coachFailed, coach, s,
-  } as const;
+    pending, saving, save, body, untitled, input, text, setText, setUntitled, saveAs, kept, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
+    expanded, setExpanded, setOverrides,
+  };
 }
