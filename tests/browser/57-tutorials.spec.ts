@@ -36,13 +36,11 @@ test('a page offers its tutorial under the title, and the tutorial leads through
   await page.goto('/record/activities');
   await settle(page);
 
-  // Offered in one line under the title; nothing opens by itself
   await expect(panelOf(page, 'Logging work')).toHaveCount(0);
   const offer = prompt(page).getByRole('button', { name: /^Logging work, \d+ steps/ });
   await expect(offer).toBeVisible();
   await offer.click();
 
-  // Opened: not a dialog, its heading takes focus, and the page stays usable
   const panel = panelOf(page, 'Logging work');
   await expect(panel).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -50,13 +48,11 @@ test('a page offers its tutorial under the title, and the tutorial leads through
   await expect(panel).toContainText('Tutorial · step 1 of');
   await expect(current(page, 'Logging work')).toContainText('Log an activity');
 
-  // Show me: the control is outlined and takes focus
   await current(page, 'Logging work').getByRole('button', { name: 'Show me', exact: true }).click();
   const logButton = page.getByRole('button', { name: 'Log activity', exact: true }).first();
   await expect(logButton).toBeFocused();
   await expect(logButton).toHaveClass(/tutorial-spot/);
 
-  // A form open over the page: the tutorial says it waits, and its step stays readable
   await logButton.click();
   const quick = page.getByRole('dialog', { name: 'Log activity' });
   await expect(quick).toBeVisible();
@@ -66,7 +62,6 @@ test('a page offers its tutorial under the title, and the tutorial leads through
   await expect(quick).toBeHidden();
   await expect(panel).not.toContainText('The tutorial waits');
 
-  // Any step can be opened; one on another page says where it is and goes there
   await unfold(page, 'Logging work');
   await panel.getByRole('button', { name: /See credit for casework/ }).click();
   const last = current(page, 'Logging work');
@@ -77,17 +72,14 @@ test('a page offers its tutorial under the title, and the tutorial leads through
   // The button that was pressed is gone; focus waits on the tutorial's heading, not on the page's top.
   await expect(panel.getByRole('heading', { name: 'Logging work' })).toBeFocused();
 
-  // A reload keeps the tutorial at the same step, and leaves focus where the page puts it
   await page.reload();
   await settle(page);
   await expect(current(page, 'Logging work')).toContainText('See credit for casework');
   await expect(panelOf(page, 'Logging work').getByRole('heading', { name: 'Logging work' })).not.toBeFocused();
 
-  // Finish keeps it in the person's settings, and the line marks it finished
   await panelOf(page, 'Logging work').getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(panelOf(page, 'Logging work')).toContainText('Tutorial finished');
   await expect.poll(async () => ((await (await page.request.get('/api/me/prefs')).json()).tutorials?.done ?? []) as string[]).toContain('logging-work');
-  // Other tutorials takes focus to the list in Help
   await panelOf(page, 'Logging work').getByRole('link', { name: 'Other tutorials' }).click();
   await expect(panelOf(page, 'Logging work')).toHaveCount(0);
   await expect(page).toHaveURL(/\/help#tutorials$/);
@@ -110,7 +102,6 @@ test('the keyboard opens, moves through and closes a tutorial, and focus goes ba
   await page.keyboard.press('Enter');
   const panel = panelOf(page, 'Training');
   await expect(panel.getByRole('heading', { name: 'Training' })).toBeFocused();
-  // Tab reaches the panel's own controls in order: fold, close, then the steps.
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('button', { name: 'Fold the tutorial down' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -142,7 +133,6 @@ test('Help, search and the command palette offer every tutorial; the line under 
     await expect(list.getByRole('button', { name: new RegExp(`^(Start|Take again): ${title}$`) })).toBeVisible();
   }
 
-  // Search finds a tutorial by the words of its steps, above the answers.
   await page.getByLabel('Search the field guide').fill('acknowledge');
   await expect(page.getByRole('button', { name: /^(Start|Take again): Counselings$/ })).toBeVisible();
 
@@ -155,7 +145,6 @@ test('Help, search and the command palette offer every tutorial; the line under 
   await expect(page.locator('#tutorials').getByRole('heading', { name: 'Tutorials' })).toBeFocused();
   await expect(page.getByLabel('Search the field guide')).toHaveValue('');
 
-  // The palette names each tutorial, and opening one puts focus in it.
   await page.keyboard.press('Control+k');
   await page.keyboard.type('Tutorial: Duty');
   await page.getByRole('option', { name: /^Tutorial: Duty/ }).click();
@@ -164,7 +153,6 @@ test('Help, search and the command palette offer every tutorial; the line under 
   await expect(panel.getByRole('heading', { name: 'Duty' })).toBeFocused();
   await panel.getByRole('button', { name: 'Close the tutorial' }).click();
 
-  // Off in Settings, the line goes from every page; Help still lists them all.
   await page.goto('/settings?tab=appearance');
   await settle(page);
   const offerSwitch = page.getByRole('switch', { name: /Offer a page’s tutorial under its title/ });

@@ -30,7 +30,6 @@ test('the separation-of-duties page lists each crossing, read-only and accessibl
   await expect(staff.getByText(/to review/)).toBeVisible();
   const reading = section('Unit Instance roles that also read records');
   await expect(reading.getByText(/Unit leader in /).first()).toBeVisible();
-  // It changes nothing: no form, no button but checking again.
   await expect(page.locator('main form')).toHaveCount(0);
   await page.getByRole('button', { name: 'Check again' }).focus();
   await page.keyboard.press('Enter');

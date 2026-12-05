@@ -70,7 +70,6 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await expect(dialog).toContainText('No evidence yet.');
   await expect(dialog).toContainText('PDF, JPEG, PNG, TXT or CSV, up to 10 MB each');
 
-  // Nothing is kept until it says what it is and a file is chosen; the form opens with the keyboard on its first field.
   await dialog.getByRole('button', { name: 'Add evidence' }).click();
   const form = dialog.getByRole('group', { name: 'Add evidence' });
   await expect(form.getByRole('combobox', { name: 'What it is' })).toBeFocused();
@@ -97,7 +96,6 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await expect(file).toContainText('PDF');
   await expect(file).toContainText('added by you');
 
-  // A roster as a CSV, with nothing written about it.
   await dialog.getByRole('button', { name: 'Add evidence' }).click();
   await choose(page, form, 'Roster');
   await form.getByLabel('File', { exact: true }).setInputFiles({ name: 'class-roster.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Rank\nMarine,LCpl\n') });
@@ -113,7 +111,6 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   expect(got.headers()['x-content-type-options']).toBe('nosniff');
   expect(got.headers()['content-security-policy']).toBe("sandbox; default-src 'none'");
 
-  // What it is and what it shows are corrected in place; focus returns to the button that opened the details.
   await file.getByRole('button', { name: 'Edit details of corporals-course.pdf' }).click();
   const details = dialog.getByRole('group', { name: 'Details of corporals-course.pdf' });
   await expect(details.getByRole('combobox', { name: 'What it is' })).toBeFocused();
@@ -127,7 +124,6 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await expect(file.getByRole('button', { name: 'Edit details of corporals-course.pdf' })).toBeFocused();
   expect(await axe(page), 'a training with its evidence').toEqual([]);
 
-  // On a phone the panel and its form fit the screen.
   await page.setViewportSize({ width: 390, height: 844 });
   await noSidewaysScroll(page, 'a training’s evidence on a phone');
   await dialog.getByRole('button', { name: 'Add evidence' }).click();
@@ -159,7 +155,6 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await page.setViewportSize({ width: 1280, height: 720 });
   await keepCoversRemove('on a desk');
 
-  // Removing asks first, with the keyboard on Keep; the file goes only on Yes.
   await file.getByRole('button', { name: 'Remove corporals-course.pdf', exact: true }).click();
   const ask = file.getByRole('group', { name: 'Remove corporals-course.pdf?' });
   await expect(ask.getByRole('button', { name: 'Keep corporals-course.pdf' })).toBeFocused();
@@ -236,7 +231,6 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await expect(dialog.getByRole('button', { name: 'Remove class-roster.csv', exact: true })).toBeFocused();
   await form.getByRole('button', { name: 'Cancel' }).click();
 
-  // The list says how much evidence the training holds.
   await closeDialogs(page);
   await expect(row).toContainText('1 file');
   await lead.context.close();
@@ -273,7 +267,6 @@ test('the training list shows 50 at a time, its tiles count every training, and 
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/career\/training$/);
 
-  // Show more adds the rest, and focus goes to the first training it added.
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(status).toHaveText('Showing 55 of 55, newest first.');
   await expect(rows).toHaveCount(55);
@@ -372,7 +365,6 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   expect((await rosterPage.request.get(`/api/records/trainings/${shared.id}/attachments`)).status()).toBe(403);
   await roster.close();
 
-  // The unit leader may correct shared records: they add to the Marine's training, and correct what a file is said to show.
   await lead.page.goto(`/team/${marineId}?tab=career`);
   await lead.page.getByRole('button', { name: `Sergeants Course ${tag}` }).click();
   const open = lead.page.getByRole('dialog', { name: `Sergeants Course ${tag}` });
@@ -414,12 +406,10 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   await again;
   await expect(open).toHaveCount(0);
   await expect(lead.page.getByText(`Sergeants Course ${tag}`)).toHaveCount(0);
-  // Shared again, it is listed again with everything it holds.
   await share({ visibility: 'unit', unit_id: 'G8' });
   await lead.page.reload();
   await expect(lead.page.getByRole('listitem').filter({ hasText: `Sergeants Course ${tag}` })).toContainText('Evidence: 2 files');
 
-  // The Marine sees who added what on their own training.
   await page.goto('/career/training');
   await page.getByRole('row').filter({ hasText: `Sergeants Course ${tag}` }).getByRole('button', { name: `Sergeants Course ${tag}` }).click();
   const mine = page.getByRole('dialog', { name: `Sergeants Course ${tag}` });
@@ -445,7 +435,6 @@ test('a retention preview counts the files an anonymize run would remove, and a 
   expect(saved.ok(), await saved.text()).toBeTruthy();
 
   const confirm = page.getByRole('dialog', { name: 'Run disposition now?' });
-  // The table of what a run would do or did, and the table of every run so far.
   const result = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Cutoff' }) });
   const history = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'When' }) });
   const lastApplied = history.getByRole('row').filter({ hasText: 'Applied' }).first();
@@ -473,7 +462,6 @@ test('a retention preview counts the files an anonymize run would remove, and a 
     await confirmSudoIfAsked(page);
     await expect(page.getByRole('heading', { name: 'Retention schedules' })).toBeVisible();
 
-    // The preview says what a run would take with the words, before anything is taken.
     await page.getByRole('button', { name: 'See what is eligible' }).click();
     await confirmSudoIfAsked(page);
     await expect(result.getByText('1 attached file would be removed')).toBeVisible();

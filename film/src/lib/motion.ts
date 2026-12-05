@@ -8,7 +8,6 @@ export const easeIn = Easing.bezier(0.55, 0, 0.9, 0.3);
 export const p = (frame: number, from: number, to: number, ease = easeOut) =>
   interpolate(frame, [from, to], [0, 1], { easing: ease, extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
-/** Linear map with clamping. */
 export const lerp = (t: number, a: number, b: number) => a + (b - a) * t;
 
 /** A settle with a touch of weight: for things that land. */

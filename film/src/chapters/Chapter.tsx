@@ -51,7 +51,6 @@ export function Chapter({ id }: { id: string }) {
         </Stage>
       </Sequence>
 
-      {/* The words. */}
       {shots.map((s, i) => (
         <Sequence key={`c-${s.id}`} from={s.from} durationInFrames={s.to - s.from + 14} name={`card ${s.id}`}>
           {localCards(s).map((c, k) => (
@@ -91,7 +90,6 @@ function Stage({ leaveAt, children }: { leaveAt: number; children: React.ReactNo
   );
 }
 
-/** The window's frame: a title bar and a deep shadow. */
 function Frame() {
   return (
     <div style={{ position: 'absolute', left: PLATE_X, top: PLATE_Y, width: PLATE_W, height: PLATE_H }}>
@@ -103,7 +101,6 @@ function Frame() {
   );
 }
 
-/** A faint sheen over the whole window, drawn once above the footage. */
 function Glass() {
   return (
     <div style={{ position: 'absolute', left: PLATE_X, top: PLATE_Y + BAR, width: PLATE_W, height: PLATE_H - BAR, borderRadius: '0 0 18px 18px', overflow: 'hidden', pointerEvents: 'none' }}>

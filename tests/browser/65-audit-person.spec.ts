@@ -117,7 +117,6 @@ test('the People list and the Accounts list open a person’s trail narrowed to 
   await loginAs(page, OPERATOR.username);
   const marine = await lookedAt(browser, page);
   try {
-    // The Unit Manager console's People list, for a reader with the Unit Instance's audit trail.
     await page.goto('/console/G8/people');
     await confirmSudoIfAsked(page);
     await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
@@ -133,7 +132,6 @@ test('the People list and the Accounts list open a person’s trail narrowed to 
     const rows = page.getByRole('table', { name: 'Audit entries, newest first' }).locator('tbody tr');
     await expect(rows.first()).toContainText(marine.name);
 
-    // Opened on one person, the trail still offers its actions, and narrows by one of them.
     await page.getByRole('combobox', { name: 'Action' }).click();
     await page.getByRole('option', { name: 'View readiness', exact: true }).click();
     await page.getByRole('button', { name: 'Apply' }).click();
@@ -148,13 +146,11 @@ test('the People list and the Accounts list open a person’s trail narrowed to 
     await expect(page.getByText('Nothing matches')).toBeVisible();
     await expect(chip).toBeVisible();
 
-    // Clear takes the person off too, and focus stays in the trail.
     await page.getByRole('button', { name: 'Clear' }).click();
     await expect(chip).toHaveCount(0);
     await expect(page).not.toHaveURL(/person=/);
     await expect(page.locator('#audit-apply')).toBeFocused();
 
-    // The Vantage Administrator console's Accounts list, for staff who read the platform trail.
     await page.goto('/admin/accounts');
     await confirmSudoIfAsked(page);
     await expect(page.getByRole('heading', { name: 'Accounts', level: 1 })).toBeVisible();

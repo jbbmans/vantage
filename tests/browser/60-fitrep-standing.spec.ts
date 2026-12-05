@@ -73,7 +73,6 @@ test('a Staff Sergeant adds their reports, sees where each stands and what the c
   await expect(byThird).toContainText('Middle third1');
   await expect(byThird).toContainText('No relative value1');
 
-  // A mistake is refused at the field, and nothing is saved.
   const wrong = await addReport(page, { from: '2026-11-01', to: '2026-11-20', occasion: 'AN, Annual', marks: 'DDCD' });
   await wrong.getByRole('button', { name: 'Add report' }).click();
   await expect(wrong.getByLabel('Marks', { exact: true })).toBeFocused();
@@ -105,7 +104,6 @@ test('a Staff Sergeant adds their reports, sees where each stands and what the c
   await expect(answer).toContainText('With this report the RS will have written 1 on the grade.');
   await expect(coming.getByText('No RV yet')).toHaveCount(4);
 
-  // Evidence strength, by section and attribute, for the coming report's period.
   const evidence = panel(page, 'Evidence strength');
   await expect(evidence).toContainText('For the coming report: entries from 2026-11-01');
   for (const section of ['Section D: Mission Accomplishment', 'Section F: Leadership', 'Section H: Fulfillment of Evaluation Responsibilities']) {

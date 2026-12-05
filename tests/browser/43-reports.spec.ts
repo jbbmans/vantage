@@ -50,7 +50,6 @@ test('a leader runs a unit report, saves it, takes it as a file, and prints it w
   await expect(doc.locator('.report-marking').first()).toHaveText('Working paper');
   expect(await axe(page), 'a report on screen').toEqual([]);
 
-  // Saved: the choices, under a name, listed to run again.
   await page.getByRole('button', { name: 'Save these choices' }).click();
   const save = page.getByRole('dialog', { name: 'Save these choices' });
   await save.getByRole('textbox', { name: 'Name' }).fill(`${tag} unit activity`);
@@ -67,7 +66,6 @@ test('a leader runs a unit report, saves it, takes it as a file, and prints it w
   const file = await downloading;
   expect(file.suggestedFilename()).toMatch(/^vantage-activity-g-8-comptroller.*\.csv$/);
 
-  // Print opens the page laid out for paper, in its own tab.
   const opened = page.context().waitForEvent('page');
   await page.getByRole('button', { name: 'Print' }).click();
   const sheet = await opened;
@@ -111,7 +109,6 @@ test('a leader runs a unit report, saves it, takes it as a file, and prints it w
   expect(pdf, 'Letter, landscape').toMatch(/\/MediaBox\s*\[\s*0 0 792 612\s*\]/);
   await page.emulateMedia({ media: 'screen' });
 
-  // On a phone, the library and the print page fit the width; a wide table scrolls inside itself.
   await page.setViewportSize({ width: 390, height: 844 });
   await noSidewaysScroll(page, 'the print page at 390px');
   await page.goto(`/reports/library?${new URLSearchParams({ type: 'errors', subject: 'unit', unit_id: 'G8' })}`);
@@ -146,7 +143,6 @@ test('a Marine reports on themselves, and is told why a unit’s report is not t
   await expect(page.getByRole('note')).toContainText('you have none whose shared records you may view');
   await expect(page.getByRole('button', { name: 'Run report' })).toBeDisabled();
 
-  // Asked for directly, the server refuses, and the print page says so.
   await page.goto(`/reports/print?${new URLSearchParams({ type: 'unit', unit_id: 'G8' })}`);
   await expect(page.getByText('Could not prepare the report')).toBeVisible();
 });
@@ -174,7 +170,6 @@ test('a Marine’s report from their analysis keeps the unit it was opened for',
   await expect(page.locator('article.report-doc').getByRole('heading', { level: 2, name: 'Individual performance' })).toBeVisible();
 });
 
-/** Activities for the signed-in Marine, posted a few at a time. */
 async function entries(page: Page, n: number, data: (i: number) => Record<string, unknown>) {
   for (let start = 0; start < n; start += 25) {
     await Promise.all(Array.from({ length: Math.min(25, n - start) }, async (_, k) => {

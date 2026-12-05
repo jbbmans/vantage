@@ -38,18 +38,15 @@ test('both homes open with their tiles and no serious accessibility violations',
   await expect(g8.getByRole('link', { name: `Operations for ${OPERATOR.unit_name}` })).toHaveAttribute('href', /\/instances\?open=G8$/);
   await page.waitForLoadState('networkidle');
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), '/admin').toEqual([]);
-  // In arranging, every control is named for its tile.
   await page.getByRole('button', { name: 'Arrange' }).click();
   await expect(page.getByRole('group', { name: 'Arrange Scheduled jobs' })).toBeVisible();
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), '/admin arranging').toEqual([]);
-  // An instance's tile opens its operations.
   await page.getByRole('button', { name: 'Done arranging' }).click();
   await g8.getByRole('link', { name: `Operations for ${OPERATOR.unit_name}` }).click();
   await expect(page.getByRole('dialog', { name: OPERATOR.unit_name })).toBeVisible();
 
   await openHome(page, '/console/G8', OPERATOR.unit_name);
   for (const name of ['This Unit Instance', 'Waiting on you', 'Your role here', 'Records and the feed']) await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();
-  // The counts open their sections.
   await page.locator('[data-tile="counts"]').getByRole('link', { name: /Units/ }).click();
   await expect(page.getByRole('heading', { name: 'Units and teams', level: 1 })).toBeVisible();
   await page.goBack();
@@ -74,7 +71,6 @@ test('a person arranges their home, and finds it so after a reload and after sig
       new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
     });
     const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
-    // Move: saved at once, said aloud, and focus stays on the control used.
     let save = saved(page);
     await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
     await save;
@@ -131,7 +127,6 @@ test('a person arranges their home, and finds it so after a reload and after sig
     await page.getByRole('button', { name: 'Move Scheduled jobs earlier' }).click();
     await save;
     await expect(page.getByRole('alert')).toHaveCount(0);
-    // Hide, and the hidden tile is listed to show again; showing it puts focus back on its controls.
     save = saved(page);
     await page.getByRole('button', { name: 'Hide Email' }).click();
     await save;
@@ -153,7 +148,6 @@ test('a person arranges their home, and finds it so after a reload and after sig
     await expect(page.getByRole('alert').filter({ hasText: 'Could not save that change' })).toBeVisible();
     await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 2 })).toHaveCount(0);
     await expect(page.getByRole('button', { name: `Pin ${OPERATOR.unit_name} to the top` }), 'focus back on Pin, in the Unit Instances tile').toBeFocused();
-    // Pin one Unit Instance to the top: its own tile, out of the Unit Instances tile, and focus on its Unpin.
     save = saved(page);
     await page.getByRole('button', { name: `Pin ${OPERATOR.unit_name} to the top` }).click();
     await expect(page.getByRole('button', { name: `Unpin ${OPERATOR.unit_name}` })).toBeFocused();
@@ -175,7 +169,6 @@ test('a person arranges their home, and finds it so after a reload and after sig
     expect((await tiles(page)).slice(0, arranged.length), 'after signing out and in').toEqual(arranged);
     expect(await tiles(page)).not.toContain('email');
 
-    // The standard layout comes back in one step.
     await page.getByRole('button', { name: 'Arrange' }).click();
     save = saved(page);
     await page.getByRole('button', { name: 'Standard layout' }).click();

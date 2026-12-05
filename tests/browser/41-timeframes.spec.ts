@@ -38,7 +38,6 @@ test('an activity takes a start, an end and times, is refused when it ends first
   await dialog.getByLabel('Start date', { exact: true }).fill('2026-03-02');
   await dialog.getByLabel('End date', { exact: true }).fill('2026-02-27');
   await dialog.getByRole('button', { name: 'Add activity' }).click();
-  // Refused before anything is sent, with the date to fix marked and focused.
   await refused(page, dialog.getByLabel('End date', { exact: true }), 'On or after the start.');
   expect(serious((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations), 'the form with its error').toEqual([]);
 
@@ -56,7 +55,6 @@ test('an activity takes a start, an end and times, is refused when it ends first
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByText('02 Mar 26 0730 – 13 Mar 26 1630').first()).toBeVisible();
 
-  // Still going on after all: the end goes, and the record reads "present".
   await page.getByRole('button', { name: 'Edit' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit activity' });
   await edit.getByRole('switch', { name: /Ongoing/ }).click();

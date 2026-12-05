@@ -127,7 +127,6 @@ export function gateProblems(register: GateRegister, root = ROOT): string[] {
   return problems;
 }
 
-/** The verdict, from the register alone. */
 export function verdictOf(register: GateRegister): GateVerdict {
   const reasons: string[] = [];
   const blocking = register.defects.filter((d) => d.status === 'open' && (d.severity === 'critical' || d.severity === 'high'));
@@ -147,7 +146,6 @@ const RESULT_LABEL: Record<GateCheck['result'], string> = { pass: 'Pass', fail: 
 const cell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const cite = (evidence: GateEvidence[]) => evidence.map((e) => (e.test ? `\`${e.file}\`: “${cell(e.test)}”` : `\`${e.file}\``) + (e.note ? ` (${cell(e.note)})` : '')).join('<br>') || '–';
 
-/** READINESS_GATE.md, drawn from the register. */
 export function renderGate(register: GateRegister): string {
   const v = verdictOf(register);
   const bySeverity = [...register.defects].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.id.localeCompare(b.id));

@@ -46,7 +46,6 @@ test('the settings, announcements and limits pages open with no serious accessib
     await expect(page.getByRole('heading', { name: panel }).first()).toBeVisible();
     await axe(page, path);
   }
-  // An open history reads cleanly too, and says when nothing was changed.
   await open(page, '/admin/limits', 'Limits');
   const disclose = page.getByRole('button', { name: 'History of largest attachment' });
   await disclose.click();
@@ -62,7 +61,6 @@ test('a setting is changed in place, and its change shows who made it and the va
   try {
     await open(page, '/admin/settings', 'Platform settings');
     const edit = page.getByRole('button', { name: 'Edit organization name' });
-    // Escape leaves it as it was, and focus goes back to Edit.
     await edit.click();
     const field = page.getByRole('textbox', { name: 'Organization name' });
     await field.fill('Not saved');
@@ -85,7 +83,6 @@ test('a setting is changed in place, and its change shows who made it and the va
     await expect(row).toContainText(`${OPERATOR.first_name} ${OPERATOR.last_name}`);
     await expect(row).toContainText(before || 'Blank');
     await expect(row).toContainText(name);
-    // The page's own table of every change has it too.
     await expect(page.getByRole('table', { name: 'Platform settings history' }).getByRole('row').filter({ hasText: name }).first()).toBeVisible();
   } finally {
     await page.request.put('/api/platform/runtime', { headers: H, data: { organizationName: before } });
@@ -189,7 +186,6 @@ test('a Unit Instance announcement reaches its members and nobody else, and goes
     const row = page.locator('[data-announcement="showing"]').filter({ hasText: message });
     await expect(row).toBeVisible();
     id = (await (await page.request.get('/api/orgs/G8/announcements', { headers: H })).json()).announcements.find((a: { message: string }) => a.message === message)?.id ?? null;
-    // In the Unit Instance's console header, and in a member's app with the Unit Instance named.
     await expect(page.locator('[data-notice="announcement"]').filter({ hasText: message })).toBeVisible();
     await marine.goto('/');
     await expect(notice(marine, message)).toBeVisible();

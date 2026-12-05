@@ -42,7 +42,6 @@ test('a job started by hand answers its result and heads its history; one that r
   await sessions.getByRole('button', { name: 'Run now: Session prune' }).click();
   await confirmSudoIfAsked(page);
   await expect(sessions.getByRole('status')).toContainText(/Ran in \d+ ms: \d+ expired sessions? removed\./);
-  // Its history opens, the run by hand first, with who started it.
   const history = panel(page, 'History: Session prune');
   await expect(history).toBeVisible();
   const first = history.getByRole('row').nth(1);
@@ -51,7 +50,6 @@ test('a job started by hand answers its result and heads its history; one that r
   await expect(first).toContainText(/expired sessions? removed/);
   expect(await axe(page)).toEqual([]);
 
-  // The service's feed has the start, as the trail does.
   await page.goto('/admin');
   await confirmSudoIfAsked(page);
   const feed = page.getByRole('list', { name: 'Recent activity' });
@@ -80,7 +78,6 @@ test('the Database page brings the database together, runs a task, and offers no
   await expect(today).toBeVisible();
   await expect(today.getByRole('cell').last()).toHaveText(sizeText!);
 
-  // A task runs from its own page and reports.
   await page.getByRole('button', { name: 'Run: Check the database for damage' }).click();
   await confirmSudoIfAsked(page);
   await expect(panel(page, 'Database tasks').getByRole('status').filter({ hasText: 'No damage found.' })).toBeVisible();
@@ -115,7 +112,6 @@ test("each home's trend shows the figure its tiles count, and the feed is the Un
   await page.waitForLoadState('networkidle');
   expect(await axe(page)).toEqual([]);
 
-  // The Vantage Administrator home reads the service's trend, or any instance's.
   await page.goto('/admin');
   await confirmSudoIfAsked(page);
   const service = page.locator('[data-tile="trends"]');
@@ -124,7 +120,6 @@ test("each home's trend shows the figure its tiles count, and the feed is the Un
   await page.getByRole('option', { name: 'Active Unit Instances' }).click();
   const instances = service.getByRole('figure', { name: 'How many Unit Instances were active each day?' });
   await instances.getByRole('tab', { name: 'Table' }).click();
-  // Today, the newest row, is the count the Counts tile shows.
   const active = (await page.locator('[data-tile="counts"] .stat').filter({ has: page.locator('.stat-label', { hasText: /^Unit Instances$/ }) }).locator('.stat-value').innerText()).trim();
   await expect(instances.getByRole('table', { name: 'Active Unit Instances, day by day' }).getByRole('row').nth(1).getByRole('cell')).toHaveText(active);
   await service.getByRole('combobox', { name: 'Whose counts' }).click();

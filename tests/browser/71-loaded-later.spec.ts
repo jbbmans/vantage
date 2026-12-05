@@ -67,7 +67,6 @@ test('a console page whose code would not load online is described as updated, e
   await expect(updated).toBeVisible();
   await expect(offline).toHaveCount(0);
 
-  // And again once back online.
   await context.setOffline(false);
   await rail.getByRole('link', { name: 'People', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();

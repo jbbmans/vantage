@@ -28,7 +28,6 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   expect(made.ok(), await made.text()).toBeTruthy();
 
   await page.goto('/team/dashboard?unit=G8');
-  // Output stays the default, with its members.
   await expect(page.getByRole('tab', { name: 'Output', selected: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Casework' }).click();
   await expect(page).toHaveURL(/show=work/);
@@ -59,7 +58,6 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await list.getByRole('link', { name: new RegExp(title) }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-  // By keyboard: a bar is a button that opens its cases, and closing returns to it.
   await page.goBack();
   const bar = aging.getByRole('button', { name: /^Under 7 days: \d+\. Show the \d+ cases?$/ });
   await bar.focus();
@@ -70,7 +68,6 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await expect(under7).toBeHidden();
   await expect(bar).toBeFocused();
 
-  // The same figures as a table, which the chart's question names; the tab controls its panel.
   const tableTab = aging.getByRole('tab', { name: 'Table' });
   await tableTab.click();
   const panel = page.locator(`#${await tableTab.getAttribute('aria-controls')}`);
@@ -85,7 +82,6 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await flow.getByRole('tab', { name: 'Table' }).click();
   await expect(flow.getByRole('columnheader', { name: 'Month' })).toBeVisible();
   await expect(flow.getByRole('columnheader', { name: 'All' })).toHaveCount(0);
-  // A rate has its table too.
   const rate = page.getByRole('figure', { name: 'How many of the window’s cases were resolved?' });
   await rate.getByRole('tab', { name: 'Table' }).click();
   await expect(rate.getByRole('table')).toBeVisible();
@@ -98,7 +94,6 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   }
   await theme(page, 'light');
 
-  // Printed, a chart carries its table and drops its switch.
   await page.emulateMedia({ media: 'print' });
   await expect(table).toBeVisible();
   await expect(aging.getByRole('tab', { name: 'Table' })).toBeHidden();
@@ -207,7 +202,6 @@ test('the Output tab: a month opens exactly its outcomes, the members list is cu
     await route.fulfill({ response: res, json: body });
   });
   await page.goto('/team/dashboard?unit=G8');
-  // Each "Show" tab names the one panel it fills.
   for (const tab of await page.getByRole('tablist', { name: 'Show' }).getByRole('tab').all()) {
     const controls = await tab.getAttribute('aria-controls');
     expect(controls).toBeTruthy();
