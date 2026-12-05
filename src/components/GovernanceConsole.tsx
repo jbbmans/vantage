@@ -150,8 +150,10 @@ type ScheduleDraft = Pick<RetentionSchedule, 'record_type' | 'disposition' | 'au
 /** A hold as it is placed: an empty subject or record type is none. */
 type HoldDraft = Pick<LegalHold, 'scope' | 'reason'> & { subject_id: string; record_type: string };
 
-/** The organization's retention schedules, legal holds and disposition runs, over the work shared with its units. */
-export function RetentionConsole({ orgId }: { orgId: string }) {
+/** What a run's history line says about attached files (ADR-0025): "2 attached files removed", or nothing. */
+const filesNote = (detail?: string | null) => detail?.split('; ').find((part) => /^[\d,]+ attached files? (removed|to remove)$/.test(part)) ?? null;
+
+function useRetention(orgId: string) {
   const toast = useToast();
   const qc = useQueryClient();
   const data = useOrgData(orgId, 'retention', () => api.orgRetention(orgId));
@@ -166,8 +168,6 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
     try { await withSudo(() => api.orgSaveSchedule(orgId, schedule)); toast.success('Schedule saved.'); setDraft(null); setPreview(null); refresh(); }
     catch (e) { toast.error(api.errorText(e)); }
   };
-  /** What a run's history line says about attached files (ADR-0025): "2 attached files removed", or nothing. */
-  const filesNote = (detail?: string | null) => detail?.split('; ').find((part) => /^[\d,]+ attached files? (removed|to remove)$/.test(part)) ?? null;
   const run = async (apply: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -179,6 +179,12 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); setConfirmRun(false); }
   };
+  return { toast, data, draft, setDraft, holdDraft, setHoldDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run };
+}
+
+/** The organization's retention schedules, legal holds and disposition runs, over the work shared with its units. */
+export function RetentionConsole({ orgId }: { orgId: string }) {
+  const { toast, data, draft, setDraft, holdDraft, setHoldDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run } = useRetention(orgId);
 
   if (data.isPending) return <Skeleton className="h-64" />;
   if (data.error) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
