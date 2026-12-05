@@ -8,7 +8,7 @@ a scratch database and times the queries people actually wait on.
 
 ## Measured
 
-Each row is a single instance holding 300 records per person — about four years of steady logging.
+Each row is a single instance holding 300 records per person, about four years of steady logging.
 
 | People | Records | Size | Worst p95 | Verdict |
 | --- | --- | --- | --- | --- |
@@ -72,7 +72,7 @@ deployment exercise with the code that already exists. Central is a port.
 ## What central costs, if that is the call
 
 At Corps scale a single live database is well past SQLite. A Marine Corps of roughly 170,000 at the
-same 300 records per person is on the order of 50M rows and about 30 GB — two orders of magnitude
+same 300 records per person is on the order of 50M rows and about 30 GB, two orders of magnitude
 above the largest size measured above, and the rollup query that already needs 298 ms at 5,000
 people does not get better with more rows. A single writer is also the wrong shape for that many
 concurrent sessions regardless of row count. The answer there is PostgreSQL.

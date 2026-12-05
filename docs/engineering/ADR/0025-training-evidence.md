@@ -6,7 +6,7 @@
 
 ## Context
 
-Task 19 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Training Attachments:
+Training records need attachments:
 
 - "Training records support secure evidence: certificates, transcripts, completion documents, qualification documents,
   rosters."
@@ -14,19 +14,19 @@ Task 19 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Trainin
 - "Validate file content and size server-side. Authorize download."
 - "Preserve attachment relationships in supported exports/imports."
 
-What main held before this Task (at `3efe3c1`):
+What main held before this decision (at `3efe3c1`):
 
 - **Files on records.** One `attachments` table for the eight record types, the file kept as a BLOB with its name, MIME
   type, size, SHA-256, uploader, the unit its record sat in (ADR-0008) and its date. Routes under
   `/api/records/:table/:id/attachments`. Reading a record's files took `canRead` on the record; adding or removing one
-  took `canEdit`. Uploads were gated by the service switch and by the per-Unit-Instance withhold (John's "Per
+  took `canEdit`. Uploads were gated by the service switch and by the per-Unit-Instance withhold (the "Per
   instance" decision, ADR-0014), size-limited, type-checked by signature, hashed, scanned when a scanner is configured,
   and served as downloads. Since [ADR-0040](0040-security-fixes-for-later-features.md) each file keeps what the scan
   said of it (`scan_status`), and the file lists mark one that was not scanned clean. Files follow an entry that moves to another record type (ADR-0015) and travel in the
   personal export, the single-record export and the import (ADR-0019).
 - **Training** already showed a generic Files panel in its dialog.
 
-Against the specification, seven things were missing:
+Against that requirement, seven things were missing:
 
 1. A file did not say what it was. Nothing told a certificate from a roster.
 2. A file had no description.
@@ -56,7 +56,7 @@ refused before it is cleaned, so a description of megabytes costs no more than t
   training's (`takesEvidenceKind`). Every record type's files take a description.
 - The CHECK on `kind` is not tied to the record type. A file follows an entry that moves to Training and back
   (ADR-0015), and its type goes with it. So a training can hold a file with no type yet (it arrived by a move, an
-  import, or was attached before this Task). It shows as "Type not set" and whoever may edit the training sets it.
+  import, or was attached before this decision). It shows as "Type not set" and whoever may edit the training sets it.
   Nothing is guessed from a filename, by the migration or afterwards.
 - The file itself never changes. Its name, content and hash stay as they were added. To replace a file, remove it and
   add the new one.
@@ -79,7 +79,7 @@ No new permission. The record decides (`server/authz/records.ts`):
 | Remove | `canRead` and `canEdit` |
 
 - A file is reached only through the record it hangs on. Its id under another record or another record type is 404.
-- One export differs, as it did before this Task (ADR-0019): a person's own export carries every file they added,
+- One export differs, as it did before this decision (ADR-0019): a person's own export carries every file they added,
   wherever it hangs, because they supplied it. For a file on somebody else's record it says what the file is (its type
   and description) only while that person can still open the record. Whoever keeps the record can rewrite those words,
   so they are not handed to someone the record is now closed to.
@@ -165,7 +165,7 @@ refused entry under its name (`upload_source`, `server/services/intake.ts`); nei
 - **Instance archive:** row-generic, so the two columns travel with no change.
 - **Retention:** an anonymized record holds no files. A certificate names its Marine in its name and on its face, so
   leaving it would undo the anonymizing. An anonymize run deletes the files of the records it anonymizes and of records
-  already anonymized, whatever their clock says now: every run before this Task left their files, a file can be added
+  already anonymized, whatever their clock says now: every run before this decision left their files, a file can be added
   to an anonymized record afterwards, and anonymizing a task or a project restarts its clock (`updated_at`). The files
   are chosen before the records are rewritten, and the preview counts the same files (`files` on its line). The run's
   history line and its `disposition_run` audit entry state the count, and the console's Disposition history shows it
@@ -194,20 +194,19 @@ refused entry under its name (`upload_source`, `server/services/intake.ts`); nei
   description that can be added afterwards, and the confirmation before removing.
 - A file list is read even when attachments are turned off, so what is already attached stays visible.
 
-## Decided, and defaults John can change
+## Decided, and defaults that can be changed
 
-None of these needed a decision card; each is the narrowest reading of the specification and is listed so John can
-change it.
+Each of these is the narrowest reading of the requirement and is listed so it can be changed.
 
 - Whoever can open a training can open its evidence. A separate "view evidence" permission would let a unit share a
-  training and withhold its certificate; the specification does not ask for it.
+  training and withhold its certificate; the requirement does not ask for it.
 - Whoever may edit the training adds, corrects and removes its evidence, including a leader who may correct shared
   records.
 - Allowed file types stay PDF, JPEG, PNG, TXT and CSV. Office formats (DOCX, XLSX) are not accepted: proving their
   content means opening a ZIP container, and they can carry macros.
 - Evidence types apply to training only. Awards and duty keep untyped files.
 - On import the importer becomes the uploader.
-- Anonymizing a record removes its files, including files still on records anonymized before this Task, at the next
+- Anonymizing a record removes its files, including files still on records anonymized before this decision, at the next
   anonymize run a Unit Manager applies. The preview shows the count first. Files a hold keeps stay until it is
   released.
 - A rejected upload's audit entry says what the scanner found and not the file's name, on a record, in an import and

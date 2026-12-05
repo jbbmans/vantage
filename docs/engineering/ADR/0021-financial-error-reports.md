@@ -7,21 +7,21 @@
 
 ## Context
 
-Task 15 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is "Financial Error Report Upload & KPI
-Comparison": configurable operational reports (ULO, OCMT, UMT, IOH, Sync Errors and future categories), uploaded as
-CSV or XLSX; snapshots stored and compared (New, Still Open, Resolved, Reopened, Amount Changed, Owner Changed, Status
-Changed); metrics (total count, dollar value, by type, by unit, by Marine, average age, oldest, resolution rate,
-recurrence, persistent errors, value resolved, resolution velocity); and every KPI drilling to its source records.
-Section 18 adds that an error snapshot never silently overwrites history.
+Units need to upload financial error reports and compare their key performance indicators (KPIs) from one report to
+the next. That takes configurable operational reports (ULO, OCMT, UMT, IOH, Sync Errors and future categories),
+uploaded as CSV or XLSX; snapshots stored and compared (New, Still Open, Resolved, Reopened, Amount Changed, Owner
+Changed, Status Changed); metrics (total count, dollar value, by type, by unit, by Marine, average age, oldest,
+resolution rate, recurrence, persistent errors, value resolved, resolution velocity); and every KPI drilling to its
+source records. An error snapshot never silently overwrites history.
 
-What main held before this Task (at `7fa756d`):
+What main held before this decision (at `7fa756d`):
 
 - **Spreadsheet intake** (`server/services/intake.ts`): upload (size, quota, magic bytes, malware scan, withheld per
   Unit Instance by ADR-0014), inspect, header row and key columns (damaged identifiers and duplicates refused), map,
   preview, and import into the unit's work queue. A re-import updates the case its key matches. The queue holds each
   case as it stands now; nothing kept what a report said on a given day.
 - **Reports** (ADR-0020): Financial KPI and Error report read the unit's cases.
-- **Record kinds** (ADR-0015): the Financial Error Snapshot was listed as planned for Task 15, written by an uploaded
+- **Record kinds** (ADR-0015): the Financial Error Snapshot was listed as planned for this ADR, written by an uploaded
   report and corrected by nobody: a later upload is a new snapshot.
 
 ## Decision
@@ -125,7 +125,7 @@ A resolved row is shown as the earlier report had it.
   It is shown to whoever may read the unit's shared records.
 - **Report library → Error report comparison** (Financial work): the same comparison as one `vantage-report/1` document
   (ADR-0020). It has the series in brief, what changed, the groups, the oldest, the trend and every report filed, and it
-  prints and leaves as PDF, CSV, XLSX or JSON under Task 14's rules.
+  prints and leaves as PDF, CSV, XLSX or JSON under ADR-0020's rules.
 - **Unit Manager console → Error reports:** the kinds of report.
 
 ### 7. Authorization, decided on the server before anything is read
@@ -165,7 +165,7 @@ It never creates or changes a case. The queue is still filled by Import (ADR-001
 case. A queue that kept only the latest state could not say what a report said last month. Error reports keep exactly
 that, and the queue keeps the work.
 
-## Defaults John can change
+## Defaults that can be changed
 
 - Reading follows the Financial KPI report (`VIEW_RECORDS`), not queue membership.
 - Filing follows importing into the queue (`CREATE_SHARED_WORK`).
@@ -176,8 +176,8 @@ that, and the queue keeps the work.
 
 ## Alternatives considered
 
-- **Update the queue's cases from each report.** Rejected: it overwrites what the case said, and §18 forbids losing
-  history silently. The queue keeps its import.
+- **Update the queue's cases from each report.** Rejected: it overwrites what the case said, and history is never to be
+  lost silently. The queue keeps its import.
 - **Store only the differences between reports.** Rejected: a comparison against any earlier report, and rows shown
   with every column, need each report whole. Rows are capped by the intake's limits.
 - **Match identifiers loosely** (case, spacing, leading zeros). Rejected: two documents that differ only in case are

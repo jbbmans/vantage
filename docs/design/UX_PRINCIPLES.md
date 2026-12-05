@@ -23,8 +23,7 @@
 10. **Accessible by default.** Labels on every control, one `h1` per page, real buttons for tooltips,
     keyboard reachable with focus always visible, AA contrast in both themes, no sideways scrolling at 320px.
 
-## Owner review checkpoint
+## One representative path
 
-Contract §7 asks for one representative path to be shown running before the direction is extended
-everywhere. The path is the synthetic demo's flagship (`docs/demo/BOARD_DEMO.md`). The specific
-questions for the owner are listed in `docs/PROGRESS.md` under "Owner feedback needed".
+The direction is shown running on one representative path before it is extended everywhere. The path is the synthetic
+demo's main path, automated in `tests/browser/22-demo.spec.ts`.

@@ -1,9 +1,9 @@
 # Information architecture
 
-The menu is the specification's top-level structure (VANTAGE_CLAUDE_MASTER.md, Task 10), defined once in
-`src/config/nav.ts` and decided in [ADR-0016](../engineering/ADR/0016-information-architecture.md). The rail, the
-phone drawer, the tab bar, ⌘K, the G-key shortcuts, the shortcuts dialog, the header, the document title, each
-page's eyebrow and every sentence that names a place read it from there.
+The menu is Vantage's top-level structure, defined once in `src/config/nav.ts` and decided in
+[ADR-0016](../engineering/ADR/0016-information-architecture.md). The rail, the phone drawer, the tab bar, ⌘K, the
+G-key shortcuts, the shortcuts dialog, the header, the document title, each page's eyebrow and every sentence that
+names a place read it from there.
 
 | Destination | Question it answers | Pages | Route |
 |---|---|---|---|
@@ -40,7 +40,7 @@ A group appears only with a page the person may open; the server authorizes ever
 - **Secondary controls fold.** On Activities, search, period and layout stay; the other filters fold behind
   "Filters" with a count, and open when a link sets one.
 
-## Where a new user finds each thing (section 16)
+## Where a new user finds each thing
 
 Help → Field guide opens with these answers, linked to the pages this person may open.
 
@@ -63,23 +63,23 @@ Help → Field guide opens with these answers, linked to the pages this person m
 
 ## Audit (2026-10-19, desktop 1440px and phone 390px, every page in the menu)
 
-| Area | Found | Done in Task 10 | Left, and to which Task |
+| Area | Found | Done with the menu (ADR-0016) | Left, and the ADR that took it |
 |---|---|---|---|
-| Navigation | Seven groups unlike the specification's; awards and counseling under Career; Goals under Record; Team mixing people, figures and administration; Knowledge a catch-all; consoles in the footer; a console's name cut off in the rail | The specification's groups; pages placed by question; consoles under Administration with an outward arrow; long labels wrap | — |
-| Naming | Headings unlike the menu: "Targets", a slogan on Reference, every Team page headed "G8", "How Vantage works", "Ask a person" | Heading = menu label, eyebrow = group | — |
-| Common actions | Five names for the quick capture; "New entry" opening "New activity"; "Log training", "Track an award", "Record counseling"; "CSV", "Import CSV", "Import a spreadsheet", "Analysis PDF", "Export PDF" | Log activity; New …; Import … and Export … naming what moves; all in ⌘K | Import and export themselves: Task 13 |
-| Copy | "Under Career" six times; Help's keys listed J, which no longer existed | `placeName()`; Help's keys and the shortcuts dialog read from the menu the person has | — |
-| Filters | Six controls in a row on Activities on a desk | Folded behind Filters with a count | — |
-| Forms and modals | A create dialog titled differently from the button that opened it | Button and dialog share the "New …" name | The NAVMC 2795 counseling worksheet: done in Task 20 (ADR-0027); the counseling form saves a draft, shares it or finalizes it |
-| Cards and dashboards | Today and the Records overview each answer one question; Packages and Analysis overlap (both read the record for evaluation input) | Left in place, named consistently | Reports and printable output: Task 14; unified analytics: Task 21 |
-| Tables | Wide tables scroll inside their card; no page scrolled sideways at 390px except Help, after its keyboard line grew | Help's keyboard line fixed | Personnel tables: done in Task 11 (the roster is a list on a phone); performance and responsive pass: Task 25 |
-| Duplicate workflows | Two ways in for awards and training (an activity, or its own record) | Settled by Task 9's move suggestions; Find your way points to the right place | — |
-| Discoverability | Nothing told a new user where things are, how to import or export, or where duty is | Find your way; Getting started links to it | Tutorials: done in Task 26 (ADR-0034), twelve short ones offered under the titles of the pages they are about; duty records: Task 17 |
-| Drafts | Records → Drafts held only entries drawn from work; a goal, award, training entry, task or billet change had no draft, and closing its form lost the text | Each form saves a draft in context and asks before closing with unsaved text; each page lists its own drafts; Records → Drafts lists every kind, each opening where it is finished, and says who else can read it; Today shows the newest; the menu counts what waits on you | Done in Task 23 (ADR-0030) |
-| Messages and notices | Comments on records only, written by anyone who could read the record; a review request, a question or an assignment note had nowhere to go; the bell was the only list of notices, with no groups and no way to turn any off | Discussion on each record and requests on a work case, to one named person; a Notifications page with Notices and Asked of you / You asked; Today shows both; Settings → Notifications turns off Discussion, Work updates and Announcements | Task 24 (ADR-0031) |
+| Navigation | Seven groups unlike the menu above; awards and counseling under Career; Goals under Record; Team mixing people, figures and administration; Knowledge a catch-all; consoles in the footer; a console's name cut off in the rail | The menu's groups; pages placed by question; consoles under Administration with an outward arrow; long labels wrap | None |
+| Naming | Headings unlike the menu: "Targets", a slogan on Reference, every Team page headed "G8", "How Vantage works", "Ask a person" | Heading = menu label, eyebrow = group | None |
+| Common actions | Five names for the quick capture; "New entry" opening "New activity"; "Log training", "Track an award", "Record counseling"; "CSV", "Import CSV", "Import a spreadsheet", "Analysis PDF", "Export PDF" | Log activity; New …; Import … and Export … naming what moves; all in ⌘K | Import and export themselves: ADR-0019 |
+| Copy | "Under Career" six times; Help's keys listed J, which no longer existed | `placeName()`; Help's keys and the shortcuts dialog read from the menu the person has | None |
+| Filters | Six controls in a row on Activities on a desk | Folded behind Filters with a count | None |
+| Forms and modals | A create dialog titled differently from the button that opened it | Button and dialog share the "New …" name | The NAVMC 2795 counseling worksheet: done (ADR-0027); the counseling form saves a draft, shares it or finalizes it |
+| Cards and dashboards | Today and the Records overview each answer one question; Packages and Analysis overlap (both read the record for evaluation input) | Left in place, named consistently | Reports and printable output: ADR-0020; unified analytics: ADR-0028 |
+| Tables | Wide tables scroll inside their card; no page scrolled sideways at 390px except Help, after its keyboard line grew | Help's keyboard line fixed | Personnel tables: done (ADR-0017; the roster is a list on a phone); performance and responsive pass: ADR-0032 |
+| Duplicate workflows | Two ways in for awards and training (an activity, or its own record) | Settled by the move suggestions (ADR-0015); Find your way points to the right place | None |
+| Discoverability | Nothing told a new user where things are, how to import or export, or where duty is | Find your way; Getting started links to it | Tutorials: done (ADR-0034), twelve short ones offered under the titles of the pages they are about; duty records: ADR-0023 |
+| Drafts | Records → Drafts held only entries drawn from work; a goal, award, training entry, task or billet change had no draft, and closing its form lost the text | Each form saves a draft in context and asks before closing with unsaved text; each page lists its own drafts; Records → Drafts lists every kind, each opening where it is finished, and says who else can read it; Today shows the newest; the menu counts what waits on you | Done (ADR-0030) |
+| Messages and notices | Comments on records only, written by anyone who could read the record; a review request, a question or an assignment note had nowhere to go; the bell was the only list of notices, with no groups and no way to turn any off | Discussion on each record and requests on a work case, to one named person; a Notifications page with Notices and Asked of you / You asked; Today shows both; Settings → Notifications turns off Discussion, Work updates and Announcements | ADR-0031 |
 
 ## Retired paths
 
 `/queue`, `/correspondence`, `/studio`, `/activities`, `/records`, `/readiness`, `/assist`, and the old `?tab=` forms
 of `/work`, `/record`, `/career`, `/reports` and `/team` redirect to their current pages and keep their query string
-(`MOVED`, `TABS` and `movedTo` in `src/config/nav.ts`). Task 10 moved no address.
+(`MOVED`, `TABS` and `movedTo` in `src/config/nav.ts`). The menu change in ADR-0016 moved no address.

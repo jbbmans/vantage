@@ -6,12 +6,11 @@
 
 ## Context
 
-Task 6 of the governing specification (VANTAGE_CLAUDE_MASTER.md) asks for unit-scoped administration that
-manages personnel, organization, teams, billets, local roles, duty configuration, training configuration,
-reports, FM workflow settings, unit imports and exports, and the unit audit trail, while enterprise
-security stays centrally controlled. §19 lists what a unit controls (teams, billets, duty types, duty
-scoring values, local workflow configuration, report defaults, local roles within enterprise limits) and
-says unit configuration can never weaken enterprise controls.
+Unit Managers need unit-scoped administration that manages personnel, organization, teams, billets, local
+roles, duty configuration, training configuration, reports, FM workflow settings, unit imports and exports,
+and the unit audit trail, while enterprise security stays centrally controlled. A unit controls its teams,
+billets, duty types, duty scoring values, local workflow configuration, report defaults, and local roles
+within enterprise limits. Unit configuration can never weaken enterprise controls.
 
 The Unit Manager console on `main` at `9bc78e6` already had:
 
@@ -31,15 +30,15 @@ It had none of these:
 - a roster export or a configuration import;
 - any view of what Vantage sets for everyone.
 
-On 2026-10-09 John chose, on the Task 6 decision card, to bring **versioned duty scoring policies** forward
-from Task 18 into this Task ("Duty scoring too"). Recording duty (Task 17) and approvals, point overrides
-and fairness reports (Task 18) stay where they are.
+**Versioned duty scoring policies** are part of this console (decided 2026-10-09). Recording duty
+([ADR-0023](0023-duty-records.md)) and approvals, point overrides and fairness reports
+([ADR-0024](0024-duty-review-permissions-scoring.md)) stay where they are.
 
 ## Decision
 
 ### 1. Where each item lives
 
-| Specification item | Console page | Permission |
+| Requirement | Console page | Permission |
 |---|---|---|
 | Personnel | People and Personnel feed (unchanged) | `org.members`, `org.personnel` |
 | Organization | Units and teams; Settings | `org.units`; `org.settings` |
@@ -139,15 +138,15 @@ It shows configuration only: no secret, no host name and nothing about another U
 
 ### 8. Duty types and training requirements
 
-- **Duty types** are a catalogue with codes. An instance can start from the specification's list (DNCO,
+- **Duty types** are a catalogue with codes. An instance can start from the standard list (DNCO,
   ADNCO, Barracks Duty, SAF, Color Guard, Funeral Detail, Range Support, Working Party, Event Support,
   Command Duty) or add its own.
 - **Training requirements** name a kind, an optional course code, how often they recur and where they
   apply.
-- **Nothing uses them yet.** Nothing records duty or checks anyone's training; Tasks 17 and 19 use these
-  lists.
+- **Nothing uses them yet.** Nothing records duty or checks anyone's training. The lists are there for
+  recording duty ([ADR-0023](0023-duty-records.md)) and for training ([ADR-0025](0025-training-evidence.md)).
 
-### 9. Duty scoring versions (Task 18, brought forward)
+### 9. Duty scoring versions
 
 - **What a version holds** (`shared/dutyScoring.ts`):
   - a rule for each duty type in use, scored fixed, per day, per hour, or by length (hour bands starting
@@ -175,11 +174,12 @@ It shows configuration only: no secret, no host name and nothing about another U
 - **Scoring.**
   - `policyOn(versions, day)` picks the latest version, not withdrawn, that takes effect on or before the
     duty's day. `calculatePoints` applies its rule and multipliers.
-  - The console's **Try it** uses the same function Task 17 will use.
+  - The console's **Try it** uses the same function that recording duty ([ADR-0023](0023-duty-records.md))
+    will use.
   - A later version never rescores earlier duty: duty in March, scored under a January version, keeps its
     points when a July version takes effect.
-  - Task 17 should store, with each duty it scores, the version's id and the points, so a score stays
-    explainable even if the version were removed by hand.
+  - Recording duty should store, with each duty it scores, the version's id and the points, so a score
+    stays explainable even if the version were removed by hand.
 - **Audited** in the instance's trail as `duty_scoring_policy_published` (version, day, counts and reason)
   and `duty_scoring_policy_withdrawn`.
 
@@ -223,7 +223,7 @@ It shows configuration only: no secret, no host name and nothing about another U
   an EDIPI.
 - **What it still shows of the service.** Entry numbers (`seq`) and the chain's hashes are the service's,
   so their gaps show that other instances write to the trail, though not what or how. This was so before
-  Task 6.
+  this console.
 
 ## Consequences
 
@@ -244,29 +244,31 @@ It shows configuration only: no secret, no host name and nothing about another U
   to fit; now it is refused.
 - `orgMembers` takes a limit: 500 for a page as before, none for the roster.
 - **Not done here, by design:**
-  - recording duty, swaps and availability (Task 17; recording is done in ADR-0023, swaps and availability are not in
-    the specification's Task 17 and stay open);
-  - approvals, point overrides, fairness, and reports on points (Task 18; approvals, overrides and approved points
+  - recording duty, swaps and availability (recording is done in ADR-0023; swaps and availability were not
+    among its requirements and stay open);
+  - approvals, point overrides, fairness, and reports on points (approvals, overrides and approved points
     in the Duty report are done in [ADR-0024](0024-duty-review-permissions-scoring.md));
-  - training evidence (Task 19; done in [ADR-0025](0025-training-evidence.md): a training's files say what they
-    are). Compliance against training requirements is not in the specification's Task 19 and stays open;
+  - training evidence (done in [ADR-0025](0025-training-evidence.md): a training's files say what they
+    are). Compliance against training requirements was not among its requirements and stays open;
   - per-unit settings below the instance: each setting is the whole instance's;
   - scoring versions in the configuration file (section 10);
   - FM procedures, which stay code reviewed against their references (ADR-0005); the console sets only
     the work queue's claim window;
-  - the Task 2 and Task 4 findings deferred to Task 7;
+  - the findings from [ADR-0008](0008-unit-instance-data-isolation.md) and
+    [ADR-0010](0010-vantage-administrator-and-unit-manager.md) deferred to
+    [ADR-0013](0013-security-audit-least-privilege.md);
   - a cap on how many billets, duty types, requirements or scoring versions an instance keeps, and paging
     of the scoring history: each is small in practice, and every change is audited.
 
 ## Alternatives considered
 
 - **Letting a Unit Manager change sign-in, session or attachment settings for their instance.** Rejected:
-  §19 keeps enterprise security central. The console shows them read-only.
-- **Editing a scoring policy in place and recalculating.** Rejected: the specification forbids silently
-  recalculating historical scores. Versions with effective dates, immutable in the database, keep every
+  enterprise security stays centrally controlled. The console shows them read-only.
+- **Editing a scoring policy in place and recalculating.** Rejected: historical scores are never silently
+  recalculated. Versions with effective dates, immutable in the database, keep every
   score explainable by the version of its day.
 - **Allowing a version to take effect in the past.** Rejected: it would change points for duty already
-  stood. Correcting one duty's points is an override with a reason, which belongs to Task 18 (ADR-0024 §5).
+  stood. Correcting one duty's points is an override with a reason, which belongs to ADR-0024 §5.
 - **Clamping out-of-range settings on save.** Rejected: a Unit Manager who asks for something Vantage does
   not allow is told so. Clamping on read stays, for imported files and older rows.
 - **Deleting retired configuration rows.** Rejected: the audit trail, and later duty records, name them.

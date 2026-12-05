@@ -1,23 +1,23 @@
-# ADR-0016 · Information architecture: one menu in the specification's structure, and pages that keep their address
+# ADR-0016 · Information architecture: one menu, and pages that keep their address
 
 **Status:** accepted · **Date:** 2026-10-19 · **Builds on:** [ADR-0010](0010-vantage-administrator-and-unit-manager.md),
 [ADR-0012](0012-unit-manager-console.md), [ADR-0015](0015-core-record-architecture.md)
 
 ## Context
 
-Task 10 of the governing specification (VANTAGE_CLAUDE_MASTER.md) is the UX and information architecture redesign,
-at P0. It asks Vantage to be easier to understand: audit navigation, cards, forms, tables, modals, dashboards,
-filters, naming and duplicate workflows; consider a top level of Today, Work, Records, Personnel, Training /
-Development, Reports / Analytics and Administration; use progressive disclosure; standardize common actions;
-preserve keyboard efficiency; and test accessibility and responsive behaviour. Section 16's UX definition of done
-lists twelve things a new user should be able to tell quickly, from what Vantage is to how to find help.
+Vantage needs a UX and information architecture redesign, at P0, so that it is easier to understand. That means
+auditing navigation, cards, forms, tables, modals, dashboards, filters, naming and duplicate workflows; considering a
+top level of Today, Work, Records, Personnel, Training / Development, Reports / Analytics and Administration; using
+progressive disclosure; standardizing common actions; preserving keyboard efficiency; and testing accessibility and
+responsive behaviour. The UX definition of done lists twelve things a new user should be able to tell quickly, from
+what Vantage is to how to find help.
 
-What main held before this Task (at `15e37d0`):
+What main held before this decision (at `15e37d0`):
 
 - **One menu config already drove everything.** `src/config/nav.ts` fed the rail, the phone drawer, the tab bar,
   ⌘K, the G-key shortcuts, the header breadcrumb and the document title. Old addresses already redirected through
   `MOVED`, `TABS` and `movedTo`.
-- **Seven groups that did not match the specification:** Today, Work, Record (with Goals), Career (with Awards and
+- **Seven groups that did not match the top-level structure above:** Today, Work, Record (with Goals), Career (with Awards and
   Counseling), Reports, Team (eight pages mixing people, figures and administration) and Knowledge (Reference,
   MARADMINs, the field guide and support), with Settings and both consoles in the footer.
 - **`groupFor` resolved by URL prefix.** A page could not change group without changing its address.
@@ -35,9 +35,9 @@ What main held before this Task (at `15e37d0`):
 
 ## Decision
 
-### 1. The menu follows the specification's structure
+### 1. The menu follows the top-level structure above
 
-`GROUPS` in `src/config/nav.ts`, in this order:
+`GROUPS` in `src/config/nav.ts` defines the menu, in this order:
 
 | Group | Key | Pages | Who sees it |
 | --- | --- | --- | --- |
@@ -64,7 +64,7 @@ What main held before this Task (at `15e37d0`):
 ### 2. A page keeps its address when it changes group
 
 - `/career/awards` is Records → Awards, and `/team/dashboard` is Reports & Analytics → Unit dashboard. Addresses sit
-  in notifications, emails, the audit trail, bookmarks and other Tasks' tests; renaming them buys nothing a reader
+  in notifications, emails, the audit trail, bookmarks and other work's tests; renaming them buys nothing a reader
   sees, because the header, the title, the eyebrow and the menu all say where a page is.
 - `groupFor(pathname)` now resolves by the page that owns the path (`pageFor`, longest match, honouring `end`) and
   falls back to a group's `also` prefixes for detail pages (`/work/items/…` under Work, `/records/…` under Records,
@@ -100,14 +100,14 @@ What main held before this Task (at `15e37d0`):
 
 ### 5. Help answers the definition of done
 
-The field guide opens with **Find your way** (`src/components/FindYourWay.tsx`): the twelve questions of section 16,
+The field guide opens with **Find your way** (`src/components/FindYourWay.tsx`): the twelve questions of the UX definition of done,
 each answered in a sentence and linked to the pages that answer it, named with `placeName`. A link to a page this
 person cannot open is left out; the Personnel answer says when that group appears instead. Getting started on Today
 links to it.
 
 - **Duty** is answered as Vantage holds it today: a duty is logged as an activity, which the category hints file
-  under Operations, and the link opens Activities filtered to Operations. Task 17 builds duty records
-  (ADR-0015's registry lists Duty with no store yet).
+  under Operations, and the link opens Activities filtered to Operations. Duty records are built later
+  ([ADR-0023](0023-duty-records.md); ADR-0015's registry lists Duty with no store yet).
 - **Help's keyboard line** and the **shortcuts dialog** (`?`) list only the letters of pages this person may open,
   from the same `useNav()` as the menu; each key appears once, and "Switch view" only for someone with more than one
   view.
@@ -121,30 +121,33 @@ duty link) opens the panel with it.
 
 ## Consequences
 
-- Navigation is the specification's, and every page, heading and sentence names the same place the same way.
+- The menu follows the top-level structure above, and every page, heading and sentence names the same place the same way.
 - No route, API, permission or schema changed. There is no migration; the server is untouched.
 - Tests that clicked old names were updated to the new ones (see Verification); no test was skipped.
-- Pages whose own content is another Task's are placed but not redesigned: Personnel's pages (Task 11), import and
-  export (Task 13), reports and printable output (Task 14), duty (Task 17), Packages and Analysis, which overlap
-  (Tasks 14 and 21), drafts (Task 23), tutorials (Task 26) and the performance and responsive pass (Task 25).
+- Pages whose own content belongs to other decisions are placed but not redesigned: Personnel's pages
+  ([ADR-0017](0017-personnel-records.md)), import and export ([ADR-0019](0019-import-export-restore.md)), reports and
+  printable output ([ADR-0020](0020-reports-printable-output.md)), duty ([ADR-0023](0023-duty-records.md)),
+  Packages and Analysis, which overlap ([ADR-0020](0020-reports-printable-output.md) and
+  [ADR-0028](0028-unified-analytics.md)), drafts ([ADR-0030](0030-drafts-in-context.md)),
+  tutorials ([ADR-0034](0034-task-based-tutorials.md)) and the performance and responsive pass ([ADR-0032](0032-performance-accessibility-responsive.md)).
   `docs/product/INFORMATION_ARCHITECTURE.md` lists them.
 
 ## Alternatives considered
 
 - **Move the addresses with the groups** (`/records/awards`, `/development/training`, `/personnel/roster`). Rejected
-  for now: it changes every stored link for no visible gain, and the redirect table would double. If John wants
-  addresses to match, `MOVED` can carry them later without changing the menu.
-- **Keep Knowledge as a group.** Rejected: the specification's structure has no such group, and each of its pages
+  for now: it changes every stored link for no visible gain, and the redirect table would double. If addresses are wanted
+  to match, `MOVED` can carry them later without changing the menu.
+- **Keep Knowledge as a group.** Rejected: the top-level structure has no such group, and each of its pages
   has a better home (Reference with Work, MARADMINs with Training & Development, the guide and Support under Help).
-- **Leave the consoles in the footer.** Rejected: administering a unit or the service is the specification's
-  Administration, and the footer set it apart from the unit administration it belongs with.
+- **Leave the consoles in the footer.** Rejected: administering a unit or the service is what
+  Administration means, and the footer set it apart from the unit administration it belongs with.
 - **Fold the filters on a desk into a side drawer.** Rejected: an inline panel under the search keeps the results in
   view and needs no focus trap.
 
 ## Verification
 
 - **`tests/server/navigation.test.ts`:** the menu's invariants: unique keys, every page in one group, the
-  specification's order, every old address landing on a page, `groupFor` by page with addresses unchanged, and
+  group order above, every old address landing on a page, `groupFor` by page with addresses unchanged, and
   `placeName`.
 - **`tests/browser/17-navigation.spec.ts`:** the rail's groups and pages, every page in the menu opening with its
   heading and eyebrow, the collapsed rail's strip of a group's pages, and old addresses.

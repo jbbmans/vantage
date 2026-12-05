@@ -7,8 +7,8 @@ Unit Manager console), [ADR-0013](0013-security-audit-least-privilege.md) (the a
 
 ## Context
 
-Round 2 builds statistics, a fuller Unit Manager console, email and database work on the security controls already in
-place. The readiness register (`docs/engineering/readiness-gate.json`) held open defects in exactly those controls, and
+The next features build statistics, a fuller Unit Manager console, email and database work on the security controls
+already in place. The readiness register (`docs/engineering/readiness-gate.json`) held open defects in exactly those controls, and
 a read of the statistics code found two more:
 
 - `/api/orgs` (the Unit Manager console) asked for step-up on every change; `/api/org` made the same unit changes on the

@@ -6,19 +6,18 @@
 
 ## Context
 
-Task 9 of the governing specification (VANTAGE_CLAUDE_MASTER.md) is the core record architecture, at P0. It asks
-Vantage to:
+A core record architecture is a P0 requirement. Vantage needs it to do four things:
 
 - stop flattening unrelated records into Activities;
 - normalize the domain models;
 - preserve existing data through controlled migrations;
 - clearly define who owns the source of truth.
 
-Section 11 of the specification lists the concepts Vantage should hold as authoritative entities, from Identity to
-Audit Event. It says an Activity may provide a unified timeline, and must not replace the authoritative structured
-record: a duty record, an award or a course may appear on the timeline, and stays the record.
+Vantage should hold its core concepts as authoritative entities, from Identity to Audit Event. An Activity may provide
+a unified timeline, and must not replace the authoritative structured record: a duty record, an award or a course may
+appear on the timeline, and stays the record.
 
-What main held before this Task:
+What main held before this decision:
 
 - **Awards, training, counselings and goals already had tables of their own.** `trainings.type` already kept PME,
   courses, qualifications, certifications, education and skills apart. `awards.type` already covered personal and unit
@@ -43,13 +42,13 @@ What main held before this Task:
 
 ### 1. A registry of record kinds
 
-`shared/recordKinds.ts` exports `RECORD_KINDS`: one entry for each concept in section 11, and one for Professional
+`shared/recordKinds.ts` exports `RECORD_KINDS`: one entry for each of those concepts, and one for Professional
 Military Education, which the training table already keeps apart. Each entry gives:
 
 | Field | What it says |
 | --- | --- |
-| `store` | its table and, where one table holds several kinds, which rows (for example `trainings` with `type 'pme'`); null for a kind no Task has built yet |
-| `plannedIn` | the Task that builds a kind with no store |
+| `store` | its table and, where one table holds several kinds, which rows (for example `trainings` with `type 'pme'`); null for a kind not built yet |
+| `plannedIn` | the planned work that builds a kind with no store |
 | `writtenBy` | who writes it |
 | `correctedBy` | who may correct it |
 | `systemOfRecord` | the system outside Vantage whose copy is official, where there is one; Vantage's copy is the person's working record |
@@ -67,8 +66,8 @@ The record kinds a Marine writes about themselves:
 | Award, Recognition | `awards` (`personal_award`, `unit_award`; the other types) | the person, or a leader who recommends them | whoever recorded it (section 5); never the subject of a recommendation | iAPS and MOL, for an award |
 | Counseling | `counselings` | the counselor, or the person for their own notes | the counselor while it is a draft or in review; once final, only by amendment, which keeps what it replaced ([ADR-0027](0027-counseling-workflow-navmc-2795.md)); never its subject | the signed counseling the command keeps |
 | Goal | `goals` | the person, or a leader who assigns it | its owner; its assignee for status and progress | none |
-| Duty | `duties` (Task 17, [ADR-0023](0023-duty-records.md)) | the person, or a leader with Counsel members who records it for them | whoever recorded it, and a records manager, while it waits for review or is returned for correction; never once approved or rejected (a reviewer reopens it first, [ADR-0024](0024-duty-review-permissions-scoring.md)); never its subject when a leader recorded it | the unit's duty roster |
-| Financial Error Snapshot | none yet: Task 15 | | | the report it was uploaded from |
+| Duty | `duties` ([ADR-0023](0023-duty-records.md)) | the person, or a leader with Counsel members who records it for them | whoever recorded it, and a records manager, while it waits for review or is returned for correction; never once approved or rejected (a reviewer reopens it first, [ADR-0024](0024-duty-review-permissions-scoring.md)); never its subject when a leader recorded it | the unit's duty roster |
+| Financial Error Snapshot | none yet: [ADR-0021](0021-financial-error-reports.md) builds it later | | | the report it was uploaded from |
 
 The registry's other entries cover identity, accounts, membership, the personnel roster, units, teams, billets,
 roles, permissions, duty types and scoring, tasks, financial cases and actions, reports, attachments, imports,
@@ -77,7 +76,7 @@ exports and the audit trail, each with its store and who corrects it.
 ### 2. An Activity is one kind, and never stands in for another
 
 - **Only work a person did is an Activity.** An award received, a course completed or a counseling keeps a record
-  of its own, and so does a duty (Task 17, ADR-0023).
+  of its own, and so does a duty (ADR-0023).
 - **A conservative classifier** (`recordKindOf`) reads an entry's words and says whether they read like an award the
   person received or training they completed:
   - **An award received:** an award's name, one of its common abbreviations or award words (medal, commendation,
@@ -123,7 +122,7 @@ every time it is asked for:
     the next answer is on its way;
   - `counts` by kind, `total`, and `truncated` when there were more than were returned;
   - `pending`: the timeline kinds that have no store yet, so an empty lane is not read as none. Duty had none until
-    Task 17 (ADR-0023), and is now a timeline source.
+    duty records were built (ADR-0023), and is now a timeline source.
 - **Its window:** `from` and `to` as `YYYY-MM-DD`, by the one range rule (ADR-0038), chosen on the page with the
   standard Period choice, All time by default (ADR-0039); `limit` 200 by default, 500 at
   most, taken as a whole number.
@@ -264,9 +263,9 @@ nothing the entry says.
   awards, rather than asked once per award.
 - **Moves no row and declares no `reshapes`,** so ADR-0014's upgrade check has nothing to excuse.
 
-**Decided by John, 2026-10-17 19:42 UTC, on the Task 9 thread's decision card: "Marine confirms"**, the recommended
-option. Nothing moves when Vantage upgrades. Each Marine sees the entries in their Activities that read like awards
-or training, and moves the ones that really are. Each move keeps its lineage and can be undone.
+**Decided 2026-10-17 19:42 UTC: "Marine confirms".** Nothing moves when Vantage upgrades. Each Marine sees the
+entries in their Activities that read like awards or training, and moves the ones that really are. Each move keeps its
+lineage and can be undone.
 
 ### 7. Exports, imports, retention and privacy
 
@@ -294,15 +293,17 @@ or training, and moves the ones that really are. Each move keeps its lineage and
 - **The privacy inventory** declares `record_lineage`, `awards.recorded_by` and `activities.kind_confirmed_at`.
   Readers of an entry see that it moved; what it said before is its owner's only.
 
-### 8. Left to other Tasks
+### 8. Not done here
 
-- **Duty (Task 17).** Done in [ADR-0023](0023-duty-records.md): `duties` is its store, the timeline reads it, and
+- **Duty.** Done in [ADR-0023](0023-duty-records.md): `duties` is its store, the timeline reads it, and
   Records → Duty offers the activities that read like duty for their owner to move, with lineage and undo.
-- **Financial error snapshots (Task 15).** No store yet. The registry lists it as planned, off the timeline.
-- **Semantic import and export (Task 13).** Importing awards, training and the other kinds into their own records is
-  Task 13's. Until then the activities import counts what reads as belonging elsewhere and changes nothing.
-- **Navigation and naming (Task 10)**, and **training evidence (Task 19; done in
-  [ADR-0025](0025-training-evidence.md))**.
+- **Financial error snapshots.** No store yet. The registry lists it as planned, off the timeline. Later built in
+  [ADR-0021](0021-financial-error-reports.md).
+- **Semantic import and export.** Importing awards, training and the other kinds into their own records belongs to
+  [ADR-0019](0019-import-export-restore.md). Until then the activities import counts what reads as belonging elsewhere
+  and changes nothing.
+- **Navigation and naming** ([ADR-0016](0016-information-architecture.md)), and **training evidence** (done in
+  [ADR-0025](0025-training-evidence.md)).
 
 ## Consequences
 
@@ -325,18 +326,17 @@ or training, and moves the ones that really are. Each move keeps its lineage and
 
 ## Alternatives considered
 
-- **Move automatically.** The card's second option: the upgrade moves clear matches into Awards and Training. Not
-  chosen. Matching by wording can misread an entry ("Prepared 5 award recommendations" is admin work, not an award),
-  and a misread entry stays moved until its owner moves it back. A guess from wording can silently misfile someone's
-  record; the owner knows what each entry is.
-- **New entries only.** The card's third option: existing entries stay as they are with no suggestions, and only new
-  ones are steered to their own records. Not chosen. It leaves what is already recorded as it is, with nothing to
-  point its owner to it.
+- **Move automatically.** The upgrade moves clear matches into Awards and Training. Not chosen. Matching by wording
+  can misread an entry ("Prepared 5 award recommendations" is admin work, not an award), and a misread entry stays
+  moved until its owner moves it back. A guess from wording can silently misfile someone's record; the owner knows what
+  each entry is.
+- **New entries only.** Existing entries stay as they are with no suggestions, and only new ones are steered to their
+  own records. Not chosen. It leaves what is already recorded as it is, with nothing to point its owner to it.
 - **A stored timeline.** Rejected: a second copy of every record, which could disagree with the records themselves.
 - **One record table with a kind column.** Rejected: the record tables already exist with their own fields, rules and
-  screens, and section 11 asks for authoritative entities, not one table for all of them.
+  screens, and Vantage is to hold authoritative entities, not one table for all of them.
 - **Moving by copying, and leaving the original in place.** Rejected: two live copies of one entry is the duplication
-  this Task removes. The snapshot keeps the original for an undo.
+  this decision removes. The snapshot keeps the original for an undo.
 
 ## Verification
 

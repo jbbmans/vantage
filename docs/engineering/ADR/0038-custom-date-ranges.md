@@ -6,7 +6,7 @@
 
 ## Context
 
-Round 2, item 12: a custom date-to-date choice on everything with a records time selector. This is part 1; part 2
+Everything with a records time selector needs a custom date-to-date choice. This is part 1; part 2
 covers the window selectors (Unit dashboard `?days=`, Workload, Your record
 `?window=`, Timeline's own window, Report Studio) and from/to on the unit, instance and report-center exports.
 

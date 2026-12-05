@@ -7,13 +7,13 @@ cost nothing when it does not. All three are off by default.
 
 ### What it does
 
-Signs a person in from the certificate on their card. The identity is the **EDIPI and nothing else**
-— read from the subject alternative name, and cross-checked against the common name when the
+Signs a person in from the certificate on their card. The identity is the **EDIPI and nothing else**.
+It is read from the subject alternative name, and cross-checked against the common name when the
 certificate carries it in both. A certificate whose two names disagree is refused. Names are never
 used to find an account: they collide, they change, and two Marines called `SMITH.JOHN.A` would
 eventually sign in as each other.
 
-A card counts as **both factors** — something you have, plus the PIN that unlocked it — so an account
+A card counts as **both factors** (something you have, plus the PIN that unlocked it), so an account
 with TOTP enabled is not challenged a second time.
 
 ### Choosing a mode
@@ -93,7 +93,7 @@ or the roster created have no password, so before this they could not confirm an
 
 A card signs in only where an account already carries its EDIPI. An organization links its members in
 **Unit Manager console → People → EDIPI**, or lets the roster do it. Turning on `CAC_AUTO_PROVISION` creates the account on first
-sign-in — but only for someone an organization's roster already lists as active, and seats the new account in that
+sign-in, but only for someone an organization's roster already lists as active, and seats the new account in that
 organization (the unit its row names, or its top unit). A valid DoD certificate proves
 somebody is in the Department; it does not prove they belong to this command, and the roster is what
 says that.
@@ -199,14 +199,14 @@ entries with no account. None of it is resolved automatically; each one is a per
 **Unit Manager console → Retention** (an organization's records officers), over the work shared with its units. Vantage staff can place a hold over the whole service in **Vantage Administrator console → Legal holds**.
 
 A schedule states how long a kind of record is kept, what happens then, and the authority it is kept
-under — a citation field rather than a comment, because a schedule without one is somebody's guess.
+under (a citation field rather than a comment, because a schedule without one is somebody's guess).
 
 Dispositions:
 
-- **Report only** — never acts. The safe default.
-- **Anonymize** — replaces the free text with a marker that says why it is gone, keeping the dates and
+- **Report only**: never acts. The safe default.
+- **Anonymize**: replaces the free text with a marker that says why it is gone, keeping the dates and
   quantities so aggregate history stays true.
-- **Destroy** — removes the row.
+- **Destroy**: removes the row.
 
 Properties worth knowing:
 
@@ -214,7 +214,7 @@ Properties worth knowing:
   never loses a row.
 - **A legal hold always wins**, and is checked at the moment of action, so a hold placed during a run
   still stops it. An instance-wide hold stops everything.
-- **Every run is recorded, including the ones that did nothing** — and including runs a hold blocked.
+- **Every run is recorded, including the ones that did nothing**, and including runs a hold blocked.
   A disposition log with gaps cannot answer the question it exists to answer.
 - Disposition is a preview unless the caller explicitly asks to apply.
 
@@ -227,6 +227,6 @@ column's category of personal information. Export it as Markdown for a PIA packa
 The reason it is generated rather than written down: a document is correct the day it is written and
 slowly stops being true as the schema moves. A column nobody has classified is reported as
 **unclassified** rather than quietly omitted, and a declared column that no longer exists is reported
-as **stale**. Those gaps are the finding — better surfaced by the tool than by an assessor.
+as **stale**. Those gaps are the finding, and better surfaced by the tool than by an assessor.
 
 The inventory does not make a privacy determination. It gives a records officer the facts one needs.
