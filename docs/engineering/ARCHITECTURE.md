@@ -34,6 +34,19 @@ SQLite (better-sqlite3, WAL) on a local volume · attachments and source files a
   JEPES and FITREP coaching, and permissions
 - the zod schemas that validate every write
 
+## Data model (new in 5.0)
+
+`users`, `ranks`, `sessions`, `tokens`, `passkeys`, `recovery_codes`, `units` (tree), `roles` (per unit, bitmask),
+`unit_members`, `member_roles`, seven record tables (`activities`, `projects`, `tasks`, `goals`, `trainings`, `awards`,
+`counselings`) sharing `user_id`, `unit_id`, `visibility`, `version`, `frozen_at`, `deleted_at`, plus `readiness`,
+`attachments`, `notifications`, `audit_log`, `email_log`, `maradmins`, `maradmin_user_state`, `ai_usage_daily`, `meta`.
+
+Added since: `source_files`, `import_jobs`, `work_items`, `work_actions`, `work_views` (spreadsheet intake and the
+workbench); `report_drafts`, `report_revisions` (Report Studio, one revision per save with its own source snapshots);
+`contacts`, `threads`, `thread_messages`, `thread_links`, `connectors` (correspondence); `product_events` (usage and
+reliability); and `record_lineage` (an entry moved between activities, awards and training, with the row as it stood
+before).
+
 ## Module boundaries
 
 | Boundary | Owns | Talks to |
@@ -95,9 +108,9 @@ permissions, never role names, and no one at either upper tier can widen their o
 Each kind of record keeps its own store, named in `shared/recordKinds.ts` with who writes it, who may correct it and
 which outside system holds the official copy. An Activity is work a person did, and never stands in for an award, a
 course, a counseling or a duty. An entry already in Activities that reads like an award, training or duty stays there
-until its owner moves it, or until the owner says it is work they did (`activities.kind_confirmed_at`).
+until its owner moves it. `activities.kind_confirmed_at` records when its owner said such an entry is work they did.
 - **Award.** An award keeps who recorded it (`awards.recorded_by`). A leader's recommendation is never its subject's to
-  change, and an award a leader recorded for a Marine is the leader's and the chain's to change.
+  change, and an award a leader recorded for a Marine is the leader's and the chain's to change, not the Marine's.
 - **Files.** A record's files live in `attachments` and are reached only through the record: `canRead` to list and
   download, `canEdit` to add, correct and remove.
 - **Timeline.** The person's timeline (`GET /api/record/timeline`) is read from each store on request and never stored.
@@ -120,9 +133,9 @@ See [ADR-0024](ADR/0024-duty-review-permissions-scoring.md).
 
 ### Training evidence
 
-A training's files are its evidence. Each says what it is (`kind`) and what it shows (`description`, migration 033),
-is validated by content on the server with `inspectAttachment`, and is exactly as reachable as the training it hangs
-on ([ADR-0025](ADR/0025-training-evidence.md)).
+A training's files are its evidence. Each says what it is (`kind`) and what it shows (`description`), both from
+migration 033, is validated by content on the server with `inspectAttachment`, and is exactly as reachable as the
+training it hangs on ([ADR-0025](ADR/0025-training-evidence.md)).
 
 ### Counseling
 
@@ -257,11 +270,14 @@ centralizing.
 
 ## Tests
 
-- `tests/server/`: node:test, HTTP level, in-memory SQLite. 1,678 `test(` calls in 146 files, including the case model,
+- `tests/server/`: node:test, HTTP level, in-memory SQLite. 146 files and about 1,800 tests, including the case model,
   Record, permission boundaries, MFA, passkeys (mocked), imports, digests, the AI mock, instance export and import, the
-  typed metric engine, workbook parsing, correspondence and connectors, the analytics catalog, demo isolation, and
-  migrations from a v7 database.
+  typed metric engine, workbook parsing, the workbench, typed goals, report provenance, correspondence and connectors,
+  the analytics catalog, demo isolation, and migrations from a v7 database.
 - `tests/browser/`: Playwright on the built client, 72 spec files:
+  - they cover setup, sign-in, quick log, CSV round-trip, PDF, TOTP, passkeys (CDP virtual authenticator), invites,
+    the unit dashboard, counseling, the offline queue, phone layout, metric drill-down, the workbench, Report Studio,
+    correspondence and the usage console;
   - `server.ts` runs an accounts-mode instance;
   - `demo-server.ts` runs a demo instance for `22-demo.spec.ts`, which automates the synthetic demo's main path;
   - axe runs in both themes;

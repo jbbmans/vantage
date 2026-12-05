@@ -6,7 +6,7 @@
 
 ## Context
 
-Vantage needs a core record architecture that does four things:
+A core record architecture is a P0 requirement. Vantage needs it to do four things:
 
 - stop flattening unrelated records into Activities;
 - normalize the domain models;

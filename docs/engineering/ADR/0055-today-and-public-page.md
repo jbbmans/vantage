@@ -59,8 +59,7 @@ Signed-out `/` on the commercial profile is an official information page in dres
 how to get access through one's command (with Ask for help, which needs no account), the films with their words
 written out, the trust pages, and questions. It follows the device's light or dark setting. It carries no sign-up,
 pricing, trial or approval wording. An official statement and a contact are shown only once their words are supplied
-(`OFFICIAL` in `src/config/site.ts`). They have not been supplied yet, so the page shows nothing in their place, not a
-placeholder. MCEN keeps
+(`OFFICIAL` in `src/config/site.ts`); until then the page shows nothing in their place, not a placeholder. MCEN keeps
 signed-out `/` as sign-in, unchanged.
 
 ### 5. Captions
