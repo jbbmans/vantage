@@ -306,7 +306,6 @@ const statisticsQuery = z.object({
 
 miscRouter.get('/statistics', wrap((req, res) => {
   const parsed = parse(statisticsQuery, req.query);
-  // Both days or neither, real ones, in order, two years at most (ADR-0038). Two days win over a preset.
   const range = checkRange(parsed);
   res.json(marineStatistics(req.ctx, req.user, scopeFor(req.ctx, req.user, req), { ...parsed, from: range?.from, to: range?.to }, clientIp(req)) satisfies MarineStatistics);
 }));

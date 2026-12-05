@@ -179,12 +179,10 @@ const namedViewer = (req: Request) => req.user.platformPermissions.includes('pla
 /** The backups and drills as a viewer may read them: Operations and the Database page show the same. */
 function backupsFor(req: Request) {
   const backups = backupStatus(req.ctx);
-  // Which Lead Vantage Administrator took each backup is for those who hold the backups or read the audit trail.
   const named = namedViewer(req);
   const anonymous = <T extends { by: string | null }>(b: T): T => (named ? b : { ...b, by: null });
-  // A drill names who authorized a dry run and the host account that ran it: for the same staff as who took a backup.
-  // Who ran a drill, as whom on the host, and the name a refused dry run gave are for those who hold the backups or read the trail.
-  // A failure's text can name paths on the host, a home directory among them: those viewers see each by its file name.
+  // Who ran a drill, as whom on the host, and the name a refused dry run gave are for the same staff. A failure's text
+  // can name paths on the host, a home directory among them: other viewers see each by its file name.
   return { ...backups, last: backups.last && anonymous(backups.last), history: backups.history.map(anonymous), drills: backups.drills.map((d) => (named ? d : { ...d, by: null, hostUser: null, failure: d.refused === 'authorization' ? 'The person named as authorizing it is not an active Lead Vantage Administrator.' : d.failure && withoutHostPaths(d.failure) })) };
 }
 
@@ -295,7 +293,6 @@ platformRouter.post('/upgrades/:id/review', requirePlatform('platform.maintenanc
 
 platformRouter.get('/sign-in-health', requirePlatform('platform.view'), wrap((req, res) => res.json(signInHealth(req.ctx) satisfies SignInHealth)));
 
-/** Reaches the configured identity provider the way a sign-in would, on demand. */
 // It reaches out to the provider and refreshes the discovery the sign-in uses, so it is for the staff who configure the service.
 platformRouter.post('/sign-in-health/oidc-check', requirePlatform('platform.settings'), wrap(async (req, res) => {
   const ctx = req.ctx;
