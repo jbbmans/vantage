@@ -74,7 +74,6 @@ test('the report writes the narrative with its sentences, sources, review and ca
   assert.deepEqual([edited.score, edited.grade, edited.parts.map((p) => [p.key, p.earned, p.note, p.from])], [n.review.score, n.review.grade, n.review.parts.map((p: { key: string; earned: number; note: string; from: string }) => [p.key, p.earned, p.note, p.from])]);
   assert.ok(n.review.findings.some((f: { id: string }) => f.id === 'inferred'), 'the untagged training entry was placed by what it says');
 
-  // Choices made on screen: leave one out, shorten, reword.
   const without = (await app.call('GET', `/api/reports?${range}&exclude=${encodeURIComponent(ids.mipr)}`, { token: avery.token })).body.narrative;
   assert.ok(!without.text.includes('MIPRs'));
   const short = (await app.call('GET', `/api/reports?${range}&chars=300`, { token: avery.token })).body.narrative;
@@ -83,7 +82,6 @@ test('the report writes the narrative with its sentences, sources, review and ca
   assert.ok(compact.length < n.length);
   assert.equal((await app.call('GET', `/api/reports?${range}&chars=50`, { token: avery.token })).status, 400, 'a length too short to write is refused');
 
-  // The PDF takes the same choices, or the text as edited by hand.
   const pdf = await app.call('GET', `/api/reports/pdf?${range}&exclude=${encodeURIComponent(ids.mipr)}&narrative=${encodeURIComponent('MISSION: Reconciled 14 ULOs \u2014 all cleared.')}`, { token: avery.token, binary: true });
   assert.equal(pdf.status, 200);
   assert.equal(pdf.buffer!.subarray(0, 5).toString(), '%PDF-');

@@ -190,7 +190,6 @@ test('a schema upgrade counts every Unit Instance’s rows before and after; one
   // A migration that declares the table it reshapes is not a loss.
   const reshaped = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_reshapes`, reshapes: ['unit_billets'], run: (db) => { db.prepare("DELETE FROM unit_billets WHERE org_id = 'G8'").run(); } }], SCHEMA_VERSION)!;
   assert.equal(reshaped.status, 'verified');
-  // One that changes nothing is verified, audited as such, and has nothing to review.
   assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title: 'Comptroller' })).status, 201);
   const clean = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_noop`, run: () => {} }], SCHEMA_VERSION)!;
   assert.equal(clean.status, 'verified');
@@ -286,12 +285,10 @@ test('a Vantage Administrator withholds a feature from one Unit Instance, with a
   assert.equal(mine.flags[0].set_by, undefined, 'the Unit Manager console names Vantage staff, never by account id');
   assert.ok(mine.health.checks.some((c: { id: string }) => c.id === 'flag_attachments'));
 
-  // Spreadsheet intake, the same way.
   assert.equal((await put(staff.admin!.token, g8('intake'), { withheld: true, reason: 'Imports paused for the data call' })).status, 200);
   const upload = () => app.call('POST', '/api/work/sources', { token: op.token, raw: Buffer.from('Document,Description\nULO-1,Clear it\n'), headers: { 'content-type': 'text/csv', 'x-filename': 'work.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
   assert.equal((await upload()).body.code, 'feature_withheld');
 
-  // Given back: the service's setting again, audited, and the Lead Unit Managers told.
   for (const flag of ['attachments', 'intake']) assert.equal((await put(staff.admin!.token, g8(flag), { withheld: false })).status, 200);
   assert.deepEqual(entries(app, 'instance_feature_restored').map((e) => e.org_id), [null, 'G8', null, 'G8']);
   assert.match(entries(app, 'instance_feature_restored').at(-1)!.detail, /off since \d{4}-\d{2}-\d{2}: Imports paused/);

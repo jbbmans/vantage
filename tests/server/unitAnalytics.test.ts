@@ -187,7 +187,6 @@ test('every figure in every section lists exactly the records it counts', async 
           assert.equal(Math.round(listed.records.reduce((n, r) => n + r.value, 0) * 100) / 100, b.values[i]);
         }
         if (v.series.length > 1 && b.count) {
-          // The whole bar, every series of it: each record once.
           const whole = (await drill(op.token, 'G8', section, { visual: v.id, key: b.key })).body as DrillResponse;
           assert.equal(whole.count, b.count, `${v.id} ${b.key}: the bar lists each of its records once`);
           assert.equal(whole.value, b.value);

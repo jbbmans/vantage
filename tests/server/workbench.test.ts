@@ -262,7 +262,6 @@ test('a unit can let somebody work cases without letting them close one', async 
     const progress = await app.call('PATCH', `/api/work/items/${row.id}`, { token: worker, body: { state: 'waiting', version: claim.body.version } });
     assert.equal(progress.status, 200, JSON.stringify(progress.body));
 
-    // Declaring it finished is not.
     const close = await app.call('PATCH', `/api/work/items/${row.id}`, { token: worker, body: { state: 'resolved', version: progress.body.version } });
     assert.equal(close.status, 403, 'holding a case is not authority to close it');
     assert.match(close.body.error, /closing one out is not yours/i);
@@ -297,7 +296,6 @@ test('work can be handed to somebody, and only to somebody who can already see i
   assert.equal(handed.status, 200, JSON.stringify(handed.body));
   assert.equal(handed.body.claimed_by, bree.id, 'the case is now held by the person it was given to');
 
-  // They are told about it.
   const inbox = await app.call('GET', '/api/me/notifications', { token: bree.token });
   assert.ok((inbox.body.rows as Array<{ kind: string }>).some((n) => n.kind === 'work_assigned'), 'the recipient hears about it');
 
@@ -317,7 +315,6 @@ test('a value that came off an imported sheet is read-only, at every level', asy
     assert.equal(res.status, 403, `${field} should be refused on an imported row`);
     assert.match(res.body.error, /imported sheet/i);
   }
-  // The row is untouched.
   const after = await byKey(op.token, row.natural_key);
   assert.equal(after.reference, row.reference);
   assert.equal(after.title, row.title);
@@ -356,7 +353,6 @@ test('a project holds typed work and imported work in one list', async () => {
   assert.equal(typed.status, 201, JSON.stringify(typed.body));
   assert.equal(typed.body.project_id, project.body.id);
 
-  // An imported row filed under the same project.
   const imported = await freshRow(op.token, 'Clear the obligation from the sheet');
   const filed = await app.call('PATCH', `/api/work/items/${imported.id}`, {
     token: op.token, body: { project_id: project.body.id, version: imported.version },
@@ -386,7 +382,6 @@ test('a claim nobody touches goes back on the queue by itself', async () => {
   const held = await app.call('POST', `/api/work/items/${free.id}/claim`, { token: alex.token, body: { version: free.version } });
   assert.equal(held.status, 200, JSON.stringify(held.body));
 
-  // Nothing is stale yet, so a sweep leaves it alone.
   assert.equal(releaseStaleClaims(app.ctx, 72), 0, 'a fresh claim is not stale');
 
   const old = new Date(Date.now() - 100 * 3_600_000).toISOString();

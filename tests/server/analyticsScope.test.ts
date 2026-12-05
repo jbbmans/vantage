@@ -72,7 +72,6 @@ test('a position-0 role at a parent reads only its own unit on the dashboard, as
   assert.equal(metrics.status, 200);
   assert.equal(checksOf(metrics.body), 4, '/metrics reads the same units');
 
-  // The regression guard: a role with a position reaches the team beneath, on every surface.
   const all = await get(lead.token, `/api/org/units/G8/dashboard?${windowQuery}`);
   assert.equal(all.status, 200, JSON.stringify(all.body));
   assert.equal(all.body.totals.entries, 3);

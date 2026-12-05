@@ -74,7 +74,6 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The registry
 
 test('the registry: one entry per key, and every store it names is a table in the schema', () => {
@@ -88,7 +87,6 @@ test('the registry: one entry per key, and every store it names is a table in th
   // Only work a person did is an Activity, and only the Activity kind is stored in activities.
   assert.deepEqual(RECORD_KINDS.filter((k) => k.activity).map((k) => k.key), ['activity']);
   assert.deepEqual(RECORD_KINDS.filter((k) => k.store?.table === 'activities').map((k) => k.key), ['activity']);
-  // The record types an entry moves between are each some kind's store.
   for (const table of MOVABLE_TABLES) assert.ok(RECORD_KINDS.some((k) => k.store?.table === table), `${table} is a movable table no kind names`);
 });
 
@@ -103,11 +101,10 @@ test('the registry: every timeline kind with a store is read from a table the ti
   for (const kind of RECORD_KINDS.filter((k) => k.timeline && k.store)) {
     assert.ok((timelineTables as string[]).includes(kind.store!.table), `${kind.key} is on the timeline, but the timeline does not read ${kind.store!.table}`);
   }
-  // Every timeline kind has its store now that duty has one (ADR-0023).
+  // Every timeline kind has its store, duty's too (ADR-0023).
   assert.deepEqual(RECORD_KINDS.filter((k) => k.timeline && !k.store).map((k) => k.key), []);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The classifier
 
 test('the classifier reads an award received or training completed, and leaves work done for others an Activity', async (t) => {
@@ -160,7 +157,6 @@ test('what is drawn from a financial case is told by its fingerprint', () => {
   for (const fp of ['3f9a0c', '', null, undefined, 42, 'works:x']) assert.equal(isDrawnFromWork(fp), false, String(fp));
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Moves
 
 /** The entry the move, lineage and undo tests share, and where it went. */
@@ -205,7 +201,6 @@ test('an owner moves an activity to Awards: fields map, it takes a new id, its f
   assert.ok(!(await get(rivera.token, '/api/records/activities')).body.some((r: any) => r.id === source.id));
   assert.ok((await get(rivera.token, '/api/records/awards')).body.some((r: any) => r.id === award.id));
 
-  // Its file and both comments, whoever added them, went with it.
   const files = await get(rivera.token, `/api/records/awards/${award.id}/attachments`);
   assert.deepEqual(files.body.attachments.map((f: any) => f.original_name), ['citation.txt']);
   const comments = await get(rivera.token, `/api/records/awards/${award.id}/comments`);
@@ -264,7 +259,6 @@ test('lineage: its owner sees what it said before and why; a leader who reads th
     assert.equal(theirs.body.undo, null, 'a reader is never offered the undo');
     assert.doesNotMatch(JSON.stringify(theirs.body), /2500|FY25 budget execution/);
   }
-  // Someone who cannot read the entry cannot read its lineage.
   assert.equal((await get(outsider.token, path)).status, 403);
   assert.equal((await get(rivera.token, `/api/records/goals/${nam.awardId}/lineage`)).status, 404, 'only movable types have lineage');
 
@@ -309,7 +303,6 @@ test('undo puts the entry back under its first id, as it was, with its files and
   const trail = app.ctx.db.prepare("SELECT entity, entity_id FROM audit_log WHERE action = 'record_move_undone' AND entity_id IN (?, ?) ORDER BY seq").all(source.id, nam.awardId) as Array<Record<string, string>>;
   assert.deepEqual(trail.map((r) => [r.entity, r.entity_id]), [['awards', nam.awardId], ['activities', source.id]]);
 
-  // Newest first, and nothing left to undo.
   const lineage = await get(rivera.token, `/api/records/activities/${source.id}/lineage`);
   assert.deepEqual(lineage.body.moves.map((m: any) => m.method), ['undo', 'move']);
   assert.equal(lineage.body.undo, null);
@@ -342,7 +335,6 @@ test('an owner moves an activity to Training with corrections, and training to A
   assert.equal(training.visibility, source.visibility);
   assert.equal(rowOf('activities', source.id), undefined);
   assert.equal(lineageOf(source.id)[0].to_table, 'trainings');
-  // And back, under its own id.
   const back = await undo(rivera.token, 'trainings', training.id);
   assert.equal(back.status, 200, JSON.stringify(back.body));
   assert.equal(back.body.id, source.id);
@@ -377,7 +369,6 @@ test('only the owner moves an entry, and only one that is theirs alone', async (
   // Not the owner, whatever their authority over the unit; someone who cannot even read it is refused as opening it is.
   for (const other of [nguyen, op, diaz]) await refused(other.token, 'activities', shared.id, { to: 'trainings' }, 403, 'owner_only');
   await refused(outsider.token, 'activities', shared.id, { to: 'trainings' }, 403, 'forbidden');
-  // A stale version, the same type, or a type nothing moves to or from.
   await refused(rivera.token, 'activities', shared.id, { to: 'trainings', version: shared.version + 5 }, 409, 'stale');
   await refused(rivera.token, 'activities', shared.id, { to: 'activities' }, 400);
   await refused(rivera.token, 'activities', shared.id, { to: 'goals' }, 400);
@@ -418,7 +409,6 @@ test('only the owner moves an entry, and only one that is theirs alone', async (
     } finally { releaseHold(app.ctx, 'G8', placed.id, op.id); }
   }
 
-  // None of it moved anything.
   for (const id of [shared.id, frozen.id, binned.id, drafted.id]) {
     assert.ok(rowOf('activities', id), `${id} is still an activity`);
     assert.equal(lineageOf(id).length, 0, `${id} has no lineage`);
@@ -434,14 +424,12 @@ test('only the owner moves an entry, and only one that is theirs alone', async (
     assert.equal(held.body.code, 'legal_hold');
     assert.equal((await get(rivera.token, `/api/records/trainings/${moved.body.id}/lineage`)).body.undo, null, 'nor is it offered');
   } finally { releaseHold(app.ctx, 'G8', placed.id, op.id); }
-  // Nor does anyone but its owner undo it.
   const notTheirs = await undo(nguyen.token, 'trainings', moved.body.id);
   assert.equal(notTheirs.status, 403);
   assert.equal(notTheirs.body.code, 'owner_only');
   assert.equal((await undo(rivera.token, 'trainings', moved.body.id)).status, 200);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Who owns an award
 
 test('a leader’s award recommendation is the recorder’s and the chain’s to change, never its subject’s', async () => {
@@ -451,7 +439,6 @@ test('a leader’s award recommendation is the recorder’s and the chain’s to
   assert.equal(rec.visibility, 'unit');
   assert.equal(rec.unit_id, 'G8');
 
-  // The Marine it is about reads it, with who recorded it, and cannot change, delete or move it.
   const listed = (await get(rivera.token, '/api/records/awards')).body.find((r: any) => r.id === rec.id);
   assert.ok(listed, 'the Marine sees the award recommended for them');
   assert.equal(listed.recorder_name, 'Sgt Diaz');
@@ -500,7 +487,6 @@ test('a leader’s award recommendation is the recorder’s and the chain’s to
   assert.equal(rowOf('awards', own.id)!.recorded_by, rivera.id, 'undone, it is still the Marine’s own');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Move candidates
 
 test('move candidates are read when asked: what reads like an award or a course, less what may not move or its owner kept', async () => {
@@ -569,7 +555,6 @@ test('move candidates are read when asked: what reads like an award or a course,
     assert.deepEqual((await get(okafor.token, '/api/record/move-candidates')).body, { candidates: [], total: 0 });
   } finally { releaseHold(app.ctx, 'G8', hold.id, op.id); }
 
-  // A candidate moved is no longer one.
   const moved = await move(okafor.token, 'activities', loa.id, { to: 'awards' });
   assert.equal(moved.status, 201, JSON.stringify(moved.body));
   assert.equal(moved.body.record.type, 'loa');
@@ -590,7 +575,6 @@ test('an import keeps every row as an activity and counts the ones that read lik
   assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM awards WHERE user_id = ?').get(rivera.id) as { n: number }).n, before);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The timeline
 
 test('the timeline: the person’s own records of every kind, newest first, windowed and limited, and never stored', async () => {
@@ -660,7 +644,6 @@ test('the timeline: the person’s own records of every kind, newest first, wind
   assert.equal(windowed.body.total, 3);
   assert.deepEqual(windowed.body.counts, { activity: 1, pme: 1, training: 1 });
   assert.deepEqual((await get(lopez.token, '/api/record/timeline?from=2026-06-02&to=2028-06-01')).body.items.map((i: TimelineItem) => i.id), [items.goal]);
-  // A limit takes the newest, and says there is more.
   const limited = await get(lopez.token, '/api/record/timeline?limit=3');
   assert.deepEqual(limited.body.items.map((i: TimelineItem) => i.id), timeline.items.slice(0, 3).map((i) => i.id));
   assert.equal(limited.body.total, timeline.total);
@@ -693,7 +676,6 @@ test('an activity drawn from a financial case is marked as such on the timeline'
   assert.equal(item.from_work, true);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Migration 023
 
 function atVersion(version: number, seed: (db: Database.Database) => void) {
@@ -761,7 +743,6 @@ test('023 keeps who entered each award, from its create entry or else its owner,
     assert.deepEqual(lineageColumns, ['id', 'user_id', 'unit_id', 'from_table', 'from_id', 'to_table', 'to_id', 'snapshot', 'method', 'reason', 'moved_by', 'at', 'kept_for_hold_at']);
     db.close();
 
-    // A second boot changes nothing.
     const again = openDatabase(path);
     assert.deepEqual(again.prepare('SELECT id, recorded_by FROM awards ORDER BY id').all().map((r) => ({ ...(r as object) })), [
       { id: 'a-hidden', recorded_by: 'u-marine' }, { id: 'a-own', recorded_by: 'u-marine' }, { id: 'a-recommended', recorded_by: 'u-lead' }, { id: 'a-self', recorded_by: 'u-marine' },
@@ -771,7 +752,6 @@ test('023 keeps who entered each award, from its create entry or else its owner,
   } finally { cleanup(); }
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Exports and destruction
 
 test('lineage travels in the instance archive, an undo works where it lands, and an archive from before 023 gets its recorders', async () => {
@@ -856,11 +836,9 @@ test('destroying a moved record takes its whole lineage chain with it, and nothi
   assert.doesNotMatch(JSON.stringify(app.ctx.db.prepare('SELECT snapshot FROM record_lineage').all()), /Certificate of Commendation from the CO/);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // What a moved entry keeps, and what goes when its record does
 
 test('a moved entry’s comments stay in view on Training, keeping one is recorded, and one award reads as the list does', async () => {
-  // Comments carried to Training are read and written there.
   const course = await entry(rivera.token, { title: 'Completed Fiscal Law course', date: '2026-03-02' });
   assert.equal((await post(rivera.token, `/api/records/activities/${course.id}/comments`, { body: 'Certificate in the shared drive.' })).status, 201);
   const moved = await move(rivera.token, 'activities', course.id, { to: 'trainings' });
@@ -876,7 +854,6 @@ test('a moved entry’s comments stay in view on Training, keeping one is record
   const trail = app.ctx.db.prepare("SELECT actor_id FROM audit_log WHERE action = 'record_kind_confirmed' AND entity = 'activities' AND entity_id = ?").all(kept.id) as Array<{ actor_id: string }>;
   assert.deepEqual(trail.map((t) => t.actor_id), [rivera.id]);
 
-  // An award opened on its own names who recorded it, as the list does.
   const rec = await made(nguyen.token, 'awards', { user_id: rivera.id, name: 'Certificate of Commendation', type: 'certificate', status: 'recommended', date: '2026-03-04' });
   const opened = await get(rivera.token, `/api/records/awards/${rec.id}`);
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
@@ -912,7 +889,6 @@ test('anonymizing a moved record takes what it said before the move with it', as
   } finally { await fresh.close(); }
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Edges: a file mid-scan, a file twice, corrections, a stale project, holds, the timeline's filter, provenance, imports
 
 test('a file still being scanned when its entry moves is refused, not stored against an entry that is gone', async () => {

@@ -45,7 +45,6 @@ const everyone = () => (app.ctx.db.prepare('SELECT id FROM users').all() as Arra
 const plan = (sql: string, ...params: unknown[]) =>
   (app.ctx.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>).map((r) => r.detail).join(' | ');
 
-/** Runs fn while noting the SQL of every statement prepared on the app's database. */
 async function preparing<T>(fn: () => Promise<T>): Promise<{ result: T; sql: string[] }> {
   const db = app.ctx.db;
   const prepare = db.prepare;
@@ -73,7 +72,6 @@ before(async () => {
     assert.equal(res.status, 201, `${path}: ${JSON.stringify(res.body)}`);
     return res.body.id as string;
   };
-  // Dual's own entries: one shared in each Unit Instance, and one kept private.
   ids.fiscal = await made(dual.token, '/api/records/activities', { title: 'Reconciled the travel ledger', date: '2026-09-01', visibility: 'unit', unit_id: 'FISCAL' });
   ids.manpower = await made(dual.token, '/api/records/activities', { title: 'Processed drill orders', date: '2026-09-02', visibility: 'unit', unit_id: 'MANPOWER' });
   ids.private = await made(dual.token, '/api/records/activities', { title: 'Studied for the board', date: '2026-09-03', visibility: 'private' });
@@ -81,7 +79,6 @@ before(async () => {
   const asked = await post(dual.token, `/api/records/activities/${ids.fiscal}/requests`, { kind: 'clarification_request', addressee_id: op.id, body: 'Is this the right fund?' });
   assert.equal(asked.status, 201, JSON.stringify(asked.body));
 
-  // A leader of each Unit Instance opens Dual's entries, and G-8's opens Dual's page.
   assert.equal((await get(op.token, `/api/records/activities/${ids.fiscal}`)).status, 200);
   assert.equal((await get(g1lead.token, `/api/records/activities/${ids.manpower}`)).status, 200);
   assert.equal((await get(op.token, `/api/org/team/${dual.id}`)).status, 200);
@@ -97,7 +94,6 @@ before(async () => {
   op.token = await login('boletz');
   const toLeader = await post(dual.token, `/api/records/activities/${ids.fiscal}/requests`, { kind: 'clarification_request', addressee_id: TEN_DIGITS_ID, body: 'Is this the right fund?' });
   assert.equal(toLeader.status, 201, JSON.stringify(toLeader.body));
-  // Vantage support corrects the CAC linked to Dual's account, naming the card it replaced and the new one.
   audit(app.ctx, { actor_id: op.id, action: 'edipi_corrected', entity: 'user', entity_id: dual.id, subject_id: dual.id, detail: '1234567890 → 2234567891; wrong card linked; sessions revoked: 0', ip: '192.0.2.10' });
 
   // On the account with nobody signed in: a wrong password, a session Vantage ended, a password reset someone asked
@@ -106,7 +102,6 @@ before(async () => {
   audit(app.ctx, { actor_id: null, action: 'session_expired', entity: 'sessions', entity_id: 'abcdef12', subject_id: dual.id, detail: 'idle' });
   audit(app.ctx, { actor_id: dual.id, action: 'password_reset_requested', subject_id: dual.id, ip: '203.0.113.7' });
   audit(app.ctx, { actor_id: dual.id, action: 'login_lockout', ip: '198.51.100.4', detail: '10 consecutive failures (password); locked until 2026-11-26T12:00:00.000Z' });
-  // A card presented to confirm it is them that was not theirs: the words carry that card's EDIPI.
   audit(app.ctx, { actor_id: dual.id, action: 'cac_step_up_refused', subject_id: dual.id, ip: '203.0.113.8', detail: 'cac_mismatch edipi=3234567892' });
   // Something nobody did on another account, and something nobody did on no account: neither is Dual's.
   audit(app.ctx, { actor_id: null, action: 'session_expired', entity: 'sessions', entity_id: 'fedcba21', subject_id: g1lead.id, detail: 'idle' });
@@ -124,12 +119,10 @@ test('a Marine sees what they did in both Unit Instances, and nothing a leader o
     assert.ok(e.actor_id === dual.id || (e.actor_id === null && e.subject_id === dual.id), `${r.action} is Dual's, or on Dual's account with nobody signed in`);
   }
 
-  // Each entry Dual made, in G-8, in G-1 and in no unit.
   const creates = app.ctx.db.prepare("SELECT id, entity_id, org_id FROM audit_log WHERE actor_id = ? AND action = 'create'").all(dual.id) as Array<{ id: string; entity_id: string; org_id: string | null }>;
   assert.deepEqual(new Set(creates.map((c) => c.entity_id)), new Set([ids.fiscal, ids.manpower, ids.private]));
   assert.ok(creates.every((c) => shown.has(c.id)), 'every entry Dual made shows');
   assert.deepEqual(new Set(creates.filter((c) => c.org_id).map((c) => c.org_id)), new Set(['G8', 'G1']), 'from both Unit Instances');
-  // Every entry Dual wrote at all.
   const wrote = (app.ctx.db.prepare('SELECT id FROM audit_log WHERE actor_id = ?').all(dual.id) as Array<{ id: string }>).map((r) => r.id);
   assert.ok(wrote.every((id) => shown.has(id)), 'every entry Dual wrote, whatever its Unit Instance');
   assert.ok(rows.some((r) => r.action === 'login' && r.by === 'you'));
@@ -141,11 +134,9 @@ test('a Marine sees what they did in both Unit Instances, and nothing a leader o
   assert.ok(byOthers.every((e) => !shown.has(e.id)), 'nothing a leader of either Unit Instance did about Dual shows');
   const looked = (await get(dual.token, '/api/me/audit')).body.rows as Array<{ id: string }>;
   assert.ok(byOthers.every((e) => looked.some((l) => l.id === e.id)), 'and every one of them is where it belongs');
-  // Nothing on another account, nor on none.
   const elsewhere = app.ctx.db.prepare("SELECT id FROM audit_log WHERE actor_id IS NULL AND (subject_id IS NULL OR subject_id <> ?)").all(dual.id) as Array<{ id: string }>;
   assert.ok(elsewhere.length >= 2 && elsewhere.every((e) => !shown.has(e.id)));
 
-  // A leader's own activity holds what they did, and no entry of Dual's.
   const lead = await activity(op.token);
   assert.ok(lead.rows.some((r) => r.action === 'view_member' && r.by === 'you'));
   assert.ok(lead.rows.every((r) => entry(r.id).actor_id === op.id || entry(r.id).subject_id === op.id));
@@ -235,7 +226,6 @@ test('no parameter reads somebody else’s activity, and reading one’s own wri
   assert.deepEqual(asked, await activity(op.token));
   assert.ok(asked.rows.every((r) => entry(r.id).actor_id !== dual.id));
   assert.equal(head(), mark, 'not one entry written by reading it');
-  // Signed out, there is nobody's to read.
   assert.equal((await app.call('GET', '/api/me/activity')).status, 401);
   // Answered wherever the person signs in, as all of /api/me is: what is read is still only their own.
   for (const face of ['app', 'console', 'admin'] as const) assert.equal(apiAllowed(new Set([face]), '/me/activity'), true, face);
@@ -243,7 +233,6 @@ test('no parameter reads somebody else’s activity, and reading one’s own wri
 
 test('one’s own activity filters and pages as the audit trails do, down the two person indexes', async () => {
   const all = (await activity(dual.token)).rows;
-  // A page at a time, back to the oldest, every entry once.
   const pages: Array<{ rows: Row[]; next: number | null }> = [];
   let before: number | null = null;
   do {
@@ -256,7 +245,7 @@ test('one’s own activity filters and pages as the audit trails do, down the tw
   assert.deepEqual(pages.flatMap((p) => p.rows.map((r) => r.id)), all.map((r) => r.id));
   assert.equal(all.length, (await activity(dual.token, 'limit=1000')).rows.length);
 
-  // By action, and by category: an entry the account had with nobody signed in is filtered as any other.
+  // An entry the account had with nobody signed in is filtered by action and category as any other.
   const logins = (await activity(dual.token, 'action=login')).rows;
   assert.equal(logins.length, all.filter((r) => r.action === 'login').length);
   assert.ok(logins.length >= 1 && logins.every((r) => r.action === 'login'));

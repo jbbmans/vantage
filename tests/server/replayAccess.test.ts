@@ -47,7 +47,7 @@ test('a retried action is answered with the saved one even after its value type 
     assert.ok(retry.status < 300, retry.text);
     assert.equal(retry.body.replayed, true);
     assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM work_actions WHERE work_item_id = ?').get(id) as { n: number }).n, 1);
-    // A new request with that type is refused, as before.
+    // A new request with that type is refused.
     const fresh = await app.call('POST', `/api/work/items/${id}/actions`, { token: op.token, body: action, headers: { 'idempotency-key': 'synthetic-new-key' } });
     assert.equal(fresh.status, 400, fresh.text);
   } finally { await app.close(); }

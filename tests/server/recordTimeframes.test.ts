@@ -49,7 +49,6 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The rules
 
 test('the registry describes every record type with a timeframe, by columns its table has', () => {
@@ -146,7 +145,6 @@ test('the SQL period clause picks exactly the records the shared rule does', () 
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Writes
 
 test('the server refuses a record that ends before it starts, marking the field to fix, on every record type', async () => {
@@ -273,7 +271,6 @@ test('an assignment and a responsibility keep the same rule, in the same words',
   assert.ok(duty.body.fieldErrors.ends_on);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Readers
 
 test('lists, evaluation inputs, analysis, metrics, the timeline and the export all read a range, and count it once', async () => {
@@ -443,7 +440,6 @@ test('an archive from before 026 loads with its entries single days, not ongoing
     assert.throws(() => db.prepare("INSERT INTO goals (id, user_id, title, period_start, period_end, created_at, updated_at) VALUES ('g-after', ?, 'after', '2026-09-01', '2026-06-30', ?, ?)").run(olderOp.id, at, at), /timeframe:/);
   } finally { await older.close(); }
 
-  // The current archive comes back whole, ranges and all.
   const fresh = await startApp();
   try {
     const freshOp = await fresh.setupOperator();

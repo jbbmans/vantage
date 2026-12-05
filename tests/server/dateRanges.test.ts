@@ -159,7 +159,6 @@ test('a window page keeps its preset under its own key, and custom dates as a Pe
   assert.equal(write('days=365', { period: '90' }), '', 'the default is left out');
   assert.equal(write('', { period: '365' }, RECORD_WINDOW), 'window=365');
   assert.equal(write('window=90', { period: CUSTOM_PERIOD }), 'window=90', 'custom dates without their days write no range, and leave another key alone');
-  // What a page writes, it reads back.
   for (const next of [{ period: '30' }, { period: '365' }, { period: CUSTOM_PERIOD, from: '2025-05-01', to: '2025-06-30' }]) {
     const back = readWindow(writeWindow(new URLSearchParams(), next, DASHBOARD_WINDOW), DASHBOARD_WINDOW);
     assert.equal(back.period, next.period, JSON.stringify(next));

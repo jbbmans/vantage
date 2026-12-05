@@ -51,7 +51,6 @@ function seedMembers(count: number) {
   })();
 }
 
-/** Every statement run while `fn` runs, with what it was given. */
 async function capture(fn: () => unknown): Promise<Array<{ sql: string; args: unknown[] }>> {
   const d = db();
   const prepare = d.prepare;

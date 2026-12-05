@@ -58,7 +58,6 @@ for (const kind of KINDS) {
     // The preheader and the button's arrow are not read aloud.
     assert.match(html, /<div aria-hidden="true" style="display:none/);
     if (/class="v-btn"/.test(html)) assert.match(html, /<span aria-hidden="true">&nbsp;&rarr;<\/span><\/a>/);
-    // The plain text is the whole message too.
     assert.match(text, /^(?:CUI\/\/PRVCY\n\n)?VANTAGE · /);
     assert.match(text, /\n-- \n/);
   });
@@ -168,7 +167,7 @@ let op: { token: string; id: string; unitId: string };
 before(async () => { app = await startApp(); op = await app.setupOperator(); });
 after(() => app.close());
 
-/** The new look's fingerprints, in a message as a route or service actually sent it. */
+/** The look's fingerprints, in a message as a route or service actually sent it. */
 function inTheLook(kind: string) {
   const mail = [...app.ctx.mailer.outbox].reverse().find((m) => m.kind === kind);
   assert.ok(mail, `a ${kind} message was sent`);

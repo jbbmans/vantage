@@ -114,7 +114,6 @@ test('a person filter in one Unit Instance’s trail says nothing of a person wh
   const g8Only = await page(g8marine.id);
   assert.deepEqual(g8Only.rows, []);
   assert.equal(g8Only.next, null);
-  // The trail's own action list, as its unfiltered first page gives it: one person narrows the rows alone.
   const unfiltered = (await get(g1lead.token, '/api/orgs/G1/audit')).body as Page;
   assert.ok(unfiltered.actions && unfiltered.actions.length > 0);
   assert.deepEqual(g8Only.actions, unfiltered.actions, 'a page narrowed to one person still carries the trail’s action list');
@@ -127,7 +126,6 @@ test('a person filter in one Unit Instance’s trail says nothing of a person wh
   assert.deepEqual(g8Nobody.rows, []);
   assert.deepEqual(await g8Page(g1marine.id), g8Nobody, 'a G-1 Marine in G-8’s trail');
   assert.deepEqual(await g8Page(g1lead.id), g8Nobody, 'and G-1’s lead');
-  // There is a G-8 trail that holds them, and it is not G-1’s to read, filtered or not.
   assert.equal((await get(g1lead.token, `/api/orgs/G8/audit?person=${g8marine.id}`)).status, 404);
   assert.equal((await get(g1lead.token, `/api/orgs/G8/audit/export?format=csv&person=${g8marine.id}`)).status, 404);
   assert.equal((await get(g1lead.token, `/api/orgs/G1/audit?person=${g8marine.id}&unit=FISCAL`)).status, 404, 'nor a unit of it');
@@ -160,7 +158,6 @@ test('every entry a person filter returns is that person’s, inside the trail, 
   const whole = new Set(((await get(op.token, '/api/orgs/G8/audit?limit=1000')).body as Page).rows.map((r) => r.id));
   assert.ok(inG8.rows.length > 0 && inG8.rows.every((r) => whole.has(r.id)));
 
-  // The platform trail: their sign-ins and their own account, never an entry of a Unit Instance.
   const platform = await get(op.token, `/api/platform/audit?limit=1000&person=${dual.id}`);
   assert.equal(platform.status, 200, JSON.stringify(platform.body));
   assert.deepEqual(platform.body.rows.map((r: Row) => r.id), expected('al.org_id IS NULL AND al.unit_id IS NULL', [], dual.id));
@@ -187,8 +184,6 @@ test('a unit’s access log filtered to a Marine holds only the unit’s entries
   const instance = (await get(op.token, `/api/orgs/G8/audit?limit=1000&person=${g8marine.id}`)).body as Page;
   assert.ok(instance.rows.some((r) => r.entity_id === privateId && r.unit_id === null));
 
-  // Another instance’s Marine, or nobody, reads as an empty log, page for page; another instance’s unit is not this
-  // reader’s to read.
   const nobody = await log('FISCAL', randomUUID());
   assert.deepEqual(nobody, { unit_id: 'FISCAL', rows: [], next: null });
   assert.deepEqual(await log('FISCAL', g1marine.id), nobody, 'a G-1 Marine in a G-8 unit’s log');
@@ -196,7 +191,6 @@ test('a unit’s access log filtered to a Marine holds only the unit’s entries
   const manpowerNobody = await log('MANPOWER', randomUUID(), g1lead.token);
   assert.deepEqual(manpowerNobody.rows, []);
   assert.deepEqual(await log('MANPOWER', g8marine.id, g1lead.token), manpowerNobody, 'a G-8 Marine in a G-1 unit’s log');
-  // A Marine of both: each unit's log holds its own entries about them, and nothing the other instance wrote.
   const dualFiscal = (await log('FISCAL', dual.id)).rows;
   assert.deepEqual(dualFiscal.map((r) => r.id), expected("al.unit_id = 'FISCAL'", [], dual.id));
   assert.ok(dualFiscal.some((r) => r.actor_id === op.id && r.subject_id === dual.id), 'what G-8 wrote about them');
@@ -206,12 +200,10 @@ test('a unit’s access log filtered to a Marine holds only the unit’s entries
   assert.ok(dualManpower.some((r) => r.actor_id === g1lead.id && r.subject_id === dual.id), 'what G-1 wrote about them');
   assert.ok(!dualManpower.some((r) => r.actor_id === op.id), 'never what G-8 did');
   assert.equal((await get(g1lead.token, `/api/org/units/FISCAL/audit?person=${dual.id}`)).status, 403);
-  // Refused before a single entry is read.
   const refused = await preparing(() => get(g8marine.token, `/api/org/units/FISCAL/audit?person=${g8marine.id}`));
   assert.equal(refused.result.status, 403);
   assert.ok(!refused.sql.some((s) => s.includes('FROM audit_log al')), 'no entry read');
 
-  // A page at a time, to the oldest entry.
   const seen: string[] = [];
   let before: number | null = null;
   for (let i = 0; i < 50; i++) {
@@ -250,7 +242,6 @@ test('a person filter combines with the trail’s other filters, pages back with
   assert.deepEqual((await read('&limit=1000&q=view_member')).rows.map((r) => r.id), all.filter((r) => r.action === 'view_member').map((r) => r.id));
   assert.equal((await get(op.token, `/api/orgs/G8/audit?person=${g8marine.id}&from=2026-02-01&to=2026-01-01`)).status, 400, 'the one range rule still holds');
 
-  // Back a page at a time, every entry once, to the oldest.
   const pages: Page[] = [];
   let before: number | null = null;
   do {
@@ -342,7 +333,6 @@ test('an entry nobody wrote about a person, and one they wrote about themselves,
   once(unit.rows, selfAboutId, 'the unit’s access log');
   for (const rows of [instance.rows, unit.rows, platform.rows]) assert.equal(new Set(rows.map((r) => r.id)).size, rows.length, 'no entry twice');
 
-  // A page at a time, the same entries, each once.
   const paged: string[] = [];
   let before: number | null = null;
   for (let i = 0; i < 50; i++) {
@@ -352,7 +342,6 @@ test('an entry nobody wrote about a person, and one they wrote about themselves,
     if (!before) break;
   }
   assert.deepEqual(paged, instance.rows.map((r) => r.id));
-  // And the file holds each once too.
   const file = await get(op.token, `/api/orgs/G8/audit/export?format=json&person=${g8marine.id}`);
   assert.equal(file.status, 200);
   for (const id of [provisionedId, selfAboutId]) assert.equal((file.body.rows as Row[]).filter((r) => r.id === id).length, 1);

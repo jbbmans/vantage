@@ -349,7 +349,6 @@ test('a leader who sees the Marine’s readiness reads only the reports shared, 
   assert.equal(exported.fitness_reports.length, 2);
   assert.ok(exported.fitness_reports.find((r) => r.id === first.id)?.deleted_at, 'kept as removed');
   assert.equal((buildPersonalExport(app.ctx, leader.id, { attachments: false }) as unknown as { fitness_reports: unknown[] }).fitness_reports.length, 0, 'a leader’s own export holds none of the Marine’s');
-  // The workbook and the ZIP carry them too, and a narrowed export counts them with the profile.
   const book = readWorkbook(buildPersonalExportWorkbook(app.ctx, marine.id).buffer);
   const sheet = book.sheets.find((x) => x.name === 'Fitness reports');
   assert.ok(sheet, 'a Fitness reports sheet');

@@ -31,7 +31,6 @@ test('a goal measured across a unit takes the right to view its shared records, 
   assert.equal(shared.status, 201);
   const goal = { title: 'x', status: 'active', visibility: 'private', unit_id: 'G8', measure_scope: 'unit', metric_id: 'money:obligated', direction: 'increase', target_value: 1, period_start: day(-30), period_end: day(30), filters: { user_id: victim.id } };
 
-  // A Marine without the permission cannot set one, however it is filtered.
   const refused = await app.call('POST', '/api/records/goals', { token: snoop.token, body: goal });
   assert.equal(refused.status, 403);
   assert.equal(refused.body.code, 'unit_measure_forbidden');

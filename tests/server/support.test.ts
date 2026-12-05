@@ -33,7 +33,6 @@ test('the queue is not readable by somebody who does not work it', async () => {
   const listed = await app.call('GET', '/api/support/tickets', { token: rivera.token });
   assert.equal(listed.status, 200);
   assert.equal(listed.body.works_queue, false, 'a plain member does not work the queue');
-  // They see only their own, which right now is none.
   assert.equal(listed.body.tickets.length, 0);
 });
 
@@ -41,9 +40,7 @@ test('a ticket belongs to the person who raised it and to the queue, nobody else
   const mine = await app.call('POST', '/api/support/tickets', { token: rivera.token, body: { subject: 'Export is empty', body: 'My data export downloads a zip with nothing in it.', category: 'bug' } });
   assert.equal(mine.status, 201, JSON.stringify(mine.body));
 
-  // The requester reads their own.
   assert.equal((await app.call('GET', `/api/support/tickets/${mine.body.id}`, { token: rivera.token })).status, 200);
-  // The operator works the queue and reads it.
   assert.equal((await app.call('GET', `/api/support/tickets/${mine.body.id}`, { token: op.token })).status, 200);
   // A third person, with no claim on it and no queue permission, does not.
   assert.equal((await app.call('GET', `/api/support/tickets/${mine.body.id}`, { token: nguyen.token })).status, 403);
@@ -130,7 +127,6 @@ test('an internal note is invisible to the person who raised the ticket', async 
   assert.equal(asRequester.body.messages.length, 2, 'the requester sees only what was addressed to them');
   assert.ok(!JSON.stringify(asRequester.body).includes('stale cache'), 'the internal note does not leak');
 
-  // And they cannot write one.
   const attempt = await app.call('POST', `/api/support/tickets/${id}/messages`, { token: rivera.token, body: { body: 'sneaky', internal: true } });
   assert.equal(attempt.status, 403);
 });
@@ -162,7 +158,6 @@ test('creating your own unit does not hand you everybody else’s tickets', asyn
   });
   assert.equal(anonymous.status, 201, JSON.stringify(anonymous.body));
 
-  // And one raised by a member of G8.
   const theirs = await app.call('POST', '/api/support/tickets', { token: rivera.token, body: { subject: 'Private trouble', body: 'Something personal.', category: 'other' } });
   assert.equal(theirs.status, 201, JSON.stringify(theirs.body));
 
@@ -181,7 +176,6 @@ test('creating your own unit does not hand you everybody else’s tickets', asyn
   assert.equal((await app.call('GET', `/api/support/tickets/${theirs.body.id}`, { token })).status, 403);
   assert.equal((await app.call('PATCH', `/api/support/tickets/${theirs.body.id}`, { token, body: { state: 'closed' } })).status, 403);
 
-  // The operator still sees both.
   const asOperator = await app.call('GET', '/api/support/tickets', { token: op.token });
   const opIds = (asOperator.body.tickets as Array<{ id: string }>).map((t) => t.id);
   assert.ok(opIds.includes(anonymous.body.id) && opIds.includes(theirs.body.id));

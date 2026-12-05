@@ -183,10 +183,8 @@ test('a contact is read by its own rule, and a thread lends nobody its contact (
     const priv = await on.call('PUT', `/api/correspondence/contacts/${contact.id}`, { token: ortiz.token, body: { name: 'Avery Private', email: 'avery.private@home.example', organization: 'Homestead Trust', phone: '555-0199', notes: 'Private note', visibility: 'private', unit_id: 'G8', version: contact.version } });
     assert.equal(priv.status, 200, JSON.stringify(priv.body));
     for (const who of [lane, reyes, op, fisk]) await hiddenFrom(who, thread, contact.id, secret);
-    // Someone in no unit reads neither the thread nor the contact.
     assert.ok([403, 404].includes((await detail(stone, thread)).status));
     assert.doesNotMatch(JSON.stringify([await threads(stone), await contacts(stone)]), /Invoice 14|Avery/);
-    // Its owner sees all of it, on the thread and in their contacts.
     const own = await detail(ortiz, thread);
     assert.equal(own.body.contact_hidden, false);
     assert.equal(own.body.contact.notes, 'Private note');
@@ -232,7 +230,6 @@ test('a contact is changed by its own rule, against the version its editor read,
     assert.equal(lastDetail(on, 'edit_contact'), 'unit_manager edited');
     assert.doesNotMatch(JSON.stringify(on.ctx.db.prepare("SELECT * FROM audit_log WHERE entity = 'contacts'").all()), /Vendor Company of Record|avery@vendor/);
 
-    // A plain member reads it and changes nothing.
     assert.equal((await put(lane, contact.id, { name: 'Avery Renamed', visibility: 'unit', unit_id: 'G8' })).status, 403);
     // An editor working from the version before the SNCO's change is refused, not let overwrite it.
     const stale = await put(ortiz, contact.id, { name: 'Avery Stale', visibility: 'unit', unit_id: 'G8', version: v0 });
@@ -254,7 +251,6 @@ test('a contact is changed by its own rule, against the version its editor read,
     assert.equal(late.status, 404, JSON.stringify(late.body));
     assert.equal(row(contact.id).notes, 'Private note');
     assert.equal(row(contact.id).visibility, 'private');
-    // Its owner still edits it, private or not.
     assert.equal((await put(ortiz, contact.id, { name: 'Avery Private', notes: 'Second private note', visibility: 'private', unit_id: 'G8' })).status, 200);
 
     // A shared contact, and an SNCO who loses the role (their session standing): they read it still, and change nothing.
@@ -415,7 +411,7 @@ test('a password checked before a reset, a sign-out everywhere or a deactivation
     assert.equal((await closing).status, 401);
     assert.equal(sessionsOf(on, quinn.id), 0);
 
-    // With nothing overtaking it, a sign-in opens a session as before.
+    // With nothing overtaking it, a sign-in opens a session.
     const plainLogin = await loginAs('lane', NEW_PASSWORD);
     assert.equal(plainLogin.status, 200);
     assert.ok(plainLogin.body.token);
@@ -953,7 +949,6 @@ test('an AI answer drawn from others’ records reaches only a reader still sign
     roles.restore();
     assert.equal(demoted.status, 403, JSON.stringify(demoted.body));
     assert.doesNotMatch(JSON.stringify(demoted.body), /brief for the commander/);
-    // The session ends while it answers: a 401.
     const ended = await heldBrief(sato.token, () => { on.ctx.db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionDigest(sato.token)); });
     assert.equal(ended.status, 401);
     sato = { ...sato, token: (await on.login('sato')).body.token };

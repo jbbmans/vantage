@@ -81,7 +81,6 @@ before(async () => {
   assert.equal(staffed.status, 201, JSON.stringify(staffed.body));
   app.ctx.db.prepare('UPDATE users SET totp_enabled = 0 WHERE id = ?').run(vadmin.id);
 
-  // The second Unit Instance.
   g1lead = await app.register('gateg1lead', { last_name: 'Jones', rank_id: 'Maj' });
   assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('gateg1lead');
@@ -121,7 +120,6 @@ test('personnel: the record opens by role, never by being someone’s supervisor
   assert.equal((await get(supervisor.token, path(marine.id))).status, 200);
   assert.equal((await get(peer.token, path(budgetMarine.id))).status, 403, 'supervising someone confers nothing (ADR-0017)');
   assert.equal((await get(peer.token, path(marine.id))).status, 403);
-  // The Unit Leader leads Fiscal and nothing beside it.
   assert.equal((await get(leader.token, path(marine.id))).status, 200);
   assert.equal((await get(leader.token, path(budgetMarine.id))).status, 403, 'the Fiscal leader has no claim on Budget');
   // The Unit Manager manages the record without reading the Marine’s records; the platform sees neither.
@@ -131,7 +129,6 @@ test('personnel: the record opens by role, never by being someone’s supervisor
   assert.equal((await get(manager.token, `/api/org/team/${marine.id}`)).status, 403, 'nor the Marine’s page');
   assert.equal((await get(vadmin.token, path(marine.id))).status, 403);
   assert.equal((await get(vadmin.token, `/api/org/team/${marine.id}`)).status, 403);
-  // Another Unit Instance's leader sees nothing of G-8's Marines.
   assert.equal((await get(g1lead.token, path(marine.id))).status, 403);
 });
 
@@ -156,14 +153,11 @@ test('escalation: nobody raises themselves, whatever tier they start in', async 
   const grants = () => app.ctx.db.prepare('SELECT COUNT(*) AS n FROM member_roles').get() as { n: number };
   const staffBefore = (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM platform_roles').get() as { n: number }).n;
   const before = grants().n;
-  // A Unit Manager names no Vantage staff, themselves least.
   for (const role of ['admin', 'owner', 'support', 'auditor']) refused(await post(manager.token, '/api/platform/staff', { user_id: manager.id, role }), `Unit Manager to platform ${role}`);
   // Nor themselves a role that reads records, nor the leadership, in their own Unit Instance (ADR-0010).
   refused(await post(manager.token, `/api/org/team/${manager.id}/roles`, { role_id: 'G8:snco', unit_id: 'G8' }), 'Unit Manager to SNCO of G-8');
   refused(await post(manager.token, '/api/org/units/G8/owner', { user_id: manager.id }), 'Unit Manager to Unit Leader of G-8');
-  // A Vantage Administrator never names themselves a Unit Manager.
   refused(await post(vadmin.token, '/api/platform/orgs/G8/managers', { user_id: vadmin.id, role: 'admin' }), 'Vantage Administrator to Unit Manager');
-  // An SNCO does not hand themselves a role above their own; the Unit Leader takes nothing above Fiscal.
   refused(await post(snco.token, `/api/org/team/${snco.id}/roles`, { role_id: 'FISCAL:sncoic', unit_id: 'FISCAL' }), 'SNCO to SNCOIC');
   refused(await post(leader.token, `/api/org/team/${budgetMarine.id}/roles`, { role_id: 'BUDGET:snco', unit_id: 'BUDGET' }), 'Fiscal Unit Leader granting in Budget');
   refused(await post(leader.token, '/api/org/units/G8/owner', { user_id: leader.id }), 'Fiscal Unit Leader to G-8 Unit Leader');
@@ -172,7 +166,6 @@ test('escalation: nobody raises themselves, whatever tier they start in', async 
   const own = await post(leader.token, '/api/org/roles', { unit_id: 'FISCAL', name: 'Duty officer (self-approving)', position: 50, permissions: PERMISSIONS.REVIEW_DUTY | PERMISSIONS.APPROVE_OWN_DUTY });
   assert.equal(own.status, 201, JSON.stringify(own.body));
   refused(await post(leader.token, `/api/org/team/${leader.id}/roles`, { role_id: own.body.id, unit_id: 'FISCAL' }), 'Unit Leader to their own Approve own duty');
-  // The Marine raises nobody, themselves least.
   refused(await post(marine.token, `/api/org/team/${marine.id}/roles`, { role_id: 'FISCAL:snco', unit_id: 'FISCAL' }), 'Marine to SNCO');
   assert.equal(grants().n, before, 'no role was granted');
   assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM platform_roles').get() as { n: number }).n, staffBefore, 'no staff role was granted');

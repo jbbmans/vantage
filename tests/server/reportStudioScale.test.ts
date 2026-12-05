@@ -96,7 +96,7 @@ test('RPT-1: a leader still gets the records they may cite when the Marine has m
     assert.ok(!plan.some((d) => /^SCAN t\b/.test(d)), plan.join('\n'));
     assert.equal(ids.filter((id) => id.startsWith('rpt1-private-')).length, 0, 'no private record of theirs is offered to the leader');
 
-    // About themselves, every record is theirs to cite: the newest 400, as before.
+    // About themselves, every record is theirs to cite: the newest 400.
     const own = await draft(subject.token);
     const mine = (await get(subject.token, `/api/studio/reports/${own.id}`)).body.sources as Array<{ id: string; date: string }>;
     assert.equal(mine.length, SOURCE_LIMIT);

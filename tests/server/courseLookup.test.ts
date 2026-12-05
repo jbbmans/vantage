@@ -189,17 +189,14 @@ test('a training is verified only where it is what the catalog lists; nothing a 
   // An anonymized training is verified against nothing, by the form as by the server.
   assert.equal(bestListing({ course_code: 'CDET 8010', title: REDACTED, hours: 40, ceus: 4 }, [listing]), null);
 
-  // A save refused because the training changed meanwhile sends the newer version back with what it says was verified.
   const stale = await put(marine.token, `/api/records/trainings/${exact.body.id}`, { ...exact.body, notes: 'From an old copy.', version: exact.body.version - 1 });
   assert.equal(stale.status, 409, JSON.stringify(stale.body));
   assert.equal(stale.body.current.course.entry.source.name, SOURCE.name);
 
-  // An edit that changes nothing a catalog checks keeps what was verified, and when.
   const at = training(exact.body.id).course_verified_at;
   const notes = await put(marine.token, `/api/records/trainings/${exact.body.id}`, { ...exact.body, notes: 'Graduated with honors.' });
   assert.equal(notes.status, 200, JSON.stringify(notes.body));
   assert.equal(training(exact.body.id).course_verified_at, at);
-  // One that changes the hours is checked again.
   const hours = await put(marine.token, `/api/records/trainings/${exact.body.id}`, { ...notes.body, hours: 41 });
   assert.equal(hours.status, 200);
   assert.deepEqual(verified(exact.body.id), ['code', 'title', 'provider', 'ceus']);
@@ -210,7 +207,6 @@ test('a training is verified only where it is what the catalog lists; nothing a 
   await put(marine.token, `/api/records/trainings/${early}`, { ...row, notes: 'Saved again.' });
   assert.deepEqual(verified(early), ['code', 'ceus']);
   assert.equal((await get(marine.token, `/api/records/trainings/${early}`)).body.course.verified.join(), 'code,ceus');
-  // Clearing the code clears what was verified.
   const cleared = await put(marine.token, `/api/records/trainings/${partly.body.id}`, { ...partly.body, course_code: '' });
   assert.equal(cleared.status, 200);
   assert.deepEqual(training(partly.body.id), { course_code: null, ceus: null, course_entry_id: null, course_verified: null, course_verified_at: null });
@@ -222,7 +218,6 @@ test('a later catalog replaces the one in use, which is kept; what was verified 
   assert.equal(next.status, 201, JSON.stringify(next.body));
   const p = next.body.staged.preview;
   assert.deepEqual({ added: p.added, changed: p.changed, unchanged: p.unchanged, removed: p.removed }, { added: 1, changed: 1, unchanged: 0, removed: 1 }, 'FIN-201 is no longer listed');
-  // Loading again replaces a file waiting to be applied; the one it replaces is discarded and what it listed goes.
   const again = await stage(admin.token, source, 'Course Code,Name,Provider,Hours,CEUs\nCDET 8010,Sergeants Course Distance Education Program,CDET,42,4\nNEW-1,New course,TECOM,3,\n', 'catalog-2b.csv', '2026-11-01');
   assert.equal((app.ctx.db.prepare('SELECT status FROM course_catalog_loads WHERE id = ?').get(next.body.staged.id) as { status: string }).status, 'discarded');
   assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM course_catalog_entries WHERE load_id = ?').get(next.body.staged.id) as { n: number }).n, 0);
@@ -236,7 +231,6 @@ test('a later catalog replaces the one in use, which is kept; what was verified 
   assert.equal(after.course.entry.superseded, true);
   assert.equal(after.course.entry.hours, 40, 'it still says what the source said when it was checked');
   assert.equal(after.course.verified_at, before.course.verified_at);
-  // The old catalog can still be browsed.
   assert.equal((await get(auditor.token, `/api/platform/course-sources/${source}/loads/${applied.body.history[0].id}/entries`)).body.total, 2);
 });
 
@@ -388,7 +382,6 @@ test('an instance archive loads into a fresh host whose operator registered a so
     const kept = fresh.ctx.db.prepare("SELECT e.id FROM course_catalog_entries e JOIN course_catalog_loads l ON l.id = e.load_id WHERE l.status = 'current' LIMIT 1").get() as { id: string };
     assert.throws(() => fresh.ctx.db.prepare('DELETE FROM course_catalog_entries WHERE id = ?').run(kept.id), /kept/);
     assert.throws(() => fresh.ctx.db.prepare('DELETE FROM course_sources').run(), /never removed/);
-    // Every trigger the host had is back, as it was.
     assert.deepEqual(fresh.ctx.db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(), triggers);
   } finally { await fresh.close(); }
 });

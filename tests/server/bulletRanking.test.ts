@@ -95,7 +95,6 @@ test('billets: named, flagged and ranked lower, never held', () => {
   assert.equal(read({ title: 'Supervised the motor pool' }).issues.find((i) => i.code === 'billet')?.message, 'Says what you were in charge of, not what came of it');
   // The coach says it once: the billet note stands for the missing outcome too.
   assert.deepEqual(coachEntry({ title: 'Served as the S-4 chief', eval_area: M }).notes.map((n) => n.code), ['billet', 'unmeasured']);
-  // The reviewer flags it in the narrative and in text edited by hand.
   const n = narrate([{ id: 'b', title: 'Served as the S-4 chief', eval_area: M }, { id: 'r', title: 'Reconciled 14 ULOs in DAI', quantity: 14, unit_label: 'ULOs', eval_area: M }]);
   assert.ok(n.review.findings.some((f) => f.id === 'billet:b' && f.cite === 'MCO 1616.1, App. E'));
   assert.ok(reviewEdit('-Served as the S-4 chief.\n-Reconciled 14 ULOs.', { sentences: [], facts: [], limit: 1000 }, JEPES).findings.some((f) => f.id.startsWith('billet:')));
@@ -129,13 +128,11 @@ test('compiled: the same work is one total, said once (100 OCMTs over ten entrie
     assert.equal(n.left.length, 0, 'no entry of the total is offered on its own');
   }
   assert.equal(narrate(onTrack(entries, FITREP), 'fitrep').text, '-Cleared 100 OCMTs totaling $111.3K in DAI.');
-  // The package and the résumé say it once too.
   const pkg = writePackage(entries, { areas: JEPES.areas, names: JEPES.names });
   assert.deepEqual(pkg.flatMap((g) => g.bullets.map((b) => b.text)), ['Cleared 100 OCMTs totaling $111,250 in DAI.']);
   assert.deepEqual(pkg.find((g) => g.area === M)!.bullets[0].sources, entries.map((e) => e.id));
   const resume = writePackage(entries, { form: 'resume', areas: JEPES.areas, names: JEPES.names });
   assert.deepEqual(resume.flatMap((g) => g.bullets.map((b) => b.text)), ['Cleared 100 OCMTs totaling $111,250 in the Defense Agencies Initiative (DAI).']);
-  // Beside other work, still once: the word appears in one sentence, and no sentence lists actions.
   const mixed = narrate([...entries, ...WRITER_CORPUS], 'jepes', 2000);
   assert.equal(mixed.sentences.filter((s) => /OCMT/.test(s.text)).length, 1);
   assert.doesNotMatch(mixed.text, /across \d+ actions/);
@@ -160,7 +157,6 @@ test('the four outputs agree: package, record bullet, résumé and badge read ea
       const pkg = writePackage([e], { form: track, areas: cfg.areas, names: cfg.names });
       const bullet = pkg.flatMap((g) => g.bullets)[0];
       const held = pkg.flatMap((g) => g.held)[0];
-      // A held entry is listed with its reason, in the words its record shows.
       if (coach.held) assert.equal(held?.text, record, `${e.title} (${track}): held`);
       else {
         assert.equal(bullet?.text, record, `${e.title} (${track}): package`);
@@ -192,7 +188,6 @@ test('held entries agree: the package lists what the narrative holds, with the s
     const fromPackage = pkg.flatMap((g) => g.held.map((h) => [h.key, h.reason])).sort();
     assert.deepEqual(fromPackage, n.held.map((h) => [h.key, h.reason]).sort(), track);
     assert.ok(fromPackage.some(([k]) => k === 'twice2') && fromPackage.some(([k]) => k === 'annual'), track);
-    // Nothing held is bulleted, and every other entry is in exactly one bullet.
     const bulleted = pkg.flatMap((g) => g.bullets.flatMap((b) => b.sources));
     assert.equal(new Set(bulleted).size, bulleted.length, `${track}: an entry in two bullets`);
     const held = new Set(n.held.map((h) => h.key));
@@ -207,14 +202,11 @@ test('the package caps each area and says what the cap leaves out once, after th
   assert.equal(mission.bullets.length, 2);
   assert.ok(mission.withheld >= 2);
   assert.ok(mission.rollup && !/across \d+ logged/.test(mission.rollup), mission.rollup ?? '');
-  // The rollup claims no figure a bullet already states.
   for (const b of mission.bullets) for (const fig of b.text.match(/\$[\d,]+/g) || []) assert.ok(!mission.rollup!.includes(fig), `${fig} twice`);
   const text = B.packageToText(pkg, 'Test');
   assert.ok(text.indexOf(mission.bullets[1].text) < text.indexOf(mission.rollup!), 'the rollup follows the bullets');
-  // Untagged work is listed apart, as before.
   const untagged = writePackage([{ id: 'u', title: 'Reconciled 4 ULOs' }], { areas: JEPES.areas });
   assert.equal(untagged.find((g) => g.area === 'Unassigned')?.count, 1);
-  // A cap of none lists no bullet, and says the area's work in the rollup.
   const none = writePackage(entries, { areas: JEPES.areas, names: JEPES.names, limitPerArea: 0 }).find((g) => g.area === M)!;
   assert.equal(none.bullets.length, 0);
   assert.ok(none.withheld > 0 && none.rollup, 'a rollup for what the cap left out');
@@ -239,7 +231,6 @@ test('the badge: five points, and its maximum and tooltip are what it counts', (
   assert.match(STRENGTH_TOOLTIP, /five things, one point each/);
   const full: EntryInput = { title: 'Reconciled 14 ULOs in DAI', quantity: 14, unit_label: 'ULOs', result: 'all cleared on the next report', eval_area: M };
   assert.deepEqual(coachEntry(full).strength, { points: 5, of: 5, met: ['opens', 'number', 'outcome', 'measured', 'area'], missing: [] });
-  // Each point on its own.
   const without = (over: Partial<EntryInput>) => coachEntry({ ...full, ...over }).strength.missing;
   assert.deepEqual(without({ title: 'Helped reconcile 14 ULOs in DAI' }), ['opens']);
   assert.deepEqual(without({ title: 'Reconciled ULOs in DAI', quantity: null, result: 'all cleared' }), ['number']);
@@ -249,9 +240,8 @@ test('the badge: five points, and its maximum and tooltip are what it counts', (
   assert.deepEqual(without({ eval_area: 'Unassigned' }), ['area']);
   // A Sgt's JEPES-named area is tagged on FITREP too.
   assert.equal(coachEntry(full, 'fitrep').strength.points, 5);
-  // Dollars alone are one point at most (they once counted two of a four that was shown as five).
+  // Dollars alone are one point at most.
   assert.equal(strength({ title: 'Payroll', dollar_amount: 5_000_000 }), 1);
-  // Across the fixed examples, tagged, the badge reaches its maximum and never passes it.
   const points = PINNED.map((e) => strength({ ...e, eval_area: M }));
   assert.ok(points.every((p) => p >= 1 && p <= STRENGTH_MAX));
   assert.ok(points.includes(STRENGTH_MAX), String(Math.max(...points)));

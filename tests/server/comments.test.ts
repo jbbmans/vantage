@@ -32,12 +32,10 @@ test('a conversation hangs on a record and follows exactly its visibility', asyn
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(first.body.author_username, 'nguyen');
 
-  // Somebody who can read the record reads the conversation.
   const read = await comments('tasks', task.body.id, op.token);
   assert.equal(read.status, 200);
   assert.equal(read.body.comments.length, 1);
 
-  // Somebody outside the unit gets neither.
   assert.equal((await comments('tasks', task.body.id, outsider.token)).status, 403);
   assert.equal((await say('tasks', task.body.id, outsider.token, 'let me in')).status, 403);
 });
@@ -82,7 +80,6 @@ test('your words are yours: anyone may remove their own, only a record steward m
   const edit = await app.call('PUT', `/api/records/tasks/${task.body.id}/comments/${mine.body.id}`, { token: op.token, body: { body: 'rewritten' } });
   assert.equal(edit.status, 403, 'nobody rewrites another person’s words');
 
-  // The author may.
   const own = await app.call('PUT', `/api/records/tasks/${task.body.id}/comments/${mine.body.id}`, { token: nguyen.token, body: { body: 'Second draft.' } });
   assert.equal(own.status, 200);
   assert.equal(own.body.body, 'Second draft.');

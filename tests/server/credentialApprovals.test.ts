@@ -58,7 +58,6 @@ test('authority is a platform role, a seated unexpired Unit Instance role, or le
   assert.equal(holdsAuthority(app.ctx, manager.id), true);
   assert.equal(holdsAuthority(app.ctx, support.id), true, 'any platform role');
   assert.equal(holdsAuthority(app.ctx, op.id), true);
-  // A unit's leader.
   const leader = await app.register('cellleader');
   assert.equal(holdsAuthority(app.ctx, leader.id), false);
   assert.equal((await post(leader.token, '/api/org/units', { name: 'Leader’s Cell' })).status, 201);
@@ -83,7 +82,6 @@ test('an account with no authority is helped as before, and a request for it is 
 });
 
 test('a takeover of an account with authority waits for a second staff member, and is used once by the one who asked', async () => {
-  // Alone, refused.
   for (const path of ['temporary-password', 'reset-mfa']) {
     const alone = await post(support.token, `/api/platform/accounts/${manager.id}/${path}`);
     assert.equal(alone.status, 403, path);
@@ -91,7 +89,6 @@ test('a takeover of an account with authority waits for a second staff member, a
   }
   const before = (app.ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(manager.id) as { password_hash: string }).password_hash;
 
-  // A request says why.
   assert.equal((await ask(support.token, manager.id, { action: 'temporary_password', reason: 'short' })).status, 400);
   assert.equal((await ask(support.token, manager.id, { action: 'something_else', reason: REASON })).status, 400);
   const asked = await ask(support.token, manager.id, { action: 'temporary_password', reason: REASON });
@@ -102,9 +99,7 @@ test('a takeover of an account with authority waits for a second staff member, a
   assert.ok(notices(vadmin.id, '%asks to set a temporary password%') >= 1, 'the staff who could approve it are told');
   assert.equal(notices(support.id, '%asks to set a temporary password%'), 0, 'but not the one asking');
 
-  // Pending is not approved.
   assert.equal((await post(support.token, `/api/platform/accounts/${manager.id}/temporary-password`, { approvalId: id })).body.code, 'approval_required');
-  // Nobody approves their own request.
   const self = await post(support.token, `/api/platform/credential-approvals/${id}/approve`);
   assert.equal(self.status, 403);
   assert.equal(self.body.code, 'self_approval');
@@ -119,7 +114,6 @@ test('a takeover of an account with authority waits for a second staff member, a
   assert.equal((await post(vadmin.token, `/api/platform/credential-approvals/${id}/approve`)).body.code, 'not_pending', 'answered once');
   assert.ok(notices(support.id, '%approved your request%') >= 1, 'the one who asked is told');
 
-  // Only for the change, the account and the person approved.
   assert.equal((await post(support.token, `/api/platform/accounts/${manager.id}/reset-mfa`, { approvalId: id })).body.code, 'approval_required', 'not another change');
   assert.equal((await post(vadmin.token, `/api/platform/accounts/${manager.id}/temporary-password`, { approvalId: id })).body.code, 'approval_required', 'not another staff member');
   assert.equal((await post(support.token, `/api/platform/accounts/${plain.id}/temporary-password`, { approvalId: id })).status, 200, 'an account with no authority needs none and leaves it unused');
@@ -133,7 +127,6 @@ test('a takeover of an account with authority waits for a second staff member, a
   assert.ok(row.used_at);
   assert.equal((await post(support.token, `/api/platform/accounts/${manager.id}/temporary-password`, { approvalId: id })).body.code, 'approval_required', 'used once');
 
-  // The trail names who asked, who approved, and who made the change; each step is enterprise administration.
   const requested = auditRows('credential_change_requested', manager.id);
   const decided = auditRows('credential_change_approved', manager.id);
   assert.equal(requested.at(-1)!.actor_id, support.id);
@@ -148,7 +141,6 @@ test('a takeover of an account with authority waits for a second staff member, a
   assert.equal(told.detail, 'Vantage support set a temporary password, approved by Vadmin Marine');
   assert.equal(verifyAuditChain(app.ctx).ok, true);
 
-  // The list shows it, used.
   const listed = await get(vadmin.token, '/api/platform/credential-approvals');
   assert.equal(listed.status, 200);
   assert.equal(listed.body.hours, 24);
@@ -213,7 +205,7 @@ test('a CAC change is approved for one EDIPI, and the approval and the change co
 });
 
 test('a staff member’s sign-in is approved only by a Lead Vantage Administrator, and nobody answers for their own account', async () => {
-  // Support cannot even ask about a staff member (accountTarget), as before.
+  // Support cannot even ask about a staff member (accountTarget).
   assert.equal((await ask(support.token, vadmin.id, { action: 'temporary_password', reason: REASON })).body.code, 'staff_account');
   const asked = await ask(op.token, vadmin.id, { action: 'temporary_password', reason: REASON });
   assert.equal(asked.status, 201, JSON.stringify(asked.body));
@@ -281,12 +273,10 @@ test('the staff member who changed an account’s sign-in can then give it autho
   const granted = await post(va.token, '/api/platform/orgs/G8/managers', { user_id: target.id, role: 'admin' });
   assert.equal(granted.status, 200, JSON.stringify(granted.body));
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM org_roles WHERE org_id = 'G8' AND user_id = ? AND role = 'admin'").get(target.id));
-  // Both steps are in the trail, by the same staff member.
   assert.equal(auditRows('temporary_password', target.id).at(-1)!.actor_id, va.id);
   const grant = auditRows('org_role_granted', target.id).at(-1)!;
   assert.deepEqual({ actor_id: grant.actor_id, category: grant.category, org_id: grant.org_id }, { actor_id: va.id, category: 'enterprise', org_id: 'G8' });
   assert.equal(auditRows('platform_manager_assigned', target.id).at(-1)!.actor_id, va.id);
-  // The instance's Lead Unit Managers are told of the new Unit Manager.
   const owners = app.ctx.db.prepare("SELECT user_id FROM org_roles WHERE org_id = 'G8' AND role = 'owner'").all() as Array<{ user_id: string }>;
   assert.ok(owners.length >= 1);
   for (const { user_id } of owners) assert.ok(notices(user_id, 'Freshmgr Marine was made Unit Manager') >= 1, 'each Lead Unit Manager is told');

@@ -21,7 +21,6 @@ const { PERMISSIONS } = await import('../../shared/permissions.ts');
 const ROOT = new URL('../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), 'utf8');
 
-/** Every .tsx file under src, with its text. */
 function sources(dir = 'src'): Array<{ file: string; text: string }> {
   const out: Array<{ file: string; text: string }> = [];
   for (const name of readdirSync(new URL(dir, ROOT))) {

@@ -30,7 +30,6 @@ test('KB-03: shortcuts are on for anyone who never chose, and turning them off i
   assert.equal((await app.call('GET', '/api/me', { token: marine.token })).body.prefs.shortcuts, false);
   assert.equal((await app.call('GET', '/api/me/prefs', { token: marine.token })).body.shortcuts, false);
 
-  // One person's choice is theirs alone.
   assert.equal((await app.call('GET', '/api/me', { token: other.token })).body.prefs.shortcuts, undefined);
 
   const on = await app.call('PUT', '/api/me/prefs', { token: marine.token, body: { shortcuts: true } });

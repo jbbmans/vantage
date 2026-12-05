@@ -213,7 +213,6 @@ test('RPT-10: a spreadsheet cut at the row limit says so in the file and in its 
     const about = readWorkbook(xlsx.buffer!).sheets.find((s) => s.name === 'About')!;
     assert.ok(about.rows.some((r) => r.some((c) => c === 'Activities: the first 5,000 of 5,001 rows. Narrow the filters for the rest.')), JSON.stringify(about.rows.slice(-4)));
 
-    // Under the limit, a file says nothing of a cut.
     const small = await app.call('GET', exportUrl({ type: 'activity', format: 'csv' }), { token: bulky.token });
     assert.equal(small.status, 200);
     assert.match(small.headers.get('x-vantage-rows') || '', /^(\d+)\/\1$/);
@@ -249,7 +248,7 @@ test('RPT-6: a 5,000-row PDF lets other work run while it draws, and draws the s
   assert.equal(Number(/\/Type \/Pages[\s\S]*?\/Count (\d+)/.exec(pdf.toString('latin1'))?.[1]), 279);
   // Each turn the table lets go is a turn for the timer, about one each PDF_ROWS_PER_TURN rows.
   assert.ok(ticks >= REPORT_ROW_LIMIT / PDF_ROWS_PER_TURN / 2, `the timer ran ${ticks} times in ${took} ms`);
-  // Drawn in one go, the event loop stood still for the whole render (about 2 s here); now no stretch is near it.
+  // Drawn in one go, the event loop stood still for the whole render (about 2 s here).
   assert.ok(worst < Math.max(1_000, took / 2), `the longest stretch was ${worst} ms of ${took} ms`);
 });
 
@@ -272,7 +271,6 @@ test('RPT-6: exports are drawn one at a time, and past the line a reader is aske
   await assert.rejects(inExportLine(async () => { throw new Error('drawing failed'); }), /drawing failed/);
   assert.equal(await inExportLine(async () => 2), 2);
 
-  // Through the route, a file still downloads with the line in front of it.
   const pdf = await app.call('GET', exportUrl({ type: 'activity', format: 'pdf' }), { token: marine.token, binary: true });
   assert.equal(pdf.status, 200);
   assert.equal(pdf.buffer!.subarray(0, 4).toString(), '%PDF');

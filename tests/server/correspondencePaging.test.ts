@@ -129,15 +129,12 @@ test('the pages walk every thread the reader may read once, in the list’s orde
   assert.ok(walked.indexOf('cp-null-tie-b') > walked.indexOf('cp-due-tomorrow'), 'a thread with no follow-up comes after every one with one');
   for (const gone of ['cp-deleted', 'cp-peer-private', 'cp-peer-private-g8', 'cp-g1']) assert.ok(!walked.includes(gone), gone);
   assert.ok(walked.includes('cp-op-private'), 'their own private thread');
-  // The first page says how many; later pages do not count again. Every page says what day it is.
   assert.deepEqual([pages[0].total, pages[0].total_more], [expected.length, false]);
   assert.equal(pages[1].total, undefined);
   assert.equal(pages[1].due, undefined);
   for (const page of pages) assert.equal(page.today, day(0));
-  // Each row carries what the list shows beside it.
   const first = pages[0].threads[0];
   for (const key of ['contact_name', 'contact_hidden', 'message_count', 'linked_items', 'follow_up_at', 'version']) assert.ok(key in first, key);
-  // A page of fifty unless asked for fewer.
   assert.equal(threadListQuery.parse({}).limit, 50);
   const whole = await get(op.token, '/api/correspondence/threads');
   assert.deepEqual(whole.body.threads.map((t: { id: string }) => t.id), expected.slice(0, 50));
@@ -153,7 +150,6 @@ test('readable rows are decided before the cut: an outsider gets none and a tota
   const first = await get(peer.token, '/api/correspondence/threads?limit=1');
   assert.equal(first.body.total, truth(peer.id).length);
   assert.equal(first.body.due, truth(peer.id, isDue).length);
-  // Another Unit Instance's lead reads only their own; asking for a unit one is not in gives nothing of it.
   assert.deepEqual(ids(await walk(app, g1.token)), ['cp-g1']);
   const across = await get(g1.token, '/api/correspondence/threads?unit_id=G8');
   assert.deepEqual([across.body.threads, across.body.total], [[], 0]);
@@ -169,7 +165,6 @@ test('the total and the follow-ups due are of every thread the reader may read, 
   assert.ok(due.includes('cp-due-today') && due.includes('cp-op-private'), 'due on the Unit Instance’s day');
   assert.ok(!due.includes('cp-due-tomorrow'));
   assert.deepEqual([page.body.due, page.body.due_more, page.body.today], [due.length, false, day(0)]);
-  // The follow-up filter shows exactly what the count said, a page at a time.
   const dueWalk = await walk(app, op.token, 'due=1&limit=2');
   assert.deepEqual(ids(dueWalk), due);
   assert.deepEqual([dueWalk[0].total, dueWalk[0].due], [due.length, due.length]);
@@ -196,7 +191,6 @@ test('mine, a state and a search narrow the list and never widen it', async () =
   const first = await get(peer.token, '/api/correspondence/threads?mine=1');
   assert.equal(first.body.total, mine.length);
   assert.deepEqual(ids(await walk(app, op.token, 'state=resolved')), truth(op.id, (r) => r.state === 'resolved'));
-  // A search's wildcards are the characters themselves.
   assert.deepEqual(ids(await walk(app, op.token, `q=${encodeURIComponent('100%')}`)), ['cp-percent']);
   assert.deepEqual(ids(await walk(app, op.token, 'q=file_a')), ['cp-underscore']);
   assert.deepEqual(ids(await walk(app, outsider.token, 'q=budget')), []);
@@ -288,13 +282,11 @@ test('a piece of work’s own thread list says how many it holds when it is cut,
     }
   })();
 
-  // Full and not cut: no word of a cut.
   const full = await get(op.token, `/api/correspondence/items/${itemId}/threads`);
   assert.equal(full.status, 200);
   assert.equal(full.body.length, ITEM_THREADS_SHOWN);
   assert.equal(full.headers.get('x-vantage-rows'), null);
 
-  // Two more, and it says what it shows of how many.
   for (const n of [0, 1]) { const id = put(app.ctx, op.id, { subject: `Linked late ${n}` }); link.run(`cp-link-late-${n}`, id, itemId, op.id, at); linked.push(id); }
   const cut = await get(op.token, `/api/correspondence/items/${itemId}/threads`);
   assert.equal(cut.body.length, ITEM_THREADS_SHOWN);

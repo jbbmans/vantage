@@ -183,7 +183,6 @@ test('a dedicated deployment holds one Unit Instance, whichever path tries to fo
     const viaTopUnit = await app.call('POST', '/api/org/units', { token: op.token, body: { name: 'Second Command', code: 'SECOND' } });
     assert.equal(viaTopUnit.status, 409);
     assert.equal(viaTopUnit.body.code, 'dedicated_topology');
-    // Beneath the instance, units are made as before.
     assert.equal((await app.call('POST', '/api/org/units', { token: op.token, body: { name: 'Budget Section', code: 'G8BUD', parent_id: 'G8' } })).status, 201);
     // The database connection refuses a second one even where the code is bypassed, OR IGNORE included.
     const at = new Date().toISOString();

@@ -109,7 +109,6 @@ async function counselingInReview() {
   return res.body as Record<string, any>;
 }
 
-/** A case Op opens in G-8, shared with the unit. */
 async function unitCase(title = 'Reconcile the October ULO list') {
   const res = await post(op.token, '/api/work/items', { unit_id: 'G8', title, visibility: 'unit' });
   assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -170,7 +169,6 @@ after(async () => { await app.close(); });
 // Each test asks within the hourly request limit and the picker's lookup limit on its own.
 beforeEach(() => { resetLimiters(); });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Requests
 
 test('a question goes to one person, who alone answers it, and the asker hears it was answered without its words', async () => {
@@ -197,7 +195,6 @@ test('a question goes to one person, who alone answers it, and the asker hears i
   assert.equal(shown!.message, null);
   assert.equal(shown!.label, task.title, 'named by the record as it is called now');
 
-  // It is in both people's lists, and its addressee may answer it.
   const theirs = (await myRequests(sato.token)).asked_of_you.find((r) => r.id === q.id);
   assert.ok(theirs, 'asked of the addressee');
   assert.equal(theirs!.can_answer, true);
@@ -206,7 +203,6 @@ test('a question goes to one person, who alone answers it, and the asker hears i
   assert.ok((await myRequests(nunez.token)).you_asked.some((r) => r.id === q.id), 'asked by its author');
   assert.equal((await discussion(nunez.token, base)).find((c) => c.id === q.id)!.can_answer, true);
 
-  // Only the person asked answers, and a question needs an answer written.
   assert.equal((await answer(op.token, base, q.id, { body: 'September.' })).status, 403, 'not somebody else who reads the record');
   assert.equal((await answer(nunez.token, base, q.id, { body: 'September.' })).status, 403, 'not its asker');
   const empty = await answer(sato.token, base, q.id, {});
@@ -223,7 +219,6 @@ test('a question goes to one person, who alone answers it, and the asker hears i
   assert.equal(answered.body.answer.author_id, sato.id);
   assert.equal(stored(q.id)!.closed_by, sato.id);
 
-  // Answered once: neither answered again nor withdrawn.
   const again = await answer(sato.token, base, q.id, { body: 'Again.' });
   assert.equal(again.status, 409);
   assert.equal(again.body.code, 'request_closed');
@@ -239,7 +234,6 @@ test('a question goes to one person, who alone answers it, and the asker hears i
   assert.ok(!(await myRequests(sato.token)).asked_of_you.some((r) => r.id === q.id), 'no longer asked of them');
   assert.equal((await myRequests(nunez.token)).you_asked.find((r) => r.id === q.id)?.state, 'answered', 'kept in its asker’s list for a while');
 
-  // The discussion reads in order: the question, then its answer.
   const thread = await discussion(sato.token, base);
   assert.deepEqual(thread.map((c) => [c.kind, c.state, c.reply_to]), [['clarification_request', 'answered', null], ['answer', null, q.id]]);
 
@@ -561,7 +555,6 @@ test('one person sends at most thirty questions and review requests an hour', as
   assert.ok(Number(over.headers.get('retry-after')) > 0, 'and says when to try again');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Who speaks
 
 test('someone who reads only through Vantage access reads the discussion and says nothing in it', async () => {
@@ -765,7 +758,6 @@ test('the picker decides who may be offered before it stops: members before them
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Work cases
 
 test('a case takes questions and review requests, never free comments, and closing it closes what is open', async () => {
@@ -831,7 +823,6 @@ test('leaving Verification required for a working stage is a return for correcti
   assert.equal(noticesAbout(mills.id, 'work_returned', c.id).length, 1, 'nobody is told of their own return');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Assignment notes
 
 test('an assignment carries a note, kept on the record for its assignee, and a note goes only with an assignment', async () => {
@@ -849,11 +840,9 @@ test('an assignment carries a note, kept on the record for its assignee, and a n
   assert.equal(told.length, 1, 'the assignee is told of the assignment');
   assert.ok(!JSON.stringify(told[0]).includes('October'), 'never in the note’s words');
 
-  // Kept as said.
   assert.equal((await put(nunez.token, `${rec('tasks', task.id)}/comments/${kept[0].id}`, { body: 'Rewritten.' })).body.code, 'kept_as_said');
   assert.equal((await del(nunez.token, `${rec('tasks', task.id)}/comments/${kept[0].id}`)).body.code, 'kept_as_said');
 
-  // Reassigned with a note: another note, for the new assignee.
   const reassigned = await put(nunez.token, rec('tasks', task.id), { assignee_id: sato.id, assignment_note: 'Sato takes it from here.', version: task.version });
   assert.equal(reassigned.status, 200, JSON.stringify(reassigned.body));
   const second = app.ctx.db.prepare("SELECT * FROM comments WHERE record_table = 'tasks' AND record_id = ? AND addressee_id = ?").get(task.id, sato.id) as Record<string, any> | undefined;
@@ -922,7 +911,6 @@ test('whoever a task was given to before stops hearing what is said on it, wheth
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Counseling, holds and the personal export
 
 test('what a counselor and their Marine say before a counseling is final stays between them', async () => {
@@ -951,7 +939,6 @@ test('what a counselor and their Marine say before a counseling is final stays b
   assert.equal(final.status, 200, JSON.stringify(final.body));
   assert.equal(final.body.stage, 'final');
 
-  // Final, the unit reads the counseling, but not what was said before.
   assert.equal((await get(sato.token, base)).status, 200);
   assert.deepEqual(await discussion(sato.token, base), [], 'the unit does not read what was said in review');
   const privateIds = [fromCounselor.body.id, fromMarine.body.id, q.id, a.body.answer.id, copied.body.id];
