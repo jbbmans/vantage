@@ -15,8 +15,6 @@ import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sou
  * The unit performance, leadership, personnel and workload reports.
  */
 
-// Unit performance and leadership: the unit dashboard
-
 const dashboardOf = (ctx: AppContext, t: ReportTarget, period: Period) =>
   unitDashboard(ctx, t.unitId!, period.from || '1970-01-01', period.to || zonedDay(ctx.config.timezone), { units: t.unitIds, detailIn: new Set(t.detailUnits) });
 const memberLabel = (m: { rank_abbr: string | null; name: string }) => `${m.rank_abbr ? `${m.rank_abbr} ` : ''}${m.name}`;
@@ -78,7 +76,6 @@ export function buildUnit(ctx: AppContext, t: ReportTarget, period: Period): Bui
 
 export function buildLeadership(ctx: AppContext, user: SessionUser, t: ReportTarget, period: Period): Built {
   const d = dashboardOf(ctx, t, period);
-  // Marines are listed from the units the reader sees by Marine, as on the Output tab (unitDashboard).
   const named = t.detailUnits.length > 0;
   const units = JSON.stringify(t.unitIds);
   const today = zonedDay(zoneOf(ctx, user));
@@ -141,8 +138,6 @@ export function buildLeadership(ctx: AppContext, user: SessionUser, t: ReportTar
   };
 }
 
-// Personnel: the roster
-
 const ACCOUNT_STATUS: Record<string, string> = { active: 'Active', locked: 'Locked', never_signed_in: 'Never signed in', must_change_password: 'Must change password', deactivated: 'Deactivated' };
 
 export function buildPersonnel(ctx: AppContext, user: SessionUser, scope: Scope, t: ReportTarget, q: ReportQuery): Built {
@@ -193,8 +188,6 @@ export function buildPersonnel(ctx: AppContext, user: SessionUser, scope: Scope,
     filters: status !== 'all' ? [{ label: 'Showing', value: PERSONNEL_STATUSES.find((s) => s.value === status)!.label }] : [],
   };
 }
-
-// Workload: the team workload
 
 export function buildWorkload(ctx: AppContext, user: SessionUser, scope: Scope, t: ReportTarget, period: Period): Built {
   const tz = zoneOf(ctx, user);

@@ -52,7 +52,6 @@ export function instanceTiles(ctx: AppContext, { at = Date.now(), service, orgId
   const messages = byOrg(db.prepare(`SELECT org_id, COUNT(*) AS files, SUM(size_bytes) AS bytes FROM team_message_files
       WHERE (? IS NULL OR org_id = ?) GROUP BY org_id`).all(only, only) as Counted[]);
 
-  // The newest feed load and the newest applied disposition run of each.
   // When, never the source label a Unit Manager typed for the load.
   const feed = byOrg(db.prepare(`SELECT org_id, MAX(at) AS at FROM personnel_sync_runs
       WHERE dry_run = 0 AND org_id IS NOT NULL AND (? IS NULL OR org_id = ?) GROUP BY org_id`).all(only, only) as Array<{ org_id: string; at: string }>);

@@ -541,7 +541,6 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
       const typed = withDutyType(ctx, record, place(ctx, scope, as, record, placementMode).unitId);
       if (typed.problem) { push('problem', { reason: typed.problem, fieldErrors: { duty_type: typed.problem }, include: false, toggle: false }); continue; }
     }
-    // Imported before, the same thing already here, or twice in this file.
     const before = c.sourceId ? importedBefore(ctx, user.id, as, c.sourceId) : null;
     const fingerprint = as === 'activities' ? (c.fingerprint && as === c.from ? importedWorkFingerprint(user.id, c.fingerprint) : activityFingerprint(user.id, record as never)) : null;
     const key = as === 'activities' ? fingerprint! : contentKey(as, record);
@@ -720,7 +719,6 @@ function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, m
   return { visibility: 'private', unitId: home, kept: false, why: wantedUnit ? 'The unit it was in is not one you can place records in here, so it comes in private.' : 'You cannot share it there, so it comes in private.' };
 }
 
-/** A career step as its form takes it, or the reason it cannot be one. */
 function careerInput(body: Row) {
   const parsed = careerStepSchema.safeParse(Object.fromEntries(CAREER_FIELDS.filter((f) => body[f] != null && body[f] !== '').map((f) => [f, body[f]])));
   if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'That is not a career step.', { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])) });
@@ -967,7 +965,6 @@ function importRow(ctx: AppContext, userId: string, id: string): ImportRow {
 const planOf = (row: ImportRow): ImportPlan => { try { return JSON.parse(row.plan || '{}') as ImportPlan; } catch { return {}; } };
 const resultsOf = (row: ImportRow): ImportResults | null => { try { return row.results ? JSON.parse(row.results) as ImportResults : null; } catch { return null; } };
 
-/** The review as the page reads it: the file's rows and what each would do, and the rest. */
 function reviewOf(row: ImportRow, source: Source | null, state: RunState | null, plan: ImportPlan): ImportReview {
   const counts = EMPTY_COUNTS();
   for (const r of state?.rows ?? []) counts[r.outcome] += 1;
@@ -993,7 +990,6 @@ function withOwnerNote(ctx: AppContext, user: SessionUser, source: Source): Sour
   return source;
 }
 
-/** Review the staged file as planned: the import run and rolled back. */
 function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey: object): ImportReview {
   const plan = planOf(row);
   const source = withOwnerNote(ctx, user, readSource(row.content!, row.filename ?? '', plan));
@@ -1193,7 +1189,6 @@ export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?
   return { ok: true };
 }
 
-/** The person's recent imports. */
 export function listImports(ctx: AppContext, user: SessionUser) {
   return (ctx.db.prepare('SELECT id, status, source_kind, filename, size_bytes, created_at, committed_at, undone_at, results FROM record_imports WHERE user_id = ? ORDER BY created_at DESC LIMIT 20').all(user.id) as ImportRow[])
     .map((r) => ({ id: r.id, status: r.status, source: r.source_kind, filename: r.filename, size_bytes: r.size_bytes, created_at: r.created_at, committed_at: r.committed_at, undone_at: r.undone_at, results: resultsOf(r) }));

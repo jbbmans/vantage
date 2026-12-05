@@ -45,7 +45,6 @@ export function notePersonnelChanges(ctx: AppContext, mark: number, note: { acto
                    WHERE id > ? AND source IS NULL`).run(note.actorId, note.source, note.reason ?? null, note.batchId ?? null, mark);
 }
 
-/** Runs `fn` and names the personnel changes it wrote. */
 export function withPersonnelNote<T>(ctx: AppContext, note: Parameters<typeof notePersonnelChanges>[2], fn: () => T): T {
   const mark = personnelMark(ctx);
   const out = fn();
@@ -91,7 +90,7 @@ export interface PersonnelAccess {
   seeIn: string[];
   /** The Marine's units where the reader may change their assignment: Manage members there, and above them or leading it. */
   manageIn: string[];
-  /** The Marine's units where the reader may open their records (ADR-0015's rule, unchanged). */
+  /** The Marine's units where the reader may open their records (ADR-0015's rule). */
   recordsIn: string[];
 }
 
@@ -251,7 +250,6 @@ export function personnelRecord(ctx: AppContext, scope: Scope, actorId: string, 
       roles: roleRows.filter((r) => inOrg.some((m) => m.unit_id === r.unit_id)).map((r) => ({ unit_id: r.unit_id, unit_label: labels.get(r.unit_id) || r.unit_id, name: r.name, color: r.color })),
       orgRoles: orgRoles.filter((r) => r.org_id === orgId).map((r) => ORG_ROLES[r.role]?.label ?? r.role),
       canManage: inOrg.some((m) => access.manageIn.includes(m.unit_id)),
-      // The catalogue to choose a billet from, for those who may set one.
       billets: inOrg.some((m) => access.manageIn.includes(m.unit_id))
         ? ctx.db.prepare('SELECT id, title, unit_id, code FROM unit_billets WHERE org_id = ? AND active = 1 AND (unit_id IS NULL OR unit_id IN (SELECT value FROM json_each(?))) ORDER BY title').all(orgId, JSON.stringify(inOrg.map((m) => m.unit_id))) as PersonnelInstance['billets']
         : [],
@@ -376,8 +374,8 @@ export function personnelRoster(ctx: AppContext, scope: Scope, actorId: string, 
   const refs = peopleById(ctx, records.map((r) => r.supervisor_id));
   const labels = unitLabels(ctx, memberships.map((m) => m.unit_id));
   const manages = can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId);
-  // Each row is decided as it always was, one Marine at a time, from scopes and rows read once for the whole roster: a
-  // command of thousands costs the same handful of statements as a team.
+  // Each row is decided one Marine at a time, from scopes and rows read once for the whole roster: a command of
+  // thousands costs the same handful of statements as a team.
   const membershipsBy = groupBy(memberships, (m) => m.user_id);
   const seenBy = groupBy(all.filter((m) => m.org_id === orgId && sees(m.unit_id)), (m) => m.user_id);
   const recordBy = new Map(records.map((r) => [r.user_id, r]));
@@ -455,7 +453,7 @@ export const assignmentSchema = z.object({
 });
 export type AssignmentChange = z.infer<typeof assignmentSchema>;
 
-/** Fields only someone else may change: one's own billet and primary unit stay one's own to correct, as they always have. */
+/** Fields only someone else may change: one's own billet and primary unit stay one's own to correct. */
 const OTHERS_ONLY = ['billet_id', 'assignment_start', 'assignment_end', 'supervisor_id', 'checked_in_on'] as const;
 
 interface ChangeContext {
@@ -466,9 +464,9 @@ interface ChangeContext {
 
 /**
  * Changes one membership and the Marine's personnel record in its Unit Instance. Manage members in the unit, and above
- * the Marine there unless the actor leads it. The Marine may still set their own billet and primary unit, as before;
- * anything else about them is a second person's to change. Returns what changed. The caller audits it as
- * edit_membership; the history rows the triggers write are named here with the actor, the source and the reason.
+ * the Marine there unless the actor leads it. The Marine may still set their own billet and primary unit; anything else
+ * about them is a second person's to change. Returns what changed. The caller audits it as edit_membership; the history
+ * rows the triggers write are named here with the actor, the source and the reason.
  */
 export function changeAssignment(ctx: AppContext, c: ChangeContext, unitId: string, userId: string, body: AssignmentChange): string[] {
   const { actor, scope } = c;
@@ -578,7 +576,6 @@ export function addResponsibility(ctx: AppContext, c: ChangeContext, unitId: str
   return id;
 }
 
-/** Ends a responsibility. It stays on the record with when, by whom and why. */
 /**
  * The Marine's units whose managers may end a responsibility: its own unit while they still serve there, otherwise (it
  * names none, or they have moved to another team since) any of theirs in its Unit Instance.

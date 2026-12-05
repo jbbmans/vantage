@@ -156,7 +156,6 @@ export function auditListedRecords(ctx: AppContext, actorId: string, table: stri
 }
 
 export type { ChainCheck };
-/** The last answer for each running service, and when it was reached. */
 const chainChecks = new WeakMap<AppContext, { at: number; result: ChainCheck }>();
 
 /**
@@ -239,7 +238,6 @@ export function auditHead(ctx: AppContext): AuditHead | null {
 
 const ANCHOR_DETAIL = /^head seq (\d+), hash ([0-9a-f]{64}), (\d+) entries/;
 
-/** The last anchor written: the head it named, and when. */
 export function lastAuditAnchor(ctx: AppContext): AuditAnchor | null {
   const row = ctx.db.prepare("SELECT seq, at, actor_id, detail FROM audit_log WHERE action = 'audit_chain_anchored' ORDER BY seq DESC LIMIT 1").get() as { seq: number; at: string; actor_id: string | null; detail: string | null } | undefined;
   const m = row?.detail ? ANCHOR_DETAIL.exec(row.detail) : null;

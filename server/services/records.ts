@@ -408,7 +408,6 @@ function auditEdit(ctx: AppContext, e: { actorId: string; table: RecordTable; id
   if (crossed) audit(ctx, { actor_id: e.actorId, action: amendment ? 'counseling_amended' : 'edit', entity: e.table, entity_id: e.id, subject_id: e.subjectId, unit_id: e.from, detail: `${e.how}${changed}; moved out to another Unit Instance`, ip: e.ip, privateEntry: e.wasPrivate });
 }
 
-/** The fields an update changes, by name, against the row as it was. */
 function changedFields(spec: TableSpec, row: Record<string, unknown>, data: Record<string, unknown>, scopeChanged: boolean, finalUnit: string | null, finalVisibility: string): string[] {
   const same = (f: string) => (spec.json.includes(f) ? JSON.stringify(data[f] ?? []) === String(row[f] ?? '[]') : (data[f] ?? null) === (row[f] ?? null));
   const fields = spec.fields.filter((f) => data[f] !== undefined && !same(f));
@@ -678,11 +677,9 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   if (reassigned && row.assignee_id && row.assignee_id !== user.id && row.assignee_id !== row.user_id) {
     notify(ctx, String(row.assignee_id), { kind: 'work_moved', title: `${whoActs(user)} gave ${table === 'tasks' ? 'a task' : 'a goal'} you were assigned to someone else`, dedupeKey: `unassigned:${table}:${id}:${row.assignee_id}:v${version}`, actorId: user.id, orgId: orgOfUnit(ctx, finalUnit) });
   }
-  // A task its assignee or anyone else set done tells the person who set it.
   if (table === 'tasks' && data.status === 'completed' && row.status !== 'completed') {
     notify(ctx, row.user_id, { kind: 'task_done', title: `${whoActs(user)} completed a task you set`, actionUrl: `/records/tasks/${id}`, dedupeKey: `task-done:${id}:v${version}`, entity: 'tasks', entityId: id, actorId: user.id });
   }
-  // An award recommendation moved on by someone else tells its Marine: approved, presented, declined and the rest.
   if (table === 'awards' && data.status !== undefined && data.status !== row.status) {
     notify(ctx, row.user_id, { kind: 'award', title: `${whoActs(user)} marked your award ${String(data.status)}`, actionUrl: `/career/awards?open=${id}`, dedupeKey: `award:${id}:${String(data.status)}:v${version}`, entity: 'awards', entityId: id, actorId: user.id });
   }

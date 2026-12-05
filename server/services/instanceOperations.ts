@@ -46,7 +46,6 @@ export function instanceOperations(ctx: AppContext, { at = Date.now(), service, 
   if (!orgs.length) return [];
   const atIso = new Date(at).toISOString();
 
-  // What every Unit Instance shares: the build, the schema, the upgrades, the backups and restores
   const version = versionStatus(ctx);
   const releases = releaseHistory(ctx);
   // The build this process serves; read from outside it (scripts/operations-report.ts), the newest release recorded.
@@ -99,7 +98,6 @@ export function instanceOperations(ctx: AppContext, { at = Date.now(), service, 
     const restore = [...restores].reverse().find((r) => r.at >= org.created_at) ?? null;
     const own = flags.filter((f) => f.org_id === org.id);
 
-    // Health: the service it runs on, and what is this Unit Instance's own
     const checks: HealthCheck[] = [
       { id: 'service', label: 'The service', status: service, summary: service === 'ok' ? 'Every check on the service this Unit Instance runs on passes.' : 'The service this Unit Instance runs on needs attention; Vantage staff see why under Operations.' },
     ];

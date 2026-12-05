@@ -165,7 +165,6 @@ export function finalizedColumns(ctx: AppContext, row: Pick<CounselingRow, 'user
   return { finalized_at: at, finalized_by: by, particulars: JSON.stringify(particularsNow(ctx, row)) };
 }
 
-/** A counseling must say when the session was before it is final. */
 export const assertFinalizable = (date: unknown) => {
   if (typeof date !== 'string' || !date) throw badRequest('Give the date of the counseling session before finalizing it.', { fieldErrors: { date: 'Required to finalize.' } });
 };

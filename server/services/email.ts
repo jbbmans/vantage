@@ -79,7 +79,6 @@ export interface Mailer {
 
 /** How long a message is worth retrying: a reset link is dead after 30 minutes, so its email is too. */
 const RETRY_WINDOW_MINUTES: Record<string, number> = { reset: 30, test: 60, digest: 12 * 60, email_change: 24 * 60, invite: 48 * 60, team_message: 48 * 60, sign_in: 72 * 60 };
-/** Every kind of message Vantage sends, each with its retry window. */
 export const MAIL_KINDS: readonly string[] = Object.keys(RETRY_WINDOW_MINUTES);
 const BACKOFF_MINUTES = [2, 10, 30, 60, 120, 240, 480];
 

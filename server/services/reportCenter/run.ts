@@ -97,7 +97,6 @@ export function reportExport(ctx: AppContext, user: SessionUser, scope: Scope, q
   };
 }
 
-/** The tables a document holds fewer rows of than there were (REPORT_ROW_LIMIT). */
 export const cutTables = (doc: ReportDocument) => allTables(doc).filter((tbl) => tbl.total > tbl.rows.length);
 
 /** One document drawn into a file: the PDF layout, the main table as CSV, every table in a workbook, or the document itself. */
@@ -114,7 +113,6 @@ export async function renderFile(doc: ReportDocument, format: ReportFileFormat):
       ...(main ? { rows: { shown: main.rows.length, total: main.total } } : {}),
     };
   }
-  // The workbook: an About sheet saying what it is and under what handling, then every table on a sheet of its own.
   const about: SheetOut = {
     name: 'About',
     rows: [
