@@ -2,6 +2,22 @@
 
 _Updated 2026-12-05_
 
+## What changed (2026-12-05: comments pruned)
+
+**In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
+
+Round 2, from `ed7e0f9`. No migration and no code change: only comments. The output of `tsc --removeComments` for the
+server, client, browser test and film projects, and the production build, are byte for byte the same as on `main`.
+
+- **Comments that repeated a name or narrated the next line are gone:** 1,080 of 10,208 comments (1,205 of 16,937
+  comment lines) in 394 files, most of them step narration in the tests, docs that echo a field or function name,
+  section labels in short files, repeats and notes on how the code got here.
+- **Kept:** every comment that gives a reason, a rule the line does not show (authorization, the Unit Instance
+  boundary, audit, retention), a promise about data already stored, the meaning of a value, an example that makes a
+  word list or pattern readable, and every ADR, order, table and standard citation. Lint and type directives and
+  licence notes are untouched.
+- **`server/db/schema.sql` is untouched:** its comments are part of the schema text every new database stores.
+
 ## What changed (2026-12-05: structure, part 2)
 
 **In review.** HawkScan runs from the pushed branch; the findings are read in the PR. CI results not acted on.
