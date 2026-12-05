@@ -7,8 +7,7 @@
 
 ## Context
 
-Task 7 of the governing specification (VANTAGE_CLAUDE_MASTER.md) is security, audit and least privilege, at P0.
-It asks for:
+Security, audit and least privilege are a P0 requirement. Vantage needs:
 
 - separate audit categories for user activity, unit administration and enterprise administration;
 - audit of role, permission and personnel changes, imports, exports, duty approvals, point overrides,
@@ -16,34 +15,34 @@ It asks for:
 - least privilege throughout, with authorization on the server and the Unit Instance as a hard boundary;
 - an inventory of privileged routes, and an OWASP ASVS matrix.
 
-Earlier Tasks left findings here on purpose:
+Earlier decisions left findings for this ADR on purpose:
 
-- **Task 2 ([ADR-0008](0008-unit-instance-data-isolation.md)).**
+- **[ADR-0008](0008-unit-instance-data-isolation.md).**
   - The audit log was not append-only. The synthetic demo database deleted and resealed audit rows, so
     triggers had to wait.
   - Nothing anchored the chain's head outside the server.
   - An instance import named its actor only in the detail.
   - The support delivery log listed mail across Unit Instances.
-- **Task 4 ([ADR-0010](0010-vantage-administrator-and-unit-manager.md)).**
+- **[ADR-0010](0010-vantage-administrator-and-unit-manager.md).**
   - Vantage support could take over an account that holds authority. Each step was recorded and the Unit
     Instance was told, but nothing prevented it.
   - A Unit Manager who creates or seats accounts could grant a second identity what they may not grant
     themselves.
   - Unit leadership outlasted the leader's membership.
   - There was no separation-of-duties view.
-- **Task 5 ([ADR-0011](0011-vantage-administrator-console-operations.md)).** Deployments, configuration and
+- **[ADR-0011](0011-vantage-administrator-console-operations.md).** Deployments, configuration and
   migrations were not audited as events of their own.
 
-Three decisions by John frame this ADR:
+Two earlier decisions and one open question frame this ADR:
 
 - **Vantage Administrators assign Unit Managers** (2026-10-08, ADR-0010 §5). This is unchanged. They add and
   remove Unit Managers in any Unit Instance at any time, never themselves, and that instance's Lead Unit
   Managers are told each time. Those grants and removals are now sealed as enterprise administration.
 - **"Until proven"** (2026-10-09). A Unit Manager gives an account they created or invited no role that reads
   records, and no Unit Instance role, until that account has signed in as its own person (section 8).
-- **Who approves a support takeover.** Task 4 left this to Task 7, and the decision card this Task put to
-  John on 2026-10-09 is still unanswered. This Task builds its recommended option, **"Second staff member"**
-  (section 5). If John chooses otherwise, the change is
+- **Open: who approves a support takeover.** [ADR-0010](0010-vantage-administrator-and-unit-manager.md) left
+  this to this ADR, and the question put on 2026-10-09 has not been answered. Until it is decided, a second
+  staff member approves (**"Second staff member"**, section 5). If the decision goes another way, the change is
   confined to `approversFor` and `decideApproval` in `server/services/credentialApprovals.ts`.
 
 ## Decision
@@ -139,7 +138,7 @@ Three decisions by John frame this ADR:
 
 ### 4. What is audited
 
-| Specification item | Actions | Where |
+| Requirement | Actions | Where |
 |---|---|---|
 | Role changes | `grant_role`, `revoke_role` (names the role), `create_role` (permission keys), `edit_role`, `delete_role`, `role_expired`, `transfer_ownership`, `unit_leader_set`, `unit_leader_ended`, `unit_role_withheld` | `server/routes/org.ts`, `server/services/org.ts`, `server/services/access.ts`, `server/services/organizations.ts` |
 | Unit Instance roles | `org_role_granted`, `org_role_revoked`, `org_role_ended`, `org_role_expired`, `org_role_restored` (each names the role key), `org_owner_named`, `platform_owner_named`, `platform_manager_assigned`, `platform_manager_removed`, `platform_owner_configured` | `server/services/organizations.ts`, `server/services/org.ts`, `server/services/personnel.ts`, `server/app.ts` |
@@ -147,7 +146,7 @@ Three decisions by John frame this ADR:
 | Personnel changes | `add_member`, `move_member`, `remove_member`, `edit_membership`, `edit_member_profile`, `removed_from_organization`, the `personnel_*` feed actions | `server/routes/org.ts`, `server/routes/orgs.ts`, `server/services/organizations.ts`, `server/services/personnel.ts` |
 | Imports | `accounts_imported`, `account_imported`, `personnel_sync_planned`, `personnel_sync`, `personnel_sync_update`, `unit_configuration_imported`, `instance_import`, `import`, `run_import` | `server/routes/orgs.ts`, `server/services/accountImport.ts`, `server/services/personnel.ts`, `server/services/unitConfig.ts`, `server/services/exports.ts` |
 | Exports | `export`, `export_csv`, `export_pdf`, `export_personal`, `organization_export`, `organization_roster_exported`, `organization_audit_exported`, `unit_configuration_exported`, `platform_audit_exported`, `instance_export` | `server/routes/org.ts`, `server/routes/misc.ts`, `server/routes/me.ts`, `server/routes/orgs.ts`, `server/routes/platform.ts` |
-| Duty approvals, point overrides | none yet: they arrive with Tasks 17 and 18, and the catalogue test makes each new action name its category | — |
+| Duty approvals, point overrides | none yet: they arrive with [ADR-0023](0023-duty-records.md) and [ADR-0024](0024-duty-review-permissions-scoring.md), and the catalogue test makes each new action name its category | None |
 | Scoring-policy changes | `duty_scoring_policy_published`, `duty_scoring_policy_withdrawn`, the `duty_type_*` and `training_requirement_*` families, `duty_types_standard_added` | `server/services/dutyScoring.ts`, `server/services/unitConfig.ts` |
 | Counseling amendments | `counseling_amended` (names the fields changed, never their values) in place of `edit`; a final counseling's amendment also keeps what it replaced, and its workflow adds `counseling_shared`, `counseling_withdrawn`, `counseling_finalized` and `print_counseling` ([ADR-0027](0027-counseling-workflow-navmc-2795.md)) | `server/services/records.ts`, `server/services/counselings.ts` |
 | Deployments | `release_deployed`, for a new version, build or commit and not on a restart | `server/services/operations.ts` (`recordRelease`) |
@@ -198,7 +197,7 @@ How the new actions behave:
   `transfer_ownership` or `unit_leader_set` entry that passed a unit on from it, or a Unit Instance role that ran
   out in that time. Taking an account's authority away, changing its sign-in alone
   and giving the authority back is therefore no way round the second person.
-- **Reset, then promote, is not refused (John, 2026-10-11).** A staff member who set a temporary password,
+- **Reset, then promote, is not refused (2026-10-11).** A staff member who set a temporary password,
   reset the second factor or changed the CAC on an account that held no authority may then give it authority
   themselves: a Unit Instance role, the first Lead Unit Manager, a platform staff role or a unit to lead. Both
   steps are on the record instead:
@@ -208,7 +207,7 @@ How the new actions behave:
     a Vantage Administrator's Unit Manager, `staff_role_granted`, `unit_leader_set` or `transfer_ownership`;
   - a new Unit Manager or Lead Unit Manager is told to the instance's Lead Unit Managers (`grantOrgRole`).
 
-  John's decision on Unit Manager assignment stands: Vantage Administrators add and remove Unit Managers at any
+  The decision on Unit Manager assignment stands: Vantage Administrators add and remove Unit Managers at any
   time. A block on this path was built and removed; see Alternatives considered.
 - **Asking.** A holder of `platform.accounts` asks with a reason of at least ten characters, and an EDIPI for
   a CAC change: `POST /api/platform/accounts/:userId/credential-approvals`. The request is refused with:
@@ -279,7 +278,7 @@ How the new actions behave:
   roster"). If a leader was named meanwhile, the restore gives back neither the leadership nor the Unit Leader
   role, which goes only with leading the unit.
 
-### 8. "Until proven" (John, 2026-10-09)
+### 8. "Until proven" (2026-10-09)
 
 - **Opened by.** An account was opened by a person when its earliest `unit_membership_periods` row has
   `start_reason` in (`account_import`, `invitation`, `join_code`) and `started_by` that person
@@ -404,7 +403,7 @@ checksum and the licence are recorded at its head.
     unled.
   - Authority held in the last 30 days counts for the two-person rule. A staff member who changed an account's
     sign-in may still give it authority; both steps are audited and the instance's Lead Unit Managers are told
-    of a new Unit Manager (John, 2026-10-11).
+    of a new Unit Manager (2026-10-11).
   - A Unit Manager's own invitees and imported accounts wait for proof before reading records or holding a
     Unit Instance role from them, through the unit's default role and a move as well.
   - A unit support queue sees less of the delivery log.
@@ -416,7 +415,8 @@ checksum and the licence are recorded at its head.
 - **The syslog line** carries `category` in its JSON message, not as a structured-data element. A custom
   SD-ID needs a registered private enterprise number, and Vantage has none.
 - **Not done here, or left open:**
-  - **Duty approvals and point overrides** (Tasks 17 and 18). The catalogue test makes their actions name a
+  - **Duty approvals and point overrides** ([ADR-0023](0023-duty-records.md) and
+    [ADR-0024](0024-duty-review-permissions-scoring.md)). The catalogue test makes their actions name a
     category when they arrive.
   - **Server-side backups and restores.** `scripts/backup.ts` records a backup in `backup_history` but
     writes no audit entry, because it runs without the service's secret and chain key. A `.db` file
@@ -445,20 +445,20 @@ checksum and the licence are recorded at its head.
   with it.
 - **A structured-data element for the category in syslog.** Rejected for now: it needs a registered
   private enterprise number.
-- **Who approves a support takeover.** Built: "Second staff member", the card's recommended option.
-  The card's other options, not built while it is open:
+- **Who approves a support takeover.** Open. Built as the default: "Second staff member". The other
+  options, not built while it is open:
   - "Lead Unit Manager": a Lead Unit Manager of the person's Unit Instance approves. It gives a unit a say
     over Vantage's own staff accounts, cannot cover an account in no instance, and needs a Vantage
     Administrator to name one first where the instance has no other Lead Unit Manager;
   - "Either one": whoever approves first, another staff member or a Lead Unit Manager of the person's
     instance. It carries the second option's gaps for the instance side;
-  - "Notify only": Task 4's behavior, one person acts and the instance is told afterward. A takeover is
+  - "Notify only": [ADR-0010](0010-vantage-administrator-and-unit-manager.md)'s behavior, one person acts and the instance is told afterward. A takeover is
     detected but not prevented.
 - **Refusing authority from the staff member who changed the account's sign-in.** Built, then removed on
-  John's decision of 2026-10-11 ("Remove it"). For 30 days after a temporary password, a second-factor reset
+  the decision of 2026-10-11 ("Remove it"). For 30 days after a temporary password, a second-factor reset
   or a CAC change, `guardRecentCredentialChange` refused that staff member, as 403 `recent_credential_change`,
   a Unit Instance role, the first Lead Unit Manager, a platform staff role and a unit to lead; another staff
-  member could act. The consequence John accepted: any Vantage Administrator adds Unit Managers at any time,
+  member could act. The consequence accepted: any Vantage Administrator adds Unit Managers at any time,
   as before; reset-then-promote stays possible but is audited, and Lead Unit Managers are told. The 30-day
   lookback for the two-person rule (`heldAuthorityRecently`) is kept: it is the other direction, and removing
   authority still does not open the sign-in to one staff member.

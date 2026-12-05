@@ -6,9 +6,9 @@ each marked when it was recorded before the current look), `docs/design/DESIGN_S
 
 ## Context
 
-Task 27 of `VANTAGE_CLAUDE_MASTER.md`: "Priority P3. Only after the final product stabilizes. Show actual final product.
-Focus on outcomes: Marine dashboard, Personnel, Records, Duty, Training, FM workflows, Error analysis, Case guidance,
-Reports, Analytics. Do not portray Vantage as a public SaaS site."
+The film is priority P3: it is made only after the final product has stabilized, and it shows the actual final product.
+It focuses on outcomes: Marine dashboard, Personnel, Records, Duty, Training, FM workflows, Error analysis, Case
+guidance, Reports, Analytics. It does not portray Vantage as a public SaaS site.
 
 At `634598a` the Field guide and the public page led with two films published on 2026-09-28, in the look before dress
 blues:
@@ -26,8 +26,8 @@ duty types and scoring are set in the Unit Manager console, which the demo's sec
 
 ### 1. One trailer replaces the ad and the tour
 
-`film/src/script.ts` `TRAILER`: a one-line cold open, the mark, then one scene for each outcome, in the specification's
-order, then a close on who governs a Unit Instance, and an end card. About 100 seconds. Each outcome scene names its
+`film/src/script.ts` `TRAILER`: a one-line cold open, the mark, then one scene for each outcome, in the order
+above, then a close on who governs a Unit Instance, and an end card. About 100 seconds. Each outcome scene names its
 outcome in the masthead (`01 · MARINE DASHBOARD` … `10 · ANALYTICS`), counts it among the ten, and keeps "Demo data"
 beside the count while the application is on screen. `src/config/videos.ts` gives it the first slot under Starting out;
 the public page (legacy profile only) plays it as "The film".
@@ -67,9 +67,9 @@ chapters get theirs from the same script, whose chapter cards have not changed s
 ### 6. The demo scores duty
 
 Each new demo workspace gets the standard duty types (`addStandardDutyTypes`) and one scoring version, the
-specification's worked examples (DNCO 5, ADNCO 3, barracks bands, per-day SAF and range, per-hour working parties and
-events, holiday ×1.5 and weekend ×1.25, the higher applying), in force from 120 days back, recorded as published by the section lead 121 days
-ago. It is the workspace's invented past, like the rest of its history, so no audit entry stamped today claims it was
+worked examples (DNCO 5, ADNCO 3, barracks bands, per-day SAF and range, per-hour working parties and events, holiday
+×1.5 and weekend ×1.25, the higher applying), in force from 120 days back, recorded as published by the section lead
+121 days ago. It is the workspace's invented past, like the rest of its history, so no audit entry stamped today claims it was
 published today. The content is held to the console's own rules (`scoringPolicyProblems`) before it is written; the
 console's `publishScoringPolicy` itself is not reused, because it rightly refuses a version that takes effect before
 tomorrow. A Marine's duty in the demo is

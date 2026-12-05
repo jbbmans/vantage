@@ -10,7 +10,7 @@
 
 ## Context
 
-Task 25 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Performance / Accessibility / Responsive MCEN UX:
+The requirement for performance, accessibility and responsive MCEN UX reads:
 
 > Optimize: personnel tables, reports, error snapshots, audit logs, duty history, analytics. Use: pagination, indexing,
 > efficient queries, lazy loading where appropriate. Maintain WCAG 2.2 AA. Test: keyboard, focus, labels, errors, charts,
@@ -18,10 +18,10 @@ Task 25 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Perform
 
 Main at `93a91ea` was measured before any change, on a seeded database at MCEN scale (a battalion of about 1,000
 Marines, five years of records, up to 1M audit entries) and on the built app in Chromium at 320, 390, 768 and 1280 px,
-light and dark (the plan, `task25/PLAN.md`, lists every finding). What mattered most:
+light and dark. What mattered most:
 
 - **Lists cut before they were checked.** Report Studio read 400 records and then dropped what the reader could not cite;
-  the people directory took 50 and then dropped whom the reader could not enroll. That is the Task 24 bug class: a reader
+  the people directory took 50 and then dropped whom the reader could not enroll. That is the bug class [ADR-0031](0031-workflow-messages-and-notices.md) closed for notices: a reader
   with access to row 401 never saw it, and a page could come back short or empty while more existed. The unit dashboard,
   unit overview and report center read child units through a position-0 role, which reaches no child unit anywhere else.
 - **Silent cuts.** "Open now" and the open-case report stopped at 50,000 rows before filtering; a Unit Instance export

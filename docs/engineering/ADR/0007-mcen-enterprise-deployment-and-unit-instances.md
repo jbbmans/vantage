@@ -9,7 +9,7 @@ hosting assumption was the public internet: a Render web service at vantageusmc.
 Cloudflare, with a public marketing site, search-engine notices, a commercial mail API (Resend) and
 self-registration. That service is owned and operated by the developer.
 
-The governing specification (VANTAGE_CLAUDE_MASTER.md, Task 1) sets a different target:
+Vantage now has a different target:
 
 - Production is an enterprise application hosted on the **Marine Corps Enterprise Network (MCEN)**.
 - Public SaaS and self-hosting are not the target.
@@ -26,7 +26,7 @@ the deployment around it, and the names.
 
 ### 1. A Unit Instance is the tenant ADR-0006 calls an organization
 
-| Spec term | Code today (kept for compatibility) | Where |
+| Vantage term | Code today (kept for compatibility) | Where |
 |---|---|---|
 | Unit Instance | organization: `organizations` table, `units.org_id`, `/api/orgs/:orgId`, the owner console | `server/services/organizations.ts`, `server/routes/orgs.ts`, `src/console/` |
 | Vantage Administrator | platform roles (owner, admin, support, auditor) | `platform_roles`, `shared/permissions.ts`, `/api/platform`, `/admin` |
@@ -39,7 +39,7 @@ the deployment around it, and the names.
   them would break stored audit records, archives and clients for no gain in isolation. The mapping
   above is the contract.
 - The final naming of the roles themselves (for example, "Unit Manager" in place of "Owner") belongs
-  to Task 4.
+  to ADR-0010.
 
 ### 2. Deployment profiles
 
@@ -95,7 +95,7 @@ Vantage Administrators.
 `VANTAGE_TOPOLOGY` is `shared` (the default) or `dedicated`.
 
 - **`shared`.** One service and one database hold many Unit Instances, isolated by `org_id` and the
-  authorization layer. This is the ADR-0006 model. Task 2 hardens that boundary.
+  authorization layer. This is the ADR-0006 model. ADR-0008 hardens that boundary.
 - **`dedicated`.** The service and its database hold exactly one Unit Instance.
   - The rule is a temporary trigger on the database connection (`installTopologyGuard`), installed at
     every start from configuration and not stored in the file. Every path that could found a second
@@ -177,7 +177,7 @@ is configured. Fonts and scripts are local.
 ## Consequences
 
 - The live legacy site keeps running unchanged. Its blueprint (`render.yaml`) names
-  `legacy-public`. Retiring it is a decision for John, not a code change.
+  `legacy-public`. Retiring it is a decision for the project owner, not a code change.
 - An MCEN deployment cannot start with a public-internet dependency switched on by mistake. An
   operator sees every outbound connection in one place.
 - `/api/health` reports the profile. The startup line names profile and topology.
@@ -189,6 +189,6 @@ is configured. Fonts and scripts are local.
   names, the `vantage-organization/1` export format, and the database trigger that stops a unit moving
   between Unit Instances. "Organization" in the sense of an identity provider ("Sign in with your
   organization") or a record's organization field is a different meaning and stays. The role names
-  themselves are Task 4's.
+  themselves are ADR-0010's.
 - [deployment-scale.md](../../deployment-scale.md) argued for one instance per command. That is the
   `dedicated` topology here, now one supported choice rather than an unstated assumption.

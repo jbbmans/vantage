@@ -25,11 +25,11 @@ Read on `d2ef1ba`:
 
 ### 1. One read
 
-1. `server/services/statistics.ts`. `statisticsTarget` decides whom the read is about before anything is read: oneself
-   with no `user_id` (or one's own), every record one keeps; another Marine through `subjectUnits` with the refusal "You
-   cannot see that Marine's statistics." (403 `forbidden`), and 403 `cross_instance` for a unit of another Unit
-   Instance. A reader outside the Marine's chain, a Unit Instance role and Vantage staff never pass `subjectUnits`
-   (ADR-0010).
+1. `server/services/statistics.ts`. Before anything is read, `statisticsTarget` decides whom the read is about:
+   - **Oneself**, with no `user_id` (or one's own): every record one keeps.
+   - **Another Marine**, through `subjectUnits`. A reader it refuses gets "You cannot see that Marine's statistics."
+     (403 `forbidden`); a unit of another Unit Instance gets 403 `cross_instance`. A reader outside the Marine's chain,
+     a Unit Instance role and Vantage staff never pass `subjectUnits` (ADR-0010).
 2. `statisticsProfile` reads, for one range resolved once (ADR-0038):
    - **Entries and outcomes, training and awards, counseling**: `buildAnalysisReport` with the arguments the Analysis
      page sends (the Marine, the unit, the units, the period, the days), so each figure is the Analysis figure. Every
@@ -48,9 +48,10 @@ Read on `d2ef1ba`:
    `activity`), each a title, a line on what it counts, kit visuals (KPI rows, rates, columns, bars, built with
    `visualOf` from `shared/unitAnalytics.ts`), dated facts and notes; the units read; the range; `privacy_act`; and the
    files the reader may take. A fact found empty says so for what was read: the last counseling "None in the range";
-   the last entry "None in Vantage" about oneself and "None shared with these units" about another Marine.
-   Every month series draws the same months, the latest 121 as the Analysis draws them ([ADR-0028](0028-unified-analytics.md) §7); when the range
-   reaches back further, a note says where the months start, and every total still counts the whole range.
+   the last entry "None in Vantage" about oneself and "None shared with these units" about another Marine. Every month
+   series draws the same months, the latest 121 as the Analysis draws them ([ADR-0028](0028-unified-analytics.md) §7).
+   When the range reaches back further, a note says where the months start, and every total still counts the whole
+   range.
 4. **Own history only.** No ranking, no comparison with anyone, no composite score, no projection. About another
    Marine the answer says so in a note.
 5. `GET /api/statistics?user_id&unit_id&period&from&to` (`server/routes/misc.ts`). About another Marine it writes
@@ -71,11 +72,14 @@ Read on `d2ef1ba`:
 ### 3. The Privacy Act statement
 
 1. `VANTAGE_PRIVACY_ACT_STATEMENT` (`server/config.ts`): the deployment's statement as plain text, at most 4,000
-   characters, `\n` for a paragraph break. A control character (C0 or C1), markup (`<` and a letter, `/`, `!` or `?`,
-   as a browser reads it; an e-mail address or a web link in angle brackets is text), or a character the standard PDF
-   fonts cannot print as itself (`server/lib/winAnsi.ts`) refuses the start; the error names the character by its code,
-   or quotes the markup, with where it is. So the statement reads the same on the screen and in every file. Unset or
-   empty, there is none.
+   characters, `\n` for a paragraph break. The service refuses to start when the statement holds:
+   - a control character (C0 or C1);
+   - markup (`<` and a letter, `/`, `!` or `?`, as a browser reads it; an e-mail address or a web link in angle
+     brackets is text);
+   - a character the standard PDF fonts cannot print as itself (`server/lib/winAnsi.ts`).
+
+   The error names the character by its code, or quotes the markup, and says where it is. So the statement reads the
+   same on the screen and in every file. Unset or empty, there is none.
 2. When set, the Statistics tab and the own view show it above the figures, under the heading "Privacy Act statement",
    and the Statistics report carries it: on screen and in print, at the head of the PDF, first on the workbook's About
    sheet, and as `privacy` in the JSON. The CSV is the month table alone.
@@ -121,8 +125,9 @@ an id nobody has, a Unit Manager and Vantage staff refused with 403 `forbidden`,
 sign-in to the SNCOIC and not to a Fire Team Leader; an empty fact worded for what was read; custom days and the range
 rule; twelve years of All time drawn as the Analysis's 121 months with the note, the total over every year; the
 setting's characters (an e-mail address or a link in angle brackets passes; a C1 control, a tag with or without spaces,
-a declaration and a ligature the PDF cannot print are refused, each named with where it is); the Statistics report's figures and tables equal the tab's, `view_report` and `export_report` per unit, the
-statement on the screen, the PDF, the workbook and the JSON, and only the PDF without `EXPORT_DATA` in every unit.
+a declaration and a ligature the PDF cannot print are refused, each named with where it is); the Statistics report's
+figures and tables equal the tab's, `view_report` and `export_report` per unit, the statement on the screen, the PDF,
+the workbook and the JSON, and only the PDF without `EXPORT_DATA` in every unit.
 Browser: `66-marine-statistics` (nothing read before the tab opens, the units note, the statement, the export menu and
 its request, the period in the address, one's own view with private entries, an entry logged on the page read again at
 once, an old quarter link exported on the range shown, a refusal, axe).

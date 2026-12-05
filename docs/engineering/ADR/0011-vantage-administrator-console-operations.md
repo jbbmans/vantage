@@ -6,10 +6,10 @@
 
 ## Context
 
-Task 5 of the governing specification (VANTAGE_CLAUDE_MASTER.md) asks for an enterprise operations console
-that includes, as authorized, Unit Instances, application version, schema version, health, backup status,
-migration status, feature flags, authentication health, enterprise audit, controlled maintenance and Unit
-Manager assignment, and that avoids unnecessary visibility into operational records.
+Vantage needs an enterprise operations console that includes, as authorized, Unit Instances, application
+version, schema version, health, backup status, migration status, feature flags, authentication health,
+enterprise audit, controlled maintenance and Unit Manager assignment, and that avoids unnecessary visibility
+into operational records.
 
 The Vantage Administrator console on `main` at `2710d42` already had:
 
@@ -42,7 +42,7 @@ What it did not have:
 
 ### 1. Where each item lives
 
-| Specification item | Console page | Permission |
+| Requirement | Console page | Permission |
 |---|---|---|
 | Unit Instances | Unit Instances (unchanged) | `platform.view`, `platform.orgs` |
 | Unit Manager assignment | Unit Instances → Unit Managers (unchanged) | `platform.managers` |
@@ -161,8 +161,8 @@ All of it is counts, dates and configuration. Nobody is named; account support f
   names the changed settings, and Feature flags reads who last changed a flag from that, never from the
   text, so an announcement that mentions a flag is not a change to it.
 
-Flags are service-wide. A Unit Instance's own settings are its Unit Managers' (Task 6), and nothing here
-turns a feature on for one Unit Instance.
+Flags are service-wide. A Unit Instance's own settings are its Unit Managers'
+([ADR-0012](0012-unit-manager-console.md)), and nothing here turns a feature on for one Unit Instance.
 
 ### 8. Controlled maintenance
 
@@ -232,10 +232,11 @@ turns a feature on for one Unit Instance.
 - Job tracking is per process and starts empty on each start. Several processes on one database each
   report their own.
 - **Not done here, by design:**
-  - per-Unit-Instance version, backup and restore, which belong to Task 8;
+  - per-Unit-Instance version, backup and restore, which belong to [ADR-0014](0014-mcen-operations.md);
   - auditing of deployments, configuration and migrations as their own events, and separation of duties
-    (a second person for maintenance or a backup), which belong to Task 7;
-  - Unit Instance settings, which belong to Task 6.
+    (a second person for maintenance or a backup), which belong to
+    [ADR-0013](0013-security-audit-least-privilege.md);
+  - Unit Instance settings, which belong to [ADR-0012](0012-unit-manager-console.md).
 
 ## Alternatives considered
 
@@ -243,11 +244,11 @@ turns a feature on for one Unit Instance.
   permission and boundary in the service. An allowlist covers the routine work, and anything else is done
   on the host under its own controls.
 - **Leaving maintenance under `platform.settings`.** Rejected: closing the service to every Unit Instance
-  is not the same act as renaming it, and the specification lists controlled maintenance separately.
+  is not the same act as renaming it, and controlled maintenance is a requirement of its own.
 - **Exposing the full health report at `/api/health`.** Rejected: it names configuration and counts that
   are for staff. The platform's probe needs only whether the service answers.
-- **Per-Unit-Instance feature flags.** Not now. The specification puts Unit Instance settings in the Unit
-  Manager console (Task 6), and a flag per instance would let staff change how one command works without
-  its Unit Managers.
+- **Per-Unit-Instance feature flags.** Not now. Unit Instance settings belong in the Unit Manager console
+  ([ADR-0012](0012-unit-manager-console.md)), and a flag per instance would let staff change how one command
+  works without its Unit Managers.
 - **Recording backups in a table rather than `meta`.** Rejected for now: twenty entries need no schema,
   and the script must write them without the application.

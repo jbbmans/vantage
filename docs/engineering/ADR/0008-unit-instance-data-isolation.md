@@ -20,9 +20,9 @@ found both:
    one into a team in the other (and, with it, their entries), enrolling someone led in one directly
    into the other, re-placing another Marine's record from one into the other, or taking a primary
    unit in one by enrolling in the other.
-2. **A reference carried by id.** Where a row names another row by id — `project_id` on an activity, a
+2. **A reference carried by id.** Where a row names another row by id (`project_id` on an activity, a
    task or a queue item, `contact_id` on a thread, a `thread_links` row, an imported source file, a
-   record cited by a report revision — the id was checked for readability but not for which instance
+   record cited by a report revision), the id was checked for readability but not for which instance
    it belonged to. The person submitting it may legitimately read both sides (case 1), so readability
    alone let one instance's row become part of another's.
 
@@ -116,7 +116,7 @@ no unit gets the same fill on import.
 
 ### 3. PostgreSQL row-level security: evaluated, deferred to the PostgreSQL work
 
-The specification names RLS as defense in depth "if appropriate". It is appropriate, and it cannot be
+The requirement names RLS as defense in depth "if appropriate". It is appropriate, and it cannot be
 built yet:
 
 - RLS is a PostgreSQL feature. SQLite has no equivalent. The repository runs on `better-sqlite3`, and
@@ -135,7 +135,7 @@ PL/pgSQL is already part of step 3.
 
 ## Consequences
 
-- `tests/server/unitIsolation.test.ts` is the proof the specification asks for: two Unit Instances, a
+- `tests/server/unitIsolation.test.ts` is the proof of isolation: two Unit Instances, a
   Marine in each, and a leader with real authority in both. It covers personnel, records and ids,
   attachments, reports, exports, metrics and dashboards, imports, correspondence, Report Studio,
   membership moves and enrollment, the audit trail, and the database triggers.
@@ -157,25 +157,25 @@ PL/pgSQL is already part of step 3.
   they can read in each instance they serve in. It is shown only to them and stores nothing, so
   nothing crosses; every view, report or export for a unit carries that unit's instance only.
 
-## Found in review, and left for later Tasks
+## Found in review and not fixed here
 
 The code and security reviews of this decision found ways across the boundary that the first cut
 missed; each is closed above and proved in `tests/server/unitIsolation.test.ts`. They also found
 issues that are real but belong to other work, recorded here so they are not lost:
 
-- **Shared-account governance (Task 3).** An account that serves in two instances is still one
+- **Shared-account governance.** An account that serves in two instances is still one
   account: either instance's owners can sign it out, and Vantage support resets its credentials. Who
   may change its profile, EDIPI or sessions, and how both instances are told, is a policy decision for
   the role and access work. Within one instance, an administrator linking an EDIPI to a member's
   account is still a powerful act; it is audited and ends that account's sessions.
   *Decided in [ADR-0009](0009-identity-and-unit-membership.md), sections 4 and 6.*
-- **Audit append-only and an external anchor (Task 7).** The chain detects a rewrite by anyone without
+- **Audit append-only and an external anchor.** The chain detects a rewrite by anyone without
   `VANTAGE_SECRET` and syslog keeps a copy outside the server. Truncating the tail together with the
-  head, and append-only triggers on `audit_log`, wait for the audit work, because the synthetic demo
+  head, and append-only triggers on `audit_log`, wait for the audit work (ADR-0013), because the synthetic demo
   database deletes and reseals audit rows today. An instance import names its actor in the entry's
   detail rather than its actor field.
-- **Smaller items.** Support's delivery log lists emails across instances (Task 7, with audit and
-  support access). Unit codes are one namespace, so a taken code says a unit with it exists somewhere.
+- **Smaller items.** Support's delivery log lists emails across instances (handled with audit and
+  support access in ADR-0013). Unit codes are one namespace, so a taken code says a unit with it exists somewhere.
   A Marine importing their own copy of a shared sheet with no unit is allowed: it becomes a private
   record of theirs.
 - Isolation is enforced per unit **and** per instance, so the cost is one `units.org_id` lookup on the

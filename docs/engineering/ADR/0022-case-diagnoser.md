@@ -7,14 +7,14 @@
 
 ## Context
 
-Task 16 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is the "Automatic Financial Case Diagnoser":
-diagnose uploaded cases and identify issue type, probable cause, missing information, research needed, systems to
-inspect, calculations, corrective action, approvals, verification and resolution criteria. Use the provenance order
-1 official policy, 2 official system guidance, 3 approved command SOP, 4 validated SME workflow, 5 validated historical
-case, 6 inference. Label every statement Known Fact, Derived Value, Recommendation, Unknown or Human Decision Required.
-Never present inference as policy. Core rule and SOP guidance must work without AI.
+Vantage needs an automatic financial case diagnoser. It diagnoses uploaded cases and identifies the issue type,
+probable cause, missing information, research needed, systems to inspect, calculations, corrective action, approvals,
+verification and resolution criteria. It follows the provenance order 1 official policy, 2 official system guidance,
+3 approved command SOP (standard operating procedure), 4 validated SME (subject matter expert) workflow, 5 validated
+historical case, 6 inference. It labels every statement Known Fact, Derived Value, Recommendation, Unknown or Human
+Decision Required. It never presents inference as policy. Core rule and SOP guidance must work without AI.
 
-What main held before this Task (at `ed6634f`):
+What main held before this decision (at `ed6634f`):
 
 - **A balance reader** (`shared/fmra/diagnose.ts`): from commitment, obligation, delivered and paid it names the open
   lifecycle conditions (OCMT, UDOU, DOU, OTO), out-of-order anomalies, and the FMRAC's causes, research, roles and
@@ -48,7 +48,7 @@ no database. Its input is:
 The same input gives the same diagnosis, so it is worked out on every read and never stored. It reuses the balance
 reader, the procedures (`progress`, `stepApplies`, the formulas, the resolution checks) and the responsibilities
 (`fmra/roles.ts`) as they are. The output is a headline, the issue type and how it was read, the ten sections in the
-specification's order, a count of each label, the ladder of sources weighed, and the diagnosis's limits.
+order the Context lists them, a count of each label, the ladder of sources weighed, and the diagnosis's limits.
 
 ### 2. Every statement is labelled, and every recommendation names its source
 
@@ -63,18 +63,18 @@ specification's order, a count of each label, the ladder of sources weighed, and
 A figure a person recorded stands over the figure the sheet had. Within a section, statements run in label order, and
 recommendations run by rank. The engine has no way to raise a statement above the source it came from.
 
-**The ladder.** The specification's six tiers keep their order. Three sources it does not name are placed where they
-belong:
+**The ladder.** The six tiers of the provenance order keep their order. Three sources the order does not name are
+placed where they belong:
 
-| Rank | Source | Spec tier |
+| Rank | Source | Provenance tier |
 | --- | --- | --- |
 | 1 | Official policy | 1 |
 | 2 | Official system guidance | 2 |
 | 3 | Approved command SOP (binds that command only) | 3 |
 | 4 | Validated SME workflow | 4 |
-| 5 | Training reference (the FMRAC), not verified against current policy | — |
+| 5 | Training reference (the FMRAC), not verified against current policy | None |
 | 6 | Validated historical case (one case: what was true then, not a rule) | 5 |
-| 7 | SME walkthrough, not yet validated | — |
+| 7 | SME walkthrough, not yet validated | None |
 | 8 | Inference (Vantage read the words on the case) | 6 |
 | 9 | Inference (an AI draft) | 6 |
 
@@ -204,10 +204,10 @@ unit-configuration family. `official_guidance_added` and `official_guidance_reti
 console and platform routes are in the privileged-route manifest. `case_guidance` is in the instance archive, the
 privacy inventory (every column classified) and `RECORD_KINDS`.
 
-## Decided, and defaults John can change
+## Decided, and defaults that can be changed
 
-- **Who records official policy and system guidance:** Vantage Administrators, service-wide. John chose this on the
-  Task 16 thread on 2026-11-02, over Unit Managers with a citation and only in a Vantage release.
+- **Who records official policy and system guidance:** Vantage Administrators, service-wide (decided 2026-11-02).
+  The other choices were Unit Managers with a citation, and only in a Vantage release.
 - The FMRAC training reference ranks above a single validated past case and below a validated SME workflow.
 - A leader is someone who reassigns the unit's work or manages its records; the person who resolved a case does not
   validate it.
@@ -217,8 +217,8 @@ privacy inventory (every column classified) and `RECORD_KINDS`.
 
 - **Store each diagnosis.** Rejected: it would go stale with every entry on the case, and every change to guidance
   would need a migration of stored readings. It is cheap to work out, and versioned so a reading can be explained.
-- **Let AI write the diagnosis.** Rejected by the specification: core rule and SOP guidance must work without AI. AI
-  may only draft on top of it, and ranks last.
+- **Let AI write the diagnosis.** Rejected: core rule and SOP guidance must work without AI. AI may only draft on top
+  of it, and ranks last.
 - **Build causes on a words-only reading.** Rejected: a keyword match is inference, and building the diagnosis on it
   would present inference as the reference's reading.
 - **Let anyone mark a past case as an example.** Rejected: an example ranks above inference and is offered to the next

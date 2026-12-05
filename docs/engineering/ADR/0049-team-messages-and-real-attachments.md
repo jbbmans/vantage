@@ -17,8 +17,8 @@ Read on `4594c2b`:
 - The mailer sent text and HTML only. Its four transports differ in how they protect what they send: the SMTP relay
   is TLS-only on MCEN (`tlsOnlyTransport`, ADR-0040) and opportunistic elsewhere; direct delivery is opportunistic with
   certificates unchecked; Resend is an HTTPS API to a third party.
-- The product owner chose, when asked how files should travel (2026-11-19), **real email attachments**: files only to
-  the allowed domains, only once scanned clean, and they cannot be withdrawn.
+- Files travel as **real email attachments** (decided 2026-11-19): files only to the allowed domains, only once scanned
+  clean, and they cannot be withdrawn.
 
 ## Decision
 
