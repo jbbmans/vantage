@@ -13,9 +13,8 @@ import {
 } from '../../shared/auditCatalog.ts';
 
 /**
- * The audit catalogue (ADR-0013): every action the server and the scripts write has a category, and the catalogue
- * names nothing that nothing writes. Then what a category does once it is written: sealed into the chain, filtered on
- * the server, and exported with each entry.
+ * The audit catalogue (ADR-0013): every action the server and the scripts write has a category, and the catalogue names
+ * nothing that nothing writes.
  */
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -149,7 +148,6 @@ function familiesFromSource(): Record<keyof typeof AUDIT_ACTION_FAMILIES, string
   return { sign_in: [...signIn], vantage_access: [...vantage], organization_status: organization, unit_configuration: unitConfiguration };
 }
 
-/** Every action the server and the scripts write. */
 function writtenActions(): Set<string> {
   const written = new Set<string>();
   const families = familiesFromSource();

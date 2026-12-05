@@ -149,7 +149,8 @@ test('B18: a Sgt\'s Quick Log entries appear under Mission Accomplishment in the
   for (const [i, text] of texts.entries()) {
     const p = parseQuickLog(text);
     assert.equal(p.eval_area, 'MOS / Mission Accomplishment');
-    // What QuickLog.tsx now saves for a FITREP-track Marine; the last entry keeps the JEPES name, as entries saved before the fix did.
+    // What QuickLog.tsx saves for a FITREP-track Marine; the last entry keeps the JEPES name, as entries saved before
+    // the fix did.
     const eval_area = i < 2 ? mapAreaToTrack(p.eval_area, 'fitrep') : p.eval_area;
     const r = await app.call('POST', '/api/records/activities', { token: sgt.token, body: { title: p.title, date: d, category: p.category, eval_area, quantity: p.quantities[0]?.value ?? null, unit_label: p.quantities[0]?.unit ?? null, dollar_amount: p.dollar_amount, dollar_type: p.dollar_type, visibility: 'private' } });
     assert.equal(r.status, 201, JSON.stringify(r.body));

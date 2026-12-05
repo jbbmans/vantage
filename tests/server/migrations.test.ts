@@ -85,10 +85,8 @@ test('007 grants the split work verbs to roles that could already do that work',
       assert.equal(bits('r-marine') & PERMISSIONS[verb], 0, `a Marine does not silently gain ${verb}`);
     }
 
-    // A role holding nothing is not handed anything.
     assert.equal(bits('r-empty'), 0, 'a role with no permissions gains none');
 
-    // And the structural half of the migration landed.
     const work = (db.prepare('PRAGMA table_info(work_items)').all() as Array<{ name: string }>).map((c) => c.name);
     assert.ok(work.includes('project_id'), 'a queue row can belong to a project');
     const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{ name: string }>).map((i) => i.name);

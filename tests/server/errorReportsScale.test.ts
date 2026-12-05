@@ -270,7 +270,6 @@ test('a drill is cut into pages only after its rows are decided: each page in or
   }
   const resolved = (await drill({ drill: 'resolved', limit: 500 })).body as DrillResult;
   assert.ok(resolved.rows.length && resolved.rows.every((r) => r.data.Extra === `${latest.before!.id}/${r.key}`), 'a resolved row with the columns of the earlier report');
-  // A group: every row of every page is of that line.
   const line = latest.groups.category[0];
   const grouped = await everyPage({ drill: 'open', group: 'category', value: line.value }, 20);
   assert.ok(grouped.length > 1, 'more than one page');

@@ -84,7 +84,6 @@ function objectsOf(pdf: Buffer): { objects: PdfObject[]; first: number; end: num
 }
 const inflated = (o: PdfObject) => (o.stream && /\/Filter \/FlateDecode\b/.test(o.dict) ? inflateSync(o.stream) : o.stream);
 
-/** The file as text, without offsets or compression: the header, every object in order, then the trailer. */
 function canonical(pdf: Buffer): string {
   const raw = pdf.toString('latin1');
   const { objects, end } = objectsOf(pdf);
@@ -106,8 +105,6 @@ function deflatedAgain(pdf: Buffer): Buffer {
   }), pdf.subarray(end)]);
 }
 const sha256 = (text: string) => createHash('sha256').update(text, 'latin1').digest('hex');
-
-// The inputs
 
 const input = fixture<InputPdf>('input');
 const analysis = fixture<AnalysisPdf>('analysis');

@@ -150,7 +150,6 @@ test('Run now refuses a job this process does not run, one only on its schedule,
   assert.deepEqual([refused.status, refused.body.code, refused.body.error], [409, 'job_refused', 'Not while the test says so.']);
   refuse = null;
   assert.equal((await post(op.token, '/api/platform/jobs/test_refusing/run')).status, 200);
-  // A refusal starts nothing and writes nothing.
   assert.equal(jobRuns(app.ctx, 'test_refusing').length, 1);
   assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'job_run' AND entity_id = 'test_refusing'"), 1);
 });
@@ -256,7 +255,6 @@ test("today's trend is what the trail and the Unit Instance's tile count now, an
   assert.equal(service.signedIn, signedIn(null, day));
   assert.equal(service.auditEntries, dayTotal(day));
   assert.ok(Math.abs(service.databaseBytes - databaseSize(app.ctx.db).bytes) < 1_048_576);
-  // Staff read each instance's trend; a Unit Instance reads only its own.
   assert.equal((await get(staff.support!.token, '/api/platform/orgs/G1/trends')).status, 200);
   assert.equal((await get(staff.support!.token, '/api/platform/orgs/NOPE/trends')).status, 404);
   assert.equal((await get(g1lead.token, '/api/orgs/G8/trends')).status, 404);
@@ -315,7 +313,6 @@ test('the hourly count stores each day as the trail counts it, fills the last 30
     app.ctx.db.prepare('DELETE FROM service_daily_counts WHERE day > ?').run(day);
   }
 
-  // By hand, the count is a job like the others.
   const res = await post(op.token, '/api/platform/jobs/daily_counts/run');
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.run.summary, 'Counted 2 days for the service and 2 Unit Instances.');
@@ -351,7 +348,6 @@ test("the service's feed is its trail's newest entries, for the staff who read t
       for (const item of res.body.items) assert.deepEqual(Object.keys(item).sort(), ['action', 'actor', 'at', 'category', 'detail', 'entity', 'seq']);
       const newest = res.body.items[0];
       assert.deepEqual([newest.action, newest.actor, newest.detail], ['job_run', 'Jobsauditor Marine ••••••7890', 'Asked about ••••••7890 by phone']);
-      // Newest first, and only the service's own trail.
       const seqs = res.body.items.map((i: { seq: number }) => i.seq);
       assert.deepEqual(seqs, [...seqs].sort((a, b) => b - a));
       assert.equal(count(`SELECT COUNT(*) AS n FROM audit_log WHERE seq IN (${seqs.map(() => '?').join(', ')}) AND org_id IS NULL AND unit_id IS NULL`, ...seqs), seqs.length);
@@ -399,7 +395,6 @@ test('the Database page brings the database together and offers no restore, impo
   const keys = keysOf(res.body);
   for (const word of [/^restore/i, /^import/i, /download/i, /sql/i, /query/i]) assert.ok(!keys.some((k) => word.test(k)), `${word}: ${keys.filter((k) => word.test(k))}`);
   for (const path of ['/api/platform/import', '/api/platform/backup', '/api/platform/export', 'restore.ts --']) assert.ok(!res.text.includes(path), path);
-  // Nothing at the page's address changes anything.
   for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await app.call(method, '/api/platform/database', { token: op.token, body: { sql: 'DROP TABLE users' } })).status, 404, method);
   assert.equal(count("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'users'"), 1);
 

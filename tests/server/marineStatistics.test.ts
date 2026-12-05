@@ -41,7 +41,6 @@ const lastSeq = () => (app.ctx.db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FRO
 const auditedSince = (seq: number, action: string) =>
   app.ctx.db.prepare('SELECT actor_id, unit_id, entity_id, subject_id, detail FROM audit_log WHERE seq > ? AND action = ? ORDER BY seq').all(seq, action) as Array<{ actor_id: string; unit_id: string | null; entity_id: string; subject_id: string | null; detail: string | null }>;
 
-/** A visual of the statistics, by id. */
 const visual = (s: MarineStatistics, id: string): Visual => {
   const v = s.sections.flatMap((x) => x.visuals).find((x) => x.id === id);
   assert.ok(v, `the statistics draw ${id}`);
@@ -211,7 +210,6 @@ test('a Marine’s own statistics read every record they keep, and are not audit
   assert.ok(!s.sections.find((x) => x.id === 'activity')!.facts.some((f) => f.key === 'last_sign_in'), 'one’s own last sign-in is this session: not shown');
   assert.deepEqual(auditedSince(seq, 'view_statistics'), [], 'reading one’s own statistics is not a read of somebody else’s');
 
-  // The figures are the Analysis page's for the same range.
   const a = (await get(dual.token, `/api/reports/analysis?${q({ period: 'last30' })}`)).body;
   assert.equal(tile(s, 'entries_now', 'entries'), a.counts.current);
   assert.equal(tile(s, 'entries_now', 'value'), a.kpis.find((k: { key: string }) => k.key === 'value').value);
@@ -245,10 +243,8 @@ test('about another Marine: what they shared with the units of one Unit Instance
   const body = JSON.stringify(s);
   assert.ok(!body.includes('Dual private note') && !body.includes('Dual audited manpower orders'), 'no title, and no record of another instance, is in it');
 
-  // One entry in each unit read's access log, about Dual.
   assert.deepEqual(auditedSince(seq, 'view_statistics').map((r) => [r.actor_id, r.unit_id, r.subject_id]), [[reyes.id, 'FISCAL', dual.id], [reyes.id, 'BUDGET', dual.id]]);
 
-  // The Analysis page for the same range, Marine and units.
   const a = (await get(reyes.token, `/api/reports/analysis?${q(about)}`)).body;
   assert.equal(tile(s, 'entries_now', 'entries'), a.counts.current);
   assert.equal(tile(s, 'entries_now', 'value'), a.kpis.find((k: { key: string }) => k.key === 'value').value);
@@ -259,7 +255,6 @@ test('about another Marine: what they shared with the units of one Unit Instance
   const months = new Map(a.monthly.map((m: { month: string; entries: number }) => [m.month, m.entries]));
   for (const b of visual(s, 'entries_months').buckets) assert.equal(b.value, months.get(b.key) ?? 0, `${b.label} as the Analysis counts it`);
 
-  // The Duty report for the same range, Marine and units.
   const dutyDoc = (await get(reyes.token, `/api/report-center/run?${q({ type: 'duty', subject: 'member', ...about })}`)).body as ReportDocument;
   const figure = (label: string) => dutyDoc.summary.find((f) => f.label === label)?.value;
   assert.equal(tile(s, 'duty_now', 'count'), figure('Duty stood'));
@@ -271,7 +266,6 @@ test('about another Marine: what they shared with the units of one Unit Instance
   assert.equal(tile(s, 'duty_now', 'returned'), 1);
   assert.deepEqual(visual(s, 'duty_type').buckets.map((b) => [b.label, b.value]), [['Duty NCO', 2], ['Officer of the Day', 1]]);
 
-  // Through MANPOWER, the other Unit Instance alone.
   const g1 = (await get(reyes.token, `/api/statistics?${q({ ...about, unit_id: 'MANPOWER' })}`)).body as MarineStatistics;
   assert.deepEqual(g1.units.map((u) => u.id), ['MANPOWER']);
   assert.equal(tile(g1, 'entries_now', 'entries'), 1);
@@ -303,7 +297,6 @@ test('a reader outside the Marine’s chain, a console role and Vantage staff ar
   assert.equal((await get(ftl.token, `/api/statistics?${q({ user_id: dual.id, unit_id: 'FISCAL', period: 'last30' })}`)).status, 200, 'while the same leader may read a Marine below them');
   const readable = auditedSince(seq, 'view_statistics');
   assert.deepEqual(readable.map((r) => [r.actor_id, r.subject_id, r.unit_id]), [[ftl.id, dual.id, 'FISCAL']], 'only the read allowed is logged; nothing refused was read');
-  // The Statistics report is refused to them alike.
   assert.equal((await get(plain.token, `/api/report-center/run?${q({ type: 'statistics', subject: 'member', user_id: dual.id, unit_id: 'FISCAL' })}`)).status, 403);
   assert.equal((await file(unitmgr.token, `/api/report-center/export?${q({ type: 'statistics', subject: 'member', user_id: dual.id, unit_id: 'FISCAL', format: 'pdf' })}`)).status, 403);
   assert.equal((await get(ftl.token, `/api/report-center/run?${q({ type: 'statistics', subject: 'member', user_id: mixed.id, unit_id: 'FISCAL' })}`)).status, 403, 'and to the leader outside the chain');

@@ -97,7 +97,6 @@ test('a workbook comes in by record type: awards stay awards, courses training, 
   assert.match(trail.detail, /2 awards/);
   assert.equal(entries('create').filter((e) => e.actor_id === marine.id && e.detail === `import ${review.id}`).length, 9);
 
-  // The same file again: everything is already here, and nothing goes in twice.
   const again = await upload(marine.token, book, 'my records.xlsx');
   assert.equal(again.body.counts.new, 0, JSON.stringify(again.body.rows.filter((r: { outcome: string }) => r.outcome === 'new').map((r: { title: string }) => r.title)));
   assert.equal(again.body.counts.duplicate, 9);
@@ -118,7 +117,6 @@ test('a CSV routes by its name or its headers, takes corrections and "import as"
   assert.equal(staged.body.sheets[0].table, 'awards');
   const bad = staged.body.rows.find((r: { outcome: string }) => r.outcome === 'problem');
   assert.match(bad.reason, /Date/);
-  // Correct the date; the review runs again and the row goes in.
   const fix = { rows: { [bad.ref]: { fix: { date: '2026-03-31' } } } };
   const fixed = await put(other.token, `/api/me/imports/${staged.body.id}`, fix);
   assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
@@ -193,7 +191,6 @@ test('a blank progress or current value cell over a 0 changes nothing, and over 
 
 test('an import never reaches another person’s import, another Unit Instance, or a backup', async () => {
   const staged = await upload(marine.token, 'Title,Date\nShared entry,2026-07-01\n', 'mine.csv', 'text/csv');
-  // Another person cannot read, change, import or cancel it.
   assert.equal((await get(other.token, `/api/me/imports/${staged.body.id}`)).status, 404);
   assert.equal((await put(other.token, `/api/me/imports/${staged.body.id}`, {})).status, 404);
   assert.equal((await commit(other.token, staged.body.id)).status, 404);
@@ -219,7 +216,6 @@ test('an import never reaches another person’s import, another Unit Instance, 
   assert.deepEqual(landed, { 'Into G1': ['private', 'G8'], 'Into nowhere': ['private', 'G8'], 'In G8': ['unit', 'G8'] });
   assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM activities WHERE unit_id = 'G1'").get() as { n: number }).n, 0, 'nothing reached G1');
 
-  // Choosing "private" brings everything in private.
   const privately = await upload(marine.token, 'Title,Date,Visibility,Unit ID\nKept to myself,2026-07-05,unit,G8\n', 'private.csv', 'text/csv');
   assert.equal((await put(marine.token, `/api/me/imports/${privately.body.id}`, { placement: 'private' })).body.placement, 'private');
   assert.equal((await commit(marine.token, privately.body.id, { placement: 'private' })).status, 200);
@@ -273,7 +269,6 @@ test('exports: selective, workbook and one category, and a record download keeps
   assert.equal(opExport.status, 200);
   assert.ok(!JSON.stringify(opExport.body.records).includes('Okafor shared entry'));
 
-  // A record downloads as JSON, CSV or a ZIP, for whoever may read it, and no one else.
   const award = rows(marine.id, 'awards')[0];
   const privateOne = (await post(marine.token, '/api/records/activities', { title: 'Private note to self', date: '2026-07-11' })).body;
   const json = await get(marine.token, `/api/records/awards/${award.id}/export`);
@@ -380,11 +375,9 @@ test('§14 round trip: a representative account, exported and imported into a cl
     assert.deepEqual(steps.map((s) => [s.title, s.category, s.status, s.due_date]), [['Complete Associate degree', 'education', 'in_progress', '2027-05-01']]);
     assert.equal((clean.ctx.db.prepare('SELECT military_goal FROM career_profiles WHERE user_id = ?').get(me.id) as { military_goal: string }).military_goal, 'Make SSgt');
     assert.deepEqual({ ...clean.ctx.db.prepare('SELECT pft_score, cft_score, rifle_qual FROM readiness WHERE user_id = ?').get(me.id) as object }, { pft_score: 270, cft_score: 285, rifle_qual: 'Expert' });
-    // The record page says where an imported record came from, and by whose word.
     const page = await clean.call('GET', `/api/records/counselings/${c.id}`, { token });
     assert.match(page.body.imported?.author ?? '', /Boletz/);
 
-    // Importing the same export again adds nothing.
     const twice = await clean.call('POST', '/api/me/imports', { token, raw: exported.buffer!, headers: { 'content-type': 'application/zip', 'x-filename': 'vantage-mercer.zip' } });
     assert.equal(twice.body.counts.new, 0, JSON.stringify(twice.body.rows.filter((x: { outcome: string }) => x.outcome === 'new').map((x: { title: string; as: string }) => `${x.as}:${x.title}`)));
   } finally { await clean.close(); }

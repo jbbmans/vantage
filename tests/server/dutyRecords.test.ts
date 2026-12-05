@@ -82,7 +82,6 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // What a duty ran to
 
 test('a duty’s length, days, overnight, multi-day and weekend come from its start and end alone', () => {
@@ -114,7 +113,6 @@ test('a duty’s length, days, overnight, multi-day and weekend come from its st
   for (const t of ['Built the duty roster for November', 'Scheduled the watch bill', 'Reconciled 12 ULOs', 'Dutiful review of the ledger']) assert.ok(!readsLikeDuty(t), t);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Recording it
 
 test('a Marine records duty: the server works out its length and score under the version of its first day, never the request', async () => {
@@ -150,7 +148,6 @@ test('a Marine records duty: the server works out its length and score under the
   const early = await recorded(reyes.token, { date: '2025-12-15', end_date: '2025-12-15' });
   assert.deepEqual([early.calculated_points, early.scoring_version, early.scoring_policy_id, early.scoring_basis.reason], [null, null, null, 'no_version']);
 
-  // Read back the same through the list and the record.
   const list = await get(reyes.token, '/api/records/duties');
   assert.equal(list.status, 200);
   assert.ok(itemsOf(list.body).some((r) => r.id === d.id && r.duty_type_name === 'Duty NCO' && r.calculated_points === 3));
@@ -201,10 +198,8 @@ test('a score stays as it was scored; only a change to its days, times, type, co
   const longer = await put(reyes.token, `/api/records/duties/${d.id}`, { end_date: '2026-03-11', end_time: '0800' });
   assert.equal(longer.status, 200, JSON.stringify(longer.body));
   assert.deepEqual([longer.body.hours, longer.body.overnight, longer.body.calculated_points, longer.body.scoring_version], [24, 1, 3, 1]);
-  // A new first day under version 2: scored by it.
   const moved = await put(reyes.token, `/api/records/duties/${d.id}`, { date: '2026-07-21', end_date: '2026-07-21', start_time: '08:00', end_time: '20:00' });
   assert.deepEqual([moved.body.calculated_points, moved.body.scoring_version], [3, 2], '12 h × 0.25');
-  // A change to a retired type or another instance's is refused, as is making it private or not yet stood.
   assert.equal((await put(reyes.token, `/api/records/duties/${d.id}`, { duty_type_id: T.retired })).status, 400);
   assert.equal((await put(reyes.token, `/api/records/duties/${d.id}`, { duty_type_id: T.g1 })).status, 400);
   assert.equal((await put(reyes.token, `/api/records/duties/${d.id}`, { visibility: 'private' })).status, 400);
@@ -232,18 +227,15 @@ test('a leader who counsels a Marine records duty for them; the Marine is told a
   assert.deepEqual([told()[0].entity, told()[0].entity_id, told()[0].message], ['duties', d.id, null]);
   assert.match(told()[0].title, /recorded duty for you/);
 
-  // The Marine sees it, named by who recorded it, and cannot change or delete it.
   const seen = await get(reyes.token, `/api/records/duties/${d.id}`);
   assert.equal(seen.status, 200);
   assert.equal(seen.body.recorder_name, 'Sgt Diaz');
   assert.equal((await put(reyes.token, `/api/records/duties/${d.id}`, { title: 'Mine now' })).status, 403);
   assert.equal((await del(reyes.token, `/api/records/duties/${d.id}`)).status, 403);
   assert.equal((await post(reyes.token, `/api/records/duties/${d.id}/move`, { to: 'activities' })).status, 404, 'duty never moves out except by undo');
-  // Its recorder corrects it, and so does a records manager; another Marine cannot.
   assert.equal((await put(diaz.token, `/api/records/duties/${d.id}`, { title: 'SDNCO relief, 2nd Bn' })).status, 200);
   assert.equal((await put(nguyen.token, `/api/records/duties/${d.id}`, { location: 'Bldg 1101' })).status, 200);
   assert.ok([403, 404].includes((await put(okafor.token, `/api/records/duties/${d.id}`, { title: 'Not mine' })).status));
-  // A Marine with no counsel authority records nobody else's duty; nor does a leader of another Unit Instance.
   assert.equal((await post(okafor.token, '/api/records/duties', duty({ user_id: reyes.id }))).status, 403);
   assert.equal((await post(g1lead.token, '/api/records/duties', duty({ user_id: reyes.id, unit_id: 'G1', duty_type_id: T.g1 }))).status, 403);
 
@@ -266,7 +258,6 @@ test('a leader who counsels a Marine records duty for them; the Marine is told a
   assert.deepEqual(g1.body.types.map((t: { id: string }) => t.id), [T.g1], 'never another Unit Instance’s types');
   assert.deepEqual(g1.body.versions.map((v: { id: string }) => v.id), [V.g1]);
 
-  // The Marine's page, for a leader who may see it, holds the duty.
   const page = await get(diaz.token, `/api/org/team/${reyes.id}`);
   assert.equal(page.status, 200, JSON.stringify(page.body).slice(0, 300));
   assert.ok(page.body.duties.some((x: { id: string; duty_type_name: string }) => x.id === d.id && x.duty_type_name === 'Duty NCO'));
@@ -297,7 +288,6 @@ test('a duty its reviewer approved or rejected stays as it was decided; a return
   assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
   assert.equal(fixed.body.hours, 9);
 
-  // The table holds a decision together.
   assert.throws(() => app.ctx.db.prepare("UPDATE duties SET approval_status = 'approved', reviewed_by = NULL WHERE id = ?").run(d.id), /CHECK constraint/);
   assert.throws(() => app.ctx.db.prepare('UPDATE duties SET approved_points = 2 WHERE id = ?').run(d.id), /CHECK constraint/, 'points are approved only on approved duty');
   assert.throws(() => app.ctx.db.prepare("UPDATE duties SET approval_status = 'rejected', review_reason = NULL WHERE id = ?").run(d.id), /CHECK constraint/);
@@ -319,14 +309,12 @@ test('a duty, its type and its scoring version stay in one Unit Instance', async
   assert.throws(() => db.prepare("UPDATE duties SET unit_id = 'G1' WHERE id = ?").run(d.id), /cross_instance/);
   assert.throws(() => db.prepare("UPDATE duty_types SET org_id = 'G1' WHERE id = ?").run(T.dnco), /cross_instance/, 'a type duty names stays in its instance');
   assert.deepEqual(instanceBoundaryViolations(db), {});
-  // A G-1 lead neither reads nor finds G-8 duty.
   const across = await get(g1lead.token, `/api/records/duties/${d.id}`);
   assert.equal(across.status, 403, 'refused as any record one cannot open is');
   assert.ok(!('duty_type_id' in across.body));
   assert.ok(!itemsOf((await get(g1lead.token, '/api/records/duties')).body).some((r) => r.id === d.id));
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Activities that were duty
 
 test('activities that read like duty are offered to their owner to move, with lineage and undo, or to keep', async () => {
@@ -352,12 +340,10 @@ test('activities that read like duty are offered to their owner to move, with li
   assert.equal(offered.body.candidates.find((c: { id: string }) => c.id === dnco.id).notes, 'No incidents.', 'what the move would carry, for the form to show');
   assert.ok(rowOf('activities', dnco.id), 'asking moved nothing');
 
-  // Keep: the suggestion stops, the entry stays.
   assert.equal((await post(reyes.token, `/api/records/activities/${watch.id}/keep`)).status, 200);
   assert.ok(!(await get(reyes.token, '/api/record/duty/candidates')).body.candidates.some((c: { id: string }) => c.id === watch.id));
   assert.ok(rowOf('activities', watch.id));
 
-  // Move: only its owner, with a type and times.
   const move = (token: string, body: Record<string, unknown>) => post(token, `/api/records/activities/${dnco.id}/move`, body);
   assert.ok([403, 404].includes((await move(okafor.token, { to: 'duties', fields: { duty_type_id: T.dnco, start_time: '0800', end_time: '1600' } })).status), 'another Marine does not move it');
   assert.equal((await move(reyes.token, { to: 'duties', fields: { start_time: '0800', end_time: '1600' } })).status, 400, 'its type is needed');
@@ -378,7 +364,6 @@ test('activities that read like duty are offered to their owner to move, with li
   assert.equal(history.status, 200, JSON.stringify(history.body));
   assert.ok(!(await get(reyes.token, '/api/record/duty/candidates')).body.candidates.some((c: { id: string }) => c.id === dnco.id));
 
-  // Undo: the activity comes back exactly as it was, and the duty is gone.
   const undone = await post(reyes.token, `/api/records/duties/${d.id}/undo-move`);
   assert.equal(undone.status, 200, JSON.stringify(undone.body));
   const back = rowOf('activities', dnco.id)!;
@@ -391,13 +376,11 @@ test('activities that read like duty are offered to their owner to move, with li
   const stays = await post(reyes.token, `/api/records/duties/${again.body.id}/undo-move`);
   assert.equal(stays.status, 403);
   assert.equal(stays.body.code, 'duty_decided');
-  // Only an activity moves to Duty.
   const course = await post(reyes.token, '/api/records/trainings', { title: 'Duty NCO course', date: '2026-04-01' });
   assert.equal(course.status, 201, JSON.stringify(course.body));
   assert.equal((await post(reyes.token, `/api/records/trainings/${course.body.id}/move`, { to: 'duties', fields: { duty_type_id: T.dnco, start_time: '0800', end_time: '1600' } })).status, 400);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Import, export, and where it shows
 
 test('a duty sheet imports as duty: its type by code, a file never says its review or score, and nothing goes in twice', async () => {
@@ -416,13 +399,11 @@ test('a duty sheet imports as duty: its type by code, a file never says its revi
   const imported = app.ctx.db.prepare("SELECT * FROM duties WHERE user_id = ? AND date IN ('2026-05-05', '2026-05-12') ORDER BY date").all(reyes.id) as Array<Record<string, any>>;
   assert.deepEqual(imported.map((d) => [d.title, d.duty_type_id, d.approval_status, d.calculated_points, d.scoring_version, d.hours, d.visibility, d.unit_id, d.recorded_by]),
     [['Battalion DNCO', T.dnco, 'pending', 3, 1, 12, 'unit', 'G8', reyes.id], ['Lower case code', T.dnco, 'pending', 3, 1, 2, 'unit', 'G8', reyes.id]]);
-  // The same file again: already here.
   const again = await upload(reyes.token, csv, 'duty.csv');
   assert.equal(again.body.counts.new, 0, JSON.stringify(again.body.rows));
   assert.equal(again.body.counts.duplicate, 2);
   await del(reyes.token, `/api/me/imports/${again.body.id}`);
 
-  // The export says what the server worked out, for reading, and names the type by its code.
   const sheet = await get(reyes.token, '/api/me/export?format=csv&sections=duty');
   assert.equal(sheet.status, 200, String(sheet.text).slice(0, 300));
   const [header, ...lines] = String(sheet.text).trim().split(/\r?\n/);
@@ -438,7 +419,6 @@ test('a duty sheet imports as duty: its type by code, a file never says its revi
   assert.ok(theirs.length >= 2);
   assert.ok(theirs.every((d) => d.approval_status === 'pending' && d.recorded_by === okafor.id && d.unit_id === 'G8'));
   assert.equal(theirs.find((d) => d.title === 'Battalion DNCO')?.calculated_points, 3);
-  // A G-1 lead's import finds none of G-8's types.
   const g1 = await upload(g1lead.token, 'Duty Type,Start Date,Start Time,End Date,End Time\nSAF,2026-05-05,0800,2026-05-05,2000\n', 'duty.csv');
   assert.equal(g1.body.rows[0].outcome, 'problem', JSON.stringify(g1.body.rows[0]));
 });
@@ -472,7 +452,6 @@ test('duty on the timeline, the personnel record, the Duty report, and in retent
   assert.ok(!versionColumns(report.body).some((k: string) => k === 'note' || k === 'by'), JSON.stringify(versionColumns(report.body)));
   assert.ok(!JSON.stringify(report.body).includes('Per hour from June'), 'no version note in one’s own report');
   assert.ok(['note', 'by'].every((k) => versionColumns(unit.body).includes(k)));
-  // Another Unit Instance's lead does not run it on G-8.
   assert.ok([403, 404].includes((await get(g1lead.token, `/api/report-center/run?${new URLSearchParams({ type: 'duty', subject: 'unit', unit_id: 'G8', period: 'all' })}`)).status));
 
   // Anonymized: the words about a person go; its type, times, length and score stay.
@@ -530,9 +509,6 @@ test('duty on the timeline, the personnel record, the Duty report, and in retent
   assert.ok(!String(single.text).includes('Diaz'));
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Found in review
-
 test('a form save sends only the conditions claimed: a weekend or overnight duty keeps its score and its conditions', async () => {
   // Saturday 2000 to Sunday 0800: weekend and overnight, from its times.
   const d = await recorded(reyes.token, { date: '2026-03-14', start_time: '2000', end_date: '2026-03-15', end_time: '0800', title: 'Weekend DNCO' });
@@ -562,7 +538,6 @@ test('one’s own duty goes only in a unit one serves in, never one that a leade
   assert.equal(placed.status, 403, JSON.stringify(placed.body));
   const own = await recorded(diaz.token, { title: 'Diaz DNCO' });
   assert.equal((await put(diaz.token, `/api/records/duties/${own.id}`, { unit_id: section })).status, 403, 'nor moved there');
-  // Moved from an activity: the same.
   const entry = await post(diaz.token, '/api/records/activities', { title: 'Stood SAF for the section', date: '2026-04-02', visibility: 'unit', unit_id: 'G8' });
   assert.equal(entry.status, 201);
   const moved = await post(diaz.token, `/api/records/activities/${entry.body.id}/move`, { to: 'duties', fields: { unit_id: section, duty_type_id: T.saf, start_time: '0800', end_date: '2026-04-02', end_time: '2000' } });

@@ -63,14 +63,12 @@ before(async () => {
     return res.body.id as string;
   };
 
-  // G8's data, shared with G8.
   g8.activity = await made(g8marine.token, '/api/records/activities', { title: 'G8 reconciled 12 ULOs', date: '2026-09-01', visibility: 'unit', unit_id: 'FISCAL' });
   g8.project = await made(op.token, '/api/records/projects', { name: 'G8 year-end close', visibility: 'unit', unit_id: 'FISCAL' });
   g8.work = await made(op.token, '/api/work/items', { title: 'G8 unliquidated obligation', unit_id: 'FISCAL', visibility: 'unit' });
   g8.contact = await made(g8marine.token, '/api/correspondence/contacts', { name: 'G8 vendor', visibility: 'unit', unit_id: 'FISCAL' });
   g8.thread = await made(g8marine.token, '/api/correspondence/threads', { subject: 'G8 invoice query', visibility: 'unit', unit_id: 'FISCAL' });
 
-  // G1's data, shared with G1.
   g1.activity = await made(g1marine.token, '/api/records/activities', { title: 'G1 processed 40 orders', date: '2026-09-02', visibility: 'unit', unit_id: 'MANPOWER' });
   g1.project = await made(g1lead.token, '/api/records/projects', { name: 'G1 drill weekend', visibility: 'unit', unit_id: 'MANPOWER' });
   g1.work = await made(g1lead.token, '/api/work/items', { title: 'G1 pay inquiry', unit_id: 'MANPOWER', visibility: 'unit' });
@@ -368,7 +366,7 @@ test('the database keeps the boundary when code is bypassed', () => {
   assert.equal((app.ctx.db.prepare('SELECT org_id FROM units WHERE id = ?').get('FISCAL') as { org_id: string }).org_id, 'G8');
 });
 
-// Ways across that the code and security reviews of this task found, each closed and proved here.
+// Ways across the boundary, each closed and proved here.
 
 /** A Marine serving in both instances, made when a test first needs one. */
 let dual: { token: string; id: string } | undefined;

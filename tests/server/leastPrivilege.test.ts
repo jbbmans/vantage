@@ -94,7 +94,6 @@ test('ending a leader’s membership ends the leadership, on the record, and the
   assert.ok(told(lum.id), 'the Lead Unit Managers are told');
   assert.ok(told(op.id));
   assert.equal(told(um2.id), undefined, 'a Unit Manager is not a Lead Unit Manager');
-  // A member who leads nothing leaves without any of that.
   const plain = await app.register('lpplain');
   await enroll(app, op.token, 'LPPC', plain.id);
   assert.equal(removeMember(app.ctx, plain.id, 'LPPC', um.id).leaderEnded, false);
@@ -174,14 +173,13 @@ test('nor a Unit Instance role from the Lead Unit Manager who created it', async
 });
 
 test('a role an import, invitation or join code carries waits for an account its maker opened', async () => {
-  // An import: the account is made, the role is held back and the result says so.
   const sock = await imported(um.token, 'lpimported', 'SNCO');
   assert.deepEqual(sock.result.withheld, [{ username: 'lpimported', role: 'SNCO' }]);
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'G8:snco'").get(sock.id), undefined);
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'G8'").get(sock.id), 'they still join');
   assert.equal(lastEntry('unit_role_withheld', sock.id)?.category, 'unit');
   assert.match(lastEntry('accounts_imported')!.detail, /1 roles held back/);
-  // The chain of command importing gives the role as before.
+  // The chain of command importing gives the role.
   assert.deepEqual((await imported(op.token, 'lpbychain', 'SNCO')).result.withheld, []);
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'G8:snco'").get(idOf('lpbychain')));
 
@@ -211,7 +209,7 @@ test('a role an import, invitation or join code carries waits for an account its
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'G8'").get(invitee));
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'G8:snco'").get(invitee), undefined);
   assert.ok(lastEntry('unit_role_withheld', invitee));
-  // A role that reads nothing comes with the invitation as before.
+  // A role that reads nothing comes with the invitation.
   const nco = await post(um.token, '/api/org/units/G8/invites', { role_id: null });
   assert.equal(nco.status, 201);
 });
@@ -227,7 +225,7 @@ test('the default role reads records only by the chain of command’s hand, and 
   assert.match(refused.body.error ?? refused.body.message ?? '', /every new member of the unit receives/);
   assert.equal((app.ctx.db.prepare("SELECT permissions FROM roles WHERE id = 'LPDC:marine'").get() as { permissions: number }).permissions & PERMISSIONS.VIEW_RECORDS, 0);
   assert.match(lastEntry('access_denied')!.detail, /^PUT \/api\/org\/roles\/:roleId: self_grant$/);
-  // Narrowing it, or widening it with what reads nothing, is theirs as before; the chain of command (G8’s leader) may widen it.
+  // Narrowing it, or widening it with what reads nothing, is theirs; the chain of command (G8’s leader) may widen it.
   assert.equal((await app.call('PUT', '/api/org/roles/LPDC%3Amarine', { token: um.token, body: { permissions: PERMISSIONS.VIEW_UNIT | PERMISSIONS.CLAIM_WORK } })).status, 200);
   assert.equal((await widen(op.token)).status, 200);
 
@@ -254,7 +252,7 @@ test('the default role reads records only by the chain of command’s hand, and 
   assert.equal(accountOpenedBy(app.ctx, founder.id), um.id);
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'LPDC:marine'").get(founder.id), undefined);
   assert.equal((scopeFor(app.ctx, { id: founder.id }).permissions.LPDC ?? 0) & PERMISSIONS.VIEW_RECORDS, 0);
-  // Seated by someone who did not open the account, it comes with membership as ever.
+  // Seated by someone who did not open the account, it comes with membership.
   const other = await app.register('lpdefault2');
   addMember(app.ctx, other.id, 'LPDC', { invitedBy: um.id });
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'LPDC:marine'").get(other.id));
@@ -277,7 +275,7 @@ test('a move carries no role that reads records to an account the mover opened',
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'LPT2:nco'").get(mover.id), undefined);
   assert.equal((scopeFor(app.ctx, { id: mover.id }).permissions.LPT2 ?? 0) & PERMISSIONS.VIEW_RECORDS, 0);
   assert.match(lastEntry('move_member', mover.id)!.detail, /not carried: NCO/);
-  // Another Unit Manager carries it back and forth as before.
+  // Another Unit Manager carries it back and forth.
   assert.equal((await post(um2.token, `/api/org/team/${mover.id}/roles`, { role_id: 'LPT2:nco', unit_id: 'LPT2' })).status, 200);
   const back = await post(um2.token, `/api/org/units/LPT2/members/${mover.id}/move`, { to: 'LPT1' });
   assert.equal(back.status, 200, JSON.stringify(back.body));

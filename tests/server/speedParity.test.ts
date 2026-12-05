@@ -36,9 +36,7 @@ import { DEFAULT_METRICS, isSummable, type MetricsConfig } from '../../shared/co
 import type { AppContext, SessionUser } from '../../server/context.ts';
 import type { GoalProgress } from '../../shared/types.ts';
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The reference: the engine, the unit figures, goal progress and the handoff lists as they were on main at c9bedc6.
-// ---------------------------------------------------------------------------------------------------------------------
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -395,9 +393,7 @@ function byFirstNameWithinTies(list: ReadonlyArray<{ id: string; name: string; r
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Random entries, the same every run.
-// ---------------------------------------------------------------------------------------------------------------------
 
 function seeded(seed: number) {
   let s = seed >>> 0;
@@ -519,9 +515,7 @@ after(async () => { await app.close(); });
 
 const sessionUser = (id: string) => currentSessionUser(ctx, id)!;
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The engine and the unit figures.
-// ---------------------------------------------------------------------------------------------------------------------
 
 test('the measures of a row are what they were, whatever value types and units the rows name', () => {
   const r = seeded(7);
@@ -602,9 +596,7 @@ test('a series over more than a hundred thousand values still takes its largest 
   assert.equal(totalFor(measures.slice(0, 50_000), 'quantity:ulo', { aggregation: 'max' })!.value, refTotalFor(measures.slice(0, 50_000), 'quantity:ulo', { aggregation: 'max' })!.value);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Goal progress.
-// ---------------------------------------------------------------------------------------------------------------------
 
 function randomGoals(r: ReturnType<typeof seeded>, count: number): GoalRow[] {
   const at = new Date().toISOString();
@@ -712,7 +704,6 @@ test('entries counted on one day go in a unit\'s order: of two spans or two cour
     // On main the spans gave 7 by every plan seen; the courses gave 5 hours or 3 by the plan the statistics chose.
     assert.deepEqual([progress[0].current, progress[0].contributors], [7, ['activities:order-A', 'activities:order-B']]);
     assert.deepEqual([progress[1].current, progress[1].contributors], [3, ['trainings:order-D', 'trainings:order-C']]);
-    // A unit's read of the same two courses agrees.
     assert.deepEqual([progress[2].current, progress[2].contributors], [3, ['trainings:order-D', 'trainings:order-C']]);
   }
 });
@@ -730,9 +721,7 @@ test('goal lists read each source once, whatever the number of goals', () => {
   assert.ok(statements <= 2 * sources + 12, `${statements} statements for ${sources} sources`);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Handoff lists.
-// ---------------------------------------------------------------------------------------------------------------------
 
 test('who a case can be handed to is who it was, for one case and for a bulk selection', () => {
   const opUser = sessionUser(op.id);
@@ -767,11 +756,8 @@ test('people of the same rank and last name are listed by first name, then in th
   assert.deepEqual(reversedPlan(order), listed, 'the same when SQLite reverses what the plan decides');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Password hashing.
-// ---------------------------------------------------------------------------------------------------------------------
 
-/** Every .ts file under a directory. */
 const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? sources(path) : path.endsWith('.ts') ? [path] : [];
@@ -892,7 +878,6 @@ async function atFullStrength(work: (app: TestApp) => Promise<void>) {
   }
 }
 
-/** How long `work` took, with what it gave. */
 async function timed<T>(work: () => Promise<T>): Promise<{ result: T; ms: number }> {
   const started = performance.now();
   const result = await work();

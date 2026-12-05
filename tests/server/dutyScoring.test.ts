@@ -186,7 +186,6 @@ test('only a Unit Manager of the Unit Instance publishes or withdraws, and only 
   assert.equal(borrowed.status, 400);
   assert.match(borrowed.body.error, /does not have in use/);
   assert.equal((await post(g1lead.token, `/api/orgs/G1/duty-scoring/${scheduled.id}/withdraw`)).status, 404);
-  // A retired duty type is no longer scored by a new version.
   assert.equal((await call('PATCH', um.token, `/api/orgs/G8/duty-types/${types.SAF}`, { active: false })).status, 200);
   const retired = await post(um.token, '/api/orgs/G8/duty-scoring', policy({ effective_from: later, rules: [{ duty_type_id: types.SAF, method: 'per_day', points: 3 }] }));
   assert.equal(retired.status, 400);

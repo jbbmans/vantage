@@ -487,7 +487,6 @@ test('tasks, projects and goals take files, and the file is exactly as reachable
     const up = await put(table, rec.body.id, nguyen.token, 'sheet.png');
     assert.equal(up.status, 201, `${table} should take a file: ${JSON.stringify(up.body)}`);
 
-    // Somebody who can read the host record reads the file with it.
     const reader = await app.call('GET', `/api/records/${table}/${rec.body.id}/attachments`, { token: op.token });
     assert.equal(reader.status, 200, `${table}: a reader of the record lists the file`);
     assert.equal(reader.body.attachments.length, 1, `${table}: and sees exactly the one file`);
@@ -495,7 +494,6 @@ test('tasks, projects and goals take files, and the file is exactly as reachable
     assert.equal((await app.call('GET', `/api/records/${table}/${rec.body.id}/attachments`, { token: rivera.token })).status, 403,
       `${table}: a file does not widen who can see the record`);
 
-    // And somebody outside the unit can neither read nor delete it.
     assert.equal((await app.call('GET', `/api/records/${table}/${rec.body.id}/attachments`, { token: outsider.token })).status, 403);
     assert.equal((await app.call('DELETE', `/api/records/${table}/${rec.body.id}/attachments/${up.body.id}`, { token: outsider.token })).status, 403);
   }
@@ -506,6 +504,5 @@ test('tasks, projects and goals take files, and the file is exactly as reachable
   assert.equal(hidden.status, 201, JSON.stringify(hidden.body));
   assert.equal((await app.call('GET', `/api/records/tasks/${secret.body.id}/attachments`, { token: nguyen.token })).status, 403,
     'a file on a private task is not readable by a unit peer, even an SNCO');
-  // The owner still reaches their own.
   assert.equal((await app.call('GET', `/api/records/tasks/${secret.body.id}/attachments`, { token: rivera.token })).body.attachments.length, 1);
 });

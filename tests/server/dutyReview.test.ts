@@ -110,7 +110,6 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The rule
 
 test('the rule: a reviewer decides other Marines’ duty, nobody their own without named authority, and a frozen duty is not returned', () => {
@@ -151,7 +150,6 @@ test('the rule: a reviewer decides other Marines’ duty, nobody their own witho
   assert.equal(hasReviewOptions(NO_REVIEW_OPTIONS), false);
   assert.equal(hasReviewOptions(dutyReviewOptions(d('pending'), 'rev', reviewer)), true);
 
-  // What counts, and what an override may be.
   assert.equal(countedPoints({ approval_status: 'approved', approved_points: 4.5 }), 4.5);
   for (const status of ['pending', 'returned', 'rejected']) assert.equal(countedPoints({ approval_status: status, approved_points: 4.5 }), 0, status);
   assert.equal(isOverridden({ approval_status: 'approved', points_overridden_at: '2026-01-01' }), true);
@@ -183,7 +181,6 @@ test('the permissions: three for duty, the SNCO reviews, the SNCOIC overrides to
   assert.equal(has(PERMISSIONS.ADMINISTRATOR, PERMISSIONS.REVIEW_DUTY), true, 'full authority still reviews others’ duty');
   assert.equal(has(PERMISSIONS.ADMINISTRATOR | PERMISSIONS.APPROVE_OWN_DUTY, PERMISSIONS.APPROVE_OWN_DUTY), true, 'a role that names it gives it');
 
-  // In the database as seeded: the same.
   const seeded = app.ctx.db.prepare("SELECT key, permissions FROM roles WHERE unit_id = 'G8' AND is_system = 1").all() as Array<{ key: string; permissions: number }>;
   assert.ok(seeded.length >= 6);
   for (const r of seeded) assert.equal(r.permissions & PERMISSIONS.APPROVE_OWN_DUTY, 0, r.key);
@@ -216,7 +213,6 @@ test('review authority is held through the chain of command: Vantage access and 
   assert.deepEqual(dutyReviewUnits(scope([{ kind: 'role', bits: R | READ }])), ['U']);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Submit, pending review, approve / return / reject
 
 test('duty is submitted and waits: it counts nothing until a reviewer approves it, at the points it was scored under its own version', async () => {
@@ -226,14 +222,12 @@ test('duty is submitted and waits: it counts nothing until a reviewer approves i
   assert.equal(countedPoints(d as never), 0);
   assert.deepEqual(historyOf(d.id), [], 'recording it is not a review');
 
-  // What each reader may do comes with the duty.
   const forReviewer = await get(nguyen.token, `/api/records/duties/${d.id}`);
   assert.deepEqual(forReviewer.body.review, { ...NO_REVIEW_OPTIONS, approve: true, return: true, reject: true });
   assert.deepEqual((await get(top.token, `/api/records/duties/${d.id}`)).body.review, { ...NO_REVIEW_OPTIONS, approve: true, approve_with_points: true, return: true, reject: true });
   assert.deepEqual((await get(diaz.token, `/api/records/duties/${d.id}`)).body.review, NO_REVIEW_OPTIONS, 'reading it is not reviewing it');
   assert.deepEqual((await get(op.token, `/api/records/duties/${d.id}`)).body.review, { ...NO_REVIEW_OPTIONS, approve: true, approve_with_points: true, return: true, reject: true }, 'the Unit Leader reviews others’ duty');
 
-  // A decision is for the duty as the reviewer saw it.
   const stale = await review(nguyen.token, d.id, { action: 'approve', version: d.version + 5 });
   assert.equal(stale.status, 409, JSON.stringify(stale.body));
   assert.equal(stale.body.code, 'stale');
@@ -253,7 +247,6 @@ test('duty is submitted and waits: it counts nothing until a reviewer approves i
   assert.deepEqual([row.calculated_points, row.scoring_version, row.scoring_policy_id], [3, 1, V.v1]);
   assert.equal(countedPoints(row as never), 3);
 
-  // Kept: one line of history, one audit entry, and its Marine is told by its type and day, never its words.
   const history = historyOf(d.id);
   assert.equal(history.length, 1);
   assert.deepEqual([history[0].event, history[0].from_status, history[0].to_status, history[0].actor_id, history[0].unit_id, history[0].calculated_points, history[0].approved_points, history[0].scoring_version, history[0].override, history[0].by_owner, history[0].reason],
@@ -270,7 +263,6 @@ test('duty is submitted and waits: it counts nothing until a reviewer approves i
   assert.ok(!/Battalion|Quiet/.test(String(told[0].message) + told[0].title), 'never the duty’s words');
   assert.deepEqual(notesFor(nguyen.id, d.id), [], 'nobody is told of what they did themselves');
 
-  // Decided, it is not decided again, corrected or deleted.
   const twice = await review(top.token, d.id, { action: 'approve', version: row.version });
   assert.equal(twice.status, 409);
   assert.equal(twice.body.code, 'duty_not_pending');
@@ -282,7 +274,6 @@ test('duty is submitted and waits: it counts nothing until a reviewer approves i
 
 test('returned with a reason, a duty is corrected and goes back for review by itself; rejected, it stays until a reviewer reopens it', async () => {
   const d = await recorded(reyes.token, { title: 'DNCO, wrong times' });
-  // A return and a rejection say why.
   for (const action of ['return', 'reject']) {
     const bare = await review(nguyen.token, d.id, { action, version: d.version });
     assert.equal(bare.status, 400, action);
@@ -300,10 +291,8 @@ test('returned with a reason, a duty is corrected and goes back for review by it
   const told = notesFor(reyes.id, d.id);
   assert.match(told.at(-1)!.title, /returned your duty for correction$/);
   assert.ok(!`${told.at(-1)!.title} ${told.at(-1)!.message}`.includes('relieved'), 'the reason is read on the duty, not in a notification');
-  // Returned is not decided: it is not approved or rejected from there.
   assert.equal((await review(nguyen.token, d.id, { action: 'approve', version: returned.version })).body.code, 'duty_not_pending');
 
-  // Correcting it sends it back, in the same save.
   const fixed = await put(reyes.token, `/api/records/duties/${d.id}`, { end_time: '1700', version: returned.version });
   assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
   assert.deepEqual([fixed.body.approval_status, fixed.body.hours, fixed.body.review_reason, fixed.body.reviewed_by, fixed.body.approved_points], ['pending', 9, null, null, null]);
@@ -326,7 +315,6 @@ test('returned with a reason, a duty is corrected and goes back for review by it
   assert.equal(sent.approval_status, 'pending');
   assert.equal((await review(reyes.token, d.id, { action: 'resubmit', version: sent.version })).body.code, 'duty_not_returned');
 
-  // Rejected: it stays as decided, for everyone, until a reviewer takes the decision back and says why.
   const rejected = await decide(nguyen.token, d.id, 'reject', { reason: 'Not on the duty roster for that day.' });
   assert.deepEqual([rejected.approval_status, rejected.review_reason], ['rejected', 'Not on the duty roster for that day.']);
   assert.match(notesFor(reyes.id, d.id).at(-1)!.title, /rejected your duty$/);
@@ -357,7 +345,6 @@ test('returned with a reason, a duty is corrected and goes back for review by it
   assert.match(auditOf('duty_reopened', d.id).at(-1)!.detail, /was approved; approved points \d+(\.\d+)? withdrawn/);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Who may decide
 
 test('a correction that scores a returned duty again sends it back at its new score, and its history says so', async () => {
@@ -398,7 +385,6 @@ test('a duty’s words are never the marker a retention schedule leaves, so nobo
   assert.match(staged.body.rows[0].reason, /Say it another way/);
   assert.equal(staged.body.counts.update, 0);
   assert.equal(rowOf('duties', d.id)!.notes, 'As stood.');
-  // So it stays where its reviewers see it and can decide it.
   const queue = await get(nguyen.token, '/api/record/duty/review-queue');
   assert.ok(queue.body.items.some((i: Record<string, any>) => i.id === d.id));
   assert.equal((await decide(nguyen.token, d.id, 'approve')).approval_status, 'approved');
@@ -461,10 +447,8 @@ test('nobody decides their own duty by reviewing: not its Marine, not an SNCO, n
     assert.equal((await review(person.token, d.id, { action: 'approve', points: 99, reason: 'Mine.', version: d.version })).body.code, 'duty_own_review', who);
     assert.equal(rowOf('duties', d.id)!.approval_status, 'pending', who);
     assert.deepEqual(historyOf(d.id), [], who);
-    // Their own duty is not in their own queue either.
     const queue = await get(person.token, '/api/record/duty/review-queue');
     assert.ok(!queue.body.items.some((i: { id: string }) => i.id === d.id), who);
-    // Someone else decides it. Once approved, its own Marine still changes nothing about it.
     const other = person.id === top.id ? op : top;
     const approved = await decide(other.token, d.id, 'approve');
     assert.equal((await review(person.token, d.id, { action: 'change_points', points: 99, reason: 'Mine.', version: approved.version })).body.code, 'duty_own_review', who);
@@ -515,7 +499,6 @@ test('approving your own duty takes a role that names it, which someone else gra
   assert.equal(handed.status, 403, JSON.stringify(handed.body));
   assert.equal(handed.body.code, 'delegation');
 
-  // Without it: refused. Granted by the Unit Leader to another Marine: theirs.
   const before_ = await recorded(okafor.token, { title: 'Before the grant' });
   assert.equal((await review(okafor.token, before_.id, { action: 'approve', version: before_.version })).body.code, 'duty_own_review');
   const grant = await post(op.token, `/api/org/team/${okafor.id}/roles`, { role_id: selfApprover.id, unit_id: 'G8' });
@@ -553,7 +536,6 @@ test('approving your own duty takes a role that names it, which someone else gra
   assert.equal((await decide(op.token, mineToo.id, 'approve')).approval_status, 'approved');
   app.ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ? AND role_id = ?').run(op.id, selfApprover.id);
 
-  // Taken away, it is gone.
   assert.equal((await del(op.token, `/api/org/team/${okafor.id}/roles/${encodeURIComponent(selfApprover.id)}`)).status, 200);
   okafor.token = await login('rvokafor');
   const after_ = await recorded(okafor.token, { title: 'After the role was removed' });
@@ -565,9 +547,9 @@ test('a role names approving your own duty when it is made, never afterwards, an
   const permissionsOf = (id: string) => (rowOf('roles', id)!.permissions as number);
   const mayApproveOwn = async (token: string, id: string) => (await get(token, `/api/records/duties/${id}`)).body.review.approve as boolean;
 
-  // Found in review (2026-11-10): a leader above a unit, who is not in it and so holds none of its roles, put the
-  // permission in its default role and then joined with a join code of their own, which hands out that role.
-  // The SNCOIC makes the cell and leads it; G-8's leader has full authority over it from above.
+  // A leader above a unit, who is not in it and so holds none of its roles, puts the permission in its default role and
+  // then joins with a join code of their own, which hands out that role. The SNCOIC makes the cell and leads it; G-8's
+  // leader has full authority over it from above.
   const cell = await post(top.token, '/api/org/units', { name: 'Self-approval Cell', code: 'G8SA', parent_id: 'G8' });
   assert.equal(cell.status, 201, JSON.stringify(cell.body));
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'G8SA'").get(op.id), undefined, 'the leader above is not a member of the cell');
@@ -693,7 +675,6 @@ test('a decision is told only to people who can still open the duty: a reviewer 
   assert.equal((await get(nguyen.token, `/api/records/duties/${second.id}`)).status, 200);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Calculated points and approved points
 
 test('approved points apart from the calculated ones take the override permission and a reason, are kept with who and why, and never rescore the duty', async () => {
@@ -702,7 +683,6 @@ test('approved points apart from the calculated ones take the override permissio
   const denied = await review(nguyen.token, d.id, { action: 'approve', points: 5, reason: 'Short notice.', version: d.version });
   assert.equal(denied.status, 403);
   assert.equal(denied.body.code, 'duty_override_forbidden');
-  // With it: a reason, and points that are points.
   const bare = await review(top.token, d.id, { action: 'approve', points: 5, version: d.version });
   assert.equal(bare.status, 400);
   assert.equal(bare.body.fieldErrors.reason, 'Required.');
@@ -723,7 +703,6 @@ test('approved points apart from the calculated ones take the override permissio
   assert.deepEqual([history[0].event, history[0].calculated_points, history[0].approved_points, history[0].override, history[0].reason], ['approved', 3, 5, 1, 'Stood on two hours’ notice.']);
   assert.match(auditOf('duty_approved', d.id)[0].detail, /calculated 3; approved 5 \(override, reason given\); scoring version 1/);
   assert.ok(!auditOf('duty_approved', d.id)[0].detail.includes('notice'), 'the reason is on the duty, not in the trail');
-  // Its Marine reads who set them apart and why.
   const mine = await get(reyes.token, `/api/records/duties/${d.id}`);
   assert.match(String(mine.body.overrider_name), /GySgt Alvarez/);
   assert.equal(mine.body.points_override_reason, 'Stood on two hours’ notice.');
@@ -733,7 +712,6 @@ test('approved points apart from the calculated ones take the override permissio
   assert.deepEqual([same.approved_points, same.points_override_reason, rowOf('duties', plain.id)!.points_overridden_at], [3, null, null]);
   assert.equal(historyOf(plain.id)[0].override, 0);
 
-  // After approval: changing the points is the same authority, the same reason, and never a reviewer's without it.
   assert.equal((await review(nguyen.token, d.id, { action: 'change_points', points: 4, reason: 'x', version: row.version })).body.code, 'duty_override_forbidden');
   assert.equal((await review(top.token, d.id, { action: 'change_points', points: 4, version: row.version })).body.fieldErrors.reason, 'Required.');
   assert.equal((await review(top.token, d.id, { action: 'change_points', reason: 'x', version: row.version })).body.fieldErrors.points, 'Required.');
@@ -751,7 +729,6 @@ test('approved points apart from the calculated ones take the override permissio
   assert.equal(history[2].reason, 'The roster had it after all.');
   assert.equal(auditOf('duty_points_changed', d.id).length, 2);
   assert.match(auditOf('duty_points_changed', d.id)[1].detail, /override withdrawn/);
-  // Through all of it the duty kept the points and the version it was scored under.
   assert.deepEqual([end.calculated_points, end.scoring_version, end.scoring_policy_id], [3, 1, V.v1]);
   assert.ok(history.every((h) => h.calculated_points === 3 && h.scoring_version === 1));
 
@@ -776,7 +753,6 @@ test('a later scoring version never changes a decided or waiting duty, and a dut
   const approved = await decide(nguyen.token, march.id, 'approve');
   assert.deepEqual([approved.calculated_points, approved.approved_points, approved.scoring_version], [3, 3, 1], 'approved now, at what version 1 gave it then');
   assert.deepEqual([rowOf('duties', july.id)!.approved_points, rowOf('duties', july.id)!.scoring_version], [2, 2]);
-  // Reopened and approved again: still its own version's points.
   await decide(top.token, july.id, 'reopen', { reason: 'Checking.' });
   assert.deepEqual([(await decide(top.token, july.id, 'approve')).approved_points, rowOf('duties', july.id)!.scoring_version], [2, 2]);
 
@@ -787,12 +763,10 @@ test('a later scoring version never changes a decided or waiting duty, and a dut
   assert.deepEqual([ok.approval_status, ok.approved_points], ['approved', null]);
   assert.equal(countedPoints(ok as never), 0);
   assert.match(auditOf('duty_approved', early.id)[0].detail, /calculated none; approved none; scoring version none/);
-  // Someone with the authority may give it points, and says why.
   const given = await decide(top.token, early.id, 'change_points', { points: 2, reason: 'Stood before the policy; the commander’s standing figure.' });
   assert.deepEqual([given.approved_points, given.calculated_points], [2, null]);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The queue and the history
 
 test('the review queue is duty waiting for the caller’s decision: their units, longest-waiting first, never their own, and read on the record', async () => {
@@ -821,15 +795,12 @@ test('the review queue is duty waiting for the caller’s decision: their units,
   assert.deepEqual((await get(top.token, '/api/record/duty/review-queue?unit_id=G1')).body.items, []);
   assert.equal(queue.body.reviewer, true);
   assert.equal((await get(top.token, '/api/record/duty/review-queue?unit_id=G8')).body.total, 3);
-  // Nobody who does not review has one: a reader, the duty's Marine, another Unit Instance's lead (who leads only G-1).
   for (const token of [diaz.token, reyes.token]) assert.deepEqual((await get(token, '/api/record/duty/review-queue')).body, { items: [], total: 0, units: [], reviewer: false });
   assert.ok(!(await get(g1lead.token, '/api/record/duty/review-queue')).body.items.some((i: { unit_id: string }) => i.unit_id === 'G8'));
   assert.equal((await app.call('GET', '/api/record/duty/review-queue')).status, 401);
-  // Decided, or in the recycle bin, it leaves the queue.
   await decide(nguyen.token, first.id, 'approve');
   assert.equal((await del(okafor.token, `/api/records/duties/${second.id}`)).status, 200);
   assert.deepEqual((await get(nguyen.token, '/api/record/duty/review-queue')).body, { items: [], total: 0, units: [], reviewer: true }, 'a reviewer with nothing waiting is still a reviewer');
-  // A duty in the recycle bin is not decided there.
   assert.equal((await review(nguyen.token, second.id, { action: 'approve', version: rowOf('duties', second.id)!.version })).status, 404);
 
   // Authority in a unit reaches the units beneath it: an SNCO of G-8 reviews duty stood in its section.
@@ -888,7 +859,6 @@ test('a duty’s review history is for whoever may read the duty, names who deci
   assert.deepEqual(instanceBoundaryViolations(app.ctx.db), {});
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Where a reviewed duty may and may not go
 
 test('frozen when its Marine left the unit, a duty is approved or rejected by its reviewers, never returned, and never by the Marine', async () => {
@@ -914,7 +884,6 @@ test('frozen when its Marine left the unit, a duty is approved or rejected by it
   assert.equal(back.body.code, 'duty_frozen');
   assert.equal((await decide(nguyen.token, a.id, 'approve')).approval_status, 'approved');
   assert.equal((await decide(nguyen.token, b.id, 'reject', { reason: 'Not on the roster.' })).approval_status, 'rejected');
-  // Reopened, it is still not one to return: its reviewers decide it.
   const reopened = await decide(top.token, b.id, 'reopen', { reason: 'Decide it again.' });
   assert.deepEqual([reopened.review.return, reopened.review.approve, reopened.review.reject], [false, true, true]);
 
@@ -1012,7 +981,6 @@ test('a reviewed duty keeps its history where it is: no undo of the move that ma
   for (const column of DUTY_REVIEW_COLUMNS) assert.deepEqual(now_[column], held[column], column);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Where it shows, and what leaves with it
 
 test('the Duty report and every export tell approved points from calculated points, and only approved duty counts', async () => {
@@ -1047,13 +1015,11 @@ test('the Duty report and every export tell approved points from calculated poin
   const counted = (tally.rows as Array<Record<string, any>>).map((r) => Number(r.counted));
   assert.deepEqual(counted, [...counted].sort((a, b) => b - a), 'ranked by what counts');
 
-  // The Marine's page carries each duty's review for the reader.
   const page = await get(nguyen.token, `/api/org/team/${reyes.id}`);
   assert.equal(page.status, 200, JSON.stringify(page.body).slice(0, 300));
   const waiting = (page.body.duties as Array<Record<string, any>>).find((x) => x.approval_status === 'pending');
   assert.ok(waiting && waiting.review.approve === true && waiting.review.return === true, JSON.stringify(waiting?.review));
 
-  // One's own copy: each duty with its approved points and who decided, and the history of every review.
   const archive = await get(reyes.token, '/api/me/export?format=json&sections=duty');
   assert.equal(archive.status, 200, String(archive.text).slice(0, 300));
   const exported = JSON.parse(archive.text);
@@ -1108,7 +1074,6 @@ test('an instance archive carries the review history whole, and one from before 
     assert.equal(roles['G8:snco'] & R, 0, 'not handed back');
     assert.equal(roles['G8:sncoic'] & (R | O), R | O);
     assert.deepEqual(instanceBoundaryViolations(fresh.ctx.db), {});
-    // The history is kept as written on the new host too.
     assert.throws(() => fresh.ctx.db.prepare("UPDATE duty_reviews SET to_status = 'approved' WHERE id = ?").run(history[0].id), /a duty review is kept as it was written/);
   } finally { await fresh.close(); }
 
@@ -1153,11 +1118,9 @@ test('retention: an anonymized duty keeps its decision and its points, loses its
   // A duty never overridden has no override reason to redact, and its table rule still holds.
   const plainAfter = rowOf('duties', plain.id)!;
   assert.deepEqual([plainAfter.title, plainAfter.points_override_reason, plainAfter.points_overridden_at, plainAfter.approved_points], [REDACTED, null, null, plainAfter.calculated_points]);
-  // A second run finds nothing more to do, and breaks nothing.
   runDisposition(app.ctx, { orgId: 'G8', dryRun: false, actorId: op.id });
   assert.equal(rowOf('duties', d.id)!.points_override_reason, REDACTED);
 
-  // Read back: nobody is named, on the duty or in its history; the reasons read as redacted.
   const read = await get(nguyen.token, `/api/records/duties/${d.id}`);
   assert.equal(read.status, 200);
   for (const key of ['subject_name', 'reviewer_name', 'overrider_name', 'recorder_name']) assert.ok(!(key in read.body), key);
@@ -1173,7 +1136,6 @@ test('retention: an anonymized duty keeps its decision and its points, loses its
     assert.equal(res.status, 403, action);
     assert.equal(res.body.code, 'duty_anonymized', action);
   }
-  // Its owner's own copy names nobody either.
   const archive = JSON.parse((await get(reyes.token, '/api/me/export?format=json&sections=duty')).text);
   const copy = (archive.records.duties as Array<Record<string, any>>).find((x) => x.id === d.id)!;
   for (const key of ['reviewer_label', 'overrider_label', 'recorder_label']) assert.ok(!(key in copy), key);

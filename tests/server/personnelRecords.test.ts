@@ -86,7 +86,6 @@ test('a leader fills a billet from the list, dates the assignment, names a super
   assert.equal(entry.subject_id, alpha.id);
   assert.match(entry.detail, /billet/); assert.match(entry.detail, /PCS orders/);
 
-  // Saving the same again changes nothing and writes no history.
   const before = events(alpha.id).length;
   const again = await put(op.token, `/api/org/units/G8/members/${alpha.id}`, { billet_id: billetId, supervisor_id: charlie.id });
   assert.deepEqual(again.body.changed, []);
@@ -119,10 +118,8 @@ test('the record reads as one: assignments, team, supervisor, the chain above th
   assert.ok(body.history.periods.length >= 1);
   assert.ok(body.records, 'the unit leader opens their records, so sees the counts');
   assert.equal(body.canOpenRecords, true);
-  // Charlie sees that they supervise Alpha.
   const theirs = await get(op.token, `/api/org/team/${charlie.id}/personnel`);
   assert.deepEqual(theirs.body.instances[0].supervises.map((p: any) => p.id), [alpha.id]);
-  // Opening someone else's personnel record is audited; one's own is not.
   assert.ok(audits('view_personnel').some((a) => a.subject_id === alpha.id && a.actor_id === op.id));
   const own = await get(alpha.token, `/api/org/team/${alpha.id}/personnel`);
   assert.equal(own.status, 200);
@@ -155,14 +152,13 @@ test('who may read what: a roster reader sees the record without account, histor
   assert.equal((await get(manager.token, `/api/org/team/${alpha.id}`)).status, 403, 'and their records stay closed to them');
   const set = await put(manager.token, `/api/org/units/G8/members/${alpha.id}`, { assignment_end: '2027-10-31' });
   assert.equal(set.status, 200, JSON.stringify(set.body));
-  // They correct a rank too, which now takes managing the Marine rather than reading their records.
+  // Correcting a rank takes managing the Marine rather than reading their records.
   const rank = await put(manager.token, `/api/org/team/${alpha.id}/profile`, { rank_id: 'Cpl' });
   assert.equal(rank.status, 200, JSON.stringify(rank.body));
   const changed = events(alpha.id, 'rank').at(-1)!;
   assert.equal(changed.to_value, 'Cpl'); assert.equal(changed.source, 'leader'); assert.equal(changed.actor_id, manager.id);
   assert.equal(changed.org_id, null, 'a rank is the person’s wherever they serve');
 
-  // A plain member sees nobody's record but their own; another Unit Instance sees nothing of G8's Marines.
   assert.equal((await get(delta.token, `/api/org/team/${alpha.id}/personnel`)).status, 403);
   assert.equal((await get(g1lead.token, `/api/org/team/${alpha.id}/personnel`)).status, 403);
   assert.equal((await put(g1lead.token, `/api/org/units/G8/members/${alpha.id}`, { checked_in_on: '2026-01-01' })).status, 403);
@@ -177,7 +173,7 @@ test('nobody changes their own assignment, nor that of someone at or above them'
   // A Unit Manager sits at the unit leader's position, not above it.
   const up = await put(manager.token, `/api/org/units/G8/members/${op.id}`, { checked_in_on: '2026-10-01' });
   assert.equal(up.status, 403); assert.equal(up.body.code, 'hierarchy');
-  // A Marine may still type their own billet, as before; it carries no list link.
+  // A Marine may type their own billet; it carries no list link.
   const sncoic = await person('sncoic', 'G8', 'sncoic');
   const typed = await put(sncoic.token, `/api/org/units/G8/members/${sncoic.id}`, { billet: 'Admin Chief' });
   assert.equal(typed.status, 200, JSON.stringify(typed.body));
@@ -303,7 +299,6 @@ test('a bulk change is previewed, applied all or nothing, audited as one batch a
   const outside = await post(op.token, `/api/org/units/${bud}/personnel/bulk`, { items: [items[0]], action: 'checked_in', value: null });
   assert.equal(outside.status, 409); assert.equal(outside.body.results[0].code, 'outside_view');
 
-  // A billet from the list, a responsibility, and a move, each as its single change would be.
   const billet = await post(op.token, '/api/org/units/G8/personnel/bulk', { items: [items[0]], action: 'billet', value: billetId });
   assert.equal(billet.status, 200, JSON.stringify(billet.body));
   const resp = await post(op.token, '/api/org/units/G8/personnel/bulk', { items, action: 'responsibility', value: 'Voting Assistance Officer' });
@@ -339,7 +334,6 @@ test('the history names every path that changes a personnel fact: the Marine, Va
   assert.equal((await put(delta.token, '/api/me/profile', { mos: '3451' })).status, 200);
   const mos = events(delta.id, 'mos').at(-1)!;
   assert.equal(mos.source, 'self'); assert.equal(mos.actor_id, delta.id);
-  // Vantage support deactivates and reactivates an account; both are in the history, with the reason given.
   const golf = await person('golf', 'G8');
   const off = await post(op.token, `/api/platform/accounts/${golf.id}/deactivate`, { reason: 'Separated, awaiting the roster' });
   assert.equal(off.status, 200, JSON.stringify(off.body));
@@ -448,7 +442,6 @@ test('a deactivated account stays on the roster and record of those who manage i
   // To a reader who does not manage them, the account is gone, as everywhere else.
   assert.equal((await get(charlie.token, `/api/org/team/${hotel.id}/personnel`)).status, 404);
   assert.ok(!(await get(charlie.token, '/api/org/units/G8/personnel')).body.rows.some((r: any) => r.id === hotel.id));
-  // Their manager can still change their assignment, and remove them.
   assert.equal((await put(op.token, `/api/org/units/G8/members/${hotel.id}`, { assignment_end: '2026-12-31' })).status, 200);
 
   assert.equal((await get(op.token, `/api/org/team/${delta.id}/personnel`)).body.account.mfa, false);
@@ -514,7 +507,6 @@ test('rows from teams the reader cannot see never crowd the reader’s own out o
   assert.ok(read.body.history.events.every((e: any) => e.unit_id !== bud), 'and nothing from a team they cannot see');
   assert.ok(read.body.history.periods.some((p: any) => p.unit_id === dsb));
   assert.ok(read.body.history.periods.every((p: any) => p.unit_id !== bud));
-  // The member page's history follows the same rule.
   const page = await get(juliet.token, `/api/org/team/${kilo.id}`);
   if (page.status === 200) assert.ok(page.body.history.some((p: any) => p.unit_id === dsb));
 });

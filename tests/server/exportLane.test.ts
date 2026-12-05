@@ -299,7 +299,7 @@ test('a report about another Marine is in the access log of the units it read on
     assert.deepEqual(entries.map((e) => e.action), ['build_report', action], path);
     assert.deepEqual([entries[0].unit_id, entries[0].subject_id], ['G8', marine.id], path);
   }
-  // A report answered now logs the read as it is made, as before.
+  // A report answered now logs the read as it is made.
   const from = lastSeq();
   assert.equal((await app.call('GET', `/api/reports?${about}`, { token: reader.token })).status, 200);
   assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'build_report' AND actor_id = ? AND seq > ?").get(reader.id, from) as { n: number }).n, 1);
@@ -416,7 +416,6 @@ test('a file past what a spool holds in memory is written to a private file, str
   await spool.discard();
   assert.equal(existsSync(dir), false, 'discarding it removes its directory');
 
-  // A large unit export goes the same way through the route.
   const extra = app.ctx.db.prepare(`INSERT INTO activities (id, user_id, unit_id, date, title, category, quantity, unit_label, status, visibility, notes, created_at, updated_at, version)
                                     VALUES (?, ?, 'G8', ?, ?, 'Fiscal & Financial', 1, 'ULOs', 'completed', 'unit', ?, ?, ?, 1)`);
   const at = new Date().toISOString();

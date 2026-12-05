@@ -268,7 +268,6 @@ test('B15b: a first sighting already marked Separated turns off the account it m
   assert.equal(active(1), 1);
   assert.ok(!app.ctx.db.prepare('SELECT 1 FROM personnel_roster WHERE edipi = ?').get(edipi(1)), 'a held-back first sighting is not written, so the next extract raises it again');
 
-  // One of six: written as separated, and the account turned off.
   const plan = planSync(app.ctx, 'G8', parseRoster(roster({ 1: 'Separated' }, 6)).rows, 'MCTFS');
   assert.equal(plan.massSeparation, undefined);
   assert.deepEqual(plan.separations.map((s) => [s.edipi, s.listed]), [[edipi(1), true]]);
@@ -277,7 +276,6 @@ test('B15b: a first sighting already marked Separated turns off the account it m
   assert.equal(active(2), 1);
   assert.equal((app.ctx.db.prepare('SELECT status FROM personnel_roster WHERE edipi = ?').get(edipi(1)) as { status: string }).status, 'separated');
 
-  // Listed active the next time, the roster's deactivation is undone.
   applySync(app.ctx, planSync(app.ctx, 'G8', parseRoster(roster({}, 6)).rows, 'MCTFS'), null);
   assert.equal(active(1), 1);
 });

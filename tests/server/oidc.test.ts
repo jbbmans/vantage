@@ -70,7 +70,6 @@ async function begin(app: TestApp, idp: Idp, claims: (nonce: string) => Record<s
   return { start: location, startResponse: start, jar, code, state };
 }
 
-/** The provider's return reaching a browser holding `jar`. */
 const finish = (app: TestApp, code: string, state: string, jar: string, headers: Record<string, string> = {}) =>
   fetch(`${app.base}/api/auth/oidc/callback?code=${code}&state=${encodeURIComponent(state)}`, { redirect: 'manual', headers: { ...(jar ? { cookie: jar } : {}), ...headers } });
 
@@ -119,7 +118,6 @@ test('an organization sign-in links the existing account by email the first time
     assert.equal(second.callback!.headers.get('location'), '/');
     assert.ok(cookieOf(second.callback!).includes('vantage_session='));
 
-    // A callback replayed with the same state is refused.
     const replay = await fetch(`${app.base}/api/auth/oidc/callback?code=${second.code}&state=${encodeURIComponent(second.state!)}`, { redirect: 'manual' });
     assert.equal(replay.headers.get('location'), '/login?sso_error=oidc_state');
     assert.equal(cookieOf(replay).includes('vantage_session='), false);
@@ -186,7 +184,6 @@ test('a first sign-in found by its address takes the account alone: a password, 
     assert.equal((await app.call('POST', '/api/auth/forgot', { body: { identifier: 'mallory' } })).status, 200);
     assert.equal((await app.call('GET', '/api/me', { token: planted.token })).status, 200);
 
-    // The person who holds the address signs in through the organization for the first time.
     const sso = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'subject-avery', email: 'jordan.avery@example.mil', email_verified: true, name: 'Jordan Avery' }));
     assert.equal(sso.callback!.status, 302);
     const cookie = cookieOf(sso.callback!);
@@ -244,12 +241,10 @@ test('where cards sign in too, an account found by its address that carries an E
     assert.equal((await app.login('mallory')).status, 200, 'the account is as it was');
     const rejected = db.prepare("SELECT detail FROM audit_log WHERE action = 'oidc_rejected' ORDER BY seq DESC LIMIT 1").get() as { detail: string };
     assert.match(rejected.detail, /^oidc_card_bound/);
-    // Another DoD ID asserted is refused the same way.
     const other = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'subject-avery', email: 'jordan.avery@example.mil', email_verified: true, edipi: '1098765432' }));
     assert.equal(other.callback!.headers.get('location'), '/login?sso_error=oidc_card_bound');
     assert.equal(subjectOf(), null);
 
-    // The card's own holder, asserted by the provider, takes it, and the card stays theirs.
     const owner = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'subject-avery', email: 'jordan.avery@example.mil', email_verified: true, edipi: '1234567890' }));
     assert.equal(sessionCookie(owner.callback!), true);
     assert.equal(subjectOf(), 'subject-avery');
@@ -347,13 +342,11 @@ test('a return carried to another browser is refused before anything is spent, l
     assert.equal(sessionCookie(carried), false, 'no session in the browser it was carried to');
     assert.equal(linked(app), 0, 'and no account linked');
     assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 1, 'only the operator’s own session');
-    // Missing and altered bindings are refused the same way.
     assert.equal((await finish(app, a.code!, a.state!, '')).headers.get('location'), '/login?sso_error=oidc_browser');
     const altered = a.jar.slice(0, -1) + (a.jar.endsWith('A') ? 'B' : 'A');
     assert.equal((await finish(app, a.code!, a.state!, altered)).headers.get('location'), '/login?sso_error=oidc_browser');
     assert.equal(linked(app), 0);
 
-    // In the browser that began it, it still finishes, once.
     const own = await finish(app, a.code!, a.state!, a.jar);
     assert.equal(own.status, 302);
     assert.equal(own.headers.get('location'), '/');
@@ -398,7 +391,6 @@ test('an expired sign-in or one begun before browsers were bound is refused; tab
     assert.ok(sessionCookie(two));
     assert.match(two.headers.getSetCookie().join('\n'), /vantage_oidc=;/, 'cleared once nothing is pending');
 
-    // A browser keeps a bounded number of sign-ins in progress.
     let jar = '';
     resetLimiters();
     for (let i = 0; i < PENDING_PER_BROWSER + 3; i++) {
@@ -435,10 +427,8 @@ test('a sign-in begun under another name for the server moves to the configured 
     // Cookies ignore ports, so a port a proxy adds or strips moves nothing.
     const ported = await begin(app, idp, claimsFor(idp.issuer), { query: '?consent=1', headers: { 'x-forwarded-host': `${configured.hostname}:8443` } });
     assert.ok(ported.start.startsWith(idp.issuer), ported.start);
-    // The target is the configuration's, whatever the request claims to be.
     const spoofed = await fetch(`${app.base}/api/auth/oidc/start`, { redirect: 'manual', headers: { 'x-forwarded-host': 'evil.example' } });
     assert.equal(new URL(String(spoofed.headers.get('location'))).origin, configured.origin);
-    // On the configured address it begins, binds this browser, and the provider is told to return there.
     const there = await begin(app, idp, claimsFor(idp.issuer), { query: '?consent=1' });
     assert.ok(there.start.startsWith(idp.issuer));
     assert.equal(new URL(there.start).searchParams.get('redirect_uri'), `${configured.origin}/api/auth/oidc/callback`);
@@ -466,7 +456,6 @@ test('over HTTPS the binding is a __Host- cookie; a return on another face is re
     // A plain cookie of the same purpose does not stand in for it over HTTPS.
     const plain = started.jar.replace('__Host-vantage_oidc=', 'vantage_oidc=');
     assert.equal((await finish(app, started.code!, started.state!, plain, on(APP))).headers.get('location'), '/login?sso_error=oidc_browser');
-    // Begun on the app, returned on the console, even carrying the cookie: refused, and still good on the app.
     const crossed = await finish(app, started.code!, started.state!, started.jar, on(CONSOLE));
     assert.match(String(crossed.headers.get('location')), /sso_error=oidc_browser/);
     assert.equal(sessionCookie(crossed), false);
@@ -474,7 +463,6 @@ test('over HTTPS the binding is a __Host- cookie; a return on another face is re
     assert.equal(back.headers.get('location'), '/');
     assert.ok(sessionCookie(back));
 
-    // The console's own sign-in, for its owner, begins and ends on the console.
     const consoleSignIn = await signIn(app, idp, claimsFor(idp.issuer), { headers: on(CONSOLE) });
     assert.equal(new URL(consoleSignIn.start).searchParams.get('redirect_uri'), `https://${CONSOLE}/api/auth/oidc/callback`);
     assert.equal(consoleSignIn.callback!.status, 302);

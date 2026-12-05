@@ -213,13 +213,11 @@ test('reset and expiry remove a workspace whole and leave the audit chain intact
     assert.deepEqual(app.ctx.db.pragma('foreign_key_check'), []);
     assert.equal(verifyAuditChain(app.ctx).ok, true, 'the demo audit chain is resealed after removal');
 
-    // Capacity is stated, not silently exceeded.
     await start(app);
     const full = await app.call('POST', '/api/demo/start', { headers: H });
     assert.equal(full.status, 503);
     assert.equal(full.body.code, 'demo_full');
 
-    // Expiry.
     app.ctx.db.prepare("UPDATE demo_workspaces SET expires_at = '2000-01-01T00:00:00.000Z'").run();
     assert.equal(purgeExpired(app.ctx), 2);
     assert.equal((await app.call('GET', '/api/me', { token: reset.body.token })).status, 401);

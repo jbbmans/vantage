@@ -138,7 +138,6 @@ test('the inventory is built from the live schema and names its own gaps', async
     const op = await app.setupOperator();
     saveSchedule(app.ctx, 'G8', { record_type: 'counselings', retain_days: 1825, disposition: 'review', enabled: true, authority: 'SSIC 1610' }, op.id);
 
-    // An organization's inventory carries its own schedules.
     const inv = buildInventory(app.ctx, 'G8');
     const users = inv.tables.find((t) => t.table === 'users')!;
     assert.ok(users.purpose, 'a declared table carries its purpose');
@@ -385,7 +384,6 @@ test('a record anonymized before its discussion went with its words has the disc
     assert.equal(runs(), 1, 'the run is audited');
     assert.match((db.prepare("SELECT detail FROM disposition_runs WHERE record_type = 'activities' AND dry_run = 0").get() as { detail: string }).detail, /discussion on 1 record anonymized earlier redacted/);
 
-    // Nothing is left to take: the next run changes nothing and audits nothing.
     const after = comments();
     const again = runDisposition(app.ctx, { orgId: 'G8', dryRun: false, actorId: op.id }).lines.find((l) => l.record_type === 'activities')!;
     assert.deepEqual([again.eligible, again.acted, again.discussions], [0, 0, undefined]);

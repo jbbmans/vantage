@@ -304,12 +304,10 @@ test('a sync threads on provider ids, imports each message once, and resumes whe
     assert.equal(first.threadsCreated, 2, 'the conversation id groups a thread, not the subject line');
     assert.equal(first.deltaStored, true);
 
-    // The remote image in every synced body was blocked on the way in.
     const blocked = fresh.ctx.db.prepare('SELECT COUNT(*) AS n FROM thread_messages WHERE blocked_remote_images = 1').get() as { n: number };
     assert.equal(blocked.n, 3);
     assert.ok(!JSON.stringify(fresh.ctx.db.prepare('SELECT body_html FROM thread_messages').all()).includes('tracker.example'));
 
-    // Running it again over the same messages stores nothing new.
     call = 0;
     const second = await syncMailbox(fresh.ctx, user, connectorId, async () => pages[call++], { visibility: 'private' });
     assert.equal(second.stored, 0);

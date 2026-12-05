@@ -36,9 +36,9 @@ function putBack(entry: FixtureEntry, path: string) {
 }
 
 test('the fixtures are the release tag and the main builds frozen since, each the file its manifest records', () => {
-  // The release tag and the two main builds the plan named, then main before migration 044 (the JEPES inputs), before
-  // 045 (the fitness reports), before 046 (team messages), before 047 (setting history and announcements) and before 048
-  // (saved job runs and daily counts).
+  // The release tag and two main builds, then main before migration 044 (the JEPES inputs), before 045 (the fitness
+  // reports), before 046 (team messages), before 047 (setting history and announcements) and before 048 (saved job runs
+  // and daily counts).
   assert.deepEqual(manifest.fixtures.map((f) => [f.ref, f.schema]), [['v5.0.0', 14], ['2b2ccf2', 22], ['caebfab', 42], ['eb0f5ca', 43], ['7be00d3', 44], ['4594c2b', 45], ['4e14a97', 46], ['88b6c12', 47]]);
   for (const entry of manifest.fixtures) {
     assert.ok(fixtureIntact(entry), `${entry.file} is the file frozen from ${entry.ref}; fixtures are never written again`);
@@ -86,7 +86,6 @@ test('an upgrade keeps a checked, private copy first, with every row, and leaves
       const db = openDatabase(path, { upgradeCopy: { dir: copies, keep: 3 } });
       let copyFile: string;
       try {
-        // The copy: owner-only, its SHA-256 beside it, at the old schema with every row.
         const [name] = upgradeCopiesIn(copies);
         assert.match(name, new RegExp(`^vantage-before-upgrade-${entry.schema}-to-${SCHEMA_VERSION}-\\d{8}T\\d{9}-${copyTagOf(path)}\\.db$`), entry.file);
         copyFile = join(copies, name);
@@ -100,7 +99,6 @@ test('an upgrade keeps a checked, private copy first, with every row, and leaves
           assert.deepEqual(rowCounts(kept), entry.rows, 'the copy holds every row the database held');
           assert.equal(String(kept.pragma('integrity_check', { simple: true })), 'ok');
         } finally { kept.close(); }
-        // The upgrade: verified, naming the copy; nothing lost; the trail still verifies.
         const record = upgradeHistory(db).at(-1)!;
         assert.equal(record.status, 'verified', JSON.stringify(record.service));
         assert.deepEqual(record.schema, { from: entry.schema, to: SCHEMA_VERSION });
@@ -115,7 +113,6 @@ test('an upgrade keeps a checked, private copy first, with every row, and leaves
         assert.deepEqual(schemaShape(db), (() => { const f = freshDatabase(); try { return schemaShape(f); } finally { f.close(); } })());
       } finally { db.close(); }
 
-      // The service runs on it: the upgrade is audited with the copy named, and the people and records are there.
       const app = await startApp({ VANTAGE_DB: path, VANTAGE_UPGRADE_COPY_DIR: copies });
       try {
         const verified = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'upgrade_verified' ORDER BY seq DESC").get() as { detail: string };
@@ -296,7 +293,6 @@ test('a copy that cannot be made, or a database that fails its check, stops the 
     assert.equal(schemaOf(blocked.path), '14');
   } finally { rmSync(blocked.dir, { recursive: true, force: true }); }
 
-  // A damaged database is neither copied nor upgraded.
   const damaged = onDisk(fixture('v5.0.0'));
   try {
     damagePages(damaged.path);

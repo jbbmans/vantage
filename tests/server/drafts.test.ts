@@ -69,7 +69,6 @@ test('a saved form is its author’s alone: anyone else is told there is no such
   }
   assert.ok(draftRow(made.body.id), 'and it is still there');
 
-  // Saved, never a record: nothing that counts or lists goals sees it.
   const goals = (await get(chen.token, '/api/records/goals')).body;
   assert.ok(Array.isArray(goals), JSON.stringify(goals));
   assert.ok(!goals.some((g: any) => g.title === 'Finish the fiscal law course'));
@@ -77,7 +76,6 @@ test('a saved form is its author’s alone: anyone else is told there is no such
   assert.equal(audit.entity, 'form_drafts');
   assert.equal(audit.subject_id, null);
 
-  // Saved again over the version read; an older version is refused with the newer one.
   const again = await put(chen.token, `/api/drafts/forms/${made.body.id}`, { payload: { title: 'Finish fiscal law', type: 'qualitative' }, version: 1 });
   assert.equal(again.status, 200, JSON.stringify(again.body));
   assert.equal(again.body.version, 2);
@@ -148,7 +146,6 @@ test('a leader’s award recommendation draft is theirs alone, and nowhere its M
   assert.match(made.body.subject_label, /^Cpl .*Rivera$/, 'named as they were when it was saved');
   assert.equal(audits('save_draft').at(-1)!.subject_id, null, 'its Marine’s trail does not carry it');
 
-  // Rivera sees nothing of it: no draft, no award, no notification, no count.
   assert.equal((await get(rivera.token, `/api/drafts/forms/${made.body.id}`)).status, 404);
   assert.ok(!(await get(rivera.token, '/api/drafts')).body.items.some((d: any) => d.id === made.body.id));
   assert.equal((db().prepare('SELECT COUNT(*) AS n FROM awards WHERE user_id = ?').get(rivera.id) as { n: number }).n, 0);
@@ -163,7 +160,6 @@ test('a leader’s award recommendation draft is theirs alone, and nowhere its M
   assert.equal(listed.href, `/team/${rivera.id}?draft=${made.body.id}`);
   assert.equal(listed.readers, 'Only you');
 
-  // Sent to another Marine, or another unit, it is refused; sent as saved, the Marine is told.
   assert.equal((await send(diaz, '/api/records/awards', made.body, { user_id: alpha.id, unit_id: 'G8', name: 'NAM', type: 'personal_award', status: 'recommended' })).status, 409);
   assert.equal((await send(diaz, '/api/records/awards', made.body, { user_id: rivera.id, unit_id: 'NOPE', name: 'NAM', type: 'personal_award', status: 'recommended' })).status, 409);
   const sent = await send(diaz, '/api/records/awards', made.body, { user_id: rivera.id, unit_id: 'G8', name: 'Navy and Marine Corps Achievement Medal', type: 'personal_award', status: 'recommended', citation: 'For superior performance as fiscal clerk.' });
@@ -188,7 +184,6 @@ test('a personnel change draft is saved only by someone who may make it, keeps w
   assert.deepEqual(made.body.payload.was, { billet: null, assignment_start: null }, 'what it held when saved, from the record, not the form');
   assert.equal(made.body.payload.supervisor_label, 'whatever the form says');
 
-  // Sent for another Marine or unit, it is refused; sent as saved, the change is made and the draft is gone.
   assert.equal((await call('PUT', op.token, `/api/org/units/G8/members/${rivera.id}?draft=${made.body.id}&draft_version=1`, { billet: 'Fiscal Clerk' })).status, 409);
   const changed = await call('PUT', op.token, `/api/org/units/G8/members/${alpha.id}?draft=${made.body.id}&draft_version=1`, { billet: 'Fiscal Clerk', assignment_start: '2026-10-01', reason: 'PCS orders' });
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
@@ -258,7 +253,6 @@ test('Drafts lists every kind of draft of the person asking, from where each is 
   const summary = (await get(diaz.token, '/api/record/summary')).body;
   assert.equal(summary.personal.open_drafts, later.waiting, 'the record overview counts what the menu counts');
 
-  // The Marine they are about sees none of them as their drafts.
   const riveras = (await get(rivera.token, '/api/drafts')).body;
   assert.ok(!riveras.items.some((d: any) => [counseling.body.id, shared.body.id].includes(d.id)));
 
@@ -280,7 +274,6 @@ test('a saved form is removed 90 days after it was last saved, unless a legal ho
     expireFormDrafts(app.ctx);
     assert.equal(draftRow(mine.id), undefined, 'the unheld one is gone');
     assert.ok(draftRow(about.id), 'the one about the held Marine is kept');
-    // Discarded while held, it leaves its author's drafts but is kept.
     assert.equal((await call('DELETE', diaz.token, `/api/drafts/forms/${about.id}`)).status, 204);
     assert.ok(draftRow(about.id)?.deleted_at, 'hidden, not removed');
     assert.equal((await get(diaz.token, `/api/drafts/forms/${about.id}`)).status, 404);
