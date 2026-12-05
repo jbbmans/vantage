@@ -179,7 +179,6 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, disabled }: { tabl
   );
 }
 
-/** What a row is and what it says: the type it goes in as, and the fields the review could not read. */
 function RowEditor({ row, disabled, onApply }: { row: ImportReviewRow; disabled: boolean; onApply: (c: { as?: ImportTable; fix?: Record<string, unknown> }) => void }) {
   const [target, setTarget] = useState<ImportTable>(row.as);
   const wrong = Object.keys(row.fieldErrors ?? {}).filter((k) => k !== 'record_type');

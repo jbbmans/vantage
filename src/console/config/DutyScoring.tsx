@@ -17,8 +17,6 @@ import {
 } from '../../../shared/dutyScoring';
 import { useAct } from '../sections';
 
-// Duty scoring
-
 type MethodChoice = ScoringMethod | 'none';
 type RuleDraft = { method: MethodChoice; points: string; bands: Array<{ from_hours: string; points: string }> };
 type ScoringDraft = {

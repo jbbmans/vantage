@@ -143,7 +143,6 @@ export function choicesToParams(c: NarrativeChoices): Record<string, string | nu
   return {
     seed: c.seed || undefined, density: c.density === 'auto' ? undefined : c.density, chars: c.chars ?? undefined,
     exclude: c.exclude.length ? c.exclude.join(',') : undefined, pin: c.pin.length ? c.pin.join(',') : undefined,
-    // An emptied box is no edit: the PDF prints the written version, as the studio says under the box.
     narrative: c.edited != null && printable(c.edited) ? c.edited : undefined, format: c.format, spell: c.spell ? '1' : '0',
   };
 }
@@ -252,8 +251,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep }: { sen
 
 /**
  * The narrative, written in the browser by the same writer the PDF uses, so every choice shows at once: another
- * wording, full or compact, a length, what to keep and what to leave out. Each sentence opens onto the entries it came
- * from and why it was chosen; the reviewer grades the whole and says what would make it stronger.
+ * wording, full or compact, a length, what to keep and what to leave out.
  */
 export default function NarrativeStudio({ report, title, choices, setChoices, onCopy, aside }: {
   report: ReportShape; title: string; choices: NarrativeChoices; setChoices: (c: Partial<NarrativeChoices>) => void; onCopy: (text: string) => void; aside?: React.ReactNode;
@@ -269,7 +267,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const chosen = narrative.sentences.find((s) => s.key === selected) || null;
-  // What Copy and the PDF take, and so what is counted and reviewed: the edit, or the written version when the box was emptied.
+  // What Copy and the PDF take, and so what is counted and reviewed.
   const hasEdit = choices.edited != null && Boolean(printable(choices.edited));
   const output = hasEdit ? choices.edited! : narrative.text;
   const text = output;

@@ -117,7 +117,6 @@ function Jobs({ jobs }: { jobs: HomeJob[] }) {
   );
 }
 
-/** Every Unit Instance as a tile, with a find box and the ones needing attention first on request. */
 function Instances({ instances }: { instances: InstanceTile[] }) {
   const { pinned } = useHomeLayout();
   const [query, setQuery] = useState(''); const [attention, setAttention] = useState(false);
@@ -140,14 +139,12 @@ function Instances({ instances }: { instances: InstanceTile[] }) {
   );
 }
 
-/** What the storage is, by kind, for those that hold any. */
 function StorageParts({ storage }: { storage: InstanceTile['storage'] }) {
   const parts = ([['Evidence', storage.evidence], ['Uploaded sheets', storage.sources], ['Team message files', storage.messages]] as const).filter(([, c]) => c.files > 0);
   if (!parts.length) return null;
   return <span className="block text-xs text-ink-3">{parts.map(([label, c]) => `${label}: ${files(c)}`).join('. ')}.</span>;
 }
 
-/** One Unit Instance: who is on it, what it stores, its jobs and its alerts. As its own tile when pinned. */
 function InstanceCard({ instance: i, standalone = false }: { instance: InstanceTile; standalone?: boolean }) {
   const { pinned, arranging, togglePin } = useHomeLayout();
   const id = instanceTileId(i.id);

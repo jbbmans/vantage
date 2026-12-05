@@ -36,10 +36,7 @@ const drillable = (v: Visual, onDrill: OnDrill | undefined, count: number): onDr
 const multi = (v: Visual) => v.series.length > 1;
 const parts = (v: Visual, b: Bucket) => v.series.map((s, i) => `${s.label} ${bucketFigure(v, b, i)}`).join(', ');
 const showRecords = (v: Visual, n: number, b?: Bucket) => `Show the ${counted(n, b?.noun || v.noun)}`;
-/**
- * A chart in its frame. The question is its heading; the switch shows the same figures as a table, and a print carries
- * both. `empty` stands in for the chart and the table when there is nothing to draw.
- */
+/** `empty` stands in for the chart and the table when there is nothing to draw. */
 export function FigureFrame({ question, summary, note, chart, table, empty, actions, className }: {
   question: string; summary?: ReactNode; note?: ReactNode; chart: ReactNode; table?: ReactNode; empty?: ReactNode; actions?: ReactNode; className?: string;
 }) {
@@ -196,7 +193,6 @@ export function RateMeter({ visual, onDrill }: { visual: Visual; onDrill?: OnDri
   );
 }
 
-/** A row of headline figures, each opening the records it counts. */
 export function KpiTiles({ visual, onDrill }: { visual: Visual; onDrill?: OnDrill }) {
   return (
     <div className="hairline-grid grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
@@ -216,7 +212,6 @@ export function KpiTiles({ visual, onDrill }: { visual: Visual; onDrill?: OnDril
   );
 }
 
-/** The figures of a visual as a table: the chart's alternative, and what a print carries under it. */
 export function FigureTable({ visual, onDrill, first }: { visual: Visual; onDrill?: OnDrill; first?: string }) {
   // Paired columns (opened and closed) are not parts of a whole: adding them counts no record, so they have no "All".
   const whole = !(visual.kind === 'columns' && multi(visual));
@@ -254,7 +249,6 @@ export function FigureTable({ visual, onDrill, first }: { visual: Visual; onDril
   );
 }
 
-/** Any visual, in its frame, drawn the way its kind is. */
 export function VisualView({ visual, onDrill, className, first, actions }: { visual: Visual; onDrill?: OnDrill; className?: string; first?: string; actions?: ReactNode }) {
   if (visual.kind === 'kpis') {
     return (
@@ -295,7 +289,6 @@ export function useReturnFocus() {
   }, [opener]);
 }
 
-/** The records behind one figure, in the shape every drill answers. */
 export interface DrillList { count: number; value: number; format: FigureFormat; noun: string; records: DrillRecord[] }
 
 /**

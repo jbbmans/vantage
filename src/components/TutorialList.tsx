@@ -42,8 +42,8 @@ function Row({ tutorial, t }: { tutorial: Tutorial; t: Tutorials }) {
 }
 
 /**
- * The Field guide's list of tutorials (ADR-0034): every one this person may take, each with what it gets done and how
- * long it is. Given `only`, the ones a search found. Each opens beside the page and leads to the screens it is about.
+ * The Field guide's list of tutorials (ADR-0034): every one this person may take. Given `only`, the ones a search
+ * found.
  */
 export default function TutorialList({ only }: { only?: Tutorial[] }) {
   const t = useTutorials();

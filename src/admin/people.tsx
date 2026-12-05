@@ -21,14 +21,11 @@ import { AccountPicker } from './accounts/AccountPicker';
 import { Managers } from './accounts/Managers';
 import { ACTION_COPY, APPROVAL_STATUS, changeLabel, useAccounts } from './accounts/useAccounts';
 
-/** What the signed-in staff member may do here, from their platform roles. */
 export function usePlatformCan() {
   const { data } = useIdentity();
   const permissions = data?.platform?.permissions ?? [];
   return (permission: PlatformPermission) => permissions.includes(permission);
 }
-
-// Organizations
 
 export function Organizations() {
   const can = usePlatformCan();
@@ -148,8 +145,6 @@ export function AskAccess({ org, onClose }: { org: { id: string; name: string } 
   );
 }
 
-// Accounts: sign-in help
-
 export function Accounts() {
   const can = usePlatformCan();
   const {
@@ -216,7 +211,6 @@ export function Accounts() {
                   <td className="text-xs text-ink-3">{u.last_login_at ? timeAgo(u.last_login_at) : 'never'}</td>
                   <td>{!u.active ? <Badge tone="bad">Deactivated</Badge> : u.locked_until ? <Badge tone="warn" title={`Locked until ${formatStamp(u.locked_until)}`}>Locked</Badge> : u.must_change_password ? <Badge tone="neutral">Temporary password</Badge> : <Badge tone="good">Active</Badge>}</td>
                   <td className="text-right"><span className="flex flex-wrap justify-end gap-1">
-                    {/* Their sign-ins and account in the platform trail, for staff who read it. */}
                     {can('platform.audit') && <Button size="xs" variant="ghost" asChild><Link to={`/audit?person=${encodeURIComponent(u.id)}`} aria-label={`Platform trail for ${u.username}`}><ScrollText className="h-3 w-3" aria-hidden />Platform trail</Link></Button>}
                     {can('platform.accounts') && !self && <>
                     {u.active && u.locked_until && <Button size="xs" variant="ghost" onClick={() => setConfirm({ kind: 'unlock', user: u })}><Unlock className="h-3 w-3" />Unlock</Button>}
@@ -271,8 +265,6 @@ export function Accounts() {
   );
 }
 
-// Vantage staff
-
 export function Staff() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
@@ -319,8 +311,6 @@ export function Staff() {
   );
 }
 
-// Vantage access
-
 export function Access() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
@@ -360,8 +350,6 @@ export function Access() {
     </div>
   );
 }
-
-// Platform-wide legal holds
 
 
 export function PlatformHolds() {

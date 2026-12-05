@@ -31,7 +31,6 @@ export const orgRevokeRole = (orgId: string, userId: string, role: string) => ap
 /** One page of a Unit Instance's members: `next` (from the page before) starts the one after; `unit` keeps one unit's. */
 export const orgMembers = (orgId: string, o: { q?: string; unit?: string | null; cursor?: string | null; limit?: number } = {}) => api.get<OrgMembersPage>(orgPath(orgId, `/members?${qs({ q: o.q, unit: o.unit, cursor: o.cursor, limit: o.limit })}`));
 export const orgWhy = (orgId: string, userId: string) => api.get<MemberExplanation>(orgPath(orgId, `/members/${enc(userId)}/why`));
-/** What each sign-in action on a member answers. */
 interface MemberActionAnswers { unlock: AccountUnlocked; logout: SessionsRevoked }
 export const orgMemberAction = <A extends keyof MemberActionAnswers>(orgId: string, userId: string, action: A) => api.post<MemberActionAnswers[A]>(orgPath(orgId, `/members/${enc(userId)}/${action}`));
 export const orgRemoveMember = (orgId: string, userId: string) => api.del<OrgMemberRemoved>(orgPath(orgId, `/members/${enc(userId)}`));

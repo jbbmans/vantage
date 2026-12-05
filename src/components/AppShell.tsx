@@ -190,7 +190,6 @@ function Shell() {
           {/* --main-pt is the page's top padding, which a masthead that opens the page takes back to meet the bar (index.css). */}
           <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 px-4 pb-24 pt-[var(--main-pt)] outline-none [--main-pt:1.75rem] sm:px-6 lg:px-10 lg:pb-16 lg:[--main-pt:2.5rem]">
             {updateReady && <UpdateNotice />}
-            {/* The service's announcements and those of the person's Unit Instances, each shown and gone on time (ADR-0053). */}
             {identity && <AnnouncementBanner variant="app" />}
             <SectionStrip {...nav} />
             <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><Outlet /></div></ErrorBoundary>

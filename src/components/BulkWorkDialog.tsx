@@ -33,7 +33,6 @@ export default function BulkWorkDialog({ items, onClose, onApplied }: {
   const ready = items.length > 0 && items.length <= BULK_WORK_LIMIT && (action !== 'assign' || Boolean(target && note.trim()));
   const changed = () => { setPreview(null); setError(''); setArmed(false); key.current = null; };
 
-  // Apply waits a moment after the preview is drawn before it takes a tap.
   useEffect(() => {
     if (!preview || result) return;
     const timer = window.setTimeout(() => setArmed(true), NEXT_TAP_AFTER_MS);

@@ -10,10 +10,8 @@ import { cn } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
 import type { CheckedEmailRecord, DnsHost, EmailCheck, EmailRecord, EmailSetup } from '../../shared/api/platform';
 
-/** The setup as the page shows it: with the record statuses and the DNS host of the last check, once one has run. */
 type EmailView = Omit<EmailSetup, 'records'> & { records: Array<EmailRecord & Partial<Pick<CheckedEmailRecord, 'status' | 'found'>>>; dnsHost?: DnsHost };
 
-/** Who mail may go to, in words: the list as set on the host, or that there is none. */
 function allowedLine(domains: readonly string[] | null) {
   if (!domains?.length) return 'Mail may go to any domain. Set VANTAGE_EMAIL_ALLOWED_DOMAINS on the host to limit it.';
   const words = domains.map((d) => d.startsWith('*.') ? `any subdomain of ${d.slice(2)}` : d);

@@ -26,7 +26,6 @@ export function CheckList({ checks }: { checks: HealthCheck[] }) {
   return (
     <ul className="divide-y divide-line">
       {checks.map((c) => (
-        // On a phone the summary takes its own line under the state and the check's name.
         <li key={c.id} className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[6rem_10rem_minmax(0,1fr)]">
           <span><StatusBadge status={c.status} /></span>
           <span className="text-sm font-medium text-ink">{c.label}</span>

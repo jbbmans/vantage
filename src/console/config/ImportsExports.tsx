@@ -12,8 +12,6 @@ import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import type { ImportOutcome, ImportPlan } from '../../../shared/api/orgs';
 
-// Imports and exports
-
 const OUTCOME: Record<ImportOutcome, { label: string; tone: 'good' | 'accent' | 'neutral' | 'warn' }> = {
   add: { label: 'Adds', tone: 'good' }, restore: { label: 'Restores', tone: 'accent' }, exists: { label: 'Already here', tone: 'neutral' }, skip: { label: 'Skipped', tone: 'warn' },
 };

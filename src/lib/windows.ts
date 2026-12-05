@@ -15,7 +15,6 @@ export const DASHBOARD_WINDOW = windowChoice('days', [
   { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: '180', label: 'Last 180 days' }, { value: '365', label: 'Last year' },
 ], '90');
 
-/** Workload's window, `?window=`. */
 export const WORKLOAD_WINDOW = windowChoice('window', [{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }], '30');
 
 /** Your record's reporting window, `?window=`: 12 months is 365 days ending today. */

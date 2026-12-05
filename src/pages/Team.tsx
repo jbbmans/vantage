@@ -25,7 +25,7 @@ import { UnitAudit } from './team/UnitAudit';
 
 const TeamWorkload = lazy(() => import('./TeamWorkload'));
 
-// One line on what each page is for. The privacy promise sits where records are opened (the overview and the roster).
+// The privacy promise sits where records are opened (the overview and the roster).
 const SECTION_LEDES: Partial<Record<TeamSection, string>> = {
   workload: 'Who holds what, what the section is waiting on, and how old the open work is. Counts show what was recorded, not effort.',
   roster: 'Everyone on the team, with their billet, supervisor, dates and roles. Opening a Marine’s record is logged, and their private entries, drafts and career plans never appear.',

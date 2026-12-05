@@ -12,8 +12,6 @@ import type { UnitRole } from '../../../shared/api/orgs';
 import { Failed, useAct, useOrg } from '../sections';
 import { localTomorrow, unitOptions, useUnitMembers, useUnits } from './common';
 
-// Unit roles
-
 type RoleDraft = { id?: string; is_default?: number; name: string; description: string; color: string; position: number; permissions: number };
 
 export function UnitRoles({ org }: { org: OrgSummary }) {

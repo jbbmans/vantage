@@ -8,7 +8,6 @@ import { formatFigure, openReason, totalArithmetic, type JepesEstimate, type Ran
 const fmt = formatFigure;
 export const showRange = (r: Range) => (r.low === r.high ? fmt(r.low) : `${fmt(r.low)} to ${fmt(r.high)}`);
 
-/** How the estimate reads in a sentence, for a summary line or a live region. */
 export function totalText(est: JepesEstimate): string {
   return est.exact ? `${fmt(est.total.low)} of ${fmt(est.max)}` : `${fmt(est.total.low)} to ${fmt(est.total.high)} of ${fmt(est.max)}`;
 }
@@ -23,7 +22,6 @@ export function EstimateTotal({ est, className }: { est: JepesEstimate; classNam
   );
 }
 
-/** Each pillar's points, open to its lines: what was entered, what the table gives it, and where the table is. */
 export function EstimateBreakdown({ est, open = false }: { est: JepesEstimate; open?: boolean }) {
   return (
     <div className="space-y-2">
@@ -57,7 +55,6 @@ export function EstimateBreakdown({ est, open = false }: { est: JepesEstimate; o
   );
 }
 
-/** The table versions the estimate read, each with its effective date, its source and any reading it applies. */
 export function EstimateSources({ est }: { est: JepesEstimate }) {
   return (
     <details className="rounded-lg border border-line px-3 py-2">

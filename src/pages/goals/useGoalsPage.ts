@@ -1,4 +1,3 @@
-// The Goals page's state, reads and handlers.
 import { useMemo, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { useResumeDraft } from '@/components/FormDrafts';

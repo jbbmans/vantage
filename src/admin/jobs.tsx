@@ -20,7 +20,6 @@ import type { JobRun, JobStatus, RunAnswer, SavedRun } from '../../shared/api/pl
 
 const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-/** A run's result as a line: what it did, or why it stopped. */
 export function RunResult({ run }: { run: Pick<JobRun, 'ok' | 'summary' | 'error'> }) {
   return run.ok ? <span className="text-ink-2">{run.summary ?? 'Done.'}</span> : <span className="text-bad">{run.error ?? 'Failed.'}</span>;
 }
@@ -58,7 +57,6 @@ export function useRunNow(after: (name: string) => void) {
   return { run, running, answers };
 }
 
-/** What Run now answered, where the person pressed it. */
 export function RunAnswerNote({ answer }: { answer: RunAnswer | undefined }) {
   if (!answer) return null;
   if ('running' in answer) return <p role="status" className="mt-2 rounded-md border border-line px-3 py-2 text-sm text-ink-2">Still running after ten seconds. Its result goes in the history when it ends.</p>;

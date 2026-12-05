@@ -11,10 +11,6 @@ import { cn, humanize } from '@/lib/utils';
 
 export interface MovedEntry { table: LineageTable; id: string }
 
-/**
- * Where an entry lives once it has moved: an activity has its own page; an award opens on Records → Awards, duty on
- * Records → Duty, a course on Training & Development → Training.
- */
 export const entryHref = (table: LineageTable, id: string) =>
   table === 'activities' ? `/records/${encodeURIComponent(id)}`
     : table === 'duties' ? `/record/duty?open=${encodeURIComponent(id)}`

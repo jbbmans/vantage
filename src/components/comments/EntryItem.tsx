@@ -127,7 +127,6 @@ export function EntryItem({ entry: e, answers, host, me, canModerate, between, s
     );
   }
 
-  // A question or a review request, with its answers under it.
   const kind = e.kind as RequestKind;
   const state = (e.state ?? 'open') as RequestState;
   const open = state === 'open';

@@ -32,10 +32,8 @@ const countOf = (metric: TrendMetric<string>, d: TrendDay) => {
   const v: unknown = (d as unknown as Record<string, unknown>)[metric.key];
   return typeof v === 'number' ? v : null;
 };
-/** The table's cell: storage as the tiles show it, everything else as counted. */
 const shown = (metric: TrendMetric<string>, v: number | null) => (v === null ? 'Not counted' : metric.format === 'bytes' ? storageText(v) : formatNumber(v));
 
-/** A trend in a tile: whose counts (on the Vantage Administrator console), which figure, and 30 or 90 days. */
 export function TrendTile({ scopes, metricsFor, queryKey, read }: {
   scopes?: TrendScope[];
   metricsFor: (scope: string) => ReadonlyArray<TrendMetric<string>>;
@@ -97,7 +95,6 @@ export function TrendTile({ scopes, metricsFor, queryKey, read }: {
   );
 }
 
-/** An audit trail's newest entries: when, who and what. The full trail is a link away. */
 export function ActivityTile({ queryKey, read, link }: { queryKey: readonly unknown[]; read: (background: boolean, signal: AbortSignal) => Promise<ActivityFeed>; link: string }) {
   const feed = useLiveHome<ActivityFeed>(queryKey, read);
   return (
@@ -119,7 +116,6 @@ export function ActivityTile({ queryKey, read, link }: { queryKey: readonly unkn
   );
 }
 
-/** A tile that stopped refreshing because the console wants the person to confirm it is them again. */
 function Paused({ resume }: { resume: () => void }) {
   return <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">Not refreshing until you confirm it is you. <Button size="sm" variant="ghost" onClick={resume}>Read again</Button></p>;
 }

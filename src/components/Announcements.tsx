@@ -117,7 +117,6 @@ function AnnouncementRow({ a, canEdit, onEdit, onWithdraw }: { a: Announcement; 
   );
 }
 
-/** A console's announcements page: what shows and waits to, posting a new one, the last 30 days, and the history. */
 export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { source: AnnouncementSource; canEdit: boolean; audience: string; readOnly: string }) {
   const q = useQuery({ queryKey: ['announcements', ...source.key], queryFn: () => withSudo(source.list), retry: false });
   const toast = useToast(); const qc = useQueryClient();

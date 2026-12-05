@@ -116,7 +116,6 @@ export const api = {
 
 export const qs = (params: Record<string, string | number | undefined | null>) => Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
 
-// Vantage Administrator console (/api/platform): the service, for Vantage staff
 export const enc = encodeURIComponent;
 /** A console home's read (ADR-0052). A refresh is a background read: it never keeps an idle session alive. */
 export const homeRead = <T>(path: string, background: boolean, signal?: AbortSignal) => request<T>('GET', path, undefined, { signal, ...(background ? { headers: { 'x-vantage-background': '1' } } : {}) });

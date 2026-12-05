@@ -1,5 +1,3 @@
-// Filing a report
-
 export type Step = 'file' | 'sheet' | 'columns' | 'preview' | 'done';
 
 /** The headings are chosen from the rows the upload's inspection shows, as the Import wizard's are. */

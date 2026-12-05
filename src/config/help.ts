@@ -525,7 +525,6 @@ export const HELP: HelpSection[] = [
   },
 ];
 
-/** Flattened, for search. */
 export const ALL_ANSWERS = HELP.flatMap((s) => s.answers.map((a) => ({ ...a, section: s.title, sectionId: s.id })));
 
 export function searchHelp(query: string) {

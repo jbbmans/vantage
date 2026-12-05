@@ -68,7 +68,6 @@ export function useLiveHome<T>(queryKey: QueryKey, read: (background: boolean, s
   return { ...query, paused, resume, retry, retried };
 }
 
-/** The line under a home's title: when it last read, and whether it is still refreshing. */
 export function LiveStatus({ updatedAt, failedAt, paused, fetching, onResume }: { updatedAt: number; failedAt: number | null; paused: Pause; fetching: boolean; onResume: () => Promise<{ isError: boolean }> }) {
   const { focusHome } = useHomeLayout();
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -172,7 +171,6 @@ async function sendOn(key: HomeKey, line: SaveLine, change: Change): Promise<voi
   tell(line, 'announce', said);
 }
 
-/** The tiles in the person's order, pinned first, with the controls to arrange them. */
 export function ConsoleHome({ homeKey, tiles, status, columns = 2, focusOnMount = false }: { homeKey: HomeKey; tiles: HomeTile[]; status: React.ReactNode; columns?: 2 | 3; focusOnMount?: boolean }) {
   const prefs = usePrefs();
   const save = useSavePrefs();
