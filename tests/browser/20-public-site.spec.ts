@@ -80,6 +80,14 @@ test.describe('the public site', () => {
     await expect(watch.getByRole('heading', { name: 'Vantage, the trailer' })).toBeVisible();
     await watch.getByText('What the film says', { exact: true }).click();
     await expect(watch.getByRole('listitem').first()).toHaveText('The work gets done every day. Vantage keeps it on the record.');
+    const track = watch.locator('video track[kind="captions"]');
+    await expect(track).toHaveAttribute('srclang', 'en');
+    const res = await page.request.get((await track.getAttribute('src'))!);
+    expect(res.status()).toBe(200);
+    const vtt = await res.text();
+    expect(vtt).toMatch(/^WEBVTT\n/);
+    expect(vtt).toContain('The work gets done every day.');
+    expect(vtt.trimEnd().endsWith('[Music ends]')).toBe(true);
   });
 
   test('does not point to the source repository, in a link or in structured data', async ({ page, request }) => {

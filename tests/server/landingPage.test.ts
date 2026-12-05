@@ -66,8 +66,9 @@ test('a supplied statement keeps its paragraphs, and only a mail or https contac
   assert.equal(contactHref({ label: 'Help desk', href: 'mailto:not-an-address' }), null);
 });
 
-test('the Accessibility page does not claim the films have captions until they do', () => {
+test('the Accessibility page says the films carry captions, and still owns that they have no audio description', () => {
   const source = readFileSync(join(PROJECT_ROOT, 'src/pages/public/TrustPages.tsx'), 'utf8');
-  assert.doesNotMatch(source, /films? (have|has|carry|carries) captions/i);
-  assert.match(source, /no caption track yet/);
+  assert.doesNotMatch(source, /no caption track yet/);
+  assert.match(source, /Every film also has English captions/);
+  assert.match(source, /no audio description/);
 });
