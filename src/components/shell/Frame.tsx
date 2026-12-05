@@ -43,7 +43,9 @@ export function TopBar({ account, place, online, pending, openDrawer, setQueueOp
   );
 }
 
-export function DemoBar({ demo, who, switchPersona, startOver }: { demo: NonNullable<Identity['demo']>; who: string; switchPersona: (persona: 'marine' | 'leader') => void; startOver: () => void }) {
+export function DemoBar({ demo, who, switchPersona, startOver }: {
+  demo: NonNullable<Identity['demo']>; who: string; switchPersona: (persona: 'marine' | 'leader') => void; startOver: () => void;
+}) {
   return (
     <div role="region" aria-label="Synthetic demo" className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 text-sm text-ink sm:px-6 lg:px-8">
       {/* One row on a phone: what this is, whose eyes, and a way to start again. The sentence is for wider screens. */}

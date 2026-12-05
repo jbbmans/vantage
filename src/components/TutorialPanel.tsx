@@ -14,7 +14,10 @@ export { findAnchor } from '@/components/tutorialPanel/spotlight';
 export default function TutorialPanel() {
   const state = useTutorialPanel();
   if (!state) return null;
-  const { panel, uid, folded, setFolded, waiting, tutorial, steps, index, finished, heading, toggle, body, here, where, last, missing, said, move, close, finish, go, others, show } = state;
+  const {
+    panel, uid, folded, setFolded, waiting, tutorial, steps, index, finished, heading, toggle, body, here, where, last, missing, said, move, close, finish, go,
+    others, show,
+  } = state;
 
   return (
     // A complementary landmark, not an <aside>: the rail's asides draw their focus ring in gold, which reads on navy only.

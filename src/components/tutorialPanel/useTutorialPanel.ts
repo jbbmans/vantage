@@ -217,5 +217,8 @@ export function useTutorialPanel() {
     // Help reads its anchor only when it opens, and may already be open: take the person to the list either way.
     focusWhenThere(() => document.querySelector<HTMLElement>('#tutorials h2'), 3000);
   };
-  return { panel, uid, folded, setFolded, waiting, tutorial, steps, index, finished, heading, toggle, body, here, where, last, missing, said, move, close, finish, go, others, show };
+  return {
+    panel, uid, folded, setFolded, waiting, tutorial, steps, index, finished, heading, toggle, body, here, where, last, missing, said, move, close, finish, go,
+    others, show,
+  };
 }
