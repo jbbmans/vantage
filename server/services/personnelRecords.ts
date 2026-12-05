@@ -584,6 +584,7 @@ function endableIn(ctx: AppContext, targetScope: Scope, r: Pick<ResponsibilityRo
   return targetScope.unitIds.filter((u) => orgOfUnit(ctx, u) === r.org_id && (!r.unit_id || u === r.unit_id || !targetScope.unitIds.includes(r.unit_id)));
 }
 
+/** Ends a responsibility. It stays on the record with when, by whom and why. */
 export function endResponsibility(ctx: AppContext, c: ChangeContext, id: string, reason: string | null, ip: string | null = null) {
   const { actor, scope } = c;
   const r = ctx.db.prepare(`${RESPONSIBILITIES} WHERE id = ?`).get(id) as ResponsibilityRow | undefined;
