@@ -1,0 +1,42 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.364
+[Music]
+
+2
+00:00:04.364 --> 00:00:08.727
+Bring in the spreadsheet your
+section already uses. Your
+
+3
+00:00:08.727 --> 00:00:10.909
+original file isn’t changed.
+
+4
+00:00:10.909 --> 00:00:15.168
+Vantage reads the column
+headers and guesses what each
+
+5
+00:00:15.168 --> 00:00:17.455
+one is. Fix any it got wrong.
+
+6
+00:00:17.455 --> 00:00:22.909
+You see a preview of every
+row before anything is saved.
+
+7
+00:00:22.909 --> 00:00:32.727
+Each row becomes an item in the queue,
+linked back to its row in the file.
+
+8
+00:00:32.727 --> 00:00:39.273
+Import the same file again
+and nothing gets duplicated.
+
+9
+00:00:39.273 --> 00:00:44.727
+[Music ends]

@@ -1,9 +1,10 @@
 {
   "trailer": {
-    "src": "/videos/films/trailer.mp4?v=6341a60c1a",
-    "poster": "/videos/films/trailer.jpg?v=d4eeb1dd2b",
-    "seconds": 101,
-    "published": "2026-11-19",
+    "src": "/videos/films/trailer.mp4?v=fefcee0b94",
+    "poster": "/videos/films/trailer.jpg?v=64a2338de2",
+    "captions": "/videos/films/trailer.vtt?v=a91572c623",
+    "seconds": 103,
+    "published": "2026-12-05",
     "textOnly": true,
     "transcript": [
       "The work gets done every day. Vantage keeps it on the record.",
@@ -36,7 +37,8 @@
       "Vantage fills in the count, the dollar amount, the system and the date.",
       "Look it over, fix anything that’s off, and save.",
       "No connection? It saves on your device and syncs later."
-    ]
+    ],
+    "captions": "/videos/films/quick-log.vtt?v=99e9e50c8b"
   },
   "queue": {
     "src": "/videos/films/queue.mp4?v=53c4ff9614",
@@ -53,7 +55,8 @@
       "If a step needs evidence first, it tells you up front.",
       "Everything you do goes into the case history under your name.",
       "If you hand the case off, you each keep credit for your own part."
-    ]
+    ],
+    "captions": "/videos/films/queue.vtt?v=c4a3ec92ec"
   },
   "reading-a-balance": {
     "src": "/videos/films/reading-a-balance.mp4?v=9a361a89f5",
@@ -67,7 +70,8 @@
       "Vantage shows what’s still open, what could be causing it, who can fix it, and what proves it’s fixed.",
       "A dash on a report doesn’t mean zero. Mark it as “not shown.”",
       "Open a case from here and the numbers carry over, along with where they came from."
-    ]
+    ],
+    "captions": "/videos/films/reading-a-balance.vtt?v=095d50c5da"
   },
   "record": {
     "src": "/videos/films/record.mp4?v=2fe4f66220",
@@ -83,7 +87,8 @@
       "A document only counts once, no matter how many entries it took.",
       "From any case you worked, you can start a private draft using only your own facts.",
       "Save it and it’s added to your record with a link to the case."
-    ]
+    ],
+    "captions": "/videos/films/record.vtt?v=8d12e1db78"
   },
   "report-studio": {
     "src": "/videos/films/report-studio.mp4?v=f87074373a",
@@ -97,7 +102,8 @@
       "Click any cited entry to check it while you write.",
       "If one of those entries changes while you’re writing, it won’t save until you look at it again.",
       "Each saved version is locked to exactly what it cited."
-    ]
+    ],
+    "captions": "/videos/films/report-studio.vtt?v=d8c926c7bd"
   },
   "unit-dashboard": {
     "src": "/videos/films/unit-dashboard.mp4?v=5af272d1cd",
@@ -111,7 +117,8 @@
       "How many open commitments, undelivered orders and UMTs you have.",
       "Workload shows who’s holding what, and explains what each number means.",
       "These counts don’t measure effort. Zero logged doesn’t mean zero done."
-    ]
+    ],
+    "captions": "/videos/films/unit-dashboard.vtt?v=80e3a1dd0e"
   },
   "first-week": {
     "src": "/videos/films/first-week.mp4?v=2997d5f72f",
@@ -126,7 +133,8 @@
       "Check your profile and make sure your rank is right.",
       "Log one thing you did. One line is enough.",
       "By Friday, open Team to see your people, your chain of command, and shared goals."
-    ]
+    ],
+    "captions": "/videos/films/first-week.vtt?v=e73e3ecc52"
   },
   "visibility": {
     "src": "/videos/films/visibility.mp4?v=6b04541e86",
@@ -141,7 +149,8 @@
       "Every entry shows who can see it, right at the top.",
       "Drafts and career plans are always private.",
       "When a leader opens your record, that gets logged."
-    ]
+    ],
+    "captions": "/videos/films/visibility.vtt?v=1d01849d5a"
   },
   "import": {
     "src": "/videos/films/import.mp4?v=7a18dcd3fc",
@@ -155,7 +164,8 @@
       "You see a preview of every row before anything is saved.",
       "Each row becomes an item in the queue, linked back to its row in the file.",
       "Import the same file again and nothing gets duplicated."
-    ]
+    ],
+    "captions": "/videos/films/import.vtt?v=789dcc50fe"
   },
   "analysis": {
     "src": "/videos/films/analysis.mp4?v=3d60780712",
@@ -169,7 +179,8 @@
       "The summary shows how often you log, your longest gap, and where your pace puts you.",
       "Coverage points out entries missing details, so you can fix them before a report uses them.",
       "Click any number on Today to see the entries behind it."
-    ]
+    ],
+    "captions": "/videos/films/analysis.vtt?v=a1f6ae9365"
   },
   "counseling": {
     "src": "/videos/films/counseling.mp4?v=338d0d745b",
@@ -183,7 +194,8 @@
       "They open it under Career and acknowledge it.",
       "Acknowledging means they read it. It doesn’t mean they agree.",
       "You both see the same record, marked acknowledged."
-    ]
+    ],
+    "captions": "/videos/films/counseling.vtt?v=3bf889a52b"
   },
   "setup": {
     "src": "/videos/films/setup.mp4?v=1551df45ba",
@@ -197,7 +209,8 @@
       "Get settings right before anyone else signs in, starting with whether people can sign themselves up.",
       "Build your chain of command. Teams go under their command, and permissions flow down, not up.",
       "Add people by invite, by importing a roster, or by emailing everyone their sign-in details."
-    ]
+    ],
+    "captions": "/videos/films/setup.vtt?v=f155272dd6"
   },
   "governance": {
     "src": "/videos/films/governance.mp4?v=235864f9e5",
@@ -211,6 +224,7 @@
       "A legal hold blocks any deletion it covers, even if a schedule says otherwise.",
       "The privacy inventory is built from the live database, so it stays current.",
       "Export it for your privacy impact assessment."
-    ]
+    ],
+    "captions": "/videos/films/governance.vtt?v=6b555272dc"
   }
 }
