@@ -201,9 +201,9 @@ function Contributions({ params }: { params: { from: string; to: string } }) {
 }
 
 /**
- * Every draft of the person's, wherever its kind keeps it (ADR-0030): each opens where it is finished, says who else can
- * read it, and, for a saved form, how long it is kept. An entry drawn from work is worded here, as before. Nothing is
- * stored here: the list is read from each kind each time.
+ * Every draft of the person's, wherever its kind keeps it (ADR-0030): each opens where it is finished, says who else
+ * can read it, and, for a saved form, how long it is kept. An entry drawn from work is worded here. Nothing is stored
+ * here: the list is read from each kind each time.
  */
 function Drafts() {
   const toast = useToast();

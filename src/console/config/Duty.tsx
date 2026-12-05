@@ -11,8 +11,6 @@ import { Failed, useAct } from '../sections';
 import { StatusBadge, useConfiguration } from './common';
 import { DutyScoring } from './DutyScoring';
 
-// Duty
-
 export type DutyDraft = { id?: string; code: string; name: string; description: string };
 
 export function Duty({ org }: { org: OrgSummary }) {

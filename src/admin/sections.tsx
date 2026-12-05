@@ -32,7 +32,6 @@ export const platformHistory = (q: api.SettingHistoryFilter): HistorySource => (
   load: (before) => api.platformSettingHistory({ ...q, before }),
 });
 
-/** The newest change of each of these platform settings. */
 export function usePlatformLatest(settings: readonly string[]) {
   return useQuery({ queryKey: [LATEST_KEY, 'platform', settings.join(',')], queryFn: () => withSudo(() => api.platformLatestChanges(settings)), retry: false });
 }
@@ -419,7 +418,6 @@ function RestoreDetail({ restore: r, usernames }: { restore: RestoreRecord; user
   );
 }
 
-/** The platform's announcements page: the shared editor over the service's own announcements. */
 export function PlatformAnnouncements({ canEdit }: { canEdit: boolean }) {
   return <AnnouncementsConsole source={PLATFORM_ANNOUNCEMENTS} canEdit={canEdit} audience="everyone, in the app, both consoles and on the sign-in page" readOnly="Posting an announcement takes Platform settings." />;
 }

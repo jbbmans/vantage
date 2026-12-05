@@ -62,11 +62,9 @@ function maintenanceText(n: LiveNotice, nowMs: number): string {
   // A message written without a full stop still reads as its own sentence.
   const said = /[.!?]$/.test(n.message) ? n.message : `${n.message}.`;
   if (Date.parse(n.startsAt) > nowMs) return `Scheduled maintenance from ${formatStamp(n.startsAt)} ${end && `to ${end}`}: ${said} Only Vantage staff can sign in then.`.replace(/\s+/g, ' ');
-  // Begun: it stays until the service opens again, with the planned end as it stands.
   return `Scheduled maintenance now${end && `, until ${end}`}: ${said} Only Vantage staff can use Vantage until it opens again.`.replace(/\s+/g, ' ');
 }
 
-/** The notices themselves, in the app's cards, a console's strip or the sign-in page's notices. */
 export function NoticeList({ notices, nowMs, variant }: { notices: LiveNotice[]; nowMs: number; variant: 'app' | 'console' | 'auth' }) {
   // The live region is there before anything shows, so a screen reader hears an announcement that appears later. It is
   // not a status role, which the page's own messages use.
@@ -98,7 +96,6 @@ export function NoticeList({ notices, nowMs, variant }: { notices: LiveNotice[];
   );
 }
 
-/** The banner on a signed-in page: the app, the Unit Manager console (one Unit Instance's) or the Vantage Administrator console. */
 export function AnnouncementBanner({ where = {}, variant }: { where?: NoticeWhere; variant: 'app' | 'console' }) {
   const { data, dataUpdatedAt, refetch } = useLiveNotices(where);
   const reload = useCallback(() => { void refetch(); }, [refetch]);

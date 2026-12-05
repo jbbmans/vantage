@@ -1,4 +1,3 @@
-// A Marine's overview tab: area balance, readiness, open work, and their JEPES estimate or fitness reports.
 import { Sparkles } from 'lucide-react';
 import { Panel, Skeleton } from '@/components/ui/primitives';
 import { AiAction, AiResult } from '@/components/AiPanel';

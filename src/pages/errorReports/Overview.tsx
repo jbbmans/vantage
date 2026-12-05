@@ -8,8 +8,6 @@ import type { ErrorReportsOverview } from '../../../shared/errorReports';
 import { day } from './shared';
 import { RowHead } from './RowHead';
 
-// Every series of the unit
-
 export function Overview({ data, onOpen, onFile }: { data: ErrorReportsOverview; onOpen: (unitId: string, typeId: string) => void; onFile?: () => void }) {
   if (!data.series.length) {
     return (

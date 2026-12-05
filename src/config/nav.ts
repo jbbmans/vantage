@@ -15,7 +15,6 @@ export interface Requirement {
   /** Vantage staff (the Vantage Administrator console). */
   staff?: boolean;
   maradmins?: boolean;
-  /** Not offered in the synthetic demo. */
   notDemo?: boolean;
   /** Offered only in the synthetic demo. */
   demo?: boolean;
@@ -147,7 +146,6 @@ export const HEADER_PAGES: NavPage[] = [
   { to: '/notifications', label: 'Notifications', icon: Bell, key: 'b', hint: 'What happened on your records, and what you were asked', keywords: 'notices bell alerts unread mentions comments asked of you you asked questions reviews' },
 ];
 
-/** Every page, for the command palette, the shortcuts and the header. */
 export const ALL_PAGES: NavPage[] = [HOME, ...GROUPS.flatMap((g) => g.pages), ...FOOTER, ...HEADER_PAGES];
 
 const under = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
@@ -204,7 +202,6 @@ export const MOVED: Record<string, string> = {
   '/assist': '/',
 };
 
-/** Where an old address lives now, or null when it is current. */
 export function movedTo(pathname: string, search: string): string | null {
   const path = pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search);

@@ -6,7 +6,6 @@ import * as api from '@/lib/api';
 import { COMMENT_MAX, REQUEST_MAX, type Speaker } from '../../../shared/workflowMessages';
 import { Count, sendKey, toldLine, type Mode, type Refresh, type Say } from './shared';
 
-/** Saying something new: a comment (records only), a question, or a request for review, each to the people of this record. */
 export function Composer({ host, modes, privateNow, between, say, refresh, textarea }: {
   host: api.DiscussionHost;
   modes: Array<{ value: Mode; label: string; icon: typeof MessageSquare }>;

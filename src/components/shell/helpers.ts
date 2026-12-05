@@ -1,6 +1,5 @@
 import { groupFor, pageFor } from '@/config/nav';
 
-/** What the header says about where you are: the group and the page, or a page and what it is for. */
 // A page about one thing (a case, an entry) is named for what it is, under its group, not "Vantage".
 const DETAIL_PAGES: Array<[RegExp, string]> = [[/^\/work\/items\/[^/]+/, 'Case'], [/^\/records\/[^/]+\/[^/]+/, 'Item'], [/^\/records\/[^/]+/, 'Entry'], [/^\/support\/[^/]+/, 'Request']];
 

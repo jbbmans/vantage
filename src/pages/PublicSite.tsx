@@ -25,7 +25,6 @@ const HOLDS: Array<[string, string]> = [
   ['Analysis', 'Leaders see who holds what, what is waiting and what is blocked, as counts with the records behind them. A count of entries is a tally of what was recorded, not a rating of anyone.'],
 ];
 
-/** Who uses it, and what each sees. */
 const WHO: Array<[string, string]> = [
   ['Marines, E-1 to E-4', 'Log work as it happens. The record becomes the evidence a reporting senior needs for JEPES.'],
   ['Sergeants and above', 'Draft FITREP input by evaluation area from entries you can open and check, never from memory.'],
@@ -128,7 +127,6 @@ function TrustSite({ page }: { page: TrustPage }) {
   );
 }
 
-/** A section's heading, its gold rule above, and an optional lede. */
 function SectionHead({ id, title, lede, eyebrow }: { id: string; title: string; lede?: string; eyebrow?: string }) {
   return (
     <div className="ps-section-head">

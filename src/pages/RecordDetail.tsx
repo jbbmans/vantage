@@ -88,7 +88,6 @@ export default function RecordDetail() {
   };
   const copy = async () => { if (await copyToClipboard(bullet)) toast.success('Bullet copied.'); else toast.error('Could not copy.'); };
   const dollarType = valueType(a.dollar_type, cfg);
-  // After a move, or an undo, the entry lives somewhere else: go where it is now.
   const goTo = (entry: MovedEntry) => { if (entry.table !== 'activities' || entry.id !== id) setMovedAway(id); navigate(entryHref(entry.table, entry.id)); };
 
   return (
@@ -118,7 +117,6 @@ export default function RecordDetail() {
             {style === 'fitrep' && spellOut([bullet])[0] !== bullet && <p className="mt-2 text-xs text-ink-3">Expanded: {spellOut([bullet])[0]}</p>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Tooltip content={STRENGTH_TOOLTIP}><span className={cn('fig rounded-full border px-2 py-0.5 text-xs font-semibold', score >= STRENGTH_MAX ? 'border-good/40 text-good' : score >= 3 ? 'border-line text-ink-2' : 'border-warn/40 text-warn')}>Strength {score}/{STRENGTH_MAX}</span></Tooltip>
-              {/* Each gap is one tap from the form that fills it. */}
               {gaps.map((g) => {
                 const label = g[0].toUpperCase() + g.slice(1);
                 return canEdit && !a.deleted_at

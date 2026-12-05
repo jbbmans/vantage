@@ -1,8 +1,6 @@
 import { Panel, Skeleton } from '@/components/ui/primitives';
 import { useConfiguration } from './common';
 
-// Enterprise-controlled settings, read-only
-
 /** What Vantage decides for every Unit Instance, so a Unit Manager sees where their own settings stop. */
 export function EnterpriseControlsPanel({ orgId }: { orgId: string }) {
   const { data, error } = useConfiguration(orgId);

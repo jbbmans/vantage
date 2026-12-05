@@ -94,7 +94,6 @@ export default function Timeline() {
   );
 }
 
-/** One filter per kind that has entries in the window, with how many it has there. */
 function Kinds({ data, kind, onKind }: { data?: TimelineResponse; kind: string; onKind: (k: string) => void }) {
   const counts = data?.counts || {};
   const offered = [...KINDS.filter((k) => counts[k.key] || k.key === kind).map((k) => k.key), ...Object.keys(counts).filter((k) => !KINDS.some((x) => x.key === k))];
@@ -105,7 +104,6 @@ function Kinds({ data, kind, onKind }: { data?: TimelineResponse; kind: string; 
     </Button>
   );
   return (
-    // One row that scrolls sideways on a phone, as the queue's filters do.
     <div className="scroll-x-quiet -mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Kinds of record">
       {chip('all', 'Everything', data?.total)}
       {offered.map((key) => chip(key, kindOf(key).many, counts[key] ?? 0))}

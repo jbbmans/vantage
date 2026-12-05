@@ -41,7 +41,6 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
   label: string;
   hideLabel?: boolean;
   hint?: string;
-  /** What is wrong with the choice, as a form field says it. */
   error?: string | null;
   onChoose: (person: Speaker) => void;
   /** Escape with nothing typed and the list closed: the caller puts the picker away. */

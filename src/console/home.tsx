@@ -78,7 +78,6 @@ function Home({ orgId }: { orgId: string }) {
           read={(_scope, days, background, signal) => api.orgTrends(orgId, days, background, signal)} />
       ),
     },
-    // Its trail's newest entries, for the roles that read it.
     ...(may.has('org.audit') ? [{ id: 'activity', title: 'Recent activity', render: () => <ActivityTile queryKey={['org', orgId, 'activity']} read={(background: boolean, signal: AbortSignal) => api.orgActivity(orgId, background, signal)} link={`/${orgId}/audit`} /> }] : []),
   ];
   return (
@@ -87,10 +86,8 @@ function Home({ orgId }: { orgId: string }) {
   );
 }
 
-/** A count that opens its section, or stays a count where the reader's roles do not show that section. */
 const Linked = ({ to, children }: { to?: string; children: React.ReactNode }) => (to ? <Link to={to} className="block h-full rounded-lg">{children}</Link> : <>{children}</>);
 
-/** The Unit Instance as one tile: its health and alerts, who is on it, what it stores and its jobs. */
 function Instance({ tile: t, orgId }: { tile: InstanceTile; orgId: string }) {
   const backup = BACKUP_STATE[t.jobs.backup.state];
   return (

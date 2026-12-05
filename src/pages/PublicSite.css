@@ -65,7 +65,6 @@
 .ps-skip { position: absolute; left: 16px; top: -80px; z-index: 60; background: rgb(var(--ps-surface)); color: rgb(var(--ps-ink)); padding: 10px 14px; border-radius: 4px; font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--ps-line-strong)); }
 .ps-skip:focus { top: 12px; }
 
-/* The bar along the top: the frame's navy, and it stays in view. */
 .ps-nav-wrap { position: sticky; top: 0; z-index: 40; background: rgb(var(--ps-frame)); color: rgb(var(--ps-on-navy)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08); }
 .ps-nav { position: relative; display: flex; align-items: center; gap: 8px; min-height: 60px; }
 .ps-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; letter-spacing: 0.16em; font-size: 13px; color: #fff; }
@@ -123,7 +122,6 @@
 .ps-band .ps-text-link { color: rgb(var(--ps-on-navy)); }
 .ps-text-link:hover { text-decoration-thickness: 2px; }
 
-/* Sections on the paper. */
 .ps-section { padding-top: 56px; scroll-margin-top: 60px; }
 @media (min-width: 768px) { .ps-section { padding-top: 80px; } }
 .ps-section-head { max-width: 46rem; }
@@ -167,7 +165,6 @@
 .ps-statement { margin-top: 16px; max-width: 46rem; font-size: 17px; line-height: 1.7; }
 .ps-statement p + p { margin-top: 12px; }
 
-/* The films: a player, the list beside it on a wide screen, and the words each one says. */
 .ps-video { margin-top: 28px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .ps-video { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; } }
 .ps-player { border-radius: 4px; overflow: hidden; background: rgb(12 25 48); box-shadow: 0 0 0 1px rgb(var(--ps-line)); }
@@ -199,7 +196,6 @@
 .ps-faq-list details[open] summary svg { transform: rotate(90deg); }
 .ps-faq-list details p { padding: 0 2px 18px; max-width: 46rem; font-size: 15.5px; line-height: 1.7; color: rgb(var(--ps-ink-2)); }
 
-/* The foot of the page, back on the navy. */
 .ps-footer { margin-top: 80px; padding: 40px 0 48px; background: rgb(var(--ps-frame)); color: rgb(var(--ps-on-navy-2)); }
 .ps-footer-grid { display: grid; gap: 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 900px) { .ps-footer-grid { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); } }
@@ -211,7 +207,6 @@
 .ps-footer-grid nav a { display: inline-block; padding: 3px 0; color: rgb(var(--ps-on-navy-2)); }
 .ps-footer-grid nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 
-/* The trust pages: the same band and foot around one document. */
 .ps-doc-hero { padding-top: 48px; padding-bottom: 56px; }
 @media (min-width: 1024px) { .ps-doc-hero { padding-top: 72px; padding-bottom: 72px; } }
 .ps-doc-hero h1 { margin-top: 18px; max-width: 20ch; font-family: var(--ps-serif); font-weight: 400; font-size: clamp(34px, 5.4vw, 56px); line-height: 1.08; letter-spacing: -0.012em; color: #fff; text-wrap: balance; }

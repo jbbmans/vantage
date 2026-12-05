@@ -25,7 +25,6 @@ export const useUnitMembers = (org: OrgSummary, unitId: string) => {
   });
 };
 const unitLabel = (u: Pick<OrgUnit, 'name' | 'short_name'>) => u.short_name || u.name;
-/** A unit's name for a row that names it, archived or not. */
 export const unitName = (units: OrgUnit[], id: string) => { const u = units.find((x) => x.id === id); return u ? `${unitLabel(u)}${u.active ? '' : ' (archived)'}` : id; };
 /** Tomorrow on the viewer's own calendar: the earliest day a grant can end. */
 export const localTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return isoDay(d); };

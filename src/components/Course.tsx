@@ -65,7 +65,6 @@ export function courseMarks(d: CourseDraft, lookup: Lookup): { verified: Verifia
   return { verified: null, kept: null };
 }
 
-/** "Verified" or "Manual" beside a value that is filled in, as a field label shows it; nothing while that is not known. */
 export function CourseMark({ field, value, verified }: { field: Verifiable; value: unknown; verified: Verifiable[] | null }) {
   if (!filled(value) || verified === null) return null;
   const ok = verified.includes(field);
@@ -87,7 +86,6 @@ function KeptNote({ kept }: { kept: CourseProvenance }) {
   );
 }
 
-/** What a lookup found, under the course code field: each listing, and a button that fills the form from it. */
 export function CourseLookupPanel({ d, lookup, onUse, kept = null }: { d: CourseDraft; lookup: Lookup; onUse: (entry: CourseEntry) => void; kept?: CourseProvenance | null }) {
   const note = kept ? <KeptNote kept={kept} /> : null;
   if (lookup.state === 'idle') return note ?? <p className="text-xs text-ink-3">Enter the course code to look it up in the approved catalogs. Without one, every value is kept as entered (manual).</p>;
@@ -119,10 +117,6 @@ export function CourseLookupPanel({ d, lookup, onUse, kept = null }: { d: Course
   );
 }
 
-/**
- * A training's course as its page shows it: the code and CEUs, which values an approved catalog verified, against which
- * catalog and when, and what that catalog says of the course. A value not verified is manual.
- */
 export function TrainingCourse({ row }: { row: { course_code?: string | null; ceus?: number | null; title?: string | null; provider?: string | null; hours?: number | null; course?: CourseProvenance } }) {
   const course = row.course;
   const verified = course?.verified ?? [];
@@ -155,7 +149,6 @@ export function TrainingCourse({ row }: { row: { course_code?: string | null; ce
   );
 }
 
-/** A course code and a check beside it on a list, when an approved catalog verified the training's code. */
 export function CourseCodeText({ row }: { row: { course_code?: string | null; course?: CourseProvenance } }) {
   if (!row.course_code) return null;
   return (

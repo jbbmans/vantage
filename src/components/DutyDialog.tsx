@@ -17,7 +17,6 @@ import { isOverridden } from '../../shared/dutyReview';
 import type { Duty } from '../../shared/types';
 import { formatStamp, todayIso } from '@/lib/utils';
 
-/** How each review status reads on a badge. */
 export const DUTY_TONE = { pending: 'info', approved: 'good', returned: 'warn', rejected: 'bad' } as const;
 
 /**
@@ -237,7 +236,6 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
   );
 }
 
-/** One duty in full: what it was, what it ran to, how it was scored and where it stands. */
 export function DutyDetail({ row: r, me }: { row: Duty; me?: string }) {
   const basis = r.scoring_basis;
   const conditions = (r.conditions || []) as ScoringCondition[];

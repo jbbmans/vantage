@@ -355,7 +355,6 @@ export function PageHeader({ eyebrow, title, lede, children }: { eyebrow?: strin
           {showEyebrow && <p className="eyebrow mb-3 flex items-center gap-2.5"><span className="h-px w-6 bg-marker" aria-hidden />{eyebrow}</p>}
           <h1 className="page-title">{title}</h1>
           {lede && <p className="page-lede">{lede}</p>}
-          {/* The tutorials for what is done on this page, when there are any (ADR-0034). */}
           <TutorialPrompt />
         </div>
         {/* No wider than the page, so what it holds wraps or truncates on a phone instead of widening it. */}

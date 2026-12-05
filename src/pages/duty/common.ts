@@ -1,4 +1,3 @@
-// The names the Duty page and its parts share.
 import type * as api from '@/lib/api';
 
 export type Who = api.DutyTab | 'review';

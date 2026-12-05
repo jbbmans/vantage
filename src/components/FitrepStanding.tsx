@@ -24,7 +24,6 @@ const ABBRS = FITREP_ATTRIBUTES.map((a) => a.abbr).join(' ');
 /** The day after a date, so the coming report's period starts where the last one entered ended. */
 export const dayAfter = (day: string) => shiftDay(day, 1);
 
-/** The end of the latest report the Marine entered, or null. */
 export const lastPeriodEnd = (reports: api.FitnessReport[] = []) => reports.reduce<string | null>((m, r) => (!m || r.period_to > m ? r.period_to : m), null);
 
 export function useStandings(reports: api.FitnessReport[] = []) {
@@ -54,7 +53,6 @@ export function ThirdsSummary({ standings, label = 'Your reports by third' }: { 
 const periodText = (r: api.FitnessReport) => `${r.period_from} to ${r.period_to}`;
 const occasionText = (r: api.FitnessReport) => `${r.occasion}, ${OCCASION_NAMES[r.occasion as Occasion] ?? r.occasion}`;
 
-/** One report and its standing, with the working. */
 export function ReportCard({ report: r, standing: s, actions }: { report: api.FitnessReport; standing: ReportStanding; actions?: React.ReactNode }) {
   const method = methodOn(standingDay()).data;
   const avg = s.average;
@@ -87,7 +85,6 @@ export function ReportCard({ report: r, standing: s, actions }: { report: api.Fi
   );
 }
 
-/** The method's version, with its sources and the readings it takes where they leave something open. */
 export function FitrepMethodSources() {
   const v = methodOn(standingDay());
   return (
@@ -205,7 +202,6 @@ export function FitnessReportDialog({ open, onOpenChange, report, grade }: { ope
   );
 }
 
-/** The Marine's own reports: add, correct, share and remove them. */
 export function MyFitnessReports({ reports, grade }: { reports: api.FitnessReport[]; grade: string | null }) {
   const qc = useQueryClient();
   const keep = useKeepReport();

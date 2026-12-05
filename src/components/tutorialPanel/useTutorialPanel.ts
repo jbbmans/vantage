@@ -157,7 +157,6 @@ export function useTutorialPanel() {
     }, 500);
   }, [say, foldDown]);
 
-  // Arrived where "Go to" led: show the control once it is there.
   useEffect(() => {
     if (!active || !pending) return;
     const step = active.steps[active.step];

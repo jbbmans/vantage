@@ -11,7 +11,6 @@ import { useAttachmentsPanel } from './attachments/useAttachmentsPanel';
 const KIND_OPTIONS = EVIDENCE_KINDS.map((k) => ({ value: k, label: EVIDENCE_KIND_LABELS[k] }));
 export const FILE_INPUT = 'block w-full min-w-0 text-sm text-ink-2 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-surface-3 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink';
 
-/** A file kept without a clean malware scan says so beside its name; a clean one says nothing more. */
 export function ScanBadge({ status }: { status: ScanStatus | undefined }) {
   if (!status || status === 'clean') return null;
   return <Badge tone={status === 'skipped' ? 'warn' : 'neutral'}>{SCAN_STATUS_LABELS[status]}</Badge>;
@@ -35,9 +34,9 @@ const ACTIONS = 'ml-auto flex min-w-[min(17rem,100%)] shrink-0 items-center just
 
 /**
  * The files on a record. On a training they are its evidence (ADR-0025): each says what it is (a certificate, a
- * transcript, a completion or qualification document, a roster) and, in a line, what it shows, beside its name, its
- * type, who added it and when. Whoever may read the record opens them; whoever may edit it adds, describes and removes
- * them. The server decides all of it again: this only offers what it will accept.
+ * transcript, a completion or qualification document, a roster) and what it shows. Whoever may read the record opens
+ * them; whoever may edit it adds, describes and removes them. The server decides all of it again: this only offers what
+ * it will accept.
  */
 export function Attachments(props: { table: api.Store; id: string; canEdit: boolean }) {
   // One panel per record: a form or a confirmation left open never carries over to the next record shown in its place.

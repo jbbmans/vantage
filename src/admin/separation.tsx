@@ -17,7 +17,6 @@ const Who = ({ person }: { person: SodPerson }) => (
 );
 const instances = (list: SodInstance[]) => list.map((i) => `${i.orgName}: ${i.roles.join(', ')}`).join('; ');
 
-/** One finding: a heading the page's outline reads, what it means, and its rows or a plain "none". */
 function Finding({ id, title, explain, count, children, head }: { id: string; title: string; explain: string; count: number; children: React.ReactNode; head: React.ReactNode }) {
   return (
     // The count sits beside the heading, not in it: a heading that truncates would cut it off on a phone.

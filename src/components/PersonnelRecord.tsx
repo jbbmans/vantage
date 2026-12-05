@@ -52,7 +52,6 @@ function eventSentence(e: PersonnelEvent): string {
   return `${field} changed from ${from} to ${to}`;
 }
 
-/** Whose assignment, in which unit, and what it says now. */
 export interface AssignmentTarget {
   userId: string;
   name: string;
@@ -70,9 +69,8 @@ export interface AssignmentTarget {
 type HistoryItem = { at: string; key: string; period?: MembershipPeriod; event?: PersonnelEvent };
 
 /**
- * The Personnel tab of a Marine's page (ADR-0017): where they serve, in what billet, under whom, since when and until
- * when, what they are responsible for, their roles and account, links to their records, and what changed. Each part
- * shows only what the server sent, which is what the reader may see.
+ * The Personnel tab of a Marine's page (ADR-0017). Each part shows only what the server sent, which is what the reader
+ * may see.
  */
 export function PersonnelPanel({ record, onTab, onChanged }: { record: PersonnelRecordResponse; onTab?: (tab: string) => void; onChanged: () => void }) {
   const toast = useToast();

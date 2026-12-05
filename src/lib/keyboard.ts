@@ -19,7 +19,6 @@ export function isTextEntry(target: EventTarget | null): boolean {
 // place: a page's shortcut never acts inside one, nor stacks a second dialog on it.
 const OWNS_KEYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
 
-/** Whether a key pressed here belongs to the widget it was pressed in, not to a shortcut. */
 export function ownsKeys(target: EventTarget | null): boolean {
   const node = target as Element | null;
   return Boolean(node && typeof node.closest === 'function' && node.closest(OWNS_KEYS));

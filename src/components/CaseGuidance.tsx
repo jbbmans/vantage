@@ -83,7 +83,6 @@ const AUTHORITY_HINT: Partial<Record<GuidanceAuthority, string>> = {
   validated_sme_workflow: 'A way of working a subject-matter expert validated for this command, not a signed SOP.',
 };
 
-/** Put one cited statement on file, or a new wording that retires the one it replaces. */
 export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
   draft: GuidanceDraft | null; setDraft: (d: GuidanceDraft | null) => void; authorities: readonly GuidanceAuthority[]; onSave: (d: GuidanceDraft) => void;
 }) {

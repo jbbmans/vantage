@@ -17,7 +17,6 @@ import { DRAFT_WARN_DAYS, type DraftItem, type FormDraft, type FormDraftKind } f
  * and opens one from `?draft=<id>`, which is where the Drafts page and Today send them.
  */
 
-/** How long a saved form is kept, in words, and whether that is soon. */
 export function keptWords(iso: string | null | undefined): { text: string; soon: boolean } | null {
   if (!iso) return null;
   const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
@@ -77,7 +76,6 @@ export function useResumeDraft(kind: FormDraftKind, open: (d: FormDraft, done: (
   const { data, refetch } = query;
   return {
     saved,
-    /** Forget the draft that was open, and take it out of the address. */
     done,
     /** Open one of this page's drafts; the one already named is read again (its last read may have failed). */
     open: (draftId: string) => {
@@ -160,7 +158,6 @@ export function lostFrom(err: unknown): Lost | null {
   return null;
 }
 
-/** Above a form opened from a saved draft: it is the author's alone, and, if they may no longer send it, why. */
 export function ResumedNote({ blocked }: { blocked?: string | null }) {
   return blocked
     ? <p role="note" className="mb-3 flex items-start gap-2 rounded-md border border-warn/40 bg-warn/[.06] px-3 py-2 text-xs text-ink-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden /><span>{blocked} You can read it and discard it.</span></p>

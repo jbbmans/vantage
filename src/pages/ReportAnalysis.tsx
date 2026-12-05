@@ -193,7 +193,6 @@ export default function ReportAnalysis({ q, areaLabel, onDownload }: { q: Q; are
   );
 }
 
-/** An entry's title, opening the entry where the ledger knows which one it is. */
 function EntryTitle({ row }: { row: LedgerRow }) {
   return row.id ? <Link to={`/records/${row.id}`} className="hover:underline">{row.title}</Link> : <>{row.title}</>;
 }

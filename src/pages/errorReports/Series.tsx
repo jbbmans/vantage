@@ -20,8 +20,6 @@ import { FigureCard } from './FigureCard';
 import { DrillDialog, type DrillAsk } from './DrillDialog';
 import { WithdrawDialog } from './WithdrawDialog';
 
-// One series: two of its reports compared
-
 const GROUPS: Array<{ value: DrillGroup; label: string }> = [{ value: 'category', label: 'Error type' }, { value: 'unit', label: 'Unit or office' }, { value: 'owner', label: 'Marine' }];
 
 export function Series({ unitId, typeId, overview, onBack, onFile, search, setQuery, canFile }: {

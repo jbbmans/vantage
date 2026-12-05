@@ -28,7 +28,6 @@ export interface DraftOptions<T> {
   /** The Marine an award recommendation is about; the draft keeps the unit the form names, or this one. */
   subjectId?: string | null;
   unitId?: string | null;
-  /** The saved draft this form was opened from. */
   saved?: FormDraft | null;
   /** The form again from a saved draft's values: to load a newer copy saved in another window. */
   restore: (payload: Record<string, unknown>) => T;
@@ -49,7 +48,6 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
   note?: React.ReactNode;
   /** The newest copy of the record, after a conflict, as this form edits it (null columns as empty fields). It is given the server's row. */
   fromCurrent?: (current: never) => Partial<T>;
-  /** A new record of this kind may be saved as a draft (ADR-0030). */
   formDraft?: DraftOptions<T>;
 }) {
   const dialog = useRecordDialog({ store, open, onOpenChange, initial, noun, validate, onSaved, actions, formDraft });

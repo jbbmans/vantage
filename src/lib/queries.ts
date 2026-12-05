@@ -134,7 +134,7 @@ export const useRecordListSummary = <T extends CareerTable>(table: T, filters: C
 /** How many tasks the reader may read with these filters, counted up to a thousand. */
 export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enabled = true) =>
   useQuery({ queryKey: ['records', table, 'count', filters], queryFn: () => api.recordListCount(table, filters), enabled });
-/** The shell's task badge: every open task the reader may read, as it has always counted them. */
+/** The shell's task badge: every open task the reader may read. */
 export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { status: 'open' }, enabled);
 /**
  * The projects a form offers to file under, with the one it already holds. The choices stay on screen while those for
@@ -322,7 +322,6 @@ export function useMetricContributors(params: Record<string, string | undefined>
   return useQuery({ queryKey: keys.metricContributors(params || {}), queryFn: () => api.metricContributors(params!), enabled: Boolean(params) });
 }
 
-/** The outcomes that counted toward one goal. */
 export function useGoalContributors(id: string | null) {
   return useQuery({ queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id) });
 }
@@ -491,9 +490,7 @@ export const useAssignedWork = () => {
 };
 export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
 export const useRecordDrafts = (enabled = true) => useQuery({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
-/** Every draft of the person's, wherever its kind keeps it (ADR-0030). */
 export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, queryFn: api.allDrafts, enabled, staleTime: 15_000 });
-/** One saved form, to finish it. */
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });
 export const useCareer = () => useQuery({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>

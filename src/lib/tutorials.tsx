@@ -69,7 +69,6 @@ export function TutorialProvider({ children }: { children: React.ReactNode }) {
   const done = useMemo(() => new Set<TutorialId>((doneList || []).filter(isTutorialId)), [doneList]);
   const prompts = identity?.prefs?.tutorialPrompts !== false;
 
-  // `step` is the step's place in the whole tutorial (tutorial.steps), whatever is offered now.
   const [open, setOpen] = useState<{ id: TutorialId; step: number; finished: boolean; started: number } | null>(null);
   const starts = useRef(0);
   // A reload, or the same person coming back to this tab, finds the tutorial where they left it. Nothing is written back

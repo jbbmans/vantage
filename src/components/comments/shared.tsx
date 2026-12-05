@@ -16,7 +16,6 @@ export function toldLine(done: string, told: Told) {
   return parts.join(' ');
 }
 
-/** How much is written, against the most a message may hold. */
 export function Count({ id, length, max }: { id: string; length: number; max: number }) {
   const over = length > max;
   return (
