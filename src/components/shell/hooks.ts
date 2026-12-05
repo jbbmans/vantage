@@ -79,11 +79,11 @@ export function useShellNav(identity: Identity | undefined, location: Location) 
 const loadPalette = () => import('@/components/CommandPalette');
 const loadTutorialPanel = () => import('@/components/TutorialPanel');
 
-export function useShellActions({ qc, navigate, toast, palette, setPalette, theme, setTheme, savePrefs, keysOn, setShortcuts, openWhatsNew, location }: {
-  qc: QueryClient; navigate: NavigateFunction; toast: ReturnType<typeof useToast>; palette: boolean; setPalette: React.Dispatch<React.SetStateAction<boolean>>;
-  theme: 'light' | 'dark'; setTheme: React.Dispatch<React.SetStateAction<'light' | 'dark'>>; savePrefs: ReturnType<typeof useSavePrefs>; keysOn: boolean;
-  setShortcuts: React.Dispatch<React.SetStateAction<boolean>>; openWhatsNew: () => void; location: Location;
-}) {
+export function useShellActions(
+  qc: QueryClient, navigate: NavigateFunction, toast: ReturnType<typeof useToast>, palette: boolean, setPalette: React.Dispatch<React.SetStateAction<boolean>>,
+  theme: 'light' | 'dark', setTheme: React.Dispatch<React.SetStateAction<'light' | 'dark'>>, savePrefs: ReturnType<typeof useSavePrefs>, keysOn: boolean,
+  setShortcuts: React.Dispatch<React.SetStateAction<boolean>>, openWhatsNew: () => void, location: Location,
+) {
   const switchPersona = async (persona: 'marine' | 'leader') => {
     try { await api.demoPersona(persona); qc.clear(); navigate('/'); qc.invalidateQueries(); }
     catch (e) { toast.error(api.errorText(e)); }
@@ -130,5 +130,5 @@ export function useOpenGroups(activeGroup: NavGroup | undefined) {
     return next;
   });
   const isOpen = (g: NavGroup) => opened[g.id] ?? g.id === activeGroup?.id;
-  return { isOpen, setGroupOpen };
+  return [isOpen, setGroupOpen] as const;
 }
