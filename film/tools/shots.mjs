@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch, openDemo, openInstance, settle, still, take, collectTakes, VIEW } from './capture.mjs';
+import { launch, openDemo, openInstance, settle, take, collectTakes, VIEW } from './capture.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.VANTAGE_DEMO_URL || 'http://localhost:8798';
@@ -44,7 +44,6 @@ async function workUmt(page, id, { claim = true, decide = true } = {}) {
 async function quickLog(browser) {
   const F = 'quick-log';
   const { context, page } = await openDemo(browser, BASE);
-  await still(page, 'ql-bg');
   const dialog = page.getByRole('dialog', { name: 'Log activity' });
   {
     const c = cue(F, 'ql-open');
@@ -126,7 +125,6 @@ async function queue(browser) {
   const F = 'queue';
   const { context, page } = await openDemo(browser, BASE);
   await page.goto('/work', { waitUntil: 'networkidle' });
-  await still(page, 'q-bg');
   {
     const c = cue(F, 'q-queue');
     const tk = take(page, F, 'q-queue');
@@ -241,7 +239,6 @@ async function balance(browser) {
   const F = 'reading-a-balance';
   const { context, page } = await openDemo(browser, BASE);
   await page.goto('/reference?tab=conditions', { waitUntil: 'networkidle' });
-  await still(page, 'b-bg');
   {
     const c = cue(F, 'b-ref');
     const tk = take(page, F, 'b-ref');
@@ -324,7 +321,6 @@ async function record(browser) {
   const umt = await itemId(page, 'SYN-26-P-0047');
   await workUmt(page, umt);
   await page.goto('/record', { waitUntil: 'networkidle' });
-  await still(page, 'r-bg');
   {
     const c = cue(F, 'r-three');
     const tk = take(page, F, 'r-three');
@@ -397,7 +393,6 @@ async function studio(browser) {
     seeded.push(await res.json());
   }
   await page.goto('/reports', { waitUntil: 'networkidle' });
-  await still(page, 's-bg');
   {
     const c = cue(F, 's-intro');
     const tk = take(page, F, 's-intro');
@@ -470,14 +465,12 @@ async function studio(browser) {
     await tk.focus(page.getByText('Saved through revision 1.').first(), { zoom: 1.7, ease: 0.9, pad: 70 }).catch(() => undefined);
     await tk.finish(c.dur);
   }
-  await still(page, 's-saved');
   await context.close();
 }
 
 async function leading(browser) {
   const F = 'unit-dashboard';
   const { context, page } = await openDemo(browser, BASE, { persona: 'leader' });
-  await still(page, 'l-bg');
   {
     const c = cue(F, 'l-today');
     const tk = take(page, F, 'l-today');
@@ -1272,13 +1265,14 @@ async function trailer(browser) {
     await tk.start();
     tk.until(0.7);
     const yours = page.getByRole('region', { name: 'Needs you' });
+    const overdue = yours.getByRole('listitem').filter({ has: page.getByText('Overdue', { exact: true }) }).first();
     await tk.focus(yours, { zoom: 1.45, ease: 1.0, pad: 16 });
     tk.until(2.2);
-    await tk.point(yours.getByText('Overdue', { exact: true }).first(), { travel: 0.6, scroll: false });
+    await tk.point(overdue.getByText('Overdue', { exact: true }), { travel: 0.6, scroll: false });
     tk.until(3.6);
     await tk.point(yours.getByText(/in \d+ days/).first(), { travel: 0.6, scroll: false });
     tk.until(4.9);
-    await tk.focus(yours.getByText('Overdue', { exact: true }).first().locator('xpath=ancestor::li[1]'), { zoom: 1.95, ease: 0.9, pad: 24 });
+    await tk.focus(overdue, { zoom: 1.95, ease: 0.9, pad: 24 });
     await tk.finish(c.dur);
   }
 

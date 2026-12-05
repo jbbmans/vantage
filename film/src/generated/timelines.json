@@ -5,7 +5,6 @@
   "slot": "trailer",
   "kind": "trailer",
   "n": null,
-  "accent": "#deb248",
   "music": {
    "tonic": 57,
    "mode": "minor",
@@ -16,14 +15,14 @@
     3,
     7
    ],
-   "groove": "drive",
-   "lead": "piano",
+   "texture": "march",
+   "lead": "horn",
    "seed": 41
   },
   "fps": 30,
   "beat": 0.625,
-  "seconds": 101.25,
-  "frames": 3038,
+  "seconds": 102.5,
+  "frames": 3075,
   "scenes": [
    {
     "id": "t-open",
@@ -267,7 +266,7 @@
     "cue": "drop",
     "outcome": null,
     "start": 87.5,
-    "end": 96.25,
+    "end": 97.5,
     "cards": [
      {
       "text": "Each command runs its own Unit Instance, kept apart from every other.",
@@ -279,31 +278,31 @@
      {
       "text": "Unit Managers govern it. Vantage Administrators run the service.",
       "start": 92.5,
-      "end": 96.25,
+      "end": 97.5,
       "from": 2775,
-      "to": 2888
+      "to": 2925
      }
     ],
     "from": 2625,
-    "to": 2888
+    "to": 2925
    },
    {
     "id": "t-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 96.25,
-    "end": 101.25,
+    "start": 97.5,
+    "end": 102.5,
     "cards": [
      {
       "text": "",
-      "start": 96.25,
-      "end": 101.25,
-      "from": 2888,
-      "to": 3038
+      "start": 97.5,
+      "end": 102.5,
+      "from": 2925,
+      "to": 3075
      }
     ],
-    "from": 2888,
-    "to": 3038
+    "from": 2925,
+    "to": 3075
    }
   ]
  },
@@ -313,7 +312,6 @@
   "slot": "quick-log",
   "kind": "chapter",
   "n": 1,
-  "accent": "#3fd0bd",
   "music": {
    "tonic": 64,
    "mode": "major",
@@ -324,8 +322,8 @@
     6,
     4
    ],
-   "groove": "four",
-   "lead": "bell",
+   "texture": "ostinato",
+   "lead": "celesta",
    "seed": 21
   },
   "fps": 30,
@@ -467,7 +465,6 @@
   "slot": "queue",
   "kind": "chapter",
   "n": 2,
-  "accent": "#5b8def",
   "music": {
    "tonic": 55,
    "mode": "minor",
@@ -478,8 +475,8 @@
     6,
     5
    ],
-   "groove": "half",
-   "lead": "pluck",
+   "texture": "pulse",
+   "lead": "harp",
    "seed": 22
   },
   "fps": 30,
@@ -653,7 +650,6 @@
   "slot": "reading-a-balance",
   "kind": "chapter",
   "n": 3,
-  "accent": "#7cc4ff",
   "music": {
    "tonic": 65,
    "mode": "major",
@@ -664,8 +660,8 @@
     6,
     5
    ],
-   "groove": "swing",
-   "lead": "keys",
+   "texture": "pizzicato",
+   "lead": "piano",
    "seed": 23
   },
   "fps": 30,
@@ -807,7 +803,6 @@
   "slot": "record",
   "kind": "chapter",
   "n": 4,
-  "accent": "#5fe0a8",
   "music": {
    "tonic": 60,
    "mode": "major",
@@ -818,7 +813,7 @@
     1,
     5
    ],
-   "groove": "pulse",
+   "texture": "pulse",
    "lead": "piano",
    "seed": 24
   },
@@ -964,7 +959,6 @@
   "slot": "report-studio",
   "kind": "chapter",
   "n": 5,
-  "accent": "#e8b35a",
   "music": {
    "tonic": 58,
    "mode": "major",
@@ -975,8 +969,8 @@
     4,
     5
    ],
-   "groove": "swing",
-   "lead": "keys",
+   "texture": "pizzicato",
+   "lead": "piano",
    "seed": 25
   },
   "fps": 30,
@@ -1107,7 +1101,6 @@
   "slot": "unit-dashboard",
   "kind": "chapter",
   "n": 6,
-  "accent": "#5b8def",
   "music": {
    "tonic": 62,
    "mode": "minor",
@@ -1118,8 +1111,8 @@
     6,
     7
    ],
-   "groove": "drive",
-   "lead": "pluck",
+   "texture": "march",
+   "lead": "strings",
    "seed": 26
   },
   "fps": 30,
@@ -1250,7 +1243,6 @@
   "slot": "first-week",
   "kind": "chapter",
   "n": 7,
-  "accent": "#3fd0bd",
   "music": {
    "tonic": 55,
    "mode": "major",
@@ -1261,8 +1253,8 @@
     6,
     5
    ],
-   "groove": "four",
-   "lead": "bell",
+   "texture": "ostinato",
+   "lead": "celesta",
    "seed": 27
   },
   "fps": 30,
@@ -1422,7 +1414,6 @@
   "slot": "visibility",
   "kind": "chapter",
   "n": 8,
-  "accent": "#a99bff",
   "music": {
    "tonic": 57,
    "mode": "minor",
@@ -1433,7 +1424,7 @@
     4,
     5
    ],
-   "groove": "still",
+   "texture": "still",
    "lead": "piano",
    "seed": 28
   },
@@ -1583,7 +1574,6 @@
   "slot": "import",
   "kind": "chapter",
   "n": 9,
-  "accent": "#7cc4ff",
   "music": {
    "tonic": 64,
    "mode": "minor",
@@ -1594,8 +1584,8 @@
     3,
     7
    ],
-   "groove": "four",
-   "lead": "arp16",
+   "texture": "ostinato",
+   "lead": "harp",
    "seed": 29
   },
   "fps": 30,
@@ -1737,7 +1727,6 @@
   "slot": "analysis",
   "kind": "chapter",
   "n": 10,
-  "accent": "#e8b35a",
   "music": {
    "tonic": 60,
    "mode": "minor",
@@ -1748,8 +1737,8 @@
     7,
     3
    ],
-   "groove": "half",
-   "lead": "keys",
+   "texture": "pulse",
+   "lead": "piano",
    "seed": 30
   },
   "fps": 30,
@@ -1891,7 +1880,6 @@
   "slot": "counseling",
   "kind": "chapter",
   "n": 11,
-  "accent": "#5fe0a8",
   "music": {
    "tonic": 65,
    "mode": "major",
@@ -1902,8 +1890,8 @@
     4,
     5
    ],
-   "groove": "still",
-   "lead": "piano",
+   "texture": "still",
+   "lead": "strings",
    "seed": 31
   },
   "fps": 30,
@@ -2034,7 +2022,6 @@
   "slot": "setup",
   "kind": "chapter",
   "n": 12,
-  "accent": "#3fd0bd",
   "music": {
    "tonic": 62,
    "mode": "major",
@@ -2045,8 +2032,8 @@
     6,
     4
    ],
-   "groove": "pulse",
-   "lead": "pluck",
+   "texture": "pulse",
+   "lead": "horn",
    "seed": 32
   },
   "fps": 30,
@@ -2188,7 +2175,6 @@
   "slot": "governance",
   "kind": "chapter",
   "n": 13,
-  "accent": "#a99bff",
   "music": {
    "tonic": 58,
    "mode": "minor",
@@ -2199,8 +2185,8 @@
     7,
     1
    ],
-   "groove": "pulse",
-   "lead": "keys",
+   "texture": "pulse",
+   "lead": "piano",
    "seed": 33
   },
   "fps": 30,

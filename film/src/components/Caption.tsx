@@ -34,23 +34,3 @@ export function Caption({ text, from, to, accent, size, maxWidth = 1460, align =
     </div>
   );
 }
-
-/** The small caps line above a caption: where in the film this is. */
-export function Kicker({ children, accent, at = 0, style }: { children: React.ReactNode; accent: string; at?: number; style?: CSSProperties }) {
-  const f = useCurrentFrame();
-  const t = p(f, at, at + 16);
-  return (
-    <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', color: accent, opacity: t, display: 'flex', alignItems: 'center', gap: 14, ...style }}>
-      {children}
-    </div>
-  );
-}
-
-/** Honest in every product shot: the data is invented. */
-export function DemoTag({ style }: { style?: CSSProperties }) {
-  return (
-    <div style={{ fontFamily: FONT, fontSize: 15, letterSpacing: '0.08em', color: 'rgba(201,213,232,0.6)', display: 'flex', alignItems: 'center', gap: 9, ...style }}>
-      <span style={{ width: 6, height: 6, borderRadius: 3, background: 'rgba(63,208,189,0.85)' }} />Demo data
-    </div>
-  );
-}

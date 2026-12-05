@@ -210,7 +210,7 @@ are defaults that can be changed:
 - **Ten outcomes, in a fixed order,** each one take from the synthetic demo, then a close on who governs a
   Unit Instance. About 100 seconds, no narration; what it says is listed under the player.
 - **No address, price or sign-up.** "Demo data" stays on screen while the application is, and the end card says
-  synthetic demo data.
+  synthetic demo data. (Amended 2026-12-05, PD-020: the end card names the film and nothing else.)
 - **The thirteen chapters stay** as they are, marked as recorded before the current look.
 - **The demo scores duty,** under one scoring version the section lead published 120 days back, so Duty can be shown.
 
@@ -219,3 +219,21 @@ Vantage as a public SaaS site.
 **Risk.** The public page loses one of its two films, and a trailer ages as the product changes.
 **Verdict.** BUILD. The trailer shows everything the two films did and the outcomes they never reached, one command
 rebuilds it from the demo, and a test holds it to the ten outcomes and to that wording.
+
+## PD-020 · One kit for every film
+
+**Decision.** Every film is made to one kit (ADR-0060). These are defaults that can be changed:
+- **One look,** dress blues, for the trailer and the chapters alike. The end card is the mark, the wordmark and the
+  film's name, nothing else.
+- **One loudness:** -16 LUFS, with a true peak no higher than -1 dBTP on the published file. A film outside it is not
+  published.
+- **Captions on every film,** written from what it says on screen, with the music named in brackets. Off until the
+  viewer turns them on, since the words are already on screen.
+- **An original score** for each film, played on recorded orchestral instruments under free licences, each licence
+  recorded in `film/MUSIC.md`. No voice.
+- **The trailer is recorded again now;** the thirteen chapters keep their files until they are recorded on the kit.
+
+**Why.** The films should read, cut and sound as one set, and a viewer who cannot hear the music should lose nothing.
+**Risk.** Until the chapters are recorded again, they and the trailer still differ in look and score.
+**Verdict.** BUILD. The rules are in one place, publishing enforces them, and a test holds every published film to
+them.

@@ -15,7 +15,7 @@ export interface VideoSlot {
   /** ISO date, used only once the video is real. */
   published?: string;
   voiced?: boolean;
-  /** No narration: everything the film says is written on screen, so it needs no caption track. */
+  /** No narration: everything the film says is written on screen, and its caption track repeats it for the player. */
   textOnly?: boolean;
   /** What a text-only film writes on screen, in order: its text alternative, beside the player. */
   transcript?: string[];

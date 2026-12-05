@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-05',
+    title: 'A new trailer, and captions on every film',
+    items: [
+      'The trailer shows today’s screens, over a new orchestral score.',
+      'Every film has English captions (turn them on in the player) and plays at one loudness.',
+    ],
+  },
+  {
     date: '2026-11-30',
     title: 'Today lists what needs you in one order, and a new public page',
     items: [
