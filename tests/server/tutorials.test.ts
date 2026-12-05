@@ -163,7 +163,7 @@ test('each first tab the tutorials assume is the one its page opens on', () => {
   // A page leaves its first tab out of its address (useParam drops a value equal to its fallback), so a page that
   // changed its first tab would make a step say "here" on the wrong one.
   const PAGE_FILES: Record<string, string> = {
-    '/settings': 'src/pages/Settings.tsx', '/reference': 'src/pages/Reference.tsx', '/record/duty': 'src/pages/Duty.tsx', '/team/:id': 'src/pages/MemberDetail.tsx',
+    '/settings': 'src/pages/Settings.tsx', '/reference': 'src/pages/Reference.tsx', '/record/duty': 'src/pages/duty/useDutyPage.ts', '/team/:id': 'src/pages/memberDetail/useMemberDetail.ts',
   };
   assert.deepEqual(Object.keys(DEFAULT_QUERY).sort(), Object.keys(PAGE_FILES).sort(), 'every page with a first tab is checked');
   for (const [page, query] of Object.entries(DEFAULT_QUERY)) {
