@@ -7,14 +7,14 @@ audit trail and least privilege), [ADR-0014](0014-mcen-operations.md) (backup, r
 
 ## Context
 
-Task 28 of `VANTAGE_CLAUDE_MASTER.md` (P0): test the representative roles (Marine, supervisor, NCO/SNCO, Unit Leader,
+Priority P0: test the representative roles (Marine, supervisor, NCO/SNCO, Unit Leader,
 Unit Manager, Vantage Administrator) against unit isolation, privilege escalation, identity, personnel history, the
 import and export round trip, attachments, report PDF and print, financial snapshots, case diagnosis, duty scoring
 version changes, the counseling PDF, accessibility, performance, migrations, rollback and recovery, and the build, type,
-lint, unit, integration and end-to-end checks. "Do not call Vantage production ready with unresolved critical/high
-defects."
+lint, unit, integration and end-to-end checks. Vantage is not called production ready while critical or high defects are
+unresolved.
 
-Each area already had deep tests from the Task that built it. What did not exist was one place that says, for this
+Each area already had deep tests from the work that built it. What did not exist was one place that says, for this
 candidate, which requirement each test shows, which defects were found and how each was closed, which checks ran and on
 what, and what only someone outside the code can close. Without that, "production ready" is a sentence someone writes.
 
@@ -56,7 +56,7 @@ where the roles are compared.
 
 ### 4. Defects the gate found are fixed with a test that fails without the fix
 
-`tests/server/readinessGateDefects.test.ts` holds one test per defect fixed in this Task, each shown to fail on the
+`tests/server/readinessGateDefects.test.ts` holds one test per defect fixed here, each shown to fail on the
 code before its fix. The defects, and the rules they now hold to:
 
 - **Reach inside a Unit Instance.** A unit export, team workload (and its report), a unit-measured goal and the AI
@@ -65,8 +65,8 @@ code before its fix. The defects, and the rules they now hold to:
   the export permission in every unit it reads.
 - **EDIPIs.** A Unit Instance's audit trail never shows, matches or exports an EDIPI (its readers include roles that
   may never see one, ADR-0012). Its search does not look in the words of an entry that carries ten digits in a row, so
-  no guess at an EDIPI, or part of one, is confirmed by which entries come back. A personal export names other people by rank and name where their username is a card's
-  EDIPI, and gives the Marine their own sign-in addresses only, never those of people who acted on them.
+  no guess at an EDIPI, or part of one, is confirmed by which entries come back. A personal export names other people by rank and name where their username is a card's EDIPI, and gives the Marine their
+  own sign-in addresses only, never those of people who acted on them.
 - **The service archive** (`POST /api/platform/import`) is refused when it comes from a newer build, holds no audit
   trail, or holds one that does not verify, and is taken only by a fresh instance (one account, one Unit Instance, no
   records). An archive sealed under another secret is refused before anything is replaced.
@@ -93,14 +93,13 @@ code before its fix. The defects, and the rules they now hold to:
   `X-Vantage-Rows: shown/total`. A paged list and the bin keep their own order. A CSV given to intake says it was cut,
   as a workbook's sheet does. The record pages do not yet say it in words; that stays open in the register.
 - **Smaller ones.** After Load older, the access log's focus waits for the first new row to exist. Moving a unit under
-  another parent says where it sat before. Signing out forgets the recently
-  opened list in both storages. A counseling copy that prints an EDIPI always carries the PII notice. An assignee's
-  export leaves out a task its owner binned.
+  another parent says where it sat before. Signing out forgets the recently opened list in both storages. A counseling
+  copy that prints an EDIPI always carries the PII notice. An assignee's export leaves out a task its owner binned.
 
-The code review of this Task's own diff found four of these (the card, the trail's words, the restore's rotation and
+The code review of this change found four of these (the card, the trail's words, the restore's rotation and
 the backup's copy); the register marks them.
 
-The full browser suite found one more, older than this branch. A page load sent under a session that had just ended (a
+The full browser suite found one more, older than this change. A page load sent under a session that had just ended (a
 role grant ends the holder's sessions) and answered after the person signed in again cleared the new sign-in's cookie:
 a clear matches a cookie by name, not by value. A document no longer clears the session cookie. A dead cookie opens
 nothing, and the next sign-in replaces it. Without its own marker it counts as signed out when the document is chosen;
@@ -115,17 +114,17 @@ or holding an ended session, on a host shared with the site) no longer becomes t
 - The engineering gate can pass while operational release waits, and the summary says so in its first lines. The
   owners outside the code (the sign-in method policy, the dynamic scan key, code-scanning dispositions, MCEN host
   evidence, the authorizing official) are named, not implied.
-- A later Task that closes an open defect or an external item edits the register and redraws the summary, and the test
+- Later work that closes an open defect or an external item edits the register and redraws the summary, and the test
   holds it to the evidence.
 - Mediums and lows the gate found and did not fix stay in the register as open, each with its area and why it was not
-  closed here. They are work for later Tasks, not hidden.
+  closed here. They are work still to do, not hidden.
 
 ## Not done
 
 - **A dynamic scan.** HawkScan needs a StackHawk API key this environment does not have.
-- **CI.** Disregarded on John's standing instruction (2026-10-08). The full browser suite ran in the container, because
+- **CI.** CI results were not used for this check (decided 2026-10-08). The full browser suite ran in the container, because
   GitHub's browser job stops at 25 minutes and the suite takes about 30 to 32.
 - **Mediums and lows.** Only critical and high findings were checked by a second reviewer. Mediums and lows are in the
-  register as reported, open, for later Tasks.
+  register as reported, open.
 - **Security review packages C06 to C35** beyond the defects above. Their code-side defects are in the register; the
   policy, evidence and conditional parts wait on their owners.

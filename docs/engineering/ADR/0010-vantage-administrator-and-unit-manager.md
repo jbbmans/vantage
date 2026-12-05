@@ -5,7 +5,7 @@
 
 ## Context
 
-Task 4 of the governing specification (VANTAGE_CLAUDE_MASTER.md) asks for:
+Vantage needs:
 
 - an explicit Vantage Administrator and an explicit Unit Manager, in place of ambiguous "Admin" concepts;
 - granular permissions, enforced by the server;
@@ -14,7 +14,7 @@ Task 4 of the governing specification (VANTAGE_CLAUDE_MASTER.md) asks for:
 
 The code already had most of the model. ADR-0006 built three tiers of authority (platform, organization,
 unit), each with its own permission catalogue in `shared/permissions.ts`. ADR-0007 mapped the
-specification's terms onto them and left the role names themselves to this task.
+required terms onto them and left the role names themselves to this ADR.
 
 What the code still had on `main` at `9a5cc9d`:
 
@@ -170,7 +170,7 @@ open and the routes they do not.
   - When nobody leads the top unit, they lead it, as before.
   - An earlier role row for that person (one whose holder had left, say) is replaced, with no end date.
 - **A Vantage Administrator also assigns Unit Managers in a running Unit Instance** (`platform.managers`,
-  "Unit Manager assignment"). John decided this on 2026-10-08, answering I-27: any time, not only when the
+  "Unit Manager assignment"). This was decided on 2026-10-08 (I-27): any time, not only when the
   instance has no Lead Unit Manager.
   - They add or remove a Lead Unit Manager or a Unit Manager in any Unit Instance
     (`POST /api/platform/orgs/:orgId/managers`, `DELETE /api/platform/orgs/:orgId/managers/:userId/:role`,
@@ -191,7 +191,7 @@ EDIPI, and deactivate or reactivate an account. On the account of a Unit Manager
 in as them. So each of those steps is written into the audit trail of every Unit Instance the person
 belongs to (`vantage_account_support`), and where they hold a Unit Instance role or lead a unit there,
 its Lead Unit Managers are told. This detects a takeover; it does not prevent one. Requiring a second
-person for these steps on such an account belongs to Task 7.
+person for these steps on such an account belongs to ADR-0013.
 
 ### 7. A known exception: first-run setup
 
@@ -237,7 +237,7 @@ That is a bootstrap, not a model. [deploy-mcen.md](../../deploy-mcen.md) gives t
 - **Upgrading.** A Lead Unit Manager made by migration 015's operator fallback who belongs to no unit of
   the instance holds no authority after this change. Their instance shows as having no Lead Unit
   Manager, and a Vantage Administrator names one.
-- **Known limits, left for Task 7:**
+- **Known limits, left for ADR-0013:**
   - **A second identity.** A Unit Manager who can create accounts (account import) or seat people
     (invitations, join codes) can make a second account and grant it what they may not grant
     themselves. The checks here stop a person, not a person with two accounts. Identity proofing
@@ -249,8 +249,8 @@ That is a bootstrap, not a model. [deploy-mcen.md](../../deploy-mcen.md) gives t
     Administrator names a second and then removes them.
   - Some of these rules live in routes rather than services, so a new route must call them.
 - **Not done here:**
-  - The consoles themselves, which are Tasks 5 and 6.
-  - A separation-of-duties view of dual-hatted accounts, which belongs to Task 7.
+  - The consoles themselves, which are ADR-0011 and ADR-0012.
+  - A separation-of-duties view of dual-hatted accounts, which belongs to ADR-0013.
 
 ## Alternatives considered
 
@@ -261,7 +261,7 @@ That is a bootstrap, not a model. [deploy-mcen.md](../../deploy-mcen.md) gives t
 - **One Unit Manager role, merging owner and admin.** Rejected. Either every Unit Manager would also
   assign the instance's roles and approve Vantage access, or none would. Two levels keep that power with
   fewer people.
-- **Keeping the owner's self-grant with a notice** (ADR-0006). Rejected. The specification says a Unit
+- **Keeping the owner's self-grant with a notice** (ADR-0006). Rejected. The requirement is that a Unit
   Manager cannot elevate themselves, and a notice after the grant does not stop the reading.
 - **Leaving a separated holder's Unit Instance role dormant.** The first version of this change did that,
   so the feed's restore would bring it back. Rejected in review: a dormant role came back whenever the
@@ -269,4 +269,4 @@ That is a bootstrap, not a model. [deploy-mcen.md](../../deploy-mcen.md) gives t
   Ending it and keeping it with the separated memberships gives a mistaken extract the same remedy, and
   holding back the last Lead Unit Manager's separation stops an extract stripping the instance.
 - **Vantage Administrators naming Unit Managers only when an instance has none.** That was this ADR's
-  first proposal (I-27). John chose "any time" on 2026-10-08, with the rules in section 5.
+  first proposal (I-27). "Any time" was chosen on 2026-10-08, with the rules in section 5.

@@ -27,25 +27,31 @@ reviewer would mark on any page:
 
 ## Decision
 
-1. **The count goes with its noun.** When the title names the unit, the count goes in front of the noun phrase,
-   back over up to two words that describe it ("Processed 22 MIPRs for the G-8", "Drafted 6 award recommendations",
-   "Conducted PMCS on the battalion's 12 MTVRs", "Cleared 4 2-Way UMTs", "Drafted 30 Page 11 entries"); a "the" in
-   front gives way ("Inspected 30 vehicles for corrosion"), and so does a vague or rough count the Marine typed
-   ("several", "a few", "a dozen", "hundreds of", "20+", "about 20", "twenty-five": "Inspected 6 vehicles before the
-   convoy", "Reviewed 300 travel claims"). Words joined by "and" in front of the noun stay together ("Processed 25
-   leave and liberty requests", "Processed 18 DTS and GPC reconciliations"). A word the
-   unit only modifies is not the unit ("parts requisitions" with 75 parts keeps "(75 parts)"). When the unit is not in
-   the words and the title goes straight from its verb to a preposition, the count is the verb's object, for verbs the
-   lexicon knows take one: people after a verb of leading, developing, caring or communicating ("Trained 3 Marines on
-   DAI"), hours, days, weeks, months and years after a verb of time ("Volunteered 6 hours at the base food pantry",
-   "Served 3 months as acting section chief"), things after any verb that takes an object. A verb that goes with its
-   preposition ("checked on", "accounted for", "briefed at", "sorted through") keeps it, and the count goes in
-   parentheses after the clause, inside the title's own parentheses when it ends on one ("(OMPFs; 85 records)").
-   Never between a verb and its particle ("Turned in excess equipment to DLA Disposition (38 items)"), never on a name
-   that holds the unit's word ("Organized a Toys for Tots drive"). A count is stated only as a whole number of its
-   own, not as the digits inside "Q4", "G-8", "2-Way" or "FY26"; a count the outcome states ("collecting 400 toys",
-   "all 4 earned their tan belt") is not said again; a title that states a different count is the Marine's to correct
-   and stands as typed. A distance or score not in the words goes in parentheses ("(1,200 miles)").
+1. **The count goes with its noun.**
+   - When the title names the unit, the count goes in front of the noun phrase, back over up to two words that
+     describe it ("Processed 22 MIPRs for the G-8", "Drafted 6 award recommendations",
+     "Conducted PMCS on the battalion's 12 MTVRs", "Cleared 4 2-Way UMTs", "Drafted 30 Page 11 entries"). A "the" in
+     front gives way ("Inspected 30 vehicles for corrosion"), and so does a vague or rough count the Marine typed
+     ("several", "a few", "a dozen", "hundreds of", "20+", "about 20", "twenty-five": "Inspected 6 vehicles before the
+     convoy", "Reviewed 300 travel claims").
+   - Words joined by "and" in front of the noun stay together ("Processed 25
+     leave and liberty requests", "Processed 18 DTS and GPC reconciliations").
+   - A word the unit only modifies is not the unit ("parts requisitions" with 75 parts keeps "(75 parts)").
+   - When the unit is not in the words and the title goes straight from its verb to a preposition, the count is the
+     verb's object, for verbs the lexicon knows take one: people after a verb of leading, developing, caring or
+     communicating ("Trained 3 Marines on DAI"), hours, days, weeks, months and years after a verb of time ("Volunteered
+     6 hours at the base food pantry", "Served 3 months as acting section chief"), things after any verb that takes an
+     object.
+   - A verb that goes with its preposition ("checked on", "accounted for", "briefed at", "sorted through") keeps it,
+     and the count goes in parentheses after the clause, inside the title's own parentheses when it ends on one
+     ("(OMPFs; 85 records)").
+   - The count never goes between a verb and its particle
+     ("Turned in excess equipment to DLA Disposition (38 items)"), and never on a name that holds the unit's word
+     ("Organized a Toys for Tots drive").
+   - A count is stated only as a whole number of its own, not as the digits inside "Q4", "G-8", "2-Way" or "FY26".
+   - A count the outcome states ("collecting 400 toys", "all 4 earned their tan belt") is not said again.
+   - A title that states a different count is the Marine's to correct and stands as typed.
+   - A distance or score not in the words goes in parentheses ("(1,200 miles)").
 2. **One money word per kind of dollars** (`connectorFor`, realize.ts): reconciled "totaling", obligated
    "obligating", saved ", saving" after the clause, reviewed "covering", impact "valued at"; a configured kind by
    whether it sums, read from the command's own value types on the record page, Quick Log, the package and the

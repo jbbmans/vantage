@@ -5,11 +5,11 @@
 
 ## Context
 
-Task 12 of the governing specification (VANTAGE_CLAUDE_MASTER.md) is record timeframes: "Add: start date, end date,
-optional start/end time, ongoing/present. Apply across appropriate domains. Server must reject end-before-start.
-Reports, analytics, imports, exports, filters, and history must understand ranges."
+Records need timeframes: "Add: start date, end date, optional start/end time, ongoing/present. Apply across
+appropriate domains. Server must reject end-before-start. Reports, analytics, imports, exports, filters, and history
+must understand ranges."
 
-What main held before this Task (at `2e0a548`):
+What main held before this decision (at `2e0a548`):
 
 - **Activities and training** had one `date`. A five-day course, a deployment or a month of audit support was one day.
 - **Awards** had one `date`, labelled "Period end / award date"; the start of the period it recognizes had no field.
@@ -41,7 +41,7 @@ database triggers, the server's checks, the SQL period clause, analysis, imports
 | Assignment (`unit_members`) | `assignment_start` | `assignment_end` | | | open | any day of it is in the period |
 | Responsibility | `starts_on` | `ends_on` | | | open | any day of it is in the period |
 
-Counselings and tasks keep their one date: they happen on a day. Duty records (Task 17, ADR-0023) take the same
+Counselings and tasks keep their one date: they happen on a day. Duty records (ADR-0023) take the same
 registry: start and end day, both times required, never ongoing, in a period by overlap.
 
 - **Days** are calendar days (YYYY-MM-DD) and **times** are the wall clock where it happened (HH:MM, 24-hour), as the
@@ -102,9 +102,8 @@ first month shown.
 **Training hours** count in full in every period the course touches. Splitting hours by day would invent a precision
 the record does not have.
 
-John decided how an entry crossing period lines counts ("How should an entry spanning two periods count in
-reports?", 2026-10-24): every period it touches, the recommended option, over only the period it starts in (as before)
-or only the period it ends in. Changing the rule later is one function in each language.
+An entry crossing period lines counts in every period it touches (decided 2026-10-24), over counting it only in the
+period it starts in (as before) or only in the period it ends in. Changing the rule later is one function in each language.
 
 ### 4. History, retention, moves, imports, exports
 
@@ -166,7 +165,7 @@ from the row.
   tables, and the archive and moves would carry it separately. Rejected for columns on each record, described by one
   registry.
 - **Only the period an entry starts in** (as before). Simple, but an evaluation period would never show a deployment or
-  a course that began before it. Offered to John, who chose every period it touches.
+  a course that began before it. Rejected for every period an entry touches.
 - **Splitting an entry's amount or hours across periods by days.** Invents a precision the record does not hold: thirty
   ULOs over three months were not ten a month. Rejected.
 - **Timestamps with a time zone.** Marines record when it happened on that day's clock where it happened; the record

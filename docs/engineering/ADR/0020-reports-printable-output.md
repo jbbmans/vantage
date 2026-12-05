@@ -7,14 +7,14 @@
 
 ## Context
 
-Task 14 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P0) is "Rebuild reports": Individual Performance,
-Unit Performance, Personnel, Duty, Training, Financial KPI, Error Report, Workload, Activity, Leadership and Custom,
-with filters, and PDF, Print, CSV, XLSX and JSON where useful. "Use real printable layouts. Do not print the normal
-browser UI. Reuse PDFKit infrastructure." Section 17's definition of done for reports adds a title, the unit, the date
-or reporting period, the generated date and the active filters on every report; deliberate page breaks; table headers
-repeated on each page; nothing clipped; clear charts; screen-only controls hidden; and a PDF that is never a screenshot.
+Vantage's reports are to be rebuilt: Individual Performance, Unit Performance, Personnel, Duty, Training, Financial
+KPI, Error Report, Workload, Activity, Leadership and Custom, with filters, and PDF, Print, CSV, XLSX and JSON where
+useful. They use real printable layouts, never print the normal browser UI, and reuse the PDFKit infrastructure. Every
+report carries a title, the unit, the date or reporting period, the generated date and the active filters. Its pages
+break where they are meant to, repeat table headers on each page, clip nothing, show clear charts and hide screen-only
+controls. A PDF is never a screenshot.
 
-What main held before this Task (at `8ae2e1a`):
+What main held before this decision (at `8ae2e1a`):
 
 - **Packages** (`/reports`): JEPES and FITREP drafts with cited, versioned sources (ADR-0015).
 - **Analysis** (`/reports/analysis`): one Marine's record, period against period, with a PDF of the evaluation input
@@ -73,11 +73,11 @@ never say different things.
   The error report lists each case by its error type (its procedure), reference, stage, amount, holder, due date and
   age, open by default, with state, procedure and overdue filters. Amounts are added as each case records them; a
   case does not say what kind of amount it holds, and the report says so.
-- **Duty** shows the duty types and how duty is scored on a given day, every version with its status. Since Task 17
-  (ADR-0023) it also lists the duty stood in the period, with hours, calculated points, version and status, about
-  oneself, a Marine or a unit, by Marine where the reader may see figures by Marine. Since Task 18 (ADR-0024) it shows
-  approved points beside calculated ones and whether they are an override, counts approved duty and its points in the
-  summary, and ranks the by-Marine tally by what counts.
+- **Duty** shows the duty types and how duty is scored on a given day, every version with its status. Since ADR-0023 it
+  also lists the duty stood in the period, with hours, calculated points, version and status, about oneself, a Marine
+  or a unit, by Marine where the reader may see figures by Marine. Since ADR-0024 it shows approved points beside
+  calculated ones and whether they are an override, counts approved duty and its points in the summary, and ranks the
+  by-Marine tally by what counts.
 - **Custom** reads activities, training, awards, counselings, goals, tasks, or (for a unit) its financial cases, with
   the columns, grouping (by a column or by month, with totals of its measures) and order chosen. Its value totals add
   only the value types that count toward a total, as the activity report does; each row keeps its own. A counseling is listed
@@ -180,5 +180,7 @@ Workload, Roster and Analysis link to their report. Packages and Analysis, and t
 - Browser printing is tested in Chromium (the browser test prints the page to PDF). Which browsers MCEN fields is not
   recorded here; one that does not repeat a table's header and footer on every printed page loses the running handling
   line after the first page, and the PDF carries it everywhere.
-- Left to other Tasks: duty records (17, done in ADR-0023) and their review (18, done in ADR-0024) fill the Duty report; financial error snapshots and
-  comparison (15); one set of analytics components (21).
+- Not done here: duty records (done in [ADR-0023](0023-duty-records.md)) and their review (done in
+  [ADR-0024](0024-duty-review-permissions-scoring.md)), which fill the Duty report; financial error snapshots and
+  comparison ([ADR-0021](0021-financial-error-reports.md)); one set of analytics components
+  ([ADR-0028](0028-unified-analytics.md)).

@@ -7,7 +7,7 @@ the picker), [ADR-0018](0018-record-timeframes.md) (an entry counts in every per
 
 ## Context
 
-Round 2, item 12, part 2. ADR-0038 put one range rule on the server and Custom dates on the five Period pages. The
+This is part 2 of the custom date-to-date choice. ADR-0038 put one range rule on the server and Custom dates on the five Period pages. The
 pages that choose a window of days, the Timeline, Report Studio and the unit export were left as they were:
 
 - The Unit dashboard kept `?days=` (30, 90, 180, 365 as "Last year", default 90) and read it twice, once for the page

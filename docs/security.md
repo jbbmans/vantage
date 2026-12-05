@@ -48,9 +48,9 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
 - **Unit Managers are scoped to their Unit Instances, and only while they belong to them.** A Unit Instance role confers authority only while its holder is a member of a unit of that instance (`seatedOrgRole` in `server/authz/scope.ts`). Leaving the last unit ends the role, audited as `org_role_ended`; a move between units of the same instance keeps it. A roster separation ends it too; the roles are kept with the separated memberships, and the feed's restore gives both back (`org_role_restored`) unless a role's end date has passed. Taking someone else who holds a Unit Instance role out of their last unit needs `org.owners`, by removal or through the feed, where an extract run without it holds them back as a conflict (`assertMayEndInstanceRoles`, `holdBackRoleHolders`). Leaving or archiving your own last unit does not, and no path takes out the instance's last Lead Unit Manager. Owner counts, notices and console sign-in count only holders who are still members.
 - **No Unit Manager elevates themselves.** Nobody grants, extends or changes their own Unit Instance roles. Nobody gives themselves, through Unit Instance authority, unit authority the chain of command has not given them, by whichever door: granting themselves a role, naming themselves a unit's leader or taking it by transfer, redeeming their own join code or invitation, or widening a role they hold (`guardSelfReach` in `server/services/org.ts`, code `self_grant`). That covers roles that only make units or manage members as well as roles that read records, since making a unit and leading it reaches the same records. Nor does anyone set a new end date on a unit role they hold, unless the chain of command gives them full unit authority there. This holds for Lead Unit Managers too; another Unit Manager, or the unit's chain of command, grants it, and the audit trail shows who. Linking or changing the CAC (EDIPI) of someone else who holds a Unit Instance role is a Lead Unit Manager's (`org_permission`), so a Unit Manager cannot link their own card to a Lead Unit Manager's account. Each check runs before anything is written. Platform authority is out of reach: `/api/platform` refuses anyone without a platform role (`not_staff`).
 - **No Vantage Administrator makes themselves a Unit Manager.** A Vantage Administrator never names themselves a Unit Instance's Lead Unit Manager, in the create form, in "name a Lead Unit Manager", or in a provisioning manifest (`self_grant`). Holding `platform.orgs` no longer bypasses the self-service switch, or its per-person limit, on creating a top-level unit. Under `mcen`, where self-service is always off, staff found Unit Instances only in the Vantage Administrator console or from a manifest, which gives them no role in it; a legacy deployment that turns self-service on lets staff found one as anyone may. A Vantage Administrator names a first Lead Unit Manager for a Unit Instance that has none; someone not yet a member is seated in its top unit (start reason `manager_assigned`).
-- **Vantage Administrators assign Unit Managers** (`platform.managers`, decided by John on 2026-10-08). They add and remove Lead Unit Managers and Unit Managers in any Unit Instance at any time: never themselves, members of the instance only, never its last Lead Unit Manager. The person and the instance's Lead Unit Managers are told, and every step is in both the instance's audit trail and the platform's.
-- **Vantage support on an account is visible to the Unit Instance.** A temporary password, a second-factor reset, an EDIPI correction, deactivation and reactivation are written into the audit trail of every Unit Instance the person belongs to (`vantage_account_support`), and where they hold a Unit Instance role or lead a unit there, its Lead Unit Managers are told. Where the account holds authority (any platform role, a seated Unit Instance role, or a unit it leads), the first three also need a second member of Vantage staff (ADR-0013): one asks with a reason, another holder of account support who is neither the one asking nor the account approves (a Lead Vantage Administrator when the account is staff), and the one who asked makes the change once within 24 hours, the approval used in the same transaction. Every step is audited as enterprise administration and both trails name the approver. Authority the account gave up in the last 30 days still counts. A staff member who changed an account's sign-in may then give it authority (John, 2026-10-11): both steps are in the audit trail under the same actor, and a new Unit Manager or Lead Unit Manager is told to the instance's Lead Unit Managers. `scripts/recover-operator.ts` on the server stays the break-glass way back in.
-- **Known limits, and what Task 7 closed.** A Unit Manager who creates or seats accounts can no longer give those accounts a role that reads records, a Unit Instance role or a unit to lead until each has signed in as its own person ("Until proven", next section). Unit leadership now ends with the leader's membership. Proof is still whatever the account's own CAC or organization sign-in established; CAC-only sign-in under MCEN, one card per person, is what makes it strong. ADR-0010 lists the rest.
+- **Vantage Administrators assign Unit Managers** (`platform.managers`, decided 2026-10-08). They add and remove Lead Unit Managers and Unit Managers in any Unit Instance at any time: never themselves, members of the instance only, never its last Lead Unit Manager. The person and the instance's Lead Unit Managers are told, and every step is in both the instance's audit trail and the platform's.
+- **Vantage support on an account is visible to the Unit Instance.** A temporary password, a second-factor reset, an EDIPI correction, deactivation and reactivation are written into the audit trail of every Unit Instance the person belongs to (`vantage_account_support`), and where they hold a Unit Instance role or lead a unit there, its Lead Unit Managers are told. Where the account holds authority (any platform role, a seated Unit Instance role, or a unit it leads), the first three also need a second member of Vantage staff (ADR-0013): one asks with a reason, another holder of account support who is neither the one asking nor the account approves (a Lead Vantage Administrator when the account is staff), and the one who asked makes the change once within 24 hours, the approval used in the same transaction. Every step is audited as enterprise administration and both trails name the approver. Authority the account gave up in the last 30 days still counts. A staff member who changed an account's sign-in may then give it authority (decided 2026-10-11): both steps are in the audit trail under the same actor, and a new Unit Manager or Lead Unit Manager is told to the instance's Lead Unit Managers. `scripts/recover-operator.ts` on the server stays the break-glass way back in.
+- **Known limits, and what ADR-0013 closed.** A Unit Manager who creates or seats accounts can no longer give those accounts a role that reads records, a Unit Instance role or a unit to lead until each has signed in as its own person ("Until proven", next section). Unit leadership now ends with the leader's membership. Proof is still whatever the account's own CAC or organization sign-in established; CAC-only sign-in under MCEN, one card per person, is what makes it strong. ADR-0010 lists the rest.
 - **The first-run exception.** Setup makes one account Lead Vantage Administrator, the first Unit Instance's Lead Unit Manager and the leader of its top unit. [deploy-mcen.md](deploy-mcen.md) gives the hand-off that ends the dual hat.
 
 ## The Vantage Administrator console (ADR-0011)
@@ -153,7 +153,9 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
 
 ## Security audit and least privilege (ADR-0013)
 
-[ADR-0013](engineering/ADR/0013-security-audit-least-privilege.md) closes the findings Tasks 2 and 4 left for Task 7.
+[ADR-0013](engineering/ADR/0013-security-audit-least-privilege.md) closes the findings that
+[ADR-0008](engineering/ADR/0008-unit-instance-data-isolation.md) and
+[ADR-0010](engineering/ADR/0010-vantage-administrator-and-unit-manager.md) left open.
 [docs/security/ASVS.md](security/ASVS.md) maps the result to OWASP ASVS 5.0.0.
 
 - **Three audit categories.** Every action is catalogued (`shared/auditCatalog.ts`) as user activity, unit
@@ -177,10 +179,11 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
   person who restored an instance archive.
 - **A second staff member for a takeover.** A temporary password, a second-factor reset or a CAC change on an
   account that holds authority needs another holder of account support to approve it first (see Vantage
-  Administrator and Unit Manager, above). This is the recommended "Second staff member" option; John has not yet
-  answered that decision card (INFRASTRUCTURE_QUESTIONS I-31). Authority the account gave up in the last 30 days
-  still counts, so removing it, changing the sign-in and giving it back still needs the second person. The staff
-  member who changed an account's sign-in may then give it authority, on the record (John, 2026-10-11).
+  Administrator and Unit Manager, above). This is the recommended "Second staff member" option. Open: whether MCEN
+  requires a particular approver (INFRASTRUCTURE_QUESTIONS I-31); until it is decided, a second staff member
+  approves. Authority the account gave up in the last 30 days still counts, so removing it, changing the sign-in and
+  giving it back still needs the second person. The staff member who changed an account's sign-in may then give it
+  authority, on the record (decided 2026-10-11).
   `scripts/recover-operator.ts` on the server is the break-glass path.
 - **The support delivery log.** Vantage support sees every delivery. A unit's support queue sees only the
   account's own sign-in, reset and address-confirmation mail, with status and time, never subjects, addresses,
@@ -190,7 +193,7 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
   leader archiving the unit only they belong to closes it, and nobody is asked to name a leader. A roster restore
   gives the leadership back while the unit is still unled (`unit_leader_set`); otherwise the Unit Leader role is
   not given back either.
-- **"Until proven"** (decided by John, 2026-10-09). An account a Unit Manager created or invited (account import,
+- **"Until proven"** (decided 2026-10-09). An account a Unit Manager created or invited (account import,
   invitation or join code, its first unit apart from one it founded itself) gets from that same person no role
   that reads records, no Unit Instance role and no unit to lead until it has signed in with its own CAC or the
   organization's sign-in. Refused as `unproven_own_account`; another Unit Manager or the chain of command can
@@ -265,8 +268,8 @@ owner move an entry between activities, awards and training with lineage and und
   other, as user activity in the entry's unit.
 - **Read, never stored.** The timeline and the list of entries that may belong elsewhere are worked out from the
   person's own records each time they are asked for. Neither shows anyone else's records.
-- **Nothing moved on upgrade.** Migration 023 moves no row; each Marine moves what they choose (John, 2026-10-17,
-  "Marine confirms").
+- **Nothing moved on upgrade.** Migration 023 moves no row; each Marine moves what they choose ("Marine confirms",
+  decided 2026-10-17).
 
 ## Reports and printable output (ADR-0020)
 
@@ -729,7 +732,7 @@ An account is the person for a whole career; Unit Instances hold memberships to 
 | Session theft | Digest storage, short idle timeout, revocation on sensitive changes, device list |
 | Insider read of private records | Not reachable through the API; audit of every shared read |
 | Tampering with the audit trail | Append-only triggers; HMAC chain verified in both consoles; a copy of every record sent off the host, with a daily anchor of the chain's head checked against it (ADR-0013) |
-| Vantage support taking over an account that holds authority | A second staff member approves first, the approval used once in the change's transaction; both trails name the approver; authority given up in the last 30 days still counts; giving authority after a reset is audited and told to the Lead Unit Managers (ADR-0013, John 2026-10-11) |
+| Vantage support taking over an account that holds authority | A second staff member approves first, the approval used once in the change's transaction; both trails name the approver; authority given up in the last 30 days still counts; giving authority after a reset is audited and told to the Lead Unit Managers (ADR-0013, decided 2026-10-11) |
 | A Unit Manager granting a second identity what they may not grant themselves | "Until proven": no record-reading role, Unit Instance role or leadership from whoever opened the account until it signs in as its own, through the unit's default role and a move as well (ADR-0013) |
 | Flooding the audit trail with refused requests | One `access_denied` per person, method, route and code in ten minutes; made-up addresses under a console's guard count as one; the console read and mutation limits (ADR-0013) |
 | Rolling the database back to erase what was done | `node scripts/restore.ts` only, by a named Lead Vantage Administrator with a reason, audited in every Unit Instance at the next start, with the changes it undid listed; a database replaced by hand is detected from its lineage and audited (ADR-0014) |

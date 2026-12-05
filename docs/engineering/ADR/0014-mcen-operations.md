@@ -5,8 +5,7 @@
 
 ## Context
 
-Task 8 of the governing specification (VANTAGE_CLAUDE_MASTER.md) is MCEN operations, at P0. It asks Vantage to
-track, for each Unit Instance:
+MCEN operations are a P0 requirement. Vantage needs to track, for each Unit Instance:
 
 - the app version;
 - the schema version;
@@ -15,10 +14,10 @@ track, for each Unit Instance:
 - the health status;
 - backup freshness.
 
-It also asks Vantage to keep **user data export and import** separate from **infrastructure backup and
+Vantage also needs to keep **user data export and import** separate from **infrastructure backup and
 restore**, and to make **restore privileged and audited**.
 
-What Tasks 5 and 7 left:
+What [ADR-0011](0011-vantage-administrator-console-operations.md) and [ADR-0013](0013-security-audit-least-privilege.md) left:
 
 - **The service, but not each Unit Instance.** ADR-0011 built the service's health report, its build and the
   releases it has run, the migration history, a backup log (`npm run backup` and console downloads) and
@@ -298,8 +297,7 @@ one Unit Instance, with a reason of at least ten characters:
 This answers ADR-0011's "Not now". The Unit Manager is not bypassed: a withheld feature is visible on their
 Operations page, with the reason and since when, and they were told.
 
-**Decided by John, 2026-10-15 01:28 UTC, on the Task 8 thread's decision card: "Per instance"**, over
-"Service-wide only".
+**Decided 2026-10-15 01:28 UTC: "Per instance"**, over "Service-wide only".
 
 ### 8. Migration 022
 

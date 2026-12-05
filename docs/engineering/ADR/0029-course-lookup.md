@@ -2,26 +2,26 @@
 
 **Status:** accepted · **Date:** 2026-11-14 · **Builds on:** [ADR-0013](0013-security-audit-least-privilege.md),
 [ADR-0015](0015-core-record-architecture.md), [ADR-0019](0019-import-export-restore.md),
-[ADR-0022](0022-financial-case-diagnoser.md), [ADR-0025](0025-training-evidence.md)
+[ADR-0022](0022-case-diagnoser.md), [ADR-0025](0025-training-evidence.md)
 
 ## Context
 
-Task 22 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P2) is MCeLE Course Lookup:
+The requirement for MCeLE course lookup reads:
 
 > When a course code is entered, retrieve verified metadata only from an approved authoritative source. Potential fields:
 > name, provider, description, hours, CEUs, category, requirements, rank/MOS applicability where available. Do not build
 > from an unofficial public list merely because it is easy to scrape. If no approved source is available, provide manual
 > entry and mark the value as manual.
 
-What main held before this Task (at `8862e95`):
+What main held before this decision (at `8862e95`):
 
 - A training (`trainings`) had a title, type, hours, provider, status, notes and a timeframe. It had no course code and no
   CEUs. It is written by `createRecord` / `updateRecord` (`server/services/records.ts`), by a move from another record
   type (`recordMoves.ts`) and by an import, which calls the same two functions.
 - A unit's training requirements already carried a `course_code`. `standing()` (`reportCenter.ts`) matched it against a
   training's *title*.
-- No course catalog existed, and nothing connected to MarineNet, MCTIMS or any other course system. Neither the repository
-  nor the specification documents an interface to an MCeLE system that is approved for Vantage.
+- No course catalog existed, and nothing connected to MarineNet, MCTIMS or any other course system. Neither the
+  repository nor the requirement documents an interface to an MCeLE system that is approved for Vantage.
 - Service-wide reference data already had a pattern, the case diagnoser's official guidance (ADR-0022). Vantage
   Administrators with `platform.settings` record it. It is append-only, retired with a reason, and audited.
 
@@ -39,7 +39,8 @@ A Vantage Administrator holding **Platform settings** (`platform.settings`) **re
 
 That administrator then **loads the catalog file** the source publishes (.csv, .tsv or .xlsx, up to 10 MB and 20,000
 courses), with the day its data is as of. Until a source is registered and its catalog applied, every course value on
-every training is manual. The approval is the authority. Vantage never treats a list it found as approved.
+every training is manual. The approval
+is the authority. Vantage never treats a list it found as approved.
 
 A source is **never edited**. It is **withdrawn with a reason**, and its name is then free for a source registered under
 a new approval. Two sources in use never share a name (a partial unique index), so "verified against" always names one.

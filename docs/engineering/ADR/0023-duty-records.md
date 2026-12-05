@@ -7,30 +7,30 @@
 
 ## Context
 
-Task 17 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is the Duty Tracker: "Duty is a first-class
-record." Its fields may include the Marine, duty type, title, unit, location, start and end date and time, duration,
+Vantage needs a Duty Tracker, in which "Duty is a first-class record." Its fields may include the Marine, duty type, title, unit, location, start and end date and time, duration,
 overnight, multi-day, notes, attachments, submitted by, submission date, approval status, reviewer, approval date,
 rejection or return reason, calculated points, approved points and the scoring policy and version. Duty types are
 configurable (DNCO, ADNCO, Barracks Duty, SAF, Color Guard, Funeral Detail, Range Support, Working Party, Event Support,
 Command Duty).
 
-Task 18 (Duty Approval, Permissions and Scoring) follows: submit, then pending review, then approve, return or reject;
-self-entered duty does not count until approved; calculated and approved points kept apart; overrides need authority
-and a reason; scoring versioned by effective date; and historical scores never silently recalculated.
+Duty approval, permissions and scoring follow ([ADR-0024](0024-duty-review-permissions-scoring.md)): submit, then
+pending review, then approve, return or reject; self-entered duty does not count until approved; calculated and approved
+points kept apart; overrides need authority and a reason; scoring versioned by effective date; and historical scores
+never silently recalculated.
 
-What main held before this Task (at `9e7e0ba`):
+What main held before this decision (at `9e7e0ba`):
 
 - **Duty types** (`duty_types`, ADR-0012): each Unit Instance's catalogue, with codes, retired rather than deleted.
-- **Scoring versions** (`duty_scoring_policies`, ADR-0012, brought forward from Task 18 on John's Task 6 card): immutable
+- **Scoring versions** (`duty_scoring_policies`, ADR-0012, brought forward from the duty approval work): immutable
   versions that take effect tomorrow or later, after every version not withdrawn, and can be withdrawn only before they
   take effect. `policyOn` picks the version in force on a day; `calculatePoints` applies its rule and multipliers. ADR-0012
-  asked Task 17 to store, with each duty, the version and the points.
-- **No duty record.** `RECORD_KINDS` named duty as planned for Task 17. The timeline listed it as not yet recorded; the
+  asked duty records to store, with each duty, the version and the points.
+- **No duty record.** `RECORD_KINDS` named duty as planned for duty records. The timeline listed it as not yet recorded; the
   personnel record counted Operations activities as "duty"; the Duty report printed configuration only; an import
   listed duty rows and left them out; the console said "Vantage does not record duty yet".
-- **Decisions that bind it.** Task 9 card: nothing moves out of Activities on upgrade; each Marine moves the entries that
-  are really duty, with lineage and undo. Task 12 card: an entry across two periods counts in each. Task 13 card: an
-  import brings in others' records about the Marine as the Marine's own copies.
+- **Decisions that bind it.** ADR-0015: nothing moves out of Activities on upgrade; each Marine moves the entries
+  that are really duty, with lineage and undo. ADR-0018: an entry across two periods counts in each. ADR-0019: an import
+  brings in others' records about the Marine as the Marine's own copies.
 
 ## Decision
 
@@ -50,8 +50,8 @@ capacity, attachments, comments, the personal export and import, the record down
 | `hours`, `days`, `overnight`, `multi_day` | worked out by the server, never taken from a client or a file |
 | `conditions` | JSON list of the scoring conditions it is scored with |
 | `recorded_by`, `submitted_at` | who submitted it, and when |
-| `approval_status` | `pending` (all Task 17 writes), `approved`, `returned`, `rejected` |
-| `reviewed_by`, `reviewed_at`, `review_reason`, `approved_points` | Task 18's to fill |
+| `approval_status` | `pending` (every write in this ADR), `approved`, `returned`, `rejected` |
+| `reviewed_by`, `reviewed_at`, `review_reason`, `approved_points` | filled by [ADR-0024](0024-duty-review-permissions-scoring.md) |
 | `scoring_policy_id`, `scoring_version`, `calculated_points`, `scoring_basis` | the version it was scored under, its points, and how |
 
 CHECKs hold the review columns together: a decided duty names its reviewer and time; approved points only on approved
@@ -70,7 +70,7 @@ rowids and indexes kept), and re-runs the instance-boundary and timeframe trigge
   than 24 hours. **Weekend**: some day it covered was a Saturday or Sunday. A duty ending at 0000 did not stand the day
   that begins then.
 - **Conditions.** Weekend and overnight come from its times. Holiday, short notice, extended and consecutive are claimed
-  by whoever records it, and a reviewer checks them (Task 18).
+  by whoever records it, and a reviewer checks them (ADR-0024).
 - **Rules.** All four of start and end day and time are required; the end is after the start; it is 30 days at most
   (record a longer period as one duty for each part); and it ends today or earlier in the deployment's zone, because duty
   is recorded once it has been stood.
@@ -100,7 +100,7 @@ by today, so a file cannot reach back over duty stood under no version.
   `detailUnitsFor ∩ Counsel`). `recorded_by` names them. The Marine is notified ("Duty recorded for you"), sees it, and
   cannot change it. The leader and a records manager in the unit can.
 - **Correcting** follows `canEdit`: its recorder or a records manager while it is pending or returned. **Approved and
-  rejected duty is refused any edit, delete or move** (`duty_decided`), so Task 18's decisions stand.
+  rejected duty is refused any edit, delete or move** (`duty_decided`), so ADR-0024's decisions stand.
 - `GET /api/record/duty/options` gives the form the units the caller may record in (for `?for=` a Marine, those units
   they counsel in), each Unit Instance's duty types in use and its published versions' content (never who published them
   or why). A duty type from another Unit Instance is answered as one that is not there.
@@ -111,7 +111,7 @@ Triggers refuse, on insert and update, a duty whose unit, duty type or scoring v
 Instances, and refuse moving a duty type to another instance while duty names it. `instanceBoundaryViolations` checks
 existing rows. A duty is placed only in a unit of the instance the record is in.
 
-### 6. Activities that were duty move, if their owner says so (Task 9 card)
+### 6. Activities that were duty move, if their owner says so (ADR-0015)
 
 `GET /api/record/duty/candidates` lists the person's activities whose words read like duty they stood (DNCO, SAF, OOD,
 working party, fire watch, duty…) and not like work about duty (building a roster, scheduling a watch bill). Nothing is
@@ -166,7 +166,7 @@ worked-out columns (Duty Hours, Duty Days, Review Status, Calculated Points, Sco
   words), the audit trail, the importer's own record of what their file said (ADR-0019) and the instance archive keep
   their people. **Privacy inventory**: every column declared.
 
-## Decided, and defaults John can change
+## Decided, and defaults that can be changed
 
 - Duty is always shared with a unit; it has no private form.
 - The end must be today or earlier, and one duty is at most 30 days.
@@ -176,21 +176,21 @@ worked-out columns (Duty Hours, Duty Days, Review Status, Calculated Points, Sco
 
 ## Alternatives considered
 
-- **Score on read.** Rejected: a score would change if a version were ever removed by hand, and the specification says
-  never silently recalculate. Stored with its basis, a score is explained by itself.
+- **Score on read.** Rejected: a score would change if a version were ever removed by hand, and historical scores are never
+  silently recalculated. Stored with its basis, a score is explained by itself.
 - **Let the client send hours and points.** Rejected: points must be the server's.
-- **Move duty-like activities on upgrade.** Rejected by John's Task 9 decision.
+- **Move duty-like activities on upgrade.** Rejected by ADR-0015: nothing moves out of Activities on upgrade.
 - **A private duty.** Rejected: duty is stood for a unit and reviewed there.
 
 ## Not done here
 
-- Approve, return, reject, approved points, overrides, self-approval authority and duty-specific permissions (Task 18,
-  done in [ADR-0024](0024-duty-review-permissions-scoring.md)).
-- Duty swaps and availability, which ADR-0012 listed for Task 17 but the specification's Task 17 does not include.
+- Approve, return, reject, approved points, overrides, self-approval authority and duty-specific permissions (done in
+  [ADR-0024](0024-duty-review-permissions-scoring.md)).
+- Duty swaps and availability, which ADR-0012 listed for duty records but this decision does not include.
 - A duty dataset in the Custom report; demo duty.
 
 ## Consequences
 
 - Every duty carries the version and points it was scored under, and why.
-- Task 18 adds decisions to rows that already hold their review columns, guarded so a decision stands (ADR-0024).
+- ADR-0024 adds decisions to rows that already hold their review columns, guarded so a decision stands (ADR-0024).
 - Migration 031 adds one empty table and rebuilds `record_lineage` with its rows; nothing already written is reshaped.

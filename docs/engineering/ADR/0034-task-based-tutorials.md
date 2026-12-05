@@ -6,24 +6,22 @@ its rules), [ADR-0024](0024-duty-review-permissions-scoring.md) (approving one's
 
 ## Context
 
-Task 26 of VANTAGE_CLAUDE_MASTER.md:
+Tutorials are redone only after the interface has settled, and they are short and task-based: Getting Started, Logging
+Work, Personnel, Import/Export, Error Reports, Case Diagnosis, Duty, Training, Certificates, Counselings, Reports,
+Analytics. Contextual guidance is preferred over one giant walkthrough.
 
-> Only redo tutorials after UX stabilizes. Use short task-based tutorials: Getting Started, Logging Work, Personnel,
-> Import/Export, Error Reports, Case Diagnosis, Duty, Training, Certificates, Counselings, Reports, Analytics. Prefer
-> contextual guidance over one giant walkthrough.
-
-The interface settled with Task 25 (layout, focus, widths) and the Dress blues look (the edit recorded in ADR-0033).
+The interface has settled: layout, focus and widths (ADR-0032) and the Dress blues look (the edit recorded in ADR-0033).
 Before this change Vantage had no tutorial in the application: the Field guide's answers (`src/config/help.ts`), "Where
 everything is" (`FindYourWay`), the Getting started card on Today, and recorded films (`src/config/videos.ts`). The
 films show the screens as they were before the current look. Reading every area for the tutorials also found Field
-guide answers and page hints that described the application as it was before Tasks 13 to 25; those are corrected in
-the same change.
+guide answers and page hints that described the application as it was before the work of ADR-0019 to ADR-0032; those are
+corrected in the same change.
 
 ## Decision
 
 ### 1. Twelve tutorials, one task each
 
-`src/config/tutorials.ts` holds the twelve the specification names, in its order (ids in `shared/tutorials.ts`, so the
+`src/config/tutorials.ts` holds the twelve named above, in that order (ids in `shared/tutorials.ts`, so the
 settings schema can check them). Each has a one-sentence outcome and three to six steps. A step names:
 
 - `at`, the page it happens on: an app path, a pattern with a parameter for a page reached from another
@@ -49,7 +47,7 @@ against the page, the server rule and the permission behind it.
 - **Today's Getting started card** links to the Getting started tutorial.
 
 Nothing opens on a first visit or after a change: a tutorial is there when someone wants it, on the page where they
-need it, which is what "contextual guidance over one giant walkthrough" asks.
+need it, which is what contextual guidance over one giant walkthrough means.
 
 ### 3. The panel sits beside the page; it is not a dialog
 
@@ -119,9 +117,9 @@ The tutorials' words load after the page has drawn (`useTutorialList`, a dynamic
 
 `tests/server/tutorials.test.ts` checks that every anchor is a static `data-tutorial` name present in the source, that a
 named control is in its step's words, that every page exists, and that a step leads only where the menu lets the same
-person go (its gate holds the menu's own rule for that page); the type of `anyOf` admits only real permissions. Browser
-spec 57 walks every step offered to a unit leader: it goes where the step says, presses Show me,
-and checks the control outlined is the one named.
+person go (its gate holds the menu's own rule for that page); the type of `anyOf` admits only real permissions. The
+browser test `tests/browser/57-tutorials.spec.ts` walks every step offered to a unit leader: it goes where the step
+says, presses Show me, and checks the control outlined is the one named.
 
 ### 9. The films stay, labelled
 
@@ -130,7 +128,7 @@ from yours. The tutorials follow this build."
 
 ## Alternatives considered
 
-- **One guided tour of the whole application.** Rejected by the specification.
+- **One guided tour of the whole application.** Rejected: contextual guidance is preferred.
 - **Opening a tutorial on a first visit.** Rejected: it interrupts the task the person came to do, on every new page.
 - **A coach-mark library (an overlay that dims the page around a control).** Rejected: no gap the application's own
   primitives cannot fill, so no external code (project rule); and an overlay is itself modal, which would fight the
@@ -142,7 +140,7 @@ from yours. The tutorials follow this build."
 
 - A new task-based tutorial is a registry entry plus a `data-tutorial` name on each control it points at; both tests
   fail when a name or a page goes missing.
-- A control renamed in the interface must be renamed in its step; spec 57 fails until it is.
+- A control renamed in the interface must be renamed in its step; the browser test fails until it is.
 - Seventeen steps point at controls that appear only once there are records of their kind (a filed error report, a
-  duty, a package, a chart with figures); spec 57 checks their pages and the source checks their tags, and Show me says
-  in words when one is not there yet. The four case steps need a case, which spec 57 does not file.
+  duty, a package, a chart with figures); the browser test checks their pages and the source checks their tags, and Show me says
+  in words when one is not there yet. The four case steps need a case, which the browser test does not file.

@@ -8,7 +8,7 @@
 
 ## Context
 
-Task 18 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Duty Approval, Permissions and Scoring:
+Duty needs approval, permissions and scoring:
 
 - Workflow: Submit → Pending Review → Approve / Return / Reject.
 - "Self-entered duty does not officially count until approved unless explicit self-approval authority exists."
@@ -18,23 +18,23 @@ Task 18 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Duty Ap
 - "Separate: Calculated Points / Approved Points. Overrides require authorization + explanation. Version scoring
   policies with effective dates. Never silently recalculate historical scores under a new policy."
 
-What main held before this Task (at `a42ef19`):
+What main held before this decision (at `a42ef19`):
 
 - **Duty records** (`duties`, ADR-0023, migration 031): every duty is written `pending`, scored once by the server under
   the scoring version in force on its first day, with the review columns (`approval_status`, `reviewed_by`,
   `reviewed_at`, `review_reason`, `approved_points`) in place and held together by CHECKs, and nothing that could fill
   them. Approved and rejected duty already refused any edit, delete or move (`duty_decided`).
-- **Scoring versions** (`duty_scoring_policies`, ADR-0012, brought forward on John's Task 6 card): the five scoring
-  methods of the specification (fixed, per day, per hour, duration bands, multipliers by condition), immutable versions
-  with effective dates, published and withdrawn in the Unit Manager console (`org.config`). That part of Task 18 was
+- **Scoring versions** (`duty_scoring_policies`, ADR-0012, brought forward from this work): the five scoring
+  methods (fixed, per day, per hour, duration bands, multipliers by condition), immutable versions
+  with effective dates, published and withdrawn in the Unit Manager console (`org.config`). That part of this work was
   already built and is not changed here.
 - **Unit permissions** (`shared/permissions.ts`): a bitfield held through roles. None was about duty. Reading shared
   records is View shared records; recording duty for a Marine is Counsel members; correcting others' records is Correct
   shared records; duty types and scoring are the Unit Manager's (`org.config`); export is Export unit data.
 
-**John's decision (2026-11-10):** asked who may approve duty they stood themselves, John chose "Unit Leaders too" on the
-card and then wrote "Actually make it role only", which stands. Approving your own duty takes a role that names it. No
-standard role does, not even Unit Leader, and nobody can give it to themselves.
+**Decision (2026-11-10):** who may approve duty they stood themselves was put as "Unit Leaders too" or role only, and
+role only stands. Approving your own duty takes a role that names it. No standard role does, not even Unit Leader, and
+nobody can give it to themselves.
 
 ## Decision
 
@@ -48,7 +48,7 @@ approved points when approved, zero otherwise. Pages, the Duty report and export
 
 ### 2. Three permissions, and the ones already there
 
-| Specification concept | What holds it |
+| Concept | What holds it |
 | --- | --- |
 | view self | one's own records, always |
 | view team, view unit | View shared records in the unit (roles above the default reach the units beneath) |
@@ -217,27 +217,28 @@ approved. Migration 032 changes no duty's status, points or version.
 - **Role editors** (Personnel → Roles, and the console): the three permissions under Duty. Approve own duty can be
   ticked on a new role only; on a role that exists and lacks it the box is closed, with why.
 
-## Decided, and defaults John can change
+## Decided, and defaults that can be changed
 
-- Self-approval is by named role only (John, 2026-11-10).
-- A default John can change: an existing role never gains Approve own duty, so a unit makes a new role for it and
+- Self-approval is by named role only (decided 2026-11-10).
+- A default that can be changed: an existing role never gains Approve own duty, so a unit makes a new role for it and
   someone else grants that role to each Marine. Allowing it on an existing role would reopen the path described in §2
   unless every later way of being handed that role is checked as well.
-- A default John can change: self-approval restored by the roster feed lapses until the role is granted again.
-- One permission covers approve, return, reject and reopen. Splitting them would need a second decision from John.
+- A default that can be changed: self-approval restored by the roster feed lapses until the role is granted again.
+- One permission covers approve, return, reject and reopen. Splitting them would need a new decision.
 - SNCO and SNCOIC review by default; the SNCOIC may override. A unit can move either permission to any role.
 - Reviewers are not notified of each submission; the queue and its count on the Duty page show what waits.
 - A reviewer may reopen any decision in their unit, including another reviewer's, with a reason; that reviewer is told.
 
 ## Alternatives considered
 
-- **Let full unit authority include self-approval.** John chose "Unit Leaders too" and then replaced it with "role
-  only". Under role only, a leader's own duty is decided by another reviewer or under a role someone else gave them.
-- **Separate approve, return and reject permissions.** Rejected for now: the specification lists them as concepts, and a
+- **Let full unit authority include self-approval.** "Unit Leaders too" was offered and replaced by "role
+  only" (2026-11-10). Under role only, a leader's own duty is decided by another reviewer or under a role someone else
+  gave them.
+- **Separate approve, return and reject permissions.** Rejected for now: they are listed as separate concepts, but a
   reviewer with one and not the others cannot finish a review.
 - **Edit a decided duty in place.** Rejected: a decision would change without a record. Reopen, with a reason, then
   correct.
-- **Rescore at approval.** Rejected: the specification says never silently recalculate; the stored score is approved.
+- **Rescore at approval.** Rejected: historical scores are never silently recalculated; the stored score is approved.
 - **Write reasons to the audit trail.** Rejected: the trail is append-only, so a retention schedule could never clear
   words about a person from it.
 

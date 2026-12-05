@@ -6,16 +6,19 @@
 
 ## Context
 
-Task 13 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P0) is import, export, download and restore:
-"Implement semantic import/export. Do not flatten everything into Activities." It names the categories (profile and
-personal data, activities, awards, training, education, certifications, qualifications, counselings, duty, goals, PME,
-volunteer, FM work, personnel history, attachments), the workflow (Upload, Detect, Map, Validate, Duplicate Check,
-Preview, Correct, Import, Results, Audit), the formats (Vantage JSON, CSV, XLSX, ZIP), full and selective import and
-export, a single record's download and a category's export, transactions where possible, and a mandatory round trip.
-Section 15 adds that an export never holds another unit's data, a download enforces record and unit authorization, an
-import never writes into another Unit Instance, and ids cannot be manipulated to cross a boundary.
+Import, export, download and restore are P0: "Implement semantic import/export. Do not flatten everything into
+Activities." The requirement covers:
 
-What main held before this Task (at `f0857ac`):
+- the categories: profile and personal data, activities, awards, training, education, certifications, qualifications,
+  counselings, duty, goals, PME, volunteer, FM work, personnel history and attachments;
+- the workflow: Upload, Detect, Map, Validate, Duplicate Check, Preview, Correct, Import, Results, Audit;
+- the formats: Vantage JSON, CSV, XLSX and ZIP;
+- full and selective import and export, a single record's download and a category's export, transactions where
+  possible, and a mandatory round trip;
+- the boundaries: an export never holds another unit's data, a download enforces record and unit authorization, an
+  import never writes into another Unit Instance, and ids cannot be manipulated to cross a boundary.
+
+What main held before this decision (at `f0857ac`):
 
 - **A personal export** (`GET /api/me/export`, ZIP or JSON, `vantage-personal/1`) of everything tied to the account,
   password confirmed. Nothing read it back.
@@ -23,14 +26,14 @@ What main held before this Task (at `f0857ac`):
   browser. A spreadsheet of awards or courses came in as activities.
 - **Work intake** (`ImportWizard`, ADR-0011): taskers and cases from a spreadsheet into the queue. Not records.
 - **A workbook reader** (`server/lib/workbook.ts`) with limits, and no writer.
-- **A unit configuration file** (ADR-0012) without the duty scoring versions Task 6 added.
+- **A unit configuration file** (ADR-0012) without the duty scoring versions ADR-0012 added.
 - **Infrastructure backups and service archives** (ADR-0014), which no data import may take.
 
 ## Decision
 
 ### 1. One registry for what goes out and comes back
 
-`shared/recordTransfer.ts` lists every category the spec names, the store it lives in, whether an import writes it and,
+`shared/recordTransfer.ts` lists every category listed above, the store it lives in, whether an import writes it and,
 when not, why not, and the spreadsheet columns of each record type (`RECORD_COLUMNS`). The export, the import, a
 record's download and the Your data page all read it, so a column the export writes is one the import reads.
 
@@ -42,8 +45,8 @@ record's download and the Your data page all read it, so a column the export wri
 | Training, PME, education, certifications, qualifications | `trainings` (by `type`) | ✓ |
 | Counselings, goals, projects, tasks, career plan | their own tables; a counseling's amendment history in `counseling_revisions` ([ADR-0027](0027-counseling-workflow-navmc-2795.md)) | ✓; a counseling as the Marine's own notes, as it reads now, its history left in the file |
 | Attachments | `attachments`, in a ZIP | ✓ onto the record they came with |
-| Duty | `duties` (Task 17, ADR-0023) | ✓ as duty, the type matched in the importer's Unit Instance; review, points and length never from a file |
-| Duty review history | `duty_reviews` (Task 18, ADR-0024) | kept in the file, people by name; never imported, and an import's undo never restores a review |
+| Duty | `duties` (ADR-0023) | ✓ as duty, the type matched in the importer's Unit Instance; review, points and length never from a file |
+| Duty review history | `duty_reviews` (ADR-0024) | kept in the file, people by name; never imported, and an import's undo never restores a review |
 | Personnel history | memberships, billets, responsibilities | kept in the file; the people who manage membership write it |
 | Account history | trail, notifications, comments, drafts, moves, AI and email logs | kept in the file; the record of what happened, never written back |
 
@@ -111,7 +114,7 @@ The export still holds only the exporter's own data: their records, and the name
 
 **Records keep their type.** An award comes back an award, a course training, a counseling a counseling. A row in
 Activities that only reads like an award or a course is offered to its owner as that type and goes in as one only when
-they say so (ADR-0015, John's "Marine confirms", 2026-10-17). Duty rows were listed and left out until Task 17; they
+they say so (ADR-0015, "Marine confirms", 2026-10-17). Duty rows were listed and left out until duty records existed; they
 now import as duty (ADR-0023).
 
 ### 4. Boundaries: ids are never trusted
@@ -127,9 +130,8 @@ now import as duty (ADR-0023).
   importer's own copy, with a note.
 - **Records others wrote.** Counselings and award recommendations someone else recorded about the importer come in as
   the importer's own copies, labelled as imported with the author's name from the file. Records the importer wrote
-  about other Marines, and tasks or goals others set them, stay in the file. **Decided by John, 2026-10-28 05:38 UTC,
-  on the Task 13 thread's decision card: "Marine's own copies"**, the recommended option, over "Read-only copies" and
-  "Leave them out".
+  about other Marines, and tasks or goals others set them, stay in the file.
+  **Decided 2026-10-28 05:38 UTC: "Marine's own copies"**, over "Read-only copies" and "Leave them out".
 - **Profile.** Field by field against the profile, readiness and career schemas: fill what is empty (default), replace,
   or leave it. Fields the personnel feed keeps (ADR-0017) are refused. Changes go through the same personnel note and
   are audited as `edit_profile`.
@@ -141,7 +143,7 @@ now import as duty (ADR-0023).
 ### 5. Restore, and the unit configuration file
 
 A person's restore is this import of their own export, into the same Vantage or another. An infrastructure restore
-stays ADR-0014's. The unit configuration file now carries **duty scoring versions** (ADR-0012, Task 6) with their
+stays ADR-0014's. The unit configuration file now carries **duty scoring versions** (ADR-0012) with their
 dates, withdrawals and rules keyed by duty code and name. They load only into a Unit Instance that has none; a duty
 type a version names and the instance lacks is created retired. An instance with its own versions keeps them.
 
@@ -157,5 +159,5 @@ wrote). Both are in the infrastructure backup and the privacy inventory. Nothing
 - The review costs one rolled-back run per change. Files are bounded (50 MB, 5,000 spreadsheet rows, 20,000 records of a Vantage
   file, 10,000 ZIP entries).
 - Undo is once, and partial where the person changed things after.
-- Duty rows waited for Task 17; the registry's `duty` category is now the `duties` table and imports (ADR-0023).
+- Duty rows waited for duty records; the registry's `duty` category is now the `duties` table and imports (ADR-0023).
 - The activity CSV import and work intake are unchanged.

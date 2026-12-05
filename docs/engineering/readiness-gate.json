@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "task": "Task 28, Final Production Readiness Gate (P0)",
+  "task": "Production readiness gate of 2026-11-19 (ADR-0037)",
   "candidate": {
     "base": "5a80959",
-    "branch": "claude/project-thread-qe1pd4",
+    "branch": "PR #86, merged as ec8b2d0",
     "runtime": "Node 22 in a Linux cloud container, 4 CPUs",
     "note": "The fixes this gate made are on the branch, each with the test that fails without it. The checks ran on the branch head named in each row."
   },
@@ -11,7 +11,7 @@
     {
       "id": "role-matrix",
       "title": "Each representative role does what its role allows and nothing more, end to end",
-      "source": "Task 28 representative roles",
+      "source": "The gate’s representative roles (ADR-0037)",
       "roles": [
         "Marine",
         "Supervisor",
@@ -51,7 +51,7 @@
     {
       "id": "unit-isolation-read",
       "title": "A Unit A user cannot retrieve Unit B personnel or records",
-      "source": "Spec §15 item 1",
+      "source": "Security requirement 1; ADR-0008",
       "roles": [
         "Marine",
         "Supervisor",
@@ -83,7 +83,7 @@
     {
       "id": "unit-isolation-change",
       "title": "A Unit A Unit Manager cannot change Unit B",
-      "source": "Spec §15 item 2",
+      "source": "Security requirement 2; ADR-0008",
       "roles": [
         "Unit Manager"
       ],
@@ -106,7 +106,7 @@
     {
       "id": "ids-cannot-cross",
       "title": "IDs in a path, query or body cannot be manipulated to cross a boundary",
-      "source": "Spec §15 item 3",
+      "source": "Security requirement 3; ADR-0008",
       "roles": [
         "Marine",
         "Supervisor",
@@ -138,7 +138,7 @@
     {
       "id": "reports-stay-in-unit",
       "title": "A Unit A report cannot contain Unit B records, nor sub-units the reader does not read in their own right",
-      "source": "Spec §15 item 4",
+      "source": "Security requirement 4; ADR-0008",
       "roles": [
         "NCO/SNCO",
         "Unit Leader"
@@ -166,7 +166,7 @@
     {
       "id": "exports-stay-in-unit",
       "title": "A Unit A export cannot contain Unit B data, nor a unit the exporter may not export",
-      "source": "Spec §15 item 5",
+      "source": "Security requirement 5; ADR-0008",
       "roles": [
         "Marine",
         "NCO/SNCO",
@@ -195,7 +195,7 @@
     {
       "id": "no-privilege-escalation",
       "title": "Nobody raises their own authority, in any tier; roles are granted only below one’s own",
-      "source": "Spec §15 items 6-7; ADR-0006, 0010, 0013, 0024",
+      "source": "Security requirements 6-7; ADR-0006, 0010, 0013, 0024",
       "roles": [
         "Marine",
         "Supervisor",
@@ -263,7 +263,7 @@
     {
       "id": "file-downloads-authorized",
       "title": "File downloads enforce record and unit authorization",
-      "source": "Spec §15 item 9; ADR-0025",
+      "source": "Security requirement 9; ADR-0025",
       "roles": [
         "Marine",
         "Supervisor",
@@ -300,7 +300,7 @@
     {
       "id": "imports-cannot-inject",
       "title": "An import cannot inject records into another Unit Instance or onto another person",
-      "source": "Spec §15 item 9; ADR-0019",
+      "source": "Security requirement 9; ADR-0019",
       "roles": [
         "Marine",
         "Unit Manager",
@@ -329,7 +329,7 @@
     {
       "id": "audit-append-only",
       "title": "Audit events cannot be silently rewritten: the log is append-only and its chain shows any rewrite",
-      "source": "Spec §15 item 10; ADR-0013, ADR-0014",
+      "source": "Security requirement 10; ADR-0013, ADR-0014",
       "roles": [
         "Unit Manager",
         "Vantage Administrator"
@@ -361,7 +361,7 @@
     {
       "id": "privileged-actions-audited",
       "title": "Every privileged route is inventoried, refuses the unauthorized, and writes its audit entry",
-      "source": "Spec §15 item 10; ADR-0013",
+      "source": "Security requirement 10; ADR-0013",
       "roles": [
         "Unit Manager",
         "Vantage Administrator"
@@ -389,7 +389,7 @@
     {
       "id": "edipi-protected",
       "title": "An EDIPI is masked, kept out of trails and exports it does not belong in, and printed only for its own person and their counselor",
-      "source": "ADR-0033; Task 11",
+      "source": "ADR-0033; ADR-0017",
       "roles": [
         "Marine",
         "Supervisor",
@@ -415,7 +415,7 @@
     {
       "id": "identity-sign-in",
       "title": "Sign-in, step-up, sessions and sign-out hold for every method the instance offers",
-      "source": "Task 3; ADR-0009, 0013, 0026, 0035; review C06, C07, C10, C14",
+      "source": "ADR-0009, 0013, 0026, 0035; review C06, C07, C10, C14",
       "roles": [
         "Marine",
         "Supervisor",
@@ -472,7 +472,7 @@
     {
       "id": "personnel-history",
       "title": "Personnel facts change as effective-dated history and are never silently overwritten",
-      "source": "Spec §18; Task 11; ADR-0017",
+      "source": "Personnel requirements; ADR-0017",
       "roles": [
         "Marine",
         "Supervisor",
@@ -516,7 +516,7 @@
     {
       "id": "import-export-round-trip",
       "title": "Export and import round trip: every record type comes back as itself, linked, dated and once",
-      "source": "Spec §14 definition of done; Task 13; ADR-0019",
+      "source": "Definition of done for import and export; ADR-0019",
       "roles": [
         "Marine"
       ],
@@ -552,7 +552,7 @@
     {
       "id": "counseling-pdf",
       "title": "The counseling PDF: its two parties and unit readers draw it, the EDIPI only for its own person, PII marked, every draw audited",
-      "source": "Task 20; ADR-0027, ADR-0033",
+      "source": "ADR-0027, ADR-0033",
       "roles": [
         "Marine",
         "Supervisor",
@@ -583,7 +583,7 @@
     {
       "id": "report-pdf-print",
       "title": "Report PDF and print: title, unit, period, generated date and filters; headers repeat; drawn, not a screenshot; export gated",
-      "source": "Spec §17; Task 14; ADR-0020",
+      "source": "Report requirements; ADR-0020",
       "roles": [
         "Marine",
         "Supervisor",
@@ -626,7 +626,7 @@
     {
       "id": "financial-snapshots",
       "title": "Financial error reports: snapshots kept as filed, comparisons and KPIs exact, read only within the unit",
-      "source": "Task 15; ADR-0021; ADR-0005",
+      "source": "ADR-0021; ADR-0005",
       "roles": [
         "NCO/SNCO",
         "Unit Leader",
@@ -668,7 +668,7 @@
     {
       "id": "case-diagnosis",
       "title": "The case diagnoser labels every statement, names each recommendation’s source and authority, and keeps each command’s SOPs to it",
-      "source": "Task 16; ADR-0022; decision 2026-11-02",
+      "source": "ADR-0022; decision 2026-11-02",
       "roles": [
         "NCO/SNCO",
         "Unit Leader",
@@ -706,7 +706,7 @@
     {
       "id": "duty-scoring-versions",
       "title": "Duty scoring is versioned: a policy change never alters points already earned",
-      "source": "Spec §13; Tasks 17-18; ADR-0023, ADR-0024; decision 2026-11-10",
+      "source": "Duty requirements; ADR-0023, ADR-0024; decision 2026-11-10",
       "roles": [
         "Marine",
         "NCO/SNCO",
@@ -749,7 +749,7 @@
     {
       "id": "accessibility",
       "title": "WCAG 2.2 AA: axe finds no serious violation on the pages people use, at phone to desktop widths, in both themes, and keyboard focus is kept",
-      "source": "Task 25; ADR-0032; spec §16",
+      "source": "Accessibility requirements; ADR-0032",
       "roles": [
         "Marine",
         "Supervisor",
@@ -794,7 +794,7 @@
     {
       "id": "performance",
       "title": "Pages and exports stay bounded for a command-sized unit: paged reads, fixed statement counts, an export line",
-      "source": "Task 25; ADR-0032",
+      "source": "ADR-0032",
       "roles": [
         "NCO/SNCO",
         "Unit Leader",
@@ -848,7 +848,7 @@
     {
       "id": "migrations",
       "title": "A fresh database reaches the current schema; old ones upgrade with no row lost, once, audited, after a checked copy is kept; databases earlier builds wrote upgrade to a new database's schema; a changed migration fails; a newer one is refused; a failed one rolls back",
-      "source": "Task 7-8; ADR-0014; ADR-0041",
+      "source": "ADR-0013, ADR-0014; ADR-0041",
       "roles": [
         "Vantage Administrator"
       ],
@@ -899,7 +899,7 @@
     {
       "id": "rollback-recovery",
       "title": "Backup, restore and archive: privileged, checked, audited; every backup passes its integrity check or is removed; a drill restores a copy while the service runs; the chain verifies; a damaged backup, another database, a newer schema or an edited trail is refused",
-      "source": "Tasks 7-8; ADR-0014; ADR-0041",
+      "source": "ADR-0013, ADR-0014; ADR-0041",
       "roles": [
         "Vantage Administrator"
       ],
@@ -1222,7 +1222,7 @@
       "area": "Security review C06-C20",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "c12-audit-forwarder-drops-and-miscounts",
@@ -1231,7 +1231,7 @@
       "area": "Security review C06-C20",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "c15-live-database-world-readable",
@@ -1284,7 +1284,7 @@
       "area": "Security review C06-C20",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "c16-unrecoverable-sealed-values-unreported",
@@ -1293,7 +1293,7 @@
       "area": "Security review C06-C20",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "c28-session-lifecycle-unaudited",
@@ -1316,7 +1316,7 @@
       "area": "Security review C21-C35",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "c31-csv-no-handling-line",
@@ -1325,7 +1325,7 @@
       "area": "Security review C21-C35",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "c34-stale-asvs-claims",
@@ -1334,7 +1334,7 @@
       "area": "Security review C21-C35",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "codeql-biased-random-passphrase",
@@ -1343,7 +1343,7 @@
       "area": "Security review C21-C35",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "reviewer-correction-bypasses-override",
@@ -1352,7 +1352,7 @@
       "area": "Duty",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "reviewer-bins-submitted-duty",
@@ -1361,7 +1361,7 @@
       "area": "Duty",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "duty-evidence-changes-under-decision",
@@ -1370,7 +1370,7 @@
       "area": "Duty",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "multiplier-display-rounded",
@@ -1379,7 +1379,7 @@
       "area": "Duty",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "withheld-attachments-move-in",
@@ -1388,7 +1388,7 @@
       "area": "Attachments",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "intake-keeps-rejected-malware-bytes",
@@ -1397,7 +1397,7 @@
       "area": "Attachments",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "attachments-no-scan-verdict",
@@ -1424,7 +1424,7 @@
       "area": "Attachments",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "intake-filename-not-cleaned",
@@ -1433,7 +1433,7 @@
       "area": "Attachments",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "binned-record-zip-carries-evidence",
@@ -1442,7 +1442,7 @@
       "area": "Attachments",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "row-cap-silent-truncation",
@@ -1465,7 +1465,7 @@
       "area": "Error reports and cases",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "type-recode-relabels-history",
@@ -1474,7 +1474,7 @@
       "area": "Error reports and cases",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "damaged-workbook-500",
@@ -1483,7 +1483,7 @@
       "area": "Error reports and cases",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "net-change-unknown-as-zero",
@@ -1492,7 +1492,7 @@
       "area": "Error reports and cases",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "new-standing-hint-wrong-for-span",
@@ -1501,7 +1501,7 @@
       "area": "Error reports and cases",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "diagnosis-omits-approver",
@@ -1510,7 +1510,7 @@
       "area": "Error reports and cases",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "oidc-email-prelink-takeover",
@@ -1547,7 +1547,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "staff-password-only-sign-in",
@@ -1556,7 +1556,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "reset-links-survive-credential-changes",
@@ -1565,7 +1565,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "recovery-script-useless-in-exclusive-modes",
@@ -1574,7 +1574,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "passkey-options-enumerate-usernames",
@@ -1583,7 +1583,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "failed-sign-out-keeps-browser-state",
@@ -1592,7 +1592,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "forged-cac-header-unrecorded",
@@ -1601,7 +1601,7 @@
       "area": "Identity and sessions",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "export-leaks-others-ip",
@@ -1636,7 +1636,7 @@
       "area": "Import and export",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "spreadsheet-drops-author",
@@ -1645,7 +1645,7 @@
       "area": "Import and export",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "fm-work-lost-in-spreadsheet",
@@ -1654,7 +1654,7 @@
       "area": "Import and export",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "personnel-sheet-misrouted",
@@ -1663,7 +1663,7 @@
       "area": "Import and export",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "personnel-history-raw-ids",
@@ -1672,7 +1672,7 @@
       "area": "Import and export",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "duty-placement-says-kept",
@@ -1681,7 +1681,7 @@
       "area": "Import and export",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "export-subtree-no-reach",
@@ -1756,7 +1756,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "counseling-pdf-no-pii-notice",
@@ -1778,7 +1778,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "counseling-pdf-broad-readers",
@@ -1796,7 +1796,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "non-latin1-names-question-marks",
@@ -1805,7 +1805,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "landscape-mid-token-breaks",
@@ -1814,7 +1814,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "toast-prints",
@@ -1823,7 +1823,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "input-pdf-no-marking",
@@ -1832,7 +1832,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "pdfs-untagged",
@@ -1841,7 +1841,7 @@
       "area": "PDF and print",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "gate-test-title-misleading",
@@ -1891,7 +1891,7 @@
       "area": "Personnel history",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "feed-restore-overwrites-rejoin",
@@ -1900,7 +1900,7 @@
       "area": "Personnel history",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "unit-reparent-no-history",
@@ -1923,7 +1923,7 @@
       "area": "Personnel history",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "leader-sets-timezone",
@@ -1932,7 +1932,7 @@
       "area": "Personnel history",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "stepup-bypass-via-org-router",
@@ -1963,7 +1963,7 @@
       "area": "Route sweep (accounts, units, consoles)",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "password-step-up-unaudited",
@@ -1986,7 +1986,7 @@
       "area": "Route sweep (accounts, units, consoles)",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "goal-contributors-leak",
@@ -2037,7 +2037,7 @@
       "area": "Route sweep (records, work, reports)",
       "status": "open",
       "evidence": [],
-      "note": "Reported with a probe; not independently verified; left open for a later Task."
+      "note": "Reported with a probe; not independently verified; left open."
     },
     {
       "id": "restore-audit-no-subject",
@@ -2203,37 +2203,37 @@
     {
       "id": "dynamic-scan",
       "title": "A dynamic application scan (HawkScan) of the candidate",
-      "owner": "John: a StackHawk API key for this environment",
+      "owner": "The repository owner: a StackHawk API key for this environment",
       "source": "Project setup",
       "note": "At this gate HAWK_API_KEY was not set, so no scan had run. The key was added on 2026-11-24: the scan now runs on GitHub from every pushed branch (.github/workflows/hawkscan.yml), and the next gate reads the candidate’s result there."
     },
     {
       "id": "code-scanning-alerts",
       "title": "Code-scanning alerts: 14 on PR #69, the 12 high on PR #84 and the high on PR #86, each fixed or dismissed with a reason",
-      "owner": "John, as repository owner",
-      "source": "Task 19; security review §8",
+      "owner": "The repository owner",
+      "source": "ADR-0025; security review §8",
       "note": "Dismissals are a repository owner’s decision; none has been made. PR #86 drew 5 high at 0872fcb: three on the record list’s queries in server/services/records.ts, traced on their threads as a checked table name with every value bound; one on this summary’s escaping, fixed in ac51f60; one not shown on the pull request’s lines."
     },
     {
       "id": "mcele-source",
       "title": "An approved MCeLE course source for the course lookup",
-      "owner": "John, with the training office",
-      "source": "Task 22",
-      "note": "The lookup ships with its built-in catalog until a source is named."
+      "owner": "The product owner, with the training office",
+      "source": "ADR-0029",
+      "note": "Until a source is named, no catalog is loaded and every course value is entered by hand (ADR-0029 §1)."
     },
     {
-      "id": "task7-support-reset-approver",
-      "title": "Who approves a support reset of a sign-in: the Task 7 decision card was never answered",
-      "owner": "John",
-      "source": "Task 7",
-      "note": "Built as “Second staff member”."
+      "id": "support-reset-approver",
+      "title": "Who approves a support reset of a sign-in: not yet decided",
+      "owner": "The product owner",
+      "source": "ADR-0013",
+      "note": "Until it is decided, a second staff member approves."
     },
     {
-      "id": "task20-review-step",
-      "title": "Which review step a counseling takes: the Task 20 decision card was never answered",
-      "owner": "John",
-      "source": "Task 20",
-      "note": "Built as “the Marine’s review”."
+      "id": "counseling-review-step",
+      "title": "Which review step a counseling takes: not yet decided",
+      "owner": "The product owner",
+      "source": "ADR-0027",
+      "note": "Until it is decided, the review is the Marine’s."
     },
     {
       "id": "mcen-host-evidence",
@@ -2253,7 +2253,7 @@
       "id": "authority-to-operate",
       "title": "The decision to operate Vantage on MCEN",
       "owner": "The authorizing official",
-      "source": "Security review; spec",
+      "source": "Security review",
       "note": "This gate informs that decision and never makes it."
     }
   ],
@@ -2337,7 +2337,7 @@
       "required": false,
       "result": "not-run",
       "on": "none",
-      "detail": "Not read for this gate: John’s standing instruction is to disregard CI. Its browser job also stops at 25 minutes, and the suite needs about 31, so the suite ran in the container instead."
+      "detail": "Not read for this gate: CI results were not used for its checks. Its browser job also stops at 25 minutes, and the suite needs about 31, so the suite ran in the container instead."
     }
   ]
 }

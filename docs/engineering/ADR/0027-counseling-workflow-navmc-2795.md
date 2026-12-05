@@ -7,14 +7,14 @@ COUNSELING WORKSHEET in use, not Appendix A's figures; EDIPI boxes from each per
 
 ## Context
 
-Task 20 of the governing specification (VANTAGE_CLAUDE_MASTER.md, P1) is Counseling + NAVMC 2795:
+The requirement for counseling and NAVMC 2795 output reads:
 
 - "Counseling must be structured data. Support: draft, review, finalization, amendment history, preview, professional
   PDF, print."
 - "Generate NAVMC 2795-compatible output where appropriate."
 - "Do not make PDF the only stored representation. Reuse Vantage PDF infrastructure."
 
-What main held before this Task (at `dae67db`):
+What main held before this decision (at `dae67db`):
 
 - **One flat, mutable row.** `counselings` held the date, type, counselor's name, summary, strengths, areas to improve,
   goals set, follow-up date, `counselor_id`, `acknowledged_at` and `version`. No stage, no draft, no history. An edit
@@ -33,7 +33,7 @@ What main held before this Task (at `dae67db`):
   and **Figure A-2**, "Counseling Worksheet - Corporal and Above". Their labels (Name, Date, Grade, MOS, Billet, ICS /
   Follow-on, the narrative blocks, the two signature lines, the target date for the next session) were read from the
   published PDF, which is a scan: the labels come from its text layer, and **the visual layout has not been checked
-  against the printed figure**. John should hold a printed worksheet next to the figure before relying on it.
+  against the printed figure**. Hold a printed worksheet next to the figure before relying on it.
 - Paragraphs 2001-2002 name three kinds of session: the initial counseling session (ICS), follow-on sessions, and
   event-related ones.
 - Paragraph 3005.1.i: documentation of a counseling session "is for use only by the senior and the junior".
@@ -195,7 +195,7 @@ filed under no unit, as their other private entries are; one a leader writes kee
 - The **personal export** carries a counseling about the Marine once it is final, and every one they wrote, with each
   one's amendment history (`counseling_revisions`, amenders by name, the exporter as "me"); the ZIP adds
   `counseling-revisions.csv`. The **instance export** carries `counseling_revisions`.
-- An **import** brings a counseling in as the Marine's own notes, as it reads now (John's Task 13 decision), so it is
+- An **import** brings a counseling in as the Marine's own notes, as it reads now ([ADR-0019](0019-import-export-restore.md)), so it is
   final; its history stays in the export it came from. A counseling draft about the Marine is never matched against or
   named by an import: not as a twin, and not by its id, which answers as one that is not there.
 - **Retention**: anonymizing a counseling also replaces its particulars, and the words and reasons of its amendment
@@ -238,17 +238,17 @@ violation and no foreign-key error (`tests/server/migrations.test.ts`).
 - On a final counseling, its counselor (who still counsels its Marine) adds and removes files, such as a signed copy of
   the worksheet, though its words no longer change.
 
-## Decided, and defaults John can change
+## Decided, and defaults that can be changed
 
-- **The review is the Marine's** (the decision card in the Task 20 thread recommends it; it is unanswered as this is
-  written). If John picks "A senior reviews it too", a reviewer step is added between review and final; if "No review
-  step", share and take back are removed and drafts go straight to final.
+- **Open: which review step a counseling takes.** Until it is decided, the default in force is the one built: **the
+  review is the Marine's**. If the answer is "A senior reviews it too", a reviewer step is
+  added between review and final; if "No review step", share and take back are removed and drafts go straight to final.
 - **A manager may amend** a unit-shared counseling, as they could correct it before.
 - **Particulars are kept at finalization** and not refreshed.
 
 ## Alternatives considered
 
-- **Store the PDF.** Refused by the specification ("Do not make PDF the only stored representation"), and a stored file
+- **Store the PDF.** Refused, because the requirement says "Do not make PDF the only stored representation", and a stored file
   would drift from the record it was drawn from. The PDF is drawn from the record each time and is the same for the same
   revision.
 - **Fill an official form.** NAVMC 2795's worksheets are suggested layouts in a publication, not a fillable form, and
@@ -259,7 +259,7 @@ violation and no foreign-key error (`tests/server/migrations.test.ts`).
 
 ## Not done here
 
-- A senior reviewer step (see the decision card).
+- A senior reviewer step (the open decision above).
 - Electronic signature. The worksheet keeps the figure's two signature lines for paper; CAC signing is not built.
 - Checking the worksheet's layout against the printed figure (above), and any USMC or MCEN marking beyond the instance's
   configured report marking.

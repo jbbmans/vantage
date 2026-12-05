@@ -5,8 +5,7 @@ What ships. One stylesheet, `src/styles/index.css`, defines every token and shar
 sign-in page (`src/styles/login-premium.css`) are the only other stylesheets, and both are scoped to
 their own root. The six overlapping stylesheets this replaced (`brand-2026.css`,
 `experience-motion.css`, `public-site.css`, `public-showcase.css`, `public-site-a11y.css`,
-`login-reference.css`) are gone. Brand rules are in `docs/brand-2026.md`. (The root `DESIGN.md`
-describes a different product's styling and is not the Vantage design system.)
+`login-reference.css`) are gone. Brand rules are in `docs/brand-2026.md`.
 
 ## Dress blues (2026-11-17)
 
