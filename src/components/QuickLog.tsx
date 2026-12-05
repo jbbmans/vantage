@@ -1,24 +1,41 @@
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Sparkles, WifiOff, Zap } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, NumberInput, Select, Textarea, Badge, Dot } from '@/components/ui/primitives';
 import { categoryNames, categoryColor } from '../../shared/constants';
 import { formatDollarsExact } from '../../shared/metrics';
 import { STRENGTH_MAX, STRENGTH_TOOLTIP } from '../../shared/writer/strength';
-import { MOVABLE_LABELS } from '../../shared/recordKinds';
+import { MOVABLE_LABELS, kindText, recordKindOf } from '../../shared/recordKinds';
 import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { KindNote } from '@/components/KindNote';
 import { AiAction, ModelPicker } from '@/components/AiPanel';
 import { cn } from '@/lib/utils';
+import { useAfterPage } from '@/lib/later';
 import { UNTITLED, offlineNote, useQuickLog } from '@/components/quickLog/useQuickLog';
+
+// The bullet preview's coaching is the writer: it loads after the page, so Log activity itself opens with the page, offline too.
+const loadCoach = () => import('../../shared/writer/coach');
 
 const EXAMPLES = ['Reconciled 30 ULOs totaling $1,118.38 in DAI for G-8', 'Led 22 Marines through 58.5 hours of instruction, 100% graduation', 'Processed 12 MIPRs, zero returns'];
 
 export default function QuickLog({ open, onOpenChange, initialText = '' }: { open: boolean; onOpenChange: (o: boolean) => void; initialText?: string }) {
   const {
-    pending, saving, offline, save, body, untitled, input, text, setText, setUntitled, reading, target, saveAs, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
-    expanded, setExpanded, setOverrides, coaching, coachFailed, coach, s,
+    pending, saving, save, body, untitled, input, text, setText, setUntitled, saveAs, kept, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
+    expanded, setExpanded, setOverrides,
   } = useQuickLog(open, onOpenChange, initialText);
+
+  // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed. A
+  // load that failed is tried again each time Log activity opens, and the dialog says so while it is missing.
+  const [coachFailed, setCoachFailed] = useState(false);
+  const coaching = useAfterPage(loadCoach, open, () => setCoachFailed(true));
+  // A failure is this opening's: closed, the dialog forgets it, and opening tries again before saying anything.
+  useEffect(() => { if (!open) setCoachFailed(false); }, [open]);
+  const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
+  const s = coach?.strength.points ?? 0;
+  const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+  const reading = useMemo(() => (record && !kept ? recordKindOf(kindText('activities', record)) : null), [record, kept]);
+  const target = reading?.kind === 'award' ? 'awards' : 'trainings';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Log activity" description="Write it the way you'd say it. Vantage pulls out the numbers." variant="drawer" footer={
