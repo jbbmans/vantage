@@ -12,7 +12,7 @@ import {
 import { responsibilityName } from '../../../shared/fmra';
 import type { CaseView } from '../../../shared/caseView';
 import { newKey } from './newKey';
-import { ActionStepForm, CalculationForm, GateNotice, ResearchForm, ResolutionForm } from './stepForms';
+import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm } from './stepForms';
 
 function StepHelp({ step }: { step: ProcedureStep }) {
   return (
@@ -78,10 +78,9 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
     const decision = procedure.steps.find((s) => s.decision?.key === step.onlyWhen?.decision);
     form = <GateNotice message={`This step applies only if the decision is ${step.onlyWhen!.choices.map((ch) => `“${decision?.decision?.choices.find((x) => x.key === ch)?.label || ch}”`).join(' or ')}.`} action={decision ? <Button size="xs" onClick={() => onJump(decision.key)}>Go to the decision</Button> : undefined} />;
   } else if (step.kind === 'research') {
-    form = <ResearchForm step={step} values={values} set={set} notShown={notShown} setNotShown={setNotShown} extra={extra} setExtra={setExtra}
-      recorded={recorded} busy={busy} submit={submit} toast={toast} />;
+    form = researchForm({ step, values, set, notShown, setNotShown, extra, setExtra, recorded, busy, submit, toast });
   } else if (step.kind === 'calculation') {
-    form = <CalculationForm itemId={itemId} step={step} status={status} values={values} set={set} busy={busy} setBusy={setBusy} toast={toast} onDone={onDone} />;
+    form = calculationForm({ itemId, step, status, values, set, busy, setBusy, toast, onDone });
   } else if (step.kind === 'decision' && step.decision) {
     form = (
       <div className="mt-5 space-y-3.5">
@@ -102,8 +101,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
       </div>
     );
   } else if (step.kind === 'action') {
-    form = <ActionStepForm step={step} caseData={caseData} requiresMet={requiresMet} prerequisite={prerequisite} onJump={onJump}
-      values={values} set={set} busy={busy} submit={submit} />;
+    form = actionStepForm({ step, caseData, requiresMet, prerequisite, onJump, values, set, busy, submit });
   } else if (step.kind === 'external' && step.observes) {
     const target = observedStep(procedure, step, events) || step.observes.step || '';
     const targetTitle = procedure.steps.find((s) => s.key === target)?.title;
@@ -143,7 +141,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
       </div>
     );
   } else if (step.kind === 'resolution') {
-    form = <ResolutionForm caseData={caseData} onResolve={onResolve} />;
+    form = resolutionForm({ caseData, onResolve });
   }
 
   return (

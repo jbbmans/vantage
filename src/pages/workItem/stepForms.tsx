@@ -29,7 +29,9 @@ export function GateNotice({ message, action }: { message: string; action?: Reac
   );
 }
 
-export function ResearchForm({ step, values, set, notShown, setNotShown, extra, setExtra, recorded, busy, submit, toast }: {
+// The step panel calls these as functions rather than rendering them as components, so a step whose kind changes under
+// the same key keeps the element tree it had when the forms were written inline.
+export function researchForm({ step, values, set, notShown, setNotShown, extra, setExtra, recorded, busy, submit, toast }: {
   step: ProcedureStep; values: Record<string, string>; set: (k: string, v: string) => void;
   notShown: Record<string, boolean>; setNotShown: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   extra: Array<{ amount: string; reference: string }>; setExtra: React.Dispatch<React.SetStateAction<Array<{ amount: string; reference: string }>>>;
@@ -64,7 +66,7 @@ export function ResearchForm({ step, values, set, notShown, setNotShown, extra, 
   );
 }
 
-export function CalculationForm({ itemId, step, status, values, set, busy, setBusy, toast, onDone }: {
+export function calculationForm({ itemId, step, status, values, set, busy, setBusy, toast, onDone }: {
   itemId: string; step: ProcedureStep; status: { status: string; note: string | null } | null;
   values: Record<string, string>; set: (k: string, v: string) => void;
   busy: boolean; setBusy: (busy: boolean) => void; toast: ReturnType<typeof useToast>; onDone: () => void;
@@ -101,7 +103,7 @@ export function CalculationForm({ itemId, step, status, values, set, busy, setBu
   );
 }
 
-export function ActionStepForm({ step, caseData, requiresMet, prerequisite, onJump, values, set, busy, submit }: {
+export function actionStepForm({ step, caseData, requiresMet, prerequisite, onJump, values, set, busy, submit }: {
   step: ProcedureStep; caseData: CaseView; requiresMet: boolean; prerequisite: ProcedureStep | null | undefined; onJump: (key: string) => void;
   values: Record<string, string>; set: (k: string, v: string) => void;
   busy: boolean; submit: (bodies: Array<Record<string, unknown>>, message: string) => Promise<void>;
@@ -135,7 +137,7 @@ export function ActionStepForm({ step, caseData, requiresMet, prerequisite, onJu
   );
 }
 
-export function ResolutionForm({ caseData, onResolve }: { caseData: CaseView; onResolve: () => void }) {
+export function resolutionForm({ caseData, onResolve }: { caseData: CaseView; onResolve: () => void }) {
   const checks = caseData.resolution?.checks || [];
   const met = caseData.resolution?.met;
   return (
