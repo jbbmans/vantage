@@ -14,7 +14,8 @@ import { EvidencePanel } from './lifecycle';
 import { ProcedurePanel } from './ProcedurePanel';
 
 export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lifecycle, caseEvents, me, iContributed, id, qc, toast, navigate, source, item }: {
-  procedure: CaseView['procedure']; progress: { steps: Array<{ key: string; status: string; note: string | null; evidence: string[] }>; next: string | null } | null;
+  procedure: CaseView['procedure'];
+  progress: { steps: Array<{ key: string; status: string; note: string | null; evidence: string[] }>; next: string | null } | null;
   activeKey: string | null; c: CaseView; setFocusStep: (key: string | null) => void; lifecycle: boolean; caseEvents: CaseEvent[]; me: string | undefined;
   iContributed: boolean; id: string; qc: QueryClient; toast: ReturnType<typeof useToast>; navigate: NavigateFunction; source: WorkItemDetail['source'];
   item: WorkItemView;

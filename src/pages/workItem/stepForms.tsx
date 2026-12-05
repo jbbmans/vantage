@@ -65,7 +65,8 @@ export function ResearchForm({ step, values, set, notShown, setNotShown, extra, 
 }
 
 export function CalculationForm({ itemId, step, status, values, set, busy, setBusy, toast, onDone }: {
-  itemId: string; step: ProcedureStep; status: { status: string; note: string | null } | null; values: Record<string, string>; set: (k: string, v: string) => void;
+  itemId: string; step: ProcedureStep; status: { status: string; note: string | null } | null;
+  values: Record<string, string>; set: (k: string, v: string) => void;
   busy: boolean; setBusy: (busy: boolean) => void; toast: ReturnType<typeof useToast>; onDone: () => void;
 }) {
   const formula = FORMULAS[step.formula || 'umt2way_award_adjustment'];
@@ -102,7 +103,8 @@ export function CalculationForm({ itemId, step, status, values, set, busy, setBu
 
 export function ActionStepForm({ step, caseData, requiresMet, prerequisite, onJump, values, set, busy, submit }: {
   step: ProcedureStep; caseData: CaseView; requiresMet: boolean; prerequisite: ProcedureStep | null | undefined; onJump: (key: string) => void;
-  values: Record<string, string>; set: (k: string, v: string) => void; busy: boolean; submit: (bodies: Array<Record<string, unknown>>, message: string) => Promise<void>;
+  values: Record<string, string>; set: (k: string, v: string) => void;
+  busy: boolean; submit: (bodies: Array<Record<string, unknown>>, message: string) => Promise<void>;
 }) {
   const prepareOnly = Boolean(step.prepareOnly);
   const gated = step.gate === 'funds_check';
