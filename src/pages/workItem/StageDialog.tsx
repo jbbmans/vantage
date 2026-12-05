@@ -1,0 +1,95 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Lock } from 'lucide-react';
+import { Button, Field, Select, Switch, Textarea } from '@/components/ui/primitives';
+import { Dialog } from '@/components/ui/Dialog';
+import { useToast } from '@/components/ui/toast';
+import { PersonPicker } from '@/components/PersonPicker';
+import { discussionKey, keys } from '@/lib/queries';
+import * as api from '@/lib/api';
+import { STAGE_LABEL, WAITING_CATEGORIES, WAITING_LABEL, type Stage } from '../../../shared/caseModel';
+import type { Procedure } from '../../../shared/procedures';
+import type { CaseView } from '../../../shared/caseView';
+import { REQUEST_MAX, type Speaker } from '../../../shared/workflowMessages';
+
+/** The stages a case is worked in. Leaving "Verification required" for one of these sends it back for correction (ADR-0031). */
+const isReturn = (from: Stage, to: Stage) => from === 'verification_required' && !['verification_required', 'resolved', 'not_applicable'].includes(to);
+
+export function StageDialog({ itemId, version, from, stage, holding, procedure, resolution, onClose, onDone }: { itemId: string; version: number; from: Stage; stage: Stage; holding: boolean; procedure: Procedure | null; resolution: CaseView['resolution']; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [category, setCategory] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [askVerify, setAskVerify] = useState(false);
+  const [verifier, setVerifier] = useState<Speaker | null>(null);
+  const [verifyNote, setVerifyNote] = useState('');
+  const host = { kind: 'work', id: itemId } as const;
+  const returning = isReturn(from, stage);
+  const verifying = stage === 'verification_required';
+  const needsCategory = stage === 'waiting';
+  // The holder may take their own work back without saying why; anyone else says what needs correcting.
+  const needsReason = stage === 'blocked' || (stage === 'not_applicable' && Boolean(procedure)) || (returning && !holding);
+  const blockedResolve = stage === 'resolved' && procedure && !resolution?.met?.ok;
+  const asking = verifying && askVerify && Boolean(verifier);
+  const note = verifyNote.trim();
+  const noteTooLong = note.length > REQUEST_MAX;
+  const label = STAGE_LABEL[stage].toLowerCase();
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={returning ? 'Return for correction' : `Move to ${label}`} size="sm"
+      description={returning
+        ? `It goes back to ${label}. ${holding ? 'You hold it, so saying what needs correcting is up to you.' : 'Its holder is told, and so is whoever asked for it to be verified.'}`
+        : stage === 'resolved' && procedure ? 'This work follows a procedure, so it resolves only once its outcome is verified.' : stage === 'waiting' ? 'Waiting time is tracked as elapsed time, never as work.' : stage === 'not_applicable' && procedure ? 'Closing procedure work as not applicable closes it without verifying it, so say why.' : undefined}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(blockedResolve) || (needsCategory && !category) || (needsReason && !reason.trim()) || (verifying && askVerify && (!verifier || !note || noteTooLong))} onClick={async () => {
+        setBusy(true);
+        try { await api.changeStage(itemId, { stage, waiting_category: category || null, reason: reason.trim() || null, version }); }
+        catch (e) { toast.error(api.errorText(e)); setBusy(false); return; }
+        if (asking && verifier) {
+          try {
+            await api.askRequest(host, { kind: 'review_request', addressee_id: verifier.id, body: note });
+            toast.success(`Moved to ${label}. ${verifier.name} is asked to verify it.`);
+          } catch (e) { toast.error(`Moved to ${label}, but ${verifier.name} was not asked: ${api.errorText(e)}`); }
+          void qc.invalidateQueries({ queryKey: discussionKey(host) });
+          void qc.invalidateQueries({ queryKey: keys.notifications });
+        } else {
+          toast.success(returning ? 'Returned for correction.' : `Moved to ${label}.`);
+        }
+        setBusy(false);
+        onDone();
+      }}>{returning ? 'Return for correction' : 'Move it'}</Button></>}>
+      <div className="space-y-3">
+        {blockedResolve && <p className="flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />Not yet: {(resolution?.checks || []).map((r) => r.label.toLowerCase()).join(', or ')}.</p>}
+        {needsCategory && <Field label="Waiting on" required><Select value={category} onValueChange={setCategory} placeholder="Choose" options={WAITING_CATEGORIES.map((w) => ({ value: w, label: WAITING_LABEL[w] }))} /></Field>}
+        <Field label={returning ? 'What needs correcting' : stage === 'blocked' ? 'What is blocking it' : 'Reason'} required={needsReason}
+          hint={returning && holding ? 'Optional, since you hold it. It goes on the case history.' : returning ? 'It goes on the case history, where its holder reads it.' : undefined}>
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        {verifying && (
+          <div className="rounded-xl ring-1 ring-inset ring-line">
+            <div className="px-3">
+              <Switch checked={askVerify} onChange={(v) => { setAskVerify(v); if (!v) { setVerifier(null); setVerifyNote(''); } }} label="Ask someone to verify it"
+                description="Optional. Once it has moved, they are asked to review it on this case, and told." />
+            </div>
+            {askVerify && (
+              <div className="space-y-3 border-t border-line px-3 pb-3 pt-3">
+                {verifier ? (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <span className="text-ink-3">Asking</span>
+                    <span className="font-medium text-ink">{verifier.name}</span>
+                    <Button size="xs" variant="ghost" aria-label={`Change who to ask, now ${verifier.name}`} onClick={() => setVerifier(null)}>Change</Button>
+                  </p>
+                ) : <PersonPicker host={host} label="Ask whom" hint="Someone who can open this case" autoFocus onChoose={setVerifier} />}
+                {verifier && (
+                  <Field label="What should they check" required error={noteTooLong ? `Keep it under ${REQUEST_MAX.toLocaleString()} characters.` : null}
+                    hint={`${note.length.toLocaleString()}/${REQUEST_MAX.toLocaleString()}`}>
+                    <Textarea rows={2} value={verifyNote} onChange={(e) => setVerifyNote(e.target.value)} placeholder="The funds check and the closing balance." />
+                  </Field>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
