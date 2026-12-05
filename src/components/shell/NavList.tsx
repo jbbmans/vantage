@@ -88,7 +88,7 @@ export function NavList({ mobile, collapsed, groups, footer, keysOn, counts, act
   );
 }
 
-export function SectionStrip({ activeGroup, groups, collapsed, counts, isCurrent }: Pick<NavProps, 'activeGroup' | 'groups' | 'collapsed' | 'counts' | 'isCurrent'>) {
+export function SectionStrip({ activeGroup, groups, collapsed, counts, isCurrent }: NavProps) {
   // The pages of the group you are in, along the top of the page, where the sidebar does not list them.
   const strip = activeGroup ? groups.find((g) => g.id === activeGroup.id)?.pages ?? [] : [];
   return strip.length > 1 ? (

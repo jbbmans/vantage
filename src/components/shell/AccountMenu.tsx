@@ -8,10 +8,13 @@ import { roleLine, viewLabel } from '@/lib/view';
 
 export interface Account {
   identity: Identity | undefined; user: Identity['user'] | undefined; who: string; view: UnitView | null; demo: Identity['demo']; theme: 'light' | 'dark';
-  news: ReturnType<typeof useWhatsNew>; navigate: NavigateFunction; toggleTheme: () => void; setShortcuts: (open: boolean) => void; openWhatsNew: () => void; startOver: () => void;
+  news: ReturnType<typeof useWhatsNew>; navigate: NavigateFunction; toggleTheme: () => void; setShortcuts: (open: boolean) => void; openWhatsNew: () => void;
+  startOver: () => void;
 }
 
-export function AccountMenu({ trigger, identity, user, who, view, demo, theme, news, navigate, toggleTheme, setShortcuts, openWhatsNew, startOver }: Account & { trigger: React.ReactNode }) {
+export function AccountMenu({ trigger, identity, user, who, view, demo, theme, news, navigate, toggleTheme, setShortcuts, openWhatsNew, startOver }: Account & {
+  trigger: React.ReactNode;
+}) {
   return (
     <Menu>
       <MenuTrigger asChild>{trigger}</MenuTrigger>

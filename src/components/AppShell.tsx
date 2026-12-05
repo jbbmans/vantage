@@ -141,9 +141,8 @@ function Shell() {
     return () => { disarm(); window.removeEventListener('keydown', onKey); window.removeEventListener('vantage:open-palette', openPalette); };
   }, [navigate, openQuickLog, openDrawer, goKeys, identity?.views, collapsed, keysOn]);
 
-  const { switchPersona, startOver, CommandPalette, TutorialPanel, toggleTheme, paletteActions } = useShellActions(
-    qc, navigate, toast, palette, setPalette, theme, setTheme, savePrefs, keysOn, setShortcuts, openWhatsNew, location,
-  );
+  const { switchPersona, startOver, CommandPalette, TutorialPanel, toggleTheme, paletteActions } = useShellActions(qc, navigate, toast, palette, setPalette,
+    theme, setTheme, savePrefs, keysOn, setShortcuts, openWhatsNew, location);
   function toggleRail() { setCollapsed((c) => { const n = !c; try { localStorage.setItem('vantage.rail', n ? 'collapsed' : 'open'); } catch {} return n; }); }
   const user = identity?.user;
   const who = [user?.rank?.abbr, user?.first_name, user?.last_name].filter(Boolean).join(' ');
@@ -184,7 +183,8 @@ function Shell() {
         <MenuDrawer drawer={drawer} setDrawer={setDrawer} onCloseAutoFocus={drawerClosed} onClick={drawerClick} nav={nav} />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar account={account} place={place} online={online} pending={pending} openDrawer={openDrawer} setQueueOpen={setQueueOpen} setPalette={setPalette} openQuickLog={openQuickLog} />
+          <TopBar account={account} place={place} online={online} pending={pending} openDrawer={openDrawer} setQueueOpen={setQueueOpen}
+            setPalette={setPalette} openQuickLog={openQuickLog} />
 
           {demo && <DemoBar demo={demo} who={who} switchPersona={switchPersona} startOver={startOver} />}
           {/* --main-pt is the page's top padding, which a masthead that opens the page takes back to meet the bar (index.css). */}
