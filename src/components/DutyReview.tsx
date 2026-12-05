@@ -64,7 +64,7 @@ const ASKS: Record<Ask, { action: DutyReviewAction; title: string; confirm: stri
   },
 };
 
-/** The decisions open to the reader on one duty, as buttons. `brief` keeps to the three a queue is worked with. */
+/** `brief` keeps to the three a queue is worked with. */
 export function DutyReviewActions({ row, me, onDone, onCorrect, brief = false, className }: {
   row: Duty; me?: string;
   /** The duty as it stands after a decision, or as the server holds it when the decision was refused because it had changed. */
@@ -182,7 +182,6 @@ function outcome(e: DutyReviewEntry): string | null {
   return null;
 }
 
-/** Every decision made on a duty, oldest first: who, when, what it counted for after, and the reason given. */
 export function DutyReviewHistory({ id, className }: { id: string; className?: string }) {
   const uid = useId();
   const { data, isError, error } = useDutyReviews(id);

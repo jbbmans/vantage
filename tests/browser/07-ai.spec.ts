@@ -18,12 +18,10 @@ test('AI is offered where the work happens, and there is no standalone destinati
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('link', { name: 'AI assist' })).toHaveCount(0);
 
-  // The review reads your own record, from the dashboard.
   await page.getByRole('button', { name: 'Review my record' }).click();
   await expect(page.getByText('Steady fiscal work with measurable outcomes.')).toBeVisible();
   await expect(page.getByText(/today \d+ requests?, [\d,]+ of [\d,]+ tokens/)).toBeVisible();
 
-  // Coaching on entry quality sits with the entries.
   await page.goto('/records');
   await page.getByRole('button', { name: 'Coach my entries' }).click();
   await expect(page.getByRole('heading', { name: 'Which entries are weak' })).toBeVisible();

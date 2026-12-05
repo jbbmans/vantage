@@ -36,7 +36,6 @@ test('the operations pages open for Vantage staff and have no serious accessibil
     const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
     expect(serious(results.violations), `/admin/${path}`).toEqual([]);
   }
-  // The operations page shows the scheduled jobs of this server and sends the database to its own page.
   await openAdmin(page, 'operations', 'Operations');
   await expect(page.getByRole('heading', { name: 'Scheduled jobs' })).toBeVisible();
   await page.getByRole('link', { name: 'Open the Database page' }).click();
@@ -68,7 +67,6 @@ test('maintenance is started with a reason, stops everyone else with its message
     await expect(banner, 'every page of the console says so').toBeVisible();
     await expect(page.getByText('Vantage is being restored. Try again shortly.')).toBeVisible();
 
-    // Everyone else is stopped with the message, and the sign-in page says it.
     const refused = await marinePage.request.get('/api/records/activities');
     expect(refused.status()).toBe(503);
     expect((await refused.json()).error).toBe('Vantage is being restored. Try again shortly.');
@@ -76,7 +74,6 @@ test('maintenance is started with a reason, stops everyone else with its message
     await marinePage.goto('/login');
     await expect(marinePage.getByText('Vantage is being restored. Try again shortly. Only Vantage staff can sign in right now.')).toBeVisible();
 
-    // A database task runs and reports, from the Database page.
     await page.getByRole('link', { name: 'Database page', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Database', level: 1 })).toBeVisible();
     await expect(banner).toBeVisible();
@@ -185,7 +182,6 @@ test('pages read back stay when the window regains focus; focus moves to the fir
   expect(reads, 'coming back to the window reads nothing').toBe(0);
   await expect(rows).toHaveCount(8);
 
-  // Refresh reads every page shown again, and keeps them.
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
   await expect(rows).toHaveCount(8);

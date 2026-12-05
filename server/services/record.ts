@@ -294,7 +294,6 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
 
 type Fact = DraftFact;
 
-/** A draft as stored: its facts as JSON text. */
 interface DraftRow extends Omit<RecordDraft, 'facts'> { facts: string }
 
 const draftRow = (ctx: AppContext, userId: string, id: string): RecordDraft => {

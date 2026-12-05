@@ -90,7 +90,6 @@ export function counselingOptions(a: CounselingAuthority, row: CounselingState, 
 export interface CounselingRevision {
   /** The revision this amendment replaced; the counseling read this way from its finalization, or its last amendment, until then. */
   revision: number;
-  /** What the counseling said at that revision. */
   content: Partial<Record<CounselingField, string | null>>;
   /** When that revision was finalized (the first) or written (an amendment). */
   finalized_at: string | null;
@@ -104,13 +103,11 @@ export interface CounselingRevision {
 /** GET /api/records/counselings/:id/revisions: the revision the counseling is at, and each amendment that led there. */
 export interface CounselingRevisions { revision: number; revisions: CounselingRevision[] }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The counseling worksheet. Marines counsel on a one-page COUNSELING WORKSHEET whose references line cites NAVMC 2795 (the
 // USMC User's Guide to Counseling), MCI 8002, MCI 7104, the IRAM and MCO P1610.7E (PES): A. Administrative information,
 // B. Billet title, C. Major accomplishments/significant events, D. Evaluation of performance this period, E. Tasks
 // assigned next period, F. Additional comments and G. Certification. Vantage draws that form box for box, from the copy
-// in use (ADR-0033), with the section bars in upright type. It replaces the earlier look-alike of the
-// guide's Appendix A figures, which was not the form in use.
+// in use (ADR-0033), with the section bars in upright type.
 //
 // Every box Vantage fills, it fills from the stored record. A box it has nothing for (date of rank, billet MOS, the start
 // of the period covered, the signature dates, and anything else the record does not hold) is left blank for the reader:
@@ -119,7 +116,6 @@ export interface CounselingRevisions { revision: number; revisions: CounselingRe
 // The two EDIPI boxes print each person's EDIPI from their own Vantage profile: the one their CAC proved, or the one they
 // typed for their forms (`users.form_edipi`, never a sign-in credential). Only the Marine and the counselor are given
 // them, as the paper form is theirs alone (NAVMC 2795 para 3005.1.i). The counseling record never stores either one.
-// ---------------------------------------------------------------------------------------------------------------------
 
 export const WORKSHEET_TITLE = 'COUNSELING WORKSHEET';
 export const WORKSHEET_REFERENCES = 'References:  NAVMC 2795 (Guide to Counseling), MCI 8002, MCI 7104, IRAM, MCO P1610.7E (PES)';
@@ -158,7 +154,6 @@ export interface WorksheetBox {
 export type WorksheetSectionKey = 'accomplishments' | 'evaluation' | 'tasks' | 'comments';
 export interface WorksheetSection { key: WorksheetSectionKey; heading: string; parts: Array<{ label: string | null; text: string }> }
 export interface WorksheetSignature { key: string; label: string; date: WorksheetBox }
-/** The form, as the preview, the print page and the PDF all draw it. */
 export interface CounselingWorksheet {
   title: string;
   references: string;
@@ -191,7 +186,6 @@ export interface CounselingDocument {
   own_notes: boolean;
   worksheet: CounselingWorksheet;
   particulars: CounselingParticulars;
-  /** Whether the particulars are as they stood at finalization, or as they are now. */
   particulars_as_of: 'finalized' | 'now';
   /** Whether each EDIPI box is printed, and which is the reader's own. Never the numbers: those are in the boxes. */
   edipi: { reported: boolean; senior: boolean; yours: EdipiBox | null };
@@ -258,7 +252,6 @@ export function worksheetSections(c: Partial<Record<CounselingField, string | nu
   ];
 }
 
-/** The form for one counseling: what goes in each box, and which boxes are left for the reader. */
 export function counselingWorksheet(input: { particulars: CounselingParticulars; content: Partial<Record<CounselingField, string | null>>; type_label: string; edipi: CounselingEdipi }): CounselingWorksheet {
   const s = input.particulars.subject;
   const c = input.particulars.counselor;
@@ -409,7 +402,6 @@ export function signatureNotes(doc: Pick<CounselingDocument, 'own_notes' | 'stag
   return { subject, counselor };
 }
 
-/** One amendment's line on the worksheet: which revision, when, who, and what it changed. */
 export const amendmentLine = (a: CounselingDocument['amendments'][number], zone?: string) =>
   `Revision ${a.revision} · ${dayOf(a.at, zone)}${a.by ? ` · ${a.by}` : ''} · changed ${a.changed.join(', ') || 'nothing'}${a.acknowledged_at ? ` · replaced text the Marine acknowledged on ${dayOf(a.acknowledged_at, zone)}` : ''}`;
 

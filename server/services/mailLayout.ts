@@ -142,8 +142,6 @@ function html(m: MailContent) {
     ? `<tr><td class="v-ink3" align="center" style="padding:${padding};font-family:${SANS};font-size:11px;line-height:16px;font-weight:700;letter-spacing:1px;color:${L.ink3}">${escapeHtml(marking)}</td></tr>`
     : '';
 
-  // The masthead: the wordmark, the eyebrow in gold and the title in the book serif on the coat's navy, and along its
-  // foot the piping, a gold pinline over a scarlet stripe. The wordmark is text, so a blocked image never hides it.
   const masthead = `<tr><td class="v-pad" bgcolor="${F.ground}" style="background-color:${F.ground};border-radius:6px 6px 0 0;padding:22px 40px 26px">
       <p style="margin:0 0 22px;font-family:${SANS};font-size:13px;line-height:16px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:${F.ink}">Vantage</p>
       ${m.eyebrow ? `<p style="margin:0 0 10px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:${F.gold}">${escapeHtml(m.eyebrow)}</p>` : ''}
@@ -155,8 +153,7 @@ function html(m: MailContent) {
 
   const intro = paragraphs(m.intro, `margin:0 0 16px;font-family:${SANS};font-size:16px;line-height:26px;color:${L.ink2}`);
 
-  // A key figure sits under a short gold rule, the way a printed table marks its total. A toned figure names its tone's
-  // class, not the ink's, so dark mode keeps the tone.
+  // A toned figure names its tone's class, not the ink's, so dark mode keeps the tone.
   const stats = m.stats?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px"><tr>${m.stats.slice(0, 4).map((s, i) => `
     <td class="v-stat" valign="top" width="${Math.floor(100 / Math.min(4, m.stats!.length))}%" style="padding:${i ? '0 0 0 8px' : '0'}">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="v-panel" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-radius:4px;padding:14px 16px">

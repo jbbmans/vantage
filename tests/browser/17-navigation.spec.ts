@@ -55,7 +55,6 @@ test('the sidebar is the specification’s structure: each group lists its pages
   await page.goto('/record/');
   await expect(records.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
 
-  // Open another group without leaving the page; the choice is remembered.
   await rail.getByRole('button', { name: 'Show the Training & Development pages' }).click();
   const development = rail.getByRole('list', { name: 'Training & Development pages' });
   // MARADMINs joins them when the feed is on; it is off here.
@@ -162,7 +161,6 @@ test('what changed is a click away, marked until it has been read', async ({ pag
   await page.keyboard.press('Escape');
   await expect(account).toHaveAccessibleName('Account menu');
 
-  // ⌘K finds it too.
   await page.keyboard.press('Meta+k');
   await page.getByRole('combobox', { name: 'Search' }).fill("what's new");
   await page.getByRole('option', { name: /What’s new in Vantage/ }).click();
@@ -180,7 +178,6 @@ test('F12: every page names itself in the browser tab, and a page with nothing t
   await expect(heading).toHaveText('Settings');
   await expect(page).toHaveTitle('Settings · Vantage');
 
-  // An address that leads nowhere says so in the tab as well as on the page.
   await page.goto('/no-such-page');
   await expect(heading).toHaveText('Page not found');
   await expect(page).toHaveTitle('Page not found · Vantage');

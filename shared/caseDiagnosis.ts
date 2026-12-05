@@ -117,7 +117,6 @@ export interface Basis {
   authority: Authority;
   rank: number;
   tier: ProvenanceTier['tier'];
-  /** Where a reader looks it up. */
   citation: string | null;
   guidance_id?: string;
   /** A validated past case the reader may open. */
@@ -502,7 +501,6 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   }
   addGuidance(r, 'research', research);
 
-  // Systems to inspect.
   const systems = s.systems;
   if (plan) {
     const bySystem = new Map<string, string[]>();
@@ -523,7 +521,6 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
 
   calculationsSection(r, s.calculations, plan, procBasis);
 
-  // Corrective action.
   const action = s.corrective_action;
   if (plan) {
     if (causeDecided) {
@@ -558,7 +555,6 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   }
   addGuidance(r, 'corrective_action', action);
 
-  // Approvals.
   const approvals = s.approvals;
   if (plan) {
     for (const step of plan.steps) {
@@ -601,7 +597,6 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   }
   addGuidance(r, 'approvals', approvals);
 
-  // Verification.
   const verification = s.verification;
   const met = plan ? resolutionChecks(plan).find((c) => verified(r.events, c.check)) || null : null;
   if (plan) {
@@ -637,7 +632,6 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   }
   addGuidance(r, 'verification', verification);
 
-  // Resolution criteria.
   const resolution = s.resolution_criteria;
   if (plan) {
     for (const check of resolutionChecks(plan)) {
@@ -688,7 +682,6 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   };
 }
 
-/** What an import preview shows for one row: the issue type it reads as, and from what. */
 export interface IssueReading { key: IssueKey | null; short: string | null; how: IssueHow | null }
 
 /** Only the issue type a case reads as, and how: cheap enough for every row of an import preview. */

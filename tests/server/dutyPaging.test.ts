@@ -125,23 +125,19 @@ test('a tab holds only what its reader may read, decided before the page is cut,
   const units = new Set(pages.flatMap((p) => p.duties.map((d) => d.unit_id)));
   assert.deepEqual([...units], ['PGA'], 'never section B nor another Unit Instance');
   assert.ok(ids.indexOf('pg-tie-2') === ids.indexOf('pg-tie-1') - 1, 'a tie is broken by id');
-  // The first page says how many the tab holds; the later ones do not count again.
   assert.deepEqual([pages[0].total, pages[0].total_more], [expected.length, false]);
   assert.equal(pages[1].total, undefined);
-  // Each duty carries what the list shows beside it.
   const first = pages[0].duties[0];
   assert.equal(first.duty_type_name, 'Duty NCO');
   assert.ok(first.subject_name, 'whose it is, to anyone but them');
   assert.ok(first.review && typeof first.review.approve === 'boolean');
 
-  // Their own tab, and what they recorded for a Marine.
   const mine = (await walk(sgt.token, 'who=mine&limit=50')).flatMap((p) => p.duties.map((d) => d.id));
   assert.deepEqual(mine, truth(sgt.id, (r) => r.user_id === sgt.id));
   const recorded = (await walk(sgt.token, 'who=recorded')).flatMap((p) => p.duties.map((d) => d.id));
   assert.deepEqual(recorded, truth(sgt.id, (r) => r.user_id !== sgt.id && r.recorded_by === sgt.id));
   assert.equal(recorded.length, 1);
 
-  // Another Unit Instance's lead reads none of it; a Marine of section B reads only their own.
   const across = await walk(g1.token, 'who=units');
   assert.ok(!across.flatMap((p) => p.duties).some((d) => d.unit_id !== 'G1'), 'only their own instance’s duty');
   assert.deepEqual((await walk(b.token, 'who=units')).flatMap((p) => p.duties), []);
@@ -153,7 +149,6 @@ test('the filters narrow a tab and never widen it', async () => {
   assert.deepEqual(pending.map((d) => d.id), truth(sgt.id, (r) => r.user_id !== sgt.id && r.approval_status === 'pending'));
   const march = (await walk(sgt.token, 'who=units&from=2026-03-15&to=2026-03-31')).flatMap((p) => p.duties);
   assert.deepEqual(march.map((d) => d.id), truth(sgt.id, (r) => r.user_id !== sgt.id && r.date >= '2026-03-15' && r.date <= '2026-03-31'));
-  // Asking for a unit one does not read gives nothing of it.
   assert.deepEqual((await walk(sgt.token, 'who=units&unit_id=PGB')).flatMap((p) => p.duties), []);
   assert.deepEqual((await walk(sgt.token, 'who=units&unit_id=G1')).flatMap((p) => p.duties), []);
   const first = await get(sgt.token, '/api/record/duty/list?who=units&unit_id=PGB');
@@ -170,7 +165,6 @@ test('a page asks within bounds: its size, its tab, its dates and its cursor', a
   assert.ok(torn.body.fieldErrors.cursor);
   assert.equal((await get(sgt.token, '/api/record/duty/list?limit=100')).status, 200);
   assert.equal((await app.call('GET', '/api/record/duty/list')).status, 401);
-  // Fifty at most unless asked for fewer.
   assert.equal(dutyListQuery.parse({}).limit, 50);
 });
 
@@ -185,7 +179,6 @@ test('the totals and tab counts are of all the reader’s duty, whatever the pag
   const units = truth(sgt.id, (r) => r.user_id !== sgt.id).length;
   assert.deepEqual(summary.body.tabs, { mine: 3, recorded: 1, units, units_more: false });
   assert.deepEqual(summary.body.units.map((u: { id: string }) => u.id), ['PGA'], 'the units its lists narrow to');
-  // Another instance's lead: nothing of G-8 is counted.
   const across = await get(g1.token, '/api/record/duty/summary');
   assert.equal(across.body.tabs.units, truth(g1.id, (r) => r.user_id !== g1.id).length);
   assert.ok(!across.body.units.some((u: { id: string }) => u.id.startsWith('PG') || u.id === 'G8'));
@@ -204,8 +197,8 @@ test('Yours adds up every duty of the reader’s, even where the old list was cu
     // Three of the leader's own, old; twelve of their Marines', newer.
     put(lead.id, '2025-06-01', 'approved', 3); put(lead.id, '2025-06-08', 'approved', 3); put(lead.id, '2025-06-15', 'pending', 3);
     for (let i = 0; i < 12; i++) put(marines[i % 5], `2026-02-${String(i + 10).padStart(2, '0')}`, 'pending', 1);
-    // The whole list used to fill its cap with the newest duty, so the leader's own were not on it: what the page used to
-    // add up. It now keeps the reader's own first and says it was cut (ADR-0037); Yours never read it either way.
+    // The capped whole list keeps the reader's own first and says it was cut (ADR-0037); Yours never read it either
+    // way.
     const old = await capped.call('GET', '/api/records/duties', { token: lead.token });
     assert.equal(old.body.length, 10);
     assert.equal(old.body.filter((r: { user_id: string }) => r.user_id === lead.id).length, 3, 'the reader’s own are kept');
@@ -273,7 +266,6 @@ test('the review queue narrows to a unit its reader reviews, and to nothing else
     const none = await get(sgt.token, `/api/record/duty/review-queue?unit_id=${unit}`);
     assert.deepEqual([none.body.items, none.body.total, none.body.reviewer], [[], 0, true], unit);
   }
-  // A reviewer of more than one unit narrows to one of them, and the counts of each stay with it.
   const lead = await get(op.token, '/api/record/duty/review-queue?unit_id=PGB');
   assert.ok(lead.body.items.length > 0 && lead.body.items.every((i: { unit_id: string }) => i.unit_id === 'PGB'));
   assert.ok(lead.body.units.length > 1, 'every unit it waits in, for the filter');

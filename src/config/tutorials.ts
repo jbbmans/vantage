@@ -50,7 +50,6 @@ export interface Tutorial {
   steps: TutorialStep[];
   /** Field guide answers that go further (src/config/help.ts). */
   help?: string[];
-  /** Other words people search with for it. */
   keywords?: string;
 }
 

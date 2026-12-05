@@ -19,12 +19,10 @@ export const FITNESS_REPORT_COLUMNS = [
 
 const SELECT = `SELECT id, user_id, ${FITNESS_REPORT_COLUMNS.join(', ')}, version, created_at, updated_at FROM fitness_reports`;
 
-/** A Marine's own reports, newest period first. */
 export function listOwnReports(ctx: AppContext, userId: string): FitnessReport[] {
   return ctx.db.prepare(`${SELECT} WHERE user_id = ? AND deleted_at IS NULL ORDER BY period_to DESC, period_from DESC, created_at DESC`).all(userId) as FitnessReport[];
 }
 
-/** The reports a Marine shares with the leaders who see their readiness. */
 export function listSharedReports(ctx: AppContext, userId: string): FitnessReport[] {
   return ctx.db.prepare(`${SELECT} WHERE user_id = ? AND shared = 1 AND deleted_at IS NULL ORDER BY period_to DESC, period_from DESC, created_at DESC`).all(userId) as FitnessReport[];
 }

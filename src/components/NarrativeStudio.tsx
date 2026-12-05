@@ -252,8 +252,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep }: { sen
 
 /**
  * The narrative, written in the browser by the same writer the PDF uses, so every choice shows at once: another
- * wording, full or compact, a length, what to keep and what to leave out. Each sentence opens onto the entries it came
- * from and why it was chosen; the reviewer grades the whole and says what would make it stronger.
+ * wording, full or compact, a length, what to keep and what to leave out.
  */
 export default function NarrativeStudio({ report, title, choices, setChoices, onCopy, aside }: {
   report: ReportShape; title: string; choices: NarrativeChoices; setChoices: (c: Partial<NarrativeChoices>) => void; onCopy: (text: string) => void; aside?: React.ReactNode;
@@ -269,7 +268,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const chosen = narrative.sentences.find((s) => s.key === selected) || null;
-  // What Copy and the PDF take, and so what is counted and reviewed: the edit, or the written version when the box was emptied.
+  // What Copy and the PDF take, and so what is counted and reviewed.
   const hasEdit = choices.edited != null && Boolean(printable(choices.edited));
   const output = hasEdit ? choices.edited! : narrative.text;
   const text = output;

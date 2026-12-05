@@ -87,7 +87,6 @@ export const TRANSFER_CATEGORIES: readonly TransferCategory[] = [
 export const CATEGORY_KEYS = TRANSFER_CATEGORIES.map((c) => c.key);
 export const categoryOf = (key: string) => TRANSFER_CATEGORIES.find((c) => c.key === key) ?? null;
 
-/** Whether a row of the category's table is in the category. */
 export function inCategory(category: TransferCategory, row: Record<string, unknown>): boolean {
   const f = category.filter;
   if (!f) return true;
@@ -579,7 +578,6 @@ export interface ImportResults {
   undone?: { removed: number; restored: number; kept: number } | null;
 }
 
-/** One of the person's recent imports, as the list shows it. */
 export interface ImportSummary {
   id: string; status: ImportReview['status']; source: ImportReview['source']; filename: string | null; size_bytes: number;
   created_at: string; committed_at: string | null; undone_at: string | null; results: ImportResults | null;

@@ -255,7 +255,6 @@ export function trustPageFor(pathname: string): TrustPage | null {
 }
 
 
-/** The page's heading, set in the site's navy band above the piping. */
 export function TrustHero({ page }: { page: TrustPage }) {
   return (
     <div id="ps-content" className="ps-container ps-doc-hero">
@@ -267,7 +266,6 @@ export function TrustHero({ page }: { page: TrustPage }) {
   );
 }
 
-/** The page's sections, with a contents list that stays in view on a wide screen. */
 export function TrustBody({ page }: { page: TrustPage }) {
   return (
     <div className="ps-container ps-doc">

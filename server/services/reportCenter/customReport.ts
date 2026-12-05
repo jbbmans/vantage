@@ -66,7 +66,6 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
   const table = { activities: 'activities', trainings: 'trainings', awards: 'awards', counselings: 'counselings', goals: 'goals', tasks: 'tasks' }[dataset]!;
   // A counseling counts once it is final (ADR-0027): a draft is its counselor's working copy.
   if (table === 'counselings') where.push("t.stage = 'final'");
-  // Newest first, so a read cut at its cap keeps the latest records and says how many it left.
   const read = scanned(ctx.db.prepare(`SELECT t.* FROM ${table} t WHERE ${where.join(' AND ')} ORDER BY t.${CUSTOM_NEWEST[table]} DESC, t.id DESC LIMIT ${SCAN_READ}`).all(...params) as Array<Record<string, unknown>>);
   let rows = read.rows;
   if (table === 'goals') rows = withGoalProgress(ctx, rows);

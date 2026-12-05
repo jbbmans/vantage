@@ -137,7 +137,6 @@ test('F09: a saved draft links its case, counts once, and credits money only for
   assert.equal(again.body.code, 'already_recorded');
   assert.equal(again.body.activity_id, saved.body.activity_id);
 
-  // A resolved case whose outcome she verified is credited as reconciled.
   const id2 = await umt('SYN-AC-6');
   await post(avery.token, `/api/work/items/${id2}/claim`);
   await post(avery.token, `/api/work/items/${id2}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 09-23' });

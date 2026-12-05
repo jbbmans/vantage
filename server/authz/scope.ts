@@ -37,21 +37,16 @@ export interface Scope {
   /** Units this person may open as a view: every unit they hold a permission in, plus the commands above their own units. */
   viewableUnitIds: string[];
   topPosition: number;
-  /** The organization each unit in scope belongs to. */
   unitOrg: Record<string, string>;
-  /** Organizations the person belongs to, by membership in their units. */
   orgIds: string[];
-  /** Organization roles held, by organization (ADR-0006). */
   orgs: Record<string, OrgAuthority>;
   /** Live Vantage access: read-only, time-limited, approved by the organization. Staff only. */
   vantageAccess: VantageAccess[];
-  /** Where each unit's permissions come from. */
   sources: Record<string, Source[]>;
 }
 
 interface UnitNode { id: string; parent_id: string | null }
 
-/** Parent to children, for active units. */
 export function unitTree(ctx: AppContext): { children: Map<string, string[]>; parent: Map<string, string | null> } {
   const rows = ctx.db.prepare('SELECT id, parent_id FROM units WHERE active = 1').all() as UnitNode[];
   const children = new Map<string, string[]>();
@@ -99,7 +94,6 @@ type Membership = Scope['memberships'][number];
 type RoleRow = Scope['roles'][number] & { expires_at: string | null; granted: number };
 type OrgRoleRow = { org_id: string; role: string; expires_at: string | null };
 type AccessRow = { id: string; org_id: string; expires_at: string; reason: string };
-/** What a person's scope is built from: the rows read for them, before anything is worked out. */
 interface ScopeRows { memberships: Membership[]; roles: RoleRow[]; owned: string[]; orgRows: OrgRoleRow[]; access: AccessRow[] }
 /** Lookups the build shares between people: a Unit Instance's active units, and the Unit Instance of units. */
 interface ScopeLookups { orgUnits: (orgId: string) => string[]; unitOrg: (ids: string[]) => Array<{ id: string; org_id: string | null }> }
@@ -359,7 +353,6 @@ export const seatedLeader = (alias: string) =>
 /** Does the person hold a Unit Instance permission there? Unit Instance roles only; platform staff hold none. */
 export const orgCan = (scope: Scope, permission: OrgPermission, orgId: string | null | undefined) => Boolean(orgId) && Boolean(scope.orgs[orgId!]?.permissions.includes(permission));
 
-/** The organization a unit belongs to. */
 export function orgOfUnit(ctx: AppContext, unitId: string | null | undefined): string | null {
   if (!unitId) return null;
   return (ctx.db.prepare('SELECT org_id FROM units WHERE id = ?').get(unitId) as { org_id: string | null } | undefined)?.org_id ?? null;
@@ -412,7 +405,6 @@ export function detailUnitsFor(ctx: AppContext, actorScope: Scope, targetId: str
     .filter((unitId) => positionIn(actorScope, unitId) > positionIn(targetScope, unitId));
 }
 
-/** The units another Marine's records are read in: the one asked for or chosen, and every unit read with it. */
 export interface SubjectUnits {
   /** The unit asked for, or chosen when none was or the reader cannot open the Marine there. It picks the Unit Instance. */
   unitId: string;

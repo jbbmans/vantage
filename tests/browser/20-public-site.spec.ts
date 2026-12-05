@@ -170,7 +170,7 @@ test.describe('the public site', () => {
   });
 
   test('follows the reader’s system light or dark setting, not the app’s saved theme', async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.setItem('vantage.theme', 'dark'); } catch { /* ignore */ } });
+    await page.addInitScript(() => { try { localStorage.setItem('vantage.theme', 'dark'); } catch {} });
     const luminance = async (name: string) => {
       const color = await page.getByRole('heading', { name, level: 2 }).evaluate((el) => getComputedStyle(el).color);
       const [r, g, b] = color.match(/\d+/g)!.map(Number);

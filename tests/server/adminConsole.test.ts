@@ -66,7 +66,6 @@ test('every staff role opens the operations pages it may, and no Unit Manager or
     assert.equal(res.status, 403, path);
     assert.equal(res.body.code, 'not_staff');
   }
-  // Controlled maintenance is its own permission: Vantage Administrators hold it, support and auditors do not.
   assert.ok(PLATFORM_ROLES.admin.permissions.includes('platform.maintenance'));
   for (const role of ['support', 'auditor'] as const) {
     assert.equal((await post(staff[role]!.token, '/api/platform/maintenance', { enabled: true, reason: 'Trying to close the service' })).status, 403, role);
@@ -93,7 +92,6 @@ test('the operations report covers health, build, schema, backups and jobs', asy
   assert.equal(schema.historySince.schema, 0);
   assert.equal(backups.state, 'never');
   assert.deepEqual(jobs, []);
-  // The overview carries the summary and points at this page.
   const overview = await get(op.token, '/api/platform/overview');
   assert.ok(overview.body.health.attention.some((c: { id: string }) => c.id === 'backup'), 'no backup is something to look at');
 });
@@ -132,7 +130,6 @@ test('backups taken on the server and through the browser are recorded, and an o
   const fileApp = await startApp({ VANTAGE_DB: path, VANTAGE_TOPOLOGY: 'dedicated' });
   try {
     const owner = await fileApp.setupOperator();
-    // npm run backup: the copy is made, and the live database records it.
     const dest = join(dir, 'copy.db');
     execFileSync(process.execPath, ['scripts/backup.ts', dest], { env: { ...process.env, VANTAGE_DB: path }, stdio: 'pipe' });
     assert.ok(statSync(dest).size > 0);
@@ -143,7 +140,7 @@ test('backups taken on the server and through the browser are recorded, and an o
     assert.equal(backupStatus(fileApp.ctx).state, 'fresh');
     assert.equal(backupStatus(fileApp.ctx, Date.now() + 8 * 24 * 3_600_000).state, 'stale', 'a week and a day later it is overdue');
 
-    // A download from the console is recorded with who took it; only those who hold backups or read the trail see the name.
+    // Only those who hold backups or read the trail see who took a download.
     const download = await fileApp.call('GET', '/api/platform/backup', { token: owner.token, binary: true });
     assert.equal(download.status, 200);
     const ops = await fileApp.call('GET', '/api/platform/operations', { token: owner.token });
@@ -189,7 +186,6 @@ test('controlled maintenance takes a reason, tells everyone else what and until 
   assert.equal(started.body.window.startedByName, 'Vadmin Marine');
   assert.equal((await start(op.token, { reason: 'Starting a second window' })).body.code, 'maintenance_on');
 
-  // Everyone else is stopped with the message and the expected end; never the reason.
   const refused = await get(marine.token, '/api/records/activities');
   assert.equal(refused.status, 503);
   assert.equal(refused.body.code, 'maintenance');
@@ -199,7 +195,6 @@ test('controlled maintenance takes a reason, tells everyone else what and until 
   assert.match(setup.body.maintenanceNotice.message, /Vantage is being restored/);
   assert.equal(setup.body.maintenanceNotice.until, until);
   assert.ok(!setup.text.includes(MARKER), 'the reason stays with Vantage staff');
-  // Once the expected end has passed, everyone is told it is running long, not a time already gone.
   app.ctx.runtime.maintenanceWindow!.until = new Date(Date.now() - 60_000).toISOString();
   assert.equal((await get(marine.token, '/api/records/activities')).body.error, 'Vantage is being restored. It is taking longer than planned. Try again shortly.');
   assert.equal((await app.call('GET', '/api/auth/setup')).body.maintenanceNotice.until, null);
@@ -210,7 +205,6 @@ test('controlled maintenance takes a reason, tells everyone else what and until 
   assert.equal(told(op.id).n, 1);
   assert.equal(told(staff.support!.id).n, 1);
   assert.equal(told(staff.admin!.id).n, 0);
-  // Support and auditors see it, and cannot end it.
   const seen = await get(staff.support!.token, '/api/platform/maintenance');
   assert.equal(seen.body.maintenance, true);
   assert.equal(seen.body.window.reason, reason);
@@ -225,7 +219,6 @@ test('controlled maintenance takes a reason, tells everyone else what and until 
   assert.deepEqual(steps.map((s) => s.action), ['maintenance_on', 'maintenance_off']);
   assert.equal(steps[0].detail, `${reason}; expected end ${until}`);
   assert.match(steps[1].detail, /^after \d+ min; Restore verified$/);
-  // Ending it again changes and records nothing.
   assert.equal((await post(op.token, '/api/platform/maintenance', { enabled: false })).status, 200);
   assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'maintenance_off'").get() as { n: number }).n, 1);
   // A window left behind in a saved runtime with maintenance off is dropped when it loads.
@@ -318,7 +311,6 @@ test('sign-in health reads the revocation lists and CAs from their files, and fa
     assert.equal(healthReport(cac.ctx, Date.parse('2046-10-01T00:00:00Z')).status, 'fail', 'the service health carries it');
   } finally { await cac.close(); }
 
-  // Lockouts and refusals are counted; nobody is named.
   await app.register('lockme');
   for (let i = 0; i < 3; i++) await app.login('lockme', 'not-the-password-at-all');
   const report = (await get(staff.support!.token, '/api/platform/sign-in-health')).body;
@@ -350,7 +342,6 @@ test('the platform audit trail filters, pages and exports on the server, and an 
   assert.ok(oneSided.body.fieldErrors?.to, JSON.stringify(oneSided.body));
   assert.equal((await get(staff.auditor!.token, '/api/platform/audit?from=2026-13-45x')).status, 400);
   assert.equal((await get(staff.auditor!.token, '/api/platform/audit?to=2026-02-30')).status, 400, 'a day that does not exist is refused, not a server error');
-  // Nothing an organization does internally is in the platform trail.
   assert.ok((await get(staff.auditor!.token, '/api/platform/audit?limit=1000')).body.rows.every((r: { org_id: string | null; unit_id: string | null }) => !r.org_id && !r.unit_id));
 
   // A cell a spreadsheet would run is written as text.

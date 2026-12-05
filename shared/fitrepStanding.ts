@@ -88,7 +88,6 @@ export function thirdOf(rv: number, method: FitrepMethod): Third {
 }
 export const thirdLabel = (t: Third, method: FitrepMethod) => method.thirds.find((x) => x.key === t)!.label;
 
-/** Why a report has no relative value, or null when it can have one. */
 export function noValueReason(r: FitnessReportInput, method: FitrepMethod, profileSize: number | null): string | null {
   if (r.occasion && (method.noValue.occasions as readonly string[]).includes(String(r.occasion))) return 'An end of service (EN) report is not added to the RS profile and has no relative value.';
   if (r.report_type && (method.noValue.types as readonly string[]).includes(String(r.report_type))) {

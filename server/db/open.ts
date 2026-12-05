@@ -7,11 +7,6 @@ import type { Db } from './common.ts';
 import { SCHEMA_VERSION } from './migrations.ts';
 import { upgradeSchema } from './migrate.ts';
 
-/**
- * Opening the database: what it refuses to open, the copy before an upgrade, the connection's settings and its
- * statement cache.
- */
-
 function isLegacyDatabase(db: Db): boolean {
   const hasUsers = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
   if (!hasUsers) return false;
@@ -99,11 +94,10 @@ export function openDatabase(path: string, options: OpenOptions = {}): Db {
 }
 
 /**
- * Compiling SQL was the largest single cost of a request: the code prepares its statements where it uses
- * them, so the same text was compiled again on every call. The connection now keeps what it compiled and
- * hands the same statement back. Nothing puts a statement into a special mode (pluck, raw, expand), and a
- * statement that is iterated has SQL text no other code prepares (the audit chain walk), so a shared statement
- * always behaves like a fresh one. Bounded, because a few
+ * The code prepares its statements where it uses them, and compiling the same text again on every call was the largest
+ * single cost of a request, so the connection keeps what it compiled and hands the same statement back. Nothing puts a
+ * statement into a special mode (pluck, raw, expand), and a statement that is iterated has SQL text no other code
+ * prepares (the audit chain walk), so a shared statement always behaves like a fresh one. Bounded, because a few
  * statements are built with a variable number of placeholders.
  */
 function cacheStatements(db: Db, limit = 1000) {

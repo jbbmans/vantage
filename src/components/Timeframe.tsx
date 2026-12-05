@@ -22,10 +22,7 @@ export function timeframeCheck(table: TimeframedTable, row: object): { message: 
   return timeframeProblems(table, { ...draft, start_time: parseTime(draft.start_time), end_time: parseTime(draft.end_time) });
 }
 
-/**
- * When an activity or a course ran: its first day, its last if it ran longer, "ongoing" while it has no end yet, and a
- * time of day at each end behind "Add times". `extra` sits beside the Ongoing switch (the status, which goes with it).
- */
+/** `extra` sits beside the Ongoing switch (the status, which goes with it). */
 export function TimeframeFields({ table, d, set, errors, extra }: { table: 'activities' | 'trainings'; d: TimeframeDraft; set: (k: keyof TimeframeDraft, v: unknown) => void; errors: Record<string, string>; extra?: React.ReactNode }) {
   const spec: TimeframeSpec = TIMEFRAMES[table];
   const [timed, setTimed] = useState(Boolean(d.start_time || d.end_time));

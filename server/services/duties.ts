@@ -59,7 +59,6 @@ const claimedKey = (v: unknown) => JSON.stringify([...new Set(parseList(v).filte
 /** Whether two lists of a duty's conditions claim the same: the order, and what its times give, do not count. */
 export const sameClaims = (a: unknown, b: unknown) => claimedKey(a ?? []) === claimedKey(b ?? []);
 
-/** Whether an edit changes what a duty's derived columns and score are worked out from. */
 export const rescoresDuty = (row: Row, data: Row) =>
   RESCORED_BY.some((k) => data[k] !== undefined && (k === 'conditions' ? !sameClaims(data[k], row[k]) : (data[k] ?? null) !== (row[k] ?? null)));
 

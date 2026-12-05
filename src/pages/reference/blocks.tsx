@@ -1,4 +1,3 @@
-// The building blocks every reference tab lays itself out with.
 import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { STATEMENT_LABEL, citeText, type Cite } from '../../../shared/fmra';

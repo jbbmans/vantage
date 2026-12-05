@@ -41,7 +41,6 @@ test('a workbook comes in through its review: each record keeps its type, a fix 
   const dialog = page.getByRole('dialog', { name: 'Import records' });
   await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'my records.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook() });
 
-  // What each sheet is, and each row under the record type it goes in as.
   await expect(dialog.getByRole('heading', { name: 'What each sheet holds' })).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Read Awards as' })).toHaveText('Awards');
   await expect(dialog.getByRole('combobox', { name: 'Read Duty as' })).toHaveText('Duty');
@@ -62,7 +61,6 @@ test('a workbook comes in through its review: each record keeps its type, a fix 
   await course.getByRole('button', { name: 'Apply' }).click();
   await expect(course.getByText('New', { exact: true })).toBeVisible();
 
-  // The log entry that reads like an award is offered as one, and goes in as one because the Marine said so.
   const medal = dialog.getByRole('listitem').filter({ hasText: 'Received the Navy Achievement Medal' });
   await medal.getByRole('button', { name: 'Import as award' }).click();
   await expect(dialog.getByRole('heading', { name: /^Awards/, level: 4 }).locator('..').getByText('Received the Navy Achievement Medal at formation')).toBeVisible();
@@ -102,7 +100,6 @@ test('a Marine exports the categories they choose, and downloads one record from
   await page.getByRole('checkbox', { name: /^Counselings/ }).check();
   await expect(page.getByRole('combobox', { name: 'Format' })).toHaveText('Excel workbook, a sheet each');
 
-  // Awards exports its own and opens the import; the award downloads from its view.
   await page.goto('/career/awards');
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Import records' })).toBeVisible();
@@ -119,7 +116,6 @@ test('a Marine exports the categories they choose, and downloads one record from
   await toast(page, /Downloaded vantage-award-/);
   await page.keyboard.press('Escape');
 
-  // An activity downloads from its page as the spreadsheet row that imports back.
   await page.goto(`/records/${entry.id}`);
   await page.getByRole('button', { name: 'Download' }).click();
   download = page.waitForEvent('download');

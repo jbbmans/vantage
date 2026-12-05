@@ -7,7 +7,6 @@ import { useLayoutEffect } from 'react';
  */
 let own: string | null = null;
 
-/** The title to set: the page's own while it has one, otherwise the frame's. */
 export const pageTitle = (fallback: string) => own ?? fallback;
 
 /** Names the document while this page is shown. A layout effect, so it is in place before the frame's title effect reads it. */

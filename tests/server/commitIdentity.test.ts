@@ -42,7 +42,6 @@ test('co-author, session and generated-with lines are refused', () => {
   assert.equal(identityProblems([commit({ message })]).length, 3);
   assert.equal(identityProblems([commit({ message: 'Fix\n\nCo-authored-by: Copilot <175728472+Copilot@users.noreply.github.com>\n' })]).length, 1);
   assert.deepEqual(identityProblems([commit({ message: 'Fix\n\nCo-authored-by: Codex <codex@openai.com>\n' })]), ['aaaaaaaa: the message has a Co-Authored-By line naming an AI tool']);
-  // A co-author who is a person is fine.
   assert.deepEqual(identityProblems([commit({ message: 'Fix\n\nCo-authored-by: Jane Doe <jane@example.mil>\n' })]), []);
 });
 

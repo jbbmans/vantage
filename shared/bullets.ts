@@ -71,7 +71,6 @@ export function packageToText(pkg: PackageGroup[] = [], header = ''): string {
     if (!group.count) continue;
     lines.push(group.area.toUpperCase(), '-'.repeat(group.area.length));
     for (const b of group.bullets) lines.push(`  - ${b.text}`);
-    // What the cap leaves out, said once after the bullets.
     if (group.rollup) lines.push('', `  ${group.rollup}`);
     const unsaid = notShown(group);
     if (unsaid) lines.push(`  ${unsaid}`);

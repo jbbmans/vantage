@@ -10,8 +10,6 @@ import { Failed, orgHistory, useAct, useOrgLatest } from '../sections';
 import { HistoryDisclosure, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
 import { useConfiguration } from './common';
 
-// Work and reports
-
 const WORK_SETTINGS = ['claimExpiryHours', 'reportPeriod'] as const;
 
 export function WorkAndReports({ org }: { org: OrgSummary }) {

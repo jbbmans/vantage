@@ -343,7 +343,6 @@ export function assertMayEndInstanceRoles(ctx: AppContext, actor: Pick<SessionUs
 /** Take someone out of every unit of the Unit Instance: their claims are released, their account is theirs to keep. */
 export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): OrgMemberRemoved {
   if (userId === actor.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
-  // Taking someone out also ends their Unit Instance roles: a Lead Unit Manager's to do on a role holder, never the last one.
   assertMayEndInstanceRoles(ctx, actor, orgId, userId);
   const leads = ctx.db.prepare('SELECT name FROM units WHERE org_id = ? AND owner_user_id = ? AND active = 1').all(orgId, userId) as Array<{ name: string }>;
   if (leads.length) throw badRequest(`They lead ${leads.map((u) => u.name).join(', ')}. Transfer that leadership first.`);

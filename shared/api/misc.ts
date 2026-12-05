@@ -106,7 +106,6 @@ export interface MetricContributorList { count: number; value: number; records: 
 /** A unit a report about another Marine was drawn from. */
 export interface ReportUnit { id: string; name: string; short_name: string | null }
 
-/** Whom a report is about. */
 export interface ReportPerson { first_name: string; last_name: string; mos: string | null; rank_abbr: string | null; rank_grade: string | null }
 
 /**

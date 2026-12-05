@@ -11,8 +11,6 @@ import type { OrgPermission } from '../../../shared/permissions';
 import { Failed, useAct } from '../sections';
 import { NONE, StatusBadge, unitName, unitOptions, useConfiguration, useUnits } from './common';
 
-// Training
-
 type RequirementDraft = { id?: string; title: string; type: string; course_code: string; interval_months: string; unit_id: string; description: string };
 const recurs = (m: number | null) => (!m ? 'Once' : m % 12 === 0 ? (m === 12 ? 'Every year' : `Every ${m / 12} years`) : `Every ${m} months`);
 

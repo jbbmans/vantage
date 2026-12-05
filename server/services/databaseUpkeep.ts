@@ -38,7 +38,6 @@ export function lastUpkeep(ctx: Pick<AppContext, 'db'>): UpkeepRecord | null {
   try { return JSON.parse(raw) as UpkeepRecord; } catch { return null; }
 }
 
-/** Whether a run is due: never for an in-memory database or during maintenance; else once the last is old enough. */
 export function upkeepDue(ctx: AppContext, at = Date.now()): boolean {
   if (ctx.db.name === ':memory:' || ctx.runtime.maintenance) return false;
   const last = lastUpkeep(ctx);

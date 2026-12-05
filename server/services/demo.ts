@@ -103,7 +103,6 @@ export function demoStatus(ctx: AppContext, userId?: string | null): DemoStatus 
   };
 }
 
-/** Creates a fresh workspace and returns the Marine persona's user id. */
 export function createWorkspace(ctx: AppContext): WorkspaceRow {
   assertDemo(ctx);
   purgeExpired(ctx);
@@ -156,7 +155,6 @@ function seedWork(ctx: AppContext, unitId: string, ids: Record<string, string>):
   const secondBatchAt = isoAt(6, 9);
   const at = now();
 
-  // The tasker the section lead set up for this quarter's UMT review.
   const projectId = newId();
   ctx.db.prepare(
     `INSERT INTO projects (id, user_id, unit_id, visibility, name, description, status, priority, progress, start_date, target_date, organization, version, created_at, updated_at)
@@ -308,7 +306,6 @@ function seedWork(ctx: AppContext, unitId: string, ids: Record<string, string>):
   inFlight(82, ids.marine, 'researching', 1);
   // Items 47 and 83-93 are unassigned and waiting to be claimed.
 
-  // A task the section lead gave Avery, and one for the lead to decide.
   const task = ctx.db.prepare(
     `INSERT INTO tasks (id, user_id, assignee_id, unit_id, visibility, project_id, title, notes, status, priority, due_date, version, created_at, updated_at)
      VALUES (?, ?, ?, ?, 'unit', ?, ?, ?, 'planned', ?, ?, 1, ?, ?)`

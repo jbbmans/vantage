@@ -193,11 +193,9 @@ test('a draft is its counselor’s alone: nobody else reads, counts or hears of 
     assert.equal((await put(who.token, path, { summary: 'Rewritten', version: c.version })).status, 404);
     assert.equal((await del(who.token, path)).status, 404);
   }
-  // Not on the Marine's page, to them or to a leader who did not write it; on it for its counselor.
   assert.ok(!(await get(diaz.token, `/api/org/team/${diaz.id}`)).body.counselings.some((r: any) => r.id === c.id));
   assert.ok(!(await get(reyes.token, `/api/org/team/${diaz.id}`)).body.counselings.some((r: any) => r.id === c.id));
   assert.ok((await get(lopez.token, `/api/org/team/${diaz.id}`)).body.counselings.some((r: any) => r.id === c.id));
-  // Not in the Marine's timeline, their own export, or the sources of their own report.
   const timeline = await get(diaz.token, '/api/record/timeline?period=all');
   assert.equal(timeline.status, 200, JSON.stringify(timeline.body));
   assert.ok(!JSON.stringify(timeline.body).includes(c.id));
@@ -207,14 +205,11 @@ test('a draft is its counselor’s alone: nobody else reads, counts or hears of 
   assert.equal(studio.status, 201, JSON.stringify(studio.body));
   assert.ok(!(await get(diaz.token, `/api/studio/reports/${studio.body.id}`)).body.sources.some((s: any) => s.id === c.id));
 
-  // Its counselor edits it freely, still against the version they read.
   const edited = await put(lopez.token, path, { summary: 'Discussed the backlog, the close-out timeline and the GTCC delinquency.', version: c.version });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
   assert.equal((await put(lopez.token, path, { summary: 'Stale', version: c.version })).status, 409);
-  // A stage is not set by an edit.
   await put(lopez.token, path, { stage: 'final', version: edited.body.version });
   assert.equal(stored(c.id).stage, 'draft');
-  // A draft goes to its counselor's recycle bin, not the Marine's, and comes back.
   assert.equal((await del(lopez.token, path)).status, 200);
   assert.ok((await get(lopez.token, '/api/records/counselings?deleted=1')).body.some((r: any) => r.id === c.id));
   assert.ok(!(await get(diaz.token, '/api/records/counselings?deleted=1')).body.some((r: any) => r.id === c.id));
@@ -271,7 +266,6 @@ test('shared for review, its Marine reads it and answers in its comments; the un
   assert.equal(worksheet.body.stage, 'review');
   assert.equal(documentBand(worksheet.body), 'DRAFT FOR REVIEW - NOT FINAL');
 
-  // The Marine answers in its comments, and its counselor hears it.
   const answer = await post(diaz.token, `${path}/comments`, { body: 'Can we add the GTCC follow-up to the targets?' });
   assert.equal(answer.status, 201, JSON.stringify(answer.body));
   // One notice per counseling while it is unread, naming who spoke and never what they said.
@@ -286,7 +280,6 @@ test('shared for review, its Marine reads it and answers in its comments; the un
   assert.ok(!(await get(reyes.token, `/api/org/team/${diaz.id}`)).body.counselings.some((r: any) => r.id === c.id));
   assert.ok((await get(diaz.token, `/api/org/team/${diaz.id}`)).body.counselings.some((r: any) => r.id === c.id), 'on the Marine’s own page while in review');
 
-  // Its counselor takes it back: the Marine no longer reads it, and is not told of what is said on it.
   const back = await post(lopez.token, `${path}/withdraw`, { version: shared.body.version });
   assert.equal(back.status, 200, JSON.stringify(back.body));
   assert.equal(back.body.stage, 'draft');
@@ -336,7 +329,6 @@ test('a counseling shared for review on creation tells its Marine; one finalized
   assert.equal(sheet.body.own_notes, true);
   assert.ok(sheet.body.notices.some((n: string) => /own notes/.test(n)));
   assert.equal(sheet.body.acknowledgement.due, false);
-  // An unknown stage is refused, not guessed.
   assert.equal((await post(lopez.token, '/api/records/counselings', { user_id: diaz.id, date: day(-1), summary: 'x', stage: 'pending' })).status, 400);
 });
 
@@ -364,7 +356,6 @@ test('finalizing stamps who and when, keeps the particulars as they stood, and t
   assert.equal((await post(lopez.token, `${path}/finalize`, { version: final.version })).status, 409, 'final once');
   assert.equal((await post(lopez.token, `${path}/withdraw`, { version: final.version })).status, 409);
 
-  // Now the unit reads it, and nobody rewrites or deletes it in place.
   assert.equal((await get(reyes.token, path)).status, 200);
   assert.equal((await get(nguyen.token, path)).status, 200);
   assert.equal((await get(outsider.token, path)).status, 403);
@@ -438,14 +429,12 @@ test('an amendment keeps what it replaced, why and by whom; the Marine acknowled
   assert.deepEqual(auditSince(seq).map((e) => [e.action, e.detail]), [['counseling_amended', 'counselor amendment; revision 2; changed: summary, follow_up_date; acknowledgement cleared']]);
   assert.match(noticesFor(diaz.id, c.id).at(-1)!.title, /amended a counseling; read it and acknowledge it$/);
 
-  // A records manager amends too, and its counselor hears of it.
   const second = await post(reyes.token, `${path}/amend`, { version: first.body.version, goals_set: 'Clear the UMTs and close the GTCC delinquency.', reason: 'Added the target agreed at the session.' });
   assert.equal(second.status, 200, JSON.stringify(second.body));
   assert.equal(second.body.revision, 3);
   assert.equal(lastDetail('counseling_amended'), 'manager amendment; revision 3; changed: goals_set');
   assert.ok(noticesFor(lopez.id, c.id).some((n) => /amended a counseling you wrote$/.test(n.title)));
 
-  // The history, newest first: what each revision said, whether the Marine had acknowledged it, who and why.
   const history = await get(diaz.token, `${path}/revisions`);
   assert.equal(history.status, 200);
   assert.equal(history.body.revision, 3);
@@ -462,7 +451,6 @@ test('an amendment keeps what it replaced, why and by whom; the Marine acknowled
   assert.equal((await get(reyes.token, `${path}/revisions`)).status, 200);
   assert.deepEqual(auditSince(seen).map((e) => [e.action, e.detail, e.subject_id]), [['view_record', 'amendment history', diaz.id]]);
 
-  // An earlier revision prints from what it said, marked as replaced; one that never was is no such revision.
   const old = await get(diaz.token, `${path}/worksheet?revision=1`);
   assert.equal(old.status, 200);
   assert.equal(old.body.revision, 1);
@@ -482,7 +470,6 @@ test('an amendment keeps what it replaced, why and by whom; the Marine acknowled
   assert.equal(current.body.acknowledgement.due, true);
   for (const r of ['0', '4', 'x', '1.5']) assert.equal((await get(diaz.token, `${path}/worksheet?revision=${r}`)).status, 404, r);
 
-  // The Marine acknowledges revision 3; nothing was lost on the way.
   const ack3 = await post(diaz.token, `${path}/acknowledge`, { version: second.body.version });
   assert.equal(ack3.status, 200);
   assert.equal(lastDetail('acknowledge_counseling'), 'revision 3');
@@ -490,7 +477,6 @@ test('an amendment keeps what it replaced, why and by whom; the Marine acknowled
   // The history is append-only, in the database too.
   assert.throws(() => app.ctx.db.prepare("UPDATE counseling_revisions SET reason = 'Rewritten' WHERE counseling_id = ?").run(c.id));
   assert.throws(() => app.ctx.db.prepare('UPDATE counseling_revisions SET amended_by = ? WHERE counseling_id = ?').run(diaz.id, c.id));
-  // And no word of the counseling or of a reason is in the audit trail or a notification.
   const trail = JSON.stringify(app.ctx.db.prepare('SELECT detail FROM audit_log WHERE entity_id = ?').all(c.id));
   const told = JSON.stringify(app.ctx.db.prepare('SELECT title, message FROM notifications WHERE dedupe_key LIKE ?').all(`%${c.id}%`));
   for (const words of ['Original summary', 'Corrected summary', 'GTCC', 'Wrong follow-up', 'agreed at the session']) {
@@ -516,7 +502,6 @@ test('a counselor who no longer counsels the Marine reads what they wrote but no
     assert.equal((await post(lopez.token, `/api/records/counselings/${final.id}/amend`, { version: final.version, summary: 'Late correction.', reason: 'x' })).status, 403);
     assert.equal((await post(lopez.token, `/api/records/counselings/${draft.id}/share`, { version: draft.version })).status, 403);
     assert.equal((await post(lopez.token, `/api/records/counselings/${draft.id}/finalize`, { version: draft.version })).status, 403);
-    // Nor through the record routes: the draft the Marine is reviewing is not rewritten, binned or brought back by them.
     for (const c of [draft, inReview]) {
       const path = `/api/records/counselings/${c.id}`;
       assert.equal((await get(lopez.token, path)).body.workflow.edit, false, `${c.stage}: no Edit offered`);
@@ -583,7 +568,6 @@ test('the worksheet is the COUNSELING WORKSHEET: its boxes, each EDIPI from its 
   assert.deepEqual(leader.edipi, { reported: false, senior: false, yours: null }, 'nobody else is given it');
   assert.ok(!JSON.stringify(leader).includes('1234567890'));
 
-  // The PDF: Letter, the form's title and bars in upright type, the marking, nobody's name in its file name.
   const filesBefore = (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM attachments').get() as { n: number }).n;
   seq = lastSeq();
   const res = await file(reyes.token, `/api/records/counselings/${forDiaz.id}/export?format=pdf`);
@@ -623,7 +607,6 @@ test('the worksheet is the COUNSELING WORKSHEET: its boxes, each EDIPI from its 
   assert.match(fieldOf('senior_signature'), /\/FT \/Sig/);
   assert.match(fieldOf('reported_signature'), /\/FT \/Sig/);
   assert.match(raw, /\/AcroForm \d+ 0 R/);
-  // The Marine's own copy prints their EDIPI, and the trail says whose was printed, never the number.
   seq = lastSeq();
   const theirs = (await file(diaz.token, `/api/records/counselings/${forDiaz.id}/export?format=pdf`)).buffer!;
   assert.ok(pdfDraws(theirs, '1234567890'));
@@ -633,12 +616,10 @@ test('the worksheet is the COUNSELING WORKSHEET: its boxes, each EDIPI from its 
   assert.ok(pdfDraws(theirs, 'About this counseling worksheet'));
   assert.equal(pages(pdf), 1);
   assert.deepEqual(auditSince(seq).map((e) => [e.action, e.detail]), [['export_record', 'pdf; revision 1; EDIPI of Marine']]);
-  // The Unit Instance's own marking replaces the default.
   const marking = app.ctx.runtime.reportMarking;
   app.ctx.runtime.reportMarking = 'CUI';
   try { assert.ok(pdfDraws((await file(diaz.token, `/api/records/counselings/${forDiaz.id}/export?format=pdf`)).buffer!, 'CUI')); }
   finally { app.ctx.runtime.reportMarking = marking; }
-  // Outside the unit, no PDF.
   assert.equal((await file(outsider.token, `/api/records/counselings/${forDiaz.id}/export?format=pdf`)).status, 403);
 
   // Printing and reading it are in the trail; the Marine reading their own is not a read of anyone's record.
@@ -657,14 +638,12 @@ test('the worksheet is the COUNSELING WORKSHEET: its boxes, each EDIPI from its 
     ['print_counseling', 'diaz', 'revision 1; EDIPI of Marine', null],
   ]);
 
-  // A draft prints as one, and says so in its file name.
   const draft = await written();
   const draftPdf = await file(lopez.token, `/api/records/counselings/${draft.id}/export?format=pdf`);
   assert.equal(draftPdf.status, 200);
   assert.match(draftPdf.headers.get('content-disposition')!, /-r1-draft\.pdf"$/);
   assert.ok(pdfDraws(draftPdf.buffer!, 'DRAFT - NOT FINAL'));
 
-  // Removing it leaves the box blank again.
   seq = lastSeq();
   assert.equal((await put(diaz.token, '/api/me/edipi', { edipi: null })).status, 200);
   assert.deepEqual(auditSince(seq).map((e) => [e.action, e.detail]), [['edit_profile', 'form EDIPI removed']]);
@@ -691,7 +670,6 @@ test('an EDIPI on a worksheet is its own person’s to give: the account’s one
   const after = app.ctx.db.prepare('SELECT edipi, form_edipi FROM users WHERE id = ?').get(kim.id) as { edipi: string | null; form_edipi: string | null };
   assert.equal(after.form_edipi, before);
   assert.equal(after.edipi, null);
-  // The counselor's own number goes in the counselor's box, from the counselor's profile.
   assert.equal((await put(lopez.token, '/api/me/edipi', { edipi: '4445556666' })).status, 200);
   try {
     const kims = (await get(kim.token, `/api/records/counselings/${forKim.id}/worksheet?purpose=print`)).body;

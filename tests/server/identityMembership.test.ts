@@ -81,7 +81,6 @@ test('every membership change is kept as history: who, when and why, with one pe
   assert.equal(joined[0].is_primary, 1, 'a first unit is the primary unit');
   assert.equal(joined[0].ended_at, null);
 
-  // A billet change closes one period and opens the next, both naming the leader who made it.
   assert.equal((await put(op.token, `/api/org/units/FISCAL/members/${g8marine.id}`, { billet: 'Disbursing Clerk' })).status, 200);
   const billet = periods(g8marine.id, 'FISCAL');
   assert.equal(billet.length, 2);
@@ -91,7 +90,6 @@ test('every membership change is kept as history: who, when and why, with one pe
   addMember(app.ctx, g8marine.id, 'FISCAL', { invitedBy: op.id, reason: 'enrolled' });
   assert.equal(periods(g8marine.id, 'FISCAL').length, 2);
 
-  // A move inside the instance ends one membership and starts the other as a transfer; the primary unit passes straight across.
   const moved = await post(op.token, `/api/org/units/FISCAL/members/${g8marine.id}/move`, { to: 'BUDGET' });
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
   const fiscal = periods(g8marine.id, 'FISCAL');
@@ -152,7 +150,6 @@ test('a Marine who transfers to another Unit Instance keeps one account, one EDI
   assert.equal(manpower.at(-1)!.is_primary, 1, 'MANPOWER is the primary unit now');
   assert.equal(manpower.at(-1)!.ended_at, null);
 
-  // Each side reads its own part of the history. Hale reads all of it.
   hale.token = await login('hale');
   const own = await get(hale.token, `/api/org/team/${hale.id}`);
   assert.deepEqual([...new Set((own.body.history as Period[]).map((p) => p.unit_id))].sort(), ['FISCAL', 'MANPOWER']);
@@ -168,7 +165,6 @@ test('a Marine who transfers to another Unit Instance keeps one account, one EDI
   assert.equal((await get(g1lead.token, `/api/orgs/G8/members/${hale.id}/history`)).status, 404, 'another instance’s history is not found');
   assert.equal((await get(op.token, `/api/orgs/G8/members/${g1marine.id}/history`)).status, 404, 'nor is a person who never served there');
 
-  // The personal archive carries the whole history.
   const archive = await app.call('GET', '/api/me/export?format=json', { token: hale.token });
   assert.equal(archive.status, 200);
   assert.deepEqual([...new Set((archive.body.membership_history as Period[]).map((p) => p.unit_id))].sort(), ['FISCAL', 'MANPOWER']);
@@ -229,7 +225,6 @@ test('an EDIPI proven by the person’s own card is their sign-in key: no Unit I
   // An account with authority in another instance is not re-keyed from here at all.
   assert.equal((await link(op.token, reyes.id, '5556667778')).body.code, 'cross_instance');
 
-  // Vantage support corrects it, with a reason, and the person's sessions end.
   const correct = (token: string, userId: string, body: unknown) => post(token, `/api/platform/accounts/${userId}/edipi`, body);
   const why = 'Card reissued after a DEERS correction';
   assert.equal((await correct(op.token, g8marine.id, { edipi: '9990001112', reason: 'short' })).status, 400, 'a reason is required');

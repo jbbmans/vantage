@@ -157,25 +157,21 @@ test('one person’s entries in a trail and in a unit’s access log are read fr
     assert.doesNotMatch(detail, /TEMP B-TREE|SCAN al\b|idx_audit_org|idx_audit_unit/, `${what}: no sort, no walk of the trail`);
   };
 
-  // The Unit Instance trail, its file's count and its file.
   const instance = await preparing(app, async () => [await get(op.token, `/api/orgs/G8/audit?limit=5&person=${marine.id}`), await get(op.token, `/api/orgs/G8/audit/export?format=json&person=${marine.id}`)]);
   assert.ok(instance.result.every((r) => r.status === 200));
   assert.ok(instance.result[0].body.rows.some((r: { subject_id: string }) => r.subject_id === marine.id));
   bothIndexes('instance page', plan(app, merged(instance.sql), 'G8', marine.id, 'G8', marine.id, marine.id, 6));
   const count = instance.sql.find((s) => s.startsWith('SELECT COUNT(*) AS n FROM (SELECT 1 FROM audit_log al INDEXED BY idx_audit_actor'))!;
   bothIndexes('instance file count', plan(app, count, 'G8', marine.id, 'G8', marine.id, marine.id, 50_001));
-  // Paging back with an action filter too, each branch keeps its index.
   const narrowed = await preparing(app, () => get(op.token, `/api/orgs/G8/audit?limit=5&person=${marine.id}&before=1000000&action=view_personnel`));
   assert.equal(narrowed.result.status, 200);
   bothIndexes('instance page back', plan(app, merged(narrowed.sql), 'G8', marine.id, 'view_personnel', 1e6, 'G8', marine.id, marine.id, 'view_personnel', 1e6, 6));
 
-  // The platform trail.
   const platform = await preparing(app, () => get(op.token, `/api/platform/audit?limit=5&person=${marine.id}`));
   assert.equal(platform.result.status, 200);
   assert.ok(platform.result.body.rows.some((r: { action: string }) => r.action === 'login'));
   bothIndexes('platform page', plan(app, merged(platform.sql), marine.id, marine.id, marine.id, 6));
 
-  // A unit's access log.
   const unit = await preparing(app, () => get(op.token, `/api/org/units/G8/audit?limit=5&person=${marine.id}`));
   assert.equal(unit.result.status, 200);
   assert.ok(unit.result.body.rows.length > 0 && unit.result.body.rows.every((r: { actor_id: string; subject_id: string }) => r.actor_id === marine.id || r.subject_id === marine.id));
@@ -191,7 +187,6 @@ test('AUD-3: a Unit Instance without older entries is read by org_id alone, with
   assert.deepEqual(auditRows(app.ctx, narrow, {}, 1000), auditRows(app.ctx, wide, {}, 1000));
   assert.deepEqual(auditRows(app.ctx, narrow, { q: 'roster' }, 1000), auditRows(app.ctx, wide, { q: 'roster' }, 1000));
 
-  // The route uses it, and pages as before.
   const seen = await preparing(app, () => get(g1lead.token, '/api/orgs/G1/audit?limit=2'));
   const page = seen.result.body;
   assert.equal(page.rows.length, 2);
@@ -207,7 +202,6 @@ test('AUD-3: a Unit Instance without older entries is read by org_id alone, with
   const probe = seen.sql.find((s) => s.startsWith('SELECT 1 FROM audit_log al WHERE al.org_id IS NULL'))!;
   assert.match(plan(app, probe, 'G1'), /COVERING INDEX idx_audit_trail_action \(org_id=\? AND unit_id=\?\)/, 'the question costs one index probe per unit');
 
-  // Isolation holds as it did: G-1 never sees G-8’s entries, and a unit of G-8 is not a filter in G-1.
   assert.ok((await get(g1lead.token, '/api/orgs/G1/audit?limit=1000')).body.rows.every((r: { org_id: string | null }) => r.org_id === 'G1'));
   assert.equal((await get(g1lead.token, '/api/orgs/G1/audit?unit=G8')).status, 404);
   assert.equal((await get(g1lead.token, '/api/orgs/G8/audit')).status, 404);
@@ -252,7 +246,6 @@ test('AUD-7: a Marine’s access log and a unit’s page back with before and ne
   assert.equal((await get(marine.token, '/api/me/audit')).body.rows.length, expected.length, 'a hundred to a page by default');
   for (const bad of ['limit=0', 'limit=1001', 'limit=x', 'before=-1', 'before=x']) assert.equal((await get(marine.token, `/api/me/audit?${bad}`)).status, 400, bad);
 
-  // The unit's access log: what the reader may read is decided before any entry is read.
   const unitExpected = (app.ctx.db.prepare("SELECT seq FROM audit_log WHERE unit_id = 'G8' ORDER BY seq DESC").all() as Array<{ seq: number }>).map((r) => r.seq);
   const unitPages: Array<{ rows: Array<{ seq: number; actor_first: string | null }>; next: number | null; unit_id: string }> = [];
   before = null;
@@ -293,7 +286,7 @@ test('AUD-8: the personal export reads its trail newest first from two indexes, 
   assert.match(merging, /idx_audit_subject/);
   assert.doesNotMatch(merging, /TEMP B-TREE|SCAN al\b/);
 
-  // A draft counseling stays out of the Marine's trail, as before (ADR-0027).
+  // A draft counseling stays out of the Marine's trail (ADR-0027).
   assert.equal(buildPersonalExport(app.ctx, marine.id).audit_trail_cut, null);
   assert.equal(PERSONAL_AUDIT_MAX, 20_000);
 });

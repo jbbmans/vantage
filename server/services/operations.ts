@@ -187,7 +187,6 @@ export function trackedJob(ctx: AppContext, name: string, label: string, everyMs
   return async () => { await runJob(ctx, job, fn, null); };
 }
 
-/** A job's result in one line: the sentence it returned, or nothing. */
 const resultOf = (value: unknown) => (typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : null);
 
 /**

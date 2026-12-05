@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/primitives';
 import { outbox, onOutboxChange, type OutboxItem } from '@/lib/outbox';
 import { timeAgo } from '@/lib/utils';
 
-/** What is waiting on this device to reach the server, why the server refused any of it, and a way to let it go. */
 export default function OutboxDialog({ open, onOpenChange, userId, onRetry }: { open: boolean; onOpenChange: (o: boolean) => void; userId: string; onRetry: () => Promise<void> }) {
   const [items, setItems] = useState<OutboxItem[]>([]);
   const [busy, setBusy] = useState(false);

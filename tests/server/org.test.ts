@@ -308,7 +308,6 @@ test('operator lifecycle actions require a fresh password confirmation', async (
 });
 
 test('reassigning a unit leader from the owner console strips the former leader', async () => {
-  // The owner console names a unit's leader for its organization; the former leader loses the Unit Leader role.
   const opToken = (await app.login('boletz')).body.token;
   const unit = await app.call('POST', '/api/org/units', { token: opToken, body: { name: 'Disbursing', short_name: 'DISB', parent_id: op.unitId } });
   assert.equal(unit.status, 201, JSON.stringify(unit.body));
@@ -377,7 +376,6 @@ test('an owner can redefine the money metric, value types, and categories; forms
 
   const before = (await app.call('GET', '/api/org/units/G8/dashboard?from=2026-09-01&to=2026-09-30', { token: opToken })).body.totals;
 
-  // Records accept the new keys and refuse retired ones.
   const ok = await app.call('POST', '/api/records/activities', { token: opToken, body: { title: 'Executed 3 contract mods', date: '2026-09-01', category: 'Contracting', dollar_amount: 5000, dollar_type: 'executed', visibility: 'unit', unit_id: 'G8' } });
   assert.equal(ok.status, 201, JSON.stringify(ok.body));
   const passthrough = await app.call('POST', '/api/records/activities', { token: opToken, body: { title: 'Reviewed a package', date: '2026-09-02', dollar_amount: 700, dollar_type: 'reviewed', visibility: 'unit', unit_id: 'G8' } });

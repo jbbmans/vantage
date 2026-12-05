@@ -75,7 +75,6 @@ function startFrom(asked: string | null | undefined, at: string): string {
   return ms > Date.parse(at) ? new Date(ms).toISOString() : at;
 }
 
-/** Checks an announcement's words and times, and returns them as they will be kept. */
 function validate(input: { message: string; startsAt: string; endsAt: string | null }, { startFixed }: { startFixed: boolean }) {
   const text = message(input.message);
   if (!text) throw badRequest('Write the announcement.', { fieldErrors: { message: 'Required.' } });

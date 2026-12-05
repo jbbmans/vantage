@@ -28,7 +28,6 @@ test('a figure on the dashboard opens into the outcomes behind it', async ({ pag
   await expect(dialog).toBeVisible();
   for (const title of titles) await expect(dialog.getByText(title)).toBeVisible();
 
-  // The drill-down is a way back to the record itself.
   await dialog.getByText(titles[0]).click();
   await expect(page.getByRole('heading', { name: titles[0] })).toBeVisible();
 });

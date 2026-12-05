@@ -43,7 +43,6 @@ test('a goal saved as a draft waits on its page and in Drafts, only its author s
   page.on('pageerror', (e) => errors.push(String(e.message)));
   const title = `Close every aged ULO before FY close ${unique('g')}`;
 
-  // Closing a form with text in it asks first, and Save draft keeps it.
   await page.goto('/goals');
   await page.getByRole('button', { name: 'New goal' }).first().click();
   const form = page.getByRole('dialog', { name: 'New goal' });
@@ -61,14 +60,12 @@ test('a goal saved as a draft waits on its page and in Drafts, only its author s
   await toast(page, 'Saved to Drafts. Only you can see it.');
   await expect(form).toHaveCount(0);
 
-  // The page lists it above its goals; it is not a goal.
   const strip = page.getByRole('region', { name: /Your drafts/ });
   await expect(strip).toContainText(title);
   await expect(strip).toContainText(/Kept until/);
   await expect(page.getByRole('heading', { level: 3, name: title })).toHaveCount(0);
   await bothThemes(page, 'goals with a draft');
 
-  // Drafts lists it with who can read it, and opens it where it is finished.
   await page.goto('/record/drafts');
   await expect(page.getByText(/No leader, reviewer or administrator can open them/)).toBeVisible();
   const waiting = page.getByRole('region', { name: /Waiting on you/ });
@@ -82,7 +79,6 @@ test('a goal saved as a draft waits on its page and in Drafts, only its author s
   const resumed = page.getByRole('dialog', { name: 'New goal' });
   await expect(resumed).toContainText('Draft · only you. Opened from your drafts.');
   await expect(resumed.getByLabel('Goal')).toHaveValue(title);
-  // Asked whether to discard it, and kept: focus is back on the button that asked.
   await resumed.getByRole('button', { name: 'Discard draft' }).click();
   const discard = page.getByRole('dialog', { name: 'Discard this draft?' });
   await expect(discard).toContainText('cannot be brought back');
@@ -101,7 +97,6 @@ test('a goal saved as a draft waits on its page and in Drafts, only its author s
   await expect(page.getByText(title)).toHaveCount(0);
   const sent = await page.request.get('/api/drafts');
   expect((await sent.json()).items.some((d: { title: string }) => d.title === title)).toBe(false);
-  // A link to a draft that was sent says so, and opens nothing.
   await page.goto(link);
   await toast(page, 'That draft is no longer here. It was sent or discarded.');
   await expect(page).not.toHaveURL(/draft=/);
@@ -128,7 +123,6 @@ test('a leader’s drafted award recommendation stays theirs; its Marine sees an
   await expect(strip).toContainText(award);
   expect(await axe(lead.page), 'their page with a drafted recommendation').toEqual([]);
 
-  // The Marine it is about: no award, no draft, no notice.
   const awards = await (await page.request.get('/api/records/awards')).json();
   expect(Array.isArray(awards), JSON.stringify(awards)).toBe(true);
   expect(JSON.stringify(awards)).not.toContain(award);
@@ -144,7 +138,6 @@ test('a leader’s drafted award recommendation stays theirs; its Marine sees an
   const notices = await (await page.request.get('/api/me/notifications?limit=40')).json();
   expect(JSON.stringify(notices)).not.toContain(award);
 
-  // The leader finishes it from their own awards page, where recommendations they drafted are listed too.
   await lead.page.goto('/career/awards');
   const mine = lead.page.getByRole('region', { name: /Your drafts/ });
   await expect(mine).toContainText(award);
@@ -156,7 +149,6 @@ test('a leader’s drafted award recommendation stays theirs; its Marine sees an
   await toast(lead.page, 'Award added.');
   await expect(lead.page.getByRole('region', { name: /Your drafts/ })).toHaveCount(0);
 
-  // Now it is a record, and the Marine has it.
   await page.goto('/career/awards');
   await expect(page.getByText(award).first()).toBeVisible();
   await lead.context.close();

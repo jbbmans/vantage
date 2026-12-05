@@ -217,8 +217,8 @@ function shiftBack(from: string, to: string): { from: string; to: string } {
 /**
  * The figures of a window and the window before it. The measures are chosen once and put in date order once; each then
  * goes to its figure, its category's figures, its area's figures and its month of a series in one pass. The cost is the
- * same however many months, categories or areas the report draws, where it used to filter every measure again for each
- * one (unit-metrics-stall: up to 240 months for each of four series). Every value and count is what the per-figure
+ * same however many months, categories or areas the report draws; filtering every measure again for each one stalled the
+ * server (unit-metrics-stall: up to 240 months for each of four series). Every value and count is what the per-figure
  * totals and series give (tests/server/speedParity.test.ts keeps that code as the reference).
  */
 export function metricsReport(ctx: AppContext, user: SessionUser, scope: Scope, opts: MetricScopeOptions): MetricsReport {

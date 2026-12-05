@@ -32,7 +32,6 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   const name = `MarineNet catalog ${tag}`;
   const course = 'Sergeants Course Distance Education Program';
 
-  // The Vantage Administrator registers the source, with the approval it is registered under.
   await page.goto('/admin/courses');
   await confirmSudoIfAsked(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Approved course sources' })).toBeVisible();
@@ -52,7 +51,6 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await expect(card).toContainText('No catalog applied yet: it answers no lookup.');
   await expect(card).toContainText(`G-8 memo 1500 (${tag})`);
 
-  // Its catalog is read, and what it would change is shown before it answers anything.
   await card.getByRole('button', { name: 'Load its catalog' }).click();
   const load = page.getByRole('dialog', { name: `Load the catalog of ${name}` });
   const csv = [
@@ -87,7 +85,6 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   expect(await axeDialog(page), 'browsing a catalog').toEqual([]);
   await page.keyboard.press('Escape');
 
-  // A Marine types the code as they have it; the catalog's listing is offered and fills the form.
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const marine = await context.newPage();
   marine.on('pageerror', (e) => errors.push(String(e.message)));
@@ -117,7 +114,6 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await form.getByRole('button', { name: 'Add training' }).click();
   await toast(marine, 'Training added.');
 
-  // The training says what was verified, against which catalog, and what is manual.
   const row = marine.getByRole('row').filter({ hasText: course });
   await expect(row).toContainText(`${tag} 8010`);
   await expect(row.getByRole('img', { name: 'verified against an approved catalog' })).toBeVisible();
@@ -148,14 +144,12 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await expect(edit).toContainText('course code, hours, CEUs would be verified');
   await marine.keyboard.press('Escape');
 
-  // A code no catalog lists is kept, and every value is manual.
   await marine.getByRole('button', { name: 'New training' }).first().click();
   await form.getByRole('textbox', { name: /^Course code/ }).fill(`${tag} 9999`);
   await expect(form).toContainText(`No approved catalog lists ${tag} 9999. What you enter is kept as manual.`);
   await expect(form.getByRole('textbox', { name: /^Course code/ })).toHaveAccessibleName(/Course code Manual/);
   await marine.keyboard.press('Escape');
 
-  // The source is withdrawn with a reason; what it verified says so, and it verifies nothing new.
   await page.goto('/admin/courses');
   await confirmSudoIfAsked(page);
   await page.getByRole('article', { name }).getByRole('button', { name: 'Withdraw' }).click();

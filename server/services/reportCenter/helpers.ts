@@ -10,7 +10,6 @@ import { REPORT_ROW_LIMIT, type Cell, type ReportColumn, type ReportTable } from
 const SCAN_LIMIT = 50_000;
 /** A capped read asks for one row past the cap, so a read that stops at it knows there were more. */
 export const SCAN_READ = SCAN_LIMIT + 1;
-/** A capped read: the rows it keeps, and whether there were more than it keeps. */
 export function scanned<T>(rows: T[]): { rows: T[]; cut: boolean } {
   return rows.length > SCAN_LIMIT ? { rows: rows.slice(0, SCAN_LIMIT), cut: true } : { rows, cut: false };
 }

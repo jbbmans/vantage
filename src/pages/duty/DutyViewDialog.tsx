@@ -1,4 +1,3 @@
-// One duty, opened from a list, the review queue or a link.
 import { Button } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { Attachments } from '@/components/Attachments';

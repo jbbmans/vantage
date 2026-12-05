@@ -22,7 +22,6 @@ function Withheld({ min }: { min: number }) {
   return <span className="inline-flex items-center gap-1 text-2xs text-ink-3"><EyeOff className="h-3 w-3" aria-hidden />fewer than {min} contributors, so not shown</span>;
 }
 
-/** One card per team beneath a command, each opening that team's view. */
 export function TeamStrip({ data }: { data: Overview }) {
   const { data: identity } = useIdentity();
   const { views, setView } = useView(identity);
@@ -58,7 +57,6 @@ export function TeamStrip({ data }: { data: Overview }) {
   );
 }
 
-/** The short version for Today: who is in the view and how it is doing. */
 export function UnitPulse({ unitId }: { unitId: string }) {
   const { data, isPending, isError } = useUnitOverview(unitId);
   if (isPending) return <Skeleton className="mb-6 h-32" />;
@@ -86,7 +84,6 @@ export function UnitPulse({ unitId }: { unitId: string }) {
   );
 }
 
-/** The full version for the Team page. */
 export function UnitOverviewPanel({ unitId }: { unitId: string }) {
   const { data, isPending, isError, error, refetch } = useUnitOverview(unitId, { roster: true });
   const byTeam = useMemo(() => {

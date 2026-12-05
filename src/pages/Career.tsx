@@ -115,7 +115,6 @@ const HEADINGS: Record<CareerSection, [string, string]> = {
   counseling: ['Counseling', 'Counselings you received and gave. Acknowledging one confirms you read it, not that you agree.'],
 };
 
-/** A figure not read yet. */
 const pendingValue = <><span aria-hidden>–</span><span className="sr-only">Loading</span></>;
 /** A figure whose read failed: the page says so where it offers to try again. */
 const failedValue = <><span aria-hidden>–</span><span className="sr-only">Could not load</span></>;

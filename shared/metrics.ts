@@ -221,7 +221,6 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export const pluralFormatted = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** Text matched literally inside a RegExp. */
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function formatDollars(n: number | null | undefined, symbol = currencySymbol): string {

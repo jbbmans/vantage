@@ -50,7 +50,6 @@ export default function Notifications() {
   );
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Notices
 
 type Show = 'all' | 'unread';
@@ -229,7 +228,6 @@ function NoticeItem({ n, onFollow, onMarkRead, busy, disabled }: {
   );
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Asked of you / You asked
 
 const STATE_TONES: Record<RequestState, Tone> = { open: 'accent', answered: 'good', looks_right: 'good', needs_changes: 'warn', withdrawn: 'neutral', closed: 'neutral' };

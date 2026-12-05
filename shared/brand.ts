@@ -1,7 +1,7 @@
 /**
- * The Vantage mark, defined once. The in-app logo (src/components/Logo.tsx) draws these paths, and
- * scripts/icons.mjs writes every SVG, favicon, app icon and the social card from them, so the tab icon
- * cannot drift from the logo on the page again. Change the mark here, then run `npm run icons`.
+ * The Vantage mark, defined once. The in-app logo (src/components/Logo.tsx) draws these paths, and scripts/icons.mjs
+ * writes every SVG, favicon, app icon and the social card from them, so the tab icon cannot drift from the logo on the
+ * page. Change the mark here, then run `npm run icons`.
  */
 
 export const BRAND = {
@@ -33,7 +33,6 @@ const paths = (variant: MarkVariant, indent = '  ') =>
     .map((part) => `${indent}<path fill="${MARK_FILLS[variant][part]}" d="${MARK_PATHS[part]}"/>`)
     .join('\n');
 
-/** The bare mark as a standalone SVG document. */
 export function markSvg(variant: MarkVariant, title = 'Vantage'): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="${title}">\n${paths(variant)}\n</svg>\n`;
 }

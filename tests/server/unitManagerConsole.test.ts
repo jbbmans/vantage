@@ -146,7 +146,6 @@ test('duty types: the standard list once, codes kept unique, retired rather than
   assert.equal((await post(um, '/api/orgs/G8/duty-types', { name: 'Duty NCO', code: 'DNCO' })).status, 409, 'a retired code is restored, not taken again');
   const own = await post(um, '/api/orgs/G8/duty-types', { name: 'Staff Duty Officer' });
   assert.equal(own.body.code, 'STAFF-DUTY-OFFICER', 'a code comes from the name when none is given');
-  // G1 has a list of its own.
   assert.equal((await get(g1lead.token, '/api/orgs/G1/configuration')).body.dutyTypes.length, 0);
 });
 
@@ -262,7 +261,6 @@ test('the audit trail filters by action, unit and words on the server, pages bac
   assert.ok(page2.body.rows.every((r: { seq: number }) => r.seq < page1.body.next));
   assert.equal(page2.body.chain, null, 'the chain is verified on the first page only');
 
-  // G8's configuration is not in G1's trail.
   assert.equal((await get(g1lead.token, '/api/orgs/G1/audit?action=billet_created')).body.rows.length, 0);
 
   const csv = await get(um, '/api/orgs/G8/audit/export?format=csv&action=billet_created');
@@ -281,7 +279,6 @@ test('a configuration file moves billets, duty types and requirements to another
   assert.ok(lastAudit('unit_configuration_exported'));
   const file = { ...exported.body, settings: { work: { claimExpiryHours: 99999 } } };
 
-  // A Unit Auditor of G8 imports nothing, and G8's managers import nothing into G1.
   assert.equal((await post(org.auditor!.token, '/api/orgs/G8/configuration/import', file)).status, 403);
   assert.equal((await post(org.admin!.token, '/api/orgs/G1/configuration/import', file)).status, 404);
 

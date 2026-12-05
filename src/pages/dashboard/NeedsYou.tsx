@@ -21,7 +21,6 @@ const TIER_HEADING: Record<NeedTier, string> = {
 export interface Cut { tasks: { total: number; more: boolean } | null; goals: { total: number; more: boolean } | null }
 const howManyHeld = (c: { total: number; more: boolean }) => (c.more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(c.total));
 
-/** Says that Today reads only the first page of the person's tasks or goals, and links to where they all are. */
 function CutNote({ cut }: { cut: Cut }) {
   if (!cut.tasks && !cut.goals) return null;
   return (

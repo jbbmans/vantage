@@ -40,7 +40,6 @@ export const Failed = ({ error, retry }: { error: unknown; retry: () => void }) 
 
 // Operations (ADR-0014)
 
-/** The Unit Instance's version, last upgrade, health, backup, restore and withheld features, as Vantage reports them. */
 export function Operations({ orgId }: { orgId: string }) {
   const { data, isPending, error, refetch } = useOrg(orgId, 'operations', () => api.orgOperations(orgId));
   if (isPending) return <Skeleton className="h-64" />;
@@ -129,7 +128,6 @@ export function People({ org }: { org: OrgSummary }) {
   const actionsOf = (m: OrgMember) => (
     <>
       <Button size="xs" variant="ghost" onClick={() => setWhy(m)} aria-label={`Why can they? ${m.username}`}><HelpCircle className="h-3 w-3" />Why can they?</Button>
-      {/* What they did and what was done about them, in this Unit Instance's trail. */}
       {can('org.audit') && <Button size="xs" variant="ghost" asChild><Link to={`/${org.id}/audit?person=${encodeURIComponent(m.id)}`} aria-label={`Audit trail for ${m.username}`}><ScrollText className="h-3 w-3" aria-hidden />Audit trail</Link></Button>}
       {can('org.personnel') && <Button size="xs" variant="ghost" aria-label={`EDIPI for ${m.username}`} onClick={() => setCac({ member: m, edipi: m.edipi || '' })}><IdCard className="h-3 w-3" />EDIPI</Button>}
       {can('org.members') && m.id !== identity?.user.id && <>
@@ -256,8 +254,6 @@ export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: {
   );
 }
 
-// Vantage access
-
 export function VantageAccess({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const { data, isPending, error, refetch } = useOrg(org.id, 'access', () => api.orgAccess(org.id));
@@ -305,8 +301,6 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
   );
 }
 
-// Audit trail
-
 /** The Unit Instance's trail, filtered and paged on the server, with a unit filter (ADR-0012). */
 export function AuditTrail({ orgId }: { orgId: string }) {
   const units = useOrg(orgId, 'units', () => api.orgUnits(orgId));
@@ -330,7 +324,6 @@ export const orgHistory = (orgId: string, q: api.SettingHistoryFilter): HistoryS
   load: (before) => api.orgSettingHistory(orgId, { ...q, before }),
 });
 
-/** The newest change of each of these settings in the Unit Instance. */
 export function useOrgLatest(orgId: string, settings: readonly string[]) {
   return useQuery({ queryKey: [LATEST_KEY, 'org', orgId, settings.join(',')], queryFn: () => withSudo(() => api.orgLatestChanges(orgId, settings)), retry: false });
 }

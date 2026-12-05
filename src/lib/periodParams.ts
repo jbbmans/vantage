@@ -59,7 +59,6 @@ export function writePeriod(params: URLSearchParams, next: PeriodSelection, fall
   return out;
 }
 
-/** What a request says about its period: the preset by name, or custom dates with both days. */
 export function periodQuery(state: Pick<PeriodState, 'period' | 'from' | 'to' | 'custom'>): { period: string; from?: string; to?: string } {
   return state.custom ? { period: CUSTOM_PERIOD, from: state.from, to: state.to } : { period: state.period };
 }
@@ -96,14 +95,12 @@ export interface WindowState {
   from: string;
   to: string;
   custom: boolean;
-  /** Days in the address that were not used, and why. */
   ignored: RangeProblem | null;
 }
 
 export interface WindowKeys {
   /** The address key the preset is kept under. */
   key: string;
-  /** The values the page offers. */
   presets: readonly string[];
   /** What the page shows with no window in its address. */
   fallback: string;
@@ -157,7 +154,6 @@ export function lastDays(days: number | string, ref = new Date()): { from: strin
   return { from: dayKey(from), to: dayKey(ref) };
 }
 
-/** The days a window covers: the custom range, or the preset's last days. */
 export function windowDays(state: Pick<WindowState, 'period' | 'from' | 'to' | 'custom'>, ref = new Date()): { from: string; to: string } {
   return state.custom ? { from: state.from, to: state.to } : lastDays(state.period, ref);
 }

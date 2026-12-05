@@ -7,10 +7,7 @@ import type { AssignmentDraftPayload } from '../../../shared/drafts';
 import { SupervisorPicker } from './SupervisorPicker';
 import { useAssignmentDialog } from './useAssignmentDialog';
 
-/**
- * One Marine's assignment in one unit: the billet (from the unit's list, or a title typed in), the dates, their supervisor
- * and the day they checked in. Only what changed is sent, so the history names only that.
- */
+/** One Marine's assignment in one unit. Only what changed is sent, so the history names only that. */
 export function AssignmentDialog({ target, onClose, onSaved }: { target: AssignmentTarget | null; onClose: () => void; onSaved: () => void }) {
   const {
     toast, listId, billet, setBillet, setPicked, start, setStart, end, setEnd, supervisor, setSupervisor, checkedIn, setCheckedIn, reason, setReason, errors, busy,

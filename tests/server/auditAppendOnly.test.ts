@@ -79,7 +79,7 @@ test('an instance archive loads into a fresh instance with its own chain, and th
     const imported = fresh.ctx.db.prepare("SELECT category FROM audit_log WHERE action = 'instance_import'").get() as { category: string };
     assert.equal(imported.category, 'enterprise');
     assertSealed(fresh, 'after an instance import');
-    // A second import is refused, as before: only a fresh instance is ever emptied.
+    // A second import is refused: only a fresh instance is ever emptied.
     assert.throws(() => importInstance(fresh.ctx, archive, freshOp.id), /fresh instance/);
     assertSealed(fresh, 'after a refused import');
   } finally {

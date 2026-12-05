@@ -1,4 +1,3 @@
-// The duty a Marine shared, as a table on a wide screen and as a list on a phone.
 import { Button, Badge } from '@/components/ui/primitives';
 import { Table } from '@/components/common';
 import { TimeframeText } from '@/components/Timeframe';

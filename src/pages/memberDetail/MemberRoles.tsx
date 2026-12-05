@@ -1,4 +1,3 @@
-// The roles a Marine holds, the ones a manager may grant them, and why they can do what they can.
 import { Button, Field, Input, Panel, Badge, Skeleton } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
 import WhyList from '@/components/WhyList';

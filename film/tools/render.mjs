@@ -93,7 +93,7 @@ async function main() {
   const ids = Object.keys(timelines).filter((id) => !wanted.length || wanted.includes(id));
   if (!ids.length) throw new Error(`no such film: ${wanted.join(', ')}`);
 
-  // 3. Capture.
+  // 2. Capture.
   if (!flag('--reuse-shots')) {
     const server = await demoServer();
     const instance = ids.some((id) => ON_INSTANCE.includes(id)) ? await instanceServer() : null;
@@ -111,11 +111,11 @@ async function main() {
 
   if (flag('--capture-only')) { log('captured; stopping as asked'); return; }
 
-  // 4. Score and mix.
+  // 3. Score and mix.
   const { score } = await import(`./score.mjs?${Date.now()}`);
   for (const id of ids) { const r = score(id); log(`scored ${id}: ${r.seconds.toFixed(1)}s, ${r.style}`); }
 
-  // 5. Render.
+  // 4. Render.
   const { bundle } = await import('@remotion/bundler');
   const { renderMedia, renderStill, selectComposition } = await import('@remotion/renderer');
   log('bundling');
@@ -139,7 +139,7 @@ async function main() {
     made.push(id);
   }
 
-  // 6. Publish.
+  // 5. Publish.
   if (flag('--draft')) { log(`drafts in ${OUT}; nothing published`); return; }
   const dest = join(REPO, 'public', 'videos', 'films');
   mkdirSync(dest, { recursive: true });

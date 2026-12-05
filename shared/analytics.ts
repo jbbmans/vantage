@@ -133,7 +133,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     { key: 'counselings', label: 'Counselings', value: counselings.length, prior: (input.counselings || []).filter((c) => inRange(c.date, prior.from, prior.to)).length, format: 'number', movement: movement(counselings.length, (input.counselings || []).filter((c) => inRange(c.date, prior.from, prior.to)).length) },
   ];
 
-  // Run rate and pace
   const spanDays = Math.max(1, Math.round((toDate(period.to)!.getTime() - toDate(period.from)!.getTime()) / DAY) + 1);
   const weeks = Math.max(1, spanDays / 7);
   const priorWeeks = Math.max(1, (Math.round((toDate(prior.to)!.getTime() - toDate(prior.from)!.getTime()) / DAY) + 1) / 7);
@@ -143,7 +142,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const project = (v: number) => (elapsedFraction != null && elapsedFraction >= 0.1 && elapsedFraction < 1 ? Math.round(v / elapsedFraction) : null);
   const runRate = { weeks: r2(weeks), entriesPerWeek: r2(current.length / weeks), priorEntriesPerWeek: r2(previous.length / priorWeeks), valuePerWeek: r2(m.totalDollars / weeks), priorValuePerWeek: r2(pm.totalDollars / priorWeeks), elapsedFraction, projectedEntries: project(current.length), projectedValue: project(m.totalDollars) };
 
-  // Monthly series
   // "All time" starts at the first month with an entry, not in 1970.
   const firstDay = current.map(counted).filter((d): d is string => Boolean(d)).sort()[0];
   const monthly = monthsBetween(period.from > '1970-01-01' || !firstDay ? period.from : firstDay, period.to).map((month) => {
@@ -151,7 +149,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     return { month, label: monthLabel(month), entries: rows.length, value: r2(rows.reduce((n, a) => n + (isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0), 0)), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => a.result && String(a.result).trim()).length };
   });
 
-  // Composition
   const byCategory = shares(current, previous, (a) => a.category || 'Other', categoryNames(cfg), cfg);
   const byArea = shares(current, previous, (a) => a.eval_area || 'Unassigned', areas, cfg);
   const totalValueAll = Object.values(m.dollarsByType).reduce((n, v) => n + v, 0);
@@ -162,7 +159,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const byOrganization = groupBy(current, (a) => a.organization, cfg);
   const byUnitLabel = m.byUnit.map((u) => { const p = pm.byUnit.find((x) => x.unit === u.unit)?.total || 0; return { unit: u.unit, total: u.total, entries: u.count, prior: p, movement: movement(u.total, p) }; }).slice(0, 12);
 
-  // Concentration
   const valued = current.filter((a) => isSummable(a.dollar_type, cfg) && Number(a.dollar_amount) > 0).sort((a, b) => Number(b.dollar_amount) - Number(a.dollar_amount));
   const top3 = valued.slice(0, 3).reduce((n, a) => n + Number(a.dollar_amount), 0);
   const hhi = m.totalDollars ? Math.round(valued.reduce((n, a) => n + Math.pow(Number(a.dollar_amount) / m.totalDollars, 2), 0) * 10000) : 0;
@@ -172,7 +168,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     top3ValueShare: pct(top3, m.totalDollars), largestValueShare: pct(valued[0] ? Number(valued[0].dollar_amount) : 0, m.totalDollars), hhi, entriesWithValue: valued.length,
   };
 
-  // Consistency
   const days = [...new Set(current.map(counted).filter((d): d is string => Boolean(d)))].sort();
   let longestGap = 0;
   const gapStart = toDate(period.from)!.getTime(); const gapEnd = Math.min(toDate(period.to)!.getTime(), todayT);
@@ -187,7 +182,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const busiest = [...perWeek.entries()].sort((a, b) => b[1] - a[1])[0];
   const consistency = { spanDays, activeDays: days.length, entriesPerActiveDay: days.length ? r2(current.length / days.length) : 0, longestGapDays: longestGap, weeks: weekCount, zeroWeeks: Math.max(0, weekCount - perWeek.size), busiestWeek: busiest ? { week: busiest[0], entries: busiest[1] } : null, meanPerWeek: r2(meanPerWeek), stdevPerWeek: r2(Math.sqrt(Math.max(0, variance))) };
 
-  // Coverage and quality
   const field = (key: string, label: string, test: (a: AnalysisActivity) => boolean) => { const count = current.filter(test).length; return { key, label, count, pct: pct(count, current.length) }; };
   const strengths = current.map((a) => strengthOf.get(a) ?? 0);
   const coverage = {
@@ -208,13 +202,11 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   };
   const quality = recordHealth({ activities: current as never, goals: goals as never, profile: input.profile || null, track: input.track, now: toDate(input.today) || new Date() });
 
-  // Goals
   const goalItems = goals.map((g) => { const target = Number(g.target_value) || 0; const cur = Number(g.current_value) || 0; return { title: g.title, status: g.status, current: r2(cur), target, pct: target ? Math.min(100, Math.round((cur / target) * 100)) : 0, unit_label: g.unit_label || null, period_end: g.period_end || null }; });
   const by = (s: string) => goals.filter((g) => g.status === s).length;
   const closed = by('achieved') + by('missed');
   const goalSummary = { total: goals.length, active: by('active'), achieved: by('achieved'), missed: by('missed'), paused: by('paused'), attainment: closed ? Math.round((by('achieved') / closed) * 100) : 0, items: goalItems };
 
-  // Career
   const hoursByTypeMap = new Map<string, { hours: number; count: number }>();
   for (const t of trainings) { const k = t.type || 'training'; const b = hoursByTypeMap.get(k) || { hours: 0, count: 0 }; b.hours += Number(t.hours) || 0; b.count += 1; hoursByTypeMap.set(k, b); }
   const awardsByStatusMap = new Map<string, number>();
@@ -229,7 +221,6 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     counselings: { count: counselings.length, lastDate: counselings.at(-1)?.date || null, avgIntervalDays: intervals.length ? Math.round(intervals.reduce((n, x) => n + x, 0) / intervals.length) : null, unacknowledged: counselings.filter((c) => !c.acknowledged_at).length, byType: [...cTypes.entries()].map(([type, count]) => ({ type, count })) },
   };
 
-  // Executive summary
   const summary: string[] = [];
   const dir = (mv: Movement, noun: string) => (mv.isNew ? `${noun} started from zero` : mv.pct == null ? `${noun} unchanged` : `${noun} ${mv.direction === 'up' ? 'up' : mv.direction === 'down' ? 'down' : 'flat'} ${mv.pct === 0 ? '' : `${Math.abs(mv.pct)}% `}on the prior period`);
   summary.push(`${formatNumber(current.length)} entries in ${period.label}${previous.length ? ` against ${formatNumber(previous.length)} in the prior period (${dir(movement(current.length, previous.length), 'volume')})` : ''}, averaging ${runRate.entriesPerWeek} per week.`);

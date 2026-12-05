@@ -390,10 +390,10 @@ export const BULLET_EXAMPLES: BulletExample[] = [
 ];
 
 /**
- * Entries the independent review of these examples turned up, each with the exact bullet it now writes: words that
- * guess a count ("several", "a dozen", "20+"), a gerund the lexicon does not know, a result with two verbs, an outcome
- * that keeps its own clause (a second verb, a subject of its own, nothing after its verb), "funds" or "money" as the
- * object of a money verb, and a count of what was saved. The FITREP text is the same unless it is given.
+ * Entries at the writer's edges, each with the exact bullet it writes: words that guess a count ("several", "a dozen",
+ * "20+"), a gerund the lexicon does not know, a result with two verbs, an outcome that keeps its own clause (a second
+ * verb, a subject of its own, nothing after its verb), "funds" or "money" as the object of a money verb, and a count of
+ * what was saved. The FITREP text is the same unless it is given.
  */
 export interface EdgeCase { entry: EntryInput; jepes: string; fitrep?: string }
 

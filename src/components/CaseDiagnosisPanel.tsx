@@ -24,7 +24,7 @@ const LABEL_TONE: Record<StatementLabel, Tone> = {
   known_fact: 'neutral', derived_value: 'info', recommendation: 'accent', unknown: 'warn', decision_required: 'bad',
 };
 
-/** Sections open on first sight: what the case is, why, and what is missing and to research. */
+/** Sections open on first sight. */
 const OPEN = new Set(['issue_type', 'probable_cause', 'missing_information', 'research']);
 
 export function LabelChip({ label }: { label: StatementLabel }) {

@@ -5,10 +5,9 @@ import { ScrollRegion } from '@/components/common';
 import { chartBars, formatCell, isRightAligned, labelledColumn, printsWide, type ReportChart, type ReportDocument, type ReportFigure, type ReportTable, type ReportColumn } from '../../shared/reportCatalog';
 
 /**
- * One report document, drawn as the PDF draws it (ADR-0020): what it is, about whom, for what period, with which
- * filters, then its figures, charts and tables, and what the figures rest on. The library shows it on screen and the
- * print page prints it. Printed, each table's header repeats on every page it reaches, a row never splits across pages,
- * and the handling line heads and foots every page.
+ * One report document, drawn as the PDF draws it (ADR-0020). The library shows it on screen and the print page prints
+ * it. Printed, each table's header repeats on every page it reaches, a row never splits across pages, and the handling
+ * line heads and foots every page.
  */
 export default function ReportDocumentView({ doc, variant = 'screen' }: { doc: ReportDocument; variant?: 'screen' | 'print' }) {
   const Title = variant === 'print' ? 'h1' : 'h2';

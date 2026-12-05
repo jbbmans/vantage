@@ -231,7 +231,6 @@ test('every chart in every report draws a column of a table beside it, and print
 test('each report says what its records say', async () => {
   const unit = (type: string, extra: Record<string, string> = {}) => run(op.token, { type, unit_id: 'G8', ...extra }).then((r) => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body as ReportDocument; });
 
-  // Activity: the unit's shared entries, never a private one; one's own report has one's private ones too.
   const activity = await unit('activity', { subject: 'unit' });
   const titles = tableOf(activity, 'activities')!.rows.map((r) => r.title);
   assert.ok(titles.includes('Reconciled 12 ULOs') && titles.includes('Taught the GTCC brief'));
@@ -243,7 +242,6 @@ test('each report says what its records say', async () => {
   assert.deepEqual(tableOf(filtered, 'activities')!.rows.map((r) => r.title), ['Taught the GTCC brief']);
   assert.ok(filtered.filters.some((f) => f.label === 'Category' && f.value === 'Leadership'), 'the filter is printed');
 
-  // Training: each Marine against each requirement that applies to them.
   const training = await unit('training', { subject: 'unit' });
   const byReq = Object.fromEntries(tableOf(training, 'requirements')!.rows.map((r) => [r.title, r]));
   assert.equal(byReq['Cyber Awareness Challenge'].overdue, 1);
@@ -256,14 +254,12 @@ test('each report says what its records say', async () => {
   const pastDue = await unit('training', { subject: 'unit', status: 'overdue' });
   assert.ok(tableOf(pastDue, 'standing')!.rows.every((r) => r.status === 'Past due'));
 
-  // Leadership: counseling due, awards in progress, overdue tasks; never what a counseling said.
   const leadership = await unit('leadership');
   assert.ok(tableOf(leadership, 'counseling')!.rows.some((r) => String(r.name).includes('Rifleman')), 'counseled 100 days ago is due');
   assert.equal(tableOf(leadership, 'awards')!.rows[0].name, 'Navy and Marine Corps Achievement Medal');
   assert.equal(tableOf(leadership, 'tasks')!.rows[0].title, 'Submit the travel voucher');
   assert.ok(!JSON.stringify(leadership).includes('Words that stay'), 'a counseling is dated, never quoted');
 
-  // Financial KPI and errors: cases by procedure, amounts, age, who holds them.
   const financial = await unit('financial');
   const fig = (label: string) => financial.summary.find((f) => f.label === label)?.value;
   assert.equal(fig('Open now'), 3);
@@ -284,7 +280,6 @@ test('each report says what its records say', async () => {
   const everyCase = await unit('errors', { state: 'all', procedure: 'umt_four_stage' });
   assert.equal(tableOf(everyCase, 'cases')!.rows.length, 3);
 
-  // Duty: the duty stood and the version in force.
   const duty = await unit('duty');
   assert.equal(tableOf(duty, 'types')!.rows[0].name, 'Officer of the Day');
   assert.equal(tableOf(duty, 'types')!.rows[0].points, '3');
@@ -292,18 +287,15 @@ test('each report says what its records say', async () => {
   const before = await unit('duty', { as_of: dayAfter(today(), -60) });
   assert.equal(before.summary.find((f) => f.label === 'Version in force')?.value, null, 'no version was in force before the first');
 
-  // Personnel: the roster, and those with no supervisor named.
   const personnel = await unit('personnel');
   assert.ok(tableOf(personnel, 'roster')!.rows.length >= 5);
   const unsupervised = await unit('personnel', { status: 'unsupervised' });
   assert.equal(tableOf(unsupervised, 'roster')!.rows.length, personnel.summary.find((f) => f.label === 'No supervisor')?.value);
 
-  // Workload: open work by stage and by Marine.
   const workload = await unit('workload');
   assert.equal(workload.summary.find((f) => f.label === 'Open')?.value, 3);
   assert.ok(tableOf(workload, 'members')!.rows.some((r) => String(r.name).includes('Rifleman') && r.assigned === 2));
 
-  // Custom: the records, columns, grouping and order chosen.
   const custom = await unit('custom', { subject: 'unit', dataset: 'activities', columns: 'date,owner,title,dollar_amount', group: 'category', sort: 'dollar_amount', direction: 'desc' });
   assert.deepEqual(tableOf(custom, 'rows')!.columns.map((c) => c.key), ['date', 'owner', 'title', 'dollar_amount']);
   assert.equal(tableOf(custom, 'rows')!.rows[0].title, 'Reconciled 12 ULOs');
@@ -337,7 +329,6 @@ test('who may see what: one’s own always, a Marine one leads, a unit whose rec
   assert.equal(member.status, 200, JSON.stringify(member.body));
   assert.ok(!tableOf(member.body, 'ledger')!.rows.some((r) => r.title === 'Private note to self'), 'another Marine’s report holds only what they shared');
   assert.deepEqual(member.body.files, ['pdf'], 'a PDF, but no spreadsheet or data file without the export permission');
-  // Another Unit Instance's leader reaches nothing in G8, whatever they name.
   assert.equal(await status(g1lead.token, { type: 'unit', unit_id: 'G8' }), 403);
   assert.equal(await status(g1lead.token, { type: 'individual', user_id: marine.id }), 403);
   assert.equal(await status(g1lead.token, { type: 'activity', user_id: marine.id, unit_id: 'FISCAL' }), 403);
@@ -345,7 +336,6 @@ test('who may see what: one’s own always, a Marine one leads, a unit whose rec
   const cross = await run(op.token, { type: 'individual', user_id: marine.id, unit_id: 'G1' });
   assert.equal(cross.status, 403);
   assert.equal(cross.body.code, 'cross_instance');
-  // Asked wrongly: a unit report about a Marine, a unit report without a unit.
   assert.equal(await status(op.token, { type: 'unit' }), 400);
   assert.equal(await status(op.token, { type: 'personnel', unit_id: 'G8', user_id: marine.id }), 400);
   assert.equal(await status(op.token, { type: 'unit', unit_id: 'NO-SUCH-UNIT' }), 404);

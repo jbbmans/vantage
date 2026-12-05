@@ -97,7 +97,6 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
 
   useEffect(() => {
     setCursorAt({ id: null, index: 0 }); setSelected(new Set());
-    // A new sort or page starts at its top.
     if (scroller.current) scroller.current.scrollTop = 0;
     setScrollTop(0);
   }, [query]);

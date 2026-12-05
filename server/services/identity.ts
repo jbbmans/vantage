@@ -8,7 +8,6 @@ import { audit } from './audit.ts';
  * is governed once, here: which Unit Instance may act on a shared account, and when an EDIPI is proven.
  */
 
-/** The Unit Instances, other than this one, holding a unit the person belongs to. */
 export function otherInstancesOf(ctx: AppContext, userId: string, orgId: string): string[] {
   return (ctx.db.prepare(`SELECT DISTINCT u.org_id FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = ? AND u.org_id IS NOT NULL AND u.org_id <> ?`)
     .all(userId, orgId) as Array<{ org_id: string }>).map((r) => r.org_id);

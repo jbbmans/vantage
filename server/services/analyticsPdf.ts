@@ -71,7 +71,6 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       doc.x = left; doc.y = top + height + 4;
     }
 
-    // ---- Cover block
     drawMark(doc, left + width - 40, doc.y - 6, 40);
     doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text('VANTAGE  ·  PERFORMANCE ANALYSIS', left, doc.y, { characterSpacing: 2, width: width - 56 });
     doc.moveDown(0.3);
@@ -81,7 +80,6 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
     p(`Period ${r.period.label} (${r.period.from} to ${r.period.to})  ·  compared with ${r.prior.from} to ${r.prior.to}  ·  generated ${r.generatedAt}`, MUTED, 8.5);
     rule();
 
-    // ---- 1 Executive summary
     h1('1', 'Executive summary');
     for (const s of r.summary) { doc.font('Helvetica').fontSize(9.5).fillColor(INK).text(`•  ${s}`, { lineGap: 2, paragraphGap: 2 }); }
     doc.moveDown(0.4);
@@ -91,7 +89,6 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
     if (r.runRate.projectedEntries != null) p(`Pace: ${Math.round((r.runRate.elapsedFraction || 0) * 100)}% of the period elapsed; ${r.runRate.entriesPerWeek} entries and ${moneyShort(r.runRate.valuePerWeek)} per week (prior ${r.runRate.priorEntriesPerWeek} and ${moneyShort(r.runRate.priorValuePerWeek)}). Straight-line projection: ${formatNumber(r.runRate.projectedEntries)} entries${r.runRate.projectedValue ? ` and ${moneyShort(r.runRate.projectedValue)}` : ''} by period end.`, INK2, 9);
     else p(`Run rate: ${r.runRate.entriesPerWeek} entries and ${moneyShort(r.runRate.valuePerWeek)} per week over ${r.runRate.weeks} weeks (prior period ${r.runRate.priorEntriesPerWeek} and ${moneyShort(r.runRate.priorValuePerWeek)}).`, INK2, 9);
 
-    // ---- 2 Trend
     h1('2', 'Activity trend');
     if (r.monthly.length > 1) {
       h2('Entries per month');
@@ -102,7 +99,6 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       { key: 'label', label: 'Month', width: 18 }, { key: 'entries', label: 'Entries', width: 14, align: 'right' }, { key: 'value', label: r.metricsConfig.currency_label, width: 22, align: 'right' }, { key: 'quantity', label: 'Actions', width: 16, align: 'right' }, { key: 'withOutcome', label: 'With outcome', width: 18, align: 'right' },
     ], r.monthly.map((m) => ({ label: m.label, entries: m.entries, value: money(m.value), quantity: formatNumber(m.quantity), withOutcome: `${m.withOutcome} (${m.entries ? Math.round((m.withOutcome / m.entries) * 100) : 0}%)` })), { zebra: true });
 
-    // ---- 3 Composition
     h1('3', 'Composition');
     h2(`By ${r.track === 'fitrep' ? 'FITREP section' : 'JEPES area'}`);
     table([{ key: 'name', label: 'Area', width: 34 }, { key: 'entries', label: 'Entries', width: 12, align: 'right' }, { key: 'share', label: 'Share', width: 12, align: 'right' }, { key: 'value', label: r.metricsConfig.currency_label, width: 18, align: 'right' }, { key: 'outcome', label: 'Outcome', width: 12, align: 'right' }, { key: 'delta', label: 'vs prior', width: 12, align: 'right' }],
@@ -119,7 +115,6 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
         [...r.bySystem.map((s) => ({ kind: 'System', name: s.name, entries: s.entries, value: money(s.value), quantity: formatNumber(s.quantity) })), ...r.byOrganization.map((s) => ({ kind: 'Organization', name: s.name, entries: s.entries, value: money(s.value), quantity: formatNumber(s.quantity) })), ...r.byUnitLabel.map((u) => ({ kind: 'Unit of work', name: u.unit, entries: u.entries, value: '', quantity: `${formatNumber(u.total)} (${delta(u.movement)})` }))], { zebra: true });
     }
 
-    // ---- 4 Concentration and consistency
     h1('4', 'Concentration and consistency');
     p(`${r.concentration.entriesWithValue} entries carry headline ${r.metricsConfig.currency_label.toLowerCase()}. The largest is ${r.concentration.largestValueShare}% of the total and the top three are ${r.concentration.top3ValueShare}%; concentration index ${formatNumber(r.concentration.hhi)} (10,000 = a single entry).`, INK2, 9);
     h2(`Largest entries by ${r.metricsConfig.currency_label.toLowerCase()}`);
@@ -138,7 +133,6 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       { k: 'Busiest week', v: r.consistency.busiestWeek ? `week of ${r.consistency.busiestWeek.week}: ${r.consistency.busiestWeek.entries} entries` : NO_VALUE },
     ]);
 
-    // ---- 5 Coverage and data quality
     h1('5', 'Coverage and data quality');
     table([{ key: 'label', label: 'Field', width: 50 }, { key: 'count', label: 'Entries', width: 20, align: 'right' }, { key: 'pct', label: 'Coverage', width: 30, align: 'right' }], r.coverage.fields.map((f) => ({ label: f.label, count: f.count, pct: `${f.pct}%` })), { zebra: true });
     // An analysis about another Marine gives no average of them: each entry's score stays in the ledger.
@@ -151,19 +145,16 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
     if (coverageNote) p(coverageNote, INK2, 9);
     if (r.quality.length) { h2('Open issues'); for (const q of r.quality) p(`•  ${q.count} ${q.label}: ${q.detail}`, INK2, 9); }
 
-    // ---- 6 Goals
     h1('6', 'Goals');
     p(`${r.goals.total} goals in scope: ${r.goals.active} active, ${r.goals.achieved} achieved, ${r.goals.missed} missed, ${r.goals.paused} paused. Attainment on closed goals ${r.goals.attainment}%.`, INK2, 9);
     table([{ key: 'title', label: 'Goal', width: 44 }, { key: 'status', label: 'Status', width: 14 }, { key: 'progress', label: 'Progress', width: 26, align: 'right' }, { key: 'period_end', label: 'Due', width: 16 }],
       r.goals.items.map((g) => ({ title: g.title, status: g.status, progress: `${formatNumber(g.current)} / ${formatNumber(g.target)}${g.unit_label ? ` ${g.unit_label}` : ''} (${g.pct}%)`, period_end: g.period_end })), { zebra: true, emptyText: 'No goals in this period.' });
 
-    // ---- 7 Career
     h1('7', 'Career record');
     p(`${formatNumber(r.career.trainingHours)} training hours (prior ${formatNumber(r.career.priorTrainingHours)})${r.career.hoursByType.length ? `: ${r.career.hoursByType.map((t) => `${t.type} ${formatNumber(t.hours)} h`).join(', ')}` : ''}. ${r.career.awards.length} awards (prior ${r.career.priorAwards})${r.career.awardsByStatus.length ? `: ${r.career.awardsByStatus.map((a) => `${a.count} ${a.status}`).join(', ')}` : ''}. ${r.career.counselings.count} counselings${r.career.counselings.lastDate ? `, last on ${r.career.counselings.lastDate}` : ''}${r.career.counselings.avgIntervalDays ? `, every ${r.career.counselings.avgIntervalDays} days on average` : ''}${r.career.counselings.unacknowledged ? `, ${r.career.counselings.unacknowledged} not acknowledged` : ''}.`, INK2, 9);
     if (r.career.trainings.length) { h2('Training'); table([{ key: 'date', label: 'Date', width: 14 }, { key: 'title', label: 'Title', width: 50 }, { key: 'type', label: 'Type', width: 16 }, { key: 'hours', label: 'Hours', width: 10, align: 'right' }, { key: 'status', label: 'Status', width: 10 }], r.career.trainings.map((t) => ({ date: t.date, title: t.title, type: t.type, hours: t.hours == null ? '' : formatNumber(t.hours), status: t.status })), { zebra: true }); }
     if (r.career.awards.length) { h2('Awards and recognition'); table([{ key: 'date', label: 'Date', width: 14 }, { key: 'name', label: 'Award', width: 56 }, { key: 'type', label: 'Type', width: 16 }, { key: 'status', label: 'Status', width: 14 }], r.career.awards.map((a) => ({ date: a.date, name: a.name, type: a.type, status: a.status })), { zebra: true }); }
 
-    // ---- 8 Narrative and bullets
     if (input.narrative || input.pkg) {
       h1('8', `${r.track === 'fitrep' ? 'FITREP' : 'JEPES'} narrative and bullet package`);
       if (input.narrative?.text) { doc.font('Courier').fontSize(9).fillColor(INK).text(input.narrative.text, { lineGap: 2 }); p(`${input.narrative.length} of ${input.narrative.limit} characters.`, MUTED, 8); }
@@ -179,13 +170,11 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       }
     }
 
-    // ---- Appendix
     h1('Appendix A', 'Entry ledger');
     p(`Every completed entry in ${r.period.label}, newest first. Strength scores 0 to 5: one point each for opening with what was done, a number, an outcome, a measured outcome and an area.`, MUTED, 8.5);
     table([{ key: 'date', label: 'Date', width: 12 }, { key: 'title', label: 'Entry', width: 30 }, { key: 'area', label: 'Area', width: 15 }, { key: 'category', label: 'Category', width: 13 }, { key: 'qty', label: 'Count', width: 11, align: 'right' }, { key: 'value', label: r.metricsConfig.currency_label, width: 12, align: 'right' }, { key: 'result', label: 'Outcome', width: 20 }, { key: 'strength', label: 'Score', width: 7, align: 'right' }],
       r.appendix.map((e) => ({ date: e.date, title: e.title, area: e.area, category: e.category, qty: e.quantity == null ? '' : `${formatNumber(e.quantity)}${e.unit_label ? ` ${e.unit_label}` : ''}`, value: e.value == null ? '' : `${moneyShort(e.value)}${e.value_type ? ` ${e.value_type[0]}` : ''}`, result: e.result, strength: e.strength })), { zebra: true, size: 7.5, emptyText: 'No entries in this period.' });
 
-    // ---- Footer on every page
     eachPage(doc, (n, count) => {
       const y = doc.page.height - 40;
       doc.font('Helvetica').fontSize(7.5).fillColor(MUTED);

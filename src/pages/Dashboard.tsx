@@ -107,7 +107,6 @@ export default function Dashboard() {
         <Button onClick={() => navigate('/work/queue')}><Inbox className="h-4 w-4" />Find work</Button>
       </PageHeader>
 
-      {/* A leader's Today opens on their section's figures; what needs them comes straight after. */}
       {view && leader && <SectionFigures key={view.id} unitId={view.id} />}
 
       <GettingStarted />

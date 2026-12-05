@@ -24,8 +24,6 @@ const userExists = (ctx: AppContext, id: string | null | undefined) => Boolean(i
 const lossText = (changes: Array<{ table: string; before: number; after: number | null }>) =>
   changes.slice(0, 8).map((c) => `${c.table} ${c.before} to ${c.after ?? 'gone'}`).join(', ') + (changes.length > 8 ? `, and ${changes.length - 8} more` : '');
 
-// Upgrades
-
 /** The copy the start kept before it migrated (ADR-0041), as an upgrade entry names it. */
 const copied = (record: UpgradeRecord) => (record.copy
   ? `; copied first to ${record.copy.file} (SHA-256 ${record.copy.sha256})${record.copy.trail?.ok === false ? ", whose audit trail does not verify, as the database's did not, so a restore refuses it" : ''}`
@@ -80,8 +78,6 @@ export function reviewUpgrade(ctx: AppContext, user: SessionUser, id: string, no
   return updated!;
 }
 
-// Backups
-
 /**
  * Audits each backup `scripts/backup.ts` recorded and the trail does not hold yet (ADR-0014). The script writes its record
  * with `audited: false`; this writes the entry and marks it in one transaction, so a backup is audited once.
@@ -100,8 +96,6 @@ export function auditServerBackups(ctx: AppContext): number {
   }).immediate();
   return due.length;
 }
-
-// Restore drills
 
 const drillText = (r: DrillRecord) => {
   const what = `${r.kind === 'dry_run' ? 'A dry run of a restore' : 'A restore drill'} of ${r.backup.file}${r.backup.sha256 ? ` (SHA-256 ${r.backup.sha256})` : ''}`;
@@ -140,8 +134,6 @@ export function auditDrills(ctx: AppContext): number {
   }
   return done.size;
 }
-
-// Restores
 
 /** One sentence on what happened to the database, ending with its full stop. */
 const restoreSummary = (r: RestoreRecord) => {
@@ -188,8 +180,6 @@ export function auditRestores(ctx: AppContext) {
     if (actor) notify(ctx, actor, { kind: 'system', title: 'The restore you authorized is in place', message: restoreSummary(r), actionUrl: '/admin/data', dedupeKey: `restore-by:${r.id}` });
   }
 }
-
-// Lineage
 
 const lastWritten = new WeakMap<AppContext, { key: string; at: string }>();
 const keeps = (ctx: AppContext) => (ctx.config.accessMode === 'demo' ? null : ctx.config.operations.lineageFile);

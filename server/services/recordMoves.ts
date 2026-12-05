@@ -135,7 +135,6 @@ function inLineage(table: string): LineageTable {
   return table;
 }
 
-/** Moves an entry its owner holds to another record type. */
 export function moveRecord(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, body: unknown, reqKey: object, ip?: string): RecordMoved {
   const from = movable(table);
   const input = parse(moveBody, body);

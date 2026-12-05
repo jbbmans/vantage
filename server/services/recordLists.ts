@@ -93,7 +93,6 @@ export type RecordListFilter = Omit<RecordListQuery, 'cursor' | 'limit'>;
 const careerSummaryQuery = z.strictObject({ deleted: flag });
 const taskCountQuery = z.strictObject({ mine: flag, status: z.enum(['open', 'completed']).optional() });
 
-/** The query of a Career list's summary read alone. */
 export function careerSummaryFilter(query: unknown): RecordListFilter {
   return parse<Pick<RecordListFilter, 'deleted'>>(careerSummaryQuery as never, query);
 }
@@ -103,7 +102,6 @@ export const projectChoicesQuery = z.strictObject({ include: z.string().max(100)
 /** Readiness's read of the reader's own activities takes no query. */
 export const ownActivitiesQuery = z.strictObject({});
 
-/** The query of the task badge's count. */
 export function taskCountFilter(query: unknown): RecordListFilter {
   return { ...parse<Pick<RecordListFilter, 'mine' | 'status'>>(taskCountQuery as never, query), deleted: false };
 }
@@ -210,7 +208,6 @@ export const LIST_ORDERS = {
   date: { name: 'date', keys: byDate },
   /** The largest dollar amount first, then newest first, as the page's sort kept the date order among equals. */
   value: { name: 'value', keys: [{ sql: 'COALESCE(t.dollar_amount, 0)', desc: true, kind: 'number' }, ...byDate] },
-  /** The latest change first, then newest first. */
   updated: { name: 'updated', keys: [{ sql: 't.updated_at', desc: true, kind: 'text' }, ...byDate] },
   /** Projects: the latest change first. */
   project: { name: 'project', keys: [{ sql: 't.updated_at', desc: true, kind: 'text' }, { sql: 't.id', desc: true, kind: 'text' }] },

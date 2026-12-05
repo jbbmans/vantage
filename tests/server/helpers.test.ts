@@ -18,8 +18,6 @@ import { inAppLink } from '../../shared/notifications.ts';
 import { bucketFigure, type Bucket, type Visual } from '../../shared/unitAnalytics.ts';
 import { errorTypeCode } from '../../shared/errorReports.ts';
 
-// Helpers that several modules once each wrote for themselves. Each now has one home; these pin what it says.
-
 test('a count reads with its noun: the raw number for messages, the formatted one for pages', () => {
   assert.equal(plural(1, 'file'), '1 file');
   assert.equal(plural(2, 'file'), '2 files');

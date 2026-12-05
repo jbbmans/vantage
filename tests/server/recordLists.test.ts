@@ -42,7 +42,6 @@ function put(table: RecordListTable, row: R): string {
   return full.id;
 }
 
-/** Every page of a list, following `next` until it is null. */
 async function walk(token: string, table: RecordListTable, query = '', limit = 3) {
   const pages: Array<{ rows: R[]; next: string | null; total?: number; total_more?: boolean; summary?: R }> = [];
   let cursor: string | null = null;
@@ -127,7 +126,6 @@ before(async () => {
   act(b.id, 'RLB', { id: 'act-bravo', date: '2026-03-30', title: 'Bravo entry' });
   act(g1.id, 'G1', { id: 'act-g1', date: '2026-03-30', title: 'Another instance entry' });
 
-  // Projects, and what is filed under them.
   put('projects', { id: 'prj-alpha', user_id: a[0].id, unit_id: 'RLA', name: 'Alpha cleanup', updated_at: '2026-03-01T00:00:00.000Z' });
   put('projects', { id: 'prj-tie-1', user_id: a[1].id, unit_id: 'RLA', name: 'Tie one', updated_at: '2026-02-01T00:00:00.000Z' });
   put('projects', { id: 'prj-tie-2', user_id: a[1].id, unit_id: 'RLA', name: 'Tie two', updated_at: '2026-02-01T00:00:00.000Z' });
@@ -153,7 +151,6 @@ before(async () => {
   goal(sgt.id, { id: 'gol-sgt', visibility: 'private', period_end: '2026-12-31' });
   goal(a[0].id, { id: 'gol-to-sgt', assignee_id: sgt.id, period_end: '2026-07-01' });
 
-  // Trainings, awards and counselings.
   for (let i = 0; i < 6; i++) put('trainings', { user_id: a[i % 3].id, unit_id: 'RLA', title: `Course ${i}`, status: 'completed', date: i === 5 ? null : `2026-02-1${i % 3}`, hours: i * 1.5, ceus: i % 2 ? 0.5 : null, created_at: `2026-02-0${(i % 2) + 1}T00:00:00.000Z` });
   put('trainings', { user_id: sgt.id, unit_id: 'RLA', visibility: 'private', title: 'My course', status: 'completed', date: '2026-01-15', hours: 8, ceus: 1 });
   put('trainings', { user_id: b.id, unit_id: 'RLB', title: 'Bravo course', status: 'completed', date: '2026-01-15', hours: 99 });
@@ -185,7 +182,6 @@ test('every list, in each of its orders, holds only what its reader may read, an
     assert.deepEqual([pages[0].total, pages[0].total_more], [expected.length, false], `${table}: the first page counts the list`);
     if (pages.length > 1) assert.equal(pages[1].total, undefined, `${table}: later pages do not count again`);
   }
-  // The Activities page's other orders, each walked whole.
   const activities = await readable(sgt.token, 'activities');
   for (const sort of ['value', 'updated', 'date']) assert.deepEqual(idsOf(await walk(sgt.token, 'activities', `sort=${sort}`, 3)), sorted(activities, sort), sort);
   const ids = idsOf(await walk(sgt.token, 'activities', '', 2));
@@ -266,7 +262,6 @@ test('the strongest first: every entry the filters hold ranked by the writer, th
   assert.ok(new Set(all.map((r) => strength(r, 'fitrep', metrics))).size >= 3, 'the fixture has strengths to rank');
   assert.deepEqual(idsOf(await walk(sgt.token, 'activities', 'sort=strength', 4)), ranked(all));
   assert.deepEqual(idsOf(await walk(sgt.token, 'activities', 'sort=strength&category=Finance', 2)), ranked(all.filter((r) => r.category === 'Finance')));
-  // A cursor of one order does not carry another.
   const page = await get(sgt.token, '/api/record/lists/activities?sort=strength&limit=2');
   const crossed = await get(sgt.token, `/api/record/lists/activities?sort=value&cursor=${encodeURIComponent(page.body.next)}`);
   assert.equal(crossed.status, 400);
@@ -280,7 +275,7 @@ test('the first page adds up the whole filtered list as the page did, and Career
   const first = await get(sgt.token, '/api/record/lists/activities?limit=1');
   assert.deepEqual(first.body.summary, { ...sum(all), duplicates: 3, has_shared: true, has_entries: true });
   assert.ok(first.body.summary.summable_dollars > 0 && first.body.summary.summable_dollars < sum(all.map((r) => ({ ...r, dollar_type: null }))).summable_dollars, 'a reviewed amount does not add up');
-  // Filtered: the count and the dollars follow the filters; the duplicates and whether any are shared do not, as before.
+  // Filtered: the count and the dollars follow the filters; the duplicates and whether any are shared do not.
   const mine = await get(sgt.token, '/api/record/lists/activities?owner=mine&limit=1');
   assert.deepEqual(mine.body.summary, { ...sum(all.filter((r) => r.user_id === sgt.id)), duplicates: 3, has_shared: true, has_entries: true });
   // The duplicates kept are the screen's, counted and added up as the rows the pages give.
@@ -352,7 +347,7 @@ test('tasks and goals narrow to what Today and Work ask for, and the task groups
   assert.deepEqual(first.body.summary, group(tasks), 'every status, whatever the page shows');
   assert.ok(first.body.summary.overdue && first.body.summary.this_week && first.body.summary.later && first.body.summary.done);
   assert.deepEqual((await get(sgt.token, `/api/record/lists/tasks?project_id=prj-alpha&today=${today}&limit=1`)).body.summary, group(tasks.filter((t) => t.project_id === 'prj-alpha')));
-  // The shell's badge: every open task the reader may read, as it always counted.
+  // The shell's badge: every open task the reader may read.
   assert.deepEqual((await get(sgt.token, '/api/record/lists/tasks/count?status=open')).body, { total: tasks.filter((t) => t.status !== 'completed').length, total_more: false });
   assert.deepEqual((await get(sgt.token, '/api/record/lists/tasks/count?status=open&mine=1')).body, { total: tasks.filter((t) => t.status !== 'completed' && held(t)).length, total_more: false });
 
@@ -543,7 +538,6 @@ test('a leader’s own activities among a unit’s entries past the list cap are
     const whole = await capped.call('GET', '/api/records/activities', { token: lead.token });
     assert.equal(whole.headers.get('x-vantage-rows'), '40/1205', 'the whole list is cut at its cap, their own kept');
     assert.equal(whole.body.filter((r: R) => r.user_id === lead.id).length, 5);
-    // Paged through, their own come last, every one of them, and nothing twice.
     let cursor: string | null = first.body.next;
     const seen: string[] = first.body.rows.map((r: R) => r.id);
     while (cursor) {
@@ -555,7 +549,6 @@ test('a leader’s own activities among a unit’s entries past the list cap are
     assert.equal(seen.length, 1205);
     assert.equal(new Set(seen).size, 1205);
     assert.deepEqual(seen.slice(-5), ['lead-4', 'lead-3', 'lead-2', 'lead-1', 'lead-0']);
-    // Their own, by the owner filter, on the first page, counted exactly and adding up to them alone.
     const mine = await capped.call('GET', '/api/record/lists/activities?owner=mine', { token: lead.token });
     assert.deepEqual([mine.body.rows.length, mine.body.total, mine.body.total_more, mine.body.summary.count], [5, 5, false, 5]);
     // Strength reads every entry the filters hold; past the per-person limit it says so rather than rank a part.

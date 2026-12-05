@@ -47,7 +47,6 @@ export interface TeamMessageResult {
 
 export interface TeamMessageFileView { id: string; name: string; mime: string; size: number; sha256: string; scanStatus: 'clean'; position: number }
 
-/** A kept message as its page shows it. */
 export interface TeamMessageView {
   id: string;
   subject: string;

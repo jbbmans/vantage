@@ -30,7 +30,6 @@ export interface CounselingDraft { id?: string; version?: number; user_id?: stri
 
 export const emptyCounseling = (v: 'private' | 'unit', unit: string | null): CounselingDraft => ({ summary: '', date: todayIso(), type: 'monthly', counselor_name: '', strengths: '', improvements: '', goals_set: '', follow_up_date: '', visibility: v, unit_id: unit });
 
-/** A counseling as its form edits it: the words, and where it is shared. */
 export const counselingDraft = (c: Counseling): CounselingDraft => ({
   id: c.id, version: c.version, user_id: c.user_id, summary: c.summary, date: c.date || '', type: c.type, counselor_name: c.counselor_name || '', strengths: c.strengths || '',
   improvements: c.improvements || '', goals_set: c.goals_set || '', follow_up_date: c.follow_up_date || '', visibility: c.visibility as 'private' | 'unit', unit_id: c.unit_id,
@@ -58,8 +57,8 @@ const needsSummary = (d: CounselingDraft) => (!d.summary.trim() ? missing('summa
 const needsDate = (d: CounselingDraft) => (!d.date ? { message: 'Give the date of the counseling session before finalizing it.', fieldErrors: { date: 'Required to finalize.' } } : null);
 
 /**
- * The counseling form. A Marine's own notes save as they always have. A counselor's counseling saves as a draft, is
- * shared with its Marine for review, or is finalized, from the form; once final it is amended instead (AmendDialog).
+ * A counselor's counseling saves as a draft, is shared with its Marine for review, or is finalized, from the form; once
+ * final it is amended instead (AmendDialog).
  */
 export function CounselingDialog({ open, onOpenChange, initial, row, leader, title, onSaved }: {
   open: boolean; onOpenChange: (o: boolean) => void; initial: CounselingDraft | null;
@@ -99,7 +98,6 @@ export function CounselingDialog({ open, onOpenChange, initial, row, leader, tit
   );
 }
 
-/** Where a counseling stands, as a badge or two: its stage, whether its Marine acknowledged it, and whether it was amended. */
 export function CounselingStatus({ row, me }: { row: Counseling; me?: string }) {
   if (!counselorWritten(row)) return <Badge>Self-recorded</Badge>;
   if (row.stage === 'draft') return <Badge>Draft</Badge>;
@@ -109,7 +107,6 @@ export function CounselingStatus({ row, me }: { row: Counseling; me?: string }) 
   return <><Badge tone="warn">{row.user_id === me ? 'To acknowledge' : 'Awaiting acknowledgement'}</Badge>{amended}</>;
 }
 
-/** One sentence on where a counseling stands, and what happens next, for whoever reads it. */
 export function counselingStanding(row: Counseling, me?: string): string {
   const subject = row.user_id === me;
   if (!counselorWritten(row)) return subject ? 'Your own notes of a counseling. They are always final, and yours to edit.' : 'The Marine’s own notes of a counseling.';
@@ -135,7 +132,6 @@ export const counselingDownloads = (row: Pick<Counseling, 'id' | 'revision'>, re
   ...recordDownloads('counselings', row.id, false),
 ];
 
-/** Opens the worksheet laid out for paper in its own tab: the preview, with Print. */
 export const openCounselingPrint = (id: string, opts: { revision?: number | null; autoprint?: boolean } = {}) => { window.open(api.counselingPrintUrl(id, opts), '_blank', 'noopener'); };
 
 /**
@@ -224,7 +220,6 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
   );
 }
 
-/** A final counseling's amendments, newest first: who changed what, when and why, and each earlier text to read or print. */
 export function CounselingHistory({ row, className }: { row: Counseling; className?: string }) {
   const amended = row.stage === 'final' && row.revision > 1;
   const { data, isPending, error } = useCounselingRevisions(row.id, amended);
@@ -361,7 +356,6 @@ export function CounselingWorksheet({ doc, variant = 'screen', onAddEdipi }: { d
   );
 }
 
-/** The worksheet of one counseling as a preview inside its dialog, read from the server when it is shown. */
 export function CounselingPreview({ row }: { row: Counseling }) {
   const { data, error, isPending } = useWorksheet(row.id, row.version);
   const [adding, setAdding] = useState(false);

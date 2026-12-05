@@ -16,11 +16,10 @@ test('phone layout: drawer navigation, card records, and the tab bar log button'
   await page.getByRole('button', { name: 'Open menu' }).click();
   await page.getByRole('link', { name: 'Records', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your record' })).toBeVisible();
-  // On a phone the group's pages run along the top of the page.
   await page.getByRole('navigation', { name: 'Records pages' }).getByRole('link', { name: 'Activities' }).click();
   await expect(page.getByRole('heading', { name: 'Activities', level: 1 })).toBeVisible();
-  // On a phone, logging sits in the tab bar at the bottom, where a thumb reaches. The owner leads a unit, so the bar
-  // offers Personnel beside Today and Work; a Marine's bar offers Records there instead.
+  // The owner leads a unit, so the bar offers Personnel beside Today and Work; a Marine's bar offers Records there
+  // instead.
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   await expect(bar.getByRole('link', { name: 'Personnel' })).toBeVisible();
   await expect(bar.getByRole('link', { name: 'Today' })).toBeVisible();
@@ -36,8 +35,8 @@ test('phone layout: drawer navigation, card records, and the tab bar log button'
 });
 
 test('F1/KB-04: the phone menu is a dialog named Menu that holds focus while open and hands it back when it closes', async ({ page, request }) => {
-  // Still: axe reads the page behind the menu too, and Today's cards fade in one after another for a second or so; read
-  // mid-fade, their text is paler than it is (this failed on main as well, d8471cb).
+  // Axe reads the page behind the menu too, and Today's cards fade in one after another for a second or so; read
+  // mid-fade, their text is paler than it is.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
@@ -45,7 +44,6 @@ test('F1/KB-04: the phone menu is a dialog named Menu that holds focus while ope
   await opener.click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
   await expect(menu).toBeVisible();
-  // Focus starts on the page you are on, and Tab goes round the menu, never behind it.
   await expect(menu.getByRole('link', { name: 'Today', exact: true })).toBeFocused();
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab');
@@ -57,7 +55,6 @@ test('F1/KB-04: the phone menu is a dialog named Menu that holds focus while ope
   await expect(menu).toBeHidden();
   await expect(opener).toBeFocused();
 
-  // The same from the tab bar's More, and the close button says what it closes.
   const more = page.getByRole('navigation', { name: 'Quick navigation' }).getByRole('button', { name: 'More' });
   await more.click();
   await expect(menu).toBeVisible();
@@ -65,7 +62,6 @@ test('F1/KB-04: the phone menu is a dialog named Menu that holds focus while ope
   await expect(menu).toBeHidden();
   await expect(more).toBeFocused();
 
-  // Choosing a page closes the menu and puts focus at the top of the page it opened.
   await opener.click();
   await menu.getByRole('link', { name: 'Records', exact: true }).click();
   await expect(menu).toBeHidden();
@@ -86,7 +82,6 @@ test('KB-07: on a phone the first Tab is the skip link, wherever the page’s st
     await page.keyboard.press('Enter');
     await expect.poll(() => page.evaluate(() => document.activeElement?.id), path).toBe('main');
   }
-  // The strip still shows the page you are on.
   await page.goto('/team/access-log');
   const active = page.getByRole('navigation', { name: 'Administration pages' }).getByRole('link', { name: 'Access log' });
   await expect(active).toBeVisible();

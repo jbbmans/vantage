@@ -39,7 +39,6 @@ export const kindOfTable = (table: string): RecordDraftKind | null =>
 export const ASSIGNMENT_DRAFT_FIELDS = ['billet', 'billet_id', 'primary', 'assignment_start', 'assignment_end', 'supervisor_id', 'checked_in_on', 'reason'] as const;
 export type AssignmentDraftField = (typeof ASSIGNMENT_DRAFT_FIELDS)[number];
 
-/** One saved form, as its author reads it back. */
 export interface FormDraft {
   id: string;
   kind: FormDraftKind;
@@ -74,7 +73,6 @@ export interface DraftItem {
   title: string;
   /** The Marine it is about, when that is not its author. */
   about: string | null;
-  /** Their id, for the page that is about them. */
   subject_id: string | null;
   /** The page it belongs to, by name. */
   place: string;

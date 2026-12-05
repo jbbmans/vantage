@@ -76,7 +76,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     const exact = new Set(screened.exact);
     const updates = withVisibility.filter((_, i) => prior.has(i));
     const fresh = withVisibility.filter((_, i) => !prior.has(i));
-    // As the screen has always counted them: an exact repeat is skipped when asked, and a near one is named but kept.
+    // An exact repeat is skipped when asked, and a near one is named but kept.
     const clean = withVisibility.filter((_, i) => !prior.has(i) && !exact.has(i));
     return { updates, fresh, clean, duplicates: screened.exact.length + screened.near.length };
   }, [mapped, screened, visibility, identity?.homeUnitId]);

@@ -59,7 +59,6 @@ export interface TodayList {
   needs: Need[];
   /** What waits on someone else: their open requests still answerable, work waiting, blocked or out for review, and their own tasks marked waiting. */
   waiting: { requests: RequestSummary[]; work: AssignedItem[]; tasks: NeedTask[] };
-  /** How many needs are past due. */
   overdue: number;
 }
 
@@ -71,7 +70,6 @@ export function daysBetween(from: string, to: string): number | null {
   return Number.isNaN(a) || Number.isNaN(b) ? null : Math.round((b - a) / DAY);
 }
 
-/** Where a dated thing falls: past due, due soon, or neither. */
 function dueTier(due: string | null | undefined, today: string): 'overdue' | 'soon' | null {
   if (!due) return null;
   const d = daysBetween(today, due);
@@ -82,7 +80,6 @@ function dueTier(due: string | null | undefined, today: string): 'overdue' | 'so
 const KIND_ORDER: Record<Need['kind'], number> = { work: 0, task: 1, step: 2, request: 3, duty: 4, withdraw: 5, reminder: 6, draft: 7 };
 const HIGH = new Set(['high', 'critical']);
 const byText = (a: string, b: string) => a.localeCompare(b);
-/** A need's due date, when it has one. */
 export function needDue(n: Need): string | null {
   return n.kind === 'work' ? n.item.due_date : n.kind === 'task' ? n.task.due_date : n.kind === 'step' ? n.step.due_date : null;
 }
@@ -187,5 +184,4 @@ export function needsLede(list: TodayList, { capped = false, overdueCapped = fal
   return waitingCapped ? `${first} ${waiting} or more are waiting on someone else.` : `${first} ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting on someone else.`;
 }
 
-/** How many things wait on someone else. */
 export const waitingCount = (list: TodayList) => list.waiting.requests.length + list.waiting.work.length + list.waiting.tasks.length;

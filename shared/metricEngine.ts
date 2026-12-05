@@ -91,7 +91,6 @@ export interface OutcomeRow {
   result?: string | null;
 }
 
-/** A field's value as a finite number, or null when it is blank or not a number. */
 export const finiteNumber = (v: unknown): number | null => {
   if (v == null || v === '') return null;
   const n = Number(v);

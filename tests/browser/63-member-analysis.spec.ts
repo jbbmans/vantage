@@ -118,7 +118,6 @@ test('the access log button is there only for a reader who may view the unit’s
   await loginAs(page, OPERATOR.username);
   const marine = await sharedMarine(page, browser, `Reconciled ${unique('mipr')} MIPRs`);
 
-  // The unit's leader views its access log, and is offered it filtered to the Marine.
   await page.goto(`/team/${marine.id}`);
   await expect(page.getByRole('link', { name: 'Analysis', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Access log' })).toHaveAttribute('href', `/team/access-log?${new URLSearchParams({ unit: 'G8', person: marine.id })}`);

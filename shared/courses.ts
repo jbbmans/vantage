@@ -14,11 +14,9 @@ import { REDACTED } from './constants.ts';
 
 /** The longest course code a training or a catalog holds, as a training requirement's (ADR-0012). */
 export const COURSE_CODE_MAX = 40;
-/** The most CEUs a training or a catalog entry holds. */
 export const CEUS_MAX = 1000;
 /** The most courses one catalog file may list. */
 export const MAX_CATALOG_ROWS = 20_000;
-/** The largest catalog file a Vantage Administrator may load, in bytes. */
 export const MAX_CATALOG_BYTES = 10 * 1024 * 1024;
 /** How long a staged catalog waits to be applied before it is discarded. */
 export const STAGED_CATALOG_HOURS = 24;
@@ -98,7 +96,6 @@ export interface CourseProvenance {
   verified_at: string;
 }
 
-/** The values of a training the rule compares. */
 export interface CourseValues { course_code?: unknown; title?: unknown; provider?: unknown; hours?: unknown; ceus?: unknown }
 
 const sameText = (a: unknown, b: unknown) => { const x = cleanLine(a); return x !== '' && x === cleanLine(b); };
@@ -160,8 +157,6 @@ export const filled = (v: unknown) => v !== null && v !== undefined && String(v)
 /** "MarineNet course catalog (TECOM), catalog as of 2026-10-01" as a file or a page writes it. */
 export const courseSourceLabel = (entry: Pick<CourseEntry, 'source' | 'as_of'>) => `${entry.source.name} (${entry.source.authority}), catalog as of ${entry.as_of}`;
 
-// The Vantage Administrator's side
-
 /** An approved source as the console lists it. */
 export interface CourseSourceRecord {
   id: string;
@@ -185,7 +180,6 @@ export interface CourseSourceRecord {
 }
 /** GET /api/platform/course-sources: every approved source, withdrawn ones too. */
 export interface CourseSources { sources: CourseSourceRecord[] }
-/** A page of one catalog's entries, matching a search. */
 export interface CatalogEntries { entries: CourseEntry[]; total: number; offset: number; limit: number }
 
 export type CatalogLoadStatus = 'staged' | 'current' | 'superseded' | 'discarded';

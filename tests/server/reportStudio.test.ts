@@ -69,7 +69,6 @@ test('a source that changed after the wording was written blocks the save, and s
   assert.equal(refused.body.stale[0].expected_version, stale);
   assert.equal(refused.body.stale[0].actual_version, edited.body.version);
 
-  // Nothing was written.
   const after = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
   assert.equal(after.body.draft.latest_revision, 0);
 

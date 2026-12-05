@@ -1,4 +1,3 @@
-// One goal in the list: its progress, pace, period and what can be done with it.
 import { Info } from 'lucide-react';
 import { Button, Badge, Progress } from '@/components/ui/primitives';
 import { DateText, StatusBadge } from '@/components/common';

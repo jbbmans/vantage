@@ -58,12 +58,10 @@ interface StoredNotice {
   id: string; user_id: string; kind: string; title: string; message: string | null; action_url: string | null; dedupe_key: string | null;
   read_at: string | null; created_at: string; org_id: string | null; entity: string | null; entity_id: string | null; actor_id: string | null; count: number | null;
 }
-/** A person's notices as they are stored, oldest first. */
 const storedFor = (userId: string) => app.ctx.db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at, rowid').all(userId) as StoredNotice[];
 const storedAbout = (userId: string, entityId: string) => storedFor(userId).filter((n) => n.entity_id === entityId);
 const storedUnread = (userId: string) => storedFor(userId).filter((n) => !n.read_at).length;
 
-/** What GET /api/me/notifications gives this person. */
 async function inbox(who: Person, query = ''): Promise<NoticesResponse> {
   const res = await get(who.token, `/api/me/notifications${query}`);
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -78,7 +76,6 @@ async function made(token: string, table: string, body: Record<string, unknown>)
 }
 /** A task shared with the unit: set by someone who may share work there. */
 const task = (token: string, title: string, extra: Record<string, unknown> = {}) => made(token, 'tasks', { title, visibility: 'unit', ...extra });
-/** A Marine's own entry, shared with G-8. */
 const entry = (token: string, title: string) => made(token, 'activities', { title, date: '2026-05-01', quantity: 1, visibility: 'unit', unit_id: 'G8' });
 async function say(token: string, table: string, id: string, body: string) {
   const res = await post(token, `/api/records/${table}/${id}/comments`, { body });
@@ -99,7 +96,6 @@ const counseling = (summary = 'Discussed the reconciliation backlog and the clos
   goals_set: 'Clear the remaining UMTs.', follow_up_date: day(27), visibility: 'unit', unit_id: 'G8', stage: 'draft', ...extra,
 });
 
-/** A work case in G-8, shared with the unit. */
 async function workCase(reference: string) {
   const res = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'Synthetic notice test case', reference });
   assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -139,7 +135,6 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // The catalogue
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -227,7 +222,6 @@ test('notify() refuses a kind the catalogue does not name, and a coalescing kind
   assert.equal(storedFor(rivera.id).length, before, 'nothing was written');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Who is told, and how often
 
 test('three comments on one record are one unread notice standing for three; once it is read, the next starts another', async () => {
@@ -314,13 +308,11 @@ test('a person may turn discussion off; mentions and requests still arrive, and 
   assert.equal(notify(app.ctx, muter.id, { kind: 'security', title: 'Your second factor was reset' }), true);
   assert.equal(notify(app.ctx, muter.id, { kind: 'comment_added', title: 'Commented', entity: 'activities', entityId: t.id }), false);
 
-  // Turned on again, comments arrive again.
   assert.equal((await put(muter.token, '/api/me/prefs', { notifications: { muted: [] } })).status, 200);
   await say(op.token, 'activities', t.id, 'Totals confirmed.');
   assert.deepEqual(storedAbout(muter.id, t.id).map((n) => n.kind), ['comment_mention', 'review_request', 'comment_added']);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Checked again when read
 
 test('a notice about a record deleted since is neither listed nor counted', async () => {
@@ -428,7 +420,6 @@ test('the unread count reaches past many newer notices about a record its reader
   assert.equal((await inbox(who)).unread, UNREAD_COUNTED);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Reading the list
 
 test('paging: next_cursor walks the whole list once, newest first, past notices no longer shown', async () => {
@@ -556,7 +547,6 @@ test('mark all read, by group or all at once, and only for the person asking', a
   assert.equal((await post(sorter.token, '/api/me/notifications/read-all', {})).body.updated, 0);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Where notices go with their records
 
 test('a record destroyed takes its notices with it', async () => {
@@ -624,20 +614,18 @@ test('a bulk hand-off of several cases is one notice to the new holder and one t
   assert.equal(storedFor(nguyen.id).length, before.nguyen + 1, 'a retry tells nobody again');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // No one's words
 
 test('after comments, requests, duty, counseling and hand-offs, no notice about a record carries anybody’s words', async () => {
   const words = 'quillwords';
   const said = (text: string) => `${text} (${words})`;
 
-  // A task assigned with a note; comments, a mention, a question and its answer, a review and its outcome.
   const t = await task(op.token, 'Close out the travel claims', { assignee_id: rivera.id, assignment_note: said('Start with the October statement.') });
   assert.equal(storedAbout(rivera.id, t.id).map((n) => n.kind).join(), 'assignment');
   const tPath = `/api/records/tasks/${t.id}`;
   await say(op.token, 'tasks', t.id, said('The September claims are short two receipts.'));
   await say(nguyen.token, 'tasks', t.id, said('@rivera the DTS report is attached.'));
-  // Each person asked follows the notice (which marks it read: an unread one is taken back once its request closes).
+  // Following a notice marks it read: an unread one is taken back once its request closes.
   const followed = async (who: Person, kind: string) => {
     const n = (await inbox(who)).rows.find((r) => r.kind === kind && r.action_url === `/records/tasks/${t.id}` && !r.read_at);
     assert.ok(n, `${kind} reached them`);
@@ -650,7 +638,6 @@ test('after comments, requests, duty, counseling and hand-offs, no notice about 
   await followed(rivera, 'review_request');
   assert.equal((await post(rivera.token, `${tPath}/requests/${reviewAsk.id}/answer`, { outcome: 'needs_changes', body: said('Line 4 is double counted.') })).status, 200);
 
-  // Duty: recorded, asked for review, approved with a note.
   const duty = await made(rivera.token, 'duties', { duty_type_id: 'nt-dnco', date: '2026-03-02', start_time: '0800', end_date: '2026-03-02', end_time: '1600', unit_id: 'G8' });
   await ask(rivera.token, `/api/records/duties/${duty.id}`, 'review_request', nguyen.id, said('Please review my DNCO.'));
   const version = (app.ctx.db.prepare('SELECT version FROM duties WHERE id = ?').get(duty.id) as { version: number }).version;
@@ -658,7 +645,6 @@ test('after comments, requests, duty, counseling and hand-offs, no notice about 
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.ok(storedAbout(rivera.id, duty.id).some((n) => n.kind === 'duty'), 'its Marine hears of the decision');
 
-  // Counseling: shared, spoken on, asked about, answered, finalized, acknowledged.
   const c = await counseling(said('Discussed the travel claim backlog.'));
   const cPath = `/api/records/counselings/${c.id}`;
   const shared = await post(lopez.token, `${cPath}/share`, { version: c.version });
@@ -671,7 +657,6 @@ test('after comments, requests, duty, counseling and hand-offs, no notice about 
   assert.equal((await post(diaz.token, `${cPath}/acknowledge`, { version: final.body.version })).status, 200);
   assert.ok(storedAbout(lopez.id, c.id).some((n) => n.kind === 'counseling_comment'));
 
-  // A case handed off with a note, sent to verification and returned for correction with a reason.
   const item = await workCase('SYN-WORDS-1');
   const claimed = await post(rivera.token, `/api/work/items/${item.id}/claim`, { version: item.version });
   assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
@@ -702,7 +687,6 @@ test('after comments, requests, duty, counseling and hand-offs, no notice about 
   }
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Your unit
 
 test('enrolling someone already in the unit tells them nothing new; adding them again after a removal does', async () => {
@@ -737,7 +721,6 @@ test('a Unit Instance that signs someone out or changes their CAC link names its
   g1member.token = await login('g1member');
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Kept 180 days, unless a hold keeps them. Last, as its holds bind every sweep while they stand.
 
 test('notices older than 180 days are swept, except a held person’s and a held Unit Instance’s, and each run is recorded', async () => {
@@ -776,7 +759,6 @@ test('notices older than 180 days are swept, except a held person’s and a held
     assert.equal(audited.length, 1);
     assert.match(audited[0].detail, /2 removed/);
 
-    // A hold on every Unit Instance keeps every notice, and the run says so.
     holds.push(placeHold(app.ctx, null, { scope: 'instance', reason: 'Synthetic service-wide hold' }, op.id));
     assert.deepEqual(expireNotifications(app.ctx), { expired: 0, held: 2, blocked: true });
     assert.deepEqual([heldPerson, heldInstance].map(exists), [true, true]);
@@ -784,7 +766,6 @@ test('notices older than 180 days are swept, except a held person’s and a held
   } finally {
     for (const h of holds) releaseHold(app.ctx, h.org_id, h.id, h.placed_by);
   }
-  // Released, the held notices go at the next sweep.
   assert.deepEqual(expireNotifications(app.ctx), { expired: 2, held: 0, blocked: false });
   assert.deepEqual([heldPerson, heldInstance].map(exists), [false, false]);
   assert.equal(runs().length, 3);

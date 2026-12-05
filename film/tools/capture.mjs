@@ -122,9 +122,7 @@ export function take(page, film, scene) {
   const api = {
     page,
     get t() { return t; },
-    /** Let time pass with the screen as it is. */
     hold(seconds) { t += seconds; },
-    /** Hold until this many seconds into the scene (no-op if already past). */
     until(seconds) { if (seconds > t) t = seconds; },
     async start() { await settle(page); await snap(); },
     reveal,
@@ -147,7 +145,6 @@ export function take(page, film, scene) {
       await snap();
       t += after;
     },
-    /** Point at something without clicking. */
     async point(target, { travel = 0.55, scroll = true } = {}) {
       if (scroll) await reveal(target);
       const box = await boxOf(target);
