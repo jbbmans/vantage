@@ -60,7 +60,6 @@ test('a save is refused when a cited record changed, and goes through once the a
   const edited = await page.request.put(`/api/records/activities/${record.id}`, { headers: H, data: { quantity: 400, version: record.version } });
   expect(edited.ok(), await edited.text()).toBeTruthy();
 
-  // Checking a cited entry opens it beside the writing, as it is now, and leaves the text alone.
   await page.getByRole('button', { name: 'A record that will move', exact: true }).click();
   const peek = page.getByRole('dialog', { name: 'A record that will move' });
   await expect(peek.getByText('This changed after you cited it.', { exact: false })).toBeVisible();
@@ -107,7 +106,6 @@ test('a cited record deleted while the author writes stops being cited once they
   await expect(page.getByRole('alert').getByText('This was not saved')).toBeVisible();
   await expect(page.getByText('It was deleted after you cited it.')).toBeVisible();
 
-  // Read, the deleted record is no longer cited, and the save is not refused for it again.
   await page.getByRole('button', { name: 'I have read the updated facts' }).click();
   await expect(page.getByText('One record you cited was deleted or moved, so it is no longer cited.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Save revision' }).click();
@@ -206,7 +204,6 @@ test('the goals list shows 50 at a time, those ending soonest first, with the ac
   await expect(page.getByRole('article')).toHaveCount(50);
   await expect(page.getByRole('heading', { name: 'Paged goal 01' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Paged goal 51' })).toHaveCount(0);
-  // Show more adds the rest, and focus goes to the first goal it added.
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(status).toHaveText('Showing 55 of 55, those ending soonest first.');
   await expect(page.getByRole('article')).toHaveCount(55);
@@ -221,7 +218,6 @@ test('the goals list shows 50 at a time, those ending soonest first, with the ac
 });
 
 test('a report written about somebody is theirs to read, not to rewrite', async ({ page }) => {
-  // The leader writes a report about a Marine in their unit.
   const subjectName = unique('subj');
   await registerAs(page, subjectName, { rank_id: 'Cpl' });
   const subject = await (await page.request.get('/api/me')).json();

@@ -107,7 +107,6 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   await expect(preview).toContainText('$1,250.50');
   expect(previews, 'the first preview').toEqual(['POST']);
   expect(await axe(page), 'the preview').toEqual([]);
-  // Ticking a status keeps it where it is, with focus on it, and the counts follow.
   const research = preview.getByRole('checkbox', { name: /^In research/ });
   await research.focus();
   let answered = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/error-reports/preview');
@@ -178,7 +177,6 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   await expect(rows).toBeHidden();
   await expect(resolved).toBeFocused();
 
-  // How each age was found is written beside it.
   await page.getByRole('button', { name: /^Open: 3, \$950\.00\. Show the rows$/ }).click();
   const open = page.getByRole('dialog', { name: 'Open' });
   await expect(open.getByRole('row').filter({ hasText: 'B-101' })).toContainText('From its opened date');
@@ -202,7 +200,6 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   await groupBy.getByRole('tab', { name: 'Unit or office' }).click();
   await expect(page.getByRole('button', { name: 'Open on this report for G8: 3. Show the rows'})).toBeVisible();
 
-  // The comparison prints, from the report library, with the same figures.
   await page.getByRole('link', { name: 'Print or take a file' }).click();
   const doc = page.locator('article.report-doc');
   await expect(doc.getByRole('heading', { level: 2, name: 'Error report comparison' })).toBeVisible();
@@ -213,7 +210,6 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   expect(await axe(page), 'the comparison in the report library').toEqual([]);
   await page.goBack();
 
-  // A report filed in error is withdrawn with a reason: kept, listed, and in no comparison.
   await expect(page.getByRole('heading', { level: 2, name: `${shown(day(0))} against ${shown(day(7))}` })).toBeVisible();
   const withdrawThis = page.getByRole('button', { name: `Withdraw the report of ${shown(day(0))}` });
   await withdrawThis.click();
@@ -232,7 +228,6 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   // Its Withdraw button is gone with it, so focus goes to the series' heading.
   await expect(page.locator('#series-heading')).toBeFocused();
 
-  // The list of every series, and the page on a phone.
   await page.getByRole('button', { name: 'All error reports' }).click();
   await expect(page.getByRole('button', { name: `Open the ULO reports of ${OPERATOR.unit_name}` })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -289,7 +284,6 @@ test('an NCO of G8 files for a team beneath it, which they do not belong to, and
   await done.getByRole('button', { name: 'Open the comparison' }).click();
   await expect(nco.getByRole('heading', { level: 2, name: `The report of ${shown(day(1))}` })).toBeVisible();
 
-  // Its only report withdrawn, the series still lists it, with why.
   await nco.getByRole('button', { name: `Withdraw the report of ${shown(day(1))}` }).click();
   const withdraw = nco.getByRole('dialog', { name: `Withdraw the report of ${shown(day(1))}?` });
   await withdraw.getByRole('textbox', { name: 'Why' }).fill('Filed for the wrong team');
@@ -299,7 +293,6 @@ test('an NCO of G8 files for a team beneath it, which they do not belong to, and
   await expect(nco.getByText('Filed for the wrong team')).toBeVisible();
   await expect(nco.getByRole('button', { name: 'File a report' })).toBeVisible();
   expect(await axe(nco), 'a series withdrawn in full').toEqual([]);
-  // On a phone its table scrolls in a region that is named and reached by keyboard.
   await nco.setViewportSize({ width: 390, height: 844 });
   const region = nco.getByRole('region', { name: 'Every report filed' });
   await expect(region).toBeVisible();
@@ -385,7 +378,6 @@ test('a long series lists its latest reports, and the rows behind a figure come 
   await expect(rows).toBeHidden();
   await expect(openFigure).toBeFocused();
 
-  // On a phone a figure of millions keeps inside its card, and the page does not scroll sideways.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: /^Value resolved: \$1,111,110\.30/ })).toBeVisible();
   const figures = page.locator('section[aria-labelledby="figures-heading"] button');

@@ -21,7 +21,6 @@ test('a task opens onto its own page and carries a conversation', async ({ page,
   await expect(page).toHaveURL(/\/records\/tasks\/[^/]+$/);
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-  // Both panels the task was missing.
   await expect(page.getByRole('heading', { name: 'Discussion' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
 
@@ -39,7 +38,6 @@ test('a conversation is refused to somebody who cannot read the record itself', 
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
 
-  // A private task belonging to the operator.
   const made = await page.request.post('/api/records/tasks', {
     headers: H,
     data: { title: 'Private tasking', visibility: 'private' },
@@ -86,7 +84,6 @@ test('a project page holds typed work and says where each row came from', async 
   await expect(work.getByText('Ring the comptroller about the mismatch')).toBeVisible();
   await expect(work.getByText('Typed in').first()).toBeVisible();
 
-  // It is on the server, not in the page.
   await page.reload();
   await expect(page.getByText('Ring the comptroller about the mismatch')).toBeVisible();
 });

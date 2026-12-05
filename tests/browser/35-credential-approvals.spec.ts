@@ -48,7 +48,6 @@ test('a temporary password on an account with authority waits for a second staff
   const granted = await page.request.post('/api/platform/staff', { headers: H, data: { username: helper, role: 'support' } });
   expect(granted.ok(), await granted.text()).toBeTruthy();
 
-  // Refused alone: the console asks for approval with a reason instead.
   await openAccounts(page);
   await page.getByLabel('Search accounts').fill(leader);
   const row = page.getByRole('row').filter({ hasText: `@${leader}` });
@@ -67,7 +66,6 @@ test('a temporary password on an account with authority waits for a second staff
   const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
   expect(serious(results.violations)).toEqual([]);
 
-  // The second staff member signs in with their second factor and approves it.
   await helperContext.clearCookies();
   const first = await helperPage.request.post('/api/auth/login', { headers: H, data: { username: helper, password: PASSWORD } });
   const { challenge } = await first.json() as { challenge: string };
@@ -85,7 +83,6 @@ test('a temporary password on an account with authority waits for a second staff
   expect(serious(helperResults.violations)).toEqual([]);
   await helperContext.close();
 
-  // The one who asked carries it out, once.
   await page.reload();
   await confirmSudoIfAsked(page);
   await expect(request).toContainText('Approved');

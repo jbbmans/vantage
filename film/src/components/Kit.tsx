@@ -4,7 +4,6 @@ import { easeOut, p, rand } from '../lib/motion';
 import stills from '../generated/stills.json';
 import { C, FONT, MONO } from '../theme';
 
-/** Dark glass: the film's card material. */
 export function Glass({ children, style, radius = 28, pad = 36 }: { children?: ReactNode; style?: CSSProperties; radius?: number; pad?: number }) {
   return (
     <div style={{
@@ -35,14 +34,12 @@ export function Shot({ src, width, natural, radius = 20, style, glow }: { src: s
 
 export const money = (cents: number, sign = false) => `${sign && cents > 0 ? '+' : cents < 0 ? '−' : ''}$${(Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** A number that rolls up to its value. */
 export function Counter({ to, at, frames = 26, style, format = (n: number) => String(Math.round(n)) }: { to: number; at: number; frames?: number; style?: CSSProperties; format?: (n: number) => string }) {
   const f = useCurrentFrame();
   const k = p(f, at, at + frames, easeOut);
   return <span style={{ fontVariantNumeric: 'tabular-nums', ...style }}>{format(to * k)}</span>;
 }
 
-/** Fades a block in (from below, out of a blur) and optionally out again. */
 export function Reveal({ at, out, children, y = 24, style, dur = 18 }: { at: number; out?: number; children: ReactNode; y?: number; style?: CSSProperties; dur?: number }) {
   const f = useCurrentFrame();
   const i = p(f, at, at + dur, easeOut);

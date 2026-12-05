@@ -41,7 +41,6 @@ test('the audit trail page shows the chain’s head and last anchor, and checks 
   await form.getByRole('button', { name: 'Check anchor' }).click();
   await expect(form.getByRole('alert')).toHaveText('Enter the 64-character hash the anchor names.');
 
-  // The anchor as the SIEM kept it holds; submitted from the keyboard.
   await form.getByLabel('Entry hash').fill(kept.hash);
   await form.getByLabel('Entry hash').press('Enter');
   const status = form.getByRole('status');
@@ -49,7 +48,6 @@ test('the audit trail page shows the chain’s head and last anchor, and checks 
   await expect(status).toContainText(`Entry ${kept.seq}: The entry at that position still carries the anchored hash.`);
   await expect(status).toContainText(/The chain verifies across \d+ entries\./);
 
-  // One that does not match is reported as such, and recorded.
   await form.getByLabel('Entry hash').fill('0'.repeat(64));
   await form.getByRole('button', { name: 'Check anchor' }).click();
   await expect(status).toContainText('The anchor does not hold.');
@@ -58,7 +56,6 @@ test('the audit trail page shows the chain’s head and last anchor, and checks 
   const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
   expect(serious(results.violations)).toEqual([]);
 
-  // Both checks are in the trail.
   const trail = await page.request.get('/api/platform/audit?action=audit_anchor_verified&limit=5', { headers: H });
   const rows = (await trail.json()).rows as Array<{ detail: string; category: string }>;
   expect(rows.slice(0, 2).map((r) => r.category)).toEqual(['enterprise', 'enterprise']);

@@ -91,12 +91,10 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(queued(C)).toBeVisible();
   expect(await axe(lead.page), 'the review queue').toEqual([]);
 
-  // Approved at its calculated points, in one step.
   await queued(A).getByRole('button', { name: `Approve ${A} for 3 points` }).click();
   await toast(lead.page, 'Approved for 3 points.');
   await expect(queued(A)).toHaveCount(0);
 
-  // Returned: it says why, and without a reason nothing is sent.
   await queued(B).getByRole('button', { name: `Return ${B} for correction` }).click();
   const returning = lead.page.getByRole('dialog', { name: 'Return for correction' });
   await expect(returning).toContainText('They read what you write here.');
@@ -108,7 +106,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await toast(lead.page, 'Returned for correction.');
   await expect(queued(B)).toHaveCount(0);
 
-  // Rejected from the duty itself, where every decision open to the reviewer is offered and the history is kept.
   await queued(C).getByRole('button', { name: C, exact: true }).click();
   const deciding = lead.page.getByRole('dialog', { name: C });
   const decision = deciding.getByRole('region', { name: 'Your decision' });
@@ -123,7 +120,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   const history = deciding.getByRole('region', { name: 'Review history' });
   await expect(history).toContainText('Rejected by You');
   await expect(history).toContainText('Not on the duty roster for that day.');
-  // A decision is taken back with a reason, and the duty waits again.
   await decision.getByRole('button', { name: 'Reopen…' }).click();
   const reopening = lead.page.getByRole('dialog', { name: 'Reopen for review' });
   await reopening.getByLabel('Why it is reopened').fill('The roster was amended.');
@@ -137,7 +133,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   lead.page.off('request', countReads);
   expect(listReads, 'duty lists read while deciding from the queue').toEqual([]);
 
-  // The Marine reads why it came back, corrects it, and it goes back for review with the correction.
   await page.goto('/record/duty');
   await expect(page.getByText('1 returned to you')).toBeVisible();
   const mineB = page.getByRole('row').filter({ hasText: B });
@@ -161,7 +156,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(resent.getByRole('region', { name: 'Review history' })).toContainText('Submitted again by You');
   await closeDialogs(page);
 
-  // Back in the queue. Approved at other points: the points and the reason are both asked for, and both are kept.
   await lead.page.goto('/record/duty?who=review');
   await queued(B).getByRole('button', { name: B, exact: true }).click();
   const again = lead.page.getByRole('dialog', { name: B });
@@ -181,7 +175,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(again).toContainText('set apart from the calculated points by you');
   await expect(again).toContainText('Stood on two hours’ notice.');
   await expect(again.getByRole('region', { name: 'Review history' })).toContainText('5 points, set apart from the calculated 3 points');
-  // Changed afterwards, the same way.
   await again.getByRole('region', { name: 'Your decision' }).getByRole('button', { name: 'Change points…' }).click();
   const changing = lead.page.getByRole('dialog', { name: 'Change approved points' });
   await expect(changing.getByLabel('Approved points')).toHaveValue('5');
@@ -192,7 +185,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(again.getByRole('region', { name: 'Review history' })).toContainText('now 4 points; the scoring gave 3 points');
   await closeDialogs(lead.page);
 
-  // The Marine: calculated and approved side by side, and what counts is what was approved.
   await page.goto('/record/duty');
   await expect(page.getByText('9 calculated')).toBeVisible();
   const approvedB = page.getByRole('row').filter({ hasText: B });
@@ -207,7 +199,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   expect(await axe(page), 'an approved duty').toEqual([]);
   await closeDialogs(page);
 
-  // The Marine's page carries the same decisions for the reviewer.
   const me = await (await page.request.get('/api/me')).json();
   const extra = await stand(page, 'DNCO', `Later ${tag}`, 6);
   await lead.page.goto(`/team/${me.user?.id ?? me.id}?tab=duty`);
@@ -288,7 +279,6 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   expect(await axe(lead.page), 'a queue that failed to load').toEqual([]);
   await lead.page.unroute(queueRead);
 
-  // A phone: the queue and a decision fit.
   await stand(page, 'SAF', `Phone ${tag}`, 7);
   await lead.page.setViewportSize({ width: 390, height: 844 });
   await lead.page.goto('/record/duty?who=review');
@@ -384,7 +374,6 @@ test('nobody decides their own duty by reviewing; a role that names Approve own 
   await closeDialogs(page);
   // It is authority over their own duty, and nobody else's: they have no queue.
   await expect(page.getByRole('tab', { name: /^To review/ })).toHaveCount(0);
-  // Their reviewers read whose decision it was.
   await lead.page.goto(`/record/duty?open=${own.id}`);
   await expect(lead.page.getByRole('dialog', { name: `Mine ${tag}` }).getByRole('region', { name: 'Review history' })).toContainText('under their own self-approval authority');
   await lead.context.close();

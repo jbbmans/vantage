@@ -59,7 +59,6 @@ test('Today lists what needs a Marine in one order, eight at first, and keeps wh
   const total = Number((await showAll.textContent())?.match(/\d+/)?.[0]);
   expect(total).toBeGreaterThanOrEqual(10);
   await expect(page.getByRole('main')).toContainText(`${total} things need you, 1 of them overdue. 1 is waiting on someone else.`);
-  // Each stretch under its own heading, in the order to take it.
   await expect(needs.getByRole('heading', { level: 3 })).toHaveText(['Overdue', 'Due soon', 'In your hands']);
   const rows = needs.getByRole('listitem');
   await expect(rows).toHaveCount(8);
@@ -68,7 +67,6 @@ test('Today lists what needs a Marine in one order, eight at first, and keeps wh
   await expect(rows.nth(1)).toContainText(soon);
   await expect(rows.nth(2)).toContainText(urgent);
 
-  // Eight at first; Show all opens the rest and Show fewer closes them again.
   await expect(showAll).toHaveAttribute('aria-expanded', 'false');
   await showAll.click();
   await expect(rows).toHaveCount(total);

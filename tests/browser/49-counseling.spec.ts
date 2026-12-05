@@ -44,7 +44,6 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   const id = await marine(page, lead.page);
   const summary = `Discussed the GTCC delinquency report ${unique('s')}`;
 
-  // The counselor writes a draft: only they see it
   await lead.page.goto(`/team/${id}?tab=counseling`);
   await lead.page.getByRole('button', { name: 'New counseling' }).first().click();
   const form = lead.page.getByRole('dialog', { name: /New counseling for Marine/ });
@@ -70,7 +69,6 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   expect(listed.total, JSON.stringify(listed)).toBe(0);
   expect(JSON.stringify(listed.rows)).not.toContain(summary);
 
-  // Shared for review: the Marine reads it and answers in its comments, but cannot acknowledge a draft
   await card.getByRole('button', { name: 'Share with Marine' }).click();
   await toast(lead.page, 'Shared with the Marine for review.');
   await expect(card.getByText('Shared for review', { exact: true })).toBeVisible();
@@ -89,7 +87,6 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   expect(await axe(page), 'a counseling shared for review').toEqual([]);
   await page.keyboard.press('Escape');
 
-  // Finalized, after saying what that means; then the Marine acknowledges what they read
   await card.getByRole('button', { name: 'Finalize' }).click();
   const ask = lead.page.getByRole('dialog', { name: 'Finalize this counseling?' });
   await expect(ask).toContainText('change only by amendment');
@@ -124,7 +121,6 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await page.keyboard.press('Escape');
   await expect(row.getByText('Acknowledged', { exact: true })).toBeVisible();
 
-  // Amended: what changed and why is kept; the Marine acknowledges the new text
   await lead.page.reload();
   await card.getByRole('button', { name: 'Amend…' }).click();
   const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
@@ -154,7 +150,6 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await view.getByRole('button', { name: 'Acknowledge' }).click();
   await toast(page, 'Acknowledged.');
 
-  // Print opens the worksheet laid out for paper, in its own tab, without the app around it
   const opened = page.context().waitForEvent('page');
   await view.getByRole('button', { name: 'Print' }).click();
   const printed = await opened;
@@ -189,7 +184,6 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   const bytes = await (await import('node:fs/promises')).readFile((await file.path())!);
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
 
-  // On paper: the buttons are gone, and Chromium prints it on Letter, upright.
   await printed.emulateMedia({ media: 'print' });
   await expect(printed.getByRole('toolbar', { name: 'Print' })).toBeHidden();
   // The handling line heads and foots every printed page, as the PDF's does.
@@ -205,12 +199,10 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   expect(paper, 'Letter, portrait').toMatch(/\/MediaBox\s*\[\s*0 0 612 792\s*\]/);
   await printed.emulateMedia({ media: 'screen' });
 
-  // The text it replaced reads as it was, and says it was replaced.
   await printed.goto(`${new URL(printed.url()).pathname}?revision=1`);
   await expect(printed.getByText(/^REVISION 1 OF 2 - REPLACED BY AN AMENDMENT/)).toBeVisible();
   await expect(printed.getByRole('article', { name: 'Counseling worksheet' })).toContainText('by the 15th');
 
-  // On a phone, the worksheet and the counseling list fit the width.
   await printed.setViewportSize({ width: 390, height: 844 });
   await noSidewaysScroll(printed, 'the worksheet at 390px');
   await printed.close();
@@ -238,12 +230,10 @@ test('a counseling still in draft is no such record to its Marine, and their own
   await expect(page.getByText('Could not prepare the worksheet')).toBeVisible();
   expect((await page.request.get(`/api/records/counselings/${draft.id}/worksheet`, { headers: H })).status()).toBe(404);
 
-  // A Marine's own notes save as they always have, and say they are self-recorded.
   await page.goto('/career/counseling');
   await page.getByRole('button', { name: 'New counseling' }).first().click();
   const form = page.getByRole('dialog', { name: 'New counseling' });
   await expect(form.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
-  // With no summary it is refused at the Summary, which takes focus and says why once.
   await form.getByRole('button', { name: 'Add counseling' }).click();
   await expect(form.getByLabel('Summary')).toBeFocused();
   await expect(form.getByLabel('Summary')).toHaveAttribute('aria-invalid', 'true');
@@ -267,7 +257,6 @@ test('a counseling still in draft is no such record to its Marine, and their own
   await expect(view.getByRole('article', { name: 'Counseling worksheet' })).toContainText('No counselor finalized or signed them in Vantage.');
   expect(await axe(page), 'own counseling notes').toEqual([]);
 
-  // Its counselor shares the draft from its form on their own counseling list: the list says where it now stands.
   await lead.page.goto('/career/counseling');
   const mine = lead.page.getByRole('row').filter({ hasText: 'Draft only the counselor sees' });
   await expect(mine.getByText('Draft', { exact: true })).toBeVisible();

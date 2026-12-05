@@ -27,7 +27,6 @@ test('Unit Instance operations lists each Unit Instance, opens one, and reads cl
   await openAdmin(page, 'instances', 'Unit Instance operations');
   await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Instance operations' })).toBeVisible();
   await expect(panel(page, 'The service they run on')).toContainText(/runs Vantage \d+\.\d+\.\d+ at schema \d+/);
-  // Each schema upgrade, table by table, is on the Database page, one link away.
   await expect(panel(page, 'The service they run on').getByRole('link', { name: 'Database page', exact: true })).toBeVisible();
   const list = panel(page, 'Unit Instances');
   await list.getByRole('textbox', { name: 'Find a Unit Instance' }).fill('G-8');
@@ -85,7 +84,6 @@ test('a feature withheld from one Unit Instance shows in both consoles and is gi
   await expect(row).toBeVisible();
   expect(await axe(page)).toEqual([]);
 
-  // The Unit Manager console says what Vantage turned off, and why.
   await page.goto('/console/G8/operations');
   await confirmSudoIfAsked(page);
   await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();

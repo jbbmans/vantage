@@ -54,7 +54,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   await expect(page.getByText('No duty recorded')).toBeVisible();
   expect(await axe(page), 'the duty page').toEqual([]);
 
-  // The form says what Vantage will record before anything is sent.
   await page.getByRole('button', { name: 'Record duty' }).first().click();
   const form = page.getByRole('dialog', { name: 'Record duty' });
   await expect(form.getByRole('combobox', { name: 'Unit' })).toContainText('G8');
@@ -69,7 +68,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   await form.getByRole('checkbox', { name: /^Holiday/ }).check();
   await expect(preview).toContainText('Holiday');
   expect(await axe(page), 'the duty form').toEqual([]);
-  // A time it cannot read is said at the field, and nothing is sent.
   await form.getByLabel('End time').fill('25:99');
   await form.getByRole('button', { name: 'Record duty' }).click();
   await expect(form.getByRole('alert').first()).toContainText('Use a 24-hour time');
@@ -77,7 +75,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   await form.getByRole('button', { name: 'Record duty' }).click();
   await toast(page, 'Duty recorded and submitted for review.');
 
-  // It opens once saved: what it ran to, how it was scored, and where it stands.
   const view = page.getByRole('dialog', { name: 'Barracks Duty' });
   await expect(view).toBeVisible();
   await expect(view).toContainText('Submitted');
@@ -91,7 +88,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   await expect(edit.getByRole('region', { name: 'What Vantage will record' })).toContainText('18 h');
   await edit.getByRole('button', { name: 'Save changes' }).click();
   await toast(page, 'Duty updated.');
-  // It opens again, as saved.
   await expect(page.getByRole('dialog', { name: 'Barracks Duty' })).toContainText('18 h · 1 duty day · overnight');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -99,7 +95,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   await expect(barracks).toContainText('18 h');
   await expect(barracks).toContainText('Submitted');
 
-  // The activity that was duty: recorded as duty with its type and times; the suggestion goes, and undo puts it back.
   await suggestions.getByRole('button', { name: 'Record as duty' }).click();
   const move = page.getByRole('dialog', { name: 'Record this activity as duty' });
   await expect(move.getByLabel('Title')).toHaveValue('Stood DNCO for the battalion');
@@ -116,7 +111,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   await expect(page.getByRole('row').filter({ hasText: 'Stood DNCO for the battalion' })).toContainText('12 h');
   await expect(page.getByRole('region', { name: /reads like duty you stood/ })).toHaveCount(0);
 
-  // Deleted, with undo.
   await barracks.getByRole('button', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete this duty?' }).or(page.getByRole('dialog', { name: 'Delete this duty?' }));
   await confirm.getByRole('button', { name: /^(Delete|Confirm)/ }).click();
@@ -133,7 +127,6 @@ test('a Marine records duty, sees what it ran to before sending it, corrects it,
   const practice = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa', 'best-practice']).analyze();
   expect(practice.violations.map((v) => v.id), 'the duty table’s headers').not.toContain('empty-table-header');
 
-  // A phone: the page and the form fit.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/record/duty');
   await expect(page.getByRole('heading', { name: 'Duty', level: 1 })).toBeVisible();
@@ -224,7 +217,6 @@ test('a long duty record reads a page at a time and can be narrowed; a link open
   await expect(page.getByRole('status').filter({ hasText: 'Showing 60 of 60, newest first.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
 
-  // Narrowed by status and by period, each a labelled choice; a choice that leaves nothing says so and clears.
   const narrow = page.getByRole('group', { name: 'Narrow the list' });
   await narrow.getByRole('combobox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Approved' }).click();

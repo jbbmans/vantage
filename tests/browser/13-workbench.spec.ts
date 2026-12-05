@@ -34,11 +34,9 @@ test('a spreadsheet is imported through the wizard, and the preview is shown bef
   await expect(dialog.getByLabel('Heading row')).toHaveValue('1');
   await dialog.getByRole('button', { name: 'Next' }).click();
 
-  // Step three: the mapping, guessed from the headings and correctable.
   await expect(dialog.getByLabel('Which column identifies each row')).toBeVisible();
   await dialog.getByRole('button', { name: 'Preview' }).click();
 
-  // Step four: exactly what will happen, before it happens.
   await expect(dialog.getByText('New', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: /Import 3 rows/ })).toBeVisible();
   await dialog.getByRole('button', { name: /Import 3 rows/ }).click();
@@ -170,12 +168,10 @@ test('KB-10/F5: the queue is one table, sorted from its headers without losing f
   await expect(main.getByRole('region', { name: 'Work queue rows' })).not.toHaveAttribute('aria-busy');
   await expect(main.getByRole('table')).toHaveCSS('opacity', '1');
 
-  // A checkbox says which case it selects.
   await expect(main.getByRole('checkbox', { name: 'Select WB-101, Reconcile a reimbursable order' })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await noSidewaysScroll(page, 'the queue');
 
-  // The identifier is a link: Tab reaches it, a screen reader lists it, and Enter opens the case.
   await main.getByRole('link', { name: 'WB-101', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/work\/items\//);
@@ -202,7 +198,6 @@ test('KB-03: the queue’s single keys act only in its rows, and not at all once
   await page.waitForTimeout(300);
   expect(claims).toEqual([]);
 
-  // In the rows, j moves focus to the next case, and c claims the case in focus.
   const index = Number(await main.getByRole('row').filter({ has: page.getByRole('link', { name: 'WB-101', exact: true }) }).getAttribute('data-index'));
   await first.focus();
   await page.keyboard.press('j');
@@ -213,7 +208,6 @@ test('KB-03: the queue’s single keys act only in its rows, and not at all once
   expect(claims).toHaveLength(1);
 
   try {
-    // Turned off, the queue's keys are gone with the rest, and so is the line that offers them.
     expect((await page.request.put('/api/me/prefs', { headers: H, data: { shortcuts: false } })).ok()).toBeTruthy();
     await page.reload();
     await expect(first).toBeVisible();

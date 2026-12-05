@@ -106,7 +106,6 @@ export function cursorAt(take: Take, t: number) {
   return { x, y, press, visible, ripples };
 }
 
-/** A key shown on screen while it is pressed. */
 export function keysAt(take: Take, t: number) {
   return (take.events.filter((e) => e.type === 'key') as Array<Extract<TakeEvent, { type: 'key' }>>)
     .filter((e) => t >= e.t - 0.15 && t <= e.t + 1.3)

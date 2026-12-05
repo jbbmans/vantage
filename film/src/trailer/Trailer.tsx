@@ -12,11 +12,9 @@ import { film, localCards, type TScene } from '../timeline';
 import { DB, FONT, MONO, SERIF } from '../theme';
 
 /**
- * The trailer (ADR-0036). The application in its own frame: the coat's navy, a gold eyebrow naming each of the
- * ten outcomes, the gold-over-scarlet piping the application draws under every page title, and the real application in
- * a window beneath, the camera pushing in on what the words are about. Every product shot is marked as demo data, and the
- * end card says what the application's own footer says. No address, no sign-up: this is an application a command runs,
- * not a site.
+ * The trailer (ADR-0036): the real application in a window on the coat's navy. Every product shot is marked as demo
+ * data, and the end card says what the application's own footer says. No address, no sign-up: this is an application a
+ * command runs, not a site.
  */
 
 const PLATE_W = 1400;
@@ -51,7 +49,6 @@ export function Trailer() {
     <AbsoluteFill style={{ background: DB.deep, fontFamily: FONT }}>
       <Ground />
 
-      {/* The cold open: one line, in the serif of a page title. */}
       <Sequence from={open.from} durationInFrames={open.to - open.from + 10} name="open">
         <Opening scene={open} />
       </Sequence>
@@ -60,7 +57,6 @@ export function Trailer() {
         <TitleCard out={title.to - title.from - 12} />
       </Sequence>
 
-      {/* The window rises in under the first outcome and leaves as one piece before the end card. */}
       <Sequence from={windowFrom} durationInFrames={end.from - windowFrom + 30} name="window">
         <Stage leaveAt={end.from - windowFrom}>
           <Plate />
@@ -75,7 +71,6 @@ export function Trailer() {
         </Stage>
       </Sequence>
 
-      {/* The masthead: eyebrow, words, piping and the ten marks. */}
       <Sequence from={first.from} durationInFrames={end.from - first.from} name="masthead">
         <Masthead shots={shots} outcomes={outcomes} origin={first.from} total={end.from - first.from} />
       </Sequence>
@@ -98,7 +93,6 @@ export function Trailer() {
   );
 }
 
-/** The coat: deep navy, lifted a little towards the top, as the masthead is. */
 function Ground() {
   const f = useCurrentFrame();
   const drift = Math.sin(f / 240) * 3;
@@ -111,7 +105,6 @@ function Ground() {
   );
 }
 
-/** The application's piping: a gold pinline over a scarlet stripe, drawn in from the left. */
 function Piping({ width, at = 0, style }: { width: number; at?: number; style?: CSSProperties }) {
   const f = useCurrentFrame();
   const k = p(f, at, at + 28, easeInOut);
@@ -169,7 +162,6 @@ function Stage({ leaveAt, children }: { leaveAt: number; children: ReactNode }) 
   );
 }
 
-/** The window: no browser chrome, a gold hairline and a deep navy shadow, as a plate on the coat. */
 function Plate() {
   return (
     <div style={{
@@ -190,8 +182,8 @@ function Footage({ takeKey, fadeIn, offset }: { takeKey: string; fadeIn: boolean
 }
 
 /**
- * The eyebrow names the outcome on screen (gold, with a short rule, as on every page's masthead); the ten marks say
- * how far through the ten the film is; "Demo data" stands beside them the whole time the application is on screen.
+ * The eyebrow names the outcome on screen; the ten marks say how far through the ten the film is; "Demo data" stands
+ * beside them the whole time the application is on screen.
  */
 function Masthead({ shots, outcomes, origin, total }: { shots: TScene[]; outcomes: TScene[]; origin: number; total: number }) {
   const f = useCurrentFrame();

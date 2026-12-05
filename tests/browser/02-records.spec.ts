@@ -127,7 +127,6 @@ test('the task groups count every task, not only the page loaded, and Today says
     ...[1, 2, 3].map((n) => ({ title: `Overdue paged task ${n}`, due_date: `2020-01-0${n}` })),
     ...Array.from({ length: 98 }, (_, i) => ({ title: `Later paged task ${String(i + 1).padStart(3, '0')}` })),
   ].map((t) => ({ ...t, status: 'planned', priority: 'medium' })));
-  // And 101 active goals, every one closing within the fortnight.
   await make(page, 'goals', Array.from({ length: 101 }, (_, i) => ({
     title: `Closing goal ${String(i + 1).padStart(3, '0')}`, status: 'active', current_value: 1, target_value: 10, period_start: inDays(-30), period_end: inDays(5),
   })));
@@ -143,7 +142,6 @@ test('the task groups count every task, not only the page loaded, and Today says
   await expect(group('Later').locator('header .fig')).toHaveText('98');
   await expect(page.getByRole('link', { name: /^Tasks\s*101$/ }).first()).toBeVisible();
 
-  // Show more adds the next page under the last task, and focus goes to the first task it added.
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(status).toHaveText('Showing 100 of 101, soonest due first.');
   await expect(group('Later').getByRole('listitem')).toHaveCount(97);
@@ -152,7 +150,6 @@ test('the task groups count every task, not only the page loaded, and Today says
   await expect(status).toHaveText('Showing 101 of 101, soonest due first.');
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
 
-  // Today reads the 100 due soonest, so the overdue ones are there, and it says there are more and where they all are.
   await page.goto('/');
   await expect(page.getByText('Overdue paged task 1')).toBeVisible();
   await expect(page.getByText('You hold 101 open tasks. Today reads the 100 due soonest.')).toBeVisible();
@@ -186,7 +183,6 @@ test('a project counts what is filed under it on the server, and its tasks open 
   await expect(card('Filed project')).toContainText('1 of 2 tasks done · 1 activity');
   await expect(card('Other project')).toContainText('No tasks yet · 0 activities');
 
-  // Its tasks: the server reads the project's open ones, and the filter names it.
   await card('Filed project').getByRole('button', { name: 'View tasks' }).click();
   await expect(page).toHaveURL(new RegExp(`/work/tasks\\?project=${filed.id}$`));
   const filter = page.getByRole('combobox', { name: 'Project filter' });
@@ -199,13 +195,11 @@ test('a project counts what is filed under it on the server, and its tasks open 
   await expect(page.getByRole('link', { name: 'Filed task done' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Unfiled task 01' })).toHaveCount(0);
 
-  // Completed ones too: the server sends them, and they show in their own group with its count.
   await page.getByLabel('Show completed').check();
   await expect(status).toHaveText('Showing 2 of 2, soonest due first.');
   await expect(group('Completed').getByRole('link', { name: 'Filed task done' })).toBeVisible();
   await expect(group('Completed').locator('header .fig')).toHaveText('1');
 
-  // Every project's: the filter keeps focus and its choices while it changes, and the server reads all 52 tasks.
   await filter.click();
   await page.getByRole('option', { name: 'All projects' }).click();
   await expect(page).toHaveURL(/\/work\/tasks$/);
@@ -224,7 +218,6 @@ test('a project counts what is filed under it on the server, and its tasks open 
 });
 
 test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field, and closing gives focus back', async ({ page }) => {
-  // Log activity, opened with N: an empty save marks the text box, and closing goes back to the Log activity button.
   await page.goto('/record/activities');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.keyboard.press('n');
@@ -236,13 +229,11 @@ test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field,
   await expect(log).toBeHidden();
   const logButton = page.locator('button[aria-label="Log activity"]').filter({ visible: true }).first();
   await expect(logButton).toBeFocused();
-  // Opened from that button, it gives focus back to it.
   await page.keyboard.press('Enter');
   await expect(log).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(logButton).toBeFocused();
 
-  // An activity with no title.
   await page.goto('/records?period=all');
   const newActivity = page.getByRole('button', { name: 'New activity' });
   await newActivity.click();
@@ -253,7 +244,6 @@ test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field,
   await expect(activity).toBeHidden();
   await expect(newActivity).toBeFocused();
 
-  // Training, an award and a goal with nothing in their required fields.
   await page.goto('/career/training');
   await page.getByRole('button', { name: 'New training' }).first().click();
   const training = page.getByRole('dialog', { name: 'New training' });

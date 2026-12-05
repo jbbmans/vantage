@@ -74,7 +74,7 @@ export default defineConfig({
         admin: fileURLToPath(new URL('./admin.html', import.meta.url)),
       },
       output: {
-        // The framework both documents share changes least, so it is cached on its own.
+        // The framework the documents share changes least, so it is cached on its own.
         manualChunks: { react: ['react', 'react-dom', 'react-dom/client', 'react-router-dom'] },
       },
     },

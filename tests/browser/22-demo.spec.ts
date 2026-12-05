@@ -86,7 +86,6 @@ test('a Marine claims, researches, calculates, decides, hands off, and keeps a p
   await page.getByRole('button', { name: 'Record the decision' }).click();
   await expect(page.getByRole('heading', { name: 'Amend the requisition' })).toBeVisible();
 
-  // Hand it to the section lead with a note.
   await page.getByRole('button', { name: 'Hand off' }).click();
   const dialog = page.getByRole('dialog', { name: 'Hand this off' });
   await dialog.getByRole('combobox', { name: 'To', exact: true }).click();
