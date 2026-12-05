@@ -1,0 +1,89 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useToast } from '@/components/ui/toast';
+import { invalidateImported } from '@/lib/queries';
+import * as api from '@/lib/api';
+import { IMPORT_TABLES, type ImportPlanBody, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome } from '../../../shared/recordTransfer';
+
+const ATTENTION: RowOutcome[] = ['problem', 'duplicate', 'update'];
+
+export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) => void) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [review, setReview] = useState<ImportReview | null>(null);
+  const [plan, setPlan] = useState<ImportPlanBody>({});
+  const [busy, setBusy] = useState<'stage' | 'plan' | 'commit' | 'undo' | null>(null);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'all' | 'attention'>('all');
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [mappingOpen, setMappingOpen] = useState<string | null>(null);
+  const resultHeading = useRef<HTMLHeadingElement | null>(null);
+  const reset = () => { setReview(null); setPlan({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
+  useEffect(() => { if (!open) { setReview(null); setPlan({}); setError(''); setOpenRow(null); setMappingOpen(null); } }, [open]);
+  // The import button that held focus is gone once it ran: focus goes to what it did.
+  const done = review && review.status !== 'staged';
+  useEffect(() => { if (done) { const t = window.setTimeout(() => resultHeading.current?.focus(), 0); return () => window.clearTimeout(t); } }, [done]);
+
+  const refresh = () => invalidateImported(qc);
+
+  // Only the review of the latest choice is shown, and Import waits for it: an earlier answer arriving late is dropped.
+  const latest = useRef(0);
+  const stage = async (file: File) => {
+    latest.current += 1;
+    setError(''); setBusy('stage');
+    try { const r = await api.stageRecordImport(file); setReview(r); setPlan({}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
+    catch (e) { setError(api.errorText(e)); }
+    finally { setBusy(null); }
+  };
+  const replan = async (next: ImportPlanBody) => {
+    if (!review) return;
+    const asked = ++latest.current;
+    setPlan(next); setBusy('plan');
+    try { const r = await api.planRecordImport(review.id, next); if (asked === latest.current) setReview(r); }
+    catch (e) { if (asked === latest.current) toast.error(api.errorText(e)); }
+    finally { if (asked === latest.current) setBusy(null); }
+  };
+  const choose = (ref: string, choice: NonNullable<ImportPlanBody['rows']>[string]) => {
+    const was = plan.rows?.[ref];
+    // Each correction adds to the ones before it: fixing the field a fix revealed keeps the field fixed first.
+    const fix = choice.fix ? { ...was?.fix, ...choice.fix } : was?.fix;
+    return replan({ ...plan, rows: { ...plan.rows, [ref]: { ...was, ...choice, ...(fix ? { fix } : {}) } } });
+  };
+  const commit = async () => {
+    if (!review) return;
+    setBusy('commit');
+    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update } }); setReview(r); refresh(); toast.success('Imported.'); }
+    catch (e) {
+      toast.error(api.errorText(e));
+      // The account changed since the review: show the review as it is now.
+      if (e instanceof api.ApiError && e.code === 'import_changed') { try { setReview(await api.planRecordImport(review.id, plan)); } catch { /* the toast said it */ } }
+    }
+    finally { setBusy(null); }
+  };
+  const undo = async () => {
+    if (!review) return;
+    setBusy('undo');
+    try { setReview(await api.undoRecordImport(review.id)); refresh(); toast.success('Import undone.'); }
+    catch (e) { toast.error(api.errorText(e)); }
+    finally { setBusy(null); }
+  };
+  // A file read and not imported is let go: it would lapse on its own, and only one waits at a time.
+  const release = async () => { if (review?.status === 'staged') { try { await api.cancelRecordImport(review.id); } catch { /* it lapses on its own */ } } };
+  const close = async () => { await release(); onOpenChange(false); };
+
+  const groups = useMemo(() => {
+    const rows = (review?.rows ?? []).filter((r) => filter === 'all' || ATTENTION.includes(r.outcome) || r.suggestion);
+    const by = new Map<ImportTable, ImportReviewRow[]>();
+    for (const r of rows) by.set(r.as, [...(by.get(r.as) ?? []), r]);
+    return [...by.entries()].sort(([a], [b]) => IMPORT_TABLES.indexOf(a) - IMPORT_TABLES.indexOf(b));
+  }, [review, filter]);
+  const writes = review ? review.counts.new + review.counts.update : 0;
+  const profileWrites = review?.profile?.changes.filter((c) => c.action === 'fill' || c.action === 'replace').length ?? 0;
+  const fileWrites = review?.attachments.included ?? 0;
+  const suggested = review?.rows.filter((r) => r.suggestion && r.as === 'activities' && (r.outcome === 'new' || r.outcome === 'update')).length ?? 0;
+
+  return {
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, commit, undo, release,
+    close, groups, writes, profileWrites, fileWrites, suggested,
+  };
+}
