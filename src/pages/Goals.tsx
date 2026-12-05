@@ -1,44 +1,26 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Target, Sparkles, Info, ArrowRight } from 'lucide-react';
-import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, Badge, Progress, NumberInput, Segmented, Skeleton } from '@/components/ui/primitives';
+import { Plus, Target, Sparkles, ArrowRight } from 'lucide-react';
+import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Segmented, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { useToast } from '@/components/ui/toast';
 import RecordDialog, { missing } from '@/components/RecordDialog';
-import { DraftStrip, useResumeDraft } from '@/components/FormDrafts';
+import { DraftStrip } from '@/components/FormDrafts';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { AiAction } from '@/components/AiPanel';
 import { track } from '@/lib/telemetry';
-import { DateText, StatusBadge, onText } from '@/components/common';
+import { DateText, onText } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
-import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
-import { can, unitsWith, useDeleteRecord, useRestoreRecord, useIdentity, usePrefs, useMetrics, useGoalContributors, useMetricsReport, useRecordPages, useTeam } from '@/lib/queries';
+import { PagedFooter, RefreshFailed } from '@/components/PagedList';
+import { useGoalContributors } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { GOAL_TYPES, GOAL_STATUS, categoryNames } from '../../shared/constants';
-import { DEFAULT_PERIOD, formatNumber, formatDollars, rangeForPeriod, dayKey } from '../../shared/metrics';
-import { daysUntil } from '../../shared/evaluationTracks';
-import { quantityMetricId, canonicalMetricId, goalPace, type Pace } from '../../shared/metricEngine';
+import { formatNumber, formatDollars } from '../../shared/metrics';
 import { PERMISSIONS } from '../../shared/permissions';
-import { humanize, cn, shortName, todayIso } from '@/lib/utils';
+import { humanize } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
-import { usePlace } from '@/lib/place';
-
-interface GoalDraft {
-  id?: string; version?: number; title: string; description: string; type: string; category: string | null;
-  metric: string; metric_id: string | null; direction: string; aggregation: string; measure_scope: string;
-  baseline_value: number | string; current_value: number | string; target_value: number | string;
-  unit_label: string; status: string; period_start: string; period_end: string;
-  visibility: 'private' | 'unit'; unit_id: string | null; assignee_id?: string | null;
-  /** What the assignee is told with a new assignment (ADR-0031): sent only with one, and kept in a saved draft. */
-  assignment_note?: string;
-}
-
-const DIRECTION_OPTIONS = [
-  { value: 'increase', label: 'Increase toward the target' },
-  { value: 'decrease', label: 'Reduce toward the target' },
-  { value: 'threshold', label: 'Reach at least the target' },
-  { value: 'completion', label: 'Done or not done' },
-];
+import { DIRECTION_OPTIONS, type GoalDraft } from './goals/common';
+import { useGoalsPage } from './goals/useGoalsPage';
+import { GoalCard } from './goals/GoalCard';
 
 const AGGREGATION_OPTIONS = [
   { value: 'sum', label: 'Add them up' },
@@ -49,73 +31,11 @@ const AGGREGATION_OPTIONS = [
   { value: 'distinct', label: 'Count how many outcomes' },
 ];
 
-/** What focus goes to on a goal: its title, which names it. */
-const goalFocus = (id: string) => `goal-${id}`;
-
-const PACE: Record<Pace, { label: string; tone: string }> = {
-  ahead: { label: 'Ahead of pace', tone: 'text-good' },
-  on: { label: 'On pace', tone: 'text-ink-2' },
-  behind: { label: 'Behind pace', tone: 'text-warn' },
-};
-
 export default function Goals() {
-  const place = usePlace();
-  const cfg = useMetrics();
-  const toast = useToast();
-  const { data: identity } = useIdentity();
-  const prefs = usePrefs();
-  const [filter, setFilter] = useState<'active' | 'all'>('active');
-  // A page at a time, those ending soonest first (ADR-0032 §1): the server keeps only the active ones when that is the view.
-  const goalList = useRecordPages('goals', { status: filter });
-  const { rows: list, showMore } = usePagedRows(goalList, goalFocus);
-  const remove = useDeleteRecord('goals');
-  const restore = useRestoreRecord('goals');
-  const [draft, setDraft] = useState<GoalDraft | null>(null);
-  const [confirm, setConfirm] = useState<any>(null);
-  const [counted, setCounted] = useState<any>(null);
-  const me = identity?.user.id;
-  // A leader assigns a shared goal to a member of its unit, as a task is assigned (ADR-0031: with a note if they like).
-  const { data: team } = useTeam(Boolean(identity?.canLead));
-  const roster: any[] = team?.roster || [];
-  const canAssign = unitsWith(identity, PERMISSIONS.CREATE_SHARED_GOALS).length > 0;
-  const nameOf = (id: string) => { const p = roster.find((r) => r.id === id); return p ? shortName(p) : 'a teammate'; };
-
-  const yearParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD); return { from: dayKey(r.start), to: dayKey(r.end), scope: 'me' }; }, []);
-  const catalogQuery = useMetricsReport(yearParams);
-  const metricOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const t of cfg.value_types) seen.set(`money:${t.key}`, `${cfg.currency_label}, ${t.label}${t.summable ? '' : ' (tracked separately)'}`);
-    seen.set('duration:hours', 'Hours logged');
-    for (const entry of catalogQuery.data?.catalog || []) if (!seen.has(entry.metricId)) seen.set(entry.metricId, entry.metricLabel);
-    for (const unit of cfg.unit_suggestions) {
-      const id = quantityMetricId(unit);
-      if (!seen.has(id)) seen.set(id, unit);
-    }
-    return [...seen.entries()].map(([value, label]) => ({ value, label }));
-  }, [cfg, catalogQuery.data]);
-
-  const blankGoal = (): GoalDraft => ({
-    title: '', description: '', type: 'quarterly', category: null,
-    metric: 'manual', metric_id: null, direction: 'increase', aggregation: 'sum', measure_scope: 'subject',
-    baseline_value: 0, current_value: 0, target_value: '', unit_label: '',
-    status: 'active', period_start: todayIso(), period_end: '',
-    visibility: prefs.defaultVisibility || 'private', unit_id: identity?.homeUnitId || null,
-  });
-  const newGoal = () => setDraft(blankGoal());
-  // A goal saved as a draft (ADR-0030) opens here from ?draft=, as the form it was saved from.
-  const restoreGoal = (p: Record<string, unknown>) => ({ ...blankGoal(), ...p }) as GoalDraft;
-  const resume = useResumeDraft('goal', (d) => setDraft(restoreGoal(d.payload)));
-
-  const canEditRow = (r: any) => r.user_id === me || can(identity, PERMISSIONS.MANAGE_RECORDS, r.unit_id);
-  // Whom the form assigns the goal to, by name, when that is someone else and not who the goal already had: the only time
-  // it takes an assignment note.
-  const newAssignee = (d: GoalDraft) => {
-    const before = d.id ? list.find((g) => g.id === d.id)?.assignee_id ?? null : null;
-    return canAssign && d.visibility === 'unit' && d.assignee_id && d.assignee_id !== me && d.assignee_id !== before ? nameOf(d.assignee_id) : null;
-  };
-  // "21 of 30 UMTs", "60 of 100% complete": the unit once, on the target, and a percent sign against its number.
-  const bare = (g: { metric_id?: string | null }, n: number) => (String(g.metric_id || '').startsWith('money:') ? formatDollars(n) : formatNumber(n));
-  const format = (g: { metric_id?: string | null; unit_label?: string | null }, n: number) => (String(g.metric_id || '').startsWith('money:') || !g.unit_label ? bare(g, n) : `${formatNumber(n)}${String(g.unit_label).startsWith('%') ? '' : ' '}${g.unit_label}`);
+  const {
+    place, cfg, toast, identity, filter, setFilter, goalList, list, showMore, remove, restore, draft, setDraft, confirm, setConfirm, counted, setCounted, me, roster,
+    canAssign, nameOf, metricOptions, newGoal, restoreGoal, resume, canEditRow, newAssignee,
+  } = useGoalsPage();
 
   return (
     <div className="page">
@@ -132,69 +52,7 @@ export default function Goals() {
         <div className="card"><EmptyState icon={Target} title={filter === 'active' ? 'No active goals' : 'No goals yet'} description="Pick one number you want to move this quarter, in the unit the work is measured in." action={<Button variant="primary" onClick={newGoal}>New goal</Button>} /></div>
       ) : (
         <><RefreshFailed list={goalList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {list.map((g) => {
-            const p = g.progress || { current: Number(g.current_value) || 0, percent: 0, met: false, auto: false, basis: '', measuresEntries: false, outcomes: 0 };
-            const days = daysUntil(g.period_end);
-            const pace = goalPace(g, p);
-            return (
-              <article key={g.id} className="card card-hover p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 id={goalFocus(g.id)} tabIndex={-1} className="text-base font-semibold text-ink outline-none focus-visible:underline">{g.title}</h3>
-                    <p className="mt-0.5 text-xs text-ink-3">
-                      {humanize(g.type)}
-                      {p.auto ? ` · ${DIRECTION_OPTIONS.find((d) => d.value === g.direction)?.label || 'Tracked automatically'}` : ' · Tracked by hand'}
-                      {g.category ? ` · ${g.category}` : ''}
-                    </p>
-                  </div>
-                  <StatusBadge value={g.status} />
-                </div>
-                {g.description && <p className="mt-2 text-sm text-ink-2">{g.description}</p>}
-
-                {p.measuresEntries && (
-                  <p className="mt-2 flex items-start gap-2 rounded-md border border-warn/40 bg-warn/5 px-2.5 py-2 text-xs text-ink">
-                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
-                    This goal counts entries, not outcomes. Its recorded value is kept. Set a new one on what the work produced.
-                  </p>
-                )}
-
-                <div className="mt-3">
-                  <div className="flex items-baseline justify-between text-sm">
-                    <span className="fig font-semibold text-ink">
-                      {g.target_value != null && g.direction !== 'completion'
-                        ? <>{bare(g, p.current)}<span className="font-normal text-ink-3"> of {format(g, Number(g.target_value))}</span></>
-                        : format(g, p.current)}
-                    </span>
-                    <span className="fig text-xs text-ink-3">
-                      {pace && <span className={cn('font-medium', PACE[pace.pace].tone)} title={`${Math.round(p.percent)}% done with ${pace.expected}% of the period gone`}>{PACE[pace.pace].label} · </span>}
-                      {p.met ? <span className="text-good">Met</span> : `${Math.round(p.percent)}%`}
-                    </span>
-                  </div>
-                  {/* The tick is where an even pace would have it by now. */}
-                  <div className="relative mt-1.5">
-                    <Progress value={p.percent} label={`${g.title}: ${Math.round(p.percent)}%`} tone={p.met ? 'good' : pace ? (pace.pace === 'behind' ? 'warn' : 'accent') : days != null && days < 14 && p.percent < 70 ? 'warn' : 'accent'} />
-                    {pace && <span className="absolute -top-[3px] h-3 w-0.5 -translate-x-1/2 rounded-full bg-ink-3/70" style={{ left: `${pace.expected}%` }} aria-hidden />}
-                  </div>
-                </div>
-
-                {p.basis && <p className="mt-2 text-2xs leading-relaxed text-ink-3">{p.basis}</p>}
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
-                  <span>
-                    {g.period_end ? (
-                      <>Ends <DateText value={g.period_end} />{days != null && g.status === 'active' && <span className={cn('ml-1', days < 0 ? 'text-bad' : days < 14 ? 'text-warn' : '')}>· {days < 0 ? `ended ${-days === 1 ? 'yesterday' : `${-days} days ago`}` : days === 0 ? 'last day' : days === 1 ? '1 day left' : `${days} days left`}</span>}</>
-                    ) : 'No end date'}
-                    {g.visibility === 'unit' && <Badge tone="info" className="ml-2">Shared</Badge>}
-                  </span>
-                  <span className="flex gap-1">
-                    {p.auto && !p.measuresEntries && <Button size="xs" variant="ghost" onClick={() => setCounted(g)}>What counted?</Button>}
-                    {canEditRow(g) && <Button size="xs" variant="ghost" onClick={() => setDraft(toDraft(g))}>Edit</Button>}
-                    {canEditRow(g) && <Button size="xs" variant="ghost" onClick={() => setConfirm(g)}>Delete</Button>}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
+          {list.map((g) => <GoalCard key={g.id} g={g} canEditRow={canEditRow} setCounted={setCounted} setDraft={setDraft} setConfirm={setConfirm} />)}
         </div>
         <PagedFooter list={goalList} shown={list.length} order="those ending soonest first" more="More goals" onMore={showMore} className="card mt-3" /></>
       )}
@@ -322,23 +180,6 @@ function AssignmentNote({ to, value, error, onChange }: { to: string | null; val
   );
 }
 
-function toDraft(g: any): GoalDraft {
-  return {
-    ...g,
-    description: g.description || '',
-    unit_label: g.unit_label || '',
-    period_start: g.period_start || '',
-    period_end: g.period_end || '',
-    target_value: g.target_value ?? '',
-    baseline_value: g.baseline_value ?? 0,
-    current_value: g.current_value ?? 0,
-    // An id saved under an older unit key ("quantity:discrepancie") selects the metric it now goes by.
-    metric_id: g.metric_id ? canonicalMetricId(g.metric_id) : null,
-    direction: g.direction || 'increase',
-    aggregation: g.aggregation || 'sum',
-    measure_scope: g.measure_scope || 'subject',
-  };
-}
 
 function WhatCounted({ goal, onClose }: { goal: any; onClose: () => void }) {
   const query = useGoalContributors(goal.id);

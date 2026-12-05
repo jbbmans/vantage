@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { BookmarkPlus, FileText, Play, Printer, Trash2 } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Panel, Segmented, Select, Skeleton, Switch } from '@/components/ui/primitives';
+import { BookmarkPlus, Play } from 'lucide-react';
+import { Button, Field, Input, Panel, Segmented, Select, Switch } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
-import DownloadMenu, { type DownloadChoice } from '@/components/DownloadMenu';
-import ReportDocumentView from '@/components/ReportDocumentView';
-import { QueryFailure } from '@/components/QueryFailure';
+import type { DownloadChoice } from '@/components/DownloadMenu';
 import { PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
 import { can, useIdentity, useMetrics, useTeam } from '@/lib/queries';
@@ -20,9 +18,11 @@ import { PROCEDURE_LIST } from '../../shared/procedures';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
 import { CUSTOM_PERIOD, rangeProblems } from '../../shared/dateRange';
 import {
-  CASE_STATES, CUSTOM_DATASETS, PERSONNEL_STATUSES, REPORT_FILE_LABELS, REPORT_GROUPS, REPORT_SPECS, REPORT_TYPES, TRAINING_STATUSES, allTables, isReportType, primaryTable,
+  CASE_STATES, CUSTOM_DATASETS, PERSONNEL_STATUSES, REPORT_FILE_LABELS, REPORT_SPECS, TRAINING_STATUSES, allTables, isReportType, primaryTable,
   type ReportDocument, type ReportFileFormat, type ReportSpec, type ReportSubject, type ReportType,
 } from '../../shared/reportCatalog';
+import { ReportNav } from './reportLibrary/ReportNav';
+import { ReportResult } from './reportLibrary/ReportResult';
 
 type Params = Record<string, string>;
 
@@ -148,25 +148,7 @@ export default function ReportLibrary() {
   return (
     <PageShell eyebrow={place.group} title="Report library" lede="Every report Vantage prints and files: yours, a Marine’s you lead, or a unit’s. Choose one, whom it is about and its filters, then print it or take it as a file.">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[17rem_1fr]">
-        <nav aria-label="Reports" className="space-y-4">
-          {REPORT_GROUPS.map((g) => (
-            <div key={g}>
-              <h2 className="eyebrow mb-1.5">{g}</h2>
-              <ul className="space-y-1">
-                {REPORT_TYPES.filter((t) => REPORT_SPECS[t].group === g).map((t) => (
-                  <li key={t}>
-                    <button type="button" aria-current={t === type ? 'true' : undefined} onClick={() => choose(t)}
-                      className={cn('w-full rounded-md border px-3 py-2 text-left transition-colors', t === type ? 'border-accent bg-accent-soft/60' : 'border-line hover:bg-surface-2')}>
-                      <span className="block text-sm font-medium text-ink">{REPORT_SPECS[t].title}</span>
-                      <span className="block text-xs leading-snug text-ink-3">{REPORT_SPECS[t].question}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <SavedReports rows={definitions.data} loading={definitions.isPending} onOpen={open} onDelete={remove} />
-        </nav>
+        <ReportNav type={type} choose={choose} definitions={definitions} open={open} remove={remove} />
 
         <div className="min-w-0 space-y-4">
           <Panel title={spec.title} subtitle={spec.question}>
@@ -249,19 +231,7 @@ export default function ReportLibrary() {
             {!saveParams && !rangeBad ? <p className="mt-2 text-xs text-ink-3" role="note">To save these choices, choose a period: a saved report keeps a period, not the dates in the link.</p> : null}
           </Panel>
 
-          {!ran ? <div className="card"><EmptyState icon={FileText} title="Choose a report and run it" description="It shows here as it prints: its title, whom it is about, the period, the filters, then its figures and tables." /></div>
-            : run.isPending ? <Skeleton className="h-96" />
-              : invalid ? <div className="card" role="alert"><EmptyState title="Change a choice to run the report" description={invalid.message} /></div>
-                : run.error || !doc ? <QueryFailure error={run.error} what="The report" onRetry={() => run.refetch()} denied={{ title: 'Not yours to run', description: api.errorText(run.error) }} /> : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {doc.files.length < 4 ? <p className="mr-auto text-xs text-ink-3">{doc.files.length ? 'A PDF only: a spreadsheet or data file of someone else’s records needs the export permission in every unit the report reads.' : 'No file: taking a unit’s report away needs the export permission in every unit the report reads. It prints from here.'}</p> : null}
-                    <Button onClick={print} data-tutorial="report-print"><Printer className="h-4 w-4" aria-hidden />Print</Button>
-                    {files.length ? <DownloadMenu choices={files} /> : null}
-                  </div>
-                  <ReportDocumentView doc={doc} />
-                </div>
-              )}
+          <ReportResult ran={ran} run={run} invalid={invalid} doc={doc} files={files} print={print} />
         </div>
       </div>
       <SaveDialog open={saving && Boolean(saveParams)} onOpenChange={setSaving} type={type} params={saveParams || params} units={units.filter((u) => can(identity, PERMISSIONS.VIEW_RECORDS, u.id) && identity?.unitIds.includes(u.id))} defaultUnit={f.subject === 'unit' ? f.unit_id : ''}
@@ -278,28 +248,6 @@ function withDefaults(form: Params, spec: ReportSpec, firstUnit: string | null):
     user_id: form.user_id || '', unit_id: form.unit_id || (subject === 'unit' ? firstUnit || '' : ''),
     period: form.period || spec.period || '', dataset: form.dataset || (spec.key === 'custom' ? 'activities' : ''),
   };
-}
-
-function SavedReports({ rows, loading, onOpen, onDelete }: { rows?: api.ReportDefinitionRow[]; loading: boolean; onOpen: (d: api.ReportDefinitionRow) => void; onDelete: (d: api.ReportDefinitionRow) => void }) {
-  return (
-    <div>
-      <h2 className="eyebrow mb-1.5">Saved reports</h2>
-      {loading ? <Skeleton className="h-16" /> : !rows?.length ? <p className="text-xs text-ink-3">Save a report’s choices to run it again in one step. Its records are read fresh each time.</p> : (
-        <ul className="space-y-1">
-          {rows.map((d) => (
-            <li key={d.id} className="flex items-start gap-1 rounded-md border border-line px-2 py-1.5">
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen(d)}>
-                <span className="block truncate text-sm text-ink">{d.name}</span>
-                <span className="block truncate text-2xs text-ink-3">{isReportType(d.type) ? REPORT_SPECS[d.type].title : d.type}{d.mine ? '' : ` · ${d.owner_name || 'Shared'}`}</span>
-              </button>
-              {d.visibility === 'unit' ? <Badge tone="neutral" className="shrink-0">Shared</Badge> : null}
-              {d.mine ? <Button size="xs" variant="ghost" aria-label={`Delete ${d.name}`} onClick={() => onDelete(d)}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
 
 function SaveDialog({ open, onOpenChange, type, params, units, defaultUnit, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; type: ReportType; params: Params; units: Array<{ id: string; name: string; short_name: string | null }>; defaultUnit: string; onSaved: () => void }) {

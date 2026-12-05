@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Copy, KeyRound, LogOut, Plus, ScrollText, Search, Send, ShieldAlert, ShieldCheck, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { useToast } from '@/components/ui/toast';
-import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -14,63 +12,20 @@ import {
   ACCESS_LABEL, ACCESS_TONE, ORG_STATUS_TONE, personName, remaining,
   type AccessGrant, type OrgListing, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
 } from '@/lib/tenancy';
-import type { CredentialAction, CredentialApproval, StaffRow } from '../../shared/api/platform';
+import type { CredentialApproval, StaffRow } from '../../shared/api/platform';
 import type { LegalHold } from '../../shared/api/orgs';
-import { ORG_ROLES, type PlatformPermission, type UnitManagerRole } from '../../shared/permissions';
+import type { PlatformPermission } from '../../shared/permissions';
 import { useAdmin } from './useAdmin';
+import { useAct } from './accounts/useAct';
+import { AccountPicker } from './accounts/AccountPicker';
+import { Managers } from './accounts/Managers';
+import { ACTION_COPY, APPROVAL_STATUS, changeLabel, useAccounts } from './accounts/useAccounts';
 
 /** What the signed-in staff member may do here, from their platform roles. */
 export function usePlatformCan() {
   const { data } = useIdentity();
   const permissions = data?.platform?.permissions ?? [];
   return (permission: PlatformPermission) => permissions.includes(permission);
-}
-
-function useAct() {
-  const toast = useToast();
-  return async <T,>(label: string, fn: () => Promise<T>, after?: () => void): Promise<T | null> => {
-    try { const r = await withSudo(fn); toast.success(label); after?.(); return r; } catch (e) { toast.error(api.errorText(e)); return null; }
-  };
-}
-
-/** Find an account by username, name, email or EDIPI, for naming a Lead Unit Manager or a staff member. */
-function AccountPicker({ value, onChange, label = 'Account' }: { value: PlatformAccount | null; onChange: (a: PlatformAccount | null) => void; label?: string }) {
-  const [q, setQ] = useState('');
-  const [debounced, setDebounced] = useState('');
-  useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
-  const results = useQuery({ queryKey: ['admin', 'picker', debounced], queryFn: () => withSudo(() => api.platformAccounts(debounced)), enabled: debounced.length >= 2, retry: false });
-  if (value) {
-    return (
-      <Field label={label}>
-        <div className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
-          <span><span className="font-medium text-ink">{personName(value)}</span> <span className="text-ink-3">@{value.username}</span></span>
-          <Button size="xs" variant="ghost" onClick={() => onChange(null)}>Change</Button>
-        </div>
-      </Field>
-    );
-  }
-  const found = (results.data?.accounts ?? []).filter((a) => a.active).slice(0, 8);
-  return (
-    <Field label={label} hint="username, name, email or EDIPI">
-      <div>
-        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search accounts…" />
-        {debounced.length >= 2 && (
-          <ul className="mt-1 max-h-56 overflow-y-auto rounded-md border border-line">
-            {results.isPending ? <li className="px-3 py-2 text-xs text-ink-3">Searching…</li>
-              : !found.length ? <li className="px-3 py-2 text-xs text-ink-3">No active account matches.</li>
-                : found.map((a) => (
-                  <li key={a.id}>
-                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => onChange(a)}>
-                      <span><span className="font-medium text-ink">{personName(a)}</span> <span className="text-ink-3">@{a.username}</span></span>
-                      <span className="truncate text-2xs text-ink-3">{a.organizations || 'no Unit Instance'}</span>
-                    </button>
-                  </li>
-                ))}
-          </ul>
-        )}
-      </div>
-    </Field>
-  );
 }
 
 // Organizations
@@ -171,47 +126,6 @@ function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: 
   );
 }
 
-/**
- * Unit Manager assignment (ADR-0010 §5): a Vantage Administrator adds and removes Lead Unit Managers and
- * Unit Managers in any Unit Instance, never themselves, members of it only, and its Lead Unit Managers are told each time.
- */
-function Managers({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
-  const act = useAct();
-  const { data: identity } = useIdentity();
-  const [who, setWho] = useState<PlatformAccount | null>(null);
-  const [role, setRole] = useState<UnitManagerRole>('admin');
-  const holders = useQuery({ queryKey: ['admin', 'org-managers', org?.id], queryFn: () => withSudo(() => api.platformOrg(org!.id)), enabled: Boolean(org), retry: false });
-  const managers = (holders.data?.roles ?? []).filter((h) => h.role === 'owner' || h.role === 'admin');
-  const close = () => { setWho(null); setRole('admin'); onClose(); };
-  const changed = () => { holders.refetch(); onDone(); };
-  const self = who?.id === identity?.user.id;
-  return (
-    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Unit Managers of ${org?.name}`} size="md"
-      description="Add or remove a Lead Unit Manager or Unit Manager, never yourself. Only members of the Unit Instance can hold one. Its Lead Unit Managers are told each time, and it is in both audit trails."
-      footer={<Button variant="ghost" onClick={close}>Done</Button>}>
-      <div className="space-y-4">
-        {holders.isPending ? <Skeleton className="h-20" /> : !managers.length ? <p className="text-sm text-ink-3">No Lead Unit Manager or Unit Manager.</p> : (
-          <ul className="divide-y divide-line rounded-md border border-line">
-            {managers.map((h) => (
-              <li key={`${h.user_id}:${h.role}`} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span><span className="font-medium text-ink">{personName(h)}</span> <span className="text-ink-3">{ORG_ROLES[h.role].label}</span>{!h.member && <Badge tone="warn" className="ml-1" title="Not a member of the Unit Instance, so the role confers nothing">not a member</Badge>}</span>
-                {h.user_id !== identity?.user.id && <Button size="xs" variant="ghost" onClick={() => act(`${personName(h)} is no longer ${ORG_ROLES[h.role].label}.`, () => api.platformRemoveManager(org!.id, h.user_id, h.role as UnitManagerRole), changed)}><UserMinus className="h-3 w-3" />Remove</Button>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="space-y-2">
-          <AccountPicker value={who} onChange={setWho} label="Add someone" />
-          <div className="flex items-end gap-2">
-            <Field label="Role" className="flex-1"><Select value={role} onValueChange={(v) => setRole(v as UnitManagerRole)} options={[{ value: 'admin', label: ORG_ROLES.admin.label }, { value: 'owner', label: ORG_ROLES.owner.label }]} /></Field>
-            <Button variant="primary" disabled={!who || self} onClick={async () => { if (!org || !who) return; const r = await act(`${personName(who)} is ${ORG_ROLES[role].label} of ${org.name}.`, () => api.platformAssignManager(org.id, who.id, role), changed); if (r) setWho(null); }}><UserPlus className="h-4 w-4" />Assign</Button>
-          </div>
-          {self && <p className="text-xs text-warn">You never assign yourself a Unit Instance role. Another Vantage Administrator, or its Lead Unit Managers, does.</p>}
-        </div>
-      </div>
-    </Dialog>
-  );
-}
 
 export function AskAccess({ org, onClose }: { org: { id: string; name: string } | null; onClose: () => void }) {
   const act = useAct();
@@ -236,114 +150,12 @@ export function AskAccess({ org, onClose }: { org: { id: string; name: string } 
 
 // Accounts: sign-in help
 
-type AccountAction = 'unlock' | 'logout' | 'temporary-password' | 'reset-mfa' | 'deactivate' | 'reactivate' | 'sign-in';
-const ACTION_COPY: Record<AccountAction, { title: string; body: string; confirm: string; danger?: boolean }> = {
-  unlock: { title: 'Unlock this account?', body: 'The failed-attempt lock is lifted now.', confirm: 'Unlock' },
-  logout: { title: 'Sign them out everywhere?', body: 'Every open session ends. Their account and data are untouched.', confirm: 'Sign out' },
-  'temporary-password': { title: 'Set a temporary password?', body: 'Their current password stops working. You see the new one once; they must choose their own at sign-in. They are told it happened.', confirm: 'Set password', danger: true },
-  'reset-mfa': { title: 'Reset their second factor?', body: 'Their authenticator, recovery codes and passkeys are removed and every session ends. They set them up again in Settings. They are told it happened.', confirm: 'Reset', danger: true },
-  deactivate: { title: 'Deactivate this account?', body: 'They can no longer sign in, in any Unit Instance. Their records stay. Use this for abuse or a confirmed compromise; leaving a command is the Unit Instance’s roster feed’s job.', confirm: 'Deactivate', danger: true },
-  reactivate: { title: 'Reactivate this account?', body: 'They can sign in again, with whatever memberships they still hold.', confirm: 'Reactivate' },
-  'sign-in': { title: 'Email their sign-in details?', body: 'Their username and a one-time link to choose a password, valid 72 hours. Their current password keeps working until they use it.', confirm: 'Send' },
-};
-
-const APPROVAL_STATUS: Record<CredentialApproval['status'], [string, 'neutral' | 'warn' | 'good' | 'bad' | 'accent']> = {
-  pending: ['Waiting for approval', 'warn'], approved: ['Approved', 'good'], denied: ['Denied', 'bad'], used: ['Done', 'neutral'], expired: ['Lapsed', 'neutral'], cancelled: ['Cancelled', 'neutral'],
-};
-const changeLabel = (action: CredentialAction, edipi: string | null) =>
-  action === 'temporary_password' ? 'Set a temporary password' : action === 'reset_mfa' ? 'Reset the second factor' : edipi ? `Link the CAC ending ${edipi.slice(-4)}` : 'Remove the linked CAC';
-const needsApproval = (e: unknown) => e instanceof api.ApiError && e.code === 'approval_required';
-
 export function Accounts() {
   const can = usePlatformCan();
-  const { data: identity } = useIdentity();
-  const me = identity?.user.id;
-  const act = useAct();
-  const toast = useToast();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('');
-  const [debounced, setDebounced] = useState('');
-  useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
-  const { data, isPending, error, refetch } = useQuery({ queryKey: ['admin', 'accounts', debounced, filter], queryFn: () => withSudo(() => api.platformAccounts(debounced, filter)), retry: false, placeholderData: (prev) => prev });
-  const approvals = useQuery({ queryKey: ['admin', 'credential-approvals'], queryFn: () => withSudo(api.platformCredentialApprovals), retry: false, enabled: can('platform.accounts') });
-  const [confirm, setConfirm] = useState<{ kind: AccountAction; user: PlatformAccount } | null>(null);
-  const [temp, setTemp] = useState<{ username: string; password: string } | null>(null);
-  const [card, setCard] = useState<{ user: PlatformAccount; edipi: string; reason: string } | null>(null);
-  const [asking, setAsking] = useState<{ userId: string; name: string; action: CredentialAction; edipi: string | null; reason: string } | null>(null);
-  const [deciding, setDeciding] = useState<{ approval: CredentialApproval; approve: boolean; note: string } | null>(null);
-  const [carrying, setCarrying] = useState<CredentialApproval | null>(null);
-  const refresh = () => { refetch(); approvals.refetch(); };
-
-  const saveCard = async () => {
-    if (!card) return;
-    const { user, edipi, reason } = card;
-    try {
-      await withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() }));
-      toast.success(`CAC link changed: ${user.username}.`);
-      setCard(null);
-      refetch();
-    } catch (e) {
-      if (!needsApproval(e)) { toast.error(api.errorText(e)); return; }
-      setCard(null);
-      setAsking({ userId: user.id, name: personName(user), action: 'edipi', edipi: edipi.trim() || null, reason: reason.trim() });
-    }
-  };
-
-  const run = async () => {
-    if (!confirm) return;
-    const { kind, user } = confirm;
-    setConfirm(null);
-    if (kind === 'sign-in') {
-      try {
-        const { results: [r] } = await withSudo(() => api.platformSendSignInDetails([user.id]));
-        if (r.status === 'sent' || r.status === 'queued') toast.success(`Sign-in details ${r.status === 'queued' ? 'queued' : 'sent'} to ${user.email}.`);
-        else toast.error(r.error || 'The sign-in details could not be sent.');
-      } catch (e) { toast.error(api.errorText(e)); }
-      return;
-    }
-    try {
-      const r = await withSudo(() => api.platformAccountAction(user.id, kind));
-      toast.success(`${humanize(kind.replace('-', ' '))}: ${user.username}.`);
-      refetch();
-      if ('password' in r) setTemp({ username: user.username, password: r.password });
-    } catch (e) {
-      // An account with authority needs a second staff member first: ask, with a reason.
-      if (needsApproval(e) && (kind === 'temporary-password' || kind === 'reset-mfa')) setAsking({ userId: user.id, name: personName(user), action: kind === 'temporary-password' ? 'temporary_password' : 'reset_mfa', edipi: null, reason: '' });
-      else toast.error(api.errorText(e));
-    }
-  };
-
-  const ask = async () => {
-    if (!asking) return;
-    const { userId, action, edipi, reason } = asking;
-    const done = await act('Asked for approval. Another member of Vantage staff answers it here.', () => api.platformRequestCredentialApproval(userId, { action, reason: reason.trim(), ...(action === 'edipi' ? { edipi } : {}) }), refresh);
-    if (done) setAsking(null);
-  };
-
-  const decide = async () => {
-    if (!deciding) return;
-    const { approval, approve, note } = deciding;
-    const done = await act(approve ? 'Approved. The staff member who asked is told.' : 'Denied. The staff member who asked is told.', () => api.platformDecideCredentialApproval(approval.id, approve ? 'approve' : 'deny', note.trim()), refresh);
-    if (done) setDeciding(null);
-  };
-
-  /** The staff member who asked makes the approved change, naming the approval. */
-  const carryOut = async () => {
-    const a = carrying;
-    setCarrying(null);
-    if (!a) return;
-    try {
-      if (a.action === 'edipi') {
-        await withSudo(() => api.platformCorrectEdipi(a.target_user_id, { edipi: a.edipi, reason: a.reason, approvalId: a.id }));
-      } else {
-        const r = await withSudo(() => api.platformAccountAction(a.target_user_id, a.action === 'temporary_password' ? 'temporary-password' : 'reset-mfa', { approvalId: a.id }));
-        if ('password' in r) setTemp({ username: a.target_username, password: r.password });
-      }
-      toast.success(`${changeLabel(a.action, a.edipi)}: ${a.target_username}.`);
-    } catch (e) { toast.error(api.errorText(e)); }
-    refresh();
-  };
-
+  const {
+    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
+    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut,
+  } = useAccounts(can);
   const list = approvals.data?.approvals ?? [];
   const approvalRow = (a: CredentialApproval) => {
     const mine = a.requested_by === me;

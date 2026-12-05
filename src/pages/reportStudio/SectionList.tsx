@@ -1,0 +1,66 @@
+import { Plus, X } from 'lucide-react';
+import { Button, Textarea, Panel } from '@/components/ui/primitives';
+import { AiAction, AiResult } from '@/components/AiPanel';
+import { sectionPrompt } from './sections';
+import type { EditorState } from './useEditor';
+
+export function SectionList({ identity, clock, sections, setSections, chosen, citedFacts, sectionAi, setSectionAi }:
+  Pick<EditorState, 'identity' | 'clock' | 'sections' | 'setSections' | 'chosen' | 'citedFacts' | 'sectionAi' | 'setSectionAi'>) {
+  return (
+    <div className="space-y-4 lg:col-span-2">
+      {sections.map((section, index) => (
+        <Panel
+          key={index}
+          title={
+            <span className="flex items-baseline gap-3">
+              <span className="fig shrink-0 text-md font-semibold text-ink-3">{String(index + 1).padStart(2, '0')}</span>
+              <input
+                aria-label={`Section ${index + 1} heading`}
+                value={section.heading}
+                onChange={(e) => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, heading: e.target.value } : s)))}
+                className="w-full bg-transparent font-serif text-xl text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              />
+            </span>
+          }
+          action={
+            <>
+              {identity?.instance.aiEnabled && (
+                <AiAction
+                  workflow="writing"
+                  surface="studio"
+                  input={{ kind: 'executive_summary', source: `Section: ${section.heading}\n${citedFacts}`, limit: 1600 }}
+                  label="Draft from the cited records"
+                  disabled={chosen.length === 0}
+                  onResult={(output, meta) => setSectionAi((prev) => ({ ...prev, [index]: { output, meta } }))}
+                />
+              )}
+              {sections.length > 1 && <Button size="xs" variant="ghost" onClick={() => setSections((prev) => prev.filter((_, i) => i !== index))} aria-label={`Remove ${section.heading}`}><X className="h-3.5 w-3.5" /></Button>}
+            </>
+          }
+        >
+          <Textarea
+            aria-label={`${section.heading} text`} data-tutorial="package-section"
+            className="doc-body border-0 bg-transparent px-0 py-0 focus:shadow-none"
+            rows={Math.max(4, Math.ceil(section.body.length / 90))}
+            value={section.body}
+            onChange={(e) => { clock.current.beat(); setSections((prev) => prev.map((s, i) => (i === index ? { ...s, body: e.target.value } : s))); }}
+            placeholder={sectionPrompt(section.heading)}
+          />
+          <p className="mt-1 text-2xs text-ink-3">{section.body.length.toLocaleString()} characters</p>
+          {sectionAi[index] && (
+            <div className="mt-3 space-y-2">
+              <AiResult output={sectionAi[index].output} meta={sectionAi[index].meta} primaryKey="draft" />
+              <div className="flex flex-wrap gap-2">
+                {typeof sectionAi[index].output.draft === 'string' && (
+                  <Button size="xs" variant="soft" onClick={() => { const text = String(sectionAi[index].output.draft); setSections((prev) => prev.map((sec, i) => (i === index ? { ...sec, body: text } : sec))); }}>Use this text</Button>
+                )}
+                <Button size="xs" variant="ghost" onClick={() => setSectionAi((prev) => { const next = { ...prev }; delete next[index]; return next; })}>Dismiss</Button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      ))}
+      <Button onClick={() => setSections((prev) => [...prev, { heading: 'New section', body: '', source_ids: [] }])}><Plus className="h-4 w-4" />Add a section</Button>
+    </div>
+  );
+}
