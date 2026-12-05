@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useToast } from '@/components/ui/toast';
+import * as api from '@/lib/api';
+import { resolveTheme, storedTheme } from '@/lib/theme';
+import { useOnTime } from '@/components/AnnouncementBanner';
+import type { SetupStatus } from '../../../shared/api/auth';
+import { SSO_ERRORS } from './ssoErrors';
+import type { LinkStatus, Mode } from './types';
+import { useRanks } from './useRanks';
+
+export function useLoginState(owners: boolean) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const ranks = useRanks();
+  const [status, setStatus] = useState<SetupStatus | null>(null);
+  const [statusAt, setStatusAt] = useState(0);
+  const keepStatus = useCallback((s: SetupStatus) => { setStatus(s); setStatusAt(Date.now()); }, []);
+  const [statusError, setStatusError] = useState('');
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const path = window.location.pathname;
+  const [mode, setMode] = useState<Mode>(() => (
+    path.startsWith('/reset') && params.get('token') ? 'reset'
+      : path.startsWith('/invite') && params.get('token') ? 'invite'
+        : path.startsWith('/register') ? 'register'
+          // /login?help opens the request form straight away; the security page links here with ?help=security.
+          : path.startsWith('/login') && params.has('help') ? 'help'
+            : 'login'
+  ));
+  const securityReport = params.get('help') === 'security';
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(() => {
+    const code = params.get('sso_error');
+    return code ? SSO_ERRORS[code] || 'Organization sign-in did not finish. Try again.' : '';
+  });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [form, setForm] = useState<Record<string, string>>({
+    username: '', password: '', first_name: '', last_name: '', middle_initial: '', rank_id: '', mos: '', email: '', unit_name: '', unit_short_name: '', setup_token: '', code: '', identifier: '', help_subject: '', help_body: '',
+  });
+  const [challenge, setChallenge] = useState('');
+  const [tokenInfo, setTokenInfo] = useState<LinkStatus | null>(null);
+  const [theme, setTheme] = useState(() => resolveTheme(storedTheme()));
+  const [consented, setConsented] = useState(() => api.consentWasAccepted());
+  // Until the notice is accepted, the forms behind it are not shown.
+  const gated = Boolean(status?.consent) && !consented;
+
+  const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((current) => ({ ...current, [key]: e.target.value }));
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    // The shell this renders in is already kept out of search results; only the tab needs naming.
+    document.title = 'Sign in | Vantage';
+    if (params.has('sso_error')) {
+      const rest = new URLSearchParams(params);
+      rest.delete('sso_error');
+      const query = rest.toString();
+      window.history.replaceState(null, '', `${path}${query ? `?${query}` : ''}`);
+    }
+
+    api.setupStatus().then((s) => {
+      keepStatus(s);
+      if (s.needsSetup && mode === 'login' && !owners) setMode('setup');
+    }).catch((e) => setStatusError(api.errorText(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Announcements and maintenance planned ahead show and go on time here too: read again at the next start, and each
+  // minute while the page is in view, so one withdrawn meanwhile goes (ADR-0053).
+  const reloadStatus = useCallback(() => { api.setupStatus().then(keepStatus).catch(() => undefined); }, [keepStatus]);
+  const { notices, nowMs: noticesAt } = useOnTime(status?.announcements, statusAt, reloadStatus);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') reloadStatus(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [reloadStatus]);
+
+  useEffect(() => {
+    const token = params.get('token') || '';
+    if (mode === 'reset' && token) api.resetStatus(token).then(setTokenInfo).catch(() => setTokenInfo({ valid: false }));
+    if (mode === 'invite' && token) {
+      api.inviteStatus(token).then((info) => {
+        setTokenInfo(info);
+        if (info.valid) {
+          setForm((current) => ({
+            ...current,
+            first_name: info.suggested.first_name || '',
+            last_name: info.suggested.last_name || '',
+            rank_id: info.suggested.rank_id || '',
+            email: info.email || '',
+          }));
+        }
+      }).catch(() => setTokenInfo({ valid: false }));
+    }
+  }, [mode, params]);
+
+  return {
+    qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, setMode, securityReport, busy, setBusy, error, setError,
+    fieldErrors, setFieldErrors, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, setConsented,
+    gated, set, notices, noticesAt,
+  };
+}
+
+export type LoginState = ReturnType<typeof useLoginState>;
