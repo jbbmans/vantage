@@ -31,7 +31,6 @@ export function areaNamesFor(areas: readonly string[], fallbackArea?: string): A
   return { mission, leadership: find(/leader/i) || mission, character, intellect: find(/intellect|wisdom/i) || character };
 }
 
-/** What a track calls an area kind. */
 export const nameOf = (names: AreaNames, kind: AreaKind): string => (kind === 'evaluations' ? names.evaluations ?? names.leadership : names[kind]);
 
 export type QuantityKind = 'item' | 'time' | 'people' | 'measure';
@@ -379,7 +378,6 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
   const area = given ?? nameOf(opts.names, areaKind);
   const strongResult = Boolean(result && isMeasured(result));
 
-  // What the review should say about this entry.
   if (!result) issues.push({ code: 'outcome', message: 'No outcome', advice: 'Add what came of it: a number that changed, a deadline met, a problem that did not come back.' });
   if (weak) issues.push({ code: 'weak_verb', message: `Opens with ${weak.label}`, advice: weak.advice });
   if (opening.edit === 'no verb' && !purpose) issues.push({ code: 'no_verb', message: 'Does not start with what you did', advice: 'Open with a past-tense verb: reconciled, trained, briefed, built.' });

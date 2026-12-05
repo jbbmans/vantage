@@ -31,14 +31,12 @@ export interface SignedInAccount {
   /** Vantage staff roles (ADR-0006). They run the service and confer nothing inside an organization. */
   platform: PlatformRole[];
   platformPermissions: PlatformPermission[];
-  /** The person's own timezone, when they set one. */
   timezone?: string | null;
 }
 
 /** The account as the person's own pages read it: never its credentials, its preferences (sent beside it) or a whole EDIPI. */
 export interface IdentityUser extends SignedInAccount {
   rank: Rank | null;
-  /** How many passkeys the account holds. */
   passkeys: number;
   /** The EDIPI the person's counseling worksheets print: proved by their CAC, or typed by them (ADR-0033). Only its last four. */
   edipi_on_file: { source: 'account' | 'typed'; last4: string } | null;
@@ -56,9 +54,7 @@ export interface Identity {
   permissions: Record<string, number>; positions: Record<string, number>;
   roles: Array<{ unit_id: string; id: string; name: string; color: string | null; position: number; permissions: number }>;
   canLead: boolean; manageableUnits: string[]; counselUnits: string[]; exportUnits: string[];
-  /** Organizations the person belongs to or holds a role in (ADR-0006). */
   orgs: OrgSummary[];
-  /** Vantage staff roles: they run the service and confer nothing inside an organization. */
   platform: { roles: PlatformRole[]; permissions: PlatformPermission[] };
   /** Read-only access an organization approved for this staff member, while it lasts. */
   vantageAccess: Array<{ grantId: string; orgId: string; expiresAt: string; reason: string }>;

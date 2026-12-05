@@ -59,7 +59,6 @@ export interface Speaker { id: string; username: string; name: string; rank: str
 /** The picker's answer. `more`: it stopped at its limit before reading every match, so typing more of a name may find others. */
 export interface SpeakersResponse { people: Speaker[]; more: boolean }
 
-/** One entry of a record's discussion, as the server gives it. */
 export interface DiscussionEntry {
   id: string;
   record_table: string;

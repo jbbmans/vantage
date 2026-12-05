@@ -89,13 +89,6 @@ function measured(result: string): boolean {
 }
 
 /**
- * An outcome that opens with what the Marine did, as the participle that follows the sentence: "cut the weekly review
- * from 3 hours to 1 hour" becomes "cutting the weekly review…". Only a past tense the lexicon knows, with an object after
- * it. "cleared on the next report" and "completed ahead of schedule" say what happened to the work, and keep their own
- * clause; so does a second verb later ("identified 4 errors and replaced the pages") and a clause with a subject of
- * its own ("trained Marines ran the desk", "corrected 12 errors and the battalion passed").
- */
-/**
  * The "-ing" form of a past tense: the lexicon's, or by its spelling for a regular verb it does not list ("produced"
  * is "producing", "resubmitted" "resubmitting", "supplied" "supplying").
  */
@@ -111,6 +104,13 @@ function gerundOfPast(w: string): string | null {
 /** Whether the word starts what a verb acts on: "the pages", "4 errors", "all", "pending claims". */
 const objectStart = (w: string | undefined) => Boolean(w) && (/^\$?\d/.test(w!) || DETERMINERS.has(bare(w!)) || BEFORE_COUNT.has(bare(w!)) || nounish(w));
 
+/**
+ * An outcome that opens with what the Marine did, as the participle that follows the sentence: "cut the weekly review
+ * from 3 hours to 1 hour" becomes "cutting the weekly review…". Only a past tense the lexicon knows, with an object after
+ * it. "cleared on the next report" and "completed ahead of schedule" say what happened to the work, and keep their own
+ * clause; so does a second verb later ("identified 4 errors and replaced the pages") and a clause with a subject of
+ * its own ("trained Marines ran the desk", "corrected 12 errors and the battalion passed").
+ */
 function participle(result: string): string | null {
   const words = result.split(' ');
   const lead0 = gerundOfPast(bare(words[0]));

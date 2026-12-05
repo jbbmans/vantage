@@ -102,12 +102,10 @@ export interface UnitAccessRow {
   actor_id: string | null; subject_id: string | null; actor_first: string | null; actor_last: string | null; actor_rank: string | null;
   subject_first: string | null; subject_last: string | null;
 }
-/** A unit's access log a page at a time, and the unit it is of. */
 export type UnitAccessLogPage = AccessLogPage<UnitAccessRow> & { unit_id: string };
 
 /** PUT /org/units/:unitId/members/:userId: the fields the change saved. */
 export interface MembershipSaved { ok: true; changed: string[] }
-/** A responsibility added to someone's record in a unit. */
 export interface ResponsibilityAdded { id: string }
 /** Who may be named someone's supervisor in a unit, matching a search; `more` when the search stopped at its limit. */
 export interface SupervisorCandidates { results: PersonnelPersonRef[]; more: boolean }

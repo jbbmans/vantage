@@ -172,7 +172,6 @@ export const LEGACY_AUDIT_ACTIONS: Readonly<Record<string, AuditCategory>> = Obj
   grant_operator: 'enterprise', revoke_operator: 'enterprise',
 });
 
-/** The default category of an action, or null for one the catalogue does not know. */
 export function auditCategoryOf(action: string): AuditCategory | null {
   return Object.hasOwn(AUDIT_CATALOG, action) ? AUDIT_CATALOG[action] : Object.hasOwn(LEGACY_AUDIT_ACTIONS, action) ? LEGACY_AUDIT_ACTIONS[action] : null;
 }
@@ -181,8 +180,6 @@ export function auditCategoryOf(action: string): AuditCategory | null {
 export function auditActionsIn(category: AuditCategory): string[] {
   return [...Object.entries(AUDIT_CATALOG), ...Object.entries(LEGACY_AUDIT_ACTIONS)].filter(([, c]) => c === category).map(([a]) => a);
 }
-
-// The audit trail as the consoles read it
 
 /** Whether the chain of entries holds: every entry's seal recomputed, how many there are, and where it broke. */
 export interface ChainCheck { ok: boolean; count: number; reason?: string }
@@ -194,7 +191,7 @@ export type AnchorFinding = 'match' | 'missing' | 'different';
 
 /**
  * One entry of a trail as a list page reads it: everything but the seals, which only an exported file carries, and the
- * usernames of who acted and whom it was about. A Unit Instance's trail also names people and marks Vantage staff.
+ * usernames of who acted and whom it was about.
  */
 export type AuditRow = {
   seq: number; id: string; at: string; action: string;

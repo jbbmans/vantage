@@ -339,7 +339,6 @@ export function totalArithmetic(est: JepesEstimate): string {
 
 export interface JepesLever {
   id: string;
-  /** The input it changes. */
   input: string;
   title: string;
   detail: string;

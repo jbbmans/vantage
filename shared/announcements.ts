@@ -57,7 +57,6 @@ export interface LiveNotices {
 
 export type ScheduledMaintenanceState = 'scheduled' | 'started' | 'cancelled' | 'missed';
 
-/** Maintenance planned ahead, as the Maintenance page lists it. */
 export interface ScheduledMaintenance {
   id: string;
   reason: string;

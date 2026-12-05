@@ -29,7 +29,6 @@ export const exampleSchema = z.object({
   section: z.enum(GUIDANCE_SECTIONS as unknown as [string, ...string[]]).nullish(),
 });
 
-/** An entry as the consoles and the case page show it. */
 export interface GuidanceRecord {
   id: string;
   authority: GuidanceAuthority;

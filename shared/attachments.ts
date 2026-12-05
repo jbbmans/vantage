@@ -8,7 +8,6 @@
  * database. Who may open, add, correct or remove a file is decided by the record it hangs on (server/authz/records.ts).
  */
 
-/** The record types that take files. The routes and the record import both read this list. */
 export const ATTACHABLE_TABLES = ['activities', 'awards', 'counselings', 'trainings', 'tasks', 'projects', 'goals', 'duties'] as const;
 export type AttachableTable = (typeof ATTACHABLE_TABLES)[number];
 export const isAttachable = (table: string): table is AttachableTable => (ATTACHABLE_TABLES as readonly string[]).includes(table);
@@ -31,7 +30,6 @@ export const isEvidenceKind = (value: unknown): value is EvidenceKind => typeof 
 export const EVIDENCE_TABLES = ['trainings'] as const;
 export const takesEvidenceKind = (table: string): boolean => (EVIDENCE_TABLES as readonly string[]).includes(table);
 
-/** The bounds on what is written about a file: its description's length, and its name's. */
 export const ATTACHMENT_LIMITS = { description: 500, filename: 120 } as const;
 /**
  * The most text a description is cleaned from. Hidden characters and runs of space come out before the limit is applied,
@@ -71,7 +69,6 @@ export function cleanDescription(value: unknown): { ok: true; value: string | nu
 export const ATTACHMENT_EXTENSIONS: Record<string, string[]> = { 'application/pdf': ['pdf'], 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'text/plain': ['txt'], 'text/csv': ['csv'] };
 export const ATTACHMENT_TYPE_NAMES: Record<string, string> = { 'application/pdf': 'PDF', 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'text/plain': 'TXT', 'text/csv': 'CSV' };
 
-/** A file on a record, as the API lists it. Never its content: that is the download. */
 /**
  * What the malware scan said of a file (ADR-0040). `clean`: scanned, nothing found. `skipped`: kept without a verdict,
  * because no scanner is configured, or it timed out or could not be reached while scanning is optional. `unrecorded`:
@@ -80,7 +77,6 @@ export const ATTACHMENT_TYPE_NAMES: Record<string, string> = { 'application/pdf'
 export const SCAN_STATUSES = ['clean', 'skipped', 'unrecorded'] as const;
 export type ScanStatus = (typeof SCAN_STATUSES)[number];
 export const SCAN_STATUS_LABELS: Record<ScanStatus, string> = { clean: 'Scanned clean', skipped: 'Not scanned', unrecorded: 'No scan on record' };
-/** A scanner's verdict as a file keeps it: clean, or kept without one. */
 export const scanStatusOf = (verdict: string): ScanStatus => (verdict === 'clean' ? 'clean' : 'skipped');
 
 export interface AttachmentRow {
@@ -95,7 +91,6 @@ export interface AttachmentRow {
   /** What it is evidence of; null on a record type that takes no evidence type, and on a training's file not yet typed. */
   kind: EvidenceKind | null;
   description: string | null;
-  /** What the malware scan said of it. */
   scan_status: ScanStatus;
   uploaded_by: string;
   /** Who added it, by rank and name, for anyone who may read the record. */
@@ -111,10 +106,9 @@ export interface AttachmentsResponse {
   allowedTypes: string[];
 }
 
-/** What a file's details may be changed to: its evidence type and its description. The file itself never changes. */
+/** The file itself never changes, only these details. */
 export interface AttachmentDetails { kind?: EvidenceKind | null; description?: string | null }
 
-/** The file's size as a page shows it. */
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;

@@ -240,7 +240,6 @@ export function pinnedProcedure(key: string | null | undefined, version: string 
 /** The checks any one of which permits resolution. */
 export const resolutionChecks = (p: Procedure | null) => (p?.resolvesOn?.length ? p.resolvesOn : [RESOLVES_CLEARED]);
 
-/** Every observation field a procedure asks for, across its steps. */
 export const fieldsOf = (p: Procedure | null) => (p ? p.steps.flatMap((s) => s.fields || []) : []);
 
 export interface CaseEvent {

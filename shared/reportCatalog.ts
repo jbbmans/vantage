@@ -377,7 +377,6 @@ export const isRightAligned = (kind?: ColumnKind) => kind === 'money' || kind ==
 
 export const allTables = (doc: ReportDocument) => doc.sections.flatMap((s) => s.tables);
 export const primaryTable = (doc: ReportDocument) => allTables(doc).find((t) => t.id === doc.primary) || allTables(doc)[0] || null;
-/** Whether the report prints landscape: a table of it is wider than LANDSCAPE_COLUMNS. */
 export const printsWide = (doc: ReportDocument) => allTables(doc).some((t) => t.columns.length > LANDSCAPE_COLUMNS);
 
 /** One table as spreadsheet rows: the header, then each row in column order with numbers kept as numbers. */
