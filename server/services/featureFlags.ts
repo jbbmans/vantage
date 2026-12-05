@@ -21,7 +21,6 @@ export const RUNTIME_FLAGS: RuntimeFlagSpec[] = [
   { key: 'aiEnabled', label: 'AI assistance', hint: 'Drafting and analysis with the configured model. Models and limits are on the AI page.', settings: ['VANTAGE_AI_ENABLED'], outbound: 'genai' },
 ];
 
-/** Why a runtime flag cannot be turned on here, if it cannot. */
 function blockedBy(ctx: AppContext, key: RuntimeFlagKey): string | null {
   const locked = lockedRuntime(ctx.config)[key as keyof RuntimeSettings];
   if (locked) return locked;
@@ -29,7 +28,6 @@ function blockedBy(ctx: AppContext, key: RuntimeFlagKey): string | null {
   return null;
 }
 
-/** The newest settings change that named this flag, from the platform trail. */
 /**
  * The last change to one setting. It matches the setting names the entry records (entity_id), never its text: an
  * announcement that mentions a flag's name is not a change to that flag. Entries from before the names were recorded

@@ -451,7 +451,6 @@ export interface ActionInput {
   dollar_amount?: number | null;
   dollar_type?: string | null;
   draft_record?: boolean;
-  /** Resolve the item in the same breath. */
   resolve?: boolean;
   category?: string | null;
   eval_area?: string | null;

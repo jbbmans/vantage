@@ -12,7 +12,6 @@ import { REDACTED } from '../../shared/constants.ts';
 import { audit } from './audit.ts';
 import { recordDispositionRun } from './holds.ts';
 
-/** What a notice can be about: a record, or a work case. */
 export const NOTICE_ENTITIES = ['activities', 'awards', 'trainings', 'counselings', 'tasks', 'projects', 'goals', 'duties', 'work_items'] as const;
 export type NoticeEntity = (typeof NOTICE_ENTITIES)[number];
 const isNoticeEntity = (e: string): e is NoticeEntity => (NOTICE_ENTITIES as readonly string[]).includes(e);
@@ -34,7 +33,6 @@ export interface NoticeInput {
   entityId?: string | null;
 }
 
-/** Where a record or a work case opens. */
 export function recordLink(entity: string, id: string): string {
   const open = encodeURIComponent(id);
   switch (entity) {
@@ -53,7 +51,7 @@ function orgOfEntity(ctx: AppContext, entity: NoticeEntity, id: string): string 
   return row?.org_id ?? null;
 }
 
-/** The groups a person turned off, from their preferences. Only groups that may be turned off count. */
+/** Only groups that may be turned off count. */
 export function mutedGroups(prefs: string | null | undefined): Set<NoticeGroup> {
   try {
     const muted = (JSON.parse(prefs || '{}') as { notifications?: { muted?: unknown } }).notifications?.muted;
@@ -136,7 +134,6 @@ export function moveNotices(ctx: AppContext, from: NoticeEntity, fromId: string,
   ctx.db.prepare('DELETE FROM notifications WHERE entity = ? AND entity_id = ?').run(from, fromId);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Reading notices: each is checked again, and a record's name is read now (ADR-0031).
 
 interface StoredNotice {
@@ -300,7 +297,6 @@ export function unreadCount(ctx: AppContext, user: { id: string }, scope: Scope,
   return n;
 }
 
-/** Marks every unread notice read, or those of one group. */
 export function markAllRead(ctx: AppContext, user: { id: string }, group?: NoticeGroup | null) {
   const { where, params } = filters(user, { unread: true, group });
   return ctx.db.prepare(`UPDATE notifications SET read_at = ? WHERE ${where.join(' AND ')}`).run(now(), ...params).changes;
@@ -318,7 +314,6 @@ export function exportableNotices(ctx: AppContext, user: { id: string }, scope: 
     });
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Keeping notices: 180 days, unless a hold keeps them (ADR-0031).
 
 /**

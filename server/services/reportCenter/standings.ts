@@ -51,7 +51,6 @@ export function standing(req: Requirement, trainings: readonly TrainingRow[], as
 /** How many people's training one read of requirementStandings takes. A person's records are bounded by the record limit. */
 const STANDING_BATCH = 500;
 
-/** One Marine a requirement standing is about: their name, the team they are on, and every unit they serve in. */
 export interface StandingPerson { id: string; name: string; team: string | null; units: string[] }
 export interface RequirementStanding { r: Requirement; p: StandingPerson; s: ReturnType<typeof standing> }
 

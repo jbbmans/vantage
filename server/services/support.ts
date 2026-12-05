@@ -23,7 +23,6 @@ const supportUnits = (scope: Scope) => unitsWith(scope, PERMISSIONS.VIEW_SUPPORT
 export const worksQueue = (user: Pick<SessionUser, 'platformPermissions'>, scope: Scope) =>
   platformCan(user, 'platform.support') || supportUnits(scope).length > 0;
 
-/** Whether this person may work *this* ticket. */
 export const worksTicket = (user: Pick<SessionUser, 'platformPermissions'>, scope: Scope, row: Pick<TicketRow, 'unit_id'>) =>
   row.unit_id ? supportUnits(scope).includes(row.unit_id) : platformCan(user, 'platform.support');
 

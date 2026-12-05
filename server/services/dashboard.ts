@@ -60,7 +60,6 @@ export function readableSubtree(ctx: AppContext, scope: Scope, unitId: string, t
 
 type UnitName = { id: string; name: string; short_name: string | null; parent_id: string | null };
 
-/** Units by id, every one asked read with one statement. */
 function unitsById(ctx: AppContext, ids: string[]): Map<string, UnitName> {
   if (!ids.length) return new Map();
   const rows = ctx.db.prepare('SELECT id, name, short_name, parent_id FROM units WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) as UnitName[];

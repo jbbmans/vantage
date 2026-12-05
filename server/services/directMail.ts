@@ -64,7 +64,6 @@ export function lastPath(db: Db): PathReport | null {
   return raw ? JSON.parse(raw) as PathReport : null;
 }
 
-/** The DNS records the sending domain needs, with the values to paste. */
 export function requiredRecords(db: Db, config: AppConfig): EmailRecord[] {
   const key = dkimKey(db, config);
   const path = lastPath(db);
@@ -101,7 +100,6 @@ export async function dnsHostOf(domain: string): Promise<DnsHost> {
   return { name: DNS_HOSTS.find(([re]) => ns.some((n) => re.test(n)))?.[1] ?? null, nameservers: ns };
 }
 
-/** Reads the published records and says which ones are right. */
 export async function checkRecords(db: Db, config: AppConfig): Promise<CheckedEmailRecord[]> {
   const records = requiredRecords(db, config);
   const ip = lastPath(db)?.ip || null;

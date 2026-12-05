@@ -69,7 +69,6 @@ export interface DrawnFile {
   sent?: () => void;
 }
 
-/** An export: the authority it needs, and the drawing done at its turn. */
 export interface ExportJob {
   authority: ExportAuthority;
   /**

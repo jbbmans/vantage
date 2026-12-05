@@ -337,7 +337,6 @@ export function holdBackRoleHolders(ctx: AppContext, plan: SyncPlan, mayEndRoles
     if (!reason) continue;
     plan.separations.splice(plan.separations.indexOf(sep), 1);
     plan.conflicts.push({ edipi: sep.edipi, reason });
-    // Held back means still active on the roster, so the next extract raises it again.
     const update = plan.updates.find((u) => u.edipi === sep.edipi);
     if (update) {
       update.changes = update.changes.filter((c) => c.field !== 'status');
@@ -494,8 +493,6 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
       if (update.changes.some((c) => c.field === 'status' && c.from === 'separated' && c.to === 'active')) reactivate(update.edipi);
     }
 
-    // Push the sourced fields onto the account that carries this EDIPI, if this organization's extract speaks for it and
-    // keeps the profile of a person who serves in more than one Unit Instance.
     const applyToAccount = (row: RosterRow) => {
       if (!speaksFor(ctx, plan.orgId, row.edipi, false) || !keepsProfile(ctx, plan.orgId, row.edipi)) return;
       const account = db.prepare('SELECT * FROM users WHERE edipi = ?').get(row.edipi) as Record<string, unknown> | undefined;

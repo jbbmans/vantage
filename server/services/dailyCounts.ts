@@ -112,7 +112,6 @@ export function countDays(ctx: AppContext, at = Date.now()): { days: number; ins
   return { days: days.length, instances: orgs.length };
 }
 
-/** A trend's window as a page asks for it: 30 days unless it asks for 90. */
 export const trendQuery = z.object({ days: z.enum(['30', '90'], 'Thirty or ninety days.').optional().transform((d): TrendDays => (d === '90' ? 90 : 30)) });
 
 const windowOf = (ctx: AppContext, days: TrendDays, at: number) => {
@@ -141,7 +140,6 @@ export function instanceTrend(ctx: AppContext, orgId: string, days: TrendDays = 
   };
 }
 
-/** The service's trend, as a Unit Instance's. */
 export function serviceTrend(ctx: AppContext, days: TrendDays = TREND_DAYS[0], at = Date.now()) {
   const w = windowOf(ctx, days, at);
   const stored = new Map((ctx.db.prepare('SELECT day, signed_in, audit_entries, accounts, instances, database_bytes FROM service_daily_counts WHERE day >= ? AND day < ?')

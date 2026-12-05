@@ -129,7 +129,6 @@ function endpointsFor(ctx: AppContext, row: ConnectorRow) {
 const b64url = (buf: Buffer) => buf.toString('base64url');
 const STATE_MINUTES = 10;
 
-/** Starts a sign-in: returns the Microsoft URL to send the browser to. */
 export function startAuthorization(ctx: AppContext, user: SessionUser, connectorId: string): AuthorizationStart {
   if (!mailboxConfigured(ctx)) throw conflict(mailboxAvailability(ctx).reason!, 'mailbox_unconfigured');
   const row = ownedConnector(ctx, user, connectorId);
@@ -448,5 +447,4 @@ export function graphFetcher(connector: ConnectorRow, accessToken: string, timeo
   };
 }
 
-/** The Graph host a connector syncs from on this instance. */
 export const graphHostFor = (ctx: AppContext, row: ConnectorRow) => hostsFor(ctx, row.cloud).graph;

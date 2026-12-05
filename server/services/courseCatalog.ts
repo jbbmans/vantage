@@ -41,7 +41,6 @@ interface LoadRow {
   id: string; source_id: string; status: CatalogLoadStatus; as_of: string; file_name: string; file_sha256: string; byte_size: number; entry_count: number;
   preview: string; staged_by: string; staged_at: string; applied_by: string | null; applied_at: string | null; superseded_at: string | null; discarded_at: string | null;
 }
-/** One course as a file lists it, once read and cleaned. */
 interface ParsedEntry {
   line: number; code: string; code_key: string; name: string; provider: string | null; description: string | null; hours: number | null; ceus: number | null;
   category: string | null; requirements: string | null; ranks: string | null; mos: string | null;
@@ -52,7 +51,6 @@ const HISTORY_SHOWN = 20;
 /** How many rows left out a load keeps to show, and how many courses it shows for a last look. */
 const PROBLEMS_KEPT = 200;
 const SAMPLE_SIZE = 5;
-/** How many entries one page of a catalog shows. */
 export const CATALOG_PAGE = 100;
 /** How far down a sheet its header row may be: a title or a note above it is passed over. */
 const HEADER_SEARCH_ROWS = 10;
@@ -222,7 +220,6 @@ function readNumber(raw: string, max: number): number | null | 'bad' {
   return Number.isFinite(n) && n >= 0 && n <= max ? n : 'bad';
 }
 
-/** One row read into a course, or why it is left out. */
 function readEntry(cells: string[], index: Partial<Record<CatalogField, number>>, line: number): ParsedEntry | CatalogProblem {
   const cell = (f: CatalogField) => (index[f] === undefined ? '' : String(cells[index[f]!] ?? ''));
   const code = cleanCourseCode(cell('code'));
@@ -291,7 +288,6 @@ export function readCatalog(buffer: Buffer, filename: string, contentType: strin
     const lines = linesOf.get(key)!;
     const first = byKey.get(key)!;
     byKey.delete(key);
-    // One reason for every line of the code, naming the first few lines it is on.
     const listed = lines.length > CLASH_LINES_NAMED ? `${lines.slice(0, CLASH_LINES_NAMED).join(', ')} and ${(lines.length - CLASH_LINES_NAMED).toLocaleString('en-US')} more` : lines.join(', ');
     const reason = `This course code is listed on lines ${listed} with different values; none of them was read.`;
     for (const line of lines) problems.push({ line, code: first.code, reason });
@@ -331,7 +327,6 @@ export async function stageCatalog(ctx: AppContext, actor: SessionUser, sourceId
     freshPlatformAuthority(ctx, input.sessionId, actor.id, 'platform.settings');
     // Read again now the scan is done: a source withdrawn while its file was scanned takes no file.
     if (sourceRow(ctx, sourceId)?.withdrawn_at) throw conflict('That source was withdrawn while its file was read. Register it again to load its catalog.', 'source_withdrawn');
-    // What it would change, against the catalog in use.
     const current = ctx.db.prepare(`SELECT e.code, e.code_key, e.name, e.provider, e.description, e.hours, e.ceus, e.category, e.requirements, e.ranks, e.mos
       FROM course_catalog_entries e JOIN course_catalog_loads l ON l.id = e.load_id WHERE l.source_id = ? AND l.status = 'current'`).all(sourceId) as ParsedEntry[];
     const before = new Map(current.map((e) => [e.code_key, e]));
