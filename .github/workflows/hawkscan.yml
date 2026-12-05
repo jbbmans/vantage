@@ -33,10 +33,10 @@ jobs:
           HAWK_API_KEY: ${{ secrets.HAWK_API_KEY }}
         run: |
           if [ -z "$HAWK_API_KEY" ]; then echo "::error::The HAWK_API_KEY secret is not set for this repository."; exit 1; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -121,7 +121,7 @@ jobs:
           jq -c '[.. | objects | select(has("evidence") or has("otherInfo") or has("other_info")) | {name: (.name // .pluginName // .alertName // .findingName), uri: (.uri // .url // .path), evidence, note: (.otherInfo // .other_info)}] | unique_by(.name, .note) | .[:25][]' "$RUNNER_TEMP/hawkscan-detail.json" 2>/dev/null || true
       - name: Keep the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hawkscan-results
           path: |
