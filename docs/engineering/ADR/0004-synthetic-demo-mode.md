@@ -4,7 +4,7 @@
 
 ## Context
 
-The owner asked for the sign-in step to be removed from the demonstration. The contract forbids:
+The demonstration is to open without a sign-in step. Removing it may not mean:
 - turning off authorization on protected APIs;
 - substituting a real or shared administrator identity;
 - entering demo mode after an authentication failure;

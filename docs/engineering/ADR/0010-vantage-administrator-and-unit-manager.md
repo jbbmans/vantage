@@ -237,7 +237,7 @@ That is a bootstrap, not a model. [deploy-mcen.md](../../deploy-mcen.md) gives t
 - **Upgrading.** A Lead Unit Manager made by migration 015's operator fallback who belongs to no unit of
   the instance holds no authority after this change. Their instance shows as having no Lead Unit
   Manager, and a Vantage Administrator names one.
-- **Known limits, not addressed here:**
+- **Known limits, left for ADR-0013:**
   - **A second identity.** A Unit Manager who can create accounts (account import) or seat people
     (invitations, join codes) can make a second account and grant it what they may not grant
     themselves. The checks here stop a person, not a person with two accounts. Identity proofing

@@ -22,8 +22,6 @@ What main held before this decision (at `8862e95`):
   training's *title*.
 - No course catalog existed, and nothing connected to MarineNet, MCTIMS or any other course system. Neither the
   repository nor the requirement documents an interface to an MCeLE system that is approved for Vantage.
-- **Open: the approved MCeLE source has not been named.** Until it is, no catalog is loaded and every course value stays
-  manual.
 - Service-wide reference data already had a pattern, the case diagnoser's official guidance (ADR-0022). Vantage
   Administrators with `platform.settings` record it. It is append-only, retired with a reason, and audited.
 

@@ -35,7 +35,7 @@ What main held before this decision (at `15e37d0`):
 
 ## Decision
 
-### 1. The menu has seven groups, in the top-level structure above
+### 1. The menu follows the top-level structure above
 
 `GROUPS` in `src/config/nav.ts` defines the menu, in this order:
 
@@ -121,7 +121,7 @@ duty link) opens the panel with it.
 
 ## Consequences
 
-- The menu is the one defined in `src/config/nav.ts`, and every page, heading and sentence names the same place the same way.
+- The menu follows the top-level structure above, and every page, heading and sentence names the same place the same way.
 - No route, API, permission or schema changed. There is no migration; the server is untouched.
 - Tests that clicked old names were updated to the new ones (see Verification); no test was skipped.
 - Pages whose own content belongs to other decisions are placed but not redesigned: Personnel's pages

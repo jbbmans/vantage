@@ -144,6 +144,6 @@ Email is optional. With it, Vantage sends password reset links, invitations, ema
 
 ## Sources of record
 
-Evaluations of record live on Marine Online. Point tables and orders change; Vantage cites the orders it relies on.
+Evaluations of record live on Marine Online. Point tables and orders change; Vantage cites what it relies on.
 
 See `NOTICE` for terms.

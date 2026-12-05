@@ -5,9 +5,9 @@
 ## Context
 
 The reference product is a single Node/Express process with a React client, zod at trust boundaries,
-versioned migrations and a broad test suite. The contract prefers React/TypeScript, Node/TypeScript
-with Fastify or Express, zod, PostgreSQL, versioned migrations, and local storage. It also says to keep
-suitable existing technology and not to introduce a framework only to match a template.
+versioned migrations and a broad test suite. The preferred stack is React/TypeScript, Node/TypeScript
+with Fastify or Express, zod, PostgreSQL, versioned migrations, and local storage. Suitable existing technology
+stays, and no framework is introduced only to match a template.
 
 ## Decision
 

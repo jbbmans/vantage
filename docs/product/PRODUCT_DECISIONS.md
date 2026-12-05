@@ -9,10 +9,10 @@ duplication it risks (risk), whether the complexity is worth the adoption cost (
 **Decision.** The product to restore and improve is this repository at `ac51ce9` (Vantage 5.0.0).
 **Why.** The reference is the established product ("old Vantage"), not the newest prototype.
 The only repositories available are `jbbmans/vantage` and a private `jbbmans/vantage-main`. This one
-holds the full Today/Work/Records/Goals/Career product the reference describes. A September 9 demo bundle built from v4.0
+holds the full Today/Work/Records/Goals/Career product described as "old Vantage". A September 9 demo bundle built from v4.0
 was not used as a reference. The rejected greenfield prototype is not in this repository.
-**Open.** The owner has not yet confirmed this reference. If a different commit, repository or set of
-screenshots is the preferred product, the parity checklist is re-run against it.
+**Open.** This reference has not been confirmed. If a different commit, repository or set of screenshots is the
+preferred product, every capability is compared against it again.
 
 ## PD-002 · Five primary destinations; nothing removed to get there
 
@@ -104,7 +104,7 @@ to a synthetic person. Refusals:
 - the sign-in, administration and cross-workspace routes.
 
 Workspaces expire after 24 hours by default and are removed whole.
-**Why.** The owner asked for the sign-in step to be removed from the demonstration. It must not be removed by
+**Why.** The demonstration is to open without a sign-in step. The step must not be removed by
 weakening protected APIs, falling back to a real identity, or making a host public.
 **Risk.** A second mode is a second thing to secure. **Verdict.** BUILD. The mode is refused
 everywhere real data could be, and the isolation is tested.
@@ -113,7 +113,7 @@ everywhere real data could be, and the isolation is tested.
 
 **Decision.** Removed from the page, the CSP and the 404 page. The test that required it now forbids it.
 **Why.** No GTM, no third-party analytics, no public egress from the page. This reverses
-an earlier owner decision (`b195eab`).
+an earlier decision (`b195eab`).
 
 ## PD-012 · Remove keystroke-derived activity timing
 
@@ -131,7 +131,7 @@ blocked. An operator can turn it on where that egress is approved.
 ## PD-014 · Keep the visual identity; change the hierarchy
 
 **Decision.** The navy rail, Glacier canvas, Cobalt primary action, Inter type, cards and badges stay.
-What changed is what each screen puts first. **Status.** Awaiting owner review of the real running
+What changed is what each screen puts first. **Status.** Awaiting review of the real running
 screens. This is not yet an approved visual direction.
 
 ## PD-015 · SQLite stays for this slice; PostgreSQL is the production target
@@ -139,7 +139,7 @@ screens. This is not yet an approved visual direction.
 **Decision.** This slice ships on the existing SQLite layer. PostgreSQL work is planned, not done.
 See ADR-0003 and MIGRATION_PLAN.
 **Why.** Every service is written against a synchronous SQLite API. Moving to PostgreSQL is a rewrite
-of the data layer, and it should follow the owner accepting the experience rather than precede it.
+of the data layer, and it should follow acceptance of the experience rather than precede it.
 
 ## PD-016 · Workflow messages and notices: what is said lives on the record
 
@@ -159,8 +159,8 @@ changed:
 - **At most 10 people are named in one message.** More is refused, never cut.
 - **A work case takes questions and review requests, but no free comments.** Its notes stay in its sealed history.
 
-**Why.** Unit Managers need workflow communication (comments, mentions, review and clarification requests,
-return for correction, approval and rejection notes, assignment notes), not generic chat, and for notices of meaningful
+**Why.** The requirement is workflow communication (comments, mentions, review and clarification requests,
+return for correction, approval and rejection notes, assignment notes), not generic chat, and notices of meaningful
 state changes without spam, within Unit Instance and record permissions. Keeping the words on the record keeps them
 behind its permissions and lets a retention schedule clear them.
 **Risk.** Notices without words are less useful at a glance, and three groups that can be turned off may hide
@@ -185,7 +185,7 @@ found by every explicit check and by the next first page.
 
 ## PD-018 · Tutorials: offered where the task is, never opened by themselves
 
-**Decision.** Twelve short tutorials, one task each, (ADR-0034). These are
+**Decision.** Twelve short tutorials, one task each, with set names (ADR-0034). These are
 defaults that can be changed:
 - **Nothing opens by itself.** A page offers its tutorial in one line under its title; Help → Field guide, its search
   and ⌘K list them all; Today's Getting started card links to the first.

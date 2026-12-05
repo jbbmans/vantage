@@ -6,14 +6,17 @@
 
 ## Context
 
-Import, export, download and restore are P0:
-"Implement semantic import/export. Do not flatten everything into Activities." The categories are profile and personal
-data, activities, awards, training, education, certifications, qualifications, counselings, duty, goals, PME,
-volunteer, FM work, personnel history and attachments. The workflow is Upload, Detect, Map, Validate, Duplicate Check, Preview, Correct, Import, Results, Audit. The formats are Vantage JSON,
-CSV, XLSX and ZIP. Wanted are full and selective import and export, a single record's download and a category's
-export, transactions where possible, and a mandatory round trip. Also required: an export never holds another unit's
-data, a download enforces record and unit authorization, an import never writes into another Unit Instance, and ids
-cannot be manipulated to cross a boundary.
+Import, export, download and restore are P0: "Implement semantic import/export. Do not flatten everything into
+Activities." The requirement covers:
+
+- the categories: profile and personal data, activities, awards, training, education, certifications, qualifications,
+  counselings, duty, goals, PME, volunteer, FM work, personnel history and attachments;
+- the workflow: Upload, Detect, Map, Validate, Duplicate Check, Preview, Correct, Import, Results, Audit;
+- the formats: Vantage JSON, CSV, XLSX and ZIP;
+- full and selective import and export, a single record's download and a category's export, transactions where
+  possible, and a mandatory round trip;
+- the boundaries: an export never holds another unit's data, a download enforces record and unit authorization, an
+  import never writes into another Unit Instance, and ids cannot be manipulated to cross a boundary.
 
 What main held before this decision (at `f0857ac`):
 

@@ -2219,7 +2219,7 @@
       "title": "An approved MCeLE course source for the course lookup",
       "owner": "The product owner, with the training office",
       "source": "ADR-0029",
-      "note": "The lookup ships with its built-in catalog until a source is named."
+      "note": "Until a source is named, no catalog is loaded and every course value is entered by hand (ADR-0029 §1)."
     },
     {
       "id": "support-reset-approver",

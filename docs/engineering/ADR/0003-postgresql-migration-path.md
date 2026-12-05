@@ -4,7 +4,7 @@
 
 ## Context
 
-The contract names PostgreSQL as the production target and allows SQLite for development, test and
+PostgreSQL is the production target, and SQLite is allowed for development, test and
 demo. Today every service calls `better-sqlite3` synchronously: `db.prepare(...).get/all/run`, and
 `db.transaction(fn)()`. That is roughly 40 modules and a few hundred statements. The SQL uses SQLite
 specifics:
