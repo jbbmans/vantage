@@ -18,7 +18,6 @@ export const readsUnfinalized = (userId: string, row: RecordRow) =>
 /** An award or a duty somebody entered for the Marine it is about: a leader's recommendation or record (ADR-0015, ADR-0023). */
 export const recordedByOther = (row: RecordRow) => Boolean(row.recorded_by && row.recorded_by !== row.user_id);
 
-/** SQL fragment restricting a record table to rows the caller may read. */
 export function readableClause(ctx: AppContext, scope: Scope, userId: string, alias = 't', opts: { memberReadable?: boolean; counselor?: boolean; assignee?: boolean } = {}) {
   const parts: string[] = [`${alias}.user_id = ?`];
   const params: unknown[] = [userId];
@@ -106,7 +105,6 @@ export function isAssignee(scope: Scope, userId: string, row: RecordRow): boolea
  */
 export const canPlaceOwnDuty = (scope: Scope, unitId: string | null): unitId is string => Boolean(unitId) && isMember(scope, unitId as string);
 
-/** May the caller place a record with this visibility inside this unit? */
 export function canPlace(scope: Scope, visibility: string, unitId: string | null, shareFlag: number, personal = false): boolean {
   if (visibility === 'private') return !unitId || isMember(scope, unitId) || can(scope, shareFlag, unitId);
   if (!unitId) return false;
