@@ -138,7 +138,7 @@ Derived value, Recommendation, Unknown or Human decision required, every recomme
 ## Record kinds and their sources of truth
 
 `shared/recordKinds.ts` (`RECORD_KINDS`) names, for every concept above and the rest of the
-specification's domain model, its store, who writes it, who may correct it and which system outside
+domain model, its store, who writes it, who may correct it and which system outside
 Vantage holds the official copy (ADR-0015). Vantage's copy is the person's working record.
 
 - **Activity** (`activities`): work the person did. It is one kind among the others, and never stands
@@ -217,7 +217,7 @@ Vantage holds the official copy (ADR-0015). Vantage's copy is the person's worki
   writes **record lineage** (`record_lineage`): from, to, the whole row as it stood, who, when and why.
   An undo puts the entry back under its original id. Readers of an entry see that it moved; what it said
   before is its owner's only. Nothing moves on its own: migration 023 moved nothing, and each Marine
-  moves the entries they choose (John, 2026-10-17, "Marine confirms").
+  moves the entries they choose ("Marine confirms", decided 2026-10-17).
 
 ## Discussion and notices
 

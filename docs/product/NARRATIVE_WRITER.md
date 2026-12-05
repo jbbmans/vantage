@@ -112,7 +112,7 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
 - Marine Corps Gazette, "Words Have Meaning" (Jun 2019): https://www.mca-marines.org/wp-content/uploads/Words-Have-Meaning.pdf
 - Marine Corps Gazette, "The Marine Corps Promotion Board Process" (Dec 2020): https://www.mca-marines.org/wp-content/uploads/49-The-Marine-Corps-Promotion-Board-Process.pdf
 
-**Researched 2026-10-05.** MARADMINs 308/23, 634/23, 575/24, 595/24, 630/24, 066/26 and 209/26 were read on a verbatim mirror (maradmins.com), since marines.mil refused this environment. Annual end dates are suggested only where a MARADMIN confirms them (Capt, Maj, LtCol, E-9, active component); MCO 1610.7B Appendix A was not read directly.
+**Researched 2026-10-05.** MARADMINs 308/23, 634/23, 575/24, 595/24, 630/24, 066/26 and 209/26 were read on a verbatim mirror (maradmins.com), since marines.mil refused the connection. Annual end dates are suggested only where a MARADMIN confirms them (Capt, Maj, LtCol, E-9, active component); MCO 1610.7B Appendix A was not read directly.
 
 **Not confirmed, so not used:**
 - an official Section I character limit;
