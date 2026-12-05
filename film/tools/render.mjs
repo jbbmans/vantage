@@ -1,15 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ENCODE } from '../src/kit/standard.ts';
+import { publishFilm } from './publish.mjs';
+import { headlessShell } from './toolchain.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(ROOT, '..');
 const OUT = join(ROOT, 'out');
-const FF_DIR = join(ROOT, 'node_modules', '@remotion', 'compositor-linux-x64-gnu');
-const ENV = { ...process.env, LD_LIBRARY_PATH: FF_DIR };
-const BROWSER = process.env.REMOTION_BROWSER || '/opt/pw-browsers/chromium_headless_shell-1194/chrome-linux/headless_shell';
+const BROWSER = headlessShell();
 const DEMO = process.env.VANTAGE_DEMO_URL || 'http://localhost:8798';
 const INSTANCE = process.env.VANTAGE_FILM_INSTANCE_URL || 'http://localhost:8799';
 /** Films shot on a fresh accounts-mode instance, in the order they must run: setup needs it empty. */
@@ -20,11 +20,6 @@ const flag = (f) => args.includes(f);
 const wanted = args.filter((a) => !a.startsWith('--'));
 const log = (...m) => console.log('film:', ...m);
 
-/** The trailer has no grain over the application, so its words and figures stay crisp at a modest rate. */
-const ENCODE = {
-  trailer: { crf: 20, encodingMaxRate: '5M', encodingBufferSize: '10M' },
-  chapter: { crf: 21, encodingMaxRate: '3500k', encodingBufferSize: '7000k' },
-};
 
 async function demoServer() {
   const up = async () => { try { return (await fetch(`${DEMO}/api/health`)).ok; } catch { return false; } };
@@ -58,8 +53,6 @@ function posterFrame(tl) {
   return Math.round(s.from + (s.to - s.from) * (tl.kind === 'trailer' ? 0.7 : 0.85));
 }
 
-/** What a text-only film says, card by card, for someone who cannot see it (WCAG 2.2, 1.2.1). */
-const transcriptOf = (tl) => tl.scenes.flatMap((s) => s.cards.map((c) => c.text.trim())).filter(Boolean);
 
 /** Fonts and brand art come from the application, so the films always match it. */
 function stagePublic() {
@@ -67,20 +60,8 @@ function stagePublic() {
     rmSync(join(ROOT, 'public', dir), { recursive: true, force: true });
     cpSync(join(REPO, 'public', dir), join(ROOT, 'public', dir), { recursive: true });
   }
-  measureStills();
-}
-
-/** Each still's pixel size, read from its PNG header, so a still is never drawn stretched. */
-export function measureStills() {
-  const dir = join(ROOT, 'public', 'screens');
-  const sizes = {};
-  if (existsSync(dir)) for (const f of readdirSync(dir)) {
-    if (!f.endsWith('.png')) continue;
-    const b = readFileSync(join(dir, f));
-    sizes[f.slice(0, -4)] = [b.readUInt32BE(16), b.readUInt32BE(20)];
-  }
-  mkdirSync(join(ROOT, 'src', 'generated'), { recursive: true });
-  writeFileSync(join(ROOT, 'src', 'generated', 'stills.json'), JSON.stringify(sizes, null, 1));
+  // The films' own serif, pinned here so a render does not depend on the fonts of the machine that makes it.
+  cpSync(join(ROOT, 'fonts'), join(ROOT, 'public', 'fonts'), { recursive: true });
 }
 
 async function main() {
@@ -105,7 +86,6 @@ async function main() {
       for (const id of order) { log(`capturing ${id}`); await FILMS[id](browser); }
       await browser.close();
       collectTakes();
-      measureStills();
     } finally { server?.kill(); instance?.kill(); }
   }
 
@@ -127,8 +107,8 @@ async function main() {
     const t0 = Date.now(); let last = -1;
     await renderMedia({
       serveUrl, composition, codec: 'h264', outputLocation: output, browserExecutable: BROWSER,
-      audioCodec: 'aac', audioBitrate: '192k', x264Preset: 'slow', pixelFormat: 'yuv420p', colorSpace: 'bt709',
-      ...(timelines[id].kind === 'trailer' ? ENCODE.trailer : ENCODE.chapter),
+      audioCodec: ENCODE.audio, audioBitrate: ENCODE.audioBitrate, x264Preset: 'slow', pixelFormat: 'yuv420p', colorSpace: 'bt709',
+      crf: ENCODE.crf, encodingMaxRate: ENCODE.maxRate, encodingBufferSize: ENCODE.bufferSize,
       concurrency: Number(process.env.FILM_CONCURRENCY || 3),
       onProgress: ({ progress }) => { const p = Math.floor(progress * 10); if (p !== last) { last = p; process.stdout.write(`\rfilm: rendering ${id} ${p * 10}%   `); } },
     });
@@ -139,26 +119,9 @@ async function main() {
     made.push(id);
   }
 
-  // 5. Publish.
+  // 5. Publish: the file, its poster and its captions, each named by its content, once it meets the kit.
   if (flag('--draft')) { log(`drafts in ${OUT}; nothing published`); return; }
-  const dest = join(REPO, 'public', 'videos', 'films');
-  mkdirSync(dest, { recursive: true });
-  const indexPath = join(REPO, 'src', 'config', 'films.generated.json');
-  const index = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, 'utf8')) : {};
-  const today = new Date().toISOString().slice(0, 10);
-  const url = (file) => `/videos/films/${file}?v=${createHash('sha256').update(readFileSync(join(dest, file))).digest('hex').slice(0, 10)}`;
-  for (const id of made) {
-    const tl = timelines[id];
-    const slot = tl.slot;
-    const r = spawnSync(join(FF_DIR, 'ffmpeg'), ['-hide_banner', '-loglevel', 'error', '-y', '-i', join(OUT, `${id}.mp4`), '-c', 'copy', '-movflags', '+faststart', join(dest, `${slot}.mp4`)], { env: ENV, encoding: 'utf8' });
-    if (r.status !== 0) throw new Error(`faststart ${id}: ${r.stderr}`);
-    copyFileSync(join(OUT, `${id}.jpg`), join(dest, `${slot}.jpg`));
-    // No narration: the words are on screen, so there is nothing for a caption track to add.
-    rmSync(join(dest, `${slot}.vtt`), { force: true });
-    index[slot] = { src: url(`${slot}.mp4`), poster: url(`${slot}.jpg`), seconds: Math.round(tl.seconds), published: today, textOnly: true, transcript: transcriptOf(tl) };
-    log(`published ${slot}`);
-  }
-  writeFileSync(indexPath, `${JSON.stringify(index, null, 2)}\n`);
+  for (const id of made) { publishFilm(timelines[id], join(OUT, `${id}.mp4`), join(OUT, `${id}.jpg`)); log(`published ${timelines[id].slot}`); }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
