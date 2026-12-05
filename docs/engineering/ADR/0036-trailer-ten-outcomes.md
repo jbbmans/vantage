@@ -47,14 +47,18 @@ The trailer shows no address, price, trial or sign-up. Its last words before the
 own Unit Instance, kept apart from every other. / Unit Managers govern it. Vantage Administrators run the service.",
 over the application's own footer and the Unit Manager console. The end card carries only the mark and what the demo
 banner says: "Synthetic demo data." (Amended 2026-11-19: the sentence about official status left the end card and the
-application's footer once Vantage was approved as an official system.)
+application's footer once Vantage was approved as an official system. Amended 2026-12-05 by
+[ADR-0060](0060-film-kit.md): the end card is the mark, the wordmark and the film's name; "Demo data" stays in the
+masthead.)
 `tests/server/trailer.test.ts` holds the script and the composition to the ten outcomes, in order, and to that wording.
 
 ### 4. In the current look
 
 Dress blues: the navy coat, the gold rule and scarlet stripe, the serif of page titles for the cold open, the
 application in one plate with a gold hairline and no browser chrome. Its score is synthesised like the chapters', with
-a chime rising one step at each outcome, normalised to −14 LUFS.
+a chime rising one step at each outcome, normalised to −14 LUFS. (Amended 2026-12-05 by [ADR-0060](0060-film-kit.md):
+the look is the kit every film shares, and the score is an original one on recorded orchestral instruments, with a
+glockenspiel note rising at each outcome, at the films' one loudness, −16 LUFS.)
 
 ### 5. A text alternative beside the player
 

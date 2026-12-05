@@ -54,8 +54,16 @@ test('every Field guide walkthrough is recorded, and none is missing words it ne
   await expect(page.getByText(/^All \d+ recorded\.$/)).toBeVisible();
   await expect(page.getByText('Not recorded yet')).toHaveCount(0);
   expect(await page.locator('video').count()).toBeGreaterThanOrEqual(14);
-  // The films have no narration; their words are on screen, so no caption track is owed.
+  // Every film carries an English caption track, served from the site, written from what the film says.
   await expect(page.getByText('Captions have not been added to this video yet.')).toHaveCount(0);
+  const tracks = await page.locator('video track[kind="captions"]').evaluateAll((els) => els.map((el) => [el.getAttribute('src'), el.getAttribute('srclang')]));
+  expect(tracks.length).toBe(await page.locator('video').count());
+  for (const [src, lang] of tracks) {
+    expect(lang).toBe('en');
+    const res = await page.request.get(src!);
+    expect(res.status(), `${src} loads`).toBe(200);
+    expect(await res.text(), `${src} is a caption track`).toMatch(/^WEBVTT\n/);
+  }
 
   // The trailer leads Starting out, recorded in the current look, with every line it writes listed beside it (ADR-0036).
   const trailer = page.locator('#start #video-trailer');

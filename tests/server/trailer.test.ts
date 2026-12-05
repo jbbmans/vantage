@@ -38,13 +38,16 @@ test('the trailer shows the ten outcomes, in the specification’s order, one sc
 
 test('nothing the trailer writes on screen portrays Vantage as a public SaaS site', () => {
   for (const line of TRAILER.scenes.flatMap((s) => s.cards)) assert.doesNotMatch(line, SAAS, line);
-  const composition = readFileSync('film/src/trailer/Trailer.tsx', 'utf8');
   // Its code and the words it draws, not the comments that explain why there is no address.
-  const code = composition.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.doesNotMatch(code, SAAS, 'the composition’s own words');
-  // The end card says what the demo banner says: the data is synthetic.
-  assert.match(composition, /export const FINE_PRINT = 'Synthetic demo data\.';/);
-  assert.match(code, />Demo data\s*</, 'the application is labelled as demo data the whole time it is on screen');
+  const code = (file: string) => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const composition = code('film/src/trailer/Trailer.tsx');
+  const look = code('film/src/kit/look.tsx');
+  assert.doesNotMatch(composition, SAAS, 'the composition’s own words');
+  assert.doesNotMatch(look, SAAS, 'the words of the look every film shares');
+  // The end card names the film and nothing else; the application is labelled as demo data the whole time it is on screen.
+  assert.match(composition, /export const END_NAME = 'The trailer';/);
+  assert.match(look, />Demo data\s*</);
+  assert.match(look.slice(look.indexOf('export function Masthead')), /^\s*<DemoData \/>/m);
 });
 
 test('the published trailer is the file its address names, with its poster, its length and every line it says', () => {
