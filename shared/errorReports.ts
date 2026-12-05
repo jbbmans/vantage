@@ -6,6 +6,7 @@
  * The comparison and its figures are worked out here, from rows alone, so the page, the report library's document and
  * the tests count the same way. Money is whole cents (ADR-0005); a day is YYYY-MM-DD.
  */
+import type { Rejection } from './api/common.ts';
 
 /** The standard kinds of report, offered to every Unit Instance. A Unit Instance keeps its own. */
 export const STANDARD_ERROR_REPORT_TYPES: ReadonlyArray<{ code: string; name: string; description: string }> = [
@@ -351,6 +352,15 @@ export function groupLines(compared: readonly ComparedRow[], group: DrillGroup, 
   return [...lines.values()].sort((a, b) => b.open - a.open || b.open_cents - a.open_cents || b.resolved - a.resolved || a.label.localeCompare(b.label));
 }
 
+/** A report to file, or to preview before filing (POST /error-reports/preview and /snapshots): its file, sheet and layout. */
+export interface FilingPlan {
+  unit_id: string; type_id: string; as_of: string; source_file_id: string; sheet_name: string; header_row: number;
+  key_columns: string[]; columns: Record<string, ColumnRole>;
+  /** Null closes the statuses that usually mean closed (CLOSED_WORDS), as the first preview of a series offers them. */
+  closed_statuses: string[] | null;
+  note?: string | null;
+}
+
 // What the API answers (server/routes/errorReports.ts)
 
 /** A filed report as the page lists it: its day, file, counts and who filed it, and whether it was withdrawn. */
@@ -358,6 +368,9 @@ export interface SnapshotSummary {
   id: string; as_of: string; filename: string; row_count: number; open_count: number; open_cents: number; rejected_rows: number;
   note: string | null; filed_at: string; filed_by: string; withdrawn: { at: string; by: string; reason: string } | null;
 }
+
+/** A report just filed, and the series it was filed in. */
+export type FiledSnapshot = SnapshotSummary & { unit_id: string; type_id: string };
 
 /** One series of the overview: a unit and a type, with its latest report and the one before. */
 export interface ErrorSeriesLine {
@@ -377,15 +390,14 @@ export interface ErrorReportLayout {
   from: { id: string; as_of: string; filename: string };
   sheet_name: string; header_row: number; key_columns: string[]; columns: Record<string, ColumnRole>; closed_statuses: string[];
 }
-
-/** A row the file could not be read into, with why. */
-export interface ErrorReportRejection { source_row: number; reason: string; value?: string }
+/** GET /error-reports/layout: the layout of the series' latest report not withdrawn, or null when it has none. */
+export interface LastLayout { layout: ErrorReportLayout | null }
 
 /** A filing's preview: what the file holds, how it compares with the report before it, and what would stop it. */
 export interface ErrorReportPreview {
   type: { id: string; code: string; name: string };
   headers: string[]; rows: number; open: number; open_cents: number;
-  rejected: number; rejections: ErrorReportRejection[]; rejection_count: number;
+  rejected: number; rejections: Rejection[]; rejection_count: number;
   /** The statuses on the sheet, most rows first (at most 100), and whether each closes a row. */
   statuses: Array<{ status: string; rows: number; closed: boolean }>;
   /** Every status, as compared, that closed a row in this preview: the plan's, or those that usually mean closed when it gave none. */

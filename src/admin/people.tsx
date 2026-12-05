@@ -12,16 +12,18 @@ import * as api from '@/lib/api';
 import { copyToClipboard, formatStamp, humanize, timeAgo } from '@/lib/utils';
 import {
   ACCESS_LABEL, ACCESS_TONE, ORG_STATUS_TONE, personName, remaining,
-  type AccessGrant, type OrgListing, type OrgRoleHolder, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
+  type AccessGrant, type OrgListing, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
 } from '@/lib/tenancy';
-import { ORG_ROLES, type UnitManagerRole } from '../../shared/permissions';
+import type { CredentialAction, CredentialApproval, StaffRow } from '../../shared/api/platform';
+import type { LegalHold } from '../../shared/api/orgs';
+import { ORG_ROLES, type PlatformPermission, type UnitManagerRole } from '../../shared/permissions';
 import { useAdmin } from './useAdmin';
 
 /** What the signed-in staff member may do here, from their platform roles. */
 export function usePlatformCan() {
   const { data } = useIdentity();
   const permissions = data?.platform?.permissions ?? [];
-  return (permission: string) => permissions.includes(permission);
+  return (permission: PlatformPermission) => permissions.includes(permission);
 }
 
 function useAct() {
@@ -36,7 +38,7 @@ function AccountPicker({ value, onChange, label = 'Account' }: { value: Platform
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
-  const results = useQuery<{ accounts: PlatformAccount[] }>({ queryKey: ['admin', 'picker', debounced], queryFn: () => withSudo(() => api.platformAccounts(debounced)), enabled: debounced.length >= 2, retry: false });
+  const results = useQuery({ queryKey: ['admin', 'picker', debounced], queryFn: () => withSudo(() => api.platformAccounts(debounced)), enabled: debounced.length >= 2, retry: false });
   if (value) {
     return (
       <Field label={label}>
@@ -75,7 +77,7 @@ function AccountPicker({ value, onChange, label = 'Account' }: { value: Platform
 
 export function Organizations() {
   const can = usePlatformCan();
-  const { data, isPending, error, refetch } = useAdmin<{ organizations: OrgListing[] }>('orgs', api.platformOrgs);
+  const { data, isPending, error, refetch } = useAdmin('orgs', api.platformOrgs);
   const act = useAct();
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ name: '', short_name: '', code: '' });
@@ -178,7 +180,7 @@ function Managers({ org, onClose, onDone }: { org: OrgListing | null; onClose: (
   const { data: identity } = useIdentity();
   const [who, setWho] = useState<PlatformAccount | null>(null);
   const [role, setRole] = useState<UnitManagerRole>('admin');
-  const holders = useQuery<{ roles: OrgRoleHolder[] }>({ queryKey: ['admin', 'org-managers', org?.id], queryFn: () => withSudo(() => api.platformOrg(org!.id)), enabled: Boolean(org), retry: false });
+  const holders = useQuery({ queryKey: ['admin', 'org-managers', org?.id], queryFn: () => withSudo(() => api.platformOrg(org!.id)), enabled: Boolean(org), retry: false });
   const managers = (holders.data?.roles ?? []).filter((h) => h.role === 'owner' || h.role === 'admin');
   const close = () => { setWho(null); setRole('admin'); onClose(); };
   const changed = () => { holders.refetch(); onDone(); };
@@ -245,13 +247,6 @@ const ACTION_COPY: Record<AccountAction, { title: string; body: string; confirm:
   'sign-in': { title: 'Email their sign-in details?', body: 'Their username and a one-time link to choose a password, valid 72 hours. Their current password keeps working until they use it.', confirm: 'Send' },
 };
 
-/** A credential change to an account that holds authority, and the second staff member it waits on (ADR-0013). */
-type CredentialAction = 'temporary_password' | 'reset_mfa' | 'edipi';
-interface CredentialApproval {
-  id: string; target_user_id: string; target_username: string; target_name: string; action: CredentialAction; edipi: string | null; reason: string;
-  requested_by: string; requested_by_name: string; requested_at: string; status: 'pending' | 'approved' | 'denied' | 'used' | 'expired' | 'cancelled';
-  decided_by: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null; used_at: string | null; expires_at: string;
-}
 const APPROVAL_STATUS: Record<CredentialApproval['status'], [string, 'neutral' | 'warn' | 'good' | 'bad' | 'accent']> = {
   pending: ['Waiting for approval', 'warn'], approved: ['Approved', 'good'], denied: ['Denied', 'bad'], used: ['Done', 'neutral'], expired: ['Lapsed', 'neutral'], cancelled: ['Cancelled', 'neutral'],
 };
@@ -269,8 +264,8 @@ export function Accounts() {
   const [filter, setFilter] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
-  const { data, isPending, error, refetch } = useQuery<{ accounts: PlatformAccount[] }>({ queryKey: ['admin', 'accounts', debounced, filter], queryFn: () => withSudo(() => api.platformAccounts(debounced, filter)), retry: false, placeholderData: (prev) => prev });
-  const approvals = useQuery<{ approvals: CredentialApproval[]; hours: number }>({ queryKey: ['admin', 'credential-approvals'], queryFn: () => withSudo(api.platformCredentialApprovals), retry: false, enabled: can('platform.accounts') });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['admin', 'accounts', debounced, filter], queryFn: () => withSudo(() => api.platformAccounts(debounced, filter)), retry: false, placeholderData: (prev) => prev });
+  const approvals = useQuery({ queryKey: ['admin', 'credential-approvals'], queryFn: () => withSudo(api.platformCredentialApprovals), retry: false, enabled: can('platform.accounts') });
   const [confirm, setConfirm] = useState<{ kind: AccountAction; user: PlatformAccount } | null>(null);
   const [temp, setTemp] = useState<{ username: string; password: string } | null>(null);
   const [card, setCard] = useState<{ user: PlatformAccount; edipi: string; reason: string } | null>(null);
@@ -300,17 +295,17 @@ export function Accounts() {
     setConfirm(null);
     if (kind === 'sign-in') {
       try {
-        const { results: [r] } = await withSudo(() => api.platformSendSignInDetails([user.id])) as { results: Array<{ status: string; error?: string }> };
+        const { results: [r] } = await withSudo(() => api.platformSendSignInDetails([user.id]));
         if (r.status === 'sent' || r.status === 'queued') toast.success(`Sign-in details ${r.status === 'queued' ? 'queued' : 'sent'} to ${user.email}.`);
         else toast.error(r.error || 'The sign-in details could not be sent.');
       } catch (e) { toast.error(api.errorText(e)); }
       return;
     }
     try {
-      const r = await withSudo(() => api.platformAccountAction(user.id, kind)) as { password?: string };
+      const r = await withSudo(() => api.platformAccountAction(user.id, kind));
       toast.success(`${humanize(kind.replace('-', ' '))}: ${user.username}.`);
       refetch();
-      if (r?.password) setTemp({ username: user.username, password: r.password });
+      if ('password' in r) setTemp({ username: user.username, password: r.password });
     } catch (e) {
       // An account with authority needs a second staff member first: ask, with a reason.
       if (needsApproval(e) && (kind === 'temporary-password' || kind === 'reset-mfa')) setAsking({ userId: user.id, name: personName(user), action: kind === 'temporary-password' ? 'temporary_password' : 'reset_mfa', edipi: null, reason: '' });
@@ -341,8 +336,8 @@ export function Accounts() {
       if (a.action === 'edipi') {
         await withSudo(() => api.platformCorrectEdipi(a.target_user_id, { edipi: a.edipi, reason: a.reason, approvalId: a.id }));
       } else {
-        const r = await withSudo(() => api.platformAccountAction(a.target_user_id, a.action === 'temporary_password' ? 'temporary-password' : 'reset-mfa', { approvalId: a.id })) as { password?: string };
-        if (r?.password) setTemp({ username: a.target_username, password: r.password });
+        const r = await withSudo(() => api.platformAccountAction(a.target_user_id, a.action === 'temporary_password' ? 'temporary-password' : 'reset-mfa', { approvalId: a.id }));
+        if ('password' in r) setTemp({ username: a.target_username, password: r.password });
       }
       toast.success(`${changeLabel(a.action, a.edipi)}: ${a.target_username}.`);
     } catch (e) { toast.error(api.errorText(e)); }
@@ -466,12 +461,10 @@ export function Accounts() {
 
 // Vantage staff
 
-interface StaffRow { user_id: string; role: PlatformRoleKey; username: string; first_name: string; last_name: string; active: number; totp_enabled: number; passkeys: number; last_login_at: string | null; created_at: string; granted_by_name: string | null }
-
 export function Staff() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useAdmin<{ staff: StaffRow[]; roles: Record<PlatformRoleKey, RoleCatalogEntry> }>('staff', api.platformStaff);
+  const { data, isPending, refetch } = useAdmin('staff', api.platformStaff);
   const act = useAct();
   const [granting, setGranting] = useState(false);
   const [who, setWho] = useState<PlatformAccount | null>(null);
@@ -519,8 +512,8 @@ export function Staff() {
 export function Access() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useAdmin<{ grants: AccessGrant[]; canRequest: boolean }>('access', () => api.platformAccess());
-  const orgs = useAdmin<{ organizations: OrgListing[] }>('orgs', api.platformOrgs);
+  const { data, isPending, refetch } = useAdmin('access', () => api.platformAccess());
+  const orgs = useAdmin('orgs', api.platformOrgs);
   const act = useAct();
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   const [pick, setPick] = useState('');
@@ -558,12 +551,11 @@ export function Access() {
 
 // Platform-wide legal holds
 
-interface HoldRow { id: string; scope: 'instance' | 'user' | 'record_type'; subject_id: string | null; record_type: string | null; reason: string; placed_at: string }
 
 export function PlatformHolds() {
-  const { data, isPending, refetch } = useAdmin<{ holds: HoldRow[]; holdableTypes: string[] }>('holds', api.platformHolds);
+  const { data, isPending, refetch } = useAdmin('holds', api.platformHolds);
   const act = useAct();
-  const [draft, setDraft] = useState<{ scope: HoldRow['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
+  const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
   if (isPending || !data) return <Skeleton className="h-48" />;
   return (
     <Panel title="Platform legal holds" subtitle="A hold on the service itself binds every Unit Instance: nothing it covers is disposed of, whatever a Unit Instance’s schedule says." action={<Button size="sm" onClick={() => setDraft({ scope: 'instance', record_type: '', reason: '', who: null })}><ShieldAlert className="h-4 w-4" />Place a hold</Button>}>
@@ -582,7 +574,7 @@ export function PlatformHolds() {
           if (r) setDraft(null);
         }}><ShieldCheck className="h-4 w-4" />Place hold</Button></>}>
         {draft && <div className="space-y-3">
-          <Field label="Covers"><Select value={draft.scope} onValueChange={(v) => setDraft({ ...draft, scope: v as HoldRow['scope'] })} options={[{ value: 'instance', label: 'Everything on Vantage' }, { value: 'record_type', label: 'One kind of record, everywhere' }, { value: 'user', label: 'One person, everywhere' }]} /></Field>
+          <Field label="Covers"><Select value={draft.scope} onValueChange={(v) => setDraft({ ...draft, scope: v as LegalHold['scope'] })} options={[{ value: 'instance', label: 'Everything on Vantage' }, { value: 'record_type', label: 'One kind of record, everywhere' }, { value: 'user', label: 'One person, everywhere' }]} /></Field>
           {draft.scope === 'record_type' && <Field label="Record type"><Select value={draft.record_type} onValueChange={(v) => setDraft({ ...draft, record_type: v })} options={data.holdableTypes.map((t) => ({ value: t, label: humanize(t) }))} /></Field>}
           {draft.scope === 'user' && <AccountPicker value={draft.who} onChange={(who) => setDraft({ ...draft, who })} label="Person" />}
           <Field label="Reason" hint="the matter or authority that requires it"><Textarea rows={3} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} maxLength={1000} /></Field>

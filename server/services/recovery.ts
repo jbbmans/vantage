@@ -8,6 +8,7 @@ import { backupHistory, markBackupsAudited } from './backupLog.ts';
 import { drillHistory, markDrillsAudited, type DrillRecord } from './drillLog.ts';
 import { notify, notifyOrg, notifyStaff } from './notifications.ts';
 import { chainPoint, checkLineage, markRestoreAudited, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
+import type { RestoreStatus } from '../../shared/api/platform.ts';
 
 /**
  * What the service writes into the audit trail about its own upgrades, backups and restores (ADR-0014), and the lineage
@@ -217,7 +218,7 @@ export function writeLineage(ctx: AppContext, { force = false } = {}) {
 }
 
 /** For the operations views: the restores this database records, newest first, and whether its lineage is kept. */
-export function restoreStatus(ctx: AppContext) {
+export function restoreStatus(ctx: AppContext): RestoreStatus {
   const history = [...restoreHistory(ctx.db)].reverse();
   const subjects = [...new Set(history.flatMap((r) => (r.undone?.entries ?? []).map((e) => e.subject_id).filter((id): id is string => Boolean(id))))];
   const usernames = subjects.length

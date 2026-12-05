@@ -5,6 +5,8 @@ import { orgOfUnit } from '../authz/scope.ts';
 import { audit } from './audit.ts';
 import { notifyOrg } from './notifications.ts';
 import { primaryOrgOf } from './org.ts';
+import type { InstanceFlag, WithheldFlag } from '../../shared/api/orgs.ts';
+import type { InstanceFlagStatus } from '../../shared/api/platform.ts';
 
 /**
  * Features a Vantage Administrator can turn off for one Unit Instance (ADR-0014). The service's own switch still decides
@@ -16,14 +18,14 @@ import { primaryOrgOf } from './org.ts';
 export const INSTANCE_FLAGS = [
   { key: 'attachments', label: 'File attachments', hint: 'Attaching files to records. Files already attached stay readable.' },
   { key: 'intake', label: 'Spreadsheet intake', hint: 'Uploading spreadsheets to import as work. Imports already run stay.' },
-] as const;
+] as const satisfies ReadonlyArray<{ key: InstanceFlag; label: string; hint: string }>;
+// Flags are checked and labelled from the list, so a flag the shared type names and the list leaves out fails to compile here.
+type _EveryFlag<Unlisted extends never = Exclude<InstanceFlag, (typeof INSTANCE_FLAGS)[number]['key']>> = Unlisted;
 
-export type InstanceFlag = (typeof INSTANCE_FLAGS)[number]['key'];
+export type { InstanceFlag, WithheldFlag };
 export const INSTANCE_FLAG_KEYS = INSTANCE_FLAGS.map((f) => f.key) as InstanceFlag[];
 export const isInstanceFlag = (value: unknown): value is InstanceFlag => (INSTANCE_FLAG_KEYS as unknown[]).includes(value);
 const labelOf = (flag: InstanceFlag) => INSTANCE_FLAGS.find((f) => f.key === flag)!.label;
-
-export interface WithheldFlag { org_id: string; org_name: string; flag: InstanceFlag; label: string; reason: string; set_at: string; set_by: string | null; set_by_name: string | null }
 
 /** Whether the service runs the feature at all, before any Unit Instance's flag. */
 export function serviceOn(ctx: AppContext, flag: InstanceFlag): boolean {
@@ -57,7 +59,7 @@ export function featureOn(ctx: AppContext, flag: InstanceFlag, unitId: string | 
 }
 
 /** For the Feature flags page: each flag a Unit Instance can be denied, whether the service runs it, and where it is withheld. */
-export function instanceFlagStatus(ctx: AppContext) {
+export function instanceFlagStatus(ctx: AppContext): InstanceFlagStatus {
   return { flags: INSTANCE_FLAGS.map((f) => ({ ...f, serviceOn: serviceOn(ctx, f.key) })), withheld: withheldFlags(ctx) };
 }
 

@@ -13,8 +13,8 @@ import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
   ageOf, centsOf, closedByDefault, compareRows, groupLines, groupRow, groupValue, inDrill, normalOwner, normalStatus, shownRow, summarize,
   type ChangeFlag, type ChangeLine, type ColumnRole, type ComparedRow, type ComparisonResult, type Drill, type DrillGroup, type DrillResult, type DrillRow,
-  type ErrorReportChoices, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type ErrorReportsOverview, type SeriesFacts,
-  type SeriesHistory, type SnapshotRow, type SnapshotSummary, type Standing,
+  type ErrorReportChoices, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type ErrorReportsOverview, type FiledSnapshot, type FilingPlan,
+  type SeriesFacts, type SeriesHistory, type SnapshotRow, type SnapshotSummary, type Standing,
 } from '../../shared/errorReports.ts';
 
 /**
@@ -57,14 +57,6 @@ const SUMMARY_FIELDS = [
 ] as const;
 const summaryColumns = (alias = '') => SUMMARY_FIELDS.map((c) => `${alias}${c}`).join(', ');
 export type SeriesReport = Pick<SnapshotRecord, (typeof SUMMARY_FIELDS)[number]>;
-
-export interface FilingPlan {
-  unit_id: string; type_id: string; as_of: string; source_file_id: string; sheet_name: string; header_row: number;
-  key_columns: string[]; columns: Record<string, ColumnRole>;
-  /** Null closes the statuses that usually mean closed (CLOSED_WORDS), as the first preview of a series offers them. */
-  closed_statuses: string[] | null;
-  note?: string | null;
-}
 
 interface Reader { unitId: string; unitName: string; orgId: string; detail: boolean; file: boolean; files: boolean }
 
@@ -337,7 +329,7 @@ export function previewSnapshot(ctx: AppContext, user: SessionUser, scope: Scope
 }
 
 /** File a report: its rows kept as they were read, its figures, and an entry in the audit trail. Never changed after. */
-export function fileSnapshot(ctx: AppContext, user: SessionUser, scope: Scope, plan: FilingPlan, ip?: string): SnapshotSummary & { unit_id: string; type_id: string } {
+export function fileSnapshot(ctx: AppContext, user: SessionUser, scope: Scope, plan: FilingPlan, ip?: string): FiledSnapshot {
   const reader = filerOf(ctx, user, scope, plan.unit_id);
   const read = readReport(ctx, user, scope, plan);
   const { type, sameDay, sameFile } = seriesProblems(ctx, user, plan, reader, read.source.sha256);

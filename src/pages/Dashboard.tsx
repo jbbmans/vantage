@@ -14,14 +14,17 @@ import { MetricTotalsGrid } from '@/components/MetricTotals';
 import { QueryFailure } from '@/components/QueryFailure';
 import { WorkRow } from '@/components/work';
 import {
-  keys, useAssignedWork, useCareer, useDrafts, useDutySummary, useGoals, useIdentity, useMetricsReport, useMyRequests, usePrefs, useReadiness,
-  useRecordSummary, useSavePrefs, useTasks, useTrack, useUnreadNotices, useWorkload,
+  keys, useAssignedWork, useCareer, useDrafts, useDutySummary, useIdentity, useMetricsReport, useMyRequests, usePrefs, useReadiness,
+  useRecordFirstPage, useRecordSummary, useSavePrefs, useTrack, useUnreadNotices, useWorkload,
 } from '@/lib/queries';
 import * as api from '@/lib/api';
-import { WAITING_LABEL, type WaitingCategory } from '../../shared/caseModel';
+import { WAITING_LABEL, type Stage, type WaitingCategory } from '../../shared/caseModel';
 import { DRAFT_KIND_LABELS } from '../../shared/draftKinds';
 import { NOTICE_KINDS, isNoticeKind, type NoticeRow } from '../../shared/notifications';
 import { REQUEST_KIND_LABELS } from '../../shared/requestKinds';
+import type { RecordSummary } from '../../shared/api/record';
+import { RECORD_COUNTED, RECORD_PAGE_MAX, type GoalListFilters, type TaskListFilters } from '../../shared/recordLists';
+import type { RecordRows } from '../../shared/types';
 import type { RequestSummary } from '../../shared/workflowMessages';
 import { DEFAULT_PERIOD, rangeForPeriod, formatDate, formatNumber } from '../../shared/metrics';
 import { todayActions } from '../../shared/health';
@@ -33,6 +36,13 @@ import { UnitPulse, TeamStrip, useUnitOverview } from '@/components/UnitOverview
 import GettingStarted from '@/components/GettingStarted';
 import { CountUp } from '@/components/ui/motion';
 import { recentVisits } from '@/lib/recent';
+
+/**
+ * What Today reads of the lists: the person's own open tasks and own active goals, as many as one page holds. Both come
+ * soonest due first, so a cut leaves out only what is furthest off, and Today says so (CutNote).
+ */
+const OWN_OPEN_TASKS: TaskListFilters = { mine: true, status: 'open' };
+const OWN_ACTIVE_GOALS: GoalListFilters = { mine: true, status: 'active' };
 
 /**
  * Today (ADR-0055): one list of what needs the person, in the order to take it, then what waits on someone else. A leader's
@@ -49,21 +59,26 @@ export default function Dashboard() {
   const me = identity?.user.id;
 
   const assigned = useAssignedWork();
-  const taskList = useTasks();
-  const tasks = taskList.data;
+  const taskList = useRecordFirstPage('tasks', OWN_OPEN_TASKS, RECORD_PAGE_MAX);
+  const tasks = taskList.data?.rows;
   const requests = useMyRequests();
   const drafts = useDrafts();
   const career = useCareer();
   const duty = useDutySummary();
-  const goalList = useGoals();
-  const goals = goalList.data;
+  const goalList = useRecordFirstPage('goals', OWN_ACTIVE_GOALS, RECORD_PAGE_MAX);
   const readinessRead = useReadiness();
   const readiness = readinessRead.data;
   const track = useTrack();
   const summary = useRecordSummary({});
 
-  // Only the person's own goals remind them; a leader's list also holds the goals they set for others.
-  const ownGoals = useMemo(() => (goals || []).filter((g) => (g.assignee_id || g.user_id) === me), [goals, me]);
+  // Only the person's own goals remind them: the server reads those alone, never the goals a leader set for others.
+  const ownGoals = useMemo(() => goalList.data?.rows ?? [], [goalList.data]);
+  // More than a page holds: Today says how many there are and where they all are, rather than showing part of them as all.
+  const cut: Cut = {
+    tasks: taskList.data?.next ? { total: taskList.data.total ?? 0, more: Boolean(taskList.data.total_more) } : null,
+    goals: goalList.data?.next ? { total: goalList.data.total ?? 0, more: Boolean(goalList.data.total_more) } : null,
+  };
+  const goalsCut = Boolean(cut.goals);
   const today = todayIso();
   const list = useMemo(() => todayList({
     today, me,
@@ -73,20 +88,26 @@ export default function Dashboard() {
     steps: career.data?.steps,
     drafts: drafts.data?.items,
     dutyReturned: duty.data?.mine.returned,
-    actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end }),
-  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, readiness, track]);
+    actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end })
+      // Counted from a page of more goals that all close soon, the reminder may be short of them all, and says so.
+      .map((a) => (a.key === 'goals-due' && goalsCut && a.count === ownGoals.length ? { ...a, label: `or more ${a.label}` } : a)),
+  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, goalsCut, readiness, track]);
   // A request list that came back at its length may have more. "You asked" lists open requests first, so only its open
   // ones count; they feed both what needs the person (to withdraw) and what waits on others.
   const openAsked = (requests.data?.you_asked || []).filter((r) => r.state === 'open').length;
-  const waitingCapped = openAsked >= REQUESTS_LISTED;
+  // A task left off Today's page may be one that needs the person or one that waits, so both counts are "or more" then.
+  const waitingCapped = openAsked >= REQUESTS_LISTED || Boolean(cut.tasks);
   const capped = (requests.data?.asked_of_you.length ?? 0) >= REQUESTS_LISTED || waitingCapped;
+  // Soonest due first, a cut page whose last task is overdue is overdue throughout, and those past it may be too.
+  const lastTask = tasks?.at(-1);
+  const overdueCapped = Boolean(cut.tasks && lastTask?.due_date && lastTask.due_date < today);
   // The list waits for every read it is built from, so it does not settle in one order and then move. A read that fails
   // is said, and the list never claims nothing needs the person while part of it is missing.
   const sources = [assigned, requests, taskList, drafts, career, duty, goalList, readinessRead];
   const loading = sources.some((q) => q.isPending);
   const failed = sources.some((q) => q.isError && !q.data);
   const retry = () => { for (const q of sources) if (q.isError) q.refetch(); };
-  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped, waitingCapped });
+  const lede = loading ? '' : failed && !list.needs.length ? 'Part of what needs you could not load.' : needsLede(list, { capped, overdueCapped, waitingCapped });
   const leader = view?.level === 'full';
   const holding = list.needs.some((n) => n.kind === 'work') || list.waiting.work.length > 0;
   // The next career step is in "Your record and development" unless that same step is in the list.
@@ -107,7 +128,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <NeedsYou list={list} loading={loading} failed={failed} capped={capped} onRetry={retry} />
+          <NeedsYou list={list} loading={loading} failed={failed} capped={capped} cut={cut} onRetry={retry} />
 
           {waitingAny && (
             <Panel title="Waiting on someone else" subtitle="Elapsed time, shown separately from work. Nothing here needs you until it moves." padded={false}>
@@ -151,8 +172,23 @@ const TIER_HEADING: Record<NeedTier, string> = {
   upkeep: 'Started, not finished',
 };
 
+/** Own open tasks or goals past the page Today reads: how many there are, counted up to RECORD_COUNTED. */
+interface Cut { tasks: { total: number; more: boolean } | null; goals: { total: number; more: boolean } | null }
+const howManyHeld = (c: { total: number; more: boolean }) => (c.more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(c.total));
+
+/** Says that Today reads only the first page of the person's tasks or goals, and links to where they all are. */
+function CutNote({ cut }: { cut: Cut }) {
+  if (!cut.tasks && !cut.goals) return null;
+  return (
+    <div className="space-y-1 border-t border-line px-4 py-2 text-xs text-ink-3">
+      {cut.tasks && <p>You hold {howManyHeld(cut.tasks)} open tasks. Today reads the {formatNumber(RECORD_PAGE_MAX)} due soonest. <Link to="/work/tasks" className="text-accent hover:underline">See them all on Tasks</Link></p>}
+      {cut.goals && <p>You have {howManyHeld(cut.goals)} active goals. Today reads the {formatNumber(RECORD_PAGE_MAX)} ending soonest. <Link to="/goals" className="text-accent hover:underline">See them all on Goals</Link></p>}
+    </div>
+  );
+}
+
 /** Everything that needs the person, in one order (shared/today.ts), under a heading for each stretch of it. */
-function NeedsYou({ list, loading, failed, capped, onRetry }: { list: TodayList; loading: boolean; failed: boolean; capped: boolean; onRetry: () => void }) {
+function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list: TodayList; loading: boolean; failed: boolean; capped: boolean; cut: Cut; onRetry: () => void }) {
   const [all, setAll] = useState(false);
   const listId = useId();
   const shown = all ? list.needs : list.needs.slice(0, NEEDS_SHOWN);
@@ -191,6 +227,7 @@ function NeedsYou({ list, loading, failed, capped, onRetry }: { list: TodayList;
             </button>
           </div>
         )}
+        {!loading && <CutNote cut={cut} />}
       </div>
     </section>
   );
@@ -268,14 +305,14 @@ function NeedRow({ to, badge, tone = 'neutral', overdue = false, title, detail, 
 /** Work nobody holds yet. Someone who holds nothing is told where to start; someone who does sees it only when there is some. */
 function AvailableWork({ holding }: { holding: boolean }) {
   const list = useQuery({ queryKey: ['work-items', { claimed: 'nobody', state: 'open', limit: 5 }], queryFn: () => api.listWorkItems({ claimed: 'nobody', state: 'open', sort: 'due_date', limit: 5 }), staleTime: 15_000 });
-  const rows: any[] = list.data?.items || [];
+  const rows = list.data?.items || [];
   if (holding && !rows.length) return null;
   return (
     <Panel title="Open to claim" subtitle="Unassigned work in your units, soonest due first" padded={false}
       action={<Link to="/work/queue?claimed=nobody" className="text-xs text-accent hover:underline">All open work</Link>}>
       {!holding && rows.length > 0 && <p className="border-b border-line px-4 py-3 text-sm text-ink-2">You are not holding anything. Claiming one of these puts it on your list at once.</p>}
       {list.isPending ? <Skeleton className="m-4 h-16" /> : rows.length ? (
-        <ul className="divide-y divide-line">{rows.map((r) => <WorkRow key={r.id} item={r} trailing={<span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>} />)}</ul>
+        <ul className="divide-y divide-line">{rows.map((r) => <WorkRow key={r.id} item={{ ...r, stage: r.stage as Stage }} trailing={<span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>} />)}</ul>
       ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its items appear here." />}
     </Panel>
   );
@@ -418,9 +455,9 @@ function Changes() {
 }
 
 /** The person's own figures and where their goals stand. Reminders with a date are in Needs you, so they are not here too. */
-type Goals = NonNullable<ReturnType<typeof useGoals>['data']>;
+type Goals = Array<RecordRows['goals']>;
 
-function PersonalPanel({ summary, goals, nextStep, stepListed }: { summary: any; goals: Goals; nextStep: NeedStep | null; stepListed: boolean }) {
+function PersonalPanel({ summary, goals, nextStep, stepListed }: { summary: RecordSummary | undefined; goals: Goals; nextStep: NeedStep | null; stepListed: boolean }) {
   const active = goals.filter((g) => g.status === 'active').slice(0, 2);
   const step = stepListed ? null : nextStep;
   return (

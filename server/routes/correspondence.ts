@@ -11,7 +11,7 @@ import { scopeFor } from '../authz/scope.ts';
 import { audit } from '../services/audit.ts';
 import { MalwareRejected, scanUpload } from '../services/scanner.ts';
 import {
-  listContacts, saveContact, listThreads, createThread, threadDetail, setThreadState,
+  listContacts, saveContact, listThreads, threadListQuery, createThread, threadDetail, setThreadState,
   addMessage, importEml, linkThreadMany, unlinkThread, threadsForItem, assertPlacement, THREAD_STATES,
 } from '../services/correspondence.ts';
 import {
@@ -20,6 +20,10 @@ import {
   mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor,
 } from '../services/connectors.ts';
 import { limitOf } from '../services/limits.ts';
+import type {
+  AuthorizationStart, ConnectorAuthorization, ConnectorDisconnected, ConnectorsResponse, ConnectorView, ContactRow, ImportResult,
+  SyncResult, ThreadDetail, ThreadLinkResult, ThreadMessageRow, ThreadPage, ThreadRow, ThreadSummary,
+} from '../../shared/api/correspondence.ts';
 
 export const correspondenceRouter = Router();
 
@@ -55,7 +59,7 @@ const contactSchema = z.object({
 });
 
 correspondenceRouter.get('/contacts', wrap((req, res) => {
-  res.json(listContacts(req.ctx, req.user, scopeFor(req.ctx, req.user, req)));
+  res.json(listContacts(req.ctx, req.user, scopeFor(req.ctx, req.user, req)) satisfies ContactRow[]);
 }));
 
 /** A contact added or changed is audited by what kind of change it was; its name, email, phone and notes stay out of the trail. */
@@ -66,31 +70,24 @@ correspondenceRouter.post('/contacts', wrap((req, res) => {
   const q = parse(contactSchema, req.body);
   const change = saveContact(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q as never);
   auditContact(req, change);
-  res.status(201).json(change.contact);
+  res.status(201).json(change.contact satisfies ContactRow);
 }));
 
 correspondenceRouter.put('/contacts/:id', wrap((req, res) => {
   const q = parse(contactSchema, req.body);
   const change = saveContact(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q as never, String(req.params.id));
   auditContact(req, change);
-  res.json(change.contact);
+  res.json(change.contact satisfies ContactRow);
 }));
 
-const listSchema = z.object({
-  state: z.enum(THREAD_STATES).optional(),
-  unit_id: z.string().max(64).optional(),
-  contact_id: z.string().max(64).optional(),
-  work_item_id: z.string().max(64).optional(),
-  due: z.enum(['1']).optional(),
-  q: z.string().max(200).optional(),
-});
-
+// The threads the reader may read a page at a time, decided before a page is cut or anything counted. Reading threads
+// is not audited; starting, moving and linking one is.
 correspondenceRouter.get('/threads', wrap((req, res) => {
-  const q = parse(listSchema, req.query);
+  const q = parse(threadListQuery, req.query);
   res.json(listThreads(req.ctx, req.user, scopeFor(req.ctx, req.user, req), {
     state: q.state ?? null, unitId: q.unit_id ?? null, contactId: q.contact_id ?? null,
-    workItemId: q.work_item_id ?? null, dueOnly: q.due === '1', q: q.q ?? null,
-  }));
+    workItemId: q.work_item_id ?? null, excludeItemId: q.exclude_item ?? null, dueOnly: q.due === '1', mine: q.mine === '1', q: q.q ?? null,
+  }, { cursor: q.cursor ?? null, limit: q.limit }) satisfies ThreadPage);
 }));
 
 const threadSchema = z.object({
@@ -105,11 +102,11 @@ correspondenceRouter.post('/threads', wrap((req, res) => {
   const q = parse(threadSchema, req.body);
   const thread = createThread(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q as never);
   audit(req.ctx, { actor_id: req.user.id, action: 'create_thread', entity: 'threads', entity_id: thread.id, unit_id: thread.unit_id, ip: clientIp(req) });
-  res.status(201).json(thread);
+  res.status(201).json(thread satisfies ThreadRow);
 }));
 
 correspondenceRouter.get('/threads/:id', wrap((req, res) => {
-  res.json(threadDetail(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id)));
+  res.json(threadDetail(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id)) satisfies ThreadDetail);
 }));
 
 const stateSchema = z.object({
@@ -125,7 +122,7 @@ correspondenceRouter.post('/threads/:id/state', wrap((req, res) => {
     state: q.state, at: q.at ?? null, follow_up_at: q.follow_up_at, version: q.version ?? null,
   });
   audit(req.ctx, { actor_id: req.user.id, action: 'thread_state', entity: 'threads', entity_id: thread.id, unit_id: thread.unit_id, detail: q.state, ip: clientIp(req) });
-  res.json(thread);
+  res.json(thread satisfies ThreadRow);
 }));
 
 const messageSchema = z.object({
@@ -141,7 +138,7 @@ const messageSchema = z.object({
 
 correspondenceRouter.post('/threads/:id/messages', wrap((req, res) => {
   const q = parse(messageSchema, req.body);
-  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never));
+  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never) satisfies ThreadMessageRow);
 }));
 
 // Links: one thread, many pieces of work.
@@ -152,7 +149,7 @@ correspondenceRouter.post('/threads/:id/links', wrap((req, res) => {
   if (!ids.length) throw badRequest('Name the work this correspondence is about.');
   const result = linkThreadMany(req.ctx, req.user, scope, String(req.params.id), ids);
   audit(req.ctx, { actor_id: req.user.id, action: 'link_thread', entity: 'threads', entity_id: String(req.params.id), detail: `${result.linked} of ${result.requested}`, ip: clientIp(req) });
-  res.status(201).json(result);
+  res.status(201).json(result satisfies ThreadLinkResult);
 }));
 
 correspondenceRouter.delete('/threads/:id/links/:workItemId', wrap((req, res) => {
@@ -160,8 +157,10 @@ correspondenceRouter.delete('/threads/:id/links/:workItemId', wrap((req, res) =>
   res.status(204).end();
 }));
 
+// One piece of work's threads, as one list. Cut, it says so: X-Vantage-Rows is what it shows of how many there are.
 correspondenceRouter.get('/items/:id/threads', wrap((req, res) => {
-  res.json(threadsForItem(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id)));
+  res.json(threadsForItem(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id),
+    (shown, total) => res.setHeader('X-Vantage-Rows', `${shown}/${total}`)) satisfies ThreadSummary[]);
 }));
 
 const emlBody: express.RequestHandler = (req, res, next) =>
@@ -194,7 +193,7 @@ correspondenceRouter.post('/messages/import', emlBody, wrap(async (req, res) => 
   if (!result.replayed) {
     audit(req.ctx, { actor_id: req.user.id, action: 'import_email', entity: 'thread_messages', entity_id: String(result.message.id), unit_id: result.thread.unit_id, ip: clientIp(req) });
   }
-  res.status(result.replayed ? 200 : 201).json(result);
+  res.status(result.replayed ? 200 : 201).json(result satisfies ImportResult);
 }));
 
 correspondenceRouter.get('/connectors', wrap((req, res) => {
@@ -203,7 +202,7 @@ correspondenceRouter.get('/connectors', wrap((req, res) => {
     clouds: Object.entries(MICROSOFT_CLOUDS).map(([value, v]) => ({ value, label: v.label, graph: v.graph, authority: v.authority })),
     scopes: READ_ONLY_SCOPES,
     availability: mailboxAvailability(req.ctx),
-  });
+  } satisfies ConnectorsResponse);
 }));
 
 const connectorSchema = z.object({
@@ -216,12 +215,12 @@ correspondenceRouter.post('/connectors', wrap((req, res) => {
   const q = parse(connectorSchema, req.body);
   const connector = createConnector(req.ctx, req.user, q);
   audit(req.ctx, { actor_id: req.user.id, action: 'create_connector', entity: 'connectors', entity_id: connector.id, detail: `${connector.provider} (${connector.cloud})`, ip: clientIp(req) });
-  res.status(201).json(connector);
+  res.status(201).json(connector satisfies ConnectorView);
 }));
 
 correspondenceRouter.get('/connectors/:id/authorization', wrap((req, res) => {
   const connector = ownedConnector(req.ctx, req.user, String(req.params.id));
-  res.json({ connector: publicView(connector), plan: authorizationPlan(connector, req.ctx.config.m365.tenant), availability: mailboxAvailability(req.ctx) });
+  res.json({ connector: publicView(connector), plan: authorizationPlan(connector, req.ctx.config.m365.tenant), availability: mailboxAvailability(req.ctx) } satisfies ConnectorAuthorization);
 }));
 
 correspondenceRouter.delete('/connectors/:id', wrap((req, res) => {
@@ -232,13 +231,13 @@ correspondenceRouter.delete('/connectors/:id', wrap((req, res) => {
 correspondenceRouter.post('/connectors/:id/authorize', wrap((req, res) => {
   const started = startAuthorization(req.ctx, req.user, String(req.params.id));
   audit(req.ctx, { actor_id: req.user.id, action: 'start_connector_authorization', entity: 'connectors', entity_id: String(req.params.id), ip: clientIp(req) });
-  res.json(started);
+  res.json(started satisfies AuthorizationStart);
 }));
 
 correspondenceRouter.post('/connectors/:id/disconnect', wrap((req, res) => {
   const result = disconnectConnector(req.ctx, req.user, String(req.params.id));
   audit(req.ctx, { actor_id: req.user.id, action: 'disconnect_connector', entity: 'connectors', entity_id: result.connector.id, ip: clientIp(req) });
-  res.json(result);
+  res.json(result satisfies ConnectorDisconnected);
 }));
 
 correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
@@ -266,7 +265,7 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
       stillAllowed: () => assertPlacement(freshAuthority(req.ctx, req.sessionId, req.user.id).scope, unitId, visibility),
     });
     audit(req.ctx, { actor_id: req.user.id, action: 'sync_mailbox', entity: 'connectors', entity_id: connector.id, detail: `${result.stored} stored, ${result.skipped} already held`, ip: clientIp(req) });
-    res.json(result);
+    res.json(result satisfies SyncResult);
   } catch (e) {
     if ((e as { reauthorize?: boolean }).reauthorize) {
       req.ctx.db.prepare("UPDATE connectors SET status = 'needs_authorization', access_token_enc = NULL, refresh_token_enc = NULL, token_expires_at = NULL, last_error = ?, updated_at = ? WHERE id = ? AND status <> 'disconnected'")

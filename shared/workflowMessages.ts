@@ -87,6 +87,11 @@ export interface DiscussionEntry {
 /** What a new comment or request did: who was told, and which names were not. */
 export interface Told { told: Array<{ id: string; name: string }>; not_told: string[] }
 
+/** A record's or a case's discussion (GET .../comments), oldest first. */
+export interface Discussion { comments: DiscussionEntry[] }
+/** A request answered: the request as it stands now, and the answer, when the answer said something. */
+export interface RequestAnswered { request: DiscussionEntry; answer: DiscussionEntry | null }
+
 /** A request in someone's lists (GET /api/me/requests). */
 export interface RequestSummary {
   id: string;
@@ -103,3 +108,5 @@ export interface RequestSummary {
   created_at: string;
   closed_at: string | null;
 }
+/** GET /api/me/requests: what was asked of the reader, and what they asked. */
+export interface MyRequests { asked_of_you: RequestSummary[]; you_asked: RequestSummary[] }

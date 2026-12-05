@@ -6,6 +6,7 @@ import { withTypedProgress } from './goals.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { periodClause } from './timeframes.ts';
 import { BY_LAST_DAY } from './metrics.ts';
+import type { UnitDashboard, UnitOverview } from '../../shared/api/org.ts';
 
 const weekKey = (dateStr: string) => {
   const d = new Date(`${dateStr}T00:00:00Z`);
@@ -71,7 +72,7 @@ function unitsById(ctx: AppContext, ids: string[]): Map<string, UnitName> {
  * units the reader may read. A Marine is listed, and their figures added up, only from units where the reader opens
  * member records, so a figure beside a name never counts a record the reader may not see by Marine.
  */
-export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach) {
+export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach): UnitDashboard {
   const db = ctx.db;
   const unitIds = reach.units;
   const units = JSON.stringify(unitIds);
@@ -201,7 +202,7 @@ export const OVERVIEW_MIN_CONTRIBUTORS = 3;
  * least three people contributed, so no one's own numbers can be read off a total. That is decided unit by unit, so a
  * role that does not reach the teams beneath (position 0) sees those teams as any member of the command does.
  */
-export function unitOverview(ctx: AppContext, unitId: string, opts: { from: string; to: string; readable: ReadonlySet<string>; goalUnits: string[]; roster?: boolean }) {
+export function unitOverview(ctx: AppContext, unitId: string, opts: { from: string; to: string; readable: ReadonlySet<string>; goalUnits: string[]; roster?: boolean }): UnitOverview {
   const db = ctx.db;
   const unitIds = subtreeIds(ctx, unitId);
   const units = JSON.stringify(unitIds);
@@ -246,9 +247,9 @@ export function unitOverview(ctx: AppContext, unitId: string, opts: { from: stri
   const goalRows = goalIds.length
     ? db.prepare(`SELECT * FROM goals WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status IN ('active', 'achieved') ORDER BY period_end IS NULL, period_end LIMIT 24`).all(JSON.stringify(goalIds))
     : [];
-  const goals = (withTypedProgress(ctx, goalRows as never) as Array<Record<string, unknown>>).map((g) => ({
-    id: g.id, title: g.title, status: g.status, unit_id: g.unit_id, period_end: g.period_end, unit_label: g.unit_label,
-    target_value: g.target_value, current_value: g.current_value, progress: (g as { progress?: unknown }).progress ?? null,
+  const goals = withTypedProgress(ctx, goalRows as never).map((g) => ({
+    id: g.id, title: g.title, status: g.status, unit_id: g.unit_id!, period_end: g.period_end, unit_label: g.unit_label,
+    target_value: g.target_value, current_value: g.current_value, progress: g.progress ?? null,
   }));
 
   return {

@@ -10,6 +10,7 @@ import * as api from '@/lib/api';
 import { formatNumber, NO_VALUE } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { PROCEDURES, PROCEDURE_LIST } from '../../shared/procedures';
+import type { ImportJobResult, PreviewResult, SheetSummary, SourceFileRow, SourceInspection } from '../../shared/api/work';
 
 const FIELD_OPTIONS = [
   { value: 'keep', label: 'Keep as a column' },
@@ -38,36 +39,22 @@ const PROCEDURE_OPTIONS = [
 
 type Step = 'file' | 'sheet' | 'mapping' | 'preview' | 'done';
 
-// What the server sends at each step (server/services/intake.ts), as far as this wizard reads it. Filing an error
-// report (ADR-0021) uploads and inspects the same way, so it reads these too.
-export interface ImportSheet { name: string; rows: number; columns: number; sample: string[][]; truncated: boolean }
-export interface ImportSource { id: string; scan_status: string; scanner?: string | null; scan_detail?: string | null }
-export interface Inspection { source: ImportSource; sheets: ImportSheet[]; notes: string[] }
-interface ImportRejection { source_row: number; reason: string; value?: string }
-interface ImportPreview {
-  total_rows: number; unchanged: number; rejections: ImportRejection[]; procedures?: Record<string, number>;
-  readings?: Array<{ issue: string | null; short: string | null; how: 'procedure' | 'error_label' | 'figures' | 'words' | null; rows: number }>;
-  will_insert: Array<{ natural_key: string }>;
-  will_update: Array<{ existing_id: string; natural_key: string; claimed_by: string | null; changes: string[] }>;
-}
-interface ImportJob { inserted_rows: number; updated_rows: number; unchanged_rows: number; rejected_rows: number; procedures_applied?: number }
-
 export default function ImportWizard({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const toast = useToast();
   const { data: identity } = useIdentity();
   const fileInput = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>('file');
   const [busy, setBusy] = useState(false);
-  const [source, setSource] = useState<ImportSource | null>(null);
-  const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [source, setSource] = useState<SourceFileRow | null>(null);
+  const [inspection, setInspection] = useState<SourceInspection | null>(null);
   const [sheetName, setSheetName] = useState('');
   const [headerRow, setHeaderRow] = useState(1);
   const [keyColumn, setKeyColumn] = useState('');
   // A second column, for a sheet whose first identifier repeats across lines (a document number and its line).
   const [keyColumn2, setKeyColumn2] = useState('');
   const [mapping, setMapping] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [job, setJob] = useState<ImportJob | null>(null);
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [job, setJob] = useState<ImportJobResult | null>(null);
   // Shared work goes only where the person may post it; anyone else starts on Just me rather than on a refusal at preview.
   const postable = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   const [unitId, setUnitId] = useState(postable.some((m) => m.unit_id === identity?.homeUnitId) ? identity!.homeUnitId! : '');
@@ -101,9 +88,9 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
   const pick = async (file: File) => {
     setBusy(true);
     try {
-      const uploaded: ImportSource = await api.uploadSource(file, { unitId: unitId || null, visibility: unitId ? 'unit' : 'private' });
+      const uploaded = await api.uploadSource(file, { unitId: unitId || null, visibility: unitId ? 'unit' : 'private' });
       setSource(uploaded);
-      const detail: Inspection = await api.inspectSource(uploaded.id);
+      const detail = await api.inspectSource(uploaded.id);
       setInspection(detail);
       setSheetName(detail.sheets[0]?.name || '');
       setStep('sheet');
@@ -149,7 +136,7 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
   const runPreview = async () => {
     setBusy(true);
     try {
-      const result: ImportPreview = await api.previewImport(plan());
+      const result = await api.previewImport(plan());
       setPreview(result);
       setStep('preview');
       track('import.previewed', {
@@ -166,7 +153,7 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
   const run = async () => {
     setBusy(true);
     try {
-      const result: ImportJob = await api.runImport(plan(), runKey);
+      const result = await api.runImport(plan(), runKey);
       finished.current = true;
       setJob(result);
       setStep('done');
@@ -400,7 +387,7 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
   );
 }
 
-export function ScanNotice({ source }: { source: ImportSource | null }) {
+export function ScanNotice({ source }: { source: SourceFileRow | null }) {
   if (!source) return null;
   if (source.scan_status === 'clean') {
     return <p className="flex items-center gap-2 rounded-md border border-good/40 bg-good/5 px-3 py-2 text-xs text-ink"><ShieldCheck className="h-4 w-4 text-good" />Scanned clean by {source.scanner}.</p>;
@@ -411,7 +398,7 @@ export function ScanNotice({ source }: { source: ImportSource | null }) {
   return <p className="flex items-center gap-2 rounded-md border border-bad/40 bg-bad/5 px-3 py-2 text-xs text-ink"><ShieldAlert className="h-4 w-4 text-bad" />{source.scan_detail}</p>;
 }
 
-export function SamplePreview({ sheet, headerRow }: { sheet: ImportSheet | undefined; headerRow: number }) {
+export function SamplePreview({ sheet, headerRow }: { sheet: SheetSummary | undefined; headerRow: number }) {
   if (!sheet?.sample?.length) return null;
   const width = sheet.sample.reduce((n, r) => Math.max(n, r.length), 0);
   return (

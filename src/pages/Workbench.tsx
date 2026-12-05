@@ -13,7 +13,9 @@ import { StageBadge } from '@/components/work';
 import ImportWizard from '@/components/ImportWizard';
 import BulkWorkDialog, { type SelectedWork } from '@/components/BulkWorkDialog';
 import { BULK_WORK_LIMIT } from '../../shared/bulkWork';
-import { can, useBackgroundRefresh, useIdentity, useItemThreads, usePrefs, useThreads, invalidateCorrespondence, invalidateWork } from '@/lib/queries';
+import type { WorkItemListEntry } from '../../shared/api/work';
+import { can, useBackgroundRefresh, useIdentity, useItemThreadCount, useItemThreads, usePrefs, useThreadChoices, invalidateCorrespondence, invalidateWork } from '@/lib/queries';
+import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
 import { formatDollarsExact, formatNumber, NO_VALUE } from '../../shared/metrics';
@@ -139,8 +141,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => api.listWorkItems(params, { signal }), staleTime: 10_000, placeholderData: keepPreviousData });
   useBackgroundRefresh(['work-items', params], (signal) => api.listWorkItems(params, { signal, background: true }));
   const views = useQuery({ queryKey: ['work-views'], queryFn: api.listWorkViews, staleTime: 60_000 });
-  const rows: any[] = useMemo(() => list.data?.items || [], [list.data]);
-  const total: number = list.data?.total ?? 0;
+  const rows = useMemo(() => list.data?.items || [], [list.data]);
+  const total = list.data?.total ?? 0;
   const cursor = useMemo(() => cursorIndex(cursorAt, rows), [cursorAt, rows]);
 
   const refresh = useCallback(() => invalidateWork(qc), [qc]);
@@ -209,12 +211,12 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     } catch { toast.error('The browser would not let Vantage write to the clipboard.'); }
   }, [selected, rows, cursor, toast]);
 
-  const claim = useCallback(async (row: any) => {
+  const claim = useCallback(async (row: WorkItemListEntry) => {
     try { await api.claimWorkItem(row.id, row.version); toast.success(`You picked up ${row.reference || row.natural_key}. It is on your assigned list now.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
 
-  const release = useCallback(async (row: any) => {
+  const release = useCallback(async (row: WorkItemListEntry) => {
     try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
@@ -294,7 +296,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     const v = { ...DEFAULT_QUERY, ...config } as Query;
     return v.q === search.trim() && (['state', 'active', 'claimed', 'sort', 'direction', 'unit_id', 'procedure', 'overdue'] as const).every((k) => v[k] === query[k]);
   };
-  const activeView = views.data?.find((v: any) => v.id === activeViewId && showing(v.config)) ?? null;
+  const activeView = views.data?.find((v) => v.id === activeViewId && showing(v.config)) ?? null;
   const deleteActiveView = async () => {
     if (!activeView) return;
     try {
@@ -361,8 +363,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
         {views.data && views.data.length > 0 && (
           <Select
             aria-label="Saved views" className="w-44" value={activeView?.id ?? ''} placeholder="Saved views"
-            onValueChange={(id) => { const v = views.data.find((x: any) => x.id === id); if (v) { applyView(v.config); setActiveViewId(v.id); } }}
-            options={views.data.map((v: any) => ({ value: v.id, label: v.shared ? `${v.name} (shared)` : v.name }))}
+            onValueChange={(id) => { const v = views.data.find((x) => x.id === id); if (v) { applyView(v.config); setActiveViewId(v.id); } }}
+            options={views.data.map((v) => ({ value: v.id, label: v.shared ? `${v.name} (shared)` : v.name }))}
           />
         )}
         {activeView && activeView.user_id === identity?.user.id && (
@@ -570,11 +572,22 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
   const toast = useToast();
   const qc = useQueryClient();
   const linked = useItemThreads(itemId);
-  const all = useThreads({});
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const linkedIds = new Set((linked.data || []).map((t) => t.id));
-  const candidates = (all.data || []).filter((t) => !linkedIds.has(t.id));
+  const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(text.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  // The server answers which threads match and are not linked here yet, rather than the page cutting a list it loaded.
+  const choices = useThreadChoices(itemId, query, picking);
+  const candidates = choices.data?.threads ?? [];
+  const choicesTotal = choices.data?.total ?? candidates.length;
+  // The work's own list holds at most ITEM_THREADS_SHOWN; when it is full, how many there are is asked, so a cut says so.
+  const shown = linked.data?.length ?? 0;
+  const linkedCount = useItemThreadCount(itemId, shown >= ITEM_THREADS_SHOWN);
+  const linkedTotal = linkedCount.data?.total ?? shown;
 
   const link = async (threadId: string) => {
     setBusy(true);
@@ -582,6 +595,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
       await api.linkThreadWork(threadId, [itemId]);
       invalidateCorrespondence(qc, threadId);
       setPicking(false);
+      setText('');
       toast.success('Linked.');
     } catch (err) { toast.error(api.errorText(err)); }
     finally { setBusy(false); }
@@ -594,25 +608,43 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
         <Button size="xs" variant="ghost" disabled={busy} onClick={() => setPicking((v) => !v)}><Mail className="h-3.5 w-3.5" />{picking ? 'Cancel' : 'Link a thread'}</Button>
       </div>
       {picking && (
-        candidates.length ? (
-          <ul className="mb-2 space-y-1">
-            {candidates.slice(0, 12).map((t) => (
-              <li key={t.id}>
-                <button type="button" disabled={busy} onClick={() => link(t.id)} className="w-full truncate rounded-md border border-line px-3 py-1.5 text-left text-sm text-ink-2 hover:border-line-strong hover:bg-surface-2">{t.subject}</button>
+        <div className="mb-2 space-y-2">
+          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Subject" aria-label="Search threads to link" />
+          {choices.isPending ? <Skeleton className="h-8" /> : choices.isError ? (
+            <p className="text-sm text-bad" role="alert">Threads could not load. {api.errorText(choices.error)}</p>
+          ) : candidates.length ? (
+            <>
+              <ul className="space-y-1">
+                {candidates.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" disabled={busy} onClick={() => link(t.id)} className="w-full truncate rounded-md border border-line px-3 py-1.5 text-left text-sm text-ink-2 hover:border-line-strong hover:bg-surface-2">{t.subject}</button>
+                  </li>
+                ))}
+              </ul>
+              {choicesTotal > candidates.length && (
+                <p role="status" className="text-xs text-ink-3">Showing {formatNumber(candidates.length)} of {choices.data?.total_more ? `more than ${formatNumber(THREADS_COUNTED)}` : formatNumber(choicesTotal)}. Search by subject to find the rest.</p>
+              )}
+            </>
+          ) : <p className="text-sm text-ink-3">{query ? 'No other thread matches that subject.' : 'No other threads to link. Start one under Correspondence.'}</p>}
+        </div>
+      )}
+      {linked.data?.length ? (
+        <>
+          <ul className="space-y-1 text-sm">
+            {linked.data.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
+                <span className="min-w-0 truncate text-ink">{t.subject}</span>
+                <span className="shrink-0 text-xs text-ink-3">{t.state.replace(/_/g, ' ')}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="mb-2 text-sm text-ink-3">No other threads to link. Start one under Correspondence.</p>
-      )}
-      {linked.data?.length ? (
-        <ul className="space-y-1 text-sm">
-          {linked.data.map((t) => (
-            <li key={t.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
-              <span className="min-w-0 truncate text-ink">{t.subject}</span>
-              <span className="shrink-0 text-xs text-ink-3">{t.state.replace(/_/g, ' ')}</span>
-            </li>
-          ))}
-        </ul>
+          {linkedTotal > shown ? (
+            <p role="status" className="mt-2 text-xs text-ink-3">Showing {formatNumber(shown)} of {linkedCount.data?.total_more ? `more than ${formatNumber(THREADS_COUNTED)}` : formatNumber(linkedTotal)} linked threads, earliest follow-up first.</p>
+          ) : shown >= ITEM_THREADS_SHOWN && !linkedCount.isSuccess && (
+            // A full list may be cut: until it is counted, or if it cannot be, it still says it shows only the first.
+            <p role="status" className="mt-2 text-xs text-ink-3">Showing the first {formatNumber(shown)} linked threads, earliest follow-up first.{linkedCount.isError ? ' How many there are in all could not be counted.' : ''}</p>
+          )}
+        </>
       ) : <p className="text-sm text-ink-3">No email is linked to this row yet.</p>}
     </div>
   );

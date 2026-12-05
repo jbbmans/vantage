@@ -1,21 +1,21 @@
 import { useEffect, useRef } from 'react';
 import { DEFAULT_METRICS, type MetricsConfig } from '../../shared/constants';
-import { setCurrencySymbol, type PeriodKey } from '../../shared/metrics';
+import { setCurrencySymbol } from '../../shared/metrics';
 import { QueryClient, keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import * as api from './api.ts';
 import type { Store } from './api.ts';
 import type { Prefs } from '../../shared/schemas.ts';
+import type { Identity } from '../../shared/api/me';
 import { applyAccent, applyDensity, applyTheme } from './theme.ts';
 import { trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { has } from '../../shared/permissions.ts';
-import type { MetricFigure, MetricPoint } from '../../shared/metricEngine.ts';
-import type { OrgSummary } from './tenancy.ts';
-import type { AssignedItem, WorkItemDetail, WorkloadResponse } from '../../shared/caseView';
-import type { RecordRows } from '../../shared/types';
+import type { MetricPoint } from '../../shared/metricEngine.ts';
+import type { AssignedItem } from '../../shared/caseView';
 import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesResponse, TimelineResponse } from '../../shared/recordKinds';
 import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
 // Types only: the import registry reads its goal options from the record schemas, which would put zod in every page's first load.
 import type { ImportTable } from '../../shared/recordTransfer';
+import type { CareerSummaryFilters, CareerTable, ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, TaskCountFilters } from '../../shared/recordLists';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,55 +24,14 @@ export const queryClient = new QueryClient({
   },
 });
 
-export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
-
-export interface Identity {
-  user: { id: string; username: string; email: string | null; first_name: string; last_name: string; middle_initial: string | null; rank_id: string | null; mos: string | null; eas: string | null; totp_enabled: number; must_change_password: number; last_login_at: string | null; created_at: string; passkeys: number; rank: { id: string; grade: string; abbr: string; name: string } | null;
-    /** The EDIPI the person's counseling worksheets print: proved by their CAC, or typed by them (ADR-0033). Only its last four. */
-    edipi_on_file?: { source: 'account' | 'typed'; last4: string } | null };
-  prefs: Prefs;
-  /** What the person's own Unit Instance sets where they have not chosen (ADR-0012). */
-  unitDefaults?: { reportPeriod: PeriodKey | null };
-  memberships: Array<{ unit_id: string; is_primary: number; billet: string | null; joined_at: string; unit_name: string; unit_short: string | null; unit_code: string; parent_id: string | null }>;
-  primaryUnitId: string | null; homeUnitId: string | null; unitIds: string[]; readableUnitIds: string[]; ownedUnitIds: string[]; viewableUnitIds: string[];
-  views: UnitView[]; defaultViewId: string | null;
-  permissions: Record<string, number>; positions: Record<string, number>;
-  roles: Array<{ unit_id: string; id: string; name: string; color: string | null; position: number; permissions: number }>;
-  canLead: boolean; manageableUnits: string[]; counselUnits: string[]; exportUnits: string[];
-  /** Organizations the person belongs to or holds a role in (ADR-0006). */
-  orgs: OrgSummary[];
-  /** Vantage staff roles: they run the service and confer nothing inside an organization. */
-  platform: { roles: string[]; permissions: string[] };
-  /** Read-only access an organization approved for this staff member, while it lasts. */
-  vantageAccess: Array<{ grantId: string; orgId: string; expiresAt: string; reason: string }>;
-  /** stepUp: how this person can confirm it is them; empty means only signing in again does. */
-  session: { id: string; method: string; sudoUntil: string | null; stepUp?: Array<'password' | 'cac'> };
-  demo: null | { mode: 'demo'; ttl_hours: number; workspace: { expires_at: string; persona: 'marine' | 'leader' | null } | null; personas: Record<string, { label: string; description: string }>; flagship: { reference: string; note: string; values: Array<{ field: string; label: string; display: string; reference?: string }>; scenario: string } };
-  instance: { accessMode?: 'accounts' | 'demo'; displayName: string; organizationName: string; reportMarking?: string; emailEnabled: boolean; attachmentsEnabled: boolean; aiEnabled: boolean; maradminsEnabled: boolean; metrics: MetricsConfig; timezone?: string };
-}
+export type { Identity, UnitView } from '../../shared/api/me';
 
 export type MetricSeriesPoint = MetricPoint;
-/** The figures, without the outcome ids behind them: a figure's outcomes are read from /metrics/contributors. */
-export interface MetricsReport {
-  period: { from: string; to: string };
-  prior: { from: string; to: string };
-  headline: MetricFigure[];
-  tracked: MetricFigure[];
-  priorHeadline: MetricFigure[];
-  monthly: Array<{ metricId: string; metricLabel: string; unit: string; points: MetricSeriesPoint[] }>;
-  byCategory: Array<{ dimension: string; value: string; totals: MetricFigure[] }>;
-  byArea: Array<{ dimension: string; value: string; totals: MetricFigure[] }>;
-  catalog: Array<{ metricId: string; metricLabel: string; kind: string; unit: string; headline: boolean }>;
-  outcomesWithMeasures: number;
-}
-export interface MetricContributor { id: string; table: 'activities' | 'trainings'; date: string; end_date: string | null; ongoing: boolean; title: string; user_id: string; unit_id: string | null; value: number; unit: string }
-/** The outcomes behind one figure: how many in all, what they add to, and the first of them. */
-export interface MetricContributorList { count: number; value: number; records: MetricContributor[] }
+export type { MetricContributor, MetricContributorList, MetricsReport } from '../../shared/api/misc';
 
 export const keys = {
   me: ['me'] as const,
   org: ['org'] as const,
-  records: (store: Store, params?: Record<string, unknown>) => ['records', store, params || {}] as const,
   record: (store: Store, id: string) => ['record', store, id] as const,
   team: ['team'] as const,
   member: (id: string) => ['member', id] as const,
@@ -107,7 +66,7 @@ export const keys = {
 };
 
 export function useIdentity() {
-  return useQuery<Identity>({ queryKey: keys.me, queryFn: async () => { const id = await api.me() as Identity; setCurrencySymbol(id.instance?.metrics?.currency_symbol || '$'); return id; }, staleTime: 60_000, enabled: api.hasSession(), retry: false });
+  return useQuery({ queryKey: keys.me, queryFn: async () => { const id = await api.me(); setCurrencySymbol(id.instance?.metrics?.currency_symbol || '$'); return id; }, staleTime: 60_000, enabled: api.hasSession(), retry: false });
 }
 export function useMetrics(): MetricsConfig {
   const { data } = useIdentity();
@@ -116,21 +75,12 @@ export function useMetrics(): MetricsConfig {
 export function useOrg() {
   return useQuery({ queryKey: keys.org, queryFn: api.org, staleTime: 5 * 60_000 });
 }
-export function useRecords<S extends Store>(store: S, params?: Record<string, string | undefined>, enabled = true) {
-  return useQuery<Array<RecordRows[S]>>({ queryKey: keys.records(store, params), queryFn: () => api.listRecords(store, params), enabled });
-}
-export const useActivities = () => useRecords('activities');
-export const useTasks = (enabled = true) => useRecords('tasks', undefined, enabled);
-export const useProjects = () => useRecords('projects');
-export const useGoals = () => useRecords('goals');
-export const useTrainings = () => useRecords('trainings');
-export const useAwards = () => useRecords('awards');
-export const useCounselings = () => useRecords('counselings');
 /** A counseling's amendment history (ADR-0027): what it said before each amendment, who amended it and why. */
 export const useCounselingRevisions = (id: string | null, enabled = true) => useQuery({ queryKey: ['counseling-revisions', id], queryFn: () => api.counselingRevisions(id!), enabled: Boolean(id) && enabled });
 /**
  * One step of a counseling's workflow, or an amendment. The counseling as it now stands replaces the one the lists hold
- * before they are read again; whatever the answer, they are read again, since a refusal usually means it changed.
+ * (a whole list or a list's pages) before they are read again; whatever the answer, they are read again, since a
+ * refusal usually means it changed.
  */
 export function useCounselingStep() {
   const qc = useQueryClient();
@@ -138,7 +88,9 @@ export function useCounselingStep() {
     mutationFn: (v: { id: string; step: api.CounselingStep; version: number } | { id: string; step: 'amend'; body: api.CounselingAmendment }) =>
       (v.step === 'amend' ? api.amendCounseling(v.id, v.body) : api.counselingStep(v.id, v.step, v.version)),
     onSuccess: (saved) => {
-      qc.setQueriesData<Array<RecordRows['counselings']>>({ queryKey: ['records', 'counselings'] }, (rows) => (Array.isArray(rows) ? rows.map((r) => (r.id === saved.id ? saved : r)) : rows));
+      qc.setQueriesData({ queryKey: ['records', 'counselings'] }, (data: unknown) => withSaved(data, saved));
+      // A counseling opened by its id, off the loaded pages, shows the step at once too.
+      qc.setQueryData(keys.record('counselings', saved.id), (old: unknown) => (old ? saved : old));
     },
     onSettled: () => invalidateDomains(qc, 'counseling'),
   });
@@ -156,18 +108,62 @@ export const useDutyPages = (who: api.DutyTab, filters: api.DutyListFilters, ena
   getNextPageParam: (last: api.DutyPage) => last.next,
   enabled,
 });
+/**
+ * A record list a page at a time (ADR-0032 §1), in its table's order or the Activities page's sort. Under
+ * ['records', table], so whatever refreshes the table refreshes its pages; the first page says how many the list holds
+ * (`total`, `total_more`) and what it adds up (`summary`). `keepPrevious` keeps the last list on screen while one with
+ * other filters is read, as a search does as it is typed.
+ */
+export const useRecordPages = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], enabled = true, keepPrevious = false) => useInfiniteQuery({
+  queryKey: ['records', table, 'page', filters],
+  queryFn: ({ pageParam }) => api.recordListPage(table, filters, pageParam),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last: RecordListPage<T>) => last.next,
+  enabled,
+  placeholderData: keepPrevious ? keepPreviousData : undefined,
+});
+/**
+ * The first page of a list alone, `limit` rows long (at most RECORD_PAGE_MAX): Today's own open tasks and goals. Its
+ * `next` says the list holds more than the page. Under ['records', table], so whatever refreshes the table refreshes it.
+ */
+export const useRecordFirstPage = <T extends RecordListTable>(table: T, filters: RecordListFilters[T], limit: number, enabled = true) =>
+  useQuery({ queryKey: ['records', table, 'first', filters, limit], queryFn: () => api.recordListPage(table, filters, null, limit), enabled });
+/** What a Career list adds up, without a page of it: Career's tiles for the sections it does not have open. */
+export const useRecordListSummary = <T extends CareerTable>(table: T, filters: CareerSummaryFilters, enabled = true) =>
+  useQuery({ queryKey: ['records', table, 'summary', filters], queryFn: () => api.recordListSummary(table, filters), enabled });
+/** How many tasks the reader may read with these filters, counted up to a thousand. */
+export const useRecordCount = (table: 'tasks', filters: TaskCountFilters, enabled = true) =>
+  useQuery({ queryKey: ['records', table, 'count', filters], queryFn: () => api.recordListCount(table, filters), enabled });
+/** The shell's task badge: every open task the reader may read, as it has always counted them. */
+export const useOpenTaskCount = (enabled = true) => useRecordCount('tasks', { status: 'open' }, enabled);
+/**
+ * The projects a form offers to file under, with the one it already holds. The choices stay on screen while those for
+ * another project are read, so picking one never empties the list it was picked from.
+ */
+export const useProjectChoices = (include?: string | null, enabled = true) =>
+  useQuery({ queryKey: ['records', 'projects', 'choices', include ?? null], queryFn: () => api.projectChoices(include), enabled, placeholderData: keepPreviousData });
+/** Readiness: the reader's own activities, whole, and how many there are (more than the rows only if a lowered limit cut them). */
+export const useOwnActivities = (enabled = true) => useQuery({ queryKey: ['records', 'activities', 'own'], queryFn: api.ownActivities, enabled });
+/** A CSV import's rows screened on the server against the reader's own activities, before anything is imported. */
+export const useActivityImportScreen = () => useMutation({ mutationFn: (rows: ImportScreenRow[]) => api.screenActivityImport(rows) });
 /** What the Duty page adds up from all of the reader's duty, and how many each tab holds. */
 export const useDutySummary = () => useQuery({ queryKey: ['records', 'duties', 'summary'], queryFn: api.dutySummary });
 /** Duty waiting for the reader's decision (ADR-0024), in one unit or all they review it in, and whether they review duty at all. */
 export const useDutyReviewQueue = (unitId: string | null = null, enabled = true) => useQuery({ queryKey: ['duty-review-queue', unitId], queryFn: () => api.dutyReviewQueue(unitId), enabled });
 export const useDutyReviews = (id: string | null, enabled = true) => useQuery({ queryKey: ['duty-reviews', id], queryFn: () => api.dutyReviews(id!), enabled: Boolean(id) && enabled });
 
-const isDutyPages = (data: unknown): data is InfiniteData<api.DutyPage> => typeof data === 'object' && data !== null && Array.isArray((data as { pages?: unknown }).pages);
-/** A duty list as it is cached, a plain list or a tab's pages, with one duty in it replaced by the duty as it now stands. */
-function withDuty(data: unknown, saved: RecordRows['duties']): unknown {
-  const swap = (rows: Array<RecordRows['duties']>) => (rows.some((r) => r.id === saved.id) ? rows.map((r) => (r.id === saved.id ? saved : r)) : rows);
-  if (Array.isArray(data)) return swap(data as Array<RecordRows['duties']>);
-  if (isDutyPages(data)) return { ...data, pages: data.pages.map((p) => (Array.isArray(p?.duties) ? { ...p, duties: swap(p.duties) } : p)) };
+type ListPage<R> = { duties?: R[]; rows?: R[] };
+const isListPages = <R>(data: unknown): data is InfiniteData<ListPage<R>> => typeof data === 'object' && data !== null && Array.isArray((data as { pages?: unknown }).pages);
+/**
+ * A record list as it is cached, a plain list or its pages (a Duty tab's duties, or a list's rows), with one row in it
+ * replaced by the row as it now stands. A count or summary under the same key is left for the read that follows.
+ */
+function withSaved<R extends { id: string }>(data: unknown, saved: R): unknown {
+  const swap = (rows: R[]) => (rows.some((r) => r.id === saved.id) ? rows.map((r) => (r.id === saved.id ? saved : r)) : rows);
+  if (Array.isArray(data)) return swap(data as R[]);
+  if (isListPages<R>(data)) {
+    return { ...data, pages: data.pages.map((p) => (Array.isArray(p?.duties) ? { ...p, duties: swap(p.duties) } : Array.isArray(p?.rows) ? { ...p, rows: swap(p.rows) } : p)) };
+  }
   return data;
 }
 
@@ -179,7 +175,7 @@ export function useReviewDuty() {
     // The duty as decided replaces the one the lists hold (a plain list or a tab's pages; the totals beside them are left
     // for the read that follows), and leaves each queue once it no longer waits, before they are read again.
     onSuccess: (saved) => {
-      qc.setQueriesData({ queryKey: ['records', 'duties'] }, (data: unknown) => withDuty(data, saved));
+      qc.setQueriesData({ queryKey: ['records', 'duties'] }, (data: unknown) => withSaved(data, saved));
       qc.setQueriesData<api.DutyReviewQueue>({ queryKey: ['duty-review-queue'] }, (q) => (q && saved.approval_status !== 'pending' && q.items.some((i) => i.id === saved.id)
         ? { ...q, items: q.items.filter((i) => i.id !== saved.id), total: Math.max(0, q.total - 1), units: q.units.map((u) => (u.id === saved.unit_id ? { ...u, count: Math.max(0, u.count - 1) } : u)) } : q));
     },
@@ -200,14 +196,15 @@ const FIGURES: ReadonlyArray<readonly unknown[]> = [
   ['goal-contributors'], ['records', 'goals'], ['record', 'goals'], ['record-summary'],
 ];
 
+// A project on its list counts the tasks and activities filed under it (ADR-0032 §1): a change to either reads it again.
 const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
-  activity: [['records', 'activities'], ['record', 'activities'], ...FIGURES, ['record-timeline'], ['move-candidates'], ['duty-candidates']],
+  activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['record-timeline'], ['move-candidates'], ['duty-candidates']],
   training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['drafts']],
   award: [['records', 'awards'], ['record', 'awards'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['drafts']],
   counseling: [['records', 'counselings'], ['record', 'counselings'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['member'], ['personnel'], ['notifications'], ['counseling-revisions'], ['counseling-worksheet'], ['drafts'], ['record-summary']],
   duty: [['records', 'duties'], ['record', 'duties'], ['report'], ['statistics'], ['unit-analytics'], ['record-timeline'], ['member'], ['personnel'], ['duty-review-queue'], ['duty-reviews']],
   goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['drafts']],
-  task: [['records', 'tasks'], ['record', 'tasks'], ['dashboard'], ['project-work'], ['drafts']],
+  task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
   work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
@@ -244,11 +241,11 @@ export function invalidateImported(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['record-imports'] });
 }
 
-export function useCreateRecord(store: Store) {
+export function useCreateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (data: unknown) => api.createRecord(store, data), onSuccess: () => invalidateRecords(qc, store) });
 }
-export function useUpdateRecord(store: Store) {
+export function useUpdateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch), onSuccess: () => invalidateRecords(qc, store) });
 }
@@ -256,7 +253,7 @@ export function useDeleteRecord(store: Store) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.deleteRecord(store, id), onSuccess: () => invalidateRecords(qc, store) });
 }
-export function useRestoreRecord(store: Store) {
+export function useRestoreRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.restoreRecord(store, id), onSuccess: () => invalidateRecords(qc, store) });
 }
@@ -318,18 +315,16 @@ export function useTrack(): Track {
 }
 
 export function useMetricsReport(params: Record<string, string | undefined>, enabled = true, options: { staleTime?: number; refetchOnWindowFocus?: boolean; retry?: boolean } = {}) {
-  return useQuery<MetricsReport>({ queryKey: keys.metrics(params), queryFn: () => api.metrics(params) as Promise<MetricsReport>, enabled, staleTime: 30_000, ...options });
+  return useQuery({ queryKey: keys.metrics(params), queryFn: () => api.metrics(params), enabled, staleTime: 30_000, ...options });
 }
 /** The outcomes behind one figure, so every number on screen can be opened. */
 export function useMetricContributors(params: Record<string, string | undefined> | null) {
-  return useQuery<MetricContributorList>({ queryKey: keys.metricContributors(params || {}), queryFn: () => api.metricContributors(params!) as Promise<MetricContributorList>, enabled: Boolean(params) });
+  return useQuery({ queryKey: keys.metricContributors(params || {}), queryFn: () => api.metricContributors(params!), enabled: Boolean(params) });
 }
 
 /** The outcomes that counted toward one goal. */
 export function useGoalContributors(id: string | null) {
-  return useQuery<Array<{ table: string; id: string; date: string; title: string; value: number; unit: string }>>({
-    queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id),
-  });
+  return useQuery({ queryKey: keys.goalContributors(id || ''), queryFn: () => api.goalContributors(id!), enabled: Boolean(id) });
 }
 /** The packages one may open, a page at a time: the next page carries on from the last package of the one before. */
 export const useReportDrafts = () => useInfiniteQuery({
@@ -383,33 +378,48 @@ export async function signOutEverywhere() {
   window.dispatchEvent(new CustomEvent('vantage:signed-out'));
 }
 
-export interface ThreadSummary {
-  id: string; subject: string; state: string; unit_id: string | null; visibility: string;
-  contact_id: string | null; contact_name: string | null; contact_organization: string | null;
-  /** The thread has a contact this reader may not see (ADR-0035). */
-  contact_hidden: boolean;
-  follow_up_at: string | null; last_message_at: string | null; response_at: string | null;
-  ksd_at: string | null; resolved_at: string | null; message_count: number; linked_items: number;
-  provider: string | null; version: number; updated_at: string;
-}
-
 export const correspondenceKeys = {
   contacts: ['contacts'] as const,
-  threads: (params: Record<string, unknown>) => ['threads', params] as const,
+  /**
+   * The Correspondence page's list, a page at a time. Its own 'page' segment keeps it apart from the other reads of the
+   * same route (the menu's count and the work's link picker), whose filters could otherwise hash alike; all stay under
+   * ['threads'], so whatever refreshes threads refreshes each.
+   */
+  threadPages: (filters: api.ThreadListFilters) => ['threads', 'page', filters] as const,
+  threadCount: (filters: api.ThreadListFilters) => ['threads', 'count', filters] as const,
+  threadChoices: (itemId: string, q: string) => ['threads', 'choices', itemId, q] as const,
   thread: (id: string) => ['thread', id] as const,
   itemThreads: (id: string) => ['item-threads', id] as const,
+  itemThreadCount: (id: string) => ['item-threads', id, 'count'] as const,
   connectors: ['connectors'] as const,
 };
 
-export const useContacts = (enabled = true) => useQuery<Array<Record<string, any>>>({ queryKey: correspondenceKeys.contacts, queryFn: api.listContacts, staleTime: 60_000, enabled });
-export const useThreads = (params: Record<string, string | undefined> = {}, enabled = true) =>
-  useQuery<ThreadSummary[]>({ queryKey: correspondenceKeys.threads(params), queryFn: () => api.listThreads(params), staleTime: 15_000, enabled });
+export const useContacts = (enabled = true) => useQuery({ queryKey: correspondenceKeys.contacts, queryFn: api.listContacts, staleTime: 60_000, enabled });
+/** The threads the reader may read, a page at a time, with the first page's counts. */
+export const useThreadPages = (filters: api.ThreadListFilters) => useInfiniteQuery({
+  queryKey: correspondenceKeys.threadPages(filters),
+  queryFn: ({ pageParam }) => api.listThreads(filters, pageParam),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last: api.ThreadPage) => last.next,
+  staleTime: 15_000,
+});
+/** How many threads the reader may read match `filters`, counted by the server: a page of one, for its `total`. */
+export const useThreadCount = (filters: api.ThreadListFilters, enabled = true) =>
+  useQuery({ queryKey: correspondenceKeys.threadCount(filters), queryFn: () => api.listThreads({ ...filters, limit: 1 }), staleTime: 15_000, enabled });
+/** How many threads the link picker offers at once. */
+export const THREAD_CHOICES = 12;
+/** Threads a piece of work could be linked to: those matching `q` that are not linked to it yet, a few at a time. */
+export const useThreadChoices = (itemId: string, q: string, enabled = true) =>
+  useQuery({ queryKey: correspondenceKeys.threadChoices(itemId, q), queryFn: () => api.listThreads({ exclude_item: itemId, q: q || undefined, limit: THREAD_CHOICES }), staleTime: 15_000, enabled, placeholderData: keepPreviousData });
 export const useThread = (id: string | null) =>
-  useQuery<{ thread: any; messages: any[]; links: any[]; contact: any; contact_hidden: boolean }>({ queryKey: correspondenceKeys.thread(id || ''), queryFn: () => api.threadDetail(id!), enabled: Boolean(id) });
+  useQuery({ queryKey: correspondenceKeys.thread(id || ''), queryFn: () => api.threadDetail(id!), enabled: Boolean(id) });
 export const useItemThreads = (workItemId: string | null) =>
-  useQuery<ThreadSummary[]>({ queryKey: correspondenceKeys.itemThreads(workItemId || ''), queryFn: () => api.threadsForItem(workItemId!), enabled: Boolean(workItemId) });
+  useQuery({ queryKey: correspondenceKeys.itemThreads(workItemId || ''), queryFn: () => api.threadsForItem(workItemId!), enabled: Boolean(workItemId) });
+/** How many threads a piece of work has, read when its own list is full, so a cut list can say how many it holds. */
+export const useItemThreadCount = (workItemId: string, enabled: boolean) =>
+  useQuery({ queryKey: correspondenceKeys.itemThreadCount(workItemId), queryFn: () => api.listThreads({ work_item_id: workItemId, limit: 1 }), enabled });
 export const useConnectors = (enabled = true) =>
-  useQuery<{ connectors: any[]; clouds: Array<{ value: string; label: string; graph: string; authority: string }>; scopes: string[]; availability?: { available: boolean; reason: string | null } }>({ queryKey: correspondenceKeys.connectors, queryFn: api.listConnectors, staleTime: 60_000, enabled });
+  useQuery({ queryKey: correspondenceKeys.connectors, queryFn: api.listConnectors, staleTime: 60_000, enabled });
 
 /** Everything that could have changed when a thread moves. */
 export function invalidateCorrespondence(qc: QueryClient, threadId?: string) {
@@ -432,8 +442,8 @@ export const caseKeys = {
   demo: ['demo-status'] as const,
 };
 
-export const useWorkItem = (id: string | null) => useQuery<WorkItemDetail>({ queryKey: caseKeys.item(id || ''), queryFn: () => api.workItem(id!), enabled: Boolean(id) });
-export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery<any>({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
+export const useWorkItem = (id: string | null) => useQuery({ queryKey: caseKeys.item(id || ''), queryFn: () => api.workItem(id!), enabled: Boolean(id) });
+export const useRecordSummary = (params: Record<string, string | undefined> = {}, enabled = true) => useQuery({ queryKey: caseKeys.summary(params), queryFn: () => api.recordSummary(params), staleTime: 15_000, enabled });
 /**
  * Keeps a query fresh while the page is visible: once its data is `everyMs` old, it is read again. Only these timed reads
  * are marked as background, so a page left open never keeps an idle session alive, while the reads a person causes
@@ -479,15 +489,15 @@ export const useAssignedWork = () => {
   useBackgroundRefresh(caseKeys.assigned, (signal) => api.assignedWork({ signal, background: true }));
   return useQuery<AssignedItem[]>({ queryKey: caseKeys.assigned, queryFn: ({ signal }) => api.assignedWork({ signal }), staleTime: 10_000 });
 };
-export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery<any[]>({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
-export const useRecordDrafts = (enabled = true) => useQuery<any[]>({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
+export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
+export const useRecordDrafts = (enabled = true) => useQuery({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
 /** Every draft of the person's, wherever its kind keeps it (ADR-0030). */
 export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, queryFn: api.allDrafts, enabled, staleTime: 15_000 });
 /** One saved form, to finish it. */
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });
-export const useCareer = () => useQuery<any>({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
+export const useCareer = () => useQuery({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>
-  useQuery<WorkloadResponse>({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
+  useQuery({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
 
 export function invalidateWork(qc: QueryClient, itemId?: string, ...also: Domain[]) {
   if (itemId) qc.invalidateQueries({ queryKey: caseKeys.item(itemId) });

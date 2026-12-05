@@ -7,7 +7,7 @@ import { buildAnalysisReport, type AnalysisReport } from './analytics.ts';
 import { subjectWhere } from './reports.ts';
 import { periodClause } from './timeframes.ts';
 import { personnelAccess } from './personnelRecords.ts';
-import { words } from './reportCenter.ts';
+import { words } from './reportCenter/helpers.ts';
 import { anchorDay } from '../../shared/timeframe.ts';
 import { countedPoints } from '../../shared/dutyReview.ts';
 import { REPORT_FILE_FORMATS, type ReportFileFormat } from '../../shared/reportCatalog.ts';

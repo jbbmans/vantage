@@ -1,5 +1,21 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, quickLog, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, logout, quickLog, registerAs, unique, OPERATOR } from './fixtures';
+
+const H = { 'x-vantage-client': '1' };
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Records of the signed-in person's, made through the API twenty at a time, in the order given. */
+async function make(page: Page, table: string, rows: Array<Record<string, unknown>>): Promise<Array<{ id: string }>> {
+  const made: Array<{ id: string }> = [];
+  for (let start = 0; start < rows.length; start += 20) {
+    made.push(...await Promise.all(rows.slice(start, start + 20).map(async (data) => {
+      const res = await page.request.post(`/api/records/${table}`, { headers: H, data: { visibility: 'private', ...data } });
+      expect(res.ok(), await res.text()).toBeTruthy();
+      return res.json();
+    })));
+  }
+  return made;
+}
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
@@ -19,11 +35,13 @@ test('quick log parses a sentence, saves it, and the record round-trips through 
   await dialog.getByRole('button', { name: 'Save activity' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
 
-  // All time: on the first days of a fiscal year, yesterday is last year's.
+  // All time: on the first days of a fiscal year, yesterday is last year's. Found by search, as the list is read a page
+  // at a time and a shared database holds entries dated after it.
   await page.goto('/records?period=all');
+  await page.getByLabel('Search records').fill('Reconciled 30 ULOs');
   const row = page.getByRole('link', { name: /Reconciled 30 ULOs/ }).first();
   await expect(row).toBeVisible();
-  await expect(page.getByRole('cell', { name: '$1,118', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '$1,118', exact: true }).first()).toBeVisible();
   await row.click();
   await expect(page.getByRole('heading', { name: /Reconciled 30 ULOs/ })).toBeVisible();
   // Five points of five: it opens with the work, has a number, an outcome, a measured one ("zero findings"), an area.
@@ -61,12 +79,16 @@ test('csv import updates rows that carry a Vantage ID instead of duplicating the
   await expect(dialog.getByText(/1.*update existing/)).toBeVisible();
   await dialog.getByRole('button', { name: /Import 2 rows/ }).click();
   await expect(page.getByRole('status').filter({ hasText: /Imported 1 new, updated 1/ })).toBeVisible();
-  await page.getByLabel('Search records').fill('Import test');
+  // The search is the server's: the edited row is found by its own title, whatever else the list holds.
+  await page.getByLabel('Search records').fill(title);
   await expect(page.getByRole('link', { name: `${title} (edited)` })).toBeVisible();
   await expect(page.getByText('9 MIPRs')).toBeVisible();
 });
 
 test('tasks, goals, training and awards can be created and appear on the dashboard', async ({ page }) => {
+  // A new Marine's lists hold only what this test makes, so each record is on the first page however long the suite runs.
+  await logout(page);
+  await registerAs(page, unique('rec'));
   await page.goto('/work/tasks');
   await page.getByRole('button', { name: 'New task' }).first().click();
   const task = page.getByRole('dialog', { name: 'New task' });
@@ -94,6 +116,111 @@ test('tasks, goals, training and awards can be created and appear on the dashboa
   await expect(page.getByText('Close out FY obligations').first()).toBeVisible();
   await page.goto('/goals');
   await expect(page.getByRole('heading', { name: 'Log 20 entries this quarter' })).toBeVisible();
+});
+
+test('the task groups count every task, not only the page loaded, and Today says when it reads only part of them', async ({ page }) => {
+  test.setTimeout(180_000);
+  await logout(page);
+  await registerAs(page, unique('tpage'));
+  // Three overdue and 98 with no due day: 101 open tasks, more than a page of the list and more than Today reads at once.
+  await make(page, 'tasks', [
+    ...[1, 2, 3].map((n) => ({ title: `Overdue paged task ${n}`, due_date: `2020-01-0${n}` })),
+    ...Array.from({ length: 98 }, (_, i) => ({ title: `Later paged task ${String(i + 1).padStart(3, '0')}` })),
+  ].map((t) => ({ ...t, status: 'planned', priority: 'medium' })));
+  // And 101 active goals, every one closing within the fortnight.
+  await make(page, 'goals', Array.from({ length: 101 }, (_, i) => ({
+    title: `Closing goal ${String(i + 1).padStart(3, '0')}`, status: 'active', current_value: 1, target_value: 10, period_start: inDays(-30), period_end: inDays(5),
+  })));
+
+  await page.goto('/work/tasks');
+  const group = (name: string) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const status = page.getByRole('status').filter({ hasText: /^Showing / });
+  await expect(status).toHaveText('Showing 50 of 101, soonest due first.');
+  await expect(group('Overdue').getByRole('listitem')).toHaveCount(3);
+  await expect(group('Overdue').locator('header .fig')).toHaveText('3');
+  // The first page holds 47 of the later tasks; the group counts all 98.
+  await expect(group('Later').getByRole('listitem')).toHaveCount(47);
+  await expect(group('Later').locator('header .fig')).toHaveText('98');
+  await expect(page.getByRole('link', { name: /^Tasks\s*101$/ }).first()).toBeVisible();
+
+  // Show more adds the next page under the last task, and focus goes to the first task it added.
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 100 of 101, soonest due first.');
+  await expect(group('Later').getByRole('listitem')).toHaveCount(97);
+  await expect(group('Later').getByRole('listitem').nth(47).getByRole('link')).toBeFocused();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 101 of 101, soonest due first.');
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  // Today reads the 100 due soonest, so the overdue ones are there, and it says there are more and where they all are.
+  await page.goto('/');
+  await expect(page.getByText('Overdue paged task 1')).toBeVisible();
+  await expect(page.getByText('You hold 101 open tasks. Today reads the 100 due soonest.')).toBeVisible();
+  // It reads the 100 goals ending soonest, all closing soon, so its reminder is a floor, not a count of them all.
+  await expect(page.getByText('You have 101 active goals. Today reads the 100 ending soonest.')).toBeVisible();
+  await expect(page.getByText('100 or more goals closing within 14 days', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'See them all on Goals' }).click();
+  await expect(page).toHaveURL(/\/goals$/);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'See them all on Tasks' }).click();
+  await expect(page).toHaveURL(/\/work\/tasks$/);
+});
+
+test('a project counts what is filed under it on the server, and its tasks open on Tasks with the project and done filters on the server', async ({ page }) => {
+  test.setTimeout(120_000);
+  await logout(page);
+  await registerAs(page, unique('ppage'));
+  const [filed] = await make(page, 'projects', [{ name: 'Filed project', status: 'active', priority: 'medium' }]);
+  await make(page, 'projects', [{ name: 'Other project', status: 'active', priority: 'medium' }]);
+  // Fifty open tasks under no project, due first; then the project's two, one done and one open, due after them.
+  await make(page, 'tasks', [
+    ...Array.from({ length: 50 }, (_, i) => ({ title: `Unfiled task ${String(i + 1).padStart(2, '0')}`, status: 'planned', due_date: '2090-01-01' })),
+    { title: 'Filed task done', status: 'completed', due_date: '2091-01-01', project_id: filed.id },
+    { title: 'Filed task open', status: 'planned', due_date: '2092-01-01', project_id: filed.id },
+  ].map((t) => ({ ...t, priority: 'medium' })));
+  await make(page, 'activities', [{ title: 'Filed activity', date: '2026-08-01', project_id: filed.id }]);
+
+  await page.goto('/work/projects');
+  await expect(page.getByRole('status').filter({ hasText: /^Showing / })).toHaveText('Showing 2 of 2, latest changed first.');
+  const card = (name: string) => page.getByRole('article').filter({ has: page.getByRole('heading', { name }) });
+  await expect(card('Filed project')).toContainText('1 of 2 tasks done · 1 activity');
+  await expect(card('Other project')).toContainText('No tasks yet · 0 activities');
+
+  // Its tasks: the server reads the project's open ones, and the filter names it.
+  await card('Filed project').getByRole('button', { name: 'View tasks' }).click();
+  await expect(page).toHaveURL(new RegExp(`/work/tasks\\?project=${filed.id}$`));
+  const filter = page.getByRole('combobox', { name: 'Project filter' });
+  await expect(filter).toHaveText('Filed project');
+  const group = (name: string) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const status = page.getByRole('status').filter({ hasText: /^Showing / });
+  await expect(status).toHaveText('Showing 1 of 1, soonest due first.');
+  await expect(group('Later').getByRole('link', { name: 'Filed task open' })).toBeVisible();
+  await expect(group('Later').locator('header .fig')).toHaveText('1');
+  await expect(page.getByRole('link', { name: 'Filed task done' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Unfiled task 01' })).toHaveCount(0);
+
+  // Completed ones too: the server sends them, and they show in their own group with its count.
+  await page.getByLabel('Show completed').check();
+  await expect(status).toHaveText('Showing 2 of 2, soonest due first.');
+  await expect(group('Completed').getByRole('link', { name: 'Filed task done' })).toBeVisible();
+  await expect(group('Completed').locator('header .fig')).toHaveText('1');
+
+  // Every project's: the filter keeps focus and its choices while it changes, and the server reads all 52 tasks.
+  await filter.click();
+  await page.getByRole('option', { name: 'All projects' }).click();
+  await expect(page).toHaveURL(/\/work\/tasks$/);
+  await expect(status).toHaveText('Showing 50 of 52, soonest due first.');
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveText('All projects');
+  await expect(group('Later').locator('header .fig')).toHaveText('51');
+  await expect(group('Completed')).toHaveCount(0);
+
+  // The next page holds the project's two: the done one shows last, under Completed, and the open one under Later above
+  // it. Focus goes to the open one, the first new task on the page as it reads.
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(status).toHaveText('Showing 52 of 52, soonest due first.');
+  await expect(group('Completed').getByRole('link', { name: 'Filed task done' })).toBeVisible();
+  await expect(group('Later').getByRole('link', { name: 'Filed task open' })).toBeFocused();
 });
 
 test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field, and closing gives focus back', async ({ page }) => {

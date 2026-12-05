@@ -16,8 +16,8 @@ import { CUSTOM_PERIOD, rangeLabel, rangeProblems } from '../../shared/dateRange
 import DateRangePicker from '@/components/DateRangePicker';
 import { cn, formatRange, timeAgo } from '@/lib/utils';
 import { usePlace } from '@/lib/place';
-
-interface Section { heading: string; body: string; source_ids: string[] }
+import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../shared/api/misc';
+import type { Activity, Award, BaseRecord, Counseling, Training } from '../../shared/types';
 
 /** The periods a package is usually written for, in Studio's own words, with Custom dates after them (ADR-0039). */
 const STUDIO_PERIODS = [
@@ -186,14 +186,15 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [note, setNote] = useState('');
   const [picker, setPicker] = useState(false);
   const [history, setHistory] = useState(false);
-  const [stale, setStale] = useState<any[] | null>(null);
-  const [peek, setPeek] = useState<any | null>(null);
+  const [stale, setStale] = useState<StaleSource[] | null>(null);
+  const [peek, setPeek] = useState<SourceSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   const draft = query.data?.draft;
-  const sources: any[] = useMemo(() => query.data?.sources || [], [query.data]);
-  const drift: any[] = query.data?.drift || [];
+  const sources = useMemo(() => query.data?.sources || [], [query.data]);
+  const drift = query.data?.drift || [];
+  const revisions = query.data?.revisions || [];
 
   const [versions, setVersions] = useState<Record<string, number>>({});
 
@@ -203,14 +204,14 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
     setTitle(query.data.draft.title);
     if (latest) {
       setSections(latest.sections.length ? latest.sections : BLANK_SECTIONS);
-      setSelected(new Set(latest.source_snapshots.map((s: any) => s.id)));
-      setVersions(Object.fromEntries(latest.source_snapshots.map((s: any) => [s.id, s.version])));
+      setSelected(new Set(latest.source_snapshots.map((s) => s.id)));
+      setVersions(Object.fromEntries(latest.source_snapshots.map((s) => [s.id, s.version])));
     }
     setLoaded(true);
   }, [query.data, loaded]);
 
   const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
-  const chosen = [...selected].map((sid) => sourceById.get(sid)).filter(Boolean);
+  const chosen = [...selected].map((sid) => sourceById.get(sid)).filter((s) => s !== undefined);
   const [sectionAi, setSectionAi] = useState<Record<number, { output: Record<string, unknown>; meta: { model: string; tokens: number } }>>({});
   const citedFacts = useMemo(() => chosen.map((s) => [
     s.title,
@@ -235,7 +236,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
     const fresh = await query.refetch();
     // The new facts did not arrive: nothing is read, so the refusal and its button stay.
     if (fresh.isError) { toast.error(api.errorText(fresh.error)); return; }
-    const current: any[] = fresh.data?.sources || sources;
+    const current = fresh.data?.sources || sources;
     // The refusal says what each record it names is now. One deleted (or moved to another kind) stops being cited: kept,
     // every save would be refused for it again. The rest are read at the version they are now.
     const listed = stale ?? [];
@@ -266,7 +267,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       const payload = {
         title,
         note: note || null,
-        base_revision: draft.latest_revision,
+        base_revision: draft!.latest_revision,
         sections: sections.map((s) => ({ heading: s.heading, body: s.body, source_ids: s.source_ids })),
         sources: [...selected].map((sid) => ({ table: sourceById.get(sid)?.table || 'activities', id: sid, version: versions[sid] ?? sourceById.get(sid)?.version ?? 1 })),
       };
@@ -284,7 +285,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
     } catch (e) {
       const err = e as api.ApiError;
       if (err?.code === 'stale_sources') {
-        setStale((err.extra?.stale as any[]) || []);
+        setStale((err.extra?.stale as StaleSource[] | undefined) || []);
         toast.error('A record this report cites has changed. Review it before saving.');
       } else toast.error(api.errorText(e));
     } finally { setBusy(false); }
@@ -461,11 +462,11 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
         description="Each revision is kept as it was saved, with the facts it was built from."
         footer={<Button variant="ghost" onClick={() => setHistory(false)}>Close</Button>}
       >
-        {(query.data.revisions || []).length === 0 ? (
+        {revisions.length === 0 ? (
           <EmptyState title="No revisions yet" description="Save one to start the history." />
         ) : (
           <ul className="space-y-2">
-            {query.data.revisions.map((r: any) => (
+            {revisions.map((r) => (
               <li key={r.revision} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-ink">Revision {r.revision}</span>
@@ -484,11 +485,16 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
+/** What the cited-entry drawer shows. Each kind of entry carries some of these fields, and the drawer lists the ones it has. */
+type CitedFields = Pick<BaseRecord, 'updated_at' | 'version'>
+  & Partial<Pick<Activity, 'date' | 'quantity' | 'unit_label' | 'dollar_amount' | 'dollar_type' | 'result' | 'system' | 'organization' | 'category' | 'notes'>>
+  & Partial<Pick<Training, 'hours' | 'provider'>> & Partial<Pick<Counseling, 'strengths' | 'improvements' | 'goals_set'>> & Partial<Pick<Award, 'citation'>>;
+
 /** A cited entry as it stands now, opened beside the writing so checking a fact never loses a word. */
-function CitedEntry({ source, citedVersion, onClose }: { source: any | null; citedVersion?: number; onClose: () => void }) {
-  const { data: r, isPending, error } = useQuery({
+function CitedEntry({ source, citedVersion, onClose }: { source: SourceSnapshot | null; citedVersion?: number; onClose: () => void }) {
+  const { data: r, isPending, error } = useQuery<CitedFields>({
     queryKey: source ? keys.record(source.table, source.id) : ['record', 'none'],
-    queryFn: () => api.getRecord(source.table, source.id),
+    queryFn: () => api.getRecord(source!.table, source!.id),
     enabled: Boolean(source),
     retry: false,
   });

@@ -147,7 +147,7 @@ async function contactsUnit() {
 test('a contact is read by its own rule, and a thread lends nobody its contact (F01, C01)', async () => {
   const { on, op, ortiz, lane, reyes, fisk, stone, made } = await contactsUnit();
   try {
-    const threads = async (who: Who) => (await on.call('GET', '/api/correspondence/threads', { token: who.token })).body as Array<Record<string, any>>;
+    const threads = async (who: Who) => (await on.call('GET', '/api/correspondence/threads', { token: who.token })).body.threads as Array<Record<string, any>>;
     const listed = async (who: Who, thread: string) => (await threads(who)).find((t) => t.id === thread);
     const detail = (who: Who, thread: string) => on.call('GET', `/api/correspondence/threads/${thread}`, { token: who.token });
     const contacts = async (who: Who) => (await on.call('GET', '/api/correspondence/contacts', { token: who.token })).body as Array<Record<string, any>>;

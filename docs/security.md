@@ -462,8 +462,9 @@ builds on.
 [ADR-0032](engineering/ADR/0032-performance-accessibility-responsive.md) bounds the reads that grow with a command.
 
 - **Decide, then cut.** A limited list decides which rows its reader may see before it limits (Report Studio's sources
-  by `readableClause` and the Unit Instance in SQL; the directory and supervisor search in keyset batches; the duty list
-  before its cursor), and still checks each row it returns. A list or file that stops at a bound says so (`more`,
+  by `readableClause` and the Unit Instance in SQL; the directory and supervisor search in keyset batches; the duty list,
+  the record lists and the correspondence list before their cursors), and still checks each row it returns. A record
+  list page is audited as the rows on it, not the list behind them (ADR-0058). A list or file that stops at a bound says so (`more`,
   `next_cursor`, `total`, `audit_trail_cut`, `X-Vantage-Rows`); nothing is dropped without a word.
 - **Same scope, fewer reads.** `scopesFor` builds many people's scopes with the builder `scopeFor` uses, from five
   statements; a parity test holds the two equal. The dashboard, overview and report center read only units the reader

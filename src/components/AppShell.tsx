@@ -30,7 +30,7 @@ import { TutorialProvider } from '@/lib/tutorials';
 import { useTutorials } from '@/lib/tutorialContext';
 import { useAfterPage } from '@/lib/later';
 import { OutboxContext } from '@/components/outboxContext';
-import { useIdentity, useNotifications, useSavePrefs, signOutEverywhere, keys, invalidateDomains, useTasks, useThreads, useDrafts } from '@/lib/queries';
+import { useIdentity, useNotifications, useSavePrefs, signOutEverywhere, keys, invalidateDomains, useOpenTaskCount, useThreadCount, useDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { flushOutbox, onOutboxChange, outbox } from '@/lib/outbox';
@@ -40,6 +40,8 @@ import WhatsNewDialog, { useWhatsNew } from '@/components/WhatsNewDialog';
 import { useBuildWatch } from '@/lib/build';
 import { useView, roleLine, viewLabel } from '@/lib/view';
 import { NOTICE_KINDS, isNoticeKind, type NoticeRow } from '../../shared/notifications';
+import { THREADS_COUNTED } from '../../shared/api/correspondence';
+import { RECORD_COUNTED } from '../../shared/recordLists';
 
 /** What the header says about where you are: the group and the page, or a page and what it is for. */
 // A page about one thing (a case, an entry) is named for what it is, under its group, not "Vantage".
@@ -325,14 +327,17 @@ function surfaceOf(pathname: string, search: string): string {
 }
 
 /** The figures beside a group's pages, fetched only while you are in that group (its pages fetch them anyway). */
-function useCounts(group: string | undefined): Record<Count, number> {
-  const tasks = useTasks(group === 'work');
-  const threads = useThreads({ state: 'awaiting_reply' }, group === 'work');
+function useCounts(group: string | undefined): Record<Count, number | string> {
+  // Every open task the reader may read, counted by the server rather than read whole.
+  const tasks = useOpenTaskCount(group === 'work');
+  // Counted by the server over every thread the reader may read, not the length of a page.
+  const threads = useThreadCount({ state: 'awaiting_reply' }, group === 'work');
   // Every draft waiting on the person, of every kind (ADR-0030), as the Drafts page counts them.
   const drafts = useDrafts(group === 'records');
   return {
-    tasks: (tasks.data || []).filter((t: { status: string }) => t.status !== 'completed').length,
-    mail: threads.data?.length ?? 0,
+    // The server stops counting at RECORD_COUNTED and THREADS_COUNTED and says when there are more.
+    tasks: tasks.data?.total_more ? `${RECORD_COUNTED}+` : tasks.data?.total ?? 0,
+    mail: threads.data?.total_more ? `${THREADS_COUNTED}+` : threads.data?.total ?? 0,
     drafts: drafts.data?.waiting ?? 0,
   };
 }

@@ -10,9 +10,9 @@ import { isoDay, zonedDay, zonedNow } from '../lib/clock.ts';
 import { caseworkFor } from './record.ts';
 import type { Density, Format } from '../../shared/writer/realize.ts';
 import { worksheetBlocks } from '../../shared/writer/worksheet.ts';
+import type { Report, ReportActivity, ReportPerson, ReportUnit } from '../../shared/api/misc.ts';
 
-/** A unit a report about another Marine was drawn from. */
-export interface ReportUnit { id: string; name: string; short_name: string | null }
+export type { ReportUnit };
 
 /**
  * Whose rows a report reads: every row of one's own, private ones included; of another Marine, only what they shared
@@ -45,7 +45,6 @@ export function periodBounds(period: string, from?: string | null, to?: string |
 /** How the narrative is written: the wording seed, what is pinned or left out, compact or full, and its length. */
 export interface NarrativeChoices { seed?: number; density?: Density | 'auto'; exclude?: string[]; pin?: string[]; chars?: number; format?: Format; spell?: boolean }
 
-interface ReportPerson { first_name: string; last_name: string; mos: string | null; rank_abbr: string | null; rank_grade: string | null }
 const personOf = (ctx: AppContext, userId: string) =>
   ctx.db.prepare('SELECT u.first_name, u.last_name, u.mos, r.abbr AS rank_abbr, r.grade AS rank_grade FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id = ?').get(userId) as ReportPerson | undefined;
 
@@ -62,7 +61,7 @@ export const REPORT_ACTIVITY_COLUMNS = [
   'quantity', 'unit_label', 'dollar_amount', 'dollar_type', 'result', 'organization', 'system', 'status',
 ] as const;
 
-export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; style?: BulletStyle; limit?: number; track?: Track | null; narrative?: NarrativeChoices }) {
+export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; style?: BulletStyle; limit?: number; track?: Track | null; narrative?: NarrativeChoices }): Report {
   const { from, to, label } = periodBounds(opts.period, opts.from, opts.to, ctx.config.timezone);
   const person = personOf(ctx, opts.userId);
   const track: Track = opts.track || trackForGrade(person?.rank_grade);
@@ -72,7 +71,7 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
   // What ran in the period: anything with a day in it, so work begun before the period and still going counts (ADR-0018).
   const inPeriod = (table: 'activities' | 'awards' | 'trainings') => periodClause(table, table, from, to);
   const [a, w, t] = [inPeriod('activities'), inPeriod('awards'), inPeriod('trainings')];
-  const activities = ctx.db.prepare(`SELECT ${REPORT_ACTIVITY_COLUMNS.join(', ')} FROM activities WHERE ${where} AND deleted_at IS NULL AND ${a.sql} ORDER BY date DESC`).all(...params, ...a.params) as Array<Record<string, unknown>>;
+  const activities = ctx.db.prepare(`SELECT ${REPORT_ACTIVITY_COLUMNS.join(', ')} FROM activities WHERE ${where} AND deleted_at IS NULL AND ${a.sql} ORDER BY date DESC`).all(...params, ...a.params) as ReportActivity[];
   const awards = ctx.db.prepare(`SELECT name, period_start, date, status FROM awards WHERE ${where} AND deleted_at IS NULL AND ${w.sql} ORDER BY date DESC`).all(...params, ...w.params) as Array<{ name: string; period_start: string | null; date: string | null; status: string }>;
   const trainings = ctx.db.prepare(`SELECT title, date, end_date, start_time, end_time, ongoing, hours, status FROM trainings WHERE ${where} AND deleted_at IS NULL AND ${t.sql} ORDER BY date DESC`).all(...params, ...t.params) as Array<{ title: string; date: string | null; end_date: string | null; start_time: string | null; end_time: string | null; ongoing: number; hours: number | null; status: string | null }>;
   const cfg = narrativeConfig(track);

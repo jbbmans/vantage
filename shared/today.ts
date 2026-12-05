@@ -1,7 +1,7 @@
 import type { AssignedItem } from './caseView.ts';
 import type { DraftItem } from './drafts.ts';
 import type { TodayAction } from './health.ts';
-import type { RequestSummary } from './workflowMessages.ts';
+import type { MyRequests, RequestSummary } from './workflowMessages.ts';
 
 /**
  * Today's one list (ADR-0055): everything that needs the person, in one order, built from what Today already reads.
@@ -44,7 +44,7 @@ export interface TodayInput {
   /** The person's own calendar day, yyyy-MM-dd. */
   today: string;
   me: string | null | undefined;
-  requests?: { asked_of_you: RequestSummary[]; you_asked: RequestSummary[] } | null;
+  requests?: MyRequests | null;
   assigned?: AssignedItem[] | null;
   tasks?: NeedTask[] | null;
   steps?: NeedStep[] | null;
@@ -174,13 +174,14 @@ export function todayList(input: TodayInput): TodayList {
 
 /**
  * "3 things need you, 1 of them overdue." for the masthead; the count is what the list holds. `capped` says the list may
- * hold fewer than there are (a request list came back at its length), and `waitingCapped` says the same of what waits.
+ * hold fewer than there are (a request list came back at its length), `overdueCapped` says the same of what is overdue,
+ * and `waitingCapped` the same of what waits.
  */
-export function needsLede(list: TodayList, { capped = false, waitingCapped = false }: { capped?: boolean; waitingCapped?: boolean } = {}): string {
+export function needsLede(list: TodayList, { capped = false, overdueCapped = false, waitingCapped = false }: { capped?: boolean; overdueCapped?: boolean; waitingCapped?: boolean } = {}): string {
   const n = list.needs.length;
   const waiting = waitingCount(list);
   const first = n
-    ? `${capped ? `${n} or more` : n} ${n === 1 && !capped ? 'thing needs' : 'things need'} you${list.overdue ? `, ${list.overdue} of them overdue` : ''}.`
+    ? `${capped ? `${n} or more` : n} ${n === 1 && !capped ? 'thing needs' : 'things need'} you${list.overdue ? `, ${list.overdue}${overdueCapped ? ' or more' : ''} of them overdue` : ''}.`
     : 'Nothing needs you right now.';
   if (!waiting) return first;
   return waitingCapped ? `${first} ${waiting} or more are waiting on someone else.` : `${first} ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting on someone else.`;

@@ -9,6 +9,7 @@ import {
   raiseTicket, listTickets, ticketDetail, replyToTicket, updateTicket, worksQueue,
   TICKET_STATES, TICKET_CATEGORIES, TICKET_PRIORITIES,
 } from '../services/support.ts';
+import type { HelpRequested, SupportTicket, SupportTicketDetail, SupportTickets } from '../../shared/api/support.ts';
 
 export const supportRouter = Router();
 
@@ -35,7 +36,7 @@ publicSupportRouter.post('/tickets', wrap((req, res) => {
     subject: q.subject, body: q.body, category: q.category,
     requester_email: q.requester_email ?? null, requester_name: q.requester_name ?? null,
   }, null, ip);
-  return res.status(201).json({ ok: true, id: ticket.id });
+  return res.status(201).json({ ok: true, id: ticket.id } satisfies HelpRequested);
 }));
 
 supportRouter.use(requireAuth);
@@ -48,21 +49,21 @@ supportRouter.get('/tickets', wrap((req, res) => {
       mine: req.query.mine === '1' || req.query.mine === 'true',
     }),
     works_queue: worksQueue(req.user, scope),
-  });
+  } satisfies SupportTickets);
 }));
 
 supportRouter.post('/tickets', wrap((req, res) => {
   const q = parse(raiseSchema, req.body);
-  res.status(201).json(raiseTicket(req.ctx, { ...q, unit_id: q.unit_id ?? null }, req.user, clientIp(req)));
+  res.status(201).json(raiseTicket(req.ctx, { ...q, unit_id: q.unit_id ?? null }, req.user, clientIp(req)) satisfies SupportTicket);
 }));
 
 supportRouter.get('/tickets/:id', wrap((req, res) => {
-  res.json(ticketDetail(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id)));
+  res.json(ticketDetail(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id)) satisfies SupportTicketDetail);
 }));
 
 supportRouter.post('/tickets/:id/messages', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.status(201).json(replyToTicket(req.ctx, req.user, scope, String(req.params.id), String(req.body?.body ?? ''), Boolean(req.body?.internal), clientIp(req)));
+  res.status(201).json(replyToTicket(req.ctx, req.user, scope, String(req.params.id), String(req.body?.body ?? ''), Boolean(req.body?.internal), clientIp(req)) satisfies SupportTicketDetail);
 }));
 
 const patchSchema = z.object({
@@ -77,5 +78,5 @@ supportRouter.patch('/tickets/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   res.json(updateTicket(req.ctx, req.user, scope, String(req.params.id), {
     state: q.state, priority: q.priority, assigned_to: q.assigned_to, version: q.version ?? null,
-  }, clientIp(req)));
+  }, clientIp(req)) satisfies SupportTicketDetail);
 }));

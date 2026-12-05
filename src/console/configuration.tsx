@@ -13,11 +13,11 @@ import * as api from '@/lib/api';
 import { cn, formatStamp, humanize, isoDay } from '@/lib/utils';
 import { endOfDay, personName, type OrgMember, type OrgSummary, type OrgUnit } from '@/lib/tenancy';
 import { ECHELONS } from '../../shared/constants';
-import { PERMISSIONS, PERMISSION_LIST, RECORD_READING_BITS, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../shared/permissions';
-import { TEAM_ECHELONS, type Billet, type DutyType, type TrainingRequirement, type UnitSettings } from '../../shared/unitConfig';
+import { PERMISSIONS, PERMISSION_LIST, RECORD_READING_BITS, ROLE_TEMPLATE, listPermissions, namedTooLate, type OrgPermission } from '../../shared/permissions';
+import { TEAM_ECHELONS, type DutyType } from '../../shared/unitConfig';
 import { formatDate, type PeriodKey } from '../../shared/metrics';
 import { shiftDay } from '../../shared/dateRange';
-import type { ErrorReportType } from '../../shared/errorReports';
+import type { Configuration, ImportOutcome, ImportPlan, UnitRole } from '../../shared/api/orgs';
 import {
   SCORING_COMBINE, SCORING_CONDITIONS, SCORING_LIMITS, SCORING_METHODS, calculatePoints, describeRule, scoringPolicyProblems,
   type ScoringCombine, type ScoringCondition, type ScoringMethod, type ScoringPolicy, type ScoringPolicyContent, type ScoringPolicyStatus,
@@ -32,34 +32,14 @@ import { useIdentity } from '@/lib/queries';
  * against the caller's Unit Instance permissions; a page only hides what the role cannot use.
  */
 
-export interface EnterpriseControls {
-  version: string;
-  signIn: { cac: boolean; cacRequired: boolean; organizationSignIn: boolean; passwords: boolean };
-  sessions: { idleMinutes: number; consoleIdleMinutes: number; absoluteHours: number; reconfirmMinutes: number };
-  attachments: { enabled: boolean; maxMegabytes: number; types: number };
-  audit: { tamperEvident: boolean; forwarded: boolean };
-  features: { ai: boolean; email: boolean; maradmins: boolean };
-}
-export interface Configuration {
-  billets: Billet[]; dutyTypes: DutyType[]; trainingRequirements: TrainingRequirement[]; errorReportTypes: ErrorReportType[];
-  settings: UnitSettings;
-  limits: { claimExpiryHours: { min: number; max: number; default: number } };
-  catalog: {
-    trainingTypes: string[]; periods: Array<{ value: PeriodKey; label: string }>; standardDutyTypes: Array<{ code: string; name: string }>;
-    standardErrorReportTypes: Array<{ code: string; name: string; description: string }>;
-  };
-  scoring: { today: string; current: string | null; policies: Array<ScoringPolicy & { status: ScoringPolicyStatus }> };
-  enterprise: EnterpriseControls;
-}
-
-const useConfiguration = (orgId: string) => useOrg<Configuration>(orgId, 'configuration', () => api.orgConfiguration(orgId));
-const useUnits = (orgId: string) => useOrg<{ units: OrgUnit[] }>(orgId, 'units', () => api.orgUnits(orgId));
+const useConfiguration = (orgId: string) => useOrg(orgId, 'configuration', () => api.orgConfiguration(orgId));
+const useUnits = (orgId: string) => useOrg(orgId, 'units', () => api.orgUnits(orgId));
 /**
  * The members of one unit of the Unit Instance, every page of them, for the roles that may list them; nobody else asks.
  * A unit's people are read whole, so a list of whom to choose never stops silently at a page.
  */
 const useUnitMembers = (org: OrgSummary, unitId: string) => {
-  const may = Boolean(unitId) && ['org.members', 'org.owners', 'org.roles'].some((p) => org.permissions.includes(p));
+  const may = Boolean(unitId) && (['org.members', 'org.owners', 'org.roles'] as const).some((p) => org.permissions.includes(p));
   return useOrg<{ members: OrgMember[] }>(org.id, may ? `members-of:${unitId}` : 'members-none', async () => {
     if (!may) return { members: [] };
     const members: OrgMember[] = [];
@@ -100,7 +80,7 @@ const StatusBadge = ({ active }: { active: number }) => (active ? <Badge tone="g
 type UnitDraft = { id?: string; name: string; short_name: string; echelon: string; location: string; parent_id: string };
 
 export function UnitsAndTeams({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const toast = useToast();
@@ -112,7 +92,7 @@ export function UnitsAndTeams({ org }: { org: OrgSummary }) {
   const [leader, setLeader] = useState<{ id: string; name: string } | null>(null);
   // Any active member of the Unit Instance may be named, found by name rather than from a list of the first page. Only
   // the roles that may list members search them.
-  const listsMembers = ['org.members', 'org.owners', 'org.roles'].some(can);
+  const listsMembers = (['org.members', 'org.owners', 'org.roles'] as const).some(can);
   const leaderSearch = useMemo<PersonSearch>(() => ({
     key: ['org', org.id, 'leaders'],
     load: async (q) => {
@@ -133,7 +113,7 @@ export function UnitsAndTeams({ org }: { org: OrgSummary }) {
     const base = { name: editing.name, short_name: editing.short_name || null, echelon: editing.echelon, parent_id: editing.parent_id || null };
     if (editing.id) { if (await act('Unit saved.', () => api.updateUnit(editing.id!, base), refresh)) setEditing(null); return; }
     // Whoever creates a unit through the chain of command leads it; through a Unit Instance role, it is led from above.
-    const made = await act(`${editing.name} created.`, () => api.createUnit({ ...base, location: editing.location || null }) as Promise<OrgUnit>, refresh);
+    const made = await act(`${editing.name} created.`, () => api.createUnit({ ...base, location: editing.location || null }), refresh);
     if (made) { if (!made.owner_user_id) toast.info('It is led from above until you name its leader.'); setEditing(null); }
   };
   const start = (echelon: string) => setEditing({ name: '', short_name: '', echelon, location: '', parent_id: org.root_unit_id || active[0]?.id || '' });
@@ -209,7 +189,7 @@ const holds = (held: { billet: string | null; billet_id?: string | null } | unde
   Boolean(held) && (held!.billet_id ? held!.billet_id === b.id : sameTitle(held!.billet, b.title));
 
 export function Billets({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const config = useConfiguration(org.id);
@@ -242,7 +222,7 @@ export function Billets({ org }: { org: OrgSummary }) {
     const r = await act(`${assigning.title} assigned.`, () => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id }), refresh);
     if (r) setAssigning(null);
   };
-  const seeRoster = ['org.members', 'org.owners', 'org.roles'].some(can);
+  const seeRoster = (['org.members', 'org.owners', 'org.roles'] as const).some(can);
   return (
     <div className="space-y-4">
       <Panel title="Billet list" subtitle="The billets this Unit Instance staffs, in one unit or in any. A member’s billet is chosen from it." padded={false}
@@ -310,19 +290,14 @@ export function Billets({ org }: { org: OrgSummary }) {
 
 // Unit roles
 
-interface UnitRole {
-  id: string; unit_id: string; key: string | null; name: string; description: string | null; color: string | null; position: number; permissions: number;
-  is_default: number; is_system: number; editable: boolean;
-  holders: Array<{ user_id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null; expires_at: string | null }>;
-}
 type RoleDraft = { id?: string; is_default?: number; name: string; description: string; color: string; position: number; permissions: number };
 
 export function UnitRoles({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const toast = useToast();
-  const { data, isPending, error, refetch } = useOrg<{ roles: UnitRole[] }>(org.id, 'unit-roles', () => api.orgUnitRoles(org.id));
+  const { data, isPending, error, refetch } = useOrg(org.id, 'unit-roles', () => api.orgUnitRoles(org.id));
   const units = useUnits(org.id);
   const [unitId, setUnitId] = useState('');
   const members = useUnitMembers(org, unitId || org.root_unit_id || (units.data?.units ?? []).find((u) => u.active)?.id || '');
@@ -342,7 +317,7 @@ export function UnitRoles({ org }: { org: OrgSummary }) {
     if (!editing) return;
     const body = { unit_id: shownUnit, name: editing.name, description: editing.description || null, color: editing.color || null, position: Number(editing.position) || 0, permissions: editing.permissions };
     const r = await act('Role saved.', () => (editing.id ? api.updateRole(editing.id, body) : api.createRole(body)), refresh);
-    if (r) { if ((r as { sessionsRevoked?: number }).sessionsRevoked) toast.info('Everyone who holds it was signed out so the change applies.'); setEditing(null); }
+    if (r) { if ('sessionsRevoked' in r && r.sessionsRevoked) toast.info('Everyone who holds it was signed out so the change applies.'); setEditing(null); }
   };
   const toggle = (bit: number) => setEditing((e) => (e ? { ...e, permissions: e.permissions & bit ? e.permissions & ~bit : e.permissions | bit } : e));
   const unitPeople = (members.data?.members ?? []).filter((m) => m.active && m.units.some((u) => u.unit_id === shownUnit));
@@ -434,7 +409,7 @@ export function UnitRoles({ org }: { org: OrgSummary }) {
 type DutyDraft = { id?: string; code: string; name: string; description: string };
 
 export function Duty({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const { data, isPending, error, refetch } = useConfiguration(org.id);
@@ -500,7 +475,7 @@ export function Duty({ org }: { org: OrgSummary }) {
  * A retired type keeps its filed reports, still readable; no new report is filed under it until it is restored.
  */
 export function ErrorReportTypes({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const { data, isPending, error, refetch } = useConfiguration(org.id);
@@ -619,7 +594,7 @@ function ScoringRules({ policy, names }: { policy: ScoringPolicyContent; names: 
 }
 
 function DutyScoring({ org, data }: { org: OrgSummary; data: Configuration }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const [draft, setDraft] = useState<ScoringDraft | null>(null);
@@ -782,7 +757,7 @@ type RequirementDraft = { id?: string; title: string; type: string; course_code:
 const recurs = (m: number | null) => (!m ? 'Once' : m % 12 === 0 ? (m === 12 ? 'Every year' : `Every ${m / 12} years`) : `Every ${m} months`);
 
 export function Training({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const { data, isPending, error, refetch } = useConfiguration(org.id);
@@ -851,7 +826,7 @@ export function Training({ org }: { org: OrgSummary }) {
 const WORK_SETTINGS = ['claimExpiryHours', 'reportPeriod'] as const;
 
 export function WorkAndReports({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
   const { data, isPending, error, refetch } = useConfiguration(org.id);
@@ -893,9 +868,7 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
 
 // Imports and exports
 
-type Outcome = 'add' | 'restore' | 'exists' | 'skip';
-interface ImportPlan { applied?: boolean; lines: Array<{ kind: string; label: string; outcome: Outcome; reason?: string }>; counts: Record<Outcome, number> }
-const OUTCOME: Record<Outcome, { label: string; tone: 'good' | 'accent' | 'neutral' | 'warn' }> = {
+const OUTCOME: Record<ImportOutcome, { label: string; tone: 'good' | 'accent' | 'neutral' | 'warn' }> = {
   add: { label: 'Adds', tone: 'good' }, restore: { label: 'Restores', tone: 'accent' }, exists: { label: 'Already here', tone: 'neutral' }, skip: { label: 'Skipped', tone: 'warn' },
 };
 const CONFIG_FILE_MAX = 2 * 1024 * 1024;
@@ -905,7 +878,7 @@ function Row({ title, hint, children }: { title: string; hint: string; children:
 }
 
 export function ImportsExports({ org }: { org: OrgSummary }) {
-  const can = (p: string) => org.permissions.includes(p);
+  const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState('');
@@ -929,14 +902,14 @@ export function ImportsExports({ org }: { org: OrgSummary }) {
     if (pick !== picks.current) return;
     setFile({ name: picked.name, body });
     setBusy('plan');
-    try { const planned = await withSudo(() => api.orgImportConfiguration(org.id, body, false)) as ImportPlan; if (pick === picks.current) setPlan(planned); }
+    try { const planned = await withSudo(() => api.orgImportConfiguration(org.id, body, false)); if (pick === picks.current) setPlan(planned); }
     catch (e) { if (pick === picks.current) { toast.error(api.errorText(e)); setFile(null); } } finally { if (pick === picks.current) setBusy(''); }
   };
   const apply = async () => {
     if (!file) return;
     setBusy('apply');
     try {
-      const done = await withSudo(() => api.orgImportConfiguration(org.id, file.body, true)) as ImportPlan;
+      const done = await withSudo(() => api.orgImportConfiguration(org.id, file.body, true));
       toast.success(`Imported: ${done.counts.add} added, ${done.counts.restore} restored.`);
       setPlan(null); setFile(null); qc.invalidateQueries({ queryKey: ['org', org.id] });
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(''); }

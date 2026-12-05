@@ -64,3 +64,5 @@ export interface ActivityItem {
   /** The entry's words, cut short, with every EDIPI masked to its last four digits. */
   detail: string | null;
 }
+/** A console's Recent activity tile: the trail's newest entries. */
+export interface ActivityFeed { items: ActivityItem[] }

@@ -3,6 +3,7 @@ import type { AppContext } from '../context.ts';
 import { metaGet, metaSet } from '../db/index.ts';
 import { now } from '../lib/ids.ts';
 import { notify } from './notifications.ts';
+import type { MaradminSyncState } from '../../shared/api/misc.ts';
 
 const TAG_RULES: Array<[string, RegExp]> = [
   ['Promotions', /promotion|selection board|selected for/i],
@@ -135,7 +136,7 @@ export async function syncMaradmins(ctx: AppContext, { force = false } = {}) {
   return inFlight;
 }
 
-export function maradminSyncState(ctx: AppContext) {
+export function maradminSyncState(ctx: AppContext): MaradminSyncState {
   return {
     enabled: ctx.runtime.maradminsEnabled, source: 'Official Marines.mil RSS feed',
     lastSuccess: metaGet(ctx.db, 'maradmin_last_success'), lastError: metaGet(ctx.db, 'maradmin_last_error') || null,

@@ -101,6 +101,8 @@ export interface CounselingRevision {
   reason: string;
   changed: CounselingField[];
 }
+/** GET /api/records/counselings/:id/revisions: the revision the counseling is at, and each amendment that led there. */
+export interface CounselingRevisions { revision: number; revisions: CounselingRevision[] }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The counseling worksheet. Marines counsel on a one-page COUNSELING WORKSHEET whose references line cites NAVMC 2795 (the

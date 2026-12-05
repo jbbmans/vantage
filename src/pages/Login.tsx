@@ -23,33 +23,19 @@ import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitiv
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { keys } from '@/lib/queries';
+import type { Rank } from '../../shared/types';
 import { passwordProblem, passwordStrength, MIN_PASSWORD_LENGTH } from '../../shared/password';
 import { applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
 import { VERSION } from '@/lib/version';
 import { cn } from '@/lib/utils';
 import { NoticeList, useOnTime } from '@/components/AnnouncementBanner';
-import type { LiveNotices } from '../../shared/announcements';
+import type { InviteStatus, ResetStatus, SetupStatus } from '../../shared/api/auth';
 import { LINKS, appHref, siteHref } from '@/lib/links';
 
 type Mode = 'login' | 'mfa' | 'setup' | 'register' | 'forgot' | 'reset' | 'invite' | 'help';
 
-interface Status {
-  needsSetup: boolean;
-  requiresSetupToken: boolean;
-  selfRegistration: boolean;
-  cac?: { enabled: boolean; exclusive: boolean };
-  /** Sign-in through the organization's identity provider (Entra ID and the like). */
-  sso?: { enabled: boolean; label: string; exclusive: boolean };
-  emailEnabled: boolean;
-  displayName: string;
-  /** The service's announcements and maintenance planned ahead, each with its end (ADR-0053). Older servers do not send it. */
-  announcements?: LiveNotices;
-  maintenance: boolean;
-  /** What everyone is told while maintenance is on, and when it should end (ADR-0011). Older servers do not send it. */
-  maintenanceNotice?: { message: string; until: string | null } | null;
-  /** A notice the person must accept before any sign-in, such as the DoD Notice and Consent Banner. */
-  consent?: string | null;
-}
+/** A reset or invitation link as looked at: each mode reads the fields its own link sends. */
+type LinkStatus = Partial<ResetStatus> & Partial<Omit<Extract<InviteStatus, { valid: true }>, 'valid' | 'suggested'>> & { valid: boolean };
 
 /** Why an organization sign-in came back without a session; the server sends the code, not the words. */
 const SSO_ERRORS: Record<string, string> = {
@@ -74,7 +60,8 @@ const SSO_ERRORS: Record<string, string> = {
 function useRanks() {
   const [ranks, setRanks] = useState<Array<{ id: string; abbr: string; name: string }>>([]);
   useEffect(() => {
-    api.api.get('/ranks').then((r) => setRanks(Array.isArray(r) ? r : [])).catch(() => setRanks([]));
+    // GET /api/ranks (server/app.ts) sends every column of a rank but its sort order.
+    api.api.get<Array<Omit<Rank, 'sort'>>>('/ranks').then((r) => setRanks(Array.isArray(r) ? r : [])).catch(() => setRanks([]));
   }, []);
   return ranks;
 }
@@ -105,9 +92,9 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const qc = useQueryClient();
   const toast = useToast();
   const ranks = useRanks();
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<SetupStatus | null>(null);
   const [statusAt, setStatusAt] = useState(0);
-  const keepStatus = useCallback((s: Status) => { setStatus(s); setStatusAt(Date.now()); }, []);
+  const keepStatus = useCallback((s: SetupStatus) => { setStatus(s); setStatusAt(Date.now()); }, []);
   const [statusError, setStatusError] = useState('');
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const path = window.location.pathname;
@@ -131,7 +118,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
     username: '', password: '', first_name: '', last_name: '', middle_initial: '', rank_id: '', mos: '', email: '', unit_name: '', unit_short_name: '', setup_token: '', code: '', identifier: '', help_subject: '', help_body: '',
   });
   const [challenge, setChallenge] = useState('');
-  const [tokenInfo, setTokenInfo] = useState<any>(null);
+  const [tokenInfo, setTokenInfo] = useState<LinkStatus | null>(null);
   const [theme, setTheme] = useState(() => resolveTheme(storedTheme()));
   const [consented, setConsented] = useState(() => api.consentWasAccepted());
   // Until the notice is accepted, the forms behind it are not shown.
@@ -157,7 +144,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
       window.history.replaceState(null, '', `${path}${query ? `?${query}` : ''}`);
     }
 
-    api.setupStatus().then((s: Status) => {
+    api.setupStatus().then((s) => {
       keepStatus(s);
       if (s.needsSetup && mode === 'login' && !owners) setMode('setup');
     }).catch((e) => setStatusError(api.errorText(e)));
@@ -179,7 +166,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
     if (mode === 'invite' && token) {
       api.inviteStatus(token).then((info) => {
         setTokenInfo(info);
-        if (info?.suggested) {
+        if (info.valid) {
           setForm((current) => ({
             ...current,
             first_name: info.suggested.first_name || '',
@@ -244,7 +231,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   });
   const submitReset = () => run(async () => {
     const result = await api.resetPassword(params.get('token') || '', form.password);
-    if (result?.mfa === 'totp') {
+    if (!result.ok && result.mfa === 'totp') {
       setChallenge(result.challenge);
       setMode('mfa');
     } else finish();
@@ -459,7 +446,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
                     <Field label="Short name" error={fieldErrors.unit_short_name}><Input value={form.unit_short_name} onChange={set('unit_short_name')} placeholder="G-8" /></Field>
                   </div>
                 )}
-                <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={Boolean(passwordProblem(form.password)) || !form.username || !form.first_name || !form.last_name || (mode === 'invite' && tokenInfo && !tokenInfo.valid)}>
+                <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={Boolean(passwordProblem(form.password)) || !form.username || !form.first_name || !form.last_name || (mode === 'invite' && tokenInfo?.valid === false)}>
                   {mode === 'setup' ? 'Create Lead Vantage Administrator account' : mode === 'register' ? 'Create account' : 'Join and sign in'} <ArrowRight className="h-4 w-4" />
                 </Button>
               </form>
@@ -493,7 +480,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
                 {tokenInfo?.username && <Field label="Username" hint="yours to keep"><Input value={tokenInfo.username} readOnly autoComplete="username" spellCheck={false} className="mono" /></Field>}
                 <Field label={tokenInfo?.purpose === 'sign_in' ? 'Password' : 'New password'} hint={`${MIN_PASSWORD_LENGTH}+ characters`} error={fieldErrors.password}>{passwordInput}</Field>
                 <PasswordMeter value={form.password} />
-                <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={Boolean(passwordProblem(form.password)) || (tokenInfo && !tokenInfo.valid)}><KeyRound className="h-4 w-4" /> Set password and sign in</Button>
+                <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={Boolean(passwordProblem(form.password)) || tokenInfo?.valid === false}><KeyRound className="h-4 w-4" /> Set password and sign in</Button>
               </form>
             )}
           </div>
