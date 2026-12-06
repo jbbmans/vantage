@@ -18,6 +18,9 @@ const ON_INSTANCE = ['setup', 'governance', 'first-week'];
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const wanted = args.filter((a) => !a.startsWith('--'));
+/** Another of the kit's looks, for comparison only: such a render is a draft and is never published. */
+const look = args.find((a) => a.startsWith('--look='))?.slice('--look='.length);
+const inputProps = look ? { look } : {};
 const log = (...m) => console.log('film:', ...m);
 
 
@@ -102,11 +105,11 @@ async function main() {
   const serveUrl = await bundle({ entryPoint: join(ROOT, 'src', 'index.ts'), publicDir: join(ROOT, 'public'), onProgress: () => {} });
   const made = [];
   for (const id of ids) {
-    const composition = await selectComposition({ serveUrl, id, browserExecutable: BROWSER });
+    const composition = await selectComposition({ serveUrl, id, browserExecutable: BROWSER, inputProps });
     const output = join(OUT, `${id}.mp4`);
     const t0 = Date.now(); let last = -1;
     await renderMedia({
-      serveUrl, composition, codec: 'h264', outputLocation: output, browserExecutable: BROWSER,
+      serveUrl, composition, inputProps, codec: 'h264', outputLocation: output, browserExecutable: BROWSER,
       audioCodec: ENCODE.audio, audioBitrate: ENCODE.audioBitrate, x264Preset: 'slow', pixelFormat: 'yuv420p', colorSpace: 'bt709',
       crf: ENCODE.crf, encodingMaxRate: ENCODE.maxRate, encodingBufferSize: ENCODE.bufferSize,
       concurrency: Number(process.env.FILM_CONCURRENCY || 3),
@@ -114,13 +117,13 @@ async function main() {
     });
     process.stdout.write('\n');
     const poster = join(OUT, `${id}.jpg`);
-    await renderStill({ serveUrl, composition, frame: posterFrame(timelines[id]), output: poster, imageFormat: 'jpeg', jpegQuality: 86, browserExecutable: BROWSER });
+    await renderStill({ serveUrl, composition, inputProps, frame: posterFrame(timelines[id]), output: poster, imageFormat: 'jpeg', jpegQuality: 86, browserExecutable: BROWSER });
     log(`rendered ${id} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     made.push(id);
   }
 
   // 5. Publish: the file, its poster and its captions, each named by its content, once it meets the kit.
-  if (flag('--draft')) { log(`drafts in ${OUT}; nothing published`); return; }
+  if (flag('--draft') || look) { log(`drafts in ${OUT}; nothing published`); return; }
   for (const id of made) { publishFilm(timelines[id], join(OUT, `${id}.mp4`), join(OUT, `${id}.jpg`)); log(`published ${timelines[id].slot}`); }
 }
 

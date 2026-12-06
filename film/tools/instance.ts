@@ -11,7 +11,7 @@ const config = loadConfig({
   VANTAGE_PUBLIC_URL: `http://localhost:${port}`,
 } as NodeJS.ProcessEnv);
 const ctx = createContext(config);
-// Mail stays in memory here, but the Owner console names the provider a real deployment uses.
+// Mail stays in memory here, but the consoles name the provider a real deployment uses.
 ctx.mailer.provider = 'resend';
 const app = createApp(ctx);
 

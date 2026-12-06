@@ -356,7 +356,7 @@ async function record(browser) {
     await tk.focus(prep, { zoom: 1.6, ease: 0.8, pad: 90 });
     tk.until(1.4);
     await tk.click(prep, { travel: 0.5, after: 0 });
-    await page.waitForURL(/tab=drafts/);
+    await page.waitForURL(/\/record\/drafts/);
     tk.cut();
     tk.wide({ ease: 0.01 });
     await tk.capture(400);
@@ -400,7 +400,7 @@ async function studio(browser) {
     await tk.focus(page.getByRole('heading', { level: 1 }), { zoom: 1.4, ease: 0.01, pad: 60 });
     tk.until(0.9);
     await tk.click(role(page, 'button', 'New report'), { travel: 0.6, after: 0.1 });
-    const start = page.getByRole('dialog', { name: 'Start a report' });
+    const start = page.getByRole('dialog', { name: 'New report' });
     await tk.focus(start, { zoom: 1.45, ease: 0.7, pad: 20 });
     await tk.type(start.getByLabel('Title'), 'FY26 Q4 JEPES input', { cps: 20 });
     await tk.finish(c.dur);
@@ -408,7 +408,7 @@ async function studio(browser) {
   {
     const c = cue(F, 's-period');
     const tk = take(page, F, 's-period');
-    const start = page.getByRole('dialog', { name: 'Start a report' });
+    const start = page.getByRole('dialog', { name: 'New report' });
     await tk.start();
     await tk.point(start.getByText('Period', { exact: true }), { travel: 0.4 });
     tk.hold(0.3);
@@ -551,7 +551,7 @@ async function ensureTeam(page) {
   }
 }
 
-/** Owner-console changes ask for the password again; answer on camera when they do. */
+/** Console changes ask for the password again; answer on camera when they do. */
 async function sudoIfAsked(tk, page) {
   const dialog = page.getByRole('dialog', { name: 'Confirm it is you' });
   try { await dialog.waitFor({ state: 'visible', timeout: 1500 }); } catch { return false; }
@@ -560,6 +560,23 @@ async function sudoIfAsked(tk, page) {
   await tk.click(dialog.getByRole('button', { name: 'Confirm' }), { travel: 0.4, after: 0.2 });
   return true;
 }
+
+const CONSOLE = `/console/${COMMAND}`;
+
+/** Console changes ask for the password again before the first one; answered off camera so a take never waits on it. */
+async function sudo(page) {
+  const r = await page.request.post('/api/auth/sudo', { data: { password: OWNER.password }, headers: H });
+  if (!r.ok()) throw new Error(`film sudo: ${r.status()} ${await r.text()}`);
+}
+
+async function importRoster(page, rows) {
+  await sudo(page);
+  const csv = ['Rank,First Name,Last Name,L2 Command,Fire Team,Username,Email,Role,Billet', ...rows].join('\n');
+  const r = await page.request.post(`/api/orgs/${COMMAND}/accounts/import?apply=1`, { data: Buffer.from(csv), headers: { ...H, 'content-type': 'text/csv', 'x-vantage-filename': 'roster (synthetic).csv' } });
+  if (!r.ok()) throw new Error(`film roster: ${r.status()} ${await r.text()}`);
+}
+
+const members = async (page) => (await (await page.request.get(`/api/orgs/${COMMAND}/members`)).json()).members || [];
 
 async function setupFilm(browser) {
   const F = 'setup';
@@ -577,11 +594,13 @@ async function setupFilm(browser) {
     await tk.type(page.getByLabel('Last name'), 'Diaz', { cps: 26 });
     await tk.click(page.getByRole('combobox', { name: 'Rank' }), { travel: 0.35, after: 0.05 });
     await tk.click(page.getByRole('option', { name: /^SSgt/ }), { travel: 0.35, after: 0.05 });
+    await tk.type(page.getByLabel('MOS'), '3451', { cps: 20 });
     await tk.type(page.getByLabel('Username'), 'morgan.diaz', { cps: 30 });
+    await tk.type(page.getByLabel('Email'), OWNER_SETUP.email, { cps: 44 });
     await tk.type(page.getByLabel('Password', { exact: true }), OWNER.password, { cps: 48 });
     await tk.type(page.getByLabel('First unit'), OWNER_SETUP.unit_name, { cps: 40 });
     await tk.type(page.getByLabel('Short name'), OWNER_SETUP.unit_short_name, { cps: 26 });
-    await tk.click(page.getByRole('button', { name: 'Create owner account' }), { travel: 0.4, after: 0 });
+    await tk.click(page.getByRole('button', { name: 'Create Lead Vantage Administrator account' }), { travel: 0.4, after: 0 });
     await page.waitForURL((u) => !u.pathname.startsWith('/login') && !u.pathname.startsWith('/setup'));
     tk.cut();
     tk.wide({ ease: 0.01 });
@@ -592,80 +611,78 @@ async function setupFilm(browser) {
     const c = cue(F, 'su-console');
     const tk = take(page, F, 'su-console');
     await tk.start();
-    await tk.click(page.getByRole('link', { name: 'Owner console' }), { travel: 0.6, after: 0 });
+    tk.wide({ ease: 0.4 });
+    await tk.click(page.getByRole('button', { name: 'Administration' }).first(), { travel: 0.5, after: 0.2 });
+    const link = page.getByRole('link', { name: 'Unit Manager console' });
+    await tk.focus(link.locator('xpath=ancestor::*[self::ul or self::div][1]'), { zoom: 1.6, ease: 0.6, pad: 40 });
+    await tk.click(link, { travel: 0.4, after: 0 });
+    await page.waitForURL(/\/console\//);
+    await page.getByRole('heading', { level: 1 }).waitFor();
     tk.cut();
-    await tk.capture(500);
-    await tk.focus(page.getByRole('heading', { level: 1 }).locator('xpath=..'), { zoom: 1.45, ease: 0.8, pad: 30 });
-    tk.until(2.2);
-    await tk.focus(page.getByRole('tablist').first(), { zoom: 1.5, ease: 0.8, pad: 20 });
+    tk.wide({ ease: 0.01 });
+    await tk.capture(600);
+    await tk.focus(page.getByRole('navigation').first(), { zoom: 1.5, ease: 0.9, pad: 20 });
     await tk.finish(c.dur);
   }
   {
     const c = cue(F, 'su-settings');
     const tk = take(page, F, 'su-settings');
     await tk.start();
-    tk.wide({ ease: 0.5 });
-    await tk.click(page.getByRole('tab', { name: 'Settings' }), { travel: 0.5, after: 0.1 });
-    const switches = page.locator('section, .card').filter({ has: page.getByText('Self-registration', { exact: true }) }).last();
-    await tk.focus(switches, { zoom: 1.4, ease: 0.8, pad: 10 });
-    tk.until(2.4);
-    await tk.click(switches.getByRole('switch').first(), { travel: 0.45, after: 0.15 });
-    await tk.click(switches.getByRole('button', { name: 'Save' }), { travel: 0.45, after: 0.1 });
-    await sudoIfAsked(tk, page);
-    await tk.capture(400);
-    await tk.focus(switches, { zoom: 1.4, ease: 0.7, pad: 10 });
+    await tk.goto(`${CONSOLE}/settings`);
+    const access = page.locator('section, .card').filter({ has: page.getByRole('heading', { name: 'Vantage access' }) }).first();
+    await tk.focus(access, { zoom: 1.45, ease: 0.8, pad: 20 });
+    tk.until(c.dur * 0.45);
+    await tk.point(access.getByRole('switch'), { travel: 0.5 });
+    await tk.focus(access.getByText('Ask a Lead Unit Manager first').locator('xpath=..'), { zoom: 1.9, ease: 0.7, pad: 50 });
     await tk.finish(c.dur);
   }
   {
     const c = cue(F, 'su-units');
     const tk = take(page, F, 'su-units');
     await tk.start();
-    await tk.goto('/team?tab=units');
-    await tk.click(page.getByRole('button', { name: 'New unit' }), { travel: 0.5, after: 0.1 });
-    const dialog = page.getByRole('dialog', { name: 'New unit' });
+    await tk.goto(`${CONSOLE}/units`);
+    await tk.click(page.getByRole('button', { name: 'New team' }), { travel: 0.5, after: 0.1 });
+    const dialog = page.getByRole('dialog', { name: 'New team' });
     await tk.focus(dialog, { zoom: 1.35, ease: 0.6, pad: 20 });
-    await tk.type(dialog.getByLabel('Name'), TEAM.name, { cps: 34 });
+    await tk.type(dialog.getByLabel('Name', { exact: true }), TEAM.name, { cps: 34 });
     await tk.type(dialog.getByLabel('Short name'), TEAM.short_name, { cps: 26 });
-    await tk.point(dialog.getByText('Parent unit', { exact: true }), { travel: 0.4 });
+    await tk.point(dialog.getByText('Beneath', { exact: true }), { travel: 0.4 });
     tk.hold(0.3);
     await tk.click(dialog.getByRole('button', { name: 'Save' }), { travel: 0.4, after: 0.1 });
     await sudoIfAsked(tk, page);
+    await page.getByRole('cell', { name: new RegExp(TEAM.name.replace(/[()]/g, '\\$&')) }).first().waitFor();
     await tk.capture(500);
     tk.wide({ ease: 0.7 });
-    tk.until(c.dur * 0.72);
-    await tk.focus(page.locator('main').getByText(TEAM.short_name, { exact: true }).first().locator('xpath=ancestor::*[self::li or self::tr or contains(@class,"card")][1]'), { zoom: 1.5, ease: 0.8, pad: 40 }).catch(() => undefined);
+    tk.until(c.dur * 0.62);
+    await tk.focus(page.getByRole('table').first(), { zoom: 1.35, ease: 0.8, pad: 20 });
+    await tk.focus(page.getByText('A leader holds every permission').first(), { zoom: 1.6, ease: 0.8, pad: 30 });
     await tk.finish(c.dur);
   }
   {
     const c = cue(F, 'su-people');
     // A roster brought in off camera, so the sign-in email has people to go to.
-    const roster = ['Rank,First Name,Last Name,L2 Command,Fire Team,Username,Email,Role',
-      `Cpl,Riley,Chen,${OWNER_SETUP.unit_name},${TEAM.name},riley.chen,riley.chen@example.mil,Marine`,
-      `Cpl,Taylor,Nguyen,${OWNER_SETUP.unit_name},${TEAM.name},taylor.nguyen,taylor.nguyen@example.mil,Marine`,
-      `LCpl,Jordan,Reyes,${OWNER_SETUP.unit_name},${TEAM.name},jordan.reyes,jordan.reyes@example.mil,Marine`,
-      `Sgt,Casey,Brooks,${OWNER_SETUP.unit_name},,casey.brooks,casey.brooks@example.mil,NCO`].join('\n');
-    const imported = await page.request.post('/api/admin/accounts/import?apply=1', { data: Buffer.from(roster), headers: { ...H, 'content-type': 'text/csv', 'x-vantage-filename': 'roster (synthetic).csv' } });
-    if (!imported.ok()) throw new Error(`film roster: ${imported.status()} ${await imported.text()}`);
+    await importRoster(page, [
+      `Cpl,Riley,Chen,${OWNER_SETUP.unit_name},${TEAM.name},riley.chen,riley.chen@example.mil,Marine,`,
+      `Cpl,Taylor,Nguyen,${OWNER_SETUP.unit_name},${TEAM.name},taylor.nguyen,taylor.nguyen@example.mil,Marine,`,
+      `LCpl,Jordan,Reyes,${OWNER_SETUP.unit_name},${TEAM.name},jordan.reyes,jordan.reyes@example.mil,Marine,`,
+      `Sgt,Casey,Brooks,${OWNER_SETUP.unit_name},,casey.brooks,casey.brooks@example.mil,NCO,`]);
     const tk = take(page, F, 'su-people');
     await tk.start();
-    await tk.goto('/team?tab=invites');
-    const form = page.getByLabel('First name').locator('xpath=ancestor::section[1]');
-    await tk.focus(form, { zoom: 1.3, ease: 0.7, pad: 10 });
-    await tk.type(page.getByLabel('First name'), 'Sam', { cps: 24 });
-    await tk.type(page.getByLabel('Last name'), 'Patel', { cps: 24 });
-    await tk.click(page.getByRole('button', { name: 'Create link' }), { travel: 0.45, after: 0.1 });
-    await tk.focus(page.locator('[data-invite-url]').locator('xpath=..'), { zoom: 1.7, ease: 0.7, pad: 30 });
-    tk.until(c.dur * 0.35);
-    await tk.goto('/operator?tab=users');
-    await tk.focus(page.getByRole('button', { name: 'Import accounts' }), { zoom: 2.0, ease: 0.8, pad: 90 });
-    await tk.point(page.getByRole('button', { name: 'Import accounts' }), { travel: 0.5 });
-    tk.until(c.dur * 0.6);
+    await tk.goto(`${CONSOLE}/people`);
+    const importButton = page.getByRole('button', { name: 'Import accounts' });
+    await tk.focus(importButton, { zoom: 2.0, ease: 0.8, pad: 90 });
+    await tk.point(importButton, { travel: 0.5 });
+    tk.until(c.dur * 0.3);
+    await tk.focus(page.getByRole('table', { name: 'People' }), { zoom: 1.2, ease: 0.8, pad: 10 });
+    tk.until(c.dur * 0.5);
     await tk.click(page.getByRole('button', { name: 'Email sign-in details' }), { travel: 0.45, after: 0.1 });
     await sudoIfAsked(tk, page);
     const details = page.getByRole('dialog', { name: 'Email sign-in details' });
     await details.getByText('@riley.chen').waitFor();
     await tk.capture(300);
     await tk.focus(details, { zoom: 1.15, ease: 0.7, pad: 10 });
+    tk.until(c.dur * 0.82);
+    await tk.point(details.getByRole('button', { name: /^Send to/ }), { travel: 0.5 });
     await tk.finish(c.dur);
   }
   await context.close();
@@ -673,11 +690,11 @@ async function setupFilm(browser) {
 
 async function governance(browser) {
   const F = 'governance';
-  const { context: bootstrap } = { context: await browser.newContext() };
+  const bootstrap = await browser.newContext();
   await ensureInstance(bootstrap.request);
   await bootstrap.close();
   const { context, page } = await openInstance(browser, INSTANCE, OWNER);
-  await page.goto('/operator?tab=retention', { waitUntil: 'networkidle' });
+  await page.goto(`${CONSOLE}/retention`, { waitUntil: 'networkidle' });
   {
     const c = cue(F, 'g-sched');
     const tk = take(page, F, 'g-sched');
@@ -715,6 +732,7 @@ async function governance(browser) {
     const c = cue(F, 'g-hold');
     const tk = take(page, F, 'g-hold');
     await tk.start();
+    await tk.reveal(page.getByRole('button', { name: 'Place a hold' }), { anchor: 0.4 });
     await tk.click(page.getByRole('button', { name: 'Place a hold' }), { travel: 0.5, after: 0.1 });
     const dialog = page.getByRole('dialog', { name: 'Place a legal hold' });
     await tk.focus(dialog, { zoom: 1.4, ease: 0.6, pad: 20 });
@@ -723,22 +741,21 @@ async function governance(browser) {
     await sudoIfAsked(tk, page);
     await tk.capture(500);
     await tk.scroll(0, 0.8);
-    await tk.focus(page.getByText('An instance-wide legal hold is open').locator('xpath=ancestor::*[@role="alert"][1]'), { zoom: 1.5, ease: 0.8, pad: 30 });
+    await tk.focus(page.getByText('A hold over the whole Unit Instance is open').locator('xpath=ancestor::*[@role="alert"][1]'), { zoom: 1.5, ease: 0.8, pad: 30 });
     await tk.finish(c.dur);
   }
   {
     const c = cue(F, 'g-inventory');
     const tk = take(page, F, 'g-inventory');
     await tk.start();
-    tk.wide({ ease: 0.5 });
-    await tk.click(page.getByRole('tab', { name: 'Privacy' }), { travel: 0.5, after: 0.1 });
+    await tk.goto(`${CONSOLE}/privacy`);
     const stats = page.getByText('Tables holding personal data').locator('xpath=ancestor::div[contains(@class,"grid")][1]');
     await tk.focus(stats, { zoom: 1.25, ease: 0.8, pad: 10 });
-    tk.until(c.dur * 0.4);
+    tk.until(c.dur * 0.45);
     const inventory = page.getByRole('heading', { name: 'Data inventory' }).locator('xpath=ancestor::section[1]');
-    await tk.reveal(page.getByRole('cell', { name: 'users', exact: true }), { anchor: 0.3, seconds: 1.3 });
-    await tk.click(page.getByRole('cell', { name: 'users', exact: true }), { travel: 0.5, after: 0.1 });
-    await tk.focus(page.getByText(/password_hash · authentication/).locator('xpath=ancestor::tr[1]'), { zoom: 1.4, ease: 0.8, pad: 20 }).catch(() => tk.focus(inventory, { zoom: 1.2 }));
+    await tk.focus(inventory.getByText('Built from the live database').first(), { zoom: 1.7, ease: 0.8, pad: 40 });
+    tk.until(c.dur * 0.72);
+    await tk.focus(page.getByRole('row', { name: /^activities / }).first(), { zoom: 1.4, ease: 0.8, pad: 20 });
     await tk.finish(c.dur);
   }
   {
@@ -746,7 +763,6 @@ async function governance(browser) {
     const tk = take(page, F, 'g-export');
     await tk.start();
     const exportButton = page.getByRole('button', { name: 'Export for the PIA' });
-    await tk.reveal(exportButton, { anchor: 0.3 });
     await tk.focus(exportButton.locator('xpath=ancestor::section[1]'), { zoom: 1.3, ease: 0.7, pad: 10, dy: -120 });
     await tk.hover(exportButton, { travel: 0.5 });
     await tk.focus(exportButton, { zoom: 2.2, ease: 0.8, pad: 80 });
@@ -761,6 +777,7 @@ async function firstWeek(browser) {
   await ensureInstance(boot.request);
   await boot.close();
   const owner = await openInstance(browser, INSTANCE, OWNER);
+  await sudo(owner.page);
   await ensureTeam(owner.page);
   const invite = async (data) => {
     const r = await owner.page.request.post(`/api/org/units/${TEAM.id}/invites`, { data: { billet: 'Budget analyst', ...data }, headers: H });
@@ -769,8 +786,7 @@ async function firstWeek(browser) {
   };
   // Teammates already aboard, off camera.
   for (const [first, last, rank, username] of [['Riley', 'Chen', 'Cpl', 'riley.chen'], ['Taylor', 'Nguyen', 'Cpl', 'taylor.nguyen']]) {
-    const exists = await (await owner.page.request.get('/api/admin/users')).json();
-    if (exists.users?.some((u) => u.username === username)) continue;
+    if ((await members(owner.page)).some((u) => u.username === username)) continue;
     const url = await invite({ first_name: first, last_name: last, rank_id: rank });
     const token = new URL(url).searchParams.get('token');
     const guest = await browser.newContext({ baseURL: INSTANCE });
@@ -778,13 +794,10 @@ async function firstWeek(browser) {
     if (!r.ok() && r.status() !== 409) throw new Error(`accept ${username}: ${r.status()} ${await r.text()}`);
     await guest.close();
   }
-  // Sam's account comes from the roster, and the owner emails the sign-in details.
-  const roster = ['Rank,First Name,Last Name,L2 Command,Fire Team,Username,Email,Role,Billet', `LCpl,Sam,Patel,${OWNER_SETUP.unit_name},${TEAM.name},sam.patel,sam.patel@example.mil,Marine,Budget analyst`].join('\n');
-  const imported = await owner.page.request.post('/api/admin/accounts/import?apply=1', { data: Buffer.from(roster), headers: { ...H, 'content-type': 'text/csv', 'x-vantage-filename': 'roster (synthetic).csv' } });
-  if (!imported.ok()) throw new Error(`film roster: ${imported.status()} ${await imported.text()}`);
-  const users = (await (await owner.page.request.get('/api/admin/users')).json()).users;
-  const sam = users.find((u) => u.username === 'sam.patel');
-  const sent = await owner.page.request.post('/api/admin/accounts/sign-in-details', { data: { userIds: [sam.id] }, headers: H });
+  // Sam's account comes from the roster, and the Unit Manager emails the sign-in details.
+  await importRoster(owner.page, [`LCpl,Sam,Patel,${OWNER_SETUP.unit_name},${TEAM.name},sam.patel,sam.patel@example.mil,Marine,Budget analyst`]);
+  const sam = (await members(owner.page)).find((u) => u.username === 'sam.patel');
+  const sent = await owner.page.request.post(`/api/orgs/${COMMAND}/accounts/sign-in-details`, { data: { userIds: [sam.id] }, headers: H });
   if (!sent.ok()) throw new Error(`sign-in details: ${sent.status()} ${await sent.text()}`);
   await owner.context.close();
 
@@ -796,7 +809,7 @@ async function firstWeek(browser) {
     await tk.start();
     await tk.focus(page.locator('h1'), { zoom: 1.5, ease: 0.01, pad: 140, dy: 60 });
     tk.hold(0.8);
-    const details = page.locator('td').filter({ hasText: /^\s*Username\s*$/ }).first().locator('xpath=ancestor::table[1]');
+    const details = page.getByRole('rowheader', { name: 'Username' }).first().locator('xpath=ancestor::table[1]');
     await tk.focus(details, { zoom: 1.7, ease: 0.8, pad: 30 });
     tk.until(c.dur * 0.3);
     const choose = page.getByRole('link', { name: /Choose your password/ });
@@ -833,6 +846,7 @@ async function firstWeek(browser) {
     const tk = take(page, F, 'fw-secure');
     await tk.start();
     await tk.click(list.getByRole('link', { name: 'Secure' }), { travel: 0.5, after: 0 });
+    await page.getByText('Authenticator app', { exact: true }).waitFor();
     tk.cut();
     tk.wide({ ease: 0.01 });
     await tk.capture(500);
@@ -851,7 +865,7 @@ async function firstWeek(browser) {
     await tk.focus(identity, { zoom: 1.3, ease: 0.6, pad: 10 });
     await tk.type(page.getByLabel('MOS'), '3451', { cps: 20 });
     tk.until(1.6);
-    await tk.focus(page.getByText('decides JEPES vs FITREP'), { zoom: 2.2, ease: 0.7, pad: 60 });
+    await tk.focus(page.getByText('sets JEPES or FITREP'), { zoom: 2.2, ease: 0.7, pad: 60 });
     tk.hold(0.6);
     tk.wide({ ease: 0.6 });
     await tk.click(identity.getByRole('button', { name: 'Save' }), { travel: 0.45, after: 0.1 });
@@ -877,6 +891,8 @@ async function firstWeek(browser) {
     const tk = take(page, F, 'fw-team');
     await tk.start();
     await tk.click(list.getByRole('link', { name: 'Open' }), { travel: 0.5, after: 0 });
+    await page.getByTestId('view-switcher').waitFor();
+    await page.locator('main').getByText('Roster', { exact: true }).first().waitFor();
     tk.cut();
     tk.wide({ ease: 0.01 });
     await tk.capture(700);
@@ -955,7 +971,9 @@ async function visibility(browser) {
     const tk = take(page, F, 'v-never');
     await tk.start();
     await tk.goto('/record?tab=drafts');
-    await tk.focus(page.locator('main').getByText(/private draft/).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), { zoom: 1.5, ease: 0.8, pad: 30 }).catch(() => undefined);
+    await tk.focus(page.locator('main').getByText(/are yours alone/).first(), { zoom: 1.5, ease: 0.8, pad: 30 });
+    tk.until(c.card(1) * 0.55);
+    await tk.focus(page.locator('main').getByText('Only you', { exact: true }).first().locator('xpath=../..'), { zoom: 1.8, ease: 0.8, pad: 40 });
     tk.until(c.card(1) - 0.3);
     await tk.goto('/settings?tab=security');
     const looked = page.getByText('Who has looked at your record', { exact: true }).locator('xpath=ancestor::section[1]');
@@ -977,7 +995,7 @@ async function importFilm(browser) {
     const c = cue(F, 'i-bring');
     const tk = take(page, F, 'i-bring');
     await tk.start();
-    await tk.click(page.getByRole('button', { name: 'Import a spreadsheet' }).first(), { travel: 0.55, after: 0.1 });
+    await tk.click(page.getByRole('button', { name: 'Import work' }).first(), { travel: 0.55, after: 0.1 });
     await tk.focus(dialog, { zoom: 1.3, ease: 0.6, pad: 20 });
     tk.until(1.8);
     await tk.focus(dialog.getByText(/original file is kept unchanged/i), { zoom: 1.9, ease: 0.8, pad: 50 });
@@ -1033,7 +1051,7 @@ async function importFilm(browser) {
     await page.goto('/work?tab=queue', { waitUntil: 'networkidle' });
     const tk = take(page, F, 'i-again');
     await tk.start();
-    await tk.click(page.getByRole('button', { name: 'Import a spreadsheet' }).first(), { travel: 0.5, after: 0.1 });
+    await tk.click(page.getByRole('button', { name: 'Import work' }).first(), { travel: 0.5, after: 0.1 });
     await page.getByLabel('Spreadsheet to import').setInputFiles(file);
     await tk.capture(600);
     await tk.click(dialog.getByRole('button', { name: 'Next' }), { travel: 0.4, after: 0.1 });
@@ -1076,8 +1094,8 @@ async function analysisFilm(browser) {
     await tk.focus(summary.locator('ul').first(), { zoom: 1.5, ease: 0.8, pad: 20 });
     tk.until(c.dur * 0.4);
     await tk.point(summary.getByText(/Longest gap/).first(), { travel: 0.5, scroll: false });
-    tk.until(c.dur * 0.65);
-    await tk.point(summary.getByText(/At the current pace/).first(), { travel: 0.5, scroll: false });
+    tk.until(c.dur * 0.68);
+    await tk.point(summary.getByText(/top three entries/).first(), { travel: 0.5, scroll: false });
     await tk.finish(c.dur);
   }
   {
@@ -1118,8 +1136,8 @@ async function counselingFilm(browser) {
     const c = cue(F, 'c-record');
     const tk = take(page, F, 'c-record');
     await tk.start();
-    await tk.click(page.getByRole('button', { name: 'Record counseling' }), { travel: 0.55, after: 0.1 });
-    const dialog = page.getByRole('dialog', { name: /Counsel Avery/ });
+    await tk.click(page.getByRole('button', { name: 'New counseling' }), { travel: 0.55, after: 0.1 });
+    const dialog = page.getByRole('dialog', { name: /New counseling for Avery/ });
     await tk.focus(dialog, { zoom: 1.25, ease: 0.6, pad: 10 });
     await tk.type(dialog.getByLabel('Summary'), summary, { cps: 46 });
     tk.until(2.6);
@@ -1134,9 +1152,12 @@ async function counselingFilm(browser) {
     const c = cue(F, 'c-save');
     const tk = take(page, F, 'c-save');
     await tk.start();
-    const dialog = page.getByRole('dialog', { name: /Counsel Avery/ });
-    await tk.click(dialog.getByRole('button', { name: 'Add counseling' }), { travel: 0.45, after: 0.2 });
+    const dialog = page.getByRole('dialog', { name: /New counseling for Avery/ });
+    await tk.focus(dialog.getByRole('button', { name: 'Finalize' }).locator('xpath=ancestor::*[contains(@class,"border-t") or self::footer][1]'), { zoom: 1.6, ease: 0.7, pad: 30 }).catch(() => undefined);
+    tk.until(1.4);
+    await tk.click(dialog.getByRole('button', { name: 'Finalize' }), { travel: 0.45, after: 0.2 });
     tk.wide({ ease: 0.6 });
+    await tk.capture(400);
     await tk.click(page.getByRole('tab', { name: /Counseling/ }), { travel: 0.5, after: 0.2 });
     await tk.focus(page.locator('main').getByText(summary.slice(0, 40), { exact: false }).first().locator('xpath=ancestor::*[self::li or self::tr or contains(@class,"card")][1]'), { zoom: 1.5, ease: 0.8, pad: 30 }).catch(() => undefined);
     await tk.finish(c.dur);
@@ -1149,7 +1170,7 @@ async function counselingFilm(browser) {
     await tk.start();
     const row = page.locator('tr', { hasText: summary.slice(0, 40) }).first();
     await tk.focus(row, { zoom: 1.5, ease: 0.7, pad: 30 });
-    await tk.click(row.getByRole('button').first(), { travel: 0.5, after: 0.2 });
+    await tk.click(row.getByText(summary.slice(0, 40), { exact: false }).first(), { travel: 0.5, after: 0.2 });
     const view = page.getByRole('dialog');
     await tk.focus(view, { zoom: 1.2, ease: 0.6, pad: 10 });
     tk.until(c.card(1) - 0.3);

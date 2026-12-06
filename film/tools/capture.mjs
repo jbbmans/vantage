@@ -68,6 +68,8 @@ export async function openInstance(browser, base, login = null) {
 
 export async function settle(page, ms = 250) {
   await page.waitForLoadState('networkidle').catch(() => {});
+  // A page still drawing its loading placeholders is never filmed.
+  await page.waitForFunction(() => ![...document.querySelectorAll('.skeleton')].some((el) => el.getClientRects().length), null, { timeout: 8000 }).catch(() => {});
   await page.evaluate(() => document.fonts?.ready).catch(() => {});
   await page.waitForTimeout(ms);
 }
