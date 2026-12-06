@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-06',
+    title: 'Every Field guide film made again',
+    items: [
+      'The thirteen Field guide films are recorded again on today’s screens, as step-by-step tutorials that name each step and move in on what to look at.',
+      'Setting up Vantage, Retention and privacy and Your first week now show the Unit Manager console. The trailer is cut in the same style.',
+    ],
+  },
+  {
     date: '2026-12-05',
     title: 'A new trailer, and captions on every film',
     items: [
