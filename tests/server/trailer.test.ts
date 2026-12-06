@@ -47,7 +47,13 @@ test('nothing the trailer writes on screen portrays Vantage as a public SaaS sit
   // The end card names the film and nothing else; the application is labelled as demo data the whole time it is on screen.
   assert.match(composition, /export const END_NAME = 'The trailer';/);
   assert.match(look, />Demo data\s*</);
-  assert.match(look.slice(look.indexOf('export function Masthead')), /^\s*<DemoData \/>/m);
+  assert.match(look.slice(look.indexOf('function TrackerBar')), /^\s*<DemoData \/>/m);
+  // The tracker that carries "Demo data" enters and leaves with the application's window, in every film.
+  for (const file of ['film/src/trailer/Trailer.tsx', 'film/src/chapters/Chapter.tsx']) {
+    const src = code(file);
+    assert.match(src, /<Window [^>]*\{\.\.\.onScreen\}/, `${file}: the window takes the shared entrance and exit`);
+    assert.match(src, /<Tracker [^>]*\{\.\.\.onScreen\}/, `${file}: the tracker takes the same entrance and exit`);
+  }
 });
 
 test('the published trailer is the file its address names, with its poster, its length and every line it says', () => {

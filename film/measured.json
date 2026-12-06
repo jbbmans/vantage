@@ -1,72 +1,72 @@
 {
   "trailer": {
-    "src": "/videos/films/trailer.mp4?v=fefcee0b94",
+    "src": "/videos/films/trailer.mp4?v=edb549faaa",
     "integrated": -15.97,
     "truePeak": -1.96
   },
   "quick-log": {
-    "src": "/videos/films/quick-log.mp4?v=0985f64601",
-    "integrated": -16.02,
-    "truePeak": -2.09
+    "src": "/videos/films/quick-log.mp4?v=7e07618de8",
+    "integrated": -15.91,
+    "truePeak": -3.02
   },
   "queue": {
-    "src": "/videos/films/queue.mp4?v=53c4ff9614",
-    "integrated": -16.02,
-    "truePeak": -1.75
+    "src": "/videos/films/queue.mp4?v=3fa8c3c94c",
+    "integrated": -16.03,
+    "truePeak": -3.64
   },
   "reading-a-balance": {
-    "src": "/videos/films/reading-a-balance.mp4?v=9a361a89f5",
-    "integrated": -16.01,
-    "truePeak": -3.33
+    "src": "/videos/films/reading-a-balance.mp4?v=e7ff3b1081",
+    "integrated": -15.76,
+    "truePeak": -1.97
   },
   "record": {
-    "src": "/videos/films/record.mp4?v=2fe4f66220",
-    "integrated": -16.04,
-    "truePeak": -3.85
+    "src": "/videos/films/record.mp4?v=43c4bd11e4",
+    "integrated": -16.03,
+    "truePeak": -3.59
   },
   "report-studio": {
-    "src": "/videos/films/report-studio.mp4?v=f87074373a",
-    "integrated": -16.01,
-    "truePeak": -3.56
+    "src": "/videos/films/report-studio.mp4?v=7831209ce0",
+    "integrated": -15.88,
+    "truePeak": -1.91
   },
   "unit-dashboard": {
-    "src": "/videos/films/unit-dashboard.mp4?v=5af272d1cd",
+    "src": "/videos/films/unit-dashboard.mp4?v=05512f4f69",
+    "integrated": -16.03,
+    "truePeak": -3.03
+  },
+  "first-week": {
+    "src": "/videos/films/first-week.mp4?v=ebc552c7f1",
+    "integrated": -15.95,
+    "truePeak": -2
+  },
+  "visibility": {
+    "src": "/videos/films/visibility.mp4?v=ac79e15061",
     "integrated": -16.02,
     "truePeak": -2.81
   },
-  "first-week": {
-    "src": "/videos/films/first-week.mp4?v=2997d5f72f",
-    "integrated": -16.02,
-    "truePeak": -2.7
-  },
-  "visibility": {
-    "src": "/videos/films/visibility.mp4?v=6b04541e86",
-    "integrated": -16.04,
-    "truePeak": -4.55
-  },
   "import": {
-    "src": "/videos/films/import.mp4?v=7a18dcd3fc",
+    "src": "/videos/films/import.mp4?v=4db8047ba8",
     "integrated": -16.03,
-    "truePeak": -2.49
+    "truePeak": -2.79
   },
   "analysis": {
-    "src": "/videos/films/analysis.mp4?v=3d60780712",
-    "integrated": -16.01,
-    "truePeak": -2.99
+    "src": "/videos/films/analysis.mp4?v=803f75b207",
+    "integrated": -16.02,
+    "truePeak": -2.77
   },
   "counseling": {
-    "src": "/videos/films/counseling.mp4?v=338d0d745b",
+    "src": "/videos/films/counseling.mp4?v=42073410f5",
     "integrated": -16.02,
-    "truePeak": -3.13
+    "truePeak": -3.52
   },
   "setup": {
-    "src": "/videos/films/setup.mp4?v=1551df45ba",
+    "src": "/videos/films/setup.mp4?v=5991c35716",
     "integrated": -16.02,
-    "truePeak": -2.08
+    "truePeak": -3.02
   },
   "governance": {
-    "src": "/videos/films/governance.mp4?v=235864f9e5",
+    "src": "/videos/films/governance.mp4?v=d68c4671df",
     "integrated": -16.02,
-    "truePeak": -2.57
+    "truePeak": -2.87
   }
 }

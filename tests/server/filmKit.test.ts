@@ -116,6 +116,21 @@ test('the end card carries the mark, the wordmark and the film name, and nothing
   }
 });
 
+test('every chapter is a tutorial: it opens on the steps it covers, and each scene names its step', () => {
+  for (const film of FILMS.filter((f) => f.kind === 'chapter')) {
+    const [open, ...rest] = film.scenes;
+    const steps = rest.slice(0, -1);
+    assert.ok(steps.length >= 3 && steps.length <= 6, `${film.id}: three to six steps`);
+    for (const s of steps) assert.ok(s.step && s.step.length <= 34 && !/[.:]$/.test(s.step), `${film.id} ${s.id}: a short step name`);
+    assert.equal(new Set(steps.map((s) => s.step)).size, steps.length, `${film.id}: no step named twice`);
+    assert.deepEqual(open.cards, [`In this guide: ${steps.map((s) => `${s.step}.`).join(' ')}`], `${film.id}: the opening lists the steps in order`);
+  }
+  const chapter = code('film/src/chapters/Chapter.tsx');
+  assert.match(chapter, /<Intro /);
+  assert.match(chapter, /<Captions /);
+  assert.match(code('film/src/kit/look.tsx'), /Demo data/);
+});
+
 test('the film toolchain is pinned: exact versions, and the soundfont by its checksum', () => {
   const pins = JSON.parse(readFileSync('film/toolchain.json', 'utf8')) as Record<string, unknown> & { soundfont: { sha256: string; licence: string } };
   const pkg = JSON.parse(readFileSync('film/package.json', 'utf8')) as { dependencies: Record<string, string> };
