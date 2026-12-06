@@ -1,50 +1,60 @@
 WEBVTT
 
 1
-00:00:00.000 --> 00:00:03.750
-[Music]
+00:00:00.000 --> 00:00:04.514
+In this guide: Create the first
+account. Open the console. Decide
 
 2
-00:00:03.750 --> 00:00:15.000
-On first launch, create the owner
-account and your first unit.
+00:00:04.514 --> 00:00:08.750
+who may look inside. Build your
+chain of command. Add people.
 
 3
-00:00:15.000 --> 00:00:19.301
-The Owner console is where you
-manage settings, accounts, units,
+00:00:08.750 --> 00:00:18.490
+On first launch, create the first
+Lead Vantage Administrator account
 
 4
-00:00:19.301 --> 00:00:21.250
-email, retention and backups.
+00:00:18.490 --> 00:00:22.500
+and the first Unit Instance.
 
 5
-00:00:21.250 --> 00:00:26.477
-Get settings right before anyone
-else signs in, starting with whether
+00:00:22.500 --> 00:00:26.837
+The Unit Manager console runs your
+Unit Instance: its people, units,
 
 6
-00:00:26.477 --> 00:00:28.750
-people can sign themselves up.
+00:00:26.837 --> 00:00:28.750
+roles, retention and settings.
 
 7
-00:00:28.750 --> 00:00:35.489
-Build your chain of command.
-Teams go under their command, and
+00:00:28.750 --> 00:00:32.876
+Under Settings, Vantage support
+looks inside your Unit Instance only
 
 8
-00:00:35.489 --> 00:00:38.750
-permissions flow down, not up.
+00:00:32.876 --> 00:00:35.000
+after a Lead Unit Manager approves.
 
 9
-00:00:38.750 --> 00:00:46.306
-Add people by invite, by importing
-a roster, or by emailing everyone
+00:00:35.000 --> 00:00:41.777
+Build your chain of command under Units
+and teams. A leader holds every permission
 
 10
-00:00:46.306 --> 00:00:48.750
-their sign-in details.
+00:00:41.777 --> 00:00:45.000
+in their unit and the units beneath it.
 
 11
-00:00:48.750 --> 00:00:53.750
+00:00:45.000 --> 00:00:51.768
+Import your roster under People,
+then email everyone their username
+
+12
+00:00:51.768 --> 00:00:55.000
+and a link to choose a password.
+
+13
+00:00:55.000 --> 00:01:00.000
 [Music ends]

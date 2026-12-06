@@ -232,8 +232,28 @@ rebuilds it from the demo, and a test holds it to the ten outcomes and to that w
 - **An original score** for each film, played on recorded orchestral instruments under free licences, each licence
   recorded in `film/MUSIC.md`. No voice.
 - **The trailer is recorded again now;** the thirteen chapters keep their files until they are recorded on the kit.
+  (Amended 2026-12-05, PD-021: all thirteen are recorded again, in the tutorial style.)
 
 **Why.** The films should read, cut and sound as one set, and a viewer who cannot hear the music should lose nothing.
 **Risk.** Until the chapters are recorded again, they and the trailer still differ in look and score.
 **Verdict.** BUILD. The rules are in one place, publishing enforces them, and a test holds every published film to
 them.
+
+## PD-021 · The films as step-by-step tutorials
+
+**Decision.** Every film is made again in one new style (ADR-0061). These are defaults that can be changed:
+- **A stage, not a frame:** the application's window floats on dress blues and the camera moves it, pushing in on what
+  each step is about while the rest of the screen dims.
+- **Tutorials:** a chapter opens on the steps it covers, names the step on screen as it goes, and writes its words in a
+  panel at the foot of the picture.
+- **The trailer cut in the same style,** with its words, outcomes and length unchanged.
+- **Dress blues stays the look** (the project owner's choice, 2026-12-06, from real frames of all three). A light and
+  a dark version can be rendered as drafts to compare, never published.
+- **All thirteen chapters recorded again now** on today's screens, three of them in the Unit Manager console.
+- **PD-020's kit stays:** loudness, captions, score and end card.
+
+**Why.** The project owner asked for the films to be redone in a professional style, with new editing and a tutorial
+format, chapters and trailer alike; and the chapters showed screens that no longer exist.
+**Risk.** Films age as the screens change; each change to a screen a chapter shows means recording that chapter again.
+**Verdict.** BUILD. One command records all fourteen films again from the demo and a fresh instance, and a test holds
+every chapter to its steps.

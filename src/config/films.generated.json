@@ -1,10 +1,10 @@
 {
   "trailer": {
-    "src": "/videos/films/trailer.mp4?v=fefcee0b94",
-    "poster": "/videos/films/trailer.jpg?v=64a2338de2",
+    "src": "/videos/films/trailer.mp4?v=edb549faaa",
+    "poster": "/videos/films/trailer.jpg?v=1214b268bc",
     "captions": "/videos/films/trailer.vtt?v=a91572c623",
     "seconds": 103,
-    "published": "2026-12-05",
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
       "The work gets done every day. Vantage keeps it on the record.",
@@ -26,27 +26,30 @@
     ]
   },
   "quick-log": {
-    "src": "/videos/films/quick-log.mp4?v=0985f64601",
-    "poster": "/videos/films/quick-log.jpg?v=722d78603f",
-    "seconds": 42,
-    "published": "2026-09-28",
+    "src": "/videos/films/quick-log.mp4?v=7e07618de8",
+    "poster": "/videos/films/quick-log.jpg?v=f79abca734",
+    "captions": "/videos/films/quick-log.vtt?v=f20a9b5816",
+    "seconds": 45,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Open Quick Log. Type what you did. Check what it read. Save it. Log without a connection.",
       "Press N from any page.",
       "Type it the way you’d say it.",
       "Vantage fills in the count, the dollar amount, the system and the date.",
       "Look it over, fix anything that’s off, and save.",
       "No connection? It saves on your device and syncs later."
-    ],
-    "captions": "/videos/films/quick-log.vtt?v=99e9e50c8b"
+    ]
   },
   "queue": {
-    "src": "/videos/films/queue.mp4?v=53c4ff9614",
-    "poster": "/videos/films/queue.jpg?v=617cc16731",
-    "seconds": 60,
-    "published": "2026-09-28",
+    "src": "/videos/films/queue.mp4?v=3fa8c3c94c",
+    "poster": "/videos/films/queue.jpg?v=9a8db8b58e",
+    "captions": "/videos/films/queue.vtt?v=de1894a0fb",
+    "seconds": 65,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Find your section’s work. Claim a case. Follow the procedure. Let Vantage do the math. Record the decision. Read the case history.",
       "Your section’s open work is all in one queue.",
       "Claim a case and it moves to your list.",
       "Claiming a case doesn’t give you credit. The work you log on it does.",
@@ -55,31 +58,33 @@
       "If a step needs evidence first, it tells you up front.",
       "Everything you do goes into the case history under your name.",
       "If you hand the case off, you each keep credit for your own part."
-    ],
-    "captions": "/videos/films/queue.vtt?v=c4a3ec92ec"
+    ]
   },
   "reading-a-balance": {
-    "src": "/videos/films/reading-a-balance.mp4?v=9a361a89f5",
-    "poster": "/videos/films/reading-a-balance.jpg?v=1437b93584",
-    "seconds": 42,
-    "published": "2026-09-28",
+    "src": "/videos/films/reading-a-balance.mp4?v=e7ff3b1081",
+    "poster": "/videos/films/reading-a-balance.jpg?v=c3796e835a",
+    "captions": "/videos/films/reading-a-balance.vtt?v=5b037315e8",
+    "seconds": 48,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Open the desk reference. Enter the amounts. Read what’s still open. Mark what isn’t shown. Open a case.",
       "The FMRA desk reference is built in, with a source for everything in it.",
       "Enter the commitment, obligation, delivered and paid amounts.",
       "Vantage shows what’s still open, what could be causing it, who can fix it, and what proves it’s fixed.",
       "A dash on a report doesn’t mean zero. Mark it as “not shown.”",
       "Open a case from here and the numbers carry over, along with where they came from."
-    ],
-    "captions": "/videos/films/reading-a-balance.vtt?v=095d50c5da"
+    ]
   },
   "record": {
-    "src": "/videos/films/record.mp4?v=2fe4f66220",
-    "poster": "/videos/films/record.jpg?v=b594e01584",
-    "seconds": 41,
-    "published": "2026-09-28",
+    "src": "/videos/films/record.mp4?v=43c4bd11e4",
+    "poster": "/videos/films/record.jpg?v=ad7b0bb2f1",
+    "captions": "/videos/films/record.vtt?v=a4714aaa9f",
+    "seconds": 45,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Know the three parts. Count each document once. Draft from a case. Keep it on your record.",
       "Your record keeps three things separate.",
       "Work you’re holding. That isn’t credit yet.",
       "Work you contributed to, counted from the case itself.",
@@ -87,144 +92,152 @@
       "A document only counts once, no matter how many entries it took.",
       "From any case you worked, you can start a private draft using only your own facts.",
       "Save it and it’s added to your record with a link to the case."
-    ],
-    "captions": "/videos/films/record.vtt?v=8d12e1db78"
+    ]
   },
   "report-studio": {
-    "src": "/videos/films/report-studio.mp4?v=f87074373a",
-    "poster": "/videos/films/report-studio.jpg?v=4a87151cf7",
-    "seconds": 39,
-    "published": "2026-09-28",
+    "src": "/videos/films/report-studio.mp4?v=7831209ce0",
+    "poster": "/videos/films/report-studio.jpg?v=22b6f645e2",
+    "captions": "/videos/films/report-studio.vtt?v=da7080978d",
+    "seconds": 41,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Open Report Studio. Pick the period. Check each entry. Save a version.",
       "Report Studio helps you put what you’ve logged into your JEPES or FITREP.",
       "Pick the period and the entries you want to cite.",
       "Click any cited entry to check it while you write.",
       "If one of those entries changes while you’re writing, it won’t save until you look at it again.",
       "Each saved version is locked to exactly what it cited."
-    ],
-    "captions": "/videos/films/report-studio.vtt?v=d8c926c7bd"
+    ]
   },
   "unit-dashboard": {
-    "src": "/videos/films/unit-dashboard.mp4?v=5af272d1cd",
-    "poster": "/videos/films/unit-dashboard.jpg?v=e7f8706e89",
-    "seconds": 35,
-    "published": "2026-09-28",
+    "src": "/videos/films/unit-dashboard.mp4?v=05512f4f69",
+    "poster": "/videos/films/unit-dashboard.jpg?v=2d11507a4a",
+    "captions": "/videos/films/unit-dashboard.vtt?v=8f5f583f26",
+    "seconds": 37,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Start on Today. Read the counts. See the workload. Know what counts miss.",
       "If you lead a section, Today shows your section first.",
       "What’s unassigned, overdue, blocked, or waiting on someone else.",
       "How many open commitments, undelivered orders and UMTs you have.",
       "Workload shows who’s holding what, and explains what each number means.",
       "These counts don’t measure effort. Zero logged doesn’t mean zero done."
-    ],
-    "captions": "/videos/films/unit-dashboard.vtt?v=80e3a1dd0e"
+    ]
   },
   "first-week": {
-    "src": "/videos/films/first-week.mp4?v=2997d5f72f",
-    "poster": "/videos/films/first-week.jpg?v=5a46bb0b87",
-    "seconds": 52,
-    "published": "2026-09-28",
+    "src": "/videos/films/first-week.mp4?v=ebc552c7f1",
+    "poster": "/videos/films/first-week.jpg?v=093dc801e9",
+    "captions": "/videos/films/first-week.vtt?v=cb64a0a0f5",
+    "seconds": 56,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Set your password. Follow the checklist. Secure your account. Check your profile. Log your first activity. Meet your team.",
       "Day one, you’ll get an email with your username and a link to set your password.",
       "Today has a short checklist for your first week. Items check off as you do them.",
       "Start by adding a passkey or an authenticator app to your account.",
-      "Check your profile and make sure your rank is right.",
-      "Log one thing you did. One line is enough.",
-      "By Friday, open Team to see your people, your chain of command, and shared goals."
-    ],
-    "captions": "/videos/films/first-week.vtt?v=e73e3ecc52"
+      "Check your profile. Your rank sets whether you get JEPES or FITREP.",
+      "Log one thing you did. One sentence is enough.",
+      "By Friday, meet your team: who is on it, and the goals it and its command are working toward."
+    ]
   },
   "visibility": {
-    "src": "/videos/films/visibility.mp4?v=6b04541e86",
-    "poster": "/videos/films/visibility.jpg?v=924a66c02f",
-    "seconds": 44,
-    "published": "2026-09-28",
+    "src": "/videos/films/visibility.mp4?v=ac79e15061",
+    "poster": "/videos/films/visibility.jpg?v=b2bc4b0f9b",
+    "captions": "/videos/films/visibility.vtt?v=0772b2ef5a",
+    "seconds": 50,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Choose who can see it. Only me. Share with unit. See who can see it. What stays private.",
       "When you save an entry, you pick who can see it.",
-      "Only me: nobody else can open it. Not your leaders, not the site owner.",
-      "My unit: it counts on the unit dashboard for leaders over that unit.",
+      "Only me: never visible to your leaders or your unit.",
+      "Share with unit: leaders who hold the View shared records permission can read it.",
       "Every entry shows who can see it, right at the top.",
-      "Drafts and career plans are always private.",
+      "Saved forms and drafts from your work are yours alone, and so is your career plan.",
       "When a leader opens your record, that gets logged."
-    ],
-    "captions": "/videos/films/visibility.vtt?v=1d01849d5a"
+    ]
   },
   "import": {
-    "src": "/videos/films/import.mp4?v=7a18dcd3fc",
-    "poster": "/videos/films/import.jpg?v=4caa063272",
-    "seconds": 45,
-    "published": "2026-09-28",
+    "src": "/videos/films/import.mp4?v=4db8047ba8",
+    "poster": "/videos/films/import.jpg?v=d9f72a8531",
+    "captions": "/videos/films/import.vtt?v=a27381f2eb",
+    "seconds": 47,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Bring the spreadsheet. Match the columns. Preview every row. Run the import. Import again safely.",
       "Bring in the spreadsheet your section already uses. Your original file isn’t changed.",
       "Vantage reads the column headers and guesses what each one is. Fix any it got wrong.",
-      "You see a preview of every row before anything is saved.",
+      "Before anything is saved, you see exactly what will happen to every row.",
       "Each row becomes an item in the queue, linked back to its row in the file.",
       "Import the same file again and nothing gets duplicated."
-    ],
-    "captions": "/videos/films/import.vtt?v=789dcc50fe"
+    ]
   },
   "analysis": {
-    "src": "/videos/films/analysis.mp4?v=3d60780712",
-    "poster": "/videos/films/analysis.jpg?v=47f182a47e",
-    "seconds": 39,
-    "published": "2026-09-28",
+    "src": "/videos/films/analysis.mp4?v=803f75b207",
+    "poster": "/videos/films/analysis.jpg?v=f20b1ac0a4",
+    "captions": "/videos/films/analysis.vtt?v=88d62c62da",
+    "seconds": 44,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
-      "The Analysis tab shows what your record actually says before you use it.",
+      "In this guide: Open Analysis. Keep units apart. Read the summary. Fix missing details. Open the entries behind a number.",
+      "Analysis, under Reports & Analytics, shows what your record actually says before you use it.",
       "Hours, kilometers and dollars are kept separate and never added together.",
-      "The summary shows how often you log, your longest gap, and where your pace puts you.",
+      "The summary shows how often you log, your longest gap, and whether a few entries carry the total.",
       "Coverage points out entries missing details, so you can fix them before a report uses them.",
-      "Click any number on Today to see the entries behind it."
-    ],
-    "captions": "/videos/films/analysis.vtt?v=a1f6ae9365"
+      "On Today, click a total to see the entries behind it."
+    ]
   },
   "counseling": {
-    "src": "/videos/films/counseling.mp4?v=338d0d745b",
-    "poster": "/videos/films/counseling.jpg?v=8d84f5e8c6",
-    "seconds": 41,
-    "published": "2026-09-28",
+    "src": "/videos/films/counseling.mp4?v=42073410f5",
+    "poster": "/videos/films/counseling.jpg?v=94c2d5ab4e",
+    "captions": "/videos/films/counseling.vtt?v=471470fcbb",
+    "seconds": 44,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Record a counseling. Finalize it. The Marine acknowledges. Both see one record.",
       "Record a counseling from the Marine’s page: what went well, what to work on, and goals.",
-      "Once it’s saved, it’s on their record with the date and your name.",
-      "They open it under Career and acknowledge it.",
+      "Finalize it and it goes on their record with the date and your name. Until then, only you see the draft.",
+      "They open it under Records and acknowledge it.",
       "Acknowledging means they read it. It doesn’t mean they agree.",
       "You both see the same record, marked acknowledged."
-    ],
-    "captions": "/videos/films/counseling.vtt?v=3bf889a52b"
+    ]
   },
   "setup": {
-    "src": "/videos/films/setup.mp4?v=1551df45ba",
-    "poster": "/videos/films/setup.jpg?v=56717951f2",
-    "seconds": 54,
-    "published": "2026-09-28",
+    "src": "/videos/films/setup.mp4?v=5991c35716",
+    "poster": "/videos/films/setup.jpg?v=fdb7ee36d9",
+    "captions": "/videos/films/setup.vtt?v=bc77e4ebfd",
+    "seconds": 60,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
-      "On first launch, create the owner account and your first unit.",
-      "The Owner console is where you manage settings, accounts, units, email, retention and backups.",
-      "Get settings right before anyone else signs in, starting with whether people can sign themselves up.",
-      "Build your chain of command. Teams go under their command, and permissions flow down, not up.",
-      "Add people by invite, by importing a roster, or by emailing everyone their sign-in details."
-    ],
-    "captions": "/videos/films/setup.vtt?v=f155272dd6"
+      "In this guide: Create the first account. Open the console. Decide who may look inside. Build your chain of command. Add people.",
+      "On first launch, create the first Lead Vantage Administrator account and the first Unit Instance.",
+      "The Unit Manager console runs your Unit Instance: its people, units, roles, retention and settings.",
+      "Under Settings, Vantage support looks inside your Unit Instance only after a Lead Unit Manager approves.",
+      "Build your chain of command under Units and teams. A leader holds every permission in their unit and the units beneath it.",
+      "Import your roster under People, then email everyone their username and a link to choose a password."
+    ]
   },
   "governance": {
-    "src": "/videos/films/governance.mp4?v=235864f9e5",
-    "poster": "/videos/films/governance.jpg?v=e6a1b3c3bf",
-    "seconds": 46,
-    "published": "2026-09-28",
+    "src": "/videos/films/governance.mp4?v=d68c4671df",
+    "poster": "/videos/films/governance.jpg?v=5b88e30c3f",
+    "captions": "/videos/films/governance.vtt?v=889abcd248",
+    "seconds": 50,
+    "published": "2026-12-06",
     "textOnly": true,
     "transcript": [
+      "In this guide: Turn on retention. Preview deletions. Place a legal hold. Read the privacy inventory. Export it.",
       "Retention is off until you turn it on, one record type at a time. Each schedule lists its authority.",
       "Preview what would be deleted before anything runs.",
       "A legal hold blocks any deletion it covers, even if a schedule says otherwise.",
-      "The privacy inventory is built from the live database, so it stays current.",
+      "The privacy inventory is built from the live database every time you open it, so it stays current.",
       "Export it for your privacy impact assessment."
-    ],
-    "captions": "/videos/films/governance.vtt?v=6b555272dc"
+    ]
   }
 }

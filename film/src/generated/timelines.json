@@ -28,6 +28,7 @@
     "id": "t-open",
     "cue": null,
     "outcome": null,
+    "step": null,
     "start": 0,
     "end": 5,
     "cards": [
@@ -46,6 +47,7 @@
     "id": "t-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 5,
     "end": 8.75,
     "cards": [
@@ -64,6 +66,7 @@
     "id": "t-dashboard",
     "cue": "lift",
     "outcome": "Marine dashboard",
+    "step": null,
     "start": 8.75,
     "end": 16.25,
     "cards": [
@@ -82,6 +85,7 @@
     "id": "t-personnel",
     "cue": null,
     "outcome": "Personnel",
+    "step": null,
     "start": 16.25,
     "end": 25,
     "cards": [
@@ -107,6 +111,7 @@
     "id": "t-records",
     "cue": null,
     "outcome": "Records",
+    "step": null,
     "start": 25,
     "end": 33.75,
     "cards": [
@@ -132,6 +137,7 @@
     "id": "t-duty",
     "cue": null,
     "outcome": "Duty",
+    "step": null,
     "start": 33.75,
     "end": 41.25,
     "cards": [
@@ -150,6 +156,7 @@
     "id": "t-training",
     "cue": null,
     "outcome": "Training",
+    "step": null,
     "start": 41.25,
     "end": 48.75,
     "cards": [
@@ -168,6 +175,7 @@
     "id": "t-work",
     "cue": "build",
     "outcome": "FM workflows",
+    "step": null,
     "start": 48.75,
     "end": 57.5,
     "cards": [
@@ -193,6 +201,7 @@
     "id": "t-errors",
     "cue": null,
     "outcome": "Error analysis",
+    "step": null,
     "start": 57.5,
     "end": 65,
     "cards": [
@@ -211,6 +220,7 @@
     "id": "t-diagnosis",
     "cue": null,
     "outcome": "Case guidance",
+    "step": null,
     "start": 65,
     "end": 72.5,
     "cards": [
@@ -229,6 +239,7 @@
     "id": "t-reports",
     "cue": "lift",
     "outcome": "Reports",
+    "step": null,
     "start": 72.5,
     "end": 80,
     "cards": [
@@ -247,6 +258,7 @@
     "id": "t-analytics",
     "cue": null,
     "outcome": "Analytics",
+    "step": null,
     "start": 80,
     "end": 87.5,
     "cards": [
@@ -265,6 +277,7 @@
     "id": "t-close",
     "cue": "drop",
     "outcome": null,
+    "step": null,
     "start": 87.5,
     "end": 97.5,
     "cards": [
@@ -290,6 +303,7 @@
     "id": "t-end",
     "cue": "resolve",
     "outcome": null,
+    "step": null,
     "start": 97.5,
     "end": 102.5,
     "cards": [
@@ -328,134 +342,141 @@
   },
   "fps": 30,
   "beat": 0.5769230769230769,
-  "seconds": 41.53846153846153,
-  "frames": 1246,
+  "seconds": 45,
+  "frames": 1350,
   "scenes": [
    {
     "id": "quick-log-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.615384615384615,
+    "end": 8.076923076923077,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Open Quick Log. Type what you did. Check what it read. Save it. Log without a connection.",
       "start": 0,
-      "end": 4.615384615384615,
+      "end": 8.076923076923077,
       "from": 0,
-      "to": 138
+      "to": 242
      }
     ],
     "from": 0,
-    "to": 138
+    "to": 242
    },
    {
     "id": "ql-open",
     "cue": null,
     "outcome": null,
-    "start": 4.615384615384615,
-    "end": 8.076923076923077,
+    "step": "Open Quick Log",
+    "start": 8.076923076923077,
+    "end": 11.538461538461538,
     "cards": [
      {
       "text": "Press N from any page.",
-      "start": 4.615384615384615,
-      "end": 8.076923076923077,
-      "from": 138,
-      "to": 242
+      "start": 8.076923076923077,
+      "end": 11.538461538461538,
+      "from": 242,
+      "to": 346
      }
     ],
-    "from": 138,
-    "to": 242
+    "from": 242,
+    "to": 346
    },
    {
     "id": "ql-type",
     "cue": null,
     "outcome": null,
-    "start": 8.076923076923077,
-    "end": 13.846153846153845,
+    "step": "Type what you did",
+    "start": 11.538461538461538,
+    "end": 17.307692307692307,
     "cards": [
      {
       "text": "Type it the way you’d say it.",
-      "start": 8.076923076923077,
-      "end": 13.846153846153845,
-      "from": 242,
-      "to": 415
+      "start": 11.538461538461538,
+      "end": 17.307692307692307,
+      "from": 346,
+      "to": 519
      }
     ],
-    "from": 242,
-    "to": 415
+    "from": 346,
+    "to": 519
    },
    {
     "id": "ql-read",
     "cue": null,
     "outcome": null,
-    "start": 13.846153846153845,
-    "end": 20.769230769230766,
+    "step": "Check what it read",
+    "start": 17.307692307692307,
+    "end": 24.23076923076923,
     "cards": [
      {
       "text": "Vantage fills in the count, the dollar amount, the system and the date.",
-      "start": 13.846153846153845,
-      "end": 20.769230769230766,
-      "from": 415,
-      "to": 623
+      "start": 17.307692307692307,
+      "end": 24.23076923076923,
+      "from": 519,
+      "to": 727
      }
     ],
-    "from": 415,
-    "to": 623
+    "from": 519,
+    "to": 727
    },
    {
     "id": "ql-save",
     "cue": null,
     "outcome": null,
-    "start": 20.769230769230766,
-    "end": 28.846153846153843,
+    "step": "Save it",
+    "start": 24.23076923076923,
+    "end": 32.30769230769231,
     "cards": [
      {
       "text": "Look it over, fix anything that’s off, and save.",
-      "start": 20.769230769230766,
-      "end": 28.846153846153843,
-      "from": 623,
-      "to": 865
+      "start": 24.23076923076923,
+      "end": 32.30769230769231,
+      "from": 727,
+      "to": 969
      }
     ],
-    "from": 623,
-    "to": 865
+    "from": 727,
+    "to": 969
    },
    {
     "id": "ql-offline",
     "cue": "drop",
     "outcome": null,
-    "start": 28.846153846153843,
-    "end": 36.92307692307692,
+    "step": "Log without a connection",
+    "start": 32.30769230769231,
+    "end": 40.38461538461539,
     "cards": [
      {
       "text": "No connection? It saves on your device and syncs later.",
-      "start": 28.846153846153843,
-      "end": 36.92307692307692,
-      "from": 865,
-      "to": 1108
+      "start": 32.30769230769231,
+      "end": 40.38461538461539,
+      "from": 969,
+      "to": 1212
      }
     ],
-    "from": 865,
-    "to": 1108
+    "from": 969,
+    "to": 1212
    },
    {
     "id": "quick-log-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 36.92307692307692,
-    "end": 41.53846153846153,
+    "step": null,
+    "start": 40.38461538461539,
+    "end": 45,
     "cards": [
      {
       "text": "",
-      "start": 36.92307692307692,
-      "end": 41.53846153846153,
-      "from": 1108,
-      "to": 1246
+      "start": 40.38461538461539,
+      "end": 45,
+      "from": 1212,
+      "to": 1350
      }
     ],
-    "from": 1108,
-    "to": 1246
+    "from": 1212,
+    "to": 1350
    }
   ]
  },
@@ -481,166 +502,174 @@
   },
   "fps": 30,
   "beat": 0.6521739130434783,
-  "seconds": 60,
-  "frames": 1800,
+  "seconds": 65.21739130434783,
+  "frames": 1957,
   "scenes": [
    {
     "id": "queue-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 3.9130434782608696,
+    "end": 9.130434782608695,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Find your section’s work. Claim a case. Follow the procedure. Let Vantage do the math. Record the decision. Read the case history.",
       "start": 0,
-      "end": 3.9130434782608696,
+      "end": 9.130434782608695,
       "from": 0,
-      "to": 117
+      "to": 274
      }
     ],
     "from": 0,
-    "to": 117
+    "to": 274
    },
    {
     "id": "q-queue",
     "cue": null,
     "outcome": null,
-    "start": 3.9130434782608696,
-    "end": 7.826086956521739,
+    "step": "Find your section’s work",
+    "start": 9.130434782608695,
+    "end": 13.043478260869565,
     "cards": [
      {
       "text": "Your section’s open work is all in one queue.",
-      "start": 3.9130434782608696,
-      "end": 7.826086956521739,
-      "from": 117,
-      "to": 235
+      "start": 9.130434782608695,
+      "end": 13.043478260869565,
+      "from": 274,
+      "to": 391
      }
     ],
-    "from": 117,
-    "to": 235
+    "from": 274,
+    "to": 391
    },
    {
     "id": "q-claim",
     "cue": null,
     "outcome": null,
-    "start": 7.826086956521739,
-    "end": 18.26086956521739,
+    "step": "Claim a case",
+    "start": 13.043478260869565,
+    "end": 23.47826086956522,
     "cards": [
      {
       "text": "Claim a case and it moves to your list.",
-      "start": 7.826086956521739,
-      "end": 11.73913043478261,
-      "from": 235,
-      "to": 352
+      "start": 13.043478260869565,
+      "end": 16.956521739130434,
+      "from": 391,
+      "to": 509
      },
      {
       "text": "Claiming a case doesn’t give you credit. The work you log on it does.",
-      "start": 11.73913043478261,
-      "end": 18.26086956521739,
-      "from": 352,
-      "to": 548
+      "start": 16.956521739130434,
+      "end": 23.47826086956522,
+      "from": 509,
+      "to": 704
      }
     ],
-    "from": 235,
-    "to": 548
+    "from": 391,
+    "to": 704
    },
    {
     "id": "q-step",
     "cue": null,
     "outcome": null,
-    "start": 18.26086956521739,
-    "end": 26.08695652173913,
+    "step": "Follow the procedure",
+    "start": 23.47826086956522,
+    "end": 31.304347826086957,
     "cards": [
      {
       "text": "The procedure shows the next step and only asks for what that step needs.",
-      "start": 18.26086956521739,
-      "end": 26.08695652173913,
-      "from": 548,
-      "to": 783
+      "start": 23.47826086956522,
+      "end": 31.304347826086957,
+      "from": 704,
+      "to": 939
      }
     ],
-    "from": 548,
-    "to": 783
+    "from": 704,
+    "to": 939
    },
    {
     "id": "q-calc",
     "cue": null,
     "outcome": null,
-    "start": 26.08695652173913,
-    "end": 33.91304347826087,
+    "step": "Let Vantage do the math",
+    "start": 31.304347826086957,
+    "end": 39.130434782608695,
     "cards": [
      {
       "text": "Enter what you found and Vantage does the math, showing every number it used.",
-      "start": 26.08695652173913,
-      "end": 33.91304347826087,
-      "from": 783,
-      "to": 1017
+      "start": 31.304347826086957,
+      "end": 39.130434782608695,
+      "from": 939,
+      "to": 1174
      }
     ],
-    "from": 783,
-    "to": 1017
+    "from": 939,
+    "to": 1174
    },
    {
     "id": "q-decide",
     "cue": null,
     "outcome": null,
-    "start": 33.91304347826087,
-    "end": 43.04347826086956,
+    "step": "Record the decision",
+    "start": 39.130434782608695,
+    "end": 48.26086956521739,
     "cards": [
      {
       "text": "If a step needs evidence first, it tells you up front.",
-      "start": 33.91304347826087,
-      "end": 43.04347826086956,
-      "from": 1017,
-      "to": 1291
+      "start": 39.130434782608695,
+      "end": 48.26086956521739,
+      "from": 1174,
+      "to": 1448
      }
     ],
-    "from": 1017,
-    "to": 1291
+    "from": 1174,
+    "to": 1448
    },
    {
     "id": "q-history",
     "cue": "lift",
     "outcome": null,
-    "start": 43.04347826086956,
-    "end": 54.78260869565217,
+    "step": "Read the case history",
+    "start": 48.26086956521739,
+    "end": 60,
     "cards": [
      {
       "text": "Everything you do goes into the case history under your name.",
-      "start": 43.04347826086956,
-      "end": 48.26086956521739,
-      "from": 1291,
-      "to": 1448
+      "start": 48.26086956521739,
+      "end": 53.47826086956522,
+      "from": 1448,
+      "to": 1604
      },
      {
       "text": "If you hand the case off, you each keep credit for your own part.",
-      "start": 48.26086956521739,
-      "end": 54.78260869565217,
-      "from": 1448,
-      "to": 1643
+      "start": 53.47826086956522,
+      "end": 60,
+      "from": 1604,
+      "to": 1800
      }
     ],
-    "from": 1291,
-    "to": 1643
+    "from": 1448,
+    "to": 1800
    },
    {
     "id": "queue-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 54.78260869565217,
-    "end": 60,
+    "step": null,
+    "start": 60,
+    "end": 65.21739130434783,
     "cards": [
      {
       "text": "",
-      "start": 54.78260869565217,
-      "end": 60,
-      "from": 1643,
-      "to": 1800
+      "start": 60,
+      "end": 65.21739130434783,
+      "from": 1800,
+      "to": 1957
      }
     ],
-    "from": 1643,
-    "to": 1800
+    "from": 1800,
+    "to": 1957
    }
   ]
  },
@@ -666,134 +695,141 @@
   },
   "fps": 30,
   "beat": 0.6818181818181818,
-  "seconds": 42.272727272727266,
-  "frames": 1268,
+  "seconds": 47.72727272727272,
+  "frames": 1432,
   "scenes": [
    {
     "id": "reading-a-balance-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.090909090909091,
+    "end": 8.181818181818182,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Open the desk reference. Enter the amounts. Read what’s still open. Mark what isn’t shown. Open a case.",
       "start": 0,
-      "end": 4.090909090909091,
+      "end": 8.181818181818182,
       "from": 0,
-      "to": 123
+      "to": 245
      }
     ],
     "from": 0,
-    "to": 123
+    "to": 245
    },
    {
     "id": "b-ref",
     "cue": null,
     "outcome": null,
-    "start": 4.090909090909091,
-    "end": 9.545454545454545,
+    "step": "Open the desk reference",
+    "start": 8.181818181818182,
+    "end": 13.636363636363637,
     "cards": [
      {
       "text": "The FMRA desk reference is built in, with a source for everything in it.",
-      "start": 4.090909090909091,
-      "end": 9.545454545454545,
-      "from": 123,
-      "to": 286
+      "start": 8.181818181818182,
+      "end": 13.636363636363637,
+      "from": 245,
+      "to": 409
      }
     ],
-    "from": 123,
-    "to": 286
+    "from": 245,
+    "to": 409
    },
    {
     "id": "b-enter",
     "cue": null,
     "outcome": null,
-    "start": 9.545454545454545,
-    "end": 15,
+    "step": "Enter the amounts",
+    "start": 13.636363636363637,
+    "end": 20.454545454545453,
     "cards": [
      {
       "text": "Enter the commitment, obligation, delivered and paid amounts.",
-      "start": 9.545454545454545,
-      "end": 15,
-      "from": 286,
-      "to": 450
+      "start": 13.636363636363637,
+      "end": 20.454545454545453,
+      "from": 409,
+      "to": 614
      }
     ],
-    "from": 286,
-    "to": 450
+    "from": 409,
+    "to": 614
    },
    {
     "id": "b-read",
     "cue": null,
     "outcome": null,
-    "start": 15,
-    "end": 23.18181818181818,
+    "step": "Read what’s still open",
+    "start": 20.454545454545453,
+    "end": 28.636363636363633,
     "cards": [
      {
       "text": "Vantage shows what’s still open, what could be causing it, who can fix it, and what proves it’s fixed.",
-      "start": 15,
-      "end": 23.18181818181818,
-      "from": 450,
-      "to": 695
+      "start": 20.454545454545453,
+      "end": 28.636363636363633,
+      "from": 614,
+      "to": 859
      }
     ],
-    "from": 450,
-    "to": 695
+    "from": 614,
+    "to": 859
    },
    {
     "id": "b-dash",
     "cue": null,
     "outcome": null,
-    "start": 23.18181818181818,
-    "end": 28.636363636363633,
+    "step": "Mark what isn’t shown",
+    "start": 28.636363636363633,
+    "end": 34.090909090909086,
     "cards": [
      {
       "text": "A dash on a report doesn’t mean zero. Mark it as “not shown.”",
-      "start": 23.18181818181818,
-      "end": 28.636363636363633,
-      "from": 695,
-      "to": 859
+      "start": 28.636363636363633,
+      "end": 34.090909090909086,
+      "from": 859,
+      "to": 1023
      }
     ],
-    "from": 695,
-    "to": 859
+    "from": 859,
+    "to": 1023
    },
    {
     "id": "b-case",
     "cue": null,
     "outcome": null,
-    "start": 28.636363636363633,
-    "end": 36.81818181818181,
+    "step": "Open a case",
+    "start": 34.090909090909086,
+    "end": 42.272727272727266,
     "cards": [
      {
       "text": "Open a case from here and the numbers carry over, along with where they came from.",
-      "start": 28.636363636363633,
-      "end": 36.81818181818181,
-      "from": 859,
-      "to": 1105
+      "start": 34.090909090909086,
+      "end": 42.272727272727266,
+      "from": 1023,
+      "to": 1268
      }
     ],
-    "from": 859,
-    "to": 1105
+    "from": 1023,
+    "to": 1268
    },
    {
     "id": "reading-a-balance-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 36.81818181818181,
-    "end": 42.272727272727266,
+    "step": null,
+    "start": 42.272727272727266,
+    "end": 47.72727272727272,
     "cards": [
      {
       "text": "",
-      "start": 36.81818181818181,
-      "end": 42.272727272727266,
-      "from": 1105,
-      "to": 1268
+      "start": 42.272727272727266,
+      "end": 47.72727272727272,
+      "from": 1268,
+      "to": 1432
      }
     ],
-    "from": 1105,
-    "to": 1268
+    "from": 1268,
+    "to": 1432
    }
   ]
  },
@@ -819,137 +855,143 @@
   },
   "fps": 30,
   "beat": 0.625,
-  "seconds": 41.25,
-  "frames": 1238,
+  "seconds": 45,
+  "frames": 1350,
   "scenes": [
    {
     "id": "record-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 3.75,
+    "end": 7.5,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Know the three parts. Count each document once. Draft from a case. Keep it on your record.",
       "start": 0,
-      "end": 3.75,
+      "end": 7.5,
       "from": 0,
-      "to": 113
+      "to": 225
      }
     ],
     "from": 0,
-    "to": 113
+    "to": 225
    },
    {
     "id": "r-three",
     "cue": null,
     "outcome": null,
-    "start": 3.75,
-    "end": 18.75,
+    "step": "Know the three parts",
+    "start": 7.5,
+    "end": 22.5,
     "cards": [
      {
       "text": "Your record keeps three things separate.",
-      "start": 3.75,
-      "end": 7.5,
-      "from": 113,
-      "to": 225
-     },
-     {
-      "text": "Work you’re holding. That isn’t credit yet.",
       "start": 7.5,
       "end": 11.25,
       "from": 225,
       "to": 338
      },
      {
-      "text": "Work you contributed to, counted from the case itself.",
+      "text": "Work you’re holding. That isn’t credit yet.",
       "start": 11.25,
-      "end": 16.25,
+      "end": 15,
       "from": 338,
-      "to": 488
+      "to": 450
+     },
+     {
+      "text": "Work you contributed to, counted from the case itself.",
+      "start": 15,
+      "end": 20,
+      "from": 450,
+      "to": 600
      },
      {
       "text": "Things you logged yourself.",
-      "start": 16.25,
-      "end": 18.75,
-      "from": 488,
-      "to": 563
+      "start": 20,
+      "end": 22.5,
+      "from": 600,
+      "to": 675
      }
     ],
-    "from": 113,
-    "to": 563
+    "from": 225,
+    "to": 675
    },
    {
     "id": "r-count",
     "cue": null,
     "outcome": null,
-    "start": 18.75,
-    "end": 23.75,
+    "step": "Count each document once",
+    "start": 22.5,
+    "end": 27.5,
     "cards": [
      {
       "text": "A document only counts once, no matter how many entries it took.",
-      "start": 18.75,
-      "end": 23.75,
-      "from": 563,
-      "to": 713
+      "start": 22.5,
+      "end": 27.5,
+      "from": 675,
+      "to": 825
      }
     ],
-    "from": 563,
-    "to": 713
+    "from": 675,
+    "to": 825
    },
    {
     "id": "r-draft",
     "cue": null,
     "outcome": null,
-    "start": 23.75,
-    "end": 30,
+    "step": "Draft from a case",
+    "start": 27.5,
+    "end": 33.75,
     "cards": [
      {
       "text": "From any case you worked, you can start a private draft using only your own facts.",
-      "start": 23.75,
-      "end": 30,
-      "from": 713,
-      "to": 900
+      "start": 27.5,
+      "end": 33.75,
+      "from": 825,
+      "to": 1013
      }
     ],
-    "from": 713,
-    "to": 900
+    "from": 825,
+    "to": 1013
    },
    {
     "id": "r-keep",
     "cue": null,
     "outcome": null,
-    "start": 30,
-    "end": 36.25,
+    "step": "Keep it on your record",
+    "start": 33.75,
+    "end": 40,
     "cards": [
      {
       "text": "Save it and it’s added to your record with a link to the case.",
-      "start": 30,
-      "end": 36.25,
-      "from": 900,
-      "to": 1088
+      "start": 33.75,
+      "end": 40,
+      "from": 1013,
+      "to": 1200
      }
     ],
-    "from": 900,
-    "to": 1088
+    "from": 1013,
+    "to": 1200
    },
    {
     "id": "record-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 36.25,
-    "end": 41.25,
+    "step": null,
+    "start": 40,
+    "end": 45,
     "cards": [
      {
       "text": "",
-      "start": 36.25,
-      "end": 41.25,
-      "from": 1088,
-      "to": 1238
+      "start": 40,
+      "end": 45,
+      "from": 1200,
+      "to": 1350
      }
     ],
-    "from": 1088,
-    "to": 1238
+    "from": 1200,
+    "to": 1350
    }
   ]
  },
@@ -975,123 +1017,129 @@
   },
   "fps": 30,
   "beat": 0.6666666666666666,
-  "seconds": 38.66666666666667,
-  "frames": 1160,
+  "seconds": 41.333333333333336,
+  "frames": 1240,
   "scenes": [
    {
     "id": "report-studio-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4,
+    "end": 6.666666666666666,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Open Report Studio. Pick the period. Check each entry. Save a version.",
       "start": 0,
-      "end": 4,
+      "end": 6.666666666666666,
       "from": 0,
-      "to": 120
+      "to": 200
      }
     ],
     "from": 0,
-    "to": 120
+    "to": 200
    },
    {
     "id": "s-intro",
     "cue": null,
     "outcome": null,
-    "start": 4,
-    "end": 9.333333333333332,
+    "step": "Open Report Studio",
+    "start": 6.666666666666666,
+    "end": 12,
     "cards": [
      {
       "text": "Report Studio helps you put what you’ve logged into your JEPES or FITREP.",
-      "start": 4,
-      "end": 9.333333333333332,
-      "from": 120,
-      "to": 280
+      "start": 6.666666666666666,
+      "end": 12,
+      "from": 200,
+      "to": 360
      }
     ],
-    "from": 120,
-    "to": 280
+    "from": 200,
+    "to": 360
    },
    {
     "id": "s-period",
     "cue": null,
     "outcome": null,
-    "start": 9.333333333333332,
-    "end": 15.999999999999998,
+    "step": "Pick the period",
+    "start": 12,
+    "end": 18.666666666666664,
     "cards": [
      {
       "text": "Pick the period and the entries you want to cite.",
-      "start": 9.333333333333332,
-      "end": 15.999999999999998,
-      "from": 280,
-      "to": 480
+      "start": 12,
+      "end": 18.666666666666664,
+      "from": 360,
+      "to": 560
      }
     ],
-    "from": 280,
-    "to": 480
+    "from": 360,
+    "to": 560
    },
    {
     "id": "s-facts",
     "cue": null,
     "outcome": null,
-    "start": 15.999999999999998,
-    "end": 28,
+    "step": "Check each entry",
+    "start": 18.666666666666664,
+    "end": 30.666666666666664,
     "cards": [
      {
       "text": "Click any cited entry to check it while you write.",
-      "start": 15.999999999999998,
-      "end": 21.333333333333332,
-      "from": 480,
-      "to": 640
+      "start": 18.666666666666664,
+      "end": 23.999999999999996,
+      "from": 560,
+      "to": 720
      },
      {
       "text": "If one of those entries changes while you’re writing, it won’t save until you look at it again.",
-      "start": 21.333333333333332,
-      "end": 28,
-      "from": 640,
-      "to": 840
+      "start": 23.999999999999996,
+      "end": 30.666666666666664,
+      "from": 720,
+      "to": 920
      }
     ],
-    "from": 480,
-    "to": 840
+    "from": 560,
+    "to": 920
    },
    {
     "id": "s-save",
     "cue": null,
     "outcome": null,
-    "start": 28,
-    "end": 33.333333333333336,
+    "step": "Save a version",
+    "start": 30.666666666666664,
+    "end": 36,
     "cards": [
      {
       "text": "Each saved version is locked to exactly what it cited.",
-      "start": 28,
-      "end": 33.333333333333336,
-      "from": 840,
-      "to": 1000
+      "start": 30.666666666666664,
+      "end": 36,
+      "from": 920,
+      "to": 1080
      }
     ],
-    "from": 840,
-    "to": 1000
+    "from": 920,
+    "to": 1080
    },
    {
     "id": "report-studio-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 33.333333333333336,
-    "end": 38.66666666666667,
+    "step": null,
+    "start": 36,
+    "end": 41.333333333333336,
     "cards": [
      {
       "text": "",
-      "start": 33.333333333333336,
-      "end": 38.66666666666667,
-      "from": 1000,
-      "to": 1160
+      "start": 36,
+      "end": 41.333333333333336,
+      "from": 1080,
+      "to": 1240
      }
     ],
-    "from": 1000,
-    "to": 1160
+    "from": 1080,
+    "to": 1240
    }
   ]
  },
@@ -1117,123 +1165,129 @@
   },
   "fps": 30,
   "beat": 0.6,
-  "seconds": 34.8,
-  "frames": 1044,
+  "seconds": 37.199999999999996,
+  "frames": 1116,
   "scenes": [
    {
     "id": "unit-dashboard-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 3.5999999999999996,
+    "end": 6,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Start on Today. Read the counts. See the workload. Know what counts miss.",
       "start": 0,
-      "end": 3.5999999999999996,
+      "end": 6,
       "from": 0,
-      "to": 108
+      "to": 180
      }
     ],
     "from": 0,
-    "to": 108
+    "to": 180
    },
    {
     "id": "l-today",
     "cue": null,
     "outcome": null,
-    "start": 3.5999999999999996,
-    "end": 13.2,
+    "step": "Start on Today",
+    "start": 6,
+    "end": 15.6,
     "cards": [
      {
       "text": "If you lead a section, Today shows your section first.",
-      "start": 3.5999999999999996,
-      "end": 8.399999999999999,
-      "from": 108,
-      "to": 252
+      "start": 6,
+      "end": 10.8,
+      "from": 180,
+      "to": 324
      },
      {
       "text": "What’s unassigned, overdue, blocked, or waiting on someone else.",
-      "start": 8.399999999999999,
-      "end": 13.2,
-      "from": 252,
-      "to": 396
+      "start": 10.8,
+      "end": 15.600000000000001,
+      "from": 324,
+      "to": 468
      }
     ],
-    "from": 108,
-    "to": 396
+    "from": 180,
+    "to": 468
    },
    {
     "id": "l-proc",
     "cue": null,
     "outcome": null,
-    "start": 13.2,
-    "end": 18,
+    "step": "Read the counts",
+    "start": 15.6,
+    "end": 20.4,
     "cards": [
      {
       "text": "How many open commitments, undelivered orders and UMTs you have.",
-      "start": 13.2,
-      "end": 18,
-      "from": 396,
-      "to": 540
+      "start": 15.6,
+      "end": 20.4,
+      "from": 468,
+      "to": 612
      }
     ],
-    "from": 396,
-    "to": 540
+    "from": 468,
+    "to": 612
    },
    {
     "id": "l-work",
     "cue": null,
     "outcome": null,
-    "start": 18,
-    "end": 24,
+    "step": "See the workload",
+    "start": 20.4,
+    "end": 26.4,
     "cards": [
      {
       "text": "Workload shows who’s holding what, and explains what each number means.",
-      "start": 18,
-      "end": 24,
-      "from": 540,
-      "to": 720
+      "start": 20.4,
+      "end": 26.4,
+      "from": 612,
+      "to": 792
      }
     ],
-    "from": 540,
-    "to": 720
+    "from": 612,
+    "to": 792
    },
    {
     "id": "l-limits",
     "cue": null,
     "outcome": null,
-    "start": 24,
-    "end": 30,
+    "step": "Know what counts miss",
+    "start": 26.4,
+    "end": 32.4,
     "cards": [
      {
       "text": "These counts don’t measure effort. Zero logged doesn’t mean zero done.",
-      "start": 24,
-      "end": 30,
-      "from": 720,
-      "to": 900
+      "start": 26.4,
+      "end": 32.4,
+      "from": 792,
+      "to": 972
      }
     ],
-    "from": 720,
-    "to": 900
+    "from": 792,
+    "to": 972
    },
    {
     "id": "unit-dashboard-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 30,
-    "end": 34.8,
+    "step": null,
+    "start": 32.4,
+    "end": 37.199999999999996,
     "cards": [
      {
       "text": "",
-      "start": 30,
-      "end": 34.8,
-      "from": 900,
-      "to": 1044
+      "start": 32.4,
+      "end": 37.199999999999996,
+      "from": 972,
+      "to": 1116
      }
     ],
-    "from": 900,
-    "to": 1044
+    "from": 972,
+    "to": 1116
    }
   ]
  },
@@ -1259,152 +1313,160 @@
   },
   "fps": 30,
   "beat": 0.5555555555555556,
-  "seconds": 52.22222222222222,
-  "frames": 1567,
+  "seconds": 55.55555555555556,
+  "frames": 1667,
   "scenes": [
    {
     "id": "first-week-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.444444444444445,
+    "end": 7.777777777777779,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Set your password. Follow the checklist. Secure your account. Check your profile. Log your first activity. Meet your team.",
       "start": 0,
-      "end": 4.444444444444445,
+      "end": 7.777777777777779,
       "from": 0,
-      "to": 133
+      "to": 233
      }
     ],
     "from": 0,
-    "to": 133
+    "to": 233
    },
    {
     "id": "fw-invite",
     "cue": null,
     "outcome": null,
-    "start": 4.444444444444445,
-    "end": 14.444444444444445,
+    "step": "Set your password",
+    "start": 7.777777777777779,
+    "end": 17.77777777777778,
     "cards": [
      {
       "text": "Day one, you’ll get an email with your username and a link to set your password.",
-      "start": 4.444444444444445,
-      "end": 14.444444444444445,
-      "from": 133,
-      "to": 433
+      "start": 7.777777777777779,
+      "end": 17.77777777777778,
+      "from": 233,
+      "to": 533
      }
     ],
-    "from": 133,
-    "to": 433
+    "from": 233,
+    "to": 533
    },
    {
     "id": "fw-list",
     "cue": null,
     "outcome": null,
-    "start": 14.444444444444445,
-    "end": 21.11111111111111,
+    "step": "Follow the checklist",
+    "start": 17.77777777777778,
+    "end": 24.444444444444446,
     "cards": [
      {
       "text": "Today has a short checklist for your first week. Items check off as you do them.",
-      "start": 14.444444444444445,
-      "end": 21.11111111111111,
-      "from": 433,
-      "to": 633
+      "start": 17.77777777777778,
+      "end": 24.444444444444446,
+      "from": 533,
+      "to": 733
      }
     ],
-    "from": 433,
-    "to": 633
+    "from": 533,
+    "to": 733
    },
    {
     "id": "fw-secure",
     "cue": null,
     "outcome": null,
-    "start": 21.11111111111111,
-    "end": 26.666666666666664,
+    "step": "Secure your account",
+    "start": 24.444444444444446,
+    "end": 30,
     "cards": [
      {
       "text": "Start by adding a passkey or an authenticator app to your account.",
-      "start": 21.11111111111111,
-      "end": 26.666666666666664,
-      "from": 633,
-      "to": 800
+      "start": 24.444444444444446,
+      "end": 30,
+      "from": 733,
+      "to": 900
      }
     ],
-    "from": 633,
-    "to": 800
+    "from": 733,
+    "to": 900
    },
    {
     "id": "fw-profile",
     "cue": null,
     "outcome": null,
-    "start": 26.666666666666664,
-    "end": 32.22222222222222,
+    "step": "Check your profile",
+    "start": 30,
+    "end": 35.55555555555556,
     "cards": [
      {
-      "text": "Check your profile and make sure your rank is right.",
-      "start": 26.666666666666664,
-      "end": 32.22222222222222,
-      "from": 800,
-      "to": 967
+      "text": "Check your profile. Your rank sets whether you get JEPES or FITREP.",
+      "start": 30,
+      "end": 35.55555555555556,
+      "from": 900,
+      "to": 1067
      }
     ],
-    "from": 800,
-    "to": 967
+    "from": 900,
+    "to": 1067
    },
    {
     "id": "fw-first",
     "cue": null,
     "outcome": null,
-    "start": 32.22222222222222,
-    "end": 38.888888888888886,
+    "step": "Log your first activity",
+    "start": 35.55555555555556,
+    "end": 42.22222222222222,
     "cards": [
      {
-      "text": "Log one thing you did. One line is enough.",
-      "start": 32.22222222222222,
-      "end": 38.888888888888886,
-      "from": 967,
-      "to": 1167
+      "text": "Log one thing you did. One sentence is enough.",
+      "start": 35.55555555555556,
+      "end": 42.22222222222222,
+      "from": 1067,
+      "to": 1267
      }
     ],
-    "from": 967,
-    "to": 1167
+    "from": 1067,
+    "to": 1267
    },
    {
     "id": "fw-team",
     "cue": null,
     "outcome": null,
-    "start": 38.888888888888886,
-    "end": 46.666666666666664,
+    "step": "Meet your team",
+    "start": 42.22222222222222,
+    "end": 50,
     "cards": [
      {
-      "text": "By Friday, open Team to see your people, your chain of command, and shared goals.",
-      "start": 38.888888888888886,
-      "end": 46.666666666666664,
-      "from": 1167,
-      "to": 1400
+      "text": "By Friday, meet your team: who is on it, and the goals it and its command are working toward.",
+      "start": 42.22222222222222,
+      "end": 50,
+      "from": 1267,
+      "to": 1500
      }
     ],
-    "from": 1167,
-    "to": 1400
+    "from": 1267,
+    "to": 1500
    },
    {
     "id": "first-week-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 46.666666666666664,
-    "end": 52.22222222222222,
+    "step": null,
+    "start": 50,
+    "end": 55.55555555555556,
     "cards": [
      {
       "text": "",
-      "start": 46.666666666666664,
-      "end": 52.22222222222222,
-      "from": 1400,
-      "to": 1567
+      "start": 50,
+      "end": 55.55555555555556,
+      "from": 1500,
+      "to": 1667
      }
     ],
-    "from": 1400,
-    "to": 1567
+    "from": 1500,
+    "to": 1667
    }
   ]
  },
@@ -1430,141 +1492,148 @@
   },
   "fps": 30,
   "beat": 0.7142857142857143,
-  "seconds": 44.285714285714285,
-  "frames": 1329,
+  "seconds": 50.00000000000001,
+  "frames": 1500,
   "scenes": [
    {
     "id": "visibility-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.285714285714286,
+    "end": 8.571428571428571,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Choose who can see it. Only me. Share with unit. See who can see it. What stays private.",
       "start": 0,
-      "end": 4.285714285714286,
+      "end": 8.571428571428571,
       "from": 0,
-      "to": 129
+      "to": 257
      }
     ],
     "from": 0,
-    "to": 129
+    "to": 257
    },
    {
     "id": "v-choose",
     "cue": null,
     "outcome": null,
-    "start": 4.285714285714286,
-    "end": 11.428571428571429,
+    "step": "Choose who can see it",
+    "start": 8.571428571428571,
+    "end": 15.714285714285715,
     "cards": [
      {
       "text": "When you save an entry, you pick who can see it.",
-      "start": 4.285714285714286,
-      "end": 11.428571428571429,
-      "from": 129,
-      "to": 343
+      "start": 8.571428571428571,
+      "end": 15.714285714285715,
+      "from": 257,
+      "to": 471
      }
     ],
-    "from": 129,
-    "to": 343
+    "from": 257,
+    "to": 471
    },
    {
     "id": "v-private",
     "cue": null,
     "outcome": null,
-    "start": 11.428571428571429,
-    "end": 17.142857142857142,
+    "step": "Only me",
+    "start": 15.714285714285715,
+    "end": 20,
     "cards": [
      {
-      "text": "Only me: nobody else can open it. Not your leaders, not the site owner.",
-      "start": 11.428571428571429,
-      "end": 17.142857142857142,
-      "from": 343,
-      "to": 514
+      "text": "Only me: never visible to your leaders or your unit.",
+      "start": 15.714285714285715,
+      "end": 20,
+      "from": 471,
+      "to": 600
      }
     ],
-    "from": 343,
-    "to": 514
+    "from": 471,
+    "to": 600
    },
    {
     "id": "v-unit",
     "cue": null,
     "outcome": null,
-    "start": 17.142857142857142,
-    "end": 22.857142857142858,
+    "step": "Share with unit",
+    "start": 20,
+    "end": 25.714285714285715,
     "cards": [
      {
-      "text": "My unit: it counts on the unit dashboard for leaders over that unit.",
-      "start": 17.142857142857142,
-      "end": 22.857142857142858,
-      "from": 514,
-      "to": 686
+      "text": "Share with unit: leaders who hold the View shared records permission can read it.",
+      "start": 20,
+      "end": 25.714285714285715,
+      "from": 600,
+      "to": 771
      }
     ],
-    "from": 514,
-    "to": 686
+    "from": 600,
+    "to": 771
    },
    {
     "id": "v-says",
     "cue": null,
     "outcome": null,
-    "start": 22.857142857142858,
-    "end": 30,
+    "step": "See who can see it",
+    "start": 25.714285714285715,
+    "end": 32.85714285714286,
     "cards": [
      {
       "text": "Every entry shows who can see it, right at the top.",
-      "start": 22.857142857142858,
-      "end": 30,
-      "from": 686,
-      "to": 900
+      "start": 25.714285714285715,
+      "end": 32.85714285714286,
+      "from": 771,
+      "to": 986
      }
     ],
-    "from": 686,
-    "to": 900
+    "from": 771,
+    "to": 986
    },
    {
     "id": "v-never",
     "cue": null,
     "outcome": null,
-    "start": 30,
-    "end": 38.57142857142857,
+    "step": "What stays private",
+    "start": 32.85714285714286,
+    "end": 44.28571428571429,
     "cards": [
      {
-      "text": "Drafts and career plans are always private.",
-      "start": 30,
-      "end": 34.285714285714285,
-      "from": 900,
-      "to": 1029
+      "text": "Saved forms and drafts from your work are yours alone, and so is your career plan.",
+      "start": 32.85714285714286,
+      "end": 40.00000000000001,
+      "from": 986,
+      "to": 1200
      },
      {
       "text": "When a leader opens your record, that gets logged.",
-      "start": 34.285714285714285,
-      "end": 38.57142857142857,
-      "from": 1029,
-      "to": 1157
+      "start": 40.00000000000001,
+      "end": 44.28571428571429,
+      "from": 1200,
+      "to": 1329
      }
     ],
-    "from": 900,
-    "to": 1157
+    "from": 986,
+    "to": 1329
    },
    {
     "id": "visibility-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 38.57142857142857,
-    "end": 44.285714285714285,
+    "step": null,
+    "start": 44.28571428571429,
+    "end": 50.00000000000001,
     "cards": [
      {
       "text": "",
-      "start": 38.57142857142857,
-      "end": 44.285714285714285,
-      "from": 1157,
-      "to": 1329
+      "start": 44.28571428571429,
+      "end": 50.00000000000001,
+      "from": 1329,
+      "to": 1500
      }
     ],
-    "from": 1157,
-    "to": 1329
+    "from": 1329,
+    "to": 1500
    }
   ]
  },
@@ -1590,134 +1659,141 @@
   },
   "fps": 30,
   "beat": 0.5454545454545454,
-  "seconds": 44.72727272727272,
-  "frames": 1342,
+  "seconds": 46.90909090909091,
+  "frames": 1407,
   "scenes": [
    {
     "id": "import-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.363636363636363,
+    "end": 6.545454545454545,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Bring the spreadsheet. Match the columns. Preview every row. Run the import. Import again safely.",
       "start": 0,
-      "end": 4.363636363636363,
+      "end": 6.545454545454545,
       "from": 0,
-      "to": 131
+      "to": 196
      }
     ],
     "from": 0,
-    "to": 131
+    "to": 196
    },
    {
     "id": "i-bring",
     "cue": null,
     "outcome": null,
-    "start": 4.363636363636363,
-    "end": 10.909090909090908,
+    "step": "Bring the spreadsheet",
+    "start": 6.545454545454545,
+    "end": 13.09090909090909,
     "cards": [
      {
       "text": "Bring in the spreadsheet your section already uses. Your original file isn’t changed.",
-      "start": 4.363636363636363,
-      "end": 10.909090909090908,
-      "from": 131,
-      "to": 327
+      "start": 6.545454545454545,
+      "end": 13.09090909090909,
+      "from": 196,
+      "to": 393
      }
     ],
-    "from": 131,
-    "to": 327
+    "from": 196,
+    "to": 393
    },
    {
     "id": "i-map",
     "cue": null,
     "outcome": null,
-    "start": 10.909090909090908,
-    "end": 17.454545454545453,
+    "step": "Match the columns",
+    "start": 13.09090909090909,
+    "end": 19.636363636363633,
     "cards": [
      {
       "text": "Vantage reads the column headers and guesses what each one is. Fix any it got wrong.",
-      "start": 10.909090909090908,
-      "end": 17.454545454545453,
-      "from": 327,
-      "to": 524
+      "start": 13.09090909090909,
+      "end": 19.636363636363633,
+      "from": 393,
+      "to": 589
      }
     ],
-    "from": 327,
-    "to": 524
+    "from": 393,
+    "to": 589
    },
    {
     "id": "i-preview",
     "cue": null,
     "outcome": null,
-    "start": 17.454545454545453,
-    "end": 22.909090909090907,
+    "step": "Preview every row",
+    "start": 19.636363636363633,
+    "end": 25.090909090909086,
     "cards": [
      {
-      "text": "You see a preview of every row before anything is saved.",
-      "start": 17.454545454545453,
-      "end": 22.909090909090907,
-      "from": 524,
-      "to": 687
+      "text": "Before anything is saved, you see exactly what will happen to every row.",
+      "start": 19.636363636363633,
+      "end": 25.090909090909086,
+      "from": 589,
+      "to": 753
      }
     ],
-    "from": 524,
-    "to": 687
+    "from": 589,
+    "to": 753
    },
    {
     "id": "i-run",
     "cue": null,
     "outcome": null,
-    "start": 22.909090909090907,
-    "end": 32.72727272727272,
+    "step": "Run the import",
+    "start": 25.090909090909086,
+    "end": 34.90909090909091,
     "cards": [
      {
       "text": "Each row becomes an item in the queue, linked back to its row in the file.",
-      "start": 22.909090909090907,
-      "end": 32.72727272727272,
-      "from": 687,
-      "to": 982
+      "start": 25.090909090909086,
+      "end": 34.90909090909091,
+      "from": 753,
+      "to": 1047
      }
     ],
-    "from": 687,
-    "to": 982
+    "from": 753,
+    "to": 1047
    },
    {
     "id": "i-again",
     "cue": null,
     "outcome": null,
-    "start": 32.72727272727272,
-    "end": 39.272727272727266,
+    "step": "Import again safely",
+    "start": 34.90909090909091,
+    "end": 41.45454545454545,
     "cards": [
      {
       "text": "Import the same file again and nothing gets duplicated.",
-      "start": 32.72727272727272,
-      "end": 39.272727272727266,
-      "from": 982,
-      "to": 1178
+      "start": 34.90909090909091,
+      "end": 41.45454545454545,
+      "from": 1047,
+      "to": 1244
      }
     ],
-    "from": 982,
-    "to": 1178
+    "from": 1047,
+    "to": 1244
    },
    {
     "id": "import-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 39.272727272727266,
-    "end": 44.72727272727272,
+    "step": null,
+    "start": 41.45454545454545,
+    "end": 46.90909090909091,
     "cards": [
      {
       "text": "",
-      "start": 39.272727272727266,
-      "end": 44.72727272727272,
-      "from": 1178,
-      "to": 1342
+      "start": 41.45454545454545,
+      "end": 46.90909090909091,
+      "from": 1244,
+      "to": 1407
      }
     ],
-    "from": 1178,
-    "to": 1342
+    "from": 1244,
+    "to": 1407
    }
   ]
  },
@@ -1743,126 +1819,114 @@
   },
   "fps": 30,
   "beat": 0.6666666666666666,
-  "seconds": 38.666666666666664,
-  "frames": 1160,
+  "seconds": 44,
+  "frames": 1320,
   "scenes": [
    {
     "id": "analysis-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4,
+    "end": 8,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Open Analysis. Keep units apart. Read the summary. Fix missing details. Open the entries behind a number.",
       "start": 0,
-      "end": 4,
+      "end": 8,
       "from": 0,
-      "to": 120
+      "to": 240
      }
     ],
     "from": 0,
-    "to": 120
+    "to": 240
    },
    {
     "id": "a-open",
     "cue": null,
     "outcome": null,
-    "start": 4,
-    "end": 9.333333333333332,
+    "step": "Open Analysis",
+    "start": 8,
+    "end": 14.666666666666666,
     "cards": [
      {
-      "text": "The Analysis tab shows what your record actually says before you use it.",
-      "start": 4,
-      "end": 9.333333333333332,
-      "from": 120,
-      "to": 280
+      "text": "Analysis, under Reports & Analytics, shows what your record actually says before you use it.",
+      "start": 8,
+      "end": 14.666666666666666,
+      "from": 240,
+      "to": 440
      }
     ],
-    "from": 120,
-    "to": 280
+    "from": 240,
+    "to": 440
    },
    {
     "id": "a-units",
     "cue": null,
     "outcome": null,
-    "start": 9.333333333333332,
-    "end": 14.666666666666664,
+    "step": "Keep units apart",
+    "start": 14.666666666666666,
+    "end": 20,
     "cards": [
      {
       "text": "Hours, kilometers and dollars are kept separate and never added together.",
-      "start": 9.333333333333332,
-      "end": 14.666666666666664,
-      "from": 280,
-      "to": 440
+      "start": 14.666666666666666,
+      "end": 20,
+      "from": 440,
+      "to": 600
      }
     ],
-    "from": 280,
-    "to": 440
+    "from": 440,
+    "to": 600
    },
    {
     "id": "a-summary",
     "cue": null,
     "outcome": null,
-    "start": 14.666666666666664,
-    "end": 21.33333333333333,
+    "step": "Read the summary",
+    "start": 20,
+    "end": 26.666666666666664,
     "cards": [
      {
-      "text": "The summary shows how often you log, your longest gap, and where your pace puts you.",
-      "start": 14.666666666666664,
-      "end": 21.33333333333333,
-      "from": 440,
-      "to": 640
+      "text": "The summary shows how often you log, your longest gap, and whether a few entries carry the total.",
+      "start": 20,
+      "end": 26.666666666666664,
+      "from": 600,
+      "to": 800
      }
     ],
-    "from": 440,
-    "to": 640
+    "from": 600,
+    "to": 800
    },
    {
     "id": "a-coverage",
     "cue": null,
     "outcome": null,
-    "start": 21.33333333333333,
-    "end": 27.999999999999993,
+    "step": "Fix missing details",
+    "start": 26.666666666666664,
+    "end": 33.33333333333333,
     "cards": [
      {
       "text": "Coverage points out entries missing details, so you can fix them before a report uses them.",
-      "start": 21.33333333333333,
-      "end": 27.999999999999993,
-      "from": 640,
-      "to": 840
+      "start": 26.666666666666664,
+      "end": 33.33333333333333,
+      "from": 800,
+      "to": 1000
      }
     ],
-    "from": 640,
-    "to": 840
+    "from": 800,
+    "to": 1000
    },
    {
     "id": "a-behind",
     "cue": null,
     "outcome": null,
-    "start": 27.999999999999993,
-    "end": 33.33333333333333,
-    "cards": [
-     {
-      "text": "Click any number on Today to see the entries behind it.",
-      "start": 27.999999999999993,
-      "end": 33.33333333333333,
-      "from": 840,
-      "to": 1000
-     }
-    ],
-    "from": 840,
-    "to": 1000
-   },
-   {
-    "id": "analysis-end",
-    "cue": "resolve",
-    "outcome": null,
+    "step": "Open the entries behind a number",
     "start": 33.33333333333333,
     "end": 38.666666666666664,
     "cards": [
      {
-      "text": "",
+      "text": "On Today, click a total to see the entries behind it.",
       "start": 33.33333333333333,
       "end": 38.666666666666664,
       "from": 1000,
@@ -1871,6 +1935,25 @@
     ],
     "from": 1000,
     "to": 1160
+   },
+   {
+    "id": "analysis-end",
+    "cue": "resolve",
+    "outcome": null,
+    "step": null,
+    "start": 38.666666666666664,
+    "end": 44,
+    "cards": [
+     {
+      "text": "",
+      "start": 38.666666666666664,
+      "end": 44,
+      "from": 1160,
+      "to": 1320
+     }
+    ],
+    "from": 1160,
+    "to": 1320
    }
   ]
  },
@@ -1896,123 +1979,129 @@
   },
   "fps": 30,
   "beat": 0.75,
-  "seconds": 40.5,
-  "frames": 1215,
+  "seconds": 43.5,
+  "frames": 1305,
   "scenes": [
    {
     "id": "counseling-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.5,
+    "end": 6,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Record a counseling. Finalize it. The Marine acknowledges. Both see one record.",
       "start": 0,
-      "end": 4.5,
+      "end": 6,
       "from": 0,
-      "to": 135
+      "to": 180
      }
     ],
     "from": 0,
-    "to": 135
+    "to": 180
    },
    {
     "id": "c-record",
     "cue": null,
     "outcome": null,
-    "start": 4.5,
-    "end": 15,
+    "step": "Record a counseling",
+    "start": 6,
+    "end": 16.5,
     "cards": [
      {
       "text": "Record a counseling from the Marine’s page: what went well, what to work on, and goals.",
-      "start": 4.5,
-      "end": 15,
-      "from": 135,
-      "to": 450
+      "start": 6,
+      "end": 16.5,
+      "from": 180,
+      "to": 495
      }
     ],
-    "from": 135,
-    "to": 450
+    "from": 180,
+    "to": 495
    },
    {
     "id": "c-save",
     "cue": null,
     "outcome": null,
-    "start": 15,
-    "end": 21,
+    "step": "Finalize it",
+    "start": 16.5,
+    "end": 24,
     "cards": [
      {
-      "text": "Once it’s saved, it’s on their record with the date and your name.",
-      "start": 15,
-      "end": 21,
-      "from": 450,
-      "to": 630
+      "text": "Finalize it and it goes on their record with the date and your name. Until then, only you see the draft.",
+      "start": 16.5,
+      "end": 24,
+      "from": 495,
+      "to": 720
      }
     ],
-    "from": 450,
-    "to": 630
+    "from": 495,
+    "to": 720
    },
    {
     "id": "c-ack",
     "cue": null,
     "outcome": null,
-    "start": 21,
-    "end": 30,
+    "step": "The Marine acknowledges",
+    "start": 24,
+    "end": 33,
     "cards": [
      {
-      "text": "They open it under Career and acknowledge it.",
-      "start": 21,
-      "end": 25.5,
-      "from": 630,
-      "to": 765
+      "text": "They open it under Records and acknowledge it.",
+      "start": 24,
+      "end": 28.5,
+      "from": 720,
+      "to": 855
      },
      {
       "text": "Acknowledging means they read it. It doesn’t mean they agree.",
-      "start": 25.5,
-      "end": 30,
-      "from": 765,
-      "to": 900
+      "start": 28.5,
+      "end": 33,
+      "from": 855,
+      "to": 990
      }
     ],
-    "from": 630,
-    "to": 900
+    "from": 720,
+    "to": 990
    },
    {
     "id": "c-both",
     "cue": null,
     "outcome": null,
-    "start": 30,
-    "end": 34.5,
+    "step": "Both see one record",
+    "start": 33,
+    "end": 37.5,
     "cards": [
      {
       "text": "You both see the same record, marked acknowledged.",
-      "start": 30,
-      "end": 34.5,
-      "from": 900,
-      "to": 1035
+      "start": 33,
+      "end": 37.5,
+      "from": 990,
+      "to": 1125
      }
     ],
-    "from": 900,
-    "to": 1035
+    "from": 990,
+    "to": 1125
    },
    {
     "id": "counseling-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 34.5,
-    "end": 40.5,
+    "step": null,
+    "start": 37.5,
+    "end": 43.5,
     "cards": [
      {
       "text": "",
-      "start": 34.5,
-      "end": 40.5,
-      "from": 1035,
-      "to": 1215
+      "start": 37.5,
+      "end": 43.5,
+      "from": 1125,
+      "to": 1305
      }
     ],
-    "from": 1035,
-    "to": 1215
+    "from": 1125,
+    "to": 1305
    }
   ]
  },
@@ -2038,134 +2127,141 @@
   },
   "fps": 30,
   "beat": 0.625,
-  "seconds": 53.75,
-  "frames": 1613,
+  "seconds": 60,
+  "frames": 1800,
   "scenes": [
    {
     "id": "setup-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 3.75,
+    "end": 8.75,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Create the first account. Open the console. Decide who may look inside. Build your chain of command. Add people.",
       "start": 0,
-      "end": 3.75,
+      "end": 8.75,
       "from": 0,
-      "to": 113
+      "to": 263
      }
     ],
     "from": 0,
-    "to": 113
+    "to": 263
    },
    {
     "id": "su-first",
     "cue": null,
     "outcome": null,
-    "start": 3.75,
-    "end": 15,
+    "step": "Create the first account",
+    "start": 8.75,
+    "end": 22.5,
     "cards": [
      {
-      "text": "On first launch, create the owner account and your first unit.",
-      "start": 3.75,
-      "end": 15,
-      "from": 113,
-      "to": 450
+      "text": "On first launch, create the first Lead Vantage Administrator account and the first Unit Instance.",
+      "start": 8.75,
+      "end": 22.5,
+      "from": 263,
+      "to": 675
      }
     ],
-    "from": 113,
-    "to": 450
+    "from": 263,
+    "to": 675
    },
    {
     "id": "su-console",
     "cue": null,
     "outcome": null,
-    "start": 15,
-    "end": 21.25,
+    "step": "Open the console",
+    "start": 22.5,
+    "end": 28.75,
     "cards": [
      {
-      "text": "The Owner console is where you manage settings, accounts, units, email, retention and backups.",
-      "start": 15,
-      "end": 21.25,
-      "from": 450,
-      "to": 638
+      "text": "The Unit Manager console runs your Unit Instance: its people, units, roles, retention and settings.",
+      "start": 22.5,
+      "end": 28.75,
+      "from": 675,
+      "to": 863
      }
     ],
-    "from": 450,
-    "to": 638
+    "from": 675,
+    "to": 863
    },
    {
     "id": "su-settings",
     "cue": null,
     "outcome": null,
-    "start": 21.25,
-    "end": 28.75,
+    "step": "Decide who may look inside",
+    "start": 28.75,
+    "end": 35,
     "cards": [
      {
-      "text": "Get settings right before anyone else signs in, starting with whether people can sign themselves up.",
-      "start": 21.25,
-      "end": 28.75,
-      "from": 638,
-      "to": 863
+      "text": "Under Settings, Vantage support looks inside your Unit Instance only after a Lead Unit Manager approves.",
+      "start": 28.75,
+      "end": 35,
+      "from": 863,
+      "to": 1050
      }
     ],
-    "from": 638,
-    "to": 863
+    "from": 863,
+    "to": 1050
    },
    {
     "id": "su-units",
     "cue": null,
     "outcome": null,
-    "start": 28.75,
-    "end": 38.75,
+    "step": "Build your chain of command",
+    "start": 35,
+    "end": 45,
     "cards": [
      {
-      "text": "Build your chain of command. Teams go under their command, and permissions flow down, not up.",
-      "start": 28.75,
-      "end": 38.75,
-      "from": 863,
-      "to": 1163
+      "text": "Build your chain of command under Units and teams. A leader holds every permission in their unit and the units beneath it.",
+      "start": 35,
+      "end": 45,
+      "from": 1050,
+      "to": 1350
      }
     ],
-    "from": 863,
-    "to": 1163
+    "from": 1050,
+    "to": 1350
    },
    {
     "id": "su-people",
     "cue": null,
     "outcome": null,
-    "start": 38.75,
-    "end": 48.75,
+    "step": "Add people",
+    "start": 45,
+    "end": 55,
     "cards": [
      {
-      "text": "Add people by invite, by importing a roster, or by emailing everyone their sign-in details.",
-      "start": 38.75,
-      "end": 48.75,
-      "from": 1163,
-      "to": 1463
+      "text": "Import your roster under People, then email everyone their username and a link to choose a password.",
+      "start": 45,
+      "end": 55,
+      "from": 1350,
+      "to": 1650
      }
     ],
-    "from": 1163,
-    "to": 1463
+    "from": 1350,
+    "to": 1650
    },
    {
     "id": "setup-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 48.75,
-    "end": 53.75,
+    "step": null,
+    "start": 55,
+    "end": 60,
     "cards": [
      {
       "text": "",
-      "start": 48.75,
-      "end": 53.75,
-      "from": 1463,
-      "to": 1613
+      "start": 55,
+      "end": 60,
+      "from": 1650,
+      "to": 1800
      }
     ],
-    "from": 1463,
-    "to": 1613
+    "from": 1650,
+    "to": 1800
    }
   ]
  },
@@ -2191,134 +2287,141 @@
   },
   "fps": 30,
   "beat": 0.6976744186046512,
-  "seconds": 46.04651162790698,
-  "frames": 1381,
+  "seconds": 50.23255813953489,
+  "frames": 1507,
   "scenes": [
    {
     "id": "governance-title",
     "cue": "hit",
     "outcome": null,
+    "step": null,
     "start": 0,
-    "end": 4.186046511627907,
+    "end": 6.976744186046512,
     "cards": [
      {
-      "text": "",
+      "text": "In this guide: Turn on retention. Preview deletions. Place a legal hold. Read the privacy inventory. Export it.",
       "start": 0,
-      "end": 4.186046511627907,
+      "end": 6.976744186046512,
       "from": 0,
-      "to": 126
+      "to": 209
      }
     ],
     "from": 0,
-    "to": 126
+    "to": 209
    },
    {
     "id": "g-sched",
     "cue": null,
     "outcome": null,
-    "start": 4.186046511627907,
-    "end": 13.953488372093023,
+    "step": "Turn on retention",
+    "start": 6.976744186046512,
+    "end": 16.74418604651163,
     "cards": [
      {
       "text": "Retention is off until you turn it on, one record type at a time. Each schedule lists its authority.",
-      "start": 4.186046511627907,
-      "end": 13.953488372093023,
-      "from": 126,
-      "to": 419
+      "start": 6.976744186046512,
+      "end": 16.74418604651163,
+      "from": 209,
+      "to": 502
      }
     ],
-    "from": 126,
-    "to": 419
+    "from": 209,
+    "to": 502
    },
    {
     "id": "g-preview",
     "cue": null,
     "outcome": null,
-    "start": 13.953488372093023,
-    "end": 19.53488372093023,
+    "step": "Preview deletions",
+    "start": 16.74418604651163,
+    "end": 22.325581395348838,
     "cards": [
      {
       "text": "Preview what would be deleted before anything runs.",
-      "start": 13.953488372093023,
-      "end": 19.53488372093023,
-      "from": 419,
-      "to": 586
+      "start": 16.74418604651163,
+      "end": 22.325581395348838,
+      "from": 502,
+      "to": 670
      }
     ],
-    "from": 419,
-    "to": 586
+    "from": 502,
+    "to": 670
    },
    {
     "id": "g-hold",
     "cue": null,
     "outcome": null,
-    "start": 19.53488372093023,
-    "end": 27.906976744186046,
+    "step": "Place a legal hold",
+    "start": 22.325581395348838,
+    "end": 30.697674418604652,
     "cards": [
      {
       "text": "A legal hold blocks any deletion it covers, even if a schedule says otherwise.",
-      "start": 19.53488372093023,
-      "end": 27.906976744186046,
-      "from": 586,
-      "to": 837
+      "start": 22.325581395348838,
+      "end": 30.697674418604652,
+      "from": 670,
+      "to": 921
      }
     ],
-    "from": 586,
-    "to": 837
+    "from": 670,
+    "to": 921
    },
    {
     "id": "g-inventory",
     "cue": null,
     "outcome": null,
-    "start": 27.906976744186046,
-    "end": 34.883720930232556,
+    "step": "Read the privacy inventory",
+    "start": 30.697674418604652,
+    "end": 39.06976744186046,
     "cards": [
      {
-      "text": "The privacy inventory is built from the live database, so it stays current.",
-      "start": 27.906976744186046,
-      "end": 34.883720930232556,
-      "from": 837,
-      "to": 1047
+      "text": "The privacy inventory is built from the live database every time you open it, so it stays current.",
+      "start": 30.697674418604652,
+      "end": 39.06976744186046,
+      "from": 921,
+      "to": 1172
      }
     ],
-    "from": 837,
-    "to": 1047
+    "from": 921,
+    "to": 1172
    },
    {
     "id": "g-export",
     "cue": null,
     "outcome": null,
-    "start": 34.883720930232556,
-    "end": 40.46511627906977,
+    "step": "Export it",
+    "start": 39.06976744186046,
+    "end": 44.651162790697676,
     "cards": [
      {
       "text": "Export it for your privacy impact assessment.",
-      "start": 34.883720930232556,
-      "end": 40.46511627906977,
-      "from": 1047,
-      "to": 1214
+      "start": 39.06976744186046,
+      "end": 44.651162790697676,
+      "from": 1172,
+      "to": 1340
      }
     ],
-    "from": 1047,
-    "to": 1214
+    "from": 1172,
+    "to": 1340
    },
    {
     "id": "governance-end",
     "cue": "resolve",
     "outcome": null,
-    "start": 40.46511627906977,
-    "end": 46.04651162790698,
+    "step": null,
+    "start": 44.651162790697676,
+    "end": 50.23255813953489,
     "cards": [
      {
       "text": "",
-      "start": 40.46511627906977,
-      "end": 46.04651162790698,
-      "from": 1214,
-      "to": 1381
+      "start": 44.651162790697676,
+      "end": 50.23255813953489,
+      "from": 1340,
+      "to": 1507
      }
     ],
-    "from": 1214,
-    "to": 1381
+    "from": 1340,
+    "to": 1507
    }
   ]
  }

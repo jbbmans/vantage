@@ -1,42 +1,47 @@
 WEBVTT
 
 1
-00:00:00.000 --> 00:00:04.364
-[Music]
+00:00:00.000 --> 00:00:04.423
+In this guide: Bring the spreadsheet.
+Match the columns. Preview every row.
 
 2
-00:00:04.364 --> 00:00:08.727
+00:00:04.423 --> 00:00:06.545
+Run the import. Import again safely.
+
+3
+00:00:06.545 --> 00:00:10.909
 Bring in the spreadsheet your
 section already uses. Your
 
-3
-00:00:08.727 --> 00:00:10.909
+4
+00:00:10.909 --> 00:00:13.091
 original file isn’t changed.
 
-4
-00:00:10.909 --> 00:00:15.168
+5
+00:00:13.091 --> 00:00:17.349
 Vantage reads the column
 headers and guesses what each
 
-5
-00:00:15.168 --> 00:00:17.455
+6
+00:00:17.349 --> 00:00:19.636
 one is. Fix any it got wrong.
 
-6
-00:00:17.455 --> 00:00:22.909
-You see a preview of every
-row before anything is saved.
-
 7
-00:00:22.909 --> 00:00:32.727
+00:00:19.636 --> 00:00:25.091
+Before anything is saved, you see
+exactly what will happen to every row.
+
+8
+00:00:25.091 --> 00:00:34.909
 Each row becomes an item in the queue,
 linked back to its row in the file.
 
-8
-00:00:32.727 --> 00:00:39.273
+9
+00:00:34.909 --> 00:00:41.455
 Import the same file again
 and nothing gets duplicated.
 
-9
-00:00:39.273 --> 00:00:44.727
+10
+00:00:41.455 --> 00:00:46.909
 [Music ends]

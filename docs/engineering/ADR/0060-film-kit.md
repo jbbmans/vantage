@@ -29,6 +29,9 @@ different rules:
 
 ### 1. One look
 
+(Amended 2026-12-05 by [ADR-0061](0061-films-as-tutorials.md): the plate and masthead gave way to a stage the camera
+moves, a tracker and a caption panel; the chapters open on the steps they cover.)
+
 `film/src/kit/look.tsx` holds the look every film uses: the navy ground, the gold piping, the application in one plate
 with a gold hairline and no browser chrome, the masthead (the scene's eyebrow, one mark per step, the count, and
 "Demo data" while the application is on screen), the card's words above the plate, the title card and the end card.
@@ -37,6 +40,9 @@ chapters' backdrop, kicker, demo tag and palette are removed. Titles are set in 
 1.1, unmodified), which ships in `film/fonts/` so every machine renders the same serif.
 
 ### 2. One edit
+
+(Amended 2026-12-05 by [ADR-0061](0061-films-as-tutorials.md): a chapter's opening card lists its steps and is timed
+like any other card.)
 
 `film/src/kit/standard.ts` `EDIT`: a card stays up 1.1 s plus 0.3 s a word, never under 2.4 s, rounded up to the next
 half bar of the film's tempo. Title card 3.6 s, end card 4.6 s, takes dissolving over 10 frames and the end fading over
