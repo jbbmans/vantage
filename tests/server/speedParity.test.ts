@@ -1,6 +1,6 @@
 /**
  * The speed work of ADR-0056 changes how figures are worked out, not what they are. Each rewrite is checked here against
- * the code it replaced (main at c9bedc6), kept below as the reference: the metric engine and the unit figures, goal
+ * the code it replaced (main at 30835d3), kept below as the reference: the metric engine and the unit figures, goal
  * progress read once per source, and the handoff lists built with every scope at once. Random entries (spans, ongoing,
  * undated, deleted, private and shared, several units, every aggregation, filters, windows that cut a span) give
  * identical answers. Two orders the old statements left to the query plan are now named, and the reference names them
@@ -36,7 +36,7 @@ import { DEFAULT_METRICS, isSummable, type MetricsConfig } from '../../shared/co
 import type { AppContext, SessionUser } from '../../server/context.ts';
 import type { GoalProgress } from '../../shared/types.ts';
 
-// The reference: the engine, the unit figures, goal progress and the handoff lists as they were on main at c9bedc6.
+// The reference: the engine, the unit figures, goal progress and the handoff lists as they were on main at 30835d3.
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null;

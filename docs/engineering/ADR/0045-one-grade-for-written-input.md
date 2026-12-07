@@ -5,7 +5,7 @@ for every output), [docs/product/NARRATIVE_WRITER.md](../../product/NARRATIVE_WR
 
 ## Context
 
-Read on `4503096` and run over five ordinary entries:
+Read on `01fc9a8` and run over five ordinary entries:
 
 - **Two scales for the same text.** The narrative the writer wrote was graded by `reviewWriting` on areas 25,
   outcomes 25, numbers 20, openings 15, length 15. Pressing **Edit text** put the same text in the box, and the studio

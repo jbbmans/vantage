@@ -8,9 +8,9 @@ and the service archive wait in the one export line and are decided again as the
 
 ## Context
 
-The security review `Vantage_MCEN_Security_Review_and_Coding_Plan.pdf` (17 November 2026, made at `d8471cb`) confirmed
+The security review `Vantage_MCEN_Security_Review_and_Coding_Plan.pdf` (17 November 2026, made at `03dcdb3`) confirmed
 six findings and asked that their fixes come first (its Stage 1: C01 to C05 and C26). Every cited line was read again
-on `2d83940`, where all six were still present:
+on `ba03b8f`, where all six were still present:
 
 | Finding | What happened |
 |---|---|

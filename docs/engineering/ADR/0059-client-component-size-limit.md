@@ -5,7 +5,7 @@
 
 ## Context
 
-Read on `16332cf`. The client (`src/`) held 594 top-level components. Some had grown with every feature that touched
+Read on `c252a3e`. The client (`src/`) held 594 top-level components. Some had grown with every feature that touched
 them: the shell's `Shell` ran to 419 lines, the work queue's `Workbench` to 440 and the sign-in screen's `Login` to 376,
 and `WorkItemPage.tsx` held 1,106 lines in one file. A change to one part of such a component meant reading all of it,
 and nothing stopped one from growing further.
@@ -62,7 +62,7 @@ Nothing a person sees or does changes.
 
 ## Verification
 
-- `npm run lint` with the two rules: no finding. Run over `16332cf`'s `src/`, the same rules report 46 (the 30
+- `npm run lint` with the two rules: no finding. Run over `c252a3e`'s `src/`, the same rules report 46 (the 30
   functions and 16 files above).
 - The exports of all 36 entry files, with their types, compared with the compiler: the same, but for `Career.tsx`'s
   draft types, now declared in `career/drafts.ts` and named by that path.

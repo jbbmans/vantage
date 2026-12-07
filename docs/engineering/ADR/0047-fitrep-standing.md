@@ -6,7 +6,7 @@
 
 ## Context
 
-Read on `7be00d3`:
+Read on `575d8bf`:
 
 - The FITREP side of Readiness held PFT, CFT, the rifle, the belt, PME and the reporting period's end, and an
   "Attribute coverage" panel that counted, for each of the fourteen attributes, how many entries the writer read as
@@ -108,6 +108,6 @@ the projection counting the report in its own profile and each target giving bac
 13 or 14 observed, and "No RV yet" under three; evidence levels, the period window (ongoing and spanning work, a period end before its start) and an award for an earlier period; the body schema; the structural
 test; routes (owner only, 404 for another's, version required and conflicting, a field left out kept, a leader reads shared only and is audited, a peer and
 an outsider refused) and the personal export (JSON, workbook sheet, ZIP CSV, counts), and an import of it naming the reports as staying in the export. `migrations.test.ts` (045), `databaseFixtures.test.ts` (a fixture frozen
-from `7be00d3` at schema 44), `writer.test.ts`, `shared.test.ts`, and `tests/browser/60-fitrep-standing.spec.ts`, which also holds a quick Share then
+from `575d8bf` at schema 44), `writer.test.ts`, `shared.test.ts`, and `tests/browser/60-fitrep-standing.spec.ts`, which also holds a quick Share then
 Stop sharing to no refusal, and focus after a removal: to Add a report when it would be lost, kept where the Marine
 moved it otherwise.

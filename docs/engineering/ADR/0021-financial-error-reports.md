@@ -14,7 +14,7 @@ Changed, Status Changed); metrics (total count, dollar value, by type, by unit, 
 resolution rate, recurrence, persistent errors, value resolved, resolution velocity); and every KPI drilling to its
 source records. An error snapshot never silently overwrites history.
 
-What main held before this decision (at `7fa756d`):
+What main held before this decision (at `56d58f2`):
 
 - **Spreadsheet intake** (`server/services/intake.ts`): upload (size, quota, magic bytes, malware scan, withheld per
   Unit Instance by ADR-0014), inspect, header row and key columns (damaged identifiers and duplicates refused), map,

@@ -8,7 +8,7 @@ Instance boundary), [ADR-0035](0035-fresh-authority-across-waits.md) (authority 
 
 ## Context
 
-Read on `cf82fa9`:
+Read on `0dd559f`:
 
 - `/reports/analysis` read `?user=` and `?unit=`, but nothing in the app built such a link: a leader reached another
   Marine's Analysis only by typing its address. It opened on the saved view whatever the link said.

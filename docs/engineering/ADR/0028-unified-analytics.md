@@ -16,7 +16,7 @@ The requirement for unified analytics reads:
   exist". Reporting: "graphs print; render charts clearly; underlying metrics traceable".
 - Recharts is named as a dependency to add only if the current chart system is inadequate.
 
-What main held before this decision (at `7f1b203`):
+What main held before this decision (at `f873765`):
 
 - **Two chart components** in `src/components/charts/index.tsx`: `AreaChart` (an SVG line over months, a hover
   tooltip, one `role="img"` label for the whole chart) and `BarList` (labelled bars). Four pages used them: the Unit

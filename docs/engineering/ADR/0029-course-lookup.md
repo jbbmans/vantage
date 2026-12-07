@@ -13,7 +13,7 @@ The requirement for MCeLE course lookup reads:
 > from an unofficial public list merely because it is easy to scrape. If no approved source is available, provide manual
 > entry and mark the value as manual.
 
-What main held before this decision (at `8862e95`):
+What main held before this decision (at `7adbf13`):
 
 - A training (`trainings`) had a title, type, hours, provider, status, notes and a timeframe. It had no course code and no
   CEUs. It is written by `createRecord` / `updateRecord` (`server/services/records.ts`), by a move from another record

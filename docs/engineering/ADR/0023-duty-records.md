@@ -18,7 +18,7 @@ pending review, then approve, return or reject; self-entered duty does not count
 points kept apart; overrides need authority and a reason; scoring versioned by effective date; and historical scores
 never silently recalculated.
 
-What main held before this decision (at `9e7e0ba`):
+What main held before this decision (at `8bda54c`):
 
 - **Duty types** (`duty_types`, ADR-0012): each Unit Instance's catalogue, with codes, retired rather than deleted.
 - **Scoring versions** (`duty_scoring_policies`, ADR-0012, brought forward from the duty approval work): immutable

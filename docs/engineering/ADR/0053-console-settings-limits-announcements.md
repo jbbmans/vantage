@@ -8,7 +8,7 @@ scheduled ahead only
 
 ## Context
 
-Read on `4e14a97`:
+Read on `0665894`:
 
 - Platform settings are one JSON blob (`meta.runtime`, `server/runtime.ts`), changed by `PUT /api/platform/runtime`
   (`platform.settings`). Its audit entry, `edit_configuration`, cuts text to 40 characters and names lists and objects

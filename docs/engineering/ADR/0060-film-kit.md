@@ -6,7 +6,7 @@ current look), `docs/design/DESIGN_SYSTEM.md` (dress blues) · **Amends:** ADR-0
 
 ## Context
 
-Read on `e0184dd`. The trailer and the thirteen Field guide chapters were made by the same pipeline (`film/`) but to
+Read on `0bd848d`. The trailer and the thirteen Field guide chapters were made by the same pipeline (`film/`) but to
 different rules:
 
 - **Two looks.** The trailer had dress blues of its own (`film/src/trailer/Trailer.tsx`); the chapters kept the look

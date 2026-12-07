@@ -13,7 +13,7 @@ secondary unit, team or fire team, supervisor, leadership chain, Vantage roles, 
 status, check-in, assignment start and end, training, education, awards, counseling, duty, goals and work/performance
 links. History is to be preserved and bulk operations supported.
 
-What main held before this decision (at `34600b6`):
+What main held before this decision (at `466d968`):
 
 - **Who the Marine is** lived on `users`: name, rank (grade from `ranks`), MOS and EAS, set by the person, by a leader
   (PUT /api/org/team/:id/profile) or by the personnel feed (`personnel_roster`, ADR-0009). Changes left nothing but

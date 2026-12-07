@@ -196,7 +196,7 @@ test('the backup script refuses a copy that fails its check, removes it, and say
   const dir = mkdtempSync(join(tmpdir(), 'vantage-verified-'));
   try {
     const live = join(dir, 'vantage.db');
-    copyFileSync(join(FIXTURE_DIR, 'main-caebfab.db'), live);
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
     damagePages(live);
     const recorded = (() => { const d = new Database(live, { readonly: true }); try { return (d.prepare("SELECT value FROM meta WHERE key = 'backup_history'").get() as { value: string } | undefined)?.value ?? null; } finally { d.close(); } })();
     const dest = join(dir, 'nightly.db');
@@ -478,7 +478,7 @@ test('the backup script says a live database newer than this build is for the bu
   const dir = mkdtempSync(join(tmpdir(), 'vantage-verified-'));
   try {
     const live = join(dir, 'vantage.db');
-    copyFileSync(join(FIXTURE_DIR, 'main-caebfab.db'), live);
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
     const d = new Database(live);
     try { d.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION + 1)); } finally { d.close(); }
     const dest = join(dir, 'nightly.db');
@@ -494,7 +494,7 @@ test('a restore over a database whose accounts cannot be read is authorized by t
   const dir = mkdtempSync(join(tmpdir(), 'vantage-verified-'));
   try {
     const live = join(dir, 'vantage.db');
-    copyFileSync(join(FIXTURE_DIR, 'main-caebfab.db'), live);
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
     const good = join(dir, 'good.db');
     assert.equal(run(['scripts/backup.ts', good], envFor(live)).status, 0);
     // A change to someone's authority after the backup, which a restore undoes and lists by whom it was about.
@@ -531,7 +531,7 @@ test('a drill goes on when what a restore would undo cannot be read from the liv
   const dir = mkdtempSync(join(tmpdir(), 'vantage-verified-'));
   try {
     const live = join(dir, 'vantage.db');
-    copyFileSync(join(FIXTURE_DIR, 'main-caebfab.db'), live);
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
     const good = join(dir, 'good.db');
     assert.equal(run(['scripts/backup.ts', good], envFor(live)).status, 0);
     // Enough entries after the backup to fill many pages of the trail, then one of those pages damaged: the newest entry
@@ -565,7 +565,7 @@ test('a stop while a restore copies the database it replaces, byte by byte, remo
   const dir = mkdtempSync(join(tmpdir(), 'vantage-verified-'));
   try {
     const live = join(dir, 'vantage.db');
-    copyFileSync(join(FIXTURE_DIR, 'main-caebfab.db'), live);
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
     const good = join(dir, 'good.db');
     assert.equal(run(['scripts/backup.ts', good], envFor(live)).status, 0);
     const before = sha256File(live);
@@ -606,7 +606,7 @@ test('a trail that cannot be read through is a trail that does not verify, never
   const config = { secret: SECRET, previousSecrets: [] as string[] };
   const variant = (name: string, change: (d: Database.Database) => void) => {
     const file = join(dir, name);
-    copyFileSync(join(FIXTURE_DIR, 'main-caebfab.db'), file);
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), file);
     const d = new Database(file);
     try { d.pragma('foreign_keys = OFF'); change(d); } finally { d.close(); }
     return file;

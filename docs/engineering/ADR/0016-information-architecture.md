@@ -12,7 +12,7 @@ progressive disclosure; standardizing common actions; preserving keyboard effici
 responsive behaviour. The UX definition of done lists twelve things a new user should be able to tell quickly, from
 what Vantage is to how to find help.
 
-What main held before this decision (at `15e37d0`):
+What main held before this decision (at `17dd141`):
 
 - **One menu config already drove everything.** `src/config/nav.ts` fed the rail, the phone drawer, the tab bar,
   ⌘K, the G-key shortcuts, the header breadcrumb and the document title. Old addresses already redirected through

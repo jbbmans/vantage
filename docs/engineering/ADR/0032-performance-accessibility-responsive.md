@@ -16,7 +16,7 @@ The requirement for performance, accessibility and responsive MCEN UX reads:
 > efficient queries, lazy loading where appropriate. Maintain WCAG 2.2 AA. Test: keyboard, focus, labels, errors, charts,
 > responsive layout. Use Playwright + axe.
 
-Main at `93a91ea` was measured before any change, on a seeded database at MCEN scale (a battalion of about 1,000
+Main at `d706396` was measured before any change, on a seeded database at MCEN scale (a battalion of about 1,000
 Marines, five years of records, up to 1M audit entries) and on the built app in Chromium at 320, 390, 768 and 1280 px,
 light and dark. What mattered most:
 
