@@ -7,11 +7,14 @@ import { closeAuditSink } from './services/auditSink.ts';
 import { writeLineage } from './services/recovery.ts';
 import { readCrls, crlStamp } from './auth/crl.ts';
 import { sweepSpools } from './lib/spool.ts';
+import { acquireWriterLease } from './db/writerLease.ts';
 
 const config = loadConfig();
 // A file a stopped process was drawing for download holds someone's records: what an earlier run left is removed (ADR-0057).
 sweepSpools();
 const ctx = createContext(config);
+// One server per database: a second start waits for the first to stop, and is refused if it does not (VANTAGE-ARC-004).
+const lease = await acquireWriterLease(ctx.db);
 const app = createApp(ctx);
 const stopSchedulers = startSchedulers(ctx);
 
@@ -64,7 +67,7 @@ const shutdown = (signal: string) => () => {
   console.log(`${signal} received, shutting down.`);
   stopSchedulers();
   // The lineage notes the last entry written, so a restore from any backup older than this stop is told apart (ADR-0014).
-  server.close(() => { closeAuditSink(ctx); try { writeLineage(ctx); } catch {} try { ctx.db.close(); } catch {} process.exit(0); });
+  server.close(() => { closeAuditSink(ctx); try { writeLineage(ctx); } catch {} lease.release(); try { ctx.db.close(); } catch {} process.exit(0); });
   setTimeout(() => process.exit(1), 10_000).unref();
 };
 process.on('SIGTERM', shutdown('SIGTERM'));
