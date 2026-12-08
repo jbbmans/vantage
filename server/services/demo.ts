@@ -606,6 +606,7 @@ export function purgeWorkspace(ctx: AppContext, wsId: string) {
   const ws = ctx.db.prepare('SELECT * FROM demo_workspaces WHERE id = ?').get(wsId) as WorkspaceRow | undefined;
   if (!ws) return;
   const users = (ctx.db.prepare('SELECT id FROM users WHERE demo_workspace_id = ?').all(wsId) as Array<{ id: string }>).map((u) => u.id);
+  if (ctx.db.inTransaction) throw new Error('Removing a demo workspace cannot run inside a transaction: foreign keys cannot be switched off there.');
   const db = ctx.db;
   db.pragma('foreign_keys = OFF');
   try {
