@@ -15,7 +15,7 @@ Take a consistent copy of the SQLite file (SQLite's online backup API, safe whil
 every upgrade, and store it somewhere the data classification allows. Render disks are not backed up for you.
 
 - **On the server** (the way to do it on an accredited host): `VANTAGE_DB=/data/vantage.db node scripts/backup.ts /backups/vantage-$(date +%F).db`. The copy is one self-contained file, readable by its owner only from its first page (a copy that fails is removed), and a directory the script makes for it is the service account's alone; the script prints the newest audit entry it holds. Encrypt it before it leaves the host.
-- **From the browser**: **Vantage Administrator console → Backup and restore → Download backup** (Lead Vantage Administrators). Every other Lead Vantage Administrator is notified each time a backup or service archive is downloaded. Set `VANTAGE_BROWSER_BACKUPS=false` to close this path where policy requires backups to stay on the server.
+- **From the browser**, only where `VANTAGE_BROWSER_BACKUPS=true` is set (it is off by default): **Vantage Administrator console → Backup and restore → Download backup** (Lead Vantage Administrators). Every other Lead Vantage Administrator is notified each time a backup or service archive is downloaded. Set `VANTAGE_BROWSER_BACKUPS=false` to close this path where policy requires backups to stay on the server.
 
 Every copy is checked before it counts (ADR-0041): SQLite's full integrity check, one self-contained file with no
 write-ahead log beside it, a Vantage schema this build knows, and the audit trail verifying when the script has

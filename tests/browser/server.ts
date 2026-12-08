@@ -45,6 +45,8 @@ const config = loadConfig({
   VANTAGE_SECRET: 'browser-test-secret-browser-test-secret-1234', VANTAGE_PUBLIC_URL: `http://localhost:${port}`, VANTAGE_OPERATOR: '', VANTAGE_SELF_REGISTRATION: 'true',
   // The calendar "today" is reckoned in; specs compute their days in it (fixtures.ts INSTANCE_TIMEZONE), not in UTC.
   VANTAGE_TIMEZONE: 'America/New_York',
+  // Off by default (VANTAGE-SEC-008); the console specs exercise the browser download.
+  VANTAGE_BROWSER_BACKUPS: 'true',
   VANTAGE_AI_ENABLED: 'true', VANTAGE_GENAI_API_KEY: 'browser-test-genai-key', VANTAGE_GENAI_BASE_URL: aiBaseUrl, VANTAGE_GENAI_MODELS: 'model-fast,model-pro,model-alt',
   // Every spec registers its people from this one address, more than one connection may in production.
   VANTAGE_REGISTRATIONS_PER_15_MINUTES: '200',

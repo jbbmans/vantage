@@ -217,6 +217,9 @@ authRouter.post('/register', wrap(async (req, res) => {
   if (limited) throw tooMany('Too many accounts were requested from this connection. Try again later.', limited.retryAfter, 'registration_throttled');
   limiters.registerIp.bump(ip);
   const body = parse(registrationSchema, req.body);
+  // A username named in VANTAGE_PLATFORM_OWNERS is made Lead Vantage Administrator at every start, so nobody may claim
+  // one by registering it before its holder does (VANTAGE-SEC-015). It is answered like any taken name.
+  if (ctx.config.operatorUsernames.includes(body.username.toLowerCase())) throw badRequest('That username is unavailable.', { fieldErrors: { username: 'That username is unavailable.' } });
   const hash = await hashPassword(body.password);
   // Decided again after the hash (ADR-0035): registration turned off, or the address taken, meanwhile is seen.
   open();
