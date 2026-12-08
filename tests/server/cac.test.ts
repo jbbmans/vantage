@@ -205,7 +205,8 @@ test('every certificate decision is on the audit trail', async () => {
     assert.ok(actions.some((a) => a.action === 'cac_rejected'), 'a refusal is recorded');
     const verified = actions.find((a) => a.action === 'cac_verified');
     assert.ok(verified, 'an acceptance is recorded');
-    assert.match(verified!.detail || '', /edipi=1234567890/);
+    assert.match(verified!.detail || '', /edipi=••••••7890/, 'the card is named as the screens show it');
+    for (const a of actions) assert.doesNotMatch(a.detail || '', /\d{10}/, `no whole EDIPI in ${a.action}`);
     assert.match(verified!.detail || '', /serial=/, 'the certificate serial is kept so a card can be traced');
   } finally { await app.close(); }
 });

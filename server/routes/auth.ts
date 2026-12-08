@@ -31,6 +31,7 @@ import { startSignIn, completeSignIn, resolveOidcAccount, OidcError, browserCook
 import { markEdipiVerified } from '../services/identity.ts';
 import type { ForgotPassword, InviteClaimed, InvitePayload, InviteStatus, MfaChallenge, PasskeyOptions, ResetStatus, SetupStatus, SignedIn, StepUp } from '../../shared/api/auth.ts';
 import type { Ok } from '../../shared/api/common.ts';
+import { maskEdipi } from '../../shared/counseling.ts';
 
 export const authRouter = Router();
 
@@ -676,6 +677,15 @@ authRouter.get('/oidc/callback', wrap(async (req, res) => {
   }
 }));
 
+/**
+ * A card's common name usually ends in the holder's EDIPI (LAST.FIRST.MI.1234567890). Audit detail keeps the name and
+ * only the last four digits of any EDIPI, as the screens show it (VANTAGE-SEC-006): the trail is read by people who
+ * never need the whole number, and the account it belongs to is already on the entry.
+ */
+function maskedCommonName(cn: string | null | undefined): string {
+  return cn ? cn.replace(/\d{10}/g, (run) => maskEdipi(run)) : '(none)';
+}
+
 authRouter.post('/cac', wrap((req, res) => {
   const ctx = req.ctx;
   const ip = clientIp(req);
@@ -713,7 +723,7 @@ authRouter.post('/cac', wrap((req, res) => {
   } catch (error) {
     if (error instanceof CacError) {
       limiters.loginIp.bump(ip);
-      audit(ctx, { action: 'cac_rejected', ip, detail: `${error.code} edipi=${identity.edipi}` });
+      audit(ctx, { action: 'cac_rejected', ip, detail: `${error.code} edipi=${maskEdipi(identity.edipi)}` });
       throw unauthorized(error.message, error.code);
     }
     throw error;
@@ -724,11 +734,11 @@ authRouter.post('/cac', wrap((req, res) => {
 
   limiters.loginIp.clear(ip);
   if (resolution.provisioned) {
-    audit(ctx, { actor_id: row.id, action: 'cac_provisioned', subject_id: row.id, ip, detail: `edipi=${identity.edipi} from roster` });
+    audit(ctx, { actor_id: row.id, action: 'cac_provisioned', subject_id: row.id, ip, detail: `edipi=${maskEdipi(identity.edipi)} from roster` });
   }
   audit(ctx, {
     actor_id: row.id, action: 'cac_verified', ip,
-    detail: `edipi=${identity.edipi} cn=${identity.commonName ?? '(none)'} issuer=${identity.issuer ?? '(none)'} serial=${identity.serial ?? '(none)'}`,
+    detail: `edipi=${maskEdipi(identity.edipi)} cn=${maskedCommonName(identity.commonName)} issuer=${identity.issuer ?? '(none)'} serial=${identity.serial ?? '(none)'}`,
   });
   // The card proved the EDIPI the account carries; from here only Vantage support moves it (ADR-0009).
   markEdipiVerified(ctx, row.id, identity.edipi);
@@ -763,12 +773,12 @@ authRouter.post('/cac/step-up', requireAuth, wrap((req, res) => {
   if (!identity && forgedCertificateHeader(req, ctx.config.cac)) throw refuse('cac_no_certificate', 'No card was presented. Check the card is in the reader, then try again.', 'cac_header_without_gateway_secret');
   if (!identity) throw forbidden('No card was presented. Check the card is in the reader, then try again.', 'cac_no_certificate');
   const own = (ctx.db.prepare('SELECT edipi FROM users WHERE id = ?').get(req.user.id) as { edipi: string | null }).edipi;
-  if (!own) throw refuse('cac_unlinked', 'No card is linked to your account, so it cannot confirm it is you. Ask your administrator to link it.', `edipi=${identity.edipi}`);
-  if (identity.edipi !== own) throw refuse('cac_mismatch', 'That card belongs to a different account.', `edipi=${identity.edipi}`);
+  if (!own) throw refuse('cac_unlinked', 'No card is linked to your account, so it cannot confirm it is you. Ask your administrator to link it.', `edipi=${maskEdipi(identity.edipi)}`);
+  if (identity.edipi !== own) throw refuse('cac_mismatch', 'That card belongs to a different account.', `edipi=${maskEdipi(identity.edipi)}`);
   limiters.loginIp.clear(ip);
   markEdipiVerified(ctx, req.user.id, identity.edipi);
   const until = grantSudo(ctx, req.sessionId);
   record(ctx, 'security.step_up', { granted: true, method: 'cac' }, { id: req.user.id });
-  audit(ctx, { actor_id: req.user.id, action: 'cac_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip, detail: `edipi=${identity.edipi} issuer=${identity.issuer ?? '(none)'} serial=${identity.serial ?? '(none)'}` });
+  audit(ctx, { actor_id: req.user.id, action: 'cac_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip, detail: `edipi=${maskEdipi(identity.edipi)} issuer=${identity.issuer ?? '(none)'} serial=${identity.serial ?? '(none)'}` });
   res.json({ ok: true, until } satisfies StepUp);
 }));
