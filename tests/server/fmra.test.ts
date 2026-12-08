@@ -63,6 +63,24 @@ test('a figure that is not shown is not treated as a zero balance, and travel ca
   assert.equal(noCommit.findings[0].condition, 'udou');
 });
 
+test('a condition that rests on a figure not shown is a candidate, and its arithmetic says the figure is not shown', () => {
+  const d = diagnose({ commitment: 10_000, obligation: 10_000 });
+  assert.ok(d.ok);
+  if (!d.ok) return;
+  const udou = d.findings.find((f) => f.condition === 'udou')!;
+  assert.equal(udou.laterNotShown, true, 'delivered is not shown, so a full UDOU is not established');
+  assert.match(udou.arithmetic, /delivered not shown/);
+  assert.doesNotMatch(udou.arithmetic, /\$0\.00/, 'an absent figure is never printed as zero');
+  const read = diagnose({ commitment: 10_000, obligation: 10_000, delivered: 0, paid: 0 });
+  assert.ok(read.ok);
+  if (!read.ok) return;
+  assert.equal(read.findings.find((f) => f.condition === 'udou')!.laterNotShown, undefined, 'an explicit zero is evidence');
+  const ocmt = diagnose({ commitment: 10_000 });
+  assert.ok(ocmt.ok && ocmt.findings[0].laterNotShown && /obligation not shown/.test(ocmt.findings[0].arithmetic));
+  const anomaly = diagnose({ delivered: 5_000 });
+  assert.ok(anomaly.ok && anomaly.anomalies.some((a) => a.detail === '$50.00 delivered; no obligation is shown.'), JSON.stringify(anomaly));
+});
+
 test('several open phases on one document are all reported, in lifecycle order', () => {
   const d = diagnose({ commitment: 20_000, obligation: 10_000, delivered: 5_000, paid: 0 });
   assert.ok(d.ok);

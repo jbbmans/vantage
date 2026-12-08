@@ -753,7 +753,7 @@ function issueSection(r: Reading, out: Statement[]) {
     out.push(derived(text, `Matched the words of ${lower(r.label.from)} against the known error labels.`, r.label.basis));
   }
   if (r.balance) {
-    const shown = r.balance.findings.map((f) => `${f.abbr} ${formatCents(f.residualCents)} open (${f.pattern})`);
+    const shown = r.balance.findings.map((f) => `${f.abbr} ${formatCents(f.residualCents)} open (${f.laterNotShown ? 'candidate, later figure not shown' : f.pattern})`);
     const odd = r.balance.anomalies.map((a) => lower(a.title));
     const text = r.balance.complete ? 'The figures show nothing open between commitment and payment.' : `The figures show ${listText([...shown, ...odd])}.`;
     out.push(derived(text, r.balance.findings.map((f) => f.arithmetic).join('; ') || 'Compared phase with phase.', fmrac(RESIDUAL_CITE), { detail: notShownNote(r) }));
@@ -853,7 +853,7 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
   }
   const usable = r.how !== 'words';
   if (usable && r.balance) {
-    for (const f of r.balance.findings) out.push(derived(`${f.abbr} open: ${formatCents(f.residualCents)} (${f.pattern}).`, f.arithmetic, fmrac(RESIDUAL_CITE), { detail: [f.whatIsOpen, 'The arithmetic names the gap; it never proves the cause.', notShownNote(r)].filter(Boolean).join(' ') }));
+    for (const f of r.balance.findings) out.push(derived(`${f.abbr} open: ${formatCents(f.residualCents)} (${f.laterNotShown ? 'candidate, later figure not shown' : f.pattern}).`, f.arithmetic, fmrac(RESIDUAL_CITE), { detail: [f.whatIsOpen, 'The arithmetic names the gap; it never proves the cause.', notShownNote(r)].filter(Boolean).join(' ') }));
     if (r.balance.complete) out.push(derived('Nothing is open between the phases shown.', 'Each phase is covered by the next.', fmrac(RESIDUAL_CITE)));
     for (const a of r.balance.anomalies) out.push(derived(`${a.title}: ${a.detail}`, 'Compared phase with phase.', fmrac(ABNORMAL_CITE)));
     if (r.balance.anomalies.length) out.push(decide('Review the out-of-order figures before relying on the arithmetic.', 'Confirm all four come from one document, line and scope.'));

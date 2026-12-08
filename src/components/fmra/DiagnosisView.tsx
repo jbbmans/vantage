@@ -14,7 +14,7 @@ export default function DiagnosisView({ d, compact = false }: { d: Diagnosis; co
             <span key={f.condition} className="inline-flex items-center gap-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-sm font-medium text-ink ring-1 ring-inset ring-warn/25">
               <AlertTriangle className="h-3.5 w-3.5 text-warn" aria-hidden />
               <span className="font-semibold">{f.abbr}</span>
-              <span className="text-ink-2">{f.pattern === 'full' ? 'full' : 'partial'}</span>
+              <span className="text-ink-2">{f.laterNotShown ? 'candidate: later figure not shown' : f.pattern === 'full' ? 'full' : 'partial'}</span>
               <span className="fig font-semibold">{formatCents(f.residualCents)}</span>
             </span>
           ))}
