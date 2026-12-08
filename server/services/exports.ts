@@ -4,6 +4,7 @@ import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
 import { audit, verifyAuditChain } from './audit.ts';
 import { hmac } from '../lib/crypto.ts';
+import { sanitizeEmailHtml } from '../lib/sanitizeHtml.ts';
 import { loadRuntime } from '../runtime.ts';
 import { appendRestore, chainPoint } from './restoreLog.ts';
 import { SERVICE_ARCHIVE_FORMAT, dataExportProblem } from '../../shared/dataTransfer.ts';
@@ -215,6 +216,9 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
             const v = row[c];
             if (v && typeof v === 'object' && '$bytes' in (v as object)) return Buffer.from(String((v as { $bytes: string }).$bytes), 'base64');
             if (legacy && c === 'org_id' && v == null && ORG_OWNED.has(table)) return firstRoot;
+            // Stored email HTML is rendered as markup. Mail Vantage imports is sanitized on the way in; an archive's rows are
+            // only as trustworthy as the file, which nothing signs but its audit trail, so they pass the same sanitizer.
+            if (table === 'thread_messages' && c === 'body_html' && typeof v === 'string') return sanitizeEmailHtml(v).html;
             return v === undefined ? (defaults.get(c) ?? null) : v;
           }));
         }
