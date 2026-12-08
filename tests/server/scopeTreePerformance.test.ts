@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { unitTree, subtreeIds } from '../../server/authz/scope.ts';
-import type { AppContext } from '../../server/app.ts';
+import type { AppContext } from '../../server/context.ts';
 
 // VANTAGE-ARC-003: the unit tree is built, and a subtree walked, in time linear in the units.
 
