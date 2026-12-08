@@ -72,7 +72,8 @@ bank). The arithmetic is the reference's editorial example, not a rule for live 
 figures must share one document, line and scope.
 
 **Not shown is not zero.** A report cell with a dash is recorded as `not_shown`, drawn as an empty
-outline, and excluded from arithmetic that would otherwise treat it as nothing received or paid.
+outline, and never printed as $0.00. A balance whose later figure is not shown is counted as if nothing
+later were posted, and is marked a candidate until that figure is read.
 
 The "true available balance" the reference describes (available funds less pending file items not yet
 posted) is shown as a teaching aid in the Reference, never computed against a live ledger.

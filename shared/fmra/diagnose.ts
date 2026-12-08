@@ -29,6 +29,11 @@ export interface Finding {
   residualCents: number;
   /** The subtraction that produced the residual, with the figures in it. */
   arithmetic: string;
+  /**
+   * The later figure is not shown, so the whole earlier amount is counted as open and the pattern reads "full" without
+   * evidence that nothing later was posted (VANTAGE-FIN-002). The finding is a candidate until that figure is read.
+   */
+  laterNotShown?: boolean;
   whatIsOpen: string;
   firstQuestion: string;
 }
@@ -94,27 +99,28 @@ export function diagnose(input: BalanceInput): DiagnosisResult {
   ];
   const references = new Set<string>();
 
-  const add = (key: NormalKey, residual: number, pattern: 'full' | 'partial', arithmetic: string) => {
+  const add = (key: NormalKey, residual: number, pattern: 'full' | 'partial', arithmetic: string, later?: number | null) => {
     const def = NORMAL_CONDITIONS[key];
-    findings.push({ condition: key, abbr: def.abbr, name: def.name, pattern, residualCents: residual, arithmetic, whatIsOpen: def.whatIsOpen, firstQuestion: def.firstQuestion });
+    const laterNotShown = !shown(later);
+    findings.push({ condition: key, abbr: def.abbr, name: def.name, pattern, residualCents: residual, arithmetic: laterNotShown ? `${arithmetic}, counted as nothing posted until it is read` : arithmetic, whatIsOpen: def.whatIsOpen, firstQuestion: def.firstQuestion, ...(laterNotShown ? { laterNotShown } : {}) });
     references.add(citeText(def.cite));
   };
 
   if (travel) {
-    if (shown(o) && o > z(p)) add('oto', o - z(p), z(p) > 0 || z(d) > 0 ? 'partial' : 'full', `obligation ${amt(o)} − paid ${amt(shown(p) ? p : 0)}`);
+    if (shown(o) && o > z(p)) add('oto', o - z(p), z(p) > 0 || z(d) > 0 ? 'partial' : 'full', `obligation ${amt(o)} − paid ${amt(p)}`, p);
     if (shown(c)) limits.push('A commitment is shown on travel. The book’s OTO examples carry none; read it against the actual DTS configuration rather than as an extra phase.');
     if (shown(p) && shown(o) && p > o) anomalies.push({ key: 'paid_exceeds_obligation', title: 'Paid exceeds the travel obligation', detail: `${amt(p)} paid against ${amt(o)} obligated.`, research: 'Check the voucher, any automatic DAI award adjustment to the receipt amount, and the interface status. Voucher costs can differ from the estimate.', procedure: 'oto_research' });
   } else {
-    if (shown(c) && c > z(o)) add('ocmt', c - z(o), z(o) > 0 ? 'partial' : 'full', `commitment ${amt(c)} − obligation ${amt(shown(o) ? o : 0)}`);
-    if (shown(o) && o > z(d)) add('udou', o - z(d), z(d) > 0 ? 'partial' : 'full', `obligation ${amt(o)} − delivered ${amt(shown(d) ? d : 0)}`);
-    if (shown(d) && d > z(p)) add('dou', d - z(p), z(p) > 0 ? 'partial' : 'full', `delivered ${amt(d)} − paid ${amt(shown(p) ? p : 0)}`);
+    if (shown(c) && c > z(o)) add('ocmt', c - z(o), z(o) > 0 ? 'partial' : 'full', `commitment ${amt(c)} − obligation ${amt(o)}`, o);
+    if (shown(o) && o > z(d)) add('udou', o - z(d), z(d) > 0 ? 'partial' : 'full', `obligation ${amt(o)} − delivered ${amt(d)}`, d);
+    if (shown(d) && d > z(p)) add('dou', d - z(p), z(p) > 0 ? 'partial' : 'full', `delivered ${amt(d)} − paid ${amt(p)}`, p);
 
     if (shown(c) && shown(o) && o > c) anomalies.push({
       key: 'obligation_exceeds_commitment', title: 'Obligation exceeds commitment', detail: `${amt(o)} obligated against ${amt(c)} committed.`,
       research: 'Compare the requisition with the award and confirm both figures come from the same document, line and scope. An award above its funded requirement needs the requisition and the award reconciled.', procedure: null,
     });
     if (shown(d) && d > z(o)) anomalies.push({
-      key: 'delivered_exceeds_obligation', title: 'Delivered exceeds obligation', detail: `${amt(d)} delivered against ${amt(shown(o) ? o : 0)} obligated.`,
+      key: 'delivered_exceeds_obligation', title: 'Delivered exceeds obligation', detail: shown(o) ? `${amt(d)} delivered against ${amt(o)} obligated.` : `${amt(d)} delivered; no obligation is shown.`,
       research: 'More was received or accrued than was awarded. Validate the actual receipt (an erroneous receipt?) and the bill (billed quantity above ordered?). The Invoices on Hold report is the first place to look.', procedure: 'invoice_hold',
     });
     if (shown(p) && p > z(o)) anomalies.push({
@@ -192,7 +198,7 @@ export function diagnose(input: BalanceInput): DiagnosisResult {
   }
 
   const missing = (['commitment', 'obligation', 'delivered', 'paid'] as const).filter((k, i) => !shown(figures[i]));
-  if (missing.length && missing.length < 4) limits.push(`Not shown: ${missing.join(', ')}. A figure that is not shown is not treated as zero evidence; it is subtracted as zero only for the arithmetic.`);
+  if (missing.length && missing.length < 4) limits.push(`Not shown: ${missing.join(', ')}. A figure that is not shown is not treated as zero: the arithmetic says it is not shown, and a condition that rests on it is a candidate until it is read.`);
 
   return {
     ok: true,

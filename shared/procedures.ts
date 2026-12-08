@@ -543,7 +543,7 @@ export function lifecycleResidual(allEvents: CaseEvent[]): LifecycleCalculation 
   const method = (methodEvent?.body.value_text || null) as MethodKey | null;
   const d = diagnose({ method, commitment: cents.commitment_amount, obligation: cents.obligation_amount, delivered: cents.delivered_amount, paid: cents.paid_amount });
   if (!d.ok) return { ok: false as const, missing: [d.error] };
-  const headline = d.findings.map((f) => `${f.abbr} ${formatCents(f.residualCents)} open (${f.pattern})`);
+  const headline = d.findings.map((f) => `${f.abbr} ${formatCents(f.residualCents)} open (${f.laterNotShown ? 'candidate, later figure not shown' : f.pattern})`);
   const odd = d.anomalies.map((a) => a.title);
   return {
     ok: true as const,
