@@ -52,28 +52,48 @@ export function unitTree(ctx: AppContext): { children: Map<string, string[]>; pa
   const children = new Map<string, string[]>();
   const parent = new Map<string, string | null>();
   for (const r of rows) parent.set(r.id, r.parent_id);
-  for (const r of rows) if (r.parent_id && parent.has(r.parent_id)) children.set(r.parent_id, [...(children.get(r.parent_id) || []), r.id]);
+  for (const r of rows) {
+    if (!r.parent_id || !parent.has(r.parent_id)) continue;
+    const list = children.get(r.parent_id);
+    if (list) list.push(r.id); else children.set(r.parent_id, [r.id]);
+  }
   return { children, parent };
 }
+
+// One request reads the unit tree once, however many scopes it builds (VANTAGE-ARC-003). Held as long as the request's
+// scopes are, and no longer.
+const trees = new WeakMap<object, ReturnType<typeof unitTree>>();
+const treeFor = (ctx: AppContext, reqKey?: object) => {
+  if (!reqKey) return unitTree(ctx);
+  const hit = trees.get(reqKey);
+  if (hit) return hit;
+  const tree = unitTree(ctx);
+  trees.set(reqKey, tree);
+  return tree;
+};
 
 /** A unit and every active unit beneath it. */
 export function subtreeIds(ctx: AppContext, unitId: string, tree = unitTree(ctx)): string[] {
   if (!tree.parent.has(unitId)) return [];
+  // Breadth first from an index rather than shifting the queue, with a set for what is already in: linear in the subtree.
   const out: string[] = [];
+  const seen = new Set<string>();
   const queue = [unitId];
-  while (queue.length && out.length < 5000) {
-    const id = queue.shift()!;
-    if (out.includes(id)) continue;
+  for (let i = 0; i < queue.length && out.length < 5000; i++) {
+    const id = queue[i];
+    if (seen.has(id)) continue;
+    seen.add(id);
     out.push(id);
-    queue.push(...(tree.children.get(id) || []));
+    for (const child of tree.children.get(id) || []) queue.push(child);
   }
   return out;
 }
 
 function ancestorsOf(tree: ReturnType<typeof unitTree>, unitId: string): string[] {
   const out: string[] = [];
+  const seen = new Set<string>();
   let current = tree.parent.get(unitId) ?? null;
-  while (current && !out.includes(current) && out.length < 50) { out.push(current); current = tree.parent.get(current) ?? null; }
+  while (current && !seen.has(current) && out.length < 50) { seen.add(current); out.push(current); current = tree.parent.get(current) ?? null; }
   return out;
 }
 
@@ -267,7 +287,7 @@ function remember(reqKey: object | undefined, id: string, scope: Scope) {
 export function scopeFor(ctx: AppContext, user: { id: string }, reqKey?: object): Scope {
   const hit = reqKey ? cache.get(reqKey)?.get(user.id) : undefined;
   if (hit) return hit;
-  const scope = buildScope(ctx, loadScopeRows(ctx, [user.id]).get(user.id)!, unitTree(ctx), { orgUnits: orgUnitsOnce(ctx), unitOrg: unitOrgOf(ctx) });
+  const scope = buildScope(ctx, loadScopeRows(ctx, [user.id]).get(user.id)!, treeFor(ctx, reqKey), { orgUnits: orgUnitsOnce(ctx), unitOrg: unitOrgOf(ctx) });
   remember(reqKey, user.id, scope);
   return scope;
 }
@@ -286,7 +306,7 @@ export function scopesFor(ctx: AppContext, ids: string[], reqKey?: object): Map<
   }
   if (!missing.length) return out;
   const rows = loadScopeRows(ctx, missing);
-  const tree = unitTree(ctx);
+  const tree = treeFor(ctx, reqKey);
   const orgOf = new Map((ctx.db.prepare('SELECT id, org_id FROM units').all() as Array<{ id: string; org_id: string | null }>).map((r) => [r.id, r]));
   const lookups: ScopeLookups = { orgUnits: orgUnitsOnce(ctx), unitOrg: (unitIds) => unitIds.flatMap((u) => orgOf.get(u) ?? []) };
   for (const id of missing) {
