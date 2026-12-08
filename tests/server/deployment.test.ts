@@ -33,7 +33,7 @@ test('the profile is named, or inferred so the running legacy site keeps working
   assert.deepEqual(legacy.deployment, { profile: 'legacy-public', inferred: true, topology: 'shared', publicSite: true });
   assert.equal(legacy.search.indexNow, true);
   assert.equal(legacy.security.consentBanner, 'off', 'the legacy defaults are unchanged');
-  assert.equal(legacy.security.browserBackups, true);
+  assert.equal(legacy.security.browserBackups, false, 'browser backups are off unless VANTAGE_BROWSER_BACKUPS=true (VANTAGE-SEC-008)');
   assert.equal(prod({ VANTAGE_DEPLOYMENT_PROFILE: 'legacy-public', VANTAGE_PUBLIC_URL: 'https://legacy.example.com' }).deployment.inferred, false);
   assert.throws(() => prod({ VANTAGE_DEPLOYMENT_PROFILE: 'saas' }), /must be mcen, legacy-public, or development/);
   assert.throws(() => prod({ VANTAGE_DEPLOYMENT_PROFILE: 'development' }), /cannot run with NODE_ENV=production/);

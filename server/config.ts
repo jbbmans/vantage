@@ -197,7 +197,8 @@ function readSecurityConfig(env: NodeJS.ProcessEnv, production: boolean, test: b
     consentBanner: banner as SecurityConfig['consentBanner'],
     consentText,
     // On MCEN, backups are the hosting environment's job; a whole-database download through a browser is opt-in.
-    browserBackups: envBool(env, 'VANTAGE_BROWSER_BACKUPS', profile !== 'mcen'),
+    // Off unless asked for (VANTAGE-SEC-008): a download of the whole database in a browser is a large prize for one stolen session.
+    browserBackups: envBool(env, 'VANTAGE_BROWSER_BACKUPS', false),
     // On everywhere; off only to recover a staff account that has lost every factor.
     staffSecondFactor: envBool(env, 'VANTAGE_STAFF_SECOND_FACTOR', true),
   };
@@ -442,6 +443,10 @@ export function loadConfig(env = process.env): AppConfig {
   // built-in secret, no setup token, cookies without Secure), so the profile refuses that outside the test suite.
   if (deployment.profile === 'mcen' && !production && !test) {
     throw new Error('VANTAGE_DEPLOYMENT_PROFILE=mcen needs NODE_ENV=production. Use VANTAGE_DEPLOYMENT_PROFILE=development to try Vantage on a workstation.');
+  }
+  // The legacy public site faces the internet: the same fallback would run it on the built-in secret (VANTAGE-SEC-008).
+  if (deployment.profile === 'legacy-public' && !production && !test) {
+    throw new Error('VANTAGE_DEPLOYMENT_PROFILE=legacy-public needs NODE_ENV=production. Use VANTAGE_DEPLOYMENT_PROFILE=development to try Vantage on a workstation.');
   }
 
   let secret = String(env.VANTAGE_SECRET || '');
