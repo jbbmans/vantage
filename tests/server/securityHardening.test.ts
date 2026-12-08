@@ -159,10 +159,18 @@ test('a help request goes only to a unit the requester belongs to', async () => 
   assert.equal((await app.call('POST', '/api/support/tickets', { token, body: { subject: 'Hi', body: 'Help' } })).status, 201);
 });
 
-test('the browser may talk only to this server and the AI gateway the owner console checks', async () => {
+test('pages may talk only to this server; the AI gateway is reachable from the Vantage Administrator console alone', async () => {
+  const connectOf = (r: { headers: Headers }) => /connect-src ([^;]*);/.exec(r.headers.get('content-security-policy') || '')?.[1].trim().split(/\s+/);
+  assert.deepEqual(connectOf(await app.call('GET', '/api/health')), ["'self'"]);
+  const admin = await fetch(`${app.base}/admin`, { redirect: 'manual' });
+  if (admin.status === 200) assert.deepEqual(connectOf(admin), ["'self'", new URL(app.ctx.config.ai.baseUrl).origin]);
+});
+
+test('the public health address says only that the service answers, and which client to load', async () => {
   const r = await app.call('GET', '/api/health');
-  const connect = /connect-src ([^;]*);/.exec(r.headers.get('content-security-policy') || '')?.[1].trim().split(/\s+/);
-  assert.deepEqual(connect, ["'self'", new URL(app.ctx.config.ai.baseUrl).origin]);
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.body).sort(), ['client', 'ok']);
+  assert.equal(r.headers.get('x-vantage-build'), null);
 });
 
 test('email HTML cannot break out of an attribute', () => {
