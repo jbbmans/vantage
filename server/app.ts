@@ -15,7 +15,7 @@ import { checkTrailOf } from './services/backupCheck.ts';
 import { databaseUpkeepTick, describeUpkeep, runDatabaseUpkeep, stopDatabaseUpkeep, upkeepRunning } from './services/databaseUpkeep.ts';
 import { countDays } from './services/dailyCounts.ts';
 import { hostPlan, facesOf, linksMeta, type Face, type HostPlan } from './lib/hosts.ts';
-import { clientIp, sendError } from './lib/http.ts';
+import { clientIp, sendError, trustProxySetting } from './lib/http.ts';
 import { VERSION } from './version.ts';
 import { authRouter, restoreSignedInMarker } from './routes/auth.ts';
 import { meRouter } from './routes/me.ts';
@@ -318,7 +318,7 @@ export function createApp(ctx: AppContext) {
   recordRelease(ctx, { build, client: clientBuild });
 
   app.disable('x-powered-by');
-  app.set('trust proxy', config.trustProxy);
+  app.set('trust proxy', trustProxySetting(config.trustProxy));
   app.set('etag', false);
   app.use(attachContext(ctx));
 

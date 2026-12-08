@@ -30,7 +30,7 @@ VANTAGE_APP_URL=https://<host>     # I-16; the public-site address is the same h
 VANTAGE_DB=/data/vantage.db
 VANTAGE_SECRET=<at least 32 random characters, from the environment's secret store>
 VANTAGE_SETUP_TOKEN=<at least 24 random characters, for first-run setup only>
-TRUST_PROXY=<the hop count or address of the enterprise proxy>
+TRUST_PROXY=<the address of the enterprise proxy; a hop count trusts only a proxy on a private or loopback address>
 ```
 
 With `mcen`, these come on without being set:

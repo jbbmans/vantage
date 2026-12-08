@@ -59,6 +59,8 @@ test('a forged certificate header without the proxy secret does not sign anyone 
     });
     assert.equal(forged.status, 401);
     assert.equal(forged.body.code, 'cac_no_certificate', 'a request that fails the secret check looks like no card at all');
+    const recorded = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'cac_rejected' ORDER BY rowid DESC LIMIT 1").get() as { detail: string } | undefined;
+    assert.equal(recorded?.detail, 'cac_header_without_gateway_secret', 'but it is recorded, since only a forged request looks like this');
 
     const wrongSecret = await app.call('POST', '/api/auth/cac', {
       headers: asProxy(USER, { 'x-cac-proxy-secret': 'not-the-secret-not-the-secret-xxxx' }),

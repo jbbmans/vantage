@@ -13,7 +13,7 @@ import { createSession, credentialsChanged, destroySession, invalidateUserSessio
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
 import { issueToken, consumeToken, peekToken, revokeTokens } from '../auth/tokens.ts';
 import { matchTotp } from '../auth/totp.ts';
-import { presentedCertificate, resolveAccount, CacError } from '../auth/cac.ts';
+import { presentedCertificate, forgedCertificateHeader, resolveAccount, CacError } from '../auth/cac.ts';
 import { authenticationOptions, completeAuthentication } from '../auth/passkeys.ts';
 import { record } from '../services/telemetry.ts';
 import { facesOf } from '../lib/hosts.ts';
@@ -693,6 +693,10 @@ authRouter.post('/cac', wrap((req, res) => {
     throw error;
   }
   if (!identity) {
+    if (forgedCertificateHeader(req, ctx.config.cac)) {
+      limiters.loginIp.bump(ip);
+      audit(ctx, { action: 'cac_rejected', ip, detail: 'cac_header_without_gateway_secret' });
+    }
     throw unauthorized('No card was presented. Check the card is in the reader, then try again.', 'cac_no_certificate');
   }
   // During maintenance a card signs in an account that already exists. Making one from the roster waits, as registration does.
@@ -753,6 +757,7 @@ authRouter.post('/cac/step-up', requireAuth, wrap((req, res) => {
     if (error instanceof CacError) throw refuse(error.code, error.message, '');
     throw error;
   }
+  if (!identity && forgedCertificateHeader(req, ctx.config.cac)) throw refuse('cac_no_certificate', 'No card was presented. Check the card is in the reader, then try again.', 'cac_header_without_gateway_secret');
   if (!identity) throw forbidden('No card was presented. Check the card is in the reader, then try again.', 'cac_no_certificate');
   const own = (ctx.db.prepare('SELECT edipi FROM users WHERE id = ?').get(req.user.id) as { edipi: string | null }).edipi;
   if (!own) throw refuse('cac_unlinked', 'No card is linked to your account, so it cannot confirm it is you. Ask your administrator to link it.', `edipi=${identity.edipi}`);

@@ -333,7 +333,7 @@ test('a linked card confirms a sensitive change in place of a password; somebody
     assert.deepEqual([other.status, other.body.code], [403, 'cac_mismatch']);
     const unlinked = await stepUp(marine.token, asProxy(CARD));
     assert.deepEqual([unlinked.status, unlinked.body.code], [403, 'cac_unlinked']);
-    assert.equal(refusals(), 2, 'a card that is not theirs is on the audit trail');
+    assert.equal(refusals(), 3, 'a card that is not theirs, and a header without the gateway secret, are on the audit trail');
     assert.equal((cac.ctx.db.prepare('SELECT sudo_until FROM sessions WHERE user_id = ?').get(owner.id) as { sudo_until: string | null }).sudo_until, null, 'nothing was granted');
 
     const ok = await stepUp(owner.token, asProxy(CARD));
