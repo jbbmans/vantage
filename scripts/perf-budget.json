@@ -7,9 +7,9 @@
       "stallMs": 40
     },
     "bulk-handoff-candidates": {
-      "scale": "100 cases, a unit of 300 people (before: 2,418 statements, 95 ms)",
+      "scale": "100 cases, a unit of 300 people (before: 2,418 statements, 95 ms); two more open and commit the request's transaction",
       "ms": 60,
-      "statements": 20,
+      "statements": 22,
       "stallMs": 60
     },
     "goal-list": {
