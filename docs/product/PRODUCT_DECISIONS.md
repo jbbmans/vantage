@@ -6,7 +6,7 @@ duplication it risks (risk), whether the complexity is worth the adoption cost (
 
 ## PD-001 · The reference product is `jbbmans/vantage` `main`
 
-**Decision.** The product to restore and improve is this repository at `ac51ce9` (Vantage 5.0.0).
+**Decision.** The product to restore and improve is this repository at `4a41c93` (Vantage 5.0.0).
 **Why.** The reference is the established product ("old Vantage"), not the newest prototype.
 The only repositories available are `jbbmans/vantage` and a private `jbbmans/vantage-main`. This one
 holds the full Today/Work/Records/Goals/Career product described as "old Vantage". A September 9 demo bundle built from v4.0
@@ -113,7 +113,7 @@ everywhere real data could be, and the isolation is tested.
 
 **Decision.** Removed from the page, the CSP and the 404 page. The test that required it now forbids it.
 **Why.** No GTM, no third-party analytics, no public egress from the page. This reverses
-an earlier decision (`b195eab`).
+an earlier decision (`1155145`).
 
 ## PD-012 · Remove keystroke-derived activity timing
 

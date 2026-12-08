@@ -14,7 +14,7 @@ Training records need attachments:
 - "Validate file content and size server-side. Authorize download."
 - "Preserve attachment relationships in supported exports/imports."
 
-What main held before this decision (at `3efe3c1`):
+What main held before this decision (at `a97a87b`):
 
 - **Files on records.** One `attachments` table for the eight record types, the file kept as a BLOB with its name, MIME
   type, size, SHA-256, uploader, the unit its record sat in (ADR-0008) and its date. Routes under

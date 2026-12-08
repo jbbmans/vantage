@@ -13,7 +13,7 @@ The requirement for workflow messaging, comments and notifications reads:
 > clarification request, return for correction, approval/rejection note, assignment note. Notifications should cover
 > meaningful state changes. Avoid spam. Respect Unit Instance and record permissions.
 
-What main held before this decision (at `b11b676`):
+What main held before this decision (at `bd44942`):
 
 - **Comments and @mentions** on every record table (`server/services/comments.ts`), not on work cases. Anyone who could
   read a record could write on it, including Vantage staff reading through an access grant. A mention was looked up among

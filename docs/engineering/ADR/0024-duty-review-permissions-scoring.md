@@ -18,7 +18,7 @@ Duty needs approval, permissions and scoring:
 - "Separate: Calculated Points / Approved Points. Overrides require authorization + explanation. Version scoring
   policies with effective dates. Never silently recalculate historical scores under a new policy."
 
-What main held before this decision (at `a42ef19`):
+What main held before this decision (at `baa10cf`):
 
 - **Duty records** (`duties`, ADR-0023, migration 031): every duty is written `pending`, scored once by the server under
   the scoring version in force on its first day, with the review columns (`approval_status`, `reviewed_by`,

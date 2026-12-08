@@ -16,7 +16,7 @@ The code already had most of the model. ADR-0006 built three tiers of authority 
 unit), each with its own permission catalogue in `shared/permissions.ts`. ADR-0007 mapped the
 required terms onto them and left the role names themselves to this ADR.
 
-What the code still had on `main` at `9a5cc9d`:
+What the code still had on `main` at `8c67dbb`:
 
 - **"Administrator" named three different things.** The platform role `admin`, the Unit Instance role
   `admin`, and the unit permission `ADMINISTRATOR` (every permission in one unit and the units beneath

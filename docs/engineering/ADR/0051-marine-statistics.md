@@ -8,7 +8,7 @@ one Unit Instance's units at a time), [ADR-0038](0038-custom-date-ranges.md) (th
 
 ## Context
 
-Read on `d2ef1ba`:
+Read on `1448b72`:
 
 - A Marine's figures were spread over pages that each counted one part: the Analysis (entries, outcomes, areas,
   categories, coverage, months, training, awards, counseling), the Duty report (duty, hours, approved points, awaiting

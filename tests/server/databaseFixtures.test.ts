@@ -39,7 +39,7 @@ test('the fixtures are the release tag and the main builds frozen since, each th
   // The release tag and two main builds, then main before migration 044 (the JEPES inputs), before 045 (the fitness
   // reports), before 046 (team messages), before 047 (setting history and announcements) and before 048 (saved job runs
   // and daily counts).
-  assert.deepEqual(manifest.fixtures.map((f) => [f.ref, f.schema]), [['v5.0.0', 14], ['2b2ccf2', 22], ['caebfab', 42], ['eb0f5ca', 43], ['7be00d3', 44], ['4594c2b', 45], ['4e14a97', 46], ['88b6c12', 47]]);
+  assert.deepEqual(manifest.fixtures.map((f) => [f.ref, f.schema]), [['v5.0.0', 14], ['d24393f', 22], ['924c304', 42], ['38e3b58', 43], ['575d8bf', 44], ['efc035b', 45], ['0665894', 46], ['713fc8a', 47]]);
   for (const entry of manifest.fixtures) {
     assert.ok(fixtureIntact(entry), `${entry.file} is the file frozen from ${entry.ref}; fixtures are never written again`);
     assert.equal(statSync(join(FIXTURE_DIR, entry.file)).size, entry.bytes);

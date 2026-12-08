@@ -6,7 +6,7 @@ films) · **Amends:** ADR-0060 sections 1 and 2
 
 ## Context
 
-Read on `0798d0e`. ADR-0060 gave every film one look, edit, loudness and caption track, and recorded the trailer again
+Read on `60bd4d8`. ADR-0060 gave every film one look, edit, loudness and caption track, and recorded the trailer again
 on it. The thirteen Field guide chapters kept their files from 2026-09-28, and two things were wrong with them:
 
 - **They showed screens that are gone.** Setting up Vantage created an "owner account", opened the "Owner console",

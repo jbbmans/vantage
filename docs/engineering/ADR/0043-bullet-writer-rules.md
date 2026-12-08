@@ -6,7 +6,7 @@
 ## Context
 
 The writer (`shared/writer/`) turns an entry into the bullet the record, the package, the coach, the FITREP worksheet
-and the narrative studio show. Read on `3cb06ef` and run over the writer corpus and the demo seed, it had five faults a
+and the narrative studio show. Read on `8afe40e` and run over the writer corpus and the demo seed, it had five faults a
 reviewer would mark on any page:
 
 - **The count went in parentheses.** "Processed MIPRs for the G-8" logged with 22 MIPRs became "Processed MIPRs for

@@ -9,7 +9,7 @@ Records need timeframes: "Add: start date, end date, optional start/end time, on
 appropriate domains. Server must reject end-before-start. Reports, analytics, imports, exports, filters, and history
 must understand ranges."
 
-What main held before this decision (at `2e0a548`):
+What main held before this decision (at `19d8ea3`):
 
 - **Activities and training** had one `date`. A five-day course, a deployment or a month of audit support was one day.
 - **Awards** had one `date`, labelled "Period end / award date"; the start of the period it recognizes had no field.

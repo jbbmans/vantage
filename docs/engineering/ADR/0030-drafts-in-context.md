@@ -13,7 +13,7 @@ The requirement for redesigned drafts reads:
 > Entry, Draft Personnel Change, Draft Task. A central Drafts page may aggregate these. It should not be a separate
 > duplicate data silo.
 
-What main held before this decision (at `f5c1e0e`):
+What main held before this decision (at `327eac1`):
 
 - **Records → Drafts** (`/record/drafts`) listed one kind only: entries drawn from a case the person worked
   (`record_drafts`, "Prepare a private draft from my work"). Its menu count counted those.

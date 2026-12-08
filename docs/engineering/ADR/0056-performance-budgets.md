@@ -7,7 +7,7 @@
 
 ## Context
 
-Read on `c9bedc6`. Node runs every request on one event loop, so a request that computes for a second holds every other
+Read on `30835d3`. Node runs every request on one event loop, so a request that computes for a second holds every other
 request for that second.
 
 - **Handoff candidates** read the case's unit roster, then built each member's scope with `scopeFor`, about eight
@@ -37,7 +37,7 @@ there makes 40 accounts, not 500: its stall budget is the held loop, not the imp
 set for 500 rows, comes down by the 32 statements each row adds, so 40 rows are held to exactly what they run (1,413).
 
 Statement budgets are exact ceilings. Time and stall budgets leave room for a slower machine. Every scenario fails on
-`c9bedc6` and passes now: one handoff by its statements alone (the old code took 14 ms, inside the time budget, but
+`30835d3` and passes now: one handoff by its statements alone (the old code took 14 ms, inside the time budget, but
 ran 2,120 statements), every other by its time or held loop as well. Bundle budgets are today's sizes, rounded up to the
 kilobyte; a later change lowers them.
 
@@ -75,7 +75,7 @@ window index keeps them, as before: by unit, the last day each covers, its first
 The statement now says so, and the index gives that order without a sort. A person's entries are found by their own
 date index and put in the same order without the unit. Left to choose, the planner read a person's wide window by a
 scan and a narrow one, or one with statistics, by one index or another, so their order followed the window and the
-statistics: on `c9bedc6` a person's goal over two courses on one day could show either course's hours, by the plan. It
+statistics: on `30835d3` a person's goal over two courses on one day could show either course's hours, by the plan. It
 now shows the course that runs latest, as a unit's goal over the same two courses filed in one unit always did (a
 unit's goal over several units takes them unit by unit).
 
@@ -132,7 +132,7 @@ afterwards (setup, reset, invitation, account import), at the production cost wh
   suite fails until it has one.
 - The bundle budgets are where they stand today; the next speed change lowers them.
 - A 500-row import still takes about 20 s of hashing at 600,000 iterations, now without holding anyone else.
-- Two orders differ from `c9bedc6` where the old one followed the plan: people who share a rank and last name on a
+- Two orders differ from `30835d3` where the old one followed the plan: people who share a rank and last name on a
   handoff list go by first name, and a person's goal over entries counted on one day takes them by the last day each
   covers, as one unit's entries go.
   Every other figure, list and order is what it was.

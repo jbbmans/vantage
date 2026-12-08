@@ -12,7 +12,7 @@ and the unit audit trail, while enterprise security stays centrally controlled. 
 billets, duty types, duty scoring values, local workflow configuration, report defaults, and local roles
 within enterprise limits. Unit configuration can never weaken enterprise controls.
 
-The Unit Manager console on `main` at `9bc78e6` already had:
+The Unit Manager console on `main` at `94da9a8` already had:
 
 - members and their roles (People);
 - units, as a flat list;

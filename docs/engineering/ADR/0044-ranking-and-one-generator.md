@@ -5,7 +5,7 @@ rules), [docs/product/NARRATIVE_WRITER.md](../../product/NARRATIVE_WRITER.md)
 
 ## Context
 
-Read on `9770155` and run over the writer corpus, the demo seed and the 81 fixed examples:
+Read on `59ccedd` and run over the writer corpus, the demo seed and the 81 fixed examples:
 
 - **Dollars outranked outcomes.** `weigh` gave money up to 3 points and a measured outcome 2.5, so "Processed 400
   travel vouchers" with $5M and no outcome (6.0) took the space from the same work with "cut payment time from 21 days

@@ -8,7 +8,7 @@ readiness gate defect `unit-export-unbounded`
 
 ## Context
 
-Read on `af84e48`.
+Read on `0d3bd6f`.
 
 - **Downloads.** Fifteen GET routes write a file (`DATA_TRANSFERS` in `shared/dataTransfer.ts`). Only the database
   backup streamed. Every other route built its whole file in memory and sent it in one piece, and wrote its own

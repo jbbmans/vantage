@@ -18,7 +18,7 @@ Activities." The requirement covers:
 - the boundaries: an export never holds another unit's data, a download enforces record and unit authorization, an
   import never writes into another Unit Instance, and ids cannot be manipulated to cross a boundary.
 
-What main held before this decision (at `f0857ac`):
+What main held before this decision (at `048dfc9`):
 
 - **A personal export** (`GET /api/me/export`, ZIP or JSON, `vantage-personal/1`) of everything tied to the account,
   password confirmed. Nothing read it back.

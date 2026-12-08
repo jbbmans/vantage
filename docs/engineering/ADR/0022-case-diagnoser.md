@@ -14,7 +14,7 @@ verification and resolution criteria. It follows the provenance order 1 official
 historical case, 6 inference. It labels every statement Known Fact, Derived Value, Recommendation, Unknown or Human
 Decision Required. It never presents inference as policy. Core rule and SOP guidance must work without AI.
 
-What main held before this decision (at `ed6634f`):
+What main held before this decision (at `31133db`):
 
 - **A balance reader** (`shared/fmra/diagnose.ts`): from commitment, obligation, delivered and paid it names the open
   lifecycle conditions (OCMT, UDOU, DOU, OTO), out-of-order anomalies, and the FMRAC's causes, research, roles and

@@ -6,7 +6,7 @@
 
 ## Context
 
-Read on `25e7b51`:
+Read on `48172e0`:
 
 - Seven kinds of mail leave Vantage: a password reset, an email change, an invitation, the Vantage Administrator
   console's test, sign-in details, a leader's message to their team, and the weekly digest. All seven already used one

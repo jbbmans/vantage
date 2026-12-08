@@ -8,7 +8,7 @@ reads) · **Amends:** ADR-0011 §5, for what a job keeps
 
 ## Context
 
-Read on `88b6c12`:
+Read on `713fc8a`:
 
 - Each scheduled job's state was held in memory for the process (`trackedJob`, ADR-0011 §5): runs, failures, the last
   error and how long the last run took. A restart forgot it, nothing said what a run did, and no job could be started

@@ -5,7 +5,7 @@
 
 ## Context
 
-Read on `eb0f5ca`:
+Read on `38e3b58`:
 
 - Readiness showed the four pillars as lists of what was entered, a "pillars with data" percentage, and the line
   "Vantage never computes a JEPES score". The advice was heuristic: "Shoot Expert", "Push the PFT toward 300",
@@ -60,7 +60,7 @@ Read on `eb0f5ca`:
    (`rifle_score` 0 to 350; `mcmap_instructor` and the six bonus flags 0 or 1; `associate_degrees` 0 to 9; the course
    counts and referrals 0 to 99; `mos_qual_points` 0 to 100). Added empty, only where missing; no row changes. The
    readiness schema, the spreadsheet and JSON import columns, the personal export and the privacy inventory carry them.
-   A fixture frozen from `eb0f5ca` keeps schema 43 covered.
+   A fixture frozen from `38e3b58` keeps schema 43 covered.
 7. **Who sees it.** The Marine on Readiness, and a leader who may open the Marine's readiness, through the audited
    `GET /api/me/readiness/:id` (`view_readiness`), on the Marine's page. Nothing lists, sorts or compares Marines by
    estimate. The page keeps "Your score of record is the one on MOL".

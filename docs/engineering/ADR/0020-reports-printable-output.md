@@ -14,7 +14,7 @@ report carries a title, the unit, the date or reporting period, the generated da
 break where they are meant to, repeat table headers on each page, clip nothing, show clear charts and hide screen-only
 controls. A PDF is never a screenshot.
 
-What main held before this decision (at `8ae2e1a`):
+What main held before this decision (at `f6f5aa9`):
 
 - **Packages** (`/reports`): JEPES and FITREP drafts with cited, versioned sources (ADR-0015).
 - **Analysis** (`/reports/analysis`): one Marine's record, period against period, with a PDF of the evaluation input

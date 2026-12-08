@@ -57,8 +57,8 @@ records `schema_version` in `meta`. No migration deletes or rewrites what a pers
 checks the stage and history backfill, and opens it again to show nothing changes the second time.
 `tests/server/databaseFixtures.test.ts` upgrades databases that earlier builds wrote through their own API, kept in
 `tests/fixtures/databases/` with a manifest of their source commit, SHA-256, rows and the scenario each build answered
-(`v5.0.0.db` at schema 14, `main-2b2ccf2.db` at 22, `main-caebfab.db` at 42, `main-eb0f5ca.db` at 43,
-`main-7be00d3.db` at 44, `main-4594c2b.db` at 45, `main-4e14a97.db` at 46 and `main-88b6c12.db` at 47), and requires
+(`v5.0.0.db` at schema 14, `main-d24393f.db` at 22, `main-924c304.db` at 42, `main-38e3b58.db` at 43,
+`main-575d8bf.db` at 44, `main-efc035b.db` at 45, `main-0665894.db` at 46 and `main-713fc8a.db` at 47), and requires
 each to reach a new database's schema, now 48. It also checks the copy a start keeps before an upgrade.
 
 **Upgrade procedure (current):** take the backup the run book asks for, stop the service, start the new version.

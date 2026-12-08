@@ -14,7 +14,7 @@ The requirement for counseling and NAVMC 2795 output reads:
 - "Generate NAVMC 2795-compatible output where appropriate."
 - "Do not make PDF the only stored representation. Reuse Vantage PDF infrastructure."
 
-What main held before this decision (at `dae67db`):
+What main held before this decision (at `39b2069`):
 
 - **One flat, mutable row.** `counselings` held the date, type, counselor's name, summary, strengths, areas to improve,
   goals set, follow-up date, `counselor_id`, `acknowledged_at` and `version`. No stage, no draft, no history. An edit

@@ -9,7 +9,7 @@ defects `record-lists-silent-cut-own-entries` and `correspondence-threads-cut-30
 
 ## Context
 
-Read on `35c073b`.
+Read on `7e98382`.
 
 - **The client's calls.** `src/lib/api.ts` was one 791-line file of 404 calls. `request<T = any>` and
   `api.get/post/put/patch/del<T = any>` meant a call without a type argument answered `any`: 260 of the 404 did, and query

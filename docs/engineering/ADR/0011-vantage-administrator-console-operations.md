@@ -11,7 +11,7 @@ version, schema version, health, backup status, migration status, feature flags,
 enterprise audit, controlled maintenance and Unit Manager assignment, and that avoids unnecessary visibility
 into operational records.
 
-The Vantage Administrator console on `main` at `2710d42` already had:
+The Vantage Administrator console on `main` at `0c0addf` already had:
 
 - **Unit Instances** as containers: status, counts, Lead Unit Managers, last activity, Vantage access
   requests (ADR-0006).

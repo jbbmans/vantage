@@ -10,7 +10,7 @@ The film is priority P3: it is made only after the final product has stabilized,
 It focuses on outcomes: Marine dashboard, Personnel, Records, Duty, Training, FM workflows, Error analysis, Case
 guidance, Reports, Analytics. It does not portray Vantage as a public SaaS site.
 
-At `634598a` the Field guide and the public page led with two films published on 2026-09-28, in the look before dress
+At `b48be61` the Field guide and the public page led with two films published on 2026-09-28, in the look before dress
 blues:
 
 - **The ad** ("Vantage in a minute", 62 s) and **the tour** (81 s), built from designed scenes (`film/src/story/`,
@@ -66,7 +66,7 @@ The film has no narration; everything it says is on screen. Publishing now write
 order, as `transcript` in `src/config/films.generated.json`, and the Field guide's card and the public page show it under
 the player as "What the film says" (a media alternative for prerecorded video, WCAG 2.2 1.2.1 and 1.2.3). The thirteen
 chapters get theirs from the same script, whose chapter cards have not changed since the chapters were published
-(`eb67311`); a test holds every published film's transcript to its cards.
+(`e94fa65`); a test holds every published film's transcript to its cards.
 
 ### 6. The demo scores duty
 

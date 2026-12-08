@@ -7,7 +7,7 @@
 
 ## Context
 
-Read on `4594c2b`:
+Read on `efc035b`:
 
 - `POST /api/org/units/:unitId/message` (Team → Email the team) took a subject and a body. Vantage kept nothing: each
   Marine got a notice holding the first 400 characters, with a link to `/team`, and those with an address got one email
