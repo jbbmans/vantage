@@ -53,3 +53,35 @@ export const centsToInput = (cents: number) => {
   const abs = Math.abs(cents);
   return `${negative ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 };
+
+/**
+ * Money is kept and added up in whole cents (VANTAGE-REP-001). A figure is stored rounded to the cent, and a running
+ * total adds whole cents and turns back into dollars at each step, so a total of any length is exact to the cent rather
+ * than drifting with binary fractions (0.1 + 0.2 is 0.30000000000000004; addMoney(0.1, 0.2) is 0.3).
+ */
+
+/** Whole cents in a dollar figure. Scaled first to six places, so 1.005 (stored as 1.00499...) is 101 cents, as typed. */
+export const toCents = (dollars: number): number => Math.round(Number((dollars * 100).toFixed(6)));
+
+/** A dollar figure rounded to the cent; null and undefined pass through. */
+export function roundMoney(dollars: number): number;
+export function roundMoney<T extends null | undefined>(dollars: number | T): number | T;
+export function roundMoney(dollars: number | null | undefined) {
+  return dollars == null ? dollars : toCents(dollars) / 100;
+}
+
+/** a + b, exact to the cent. Anything that is not a finite number counts as 0. */
+export const addMoney = (a: unknown, b: unknown): number => {
+  const x = Number(a); const y = Number(b);
+  return (toCents(Number.isFinite(x) ? x : 0) + toCents(Number.isFinite(y) ? y : 0)) / 100;
+};
+
+/** The total of a list of dollar figures, exact to the cent. */
+export const sumMoney = (values: Iterable<unknown>): number => {
+  let cents = 0;
+  for (const v of values) { const n = Number(v); if (Number.isFinite(n)) cents += toCents(n); }
+  return cents / 100;
+};
+
+/** A SQL total of a dollar column or expression, added in whole cents. */
+export const sqlSumMoney = (expr: string) => `(COALESCE(SUM(CAST(ROUND((${expr}) * 100) AS INTEGER)), 0) / 100.0)`;

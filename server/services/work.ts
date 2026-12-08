@@ -21,6 +21,7 @@ import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
 import { UNIT_SETTING_LIMITS, normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { replayedWorkRequest, workRequestKey, type WorkRequest } from './workRequests.ts';
+import { roundMoney } from '../../shared/money.ts';
 
 export type { WorkItemRow };
 
@@ -472,7 +473,7 @@ export function recordAction(
   const occurredAt = input.occurred_at && /^\d{4}-\d{2}-\d{2}$/.test(input.occurred_at) ? input.occurred_at : zonedDay(zoneOf(ctx, user));
   const note = (input.note || '').slice(0, 5000) || null;
   const quantity = input.quantity == null ? null : Number(input.quantity);
-  const dollarAmount = input.dollar_amount == null ? null : Number(input.dollar_amount);
+  const dollarAmount = input.dollar_amount == null ? null : roundMoney(Number(input.dollar_amount));
   // What this request asks for, so a retry with a changed body is told so instead of getting the saved action back.
   const fingerprint = createHash('sha256').update(JSON.stringify([
     kind, note, input.occurred_at ?? null, quantity, input.unit_label || null, dollarAmount, input.dollar_type || null,

@@ -1435,3 +1435,19 @@ test('048 adds the saved job runs and the daily counts, empty, and the index the
     again.close();
   } finally { cleanup(); }
 });
+
+test('049 rounds every stored dollar figure to the cent and leaves whole cents alone', () => {
+  const { path, cleanup } = atVersion(48, (db) => {
+    db.pragma('foreign_keys = OFF');
+    for (const [id, amount] of [['a1', 10.125], ['a2', 0.3], ['a3', null]] as const) {
+      db.prepare("INSERT INTO activities (id, user_id, title, date, dollar_amount, created_at, updated_at) VALUES (?, 'u1', 't', '2026-11-01', ?, 'x', 'x')").run(id, amount);
+    }
+  });
+  try {
+    const db = openDatabase(path);
+    assert.ok(migrationHistory(db).some((m) => m.id === 49 && m.name === '049_money_to_the_cent'));
+    const got = Object.fromEntries((db.prepare('SELECT id, dollar_amount FROM activities ORDER BY id').all() as Array<{ id: string; dollar_amount: number | null }>).map((r) => [r.id, r.dollar_amount]));
+    assert.deepEqual(got, { a1: 10.13, a2: 0.3, a3: null });
+    db.close();
+  } finally { cleanup(); }
+});

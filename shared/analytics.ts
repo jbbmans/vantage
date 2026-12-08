@@ -4,6 +4,7 @@ import { strength } from './bullets.ts';
 import { DEFAULT_METRICS, isSummable, categoryNames, valueType, type MetricsConfig } from './constants.ts';
 import { recordHealth, type HealthIssue } from './health.ts';
 import { anchorDay, inPeriod } from './timeframe.ts';
+import { sumMoney } from './money.ts';
 
 export interface AnalysisActivity extends MetricSource {
   id?: string; title?: string | null; date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; system?: string | null; organization?: string | null; status?: string | null;
@@ -146,7 +147,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const firstDay = current.map(counted).filter((d): d is string => Boolean(d)).sort()[0];
   const monthly = monthsBetween(period.from > '1970-01-01' || !firstDay ? period.from : firstDay, period.to).map((month) => {
     const rows = current.filter((a) => monthKey(counted(a) ?? '') === month);
-    return { month, label: monthLabel(month), entries: rows.length, value: r2(rows.reduce((n, a) => n + (isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0), 0)), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => a.result && String(a.result).trim()).length };
+    return { month, label: monthLabel(month), entries: rows.length, value: sumMoney(rows.map((a) => (isSummable(a.dollar_type, cfg) ? a.dollar_amount : 0))), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => a.result && String(a.result).trim()).length };
   });
 
   const byCategory = shares(current, previous, (a) => a.category || 'Other', categoryNames(cfg), cfg);
@@ -160,7 +161,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const byUnitLabel = m.byUnit.map((u) => { const p = pm.byUnit.find((x) => x.unit === u.unit)?.total || 0; return { unit: u.unit, total: u.total, entries: u.count, prior: p, movement: movement(u.total, p) }; }).slice(0, 12);
 
   const valued = current.filter((a) => isSummable(a.dollar_type, cfg) && Number(a.dollar_amount) > 0).sort((a, b) => Number(b.dollar_amount) - Number(a.dollar_amount));
-  const top3 = valued.slice(0, 3).reduce((n, a) => n + Number(a.dollar_amount), 0);
+  const top3 = sumMoney(valued.slice(0, 3).map((a) => a.dollar_amount));
   const hhi = m.totalDollars ? Math.round(valued.reduce((n, a) => n + Math.pow(Number(a.dollar_amount) / m.totalDollars, 2), 0) * 10000) : 0;
   const concentration = {
     topByValue: valued.slice(0, 5).map((a) => ledgerRow(a, cfg, strengthOf)),

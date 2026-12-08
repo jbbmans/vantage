@@ -7,6 +7,7 @@ import { zonedDay } from '../lib/clock.ts';
 import { periodClause } from './timeframes.ts';
 import { BY_LAST_DAY } from './metrics.ts';
 import type { UnitDashboard, UnitOverview } from '../../shared/api/org.ts';
+import { addMoney, sumMoney } from '../../shared/money.ts';
 
 const weekKey = (dateStr: string) => {
   const d = new Date(`${dateStr}T00:00:00Z`);
@@ -93,29 +94,29 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   for (const a of activities) {
     const amount = Number(a.dollar_amount) || 0;
     const summable = isSummable(a.dollar_type, ctx.runtime.metrics);
-    if (summable) dollars += amount; else reviewed += amount;
+    if (summable) dollars = addMoney(dollars, amount); else reviewed = addMoney(reviewed, amount);
     // "Complete" is what the dashboard's label says: an outcome stated (a dollar figure alone is not one).
     const isComplete = hasOutcome(a.result);
     if (isComplete) complete += 1;
     contributors.add(a.user_id);
     if (named(a.unit_id)) {
       const m = byMember.get(a.user_id) || { entries: 0, dollars: 0, quantity: 0, complete: 0, lastDate: null };
-      m.entries += 1; m.dollars += summable ? amount : 0; m.quantity += Number(a.quantity) || 0; m.complete += isComplete ? 1 : 0;
+      m.entries += 1; m.dollars = addMoney(m.dollars, summable ? amount : 0); m.quantity += Number(a.quantity) || 0; m.complete += isComplete ? 1 : 0;
       if (!m.lastDate || a.date > m.lastDate) m.lastDate = a.date;
       byMember.set(a.user_id, m);
     }
     const cat = a.category || 'Other';
     byCategory[cat] ||= { entries: 0, dollars: 0 };
-    byCategory[cat].entries += 1; byCategory[cat].dollars += summable ? amount : 0;
+    byCategory[cat].entries += 1; byCategory[cat].dollars = addMoney(byCategory[cat].dollars, summable ? amount : 0);
     const area = a.eval_area || 'Unassigned';
     byArea[area] = (byArea[area] || 0) + 1;
     const team = byTeam.get(a.unit_id) || { entries: 0, dollars: 0, contributors: new Set<string>() };
-    team.entries += 1; team.dollars += summable ? amount : 0; team.contributors.add(a.user_id);
+    team.entries += 1; team.dollars = addMoney(team.dollars, summable ? amount : 0); team.contributors.add(a.user_id);
     byTeam.set(a.unit_id, team);
     // Counted once, in the window's first week for an entry begun before it (ADR-0018).
     const wk = weekKey(a.date < from ? from : a.date);
     const w = byWeek.get(wk) || { entries: 0, dollars: 0 };
-    w.entries += 1; w.dollars += summable ? amount : 0;
+    w.entries += 1; w.dollars = addMoney(w.dollars, summable ? amount : 0);
     byWeek.set(wk, w);
   }
 
@@ -219,8 +220,8 @@ export function unitOverview(ctx: AppContext, unitId: string, opts: { from: stri
   const tally = (list: typeof rows, full: boolean) => {
     const contributors = people(list);
     const shown = full || contributors >= OVERVIEW_MIN_CONTRIBUTORS;
-    const dollars = list.reduce((sum, r) => sum + (isSummable(r.dollar_type, ctx.runtime.metrics) ? Number(r.dollar_amount) || 0 : 0), 0);
-    return shown ? { entries: list.length, contributors, dollars: Math.round(dollars * 100) / 100, withheld: false } : withheld;
+    const dollars = sumMoney(list.map((r) => (isSummable(r.dollar_type, ctx.runtime.metrics) ? r.dollar_amount : 0)));
+    return shown ? { entries: list.length, contributors, dollars, withheld: false } : withheld;
   };
 
   const rowsIn = new Map<string, typeof rows>();

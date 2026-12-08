@@ -5,6 +5,7 @@ import {
 import { FISCAL_YEAR_START_MONTH, DEFAULT_METRICS, isSummable, type MetricsConfig } from './constants.ts';
 import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
+import { addMoney } from './money.ts';
 
 export function toDate(value: unknown): Date | null {
   if (!value) return null;
@@ -151,22 +152,22 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
     const cat = a.category || 'Other';
     byCategory[cat] ||= { count: 0, dollars: 0, quantity: 0 };
     byCategory[cat].count += 1;
-    byCategory[cat].dollars += impact;
+    byCategory[cat].dollars = addMoney(byCategory[cat].dollars, impact);
     byCategory[cat].quantity += Number(a.quantity) || 0;
 
     const area = a.eval_area || 'Unassigned';
     byArea[area] ||= { count: 0, dollars: 0, quantity: 0 };
     byArea[area].count += 1;
-    byArea[area].dollars += impact;
+    byArea[area].dollars = addMoney(byArea[area].dollars, impact);
     byArea[area].quantity += Number(a.quantity) || 0;
 
     if (a.result && String(a.result).trim()) withOutcome += 1;
 
     if (a.dollar_amount) {
       const type = a.dollar_type || (cfg.value_types.find((d) => d.summable)?.key || cfg.value_types[0]?.key || 'impact');
-      dollarsByType[type] = (dollarsByType[type] || 0) + Number(a.dollar_amount);
-      if (isSummable(a.dollar_type, cfg)) totalDollars += Number(a.dollar_amount);
-      else reviewedDollars += Number(a.dollar_amount);
+      dollarsByType[type] = addMoney(dollarsByType[type], a.dollar_amount);
+      if (isSummable(a.dollar_type, cfg)) totalDollars = addMoney(totalDollars, a.dollar_amount);
+      else reviewedDollars = addMoney(reviewedDollars, a.dollar_amount);
     }
 
     if (a.quantity) {

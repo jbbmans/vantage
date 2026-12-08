@@ -18,6 +18,7 @@ import { rangeProblems } from '../../shared/dateRange.ts';
 import { readableSubtree } from './dashboard.ts';
 import { limitOf } from './limits.ts';
 import type { AiAssistResult, AiModelUsage, AiOperatorStatus, AiStatus } from '../../shared/api/misc.ts';
+import { sqlSumMoney } from '../../shared/money.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const state = { lockedAt: null as string | null, unlockUrl: null as string | null, lastErrorAt: null as string | null, lastErrorCode: null as string | number | null };
@@ -83,12 +84,12 @@ function aggregate(ctx: AppContext, unitIds: readonly string[], from: string, to
   const units = JSON.stringify(unitIds);
   const headline = summableKeys(ctx.runtime.metrics);
   const headlineSum = headline.length
-    ? `COALESCE(SUM(CASE WHEN dollar_type IN (${headline.map(() => '?').join(',')}) OR dollar_type IS NULL THEN dollar_amount ELSE 0 END), 0)`
+    ? sqlSumMoney(`CASE WHEN dollar_type IN (${headline.map(() => '?').join(',')}) OR dollar_type IS NULL THEN dollar_amount ELSE 0 END`)
     : '0';
   return {
     from, to,
     categories: ctx.db.prepare(`SELECT COALESCE(category, 'Uncategorized') AS category, COUNT(*) AS entries, COALESCE(SUM(quantity), 0) AS action_amount, ${headlineSum} AS headline_transaction_value, SUM(CASE WHEN NULLIF(trim(result), '') IS NOT NULL THEN 1 ELSE 0 END) AS with_result ${base} GROUP BY 1 ORDER BY entries DESC`).all(...headline, units, ...period.params),
-    dollar_types: ctx.db.prepare(`SELECT COALESCE(dollar_type, 'unclassified') AS dollar_type, COUNT(*) AS entries, COALESCE(SUM(dollar_amount), 0) AS transaction_value ${base} AND dollar_amount IS NOT NULL GROUP BY 1 ORDER BY transaction_value DESC`).all(units, ...period.params),
+    dollar_types: ctx.db.prepare(`SELECT COALESCE(dollar_type, 'unclassified') AS dollar_type, COUNT(*) AS entries, ${sqlSumMoney('dollar_amount')} AS transaction_value ${base} AND dollar_amount IS NOT NULL GROUP BY 1 ORDER BY transaction_value DESC`).all(units, ...period.params),
     contributors: (ctx.db.prepare(`SELECT COUNT(DISTINCT user_id) AS n ${base}`).get(units, ...period.params) as { n: number }).n,
   };
 }

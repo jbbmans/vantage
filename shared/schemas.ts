@@ -15,6 +15,7 @@ import { LAYOUT_MAX, TILE_ID, type HomeLayout } from './consoleHome.ts';
 import { TUTORIAL_IDS } from './tutorials.ts';
 import { OCCASIONS, REPORT_TYPES } from './fitrepMethod.ts';
 import { isPlainEmail } from './emailAddress.ts';
+import { roundMoney } from './money.ts';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NUL = '\u0000';
@@ -80,7 +81,8 @@ export const activitySchema = z.object({
   eval_area: z.string().max(80).nullish().or(z.literal('')).transform((v) => (v === undefined ? undefined : v && EVAL_AREAS.includes(v) ? v : v ? 'Unassigned' : null)),
   quantity: optNumber(0, 1_000_000_000),
   unit_label: optText(60),
-  dollar_amount: optNumber(0, 1_000_000_000_000),
+  // Kept to the cent (VANTAGE-REP-001).
+  dollar_amount: optNumber(0, 1_000_000_000_000).transform((v) => roundMoney(v)),
   dollar_type: optText(40).transform((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)),
   result: optText(2000),
   organization: optText(200),
