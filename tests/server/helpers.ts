@@ -25,7 +25,7 @@ export const today = () => zonedDay(process.env.VANTAGE_TIMEZONE || 'America/New
 export async function startApp(env: Record<string, string> = {}): Promise<TestApp> {
   const config = loadConfig({
     ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: ':memory:', VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false',
-    VANTAGE_SECRET: 'test-secret-test-secret-test-secret-1234', VANTAGE_PUBLIC_URL: 'http://localhost:5173', VANTAGE_OPERATOR: '', ...env,
+    VANTAGE_SECRET: 'test-secret-test-secret-test-secret-1234', VANTAGE_PUBLIC_URL: 'http://localhost:5173', VANTAGE_OPERATOR: '', VANTAGE_STAFF_SECOND_FACTOR: 'false', ...env,
   } as NodeJS.ProcessEnv);
   const ctx = createContext(config);
   const app = createApp(ctx);

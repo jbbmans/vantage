@@ -13,6 +13,7 @@ import { secretsOf } from '../lib/keys.ts';
 import { assertNotLocked, recordFailure, clearFailures } from '../auth/lockout.ts';
 import { assertConfirmedProof, assertProofCurrent, credentialsChanged, invalidateUserSessions, listSessions, liveSession, revokeSessionByPrefix, sessionRef, SESSION_COOKIE, SIGNED_IN_COOKIE } from '../auth/sessions.ts';
 import { generateTotpSecret, otpauthUrl, matchTotp, generateRecoveryCodes } from '../auth/totp.ts';
+import { assertMayRemoveFactor } from '../auth/staffFactor.ts';
 import { registrationOptions, completeRegistration, listPasskeys, deletePasskey } from '../auth/passkeys.ts';
 import { issueToken, consumeToken, peekToken } from '../auth/tokens.ts';
 import { mailAllowance } from '../auth/limiter.ts';
@@ -313,6 +314,7 @@ meRouter.post('/mfa/totp/confirm', requireSudo, wrap((req, res) => {
 
 meRouter.post('/mfa/totp/disable', requireSudo, wrap((req, res) => {
   const ctx = req.ctx;
+  assertMayRemoveFactor(ctx, req.user.id, 'totp');
   ctx.db.transaction(() => {
     ctx.db.prepare('UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL, updated_at = ? WHERE id = ?').run(now(), req.user.id);
     ctx.db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').run(req.user.id);
@@ -348,6 +350,7 @@ meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
   res.status(201).json({ ok: true, passkey: saved, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyAdded);
 }));
 meRouter.delete('/passkeys/:id', requireSudo, wrap((req, res) => {
+  assertMayRemoveFactor(req.ctx, req.user.id, 'passkey');
   if (!deletePasskey(req.ctx, req.user.id, String(req.params.id))) throw notFound('No such passkey.');
   audit(req.ctx, { actor_id: req.user.id, action: 'passkey_removed', ip: clientIp(req) });
   res.json({ ok: true, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyRemoved);

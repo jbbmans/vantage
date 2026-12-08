@@ -5,6 +5,7 @@ import { badRequest, conflict, forbidden, notFound, tooMany, unauthorized, HttpE
 import { registrationSchema, setupSchema, passwordField, usernameField, emailField } from '../../shared/schemas.ts';
 import { hashPassword, verifyPassword, burnVerification, safeEqual, decryptSecret, sha256, needsRehash } from '../lib/crypto.ts';
 import { assertNotLocked, assertNameNotLocked, recordFailure, recordNameFailure, clearFailures } from '../auth/lockout.ts';
+import { assertStaffSignInFactor } from '../auth/staffFactor.ts';
 import { DOD_CONSENT_BANNER } from '../../shared/consent.ts';
 import { secretsOf } from '../lib/keys.ts';
 import { limiters } from '../auth/limiter.ts';
@@ -70,6 +71,7 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
       throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit Manager console is for the people who run a Unit Instance on Vantage. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
     }
   }
+  assertStaffSignInFactor(ctx, user.id, method, action);
   clearFailures(ctx, user.id);
   const { token, id, expires } = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: true, epoch: user.auth_epoch });
   // The session by the id its list shows, so its end can be matched to it; the detail stays the method, which sign-in health counts.

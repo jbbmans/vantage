@@ -178,6 +178,8 @@ export interface SecurityConfig {
   consentText: string;
   /** Whether an operator may download the database or the instance archive through the browser. */
   browserBackups: boolean;
+  /** Whether Vantage staff must hold a second factor to sign in and may not remove their last one (VANTAGE-SEC-002). */
+  staffSecondFactor: boolean;
 }
 
 function readSecurityConfig(env: NodeJS.ProcessEnv, production: boolean, test: boolean, profile: DeploymentProfile): SecurityConfig {
@@ -196,6 +198,8 @@ function readSecurityConfig(env: NodeJS.ProcessEnv, production: boolean, test: b
     consentText,
     // On MCEN, backups are the hosting environment's job; a whole-database download through a browser is opt-in.
     browserBackups: envBool(env, 'VANTAGE_BROWSER_BACKUPS', profile !== 'mcen'),
+    // On everywhere; off only to recover a staff account that has lost every factor.
+    staffSecondFactor: envBool(env, 'VANTAGE_STAFF_SECOND_FACTOR', true),
   };
 }
 
