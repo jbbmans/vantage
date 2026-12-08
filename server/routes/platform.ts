@@ -91,6 +91,7 @@ import type { AiOperatorStatus } from '../../shared/api/misc.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { RuntimeSettings } from '../../shared/settings.ts';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
+import { revokeTokens } from '../auth/tokens.ts';
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -703,6 +704,7 @@ platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('pla
     const used = useApproval(ctx, actor, target.id, 'temporary_password', approvalId);
     // A new password is support's answer to a locked account, so it unlocks it too.
     ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, failed_sign_ins = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(hash, now(), target.id);
+    revokeTokens(ctx, 'reset', target.id);
     return used;
   })();
   const revoked = invalidateUserSessions(ctx, target.id);

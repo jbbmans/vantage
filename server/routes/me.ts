@@ -15,7 +15,7 @@ import { assertConfirmedProof, assertProofCurrent, credentialsChanged, invalidat
 import { generateTotpSecret, otpauthUrl, matchTotp, generateRecoveryCodes } from '../auth/totp.ts';
 import { assertMayRemoveFactor } from '../auth/staffFactor.ts';
 import { registrationOptions, completeRegistration, listPasskeys, deletePasskey } from '../auth/passkeys.ts';
-import { issueToken, consumeToken, peekToken } from '../auth/tokens.ts';
+import { issueToken, consumeToken, peekToken, revokeTokens } from '../auth/tokens.ts';
 import { mailAllowance } from '../auth/limiter.ts';
 import { audit } from '../services/audit.ts';
 import { sendExport } from '../services/exportLane.ts';
@@ -202,6 +202,8 @@ meRouter.post('/password', wrap(async (req, res) => {
     const changed = ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ? AND auth_epoch = ? AND active = 1')
       .run(hash, now(), req.user.id, stored.auth_epoch).changes;
     if (changed !== 1) throw credentialsChanged();
+    // A reset link sent before this change would undo it (register: reset-links-survive-credential-changes).
+    revokeTokens(ctx, 'reset', req.user.id);
     return invalidateUserSessions(ctx, req.user.id, req.sessionId);
   })();
   clearFailures(ctx, req.user.id);
@@ -531,6 +533,8 @@ meRouter.post('/email/confirm', wrap((req, res) => {
     if (ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE AND id <> ?').get(pending.email, req.user.id)) throw badRequest('That email is already in use.', { fieldErrors: { email: 'Already in use.' } });
     if (!consumeToken(ctx, 'email_change', token)) throw badRequest('That confirmation link is invalid or has expired.');
     ctx.db.prepare('UPDATE users SET email = ?, updated_at = ? WHERE id = ?').run(pending.email, now(), req.user.id);
+    // A reset link went to the old address; the address it proved is no longer the account's.
+    revokeTokens(ctx, 'reset', req.user.id);
     audit(ctx, { actor_id: req.user.id, action: 'email_confirmed', subject_id: req.user.id, ip: clientIp(req) });
     return pending.email;
   }).immediate();

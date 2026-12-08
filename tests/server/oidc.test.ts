@@ -469,3 +469,20 @@ test('over HTTPS the binding is a __Host- cookie; a return on another face is re
     assert.ok(sessionCookie(consoleSignIn.callback!));
   } finally { await app.close(); await idp.close(); }
 });
+
+test('a provider return opens the step-up window only when the provider says it authenticated the person just now', async () => {
+  resetOidcCache();
+  const idp = await provider();
+  const app = await startApp(env(idp.issuer));
+  try {
+    await app.setupOperator();
+    const sudoOfLatest = () => (app.ctx.db.prepare("SELECT sudo_until FROM sessions WHERE method = 'oidc' ORDER BY created_at DESC, rowid DESC LIMIT 1").get() as { sudo_until: string | null }).sudo_until;
+    const t = () => Math.floor(Date.now() / 1000);
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer))).callback!.status, 302);
+    assert.equal(sudoOfLatest(), null, 'no auth_time: a silent return proves nothing about now');
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer, { auth_time: t() - 3 * 3600 }))).callback!.status, 302);
+    assert.equal(sudoOfLatest(), null, 'authenticated hours ago');
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer, { auth_time: t() - 30 }))).callback!.status, 302);
+    assert.ok(sudoOfLatest(), 'authenticated half a minute ago');
+  } finally { await app.close(); await idp.close(); }
+});

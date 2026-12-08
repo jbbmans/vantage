@@ -20,7 +20,7 @@ export class OidcError extends Error {
 }
 
 export interface OidcClaims {
-  iss: string; sub: string; aud: string | string[]; exp: number; iat?: number; nbf?: number; nonce?: string; azp?: string;
+  iss: string; sub: string; aud: string | string[]; exp: number; iat?: number; nbf?: number; nonce?: string; azp?: string; auth_time?: number;
   email?: string; email_verified?: boolean; preferred_username?: string; upn?: string; name?: string; given_name?: string; family_name?: string;
   [claim: string]: unknown;
 }
