@@ -15,6 +15,10 @@ export function attachContext(ctx: AppContext) {
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  // A request can pass more than one router that requires a session: /api/platform and /api/orgs are reached through
+  // the catch-all /api router first. The session was resolved and the change counted the first time; counting again
+  // halved the change limit on those routes (VANTAGE-SEC-005).
+  if (req.user && req.sessionId) return next();
   const ctx = req.ctx;
   const header = req.get('authorization') || '';
   const bearer = ctx.config.test && header.startsWith('Bearer ') ? header.slice(7) : null;
