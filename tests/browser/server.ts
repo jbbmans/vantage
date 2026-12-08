@@ -43,6 +43,8 @@ if (!existsSync(join(PROJECT_ROOT, 'dist', 'index.html'))) {
 const config = loadConfig({
   ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: ':memory:', VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false',
   VANTAGE_SECRET: 'browser-test-secret-browser-test-secret-1234', VANTAGE_PUBLIC_URL: `http://localhost:${port}`, VANTAGE_OPERATOR: '', VANTAGE_SELF_REGISTRATION: 'true',
+  // The specs sign in as the Lead Vantage Administrator with a password; the staff second-factor rule has its own server tests.
+  VANTAGE_STAFF_SECOND_FACTOR: 'false',
   // The calendar "today" is reckoned in; specs compute their days in it (fixtures.ts INSTANCE_TIMEZONE), not in UTC.
   VANTAGE_TIMEZONE: 'America/New_York',
   // Off by default (VANTAGE-SEC-008); the console specs exercise the browser download.

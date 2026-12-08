@@ -1,6 +1,7 @@
 import type { ForgotPassword, InviteClaimed, InviteStatus, PasskeyOptions, PasswordSignIn, ResetStatus, SetupStatus, SignedIn, StepUp } from '../../../shared/api/auth';
 import type { Ok } from '../../../shared/api/common';
 import { clearDrafts } from '../drafts.ts';
+import { outbox } from '../outbox.ts';
 import { ApiError, api, markSignedIn, markSignedOut } from './client.ts';
 
 export const setupStatus = () => api.get<SetupStatus>('/auth/setup');
@@ -12,9 +13,14 @@ export const cacLogin = () => api.post<SignedIn>('/auth/cac').then((r) => { mark
 export const loginMfa = (challenge: string, code: string) => api.post<SignedIn>('/auth/login/mfa', { challenge, code }).then((r) => { markSignedIn(); return r; });
 export const passkeyOptions = (username?: string) => api.post<PasskeyOptions>('/auth/passkey/options', { username });
 export const passkeyVerify = (key: string, response: unknown) => api.post<SignedIn>('/auth/passkey/verify', { key, response }).then((r) => { markSignedIn(); return r; });
-/** Signs out. Unsaved text in this browser goes whatever the server answers: the person asked to sign out. */
+/**
+ * Signs out. Unsaved text in this browser goes whatever the server answers: the person asked to sign out. Entries still
+ * queued to send go too once the server has answered (VANTAGE-SEC-007): online, the queue has already sent what it can,
+ * and what is left failed and is listed for the person. Offline the sign-out itself fails, and the queue stays to send.
+ */
 export const logout = async () => {
   try { await api.post<Ok>('/auth/logout'); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; } finally { clearDrafts(); }
+  await outbox.clear();
   markSignedOut();
 };
 export const sudo = (password: string) => api.post<StepUp>('/auth/sudo', { password });

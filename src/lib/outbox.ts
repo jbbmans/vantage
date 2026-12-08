@@ -37,6 +37,8 @@ export const outbox = {
   async remove(id: string) { await tx('readwrite', (s) => s.delete(id)); notify(); },
   async update(item: OutboxItem) { await tx('readwrite', (s) => s.put(item)); notify(); },
   async count(userId: string) { return (await this.list(userId)).length; },
+  /** Empties the queue on this device: entries kept in the browser after sign-out could be read by the next person (VANTAGE-SEC-007). */
+  async clear() { try { await tx('readwrite', (s) => s.clear()); } catch { /* no IndexedDB, nothing kept */ } notify(); },
 };
 
 const listeners = new Set<() => void>();
