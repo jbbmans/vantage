@@ -48,6 +48,7 @@ import { sweepExpiries, warnEndingAccess } from './services/access.ts';
 import { orgsRouter } from './routes/orgs.ts';
 import { supportRouter, publicSupportRouter } from './routes/support.ts';
 import { pruneSessions, sessionCount } from './auth/sessions.ts';
+import { staffWithoutFactor } from './auth/staffFactor.ts';
 import { configureLimits, configureAiLimits, pruneLimiters } from './auth/limiter.ts';
 import { syncMaradmins } from './services/maradmins.ts';
 import { runDigestTick } from './services/digest.ts';
@@ -112,6 +113,10 @@ export function createContext(config: AppConfig): AppContext {
     for (const u of named) {
       if (grant.run(u.id, now()).changes) audit(ctx, { actor_id: null, action: 'platform_owner_configured', entity: 'platform_roles', entity_id: u.id, subject_id: u.id, detail: `${u.username} is Lead Vantage Administrator (owner): named in VANTAGE_PLATFORM_OWNERS` });
     }
+  }
+  if (config.security.staffSecondFactor) {
+    const exposed = staffWithoutFactor(ctx);
+    if (exposed.length) console.warn(`${exposed.length} Vantage staff account(s) have no second factor and cannot sign in with a password: ${exposed.join(', ')}. See docs/operations.md.`);
   }
   pruneSessions(ctx);
   const interrupted = reconcileInterruptedJobs(ctx);
