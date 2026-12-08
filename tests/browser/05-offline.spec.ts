@@ -37,3 +37,27 @@ test('an entry the server refuses shows why, and can be let go instead of waitin
   await queue.getByRole('button', { name: 'Discard for good' }).click();
   await expect(queue).toContainText('Nothing is waiting');
 });
+
+test('signing out empties the queue on this device, so the next person cannot read what was left', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await context.setOffline(true);
+  const dialog = await quickLog(page, 'Entry left queued at sign-out');
+  await dialog.getByRole('button', { name: 'Queue offline' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
+  // The server refuses it, so it is still waiting when the person signs out.
+  await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 400, json: { error: 'Refused for the sign-out test.', code: 'validation' } })
+    : route.continue()));
+  await context.setOffline(false);
+  const queued = () => page.evaluate(() => new Promise<number>((resolve) => {
+    const open = indexedDB.open('vantage-outbox', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('activities', { keyPath: 'id' }); };
+    open.onsuccess = () => { const count = open.result.transaction('activities').objectStore('activities').count(); count.onsuccess = () => { open.result.close(); resolve(count.result); }; };
+  }));
+  await expect.poll(queued).toBe(1);
+  await page.getByRole('button', { name: /Account menu|account/i }).first().click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/login|\/$/);
+  expect(await queued()).toBe(0);
+});
