@@ -39,6 +39,29 @@ export function fromCloudflare(address: string): boolean {
  * with VANTAGE_CLIENT_IP=cloudflare the visitor's own address is used instead, but only when the peer really is
  * Cloudflare, so a request that reaches the origin some other way cannot choose its own address.
  */
+const PRIVATE = new BlockList();
+for (const [net, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['127.0.0.0', 8], ['169.254.0.0', 16], ['100.64.0.0', 10]] as const) PRIVATE.addSubnet(net, bits, 'ipv4');
+for (const [net, bits] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) PRIVATE.addSubnet(net, bits, 'ipv6');
+
+/** Loopback, private, link-local or carrier-grade NAT: where a host's own reverse proxy connects from. */
+export function privateAddress(address: string): boolean {
+  const bare = address.replace(/^::ffff:/i, '');
+  const family = isIP(bare);
+  return family !== 0 && PRIVATE.check(bare, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+/**
+ * Express's "trust proxy" from TRUST_PROXY (VANTAGE-SEC-003). A hop count used to trust that many forwarding headers
+ * from any peer, so a client reaching the app port directly could name its own address and slip the per-address
+ * limits. A hop count now trusts a hop only when it comes from a private or loopback address, where a host's own proxy
+ * sits. A proxy on a public address is named in TRUST_PROXY by its address or subnet, which Express trusts as given.
+ */
+export function trustProxySetting(value: boolean | number | string): boolean | string | ((address: string, hop: number) => boolean) {
+  if (typeof value !== 'number') return value;
+  const hops = value;
+  return (address: string, hop: number) => hop < hops && privateAddress(address);
+}
+
 export function clientIp(req: Request): string {
   const peer = String(req.ip || req.socket?.remoteAddress || '');
   if (req.ctx?.config.clientIp === 'cloudflare' && fromCloudflare(peer)) {

@@ -102,6 +102,14 @@ export function identityFromPem(pem: string, cac: CacConfig, at = new Date()): C
   };
 }
 
+/**
+ * True when a certificate header arrived in proxy mode without the gateway's secret. The caller still answers it as
+ * "no card", so a prober learns nothing, but records and counts it: such a request can only be forged.
+ */
+export function forgedCertificateHeader(req: Request, cac: CacConfig): boolean {
+  return cac.mode === 'proxy' && Boolean(req.get(cac.certHeader)) && !secretMatches(req.get(cac.proxySecretHeader) || '', cac.proxySecret);
+}
+
 export function presentedCertificate(req: Request, cac: CacConfig): CertIdentity | null {
   if (cac.mode === 'off') return null;
 
