@@ -50,16 +50,22 @@ function edipiFromCommonName(cn: string | null): string | null {
   return isEdipi(last) ? last : null;
 }
 
+/**
+ * The EDIPI from the certificate's UPN (the Microsoft principal-name otherName a CAC authentication certificate carries
+ * as 1234567890@mil). An email address, a DNS name or a URI is not read: an email signing certificate or a mail address
+ * that happens to start with ten digits does not name the card's holder (VANTAGE-SEC-010).
+ */
 function edipiFromSan(san: string | null): string | null {
   if (!san) return null;
-  const upn = san.match(/(?:^|[,\s:])(\d{10})@/);
-  if (upn) return upn[1];
   for (const part of san.split(',')) {
-    const value = part.trim().replace(/^(?:[A-Za-z][A-Za-z0-9 _-]*:)+/, '');
-    if (isEdipi(value)) return value;
+    const upn = part.trim().match(/^othername:\s*(?:UPN|msUPN|1\.3\.6\.1\.4\.1\.311\.20\.2\.3)\s*:+\s*(\d{10})@/i);
+    if (upn) return upn[1];
   }
   return null;
 }
+
+/** Extended key usages that mean a certificate may sign someone in: TLS client authentication, or smart card logon. */
+const SIGN_IN_USAGES = new Set(['1.3.6.1.5.5.7.3.2', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0']);
 
 function fieldFromSubject(subject: string, key: string): string | null {
   for (const line of subject.split('\n')) {
@@ -77,6 +83,14 @@ export function identityFromPem(pem: string, cac: CacConfig, at = new Date()): C
   const from = new Date(cert.validFrom); const to = new Date(cert.validTo);
   if (Number.isFinite(from.getTime()) && at < from) throw new CacError('That certificate is not valid yet.', 'cac_not_yet_valid');
   if (Number.isFinite(to.getTime()) && at > to) throw new CacError('That certificate has expired.', 'cac_expired');
+
+  // A certificate that limits what it is for has to be for signing in: a CAC's email signing or encryption certificate
+  // chains to the same CA but is not the authentication certificate (VANTAGE-SEC-010). One that states no limit is
+  // unrestricted under X.509 and is read as before.
+  const usages = cert.keyUsage;
+  if (Array.isArray(usages) && usages.length && !usages.some((oid) => SIGN_IN_USAGES.has(oid))) {
+    throw new CacError('That is not the card’s sign-in certificate. Choose the authentication certificate when the browser asks.', 'cac_wrong_certificate');
+  }
 
   const commonName = fieldFromSubject(cert.subject || '', 'CN');
   const fromCn = edipiFromCommonName(commonName);
