@@ -1351,3 +1351,38 @@ test('an import that brings a duty with its file keeps step with the duty’s ve
   assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'duties' AND record_id = ? AND deleted_at IS NULL").get(made[0].id) as { n: number }).n, 0);
 });
 
+test('an import’s review says where a duty really goes, and says when a duty will come in with no score', async () => {
+  // register: duty-placement-says-kept, restore-order-leaves-duty-unscored.
+  const who = await app.register('rvimporter', { rank_id: 'Cpl', last_name: 'Kowalski' });
+  await enroll(app, op.token, 'G8', who.id);
+  who.token = await login('rvimporter');
+  const file = [
+    'Duty Type,Title,Start Date,Start Time,End Date,End Time,Unit ID',
+    'DNCO,Stood for G-8,2026-03-02,0800,2026-03-02,1600,G8',
+    'DNCO,Stood for G-1,2026-03-03,0800,2026-03-03,1600,G1',
+    'DNCO,Before any scoring,2025-12-15,0800,2025-12-15,1600,G8',
+  ].join('\n');
+  const staged = await upload(who.token, file, 'duty.csv');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 400));
+  const row = (title: string) => staged.body.rows.find((r: { title: string }) => r.title === title) as { outcome: string; placement: string; reason: string | null };
+  assert.deepEqual([row('Stood for G-8').outcome, row('Stood for G-1').outcome, row('Before any scoring').outcome], ['new', 'new', 'new']);
+
+  // Where it goes. The unit the file names is not one this Marine serves in, so the duty comes in under their own:
+  // that is not "kept", and the review said it was.
+  assert.equal(row('Stood for G-8').placement, 'kept');
+  assert.equal(row('Stood for G-1').placement, 'own_unit');
+  assert.match(String(row('Stood for G-1').reason), /comes in under your own unit/);
+
+  // What it will count for. No scoring version of G-8 covers a day in 2025: the duty comes in with no points, and no
+  // version published later will give it any. The review says so before anything is imported, and says what to do.
+  assert.equal(row('Stood for G-8').reason, null, 'a duty a version covers needs no note');
+  assert.match(String(row('Before any scoring').reason), /No scoring version .* covers 15 Dec 2025, so this duty comes in with no points/);
+  assert.match(String(row('Before any scoring').reason), /unit’s configuration/);
+  assert.ok((staged.body.notes as string[]).some((n) => /^1 duty comes in with no points, because no scoring version covers its day\./.test(n)), JSON.stringify(staged.body.notes));
+
+  const committed = await post(who.token, `/api/me/imports/${staged.body.id}/commit`, { expected: { new: staged.body.counts.new, update: staged.body.counts.update } });
+  assert.equal(committed.status, 200, JSON.stringify(committed.body).slice(0, 400));
+  const mine = app.ctx.db.prepare('SELECT title, unit_id, calculated_points, scoring_version FROM duties WHERE user_id = ? AND deleted_at IS NULL ORDER BY date').all(who.id) as Array<Record<string, any>>;
+  assert.deepEqual(mine.map((d) => [d.title, d.unit_id, d.calculated_points, d.scoring_version]), [['Before any scoring', 'G8', null, null], ['Stood for G-8', 'G8', 3, 1], ['Stood for G-1', 'G8', 3, 1]]);
+});
+

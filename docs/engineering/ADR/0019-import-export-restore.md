@@ -140,6 +140,27 @@ now import as duty (ADR-0023).
 - **Files** come in only when attachments are on for the record's Unit Instance, the record takes files, the importer
   may edit it, the type and size pass, the scan passed and the same file is not already on it.
 
+### 4a. What a spreadsheet keeps, and what the review says
+
+A workbook or CSV is read back by its columns, so what a Vantage file keeps beside a record is written as a column and
+read back from it:
+
+- **Who wrote it.** A counseling a leader gave, and an award or duty somebody recorded for the Marine, name that person
+  in **Recorded By**. The import reads it as it reads a Vantage file's author: the record comes in as the importer's own
+  copy, the review says who wrote it, and a counseling's counselor or an award's recommending official is filled from it.
+- **Financial management work.** An activity drawn from a financial case says **Yes** in **From Financial Work**, on any
+  activity sheet; a sheet or file of that category says so by its name. Either way it comes in as financial work, under a
+  mark of its own, never tied to a case here.
+- **Reference sheets.** Personnel history, Fitness reports and About hold no records an import reads. They are left
+  alone by their names and listed as not imported, with why, instead of being read by their headers as the nearest
+  record type.
+- **Names, never ids.** A supervisor in exported personnel history is a rank and name, as on the app's own page.
+
+The review says where a duty really goes: `kept` where the file put it, `own_unit` when the unit it names is not one the
+importer serves in (duty is never private). It also says when a duty will come in with no points because no scoring
+version covers its day, on the row and once at the top, with what to do: bring in the unit's configuration first. A duty
+is scored when it is recorded, and a version added afterwards does not score it (ADR-0023, ADR-0024 section 6).
+
 ### 5. Restore, and the unit configuration file
 
 A person's restore is this import of their own export, into the same Vantage or another. An infrastructure restore

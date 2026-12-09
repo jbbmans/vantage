@@ -72,8 +72,12 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
     FROM personnel_records pr LEFT JOIN organizations o ON o.id = pr.org_id LEFT JOIN users s ON s.id = pr.supervisor_id WHERE pr.user_id = ? ORDER BY pr.org_id`).all(userId) as Row[];
   const responsibilities = db.prepare(`SELECT r.id, r.org_id, r.unit_id, r.title, r.starts_on, r.ends_on, ${nameOf('a')} AS assigned_by, r.created_at, r.ended_at, ${nameOf('e')} AS ended_by, r.end_reason
     FROM personnel_responsibilities r LEFT JOIN users a ON a.id = r.assigned_by LEFT JOIN users e ON e.id = r.ended_by WHERE r.user_id = ? ORDER BY r.created_at`).all(userId) as Row[];
-  const personnelHistory = db.prepare(`SELECT ev.at, ev.org_id, ev.unit_id, ev.field, ev.from_value, ev.to_value, ev.source, ev.reason, CASE WHEN ev.actor_id = ? THEN 'me' ELSE ${nameOf('a')} END AS actor, ev.batch_id
+  const personnelEvents = db.prepare(`SELECT ev.at, ev.org_id, ev.unit_id, ev.field, ev.from_value, ev.to_value, ev.source, ev.reason, CASE WHEN ev.actor_id = ? THEN 'me' ELSE ${nameOf('a')} END AS actor, ev.batch_id
     FROM personnel_events ev LEFT JOIN users a ON a.id = ev.actor_id WHERE ev.user_id = ? ORDER BY ev.at, ev.id`).all(userId, userId) as Row[];
+  // A supervisor is a person: the history names them by rank and name, as the app's own page does, never by this
+  // instance's id for them. Someone who is no longer here is a former member.
+  const supervisorName = (v: unknown) => (v == null || v === '' ? v : personLabel(ctx, v) ?? 'A former member');
+  const personnelHistory = personnelEvents.map((e) => (e.field === 'supervisor' ? { ...e, from_value: supervisorName(e.from_value), to_value: supervisorName(e.to_value) } : e));
 
   const records: Record<string, Row[]> = {};
   for (const table of RECORD_TABLE_NAMES) {

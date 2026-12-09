@@ -315,7 +315,7 @@ export type RouteTarget = { table: ImportTable; preset?: Record<string, unknown>
 const ROUTES: Array<{ names: string[]; target: RouteTarget }> = [
   { names: ['activity', 'activities', 'work', 'accomplishment', 'accomplishments', 'entry', 'entries', 'log'], target: { table: 'activities', label: 'Activities' } },
   { names: ['volunteer', 'volunteering', 'volunteer service', 'community service'], target: { table: 'activities', preset: { category: 'Volunteer Service' }, label: 'Volunteer service' } },
-  { names: ['fm work', 'financial work', 'financial management', 'financial management work', 'fm'], target: { table: 'activities', preset: { category: 'Fiscal & Financial' }, label: 'Financial management work' } },
+  { names: ['fm work', 'financial work', 'financial management', 'financial management work', 'fm'], target: { table: 'activities', preset: { category: 'Fiscal & Financial', from_work: true }, label: 'Financial management work' } },
   { names: ['award', 'awards', 'recognition', 'recognitions', 'decoration', 'decorations', 'awards and recognition'], target: { table: 'awards', label: 'Awards' } },
   { names: ['training', 'trainings', 'course', 'courses', 'class', 'classes'], target: { table: 'trainings', label: 'Training' } },
   { names: ['pme', 'professional military education'], target: { table: 'trainings', preset: { type: 'pme' }, label: 'PME' } },
@@ -333,6 +333,27 @@ const ROUTES: Array<{ names: string[]; target: RouteTarget }> = [
 ];
 
 const squash = (s: string) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * Sheets a workbook export writes that hold no records an import reads. By their names they are left alone, and those
+ * with a reason are listed as not imported, with why. Without this a sheet such as Personnel history was read by its
+ * headers as the nearest record type, and every row of it came back as a problem.
+ */
+export const REFERENCE_SHEETS: ReadonlyArray<{ name: string; key: string; reason: string | null }> = [
+  { name: 'Personnel history', key: 'personnel', reason: 'Those who manage your membership in each Unit Instance keep it; an import cannot write it.' },
+  { name: 'Fitness reports', key: 'fitness_reports', reason: 'They stay in the export. Add them on Readiness from your Master Brief Sheet, which is the record.' },
+  { name: 'About', key: 'about', reason: null },
+];
+export const referenceSheet = (name: string) => REFERENCE_SHEETS.find((r) => squash(r.name) === squash(name)) ?? null;
+
+/**
+ * The column an activity sheet says "Yes" in for an entry drawn from a financial case, and the one a counseling, award
+ * or duty sheet names its writer in when that is not its owner. Both are written by the export and read back by the
+ * import, so a workbook or CSV keeps what a Vantage file keeps.
+ */
+export const FROM_WORK_HEADER = 'From Financial Work';
+export const RECORDED_BY_HEADER = 'Recorded By';
+export const sameHeader = (a: string, b: string) => squash(a) === squash(b);
 
 /** The record type a sheet's name, a file's name or a Record Type cell names, if it names one. */
 export function routeFor(name: string | null | undefined): RouteTarget | null {
@@ -505,7 +526,7 @@ const ongoingOf = (row: Record<string, unknown>) => row.ongoing === 1 || row.ong
 
 /** One record as a spreadsheet row, under its type's headers, the way the import reads it back. */
 export function sheetRow(table: ImportTable, row: Record<string, unknown>): Record<string, unknown> {
-  if (table === 'activities') return { ...activityToCsvRow(row), 'Unit ID': row.unit_id ?? '', [DELETED_AT_HEADER]: row.deleted_at ?? '' };
+  if (table === 'activities') return { ...activityToCsvRow(row), 'Unit ID': row.unit_id ?? '', [FROM_WORK_HEADER]: isDrawnFromWork(row.fingerprint) || row.from_work === true ? 'Yes' : '', [DELETED_AT_HEADER]: row.deleted_at ?? '' };
   const out: Record<string, unknown> = {};
   for (const column of RECORD_COLUMNS[table]) {
     const value = row[column.key];
@@ -523,7 +544,7 @@ export function sheetRow(table: ImportTable, row: Record<string, unknown>): Reco
   return out;
 }
 
-export const sheetHeaders = (table: ImportTable) => [...RECORD_COLUMNS[table].map((c) => c.header), DELETED_AT_HEADER];
+export const sheetHeaders = (table: ImportTable) => [...RECORD_COLUMNS[table].map((c) => c.header), ...(table === 'activities' ? [FROM_WORK_HEADER] : []), DELETED_AT_HEADER];
 
 // The import's review, as the page reads it
 
@@ -545,8 +566,11 @@ export interface ImportReviewRow {
   include: boolean; toggle: boolean;
   /** It reads like another record type: offered, never applied for them (ADR-0015). */
   suggestion: { to: ImportTable; why: string } | null;
-  /** Where it goes: as the file placed it, or private because the person cannot place it there here. */
-  placement: 'kept' | 'private' | null;
+  /**
+   * Where it goes: as the file placed it; private, because the person cannot place it there here; or, for duty, which
+   * is never private, under their own unit because the unit the file names is not one they serve in here.
+   */
+  placement: 'kept' | 'private' | 'own_unit' | null;
   /** The record here it matches; for an update, the version it was reviewed at. */
   duplicateOf?: { table: ImportTable; id: string; title: string; version?: number } | null;
   /** Who the file says wrote it, when that is not the person. */

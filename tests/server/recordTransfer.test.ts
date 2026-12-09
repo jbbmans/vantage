@@ -663,3 +663,82 @@ test('a unit configuration carries its duty scoring versions, with their dates a
   const again = await post(g1lead.token, '/api/orgs/G1/configuration/import', file);
   assert.ok(again.body.lines.filter((l: { kind: string }) => l.kind === 'scoring_policy').every((l: { outcome: string; reason: string }) => l.outcome === 'skip' && /own scoring versions/.test(l.reason)));
 });
+
+test('a workbook or CSV round trip keeps who wrote a record and what is financial work, reads only the sheets that hold records, and names people, never ids', async () => {
+  // register: spreadsheet-drops-author, fm-work-lost-in-spreadsheet, personnel-sheet-misrouted, personnel-history-raw-ids.
+  const from = await app.register('sheetfrom', { rank_id: 'Cpl', first_name: 'Ana', last_name: 'Ibarra' });
+  await enroll(app, op.token, 'G8', from.id);
+  from.token = await login('sheetfrom');
+  const to = await app.register('sheetto', { rank_id: 'Cpl', first_name: 'Lee', last_name: 'Jensen' });
+  await enroll(app, op.token, 'G8', to.id);
+  to.token = await login('sheetto');
+  const leader = app.ctx.db.prepare('SELECT u.first_name, u.last_name, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id = ?').get(op.id) as { first_name: string; last_name: string; abbr: string | null };
+  const leaderLabel = `${leader.abbr ? `${leader.abbr} ` : ''}${leader.last_name}, ${leader.first_name}`;
+
+  // A leader writes a counseling and recommends an award; the Marine has work drawn from a financial case, and a supervisor.
+  assert.equal((await post(op.token, '/api/records/counselings', { user_id: from.id, summary: 'Initial: sets the standard for the section', type: 'initial', date: '2026-08-03' })).status, 201);
+  assert.equal((await post(op.token, '/api/records/awards', { name: 'Certificate of Commendation', type: 'certificate', status: 'recommended', user_id: from.id, date: '2026-08-10' })).status, 201);
+  const drawn = (await post(from.token, '/api/records/activities', { title: 'Cleared 12 UMTs', date: '2026-08-18', quantity: 12, unit_label: 'UMTs', dollar_amount: 5400.25, dollar_type: 'reconciled', visibility: 'unit', unit_id: 'G8' })).body;
+  assert.ok(drawn.id, JSON.stringify(drawn));
+  app.ctx.db.prepare("UPDATE activities SET fingerprint = 'work:case-77:close' WHERE id = ?").run(drawn.id);
+  assert.equal((await post(from.token, '/api/records/activities', { title: 'Taught the fiscal class', date: '2026-08-19', visibility: 'unit', unit_id: 'G8' })).status, 201);
+  assert.equal((await put(op.token, `/api/org/units/G8/members/${from.id}`, { supervisor_id: op.id })).status, 200);
+
+  // Names, never ids: the supervisor in personnel history is a person's rank and name in every form of the export.
+  const everything = await get(from.token, '/api/me/export?format=json');
+  assert.equal(everything.status, 200);
+  const moved = (everything.body.personnel.history as Array<Record<string, any>>).find((e) => e.field === 'supervisor')!;
+  assert.ok(moved, 'the supervisor change is in the history');
+  assert.equal(moved.to_value, leaderLabel);
+  assert.ok(!JSON.stringify(everything.body.personnel.history).includes(op.id), 'no internal id of another person');
+
+  const book = await app.call('GET', '/api/me/export?format=xlsx', { token: from.token, binary: true });
+  assert.equal(book.status, 200);
+  const staged = await upload(to.token, book.buffer!, 'vantage-sheetfrom.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 400));
+  const sheet = (name: string) => staged.body.sheets.find((x: { name: string }) => x.name === name) as { table: string; routedBy: string } | undefined;
+  const rowOf = (title: string) => staged.body.rows.find((r: { title: string }) => r.title === title) as { outcome: string; reason: string | null; author: string | null; as: string } | undefined;
+
+  // Only sheets that hold records are read as records. Personnel history is the unit's to keep and is not imported:
+  // it was being read as Career plan rows, each one a problem.
+  assert.equal(sheet('Personnel history')?.table, 'skip', JSON.stringify(staged.body.sheets.map((x: { name: string; table: string }) => [x.name, x.table])));
+  assert.equal(sheet('About')?.table ?? 'skip', 'skip');
+  assert.equal(staged.body.counts.problem, 0, JSON.stringify(staged.body.rows.filter((r: { outcome: string }) => r.outcome === 'problem')).slice(0, 600));
+  assert.ok((staged.body.notImported as Array<{ label: string }>).some((n) => n.label === 'Personnel history'), JSON.stringify(staged.body.notImported));
+
+  // Who wrote it. The workbook says so in Recorded By, and the review reads it back as a Vantage file's author is read.
+  assert.equal(rowOf('Initial: sets the standard for the section')?.author, leaderLabel);
+  assert.match(String(rowOf('Initial: sets the standard for the section')?.reason), new RegExp(`Written by ${leaderLabel}; it comes in as your own copy`));
+  assert.equal(rowOf('Certificate of Commendation')?.author, leaderLabel);
+
+  const done = await commit(to.token, staged.body.id, expected(staged.body));
+  assert.equal(done.status, 200, JSON.stringify(done.body).slice(0, 400));
+  const counseling = rows(to.id, 'counselings').find((c) => c.summary === 'Initial: sets the standard for the section')!;
+  assert.equal(counseling.counselor_name, leaderLabel, 'the counseling still says who gave it');
+  const award = rows(to.id, 'awards').find((a) => a.name === 'Certificate of Commendation')!;
+  assert.equal(award.recommending_official, leaderLabel, 'the recommendation still says who made it');
+  const origins = app.ctx.db.prepare("SELECT record_table, author FROM record_import_origins WHERE import_id = ? AND author IS NOT NULL ORDER BY record_table").all(staged.body.id) as Array<{ record_table: string; author: string }>;
+  assert.deepEqual(origins, [{ record_table: 'awards', author: leaderLabel }, { record_table: 'counselings', author: leaderLabel }]);
+
+  // What is financial work. The entry drawn from a case comes back as financial work, and the other as an ordinary activity.
+  const acts = Object.fromEntries(rows(to.id, 'activities').map((a) => [a.title, String(a.fingerprint)]));
+  assert.match(acts['Cleared 12 UMTs'], /^work:import:/, 'still financial management work');
+  assert.doesNotMatch(acts['Taught the fiscal class'], /^work:/);
+  const fm = await get(to.token, '/api/me/export?format=csv&sections=fm_work');
+  assert.equal(fm.status, 200);
+  assert.ok(String(fm.text).includes('Cleared 12 UMTs') && !String(fm.text).includes('Taught the fiscal class'), 'and its own category holds it again');
+
+  // The category's own CSV says the same, for a third account that never saw the workbook.
+  const third = await app.register('sheetthird', { rank_id: 'Cpl', first_name: 'Sam', last_name: 'Novak' });
+  await enroll(app, op.token, 'G8', third.id);
+  third.token = await login('sheetthird');
+  const fmFrom = await get(from.token, '/api/me/export?format=csv&sections=fm_work');
+  const stagedCsv = await upload(third.token, String(fmFrom.text), 'vantage-sheetfrom-fm-work-2026-12-09.csv', 'text/csv');
+  assert.equal(stagedCsv.status, 201, JSON.stringify(stagedCsv.body).slice(0, 400));
+  assert.equal((await commit(third.token, stagedCsv.body.id, expected(stagedCsv.body))).status, 200);
+  assert.match(String(rows(third.id, 'activities').find((a) => a.title === 'Cleared 12 UMTs')!.fingerprint), /^work:import:/);
+  const counselCsv = await get(from.token, '/api/me/export?format=csv&sections=counselings');
+  const stagedCounsel = await upload(third.token, String(counselCsv.text), 'vantage-sheetfrom-counselings-2026-12-09.csv', 'text/csv');
+  assert.equal(stagedCounsel.body.rows[0].author, leaderLabel, JSON.stringify(stagedCounsel.body.rows[0]));
+});
+
