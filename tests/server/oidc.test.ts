@@ -486,3 +486,51 @@ test('a provider return opens the step-up window only when the provider says it 
     assert.ok(sudoOfLatest(), 'authenticated half a minute ago');
   } finally { await app.close(); await idp.close(); }
 });
+
+test('where the provider is the only way in, a passkey and a password confirm nothing, and the provider is asked to authenticate again', async () => {
+  resetOidcCache();
+  resetLimiters();
+  const idp = await provider();
+  const app = await startApp(env(idp.issuer, { VANTAGE_OIDC_EXCLUSIVE: 'true' }));
+  try {
+    await app.setupOperator();
+    // No passkey signs in, and none is offered (register: c06-passkey-accepted-under-exclusive-modes).
+    for (const path of ['/api/auth/passkey/options', '/api/auth/passkey/verify']) {
+      const res = await app.call('POST', path, { body: { username: 'boletz', key: 'k', response: {} } });
+      assert.deepEqual([res.status, res.body?.code], [403, 'oidc_required'], path);
+    }
+    const signed = await signIn(app, idp, claimsFor(idp.issuer));
+    const cookie = cookieOf(signed.callback!);
+    const call = (method: string, path: string, body?: unknown) => fetch(`${app.base}${path}`, { method, redirect: 'manual', headers: { cookie, 'x-vantage-client': 'web', 'content-type': 'application/json', ...canonicalHost(app) }, body: body ? JSON.stringify(body) : undefined });
+    const me = await (await call('GET', '/api/me')).json() as { session: { stepUp: string[]; sudoUntil: string | null } };
+    assert.deepEqual(me.session.stepUp, ['oidc'], 'the dialog offers the provider alone');
+    assert.equal(me.session.sudoUntil, null);
+    // The password the account was set up with confirms nothing here.
+    const sudo = await call('POST', '/api/auth/sudo', { password: PASSWORD });
+    assert.deepEqual([sudo.status, (await sudo.json() as { code: string }).code], [403, 'oidc_required']);
+    // Confirming goes to the provider with max_age=0, so it authenticates the person now; a plain sign-in does not ask that.
+    const again = await call('GET', '/api/auth/oidc/start?reauth=1&return=/settings');
+    assert.equal(new URL(again.headers.get('location')!).searchParams.get('max_age'), '0');
+    assert.equal(new URL(signed.start).searchParams.get('max_age'), null);
+    // The return, saying it authenticated the person just now, opens the window.
+    const fresh = await signIn(app, idp, claimsFor(idp.issuer, { auth_time: Math.floor(Date.now() / 1000) }), { query: '?reauth=1&return=/settings', jar: cookie });
+    assert.equal(fresh.callback!.headers.get('location'), '/settings');
+    const after = await (await fetch(`${app.base}/api/me`, { headers: { cookie: cookieOf(fresh.callback!) } })).json() as { session: { sudoUntil: string | null } };
+    assert.ok(after.session.sudoUntil, 'confirmed for the window');
+  } finally { await app.close(); await idp.close(); }
+});
+
+test('confirming through the provider does not ask a signed-in person to accept the notice again, and a stranger still must', async () => {
+  resetOidcCache();
+  resetLimiters();
+  const idp = await provider();
+  const app = await startApp(env(idp.issuer, { VANTAGE_OIDC_EXCLUSIVE: 'true', VANTAGE_CONSENT_BANNER: 'dod' }));
+  try {
+    assert.equal((await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', email: 'boletz@example.mil', unit_name: 'G-8', unit_short_name: 'G8' } })).status, 200);
+    const signed = await signIn(app, idp, claimsFor(idp.issuer), { query: '?consent=1' });
+    const cookie = cookieOf(signed.callback!);
+    const start = (headers: Record<string, string>) => fetch(`${app.base}/api/auth/oidc/start?reauth=1`, { redirect: 'manual', headers: { ...canonicalHost(app), ...headers } });
+    assert.ok((await start({ cookie })).headers.get('location')!.startsWith(idp.issuer), 'the session asking already accepted it');
+    assert.match((await start({})).headers.get('location')!, /consent_required/, 'no session: the notice comes first');
+  } finally { await app.close(); await idp.close(); }
+});

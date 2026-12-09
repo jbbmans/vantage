@@ -14,7 +14,7 @@ import { requireAuth, requireSudo } from '../auth/middleware.ts';
 import { issueToken, consumeToken, peekToken, revokeTokens } from '../auth/tokens.ts';
 import { matchTotp } from '../auth/totp.ts';
 import { presentedCertificate, forgedCertificateHeader, resolveAccount, CacError } from '../auth/cac.ts';
-import { authenticationOptions, completeAuthentication } from '../auth/passkeys.ts';
+import { assertPasskeysUsedHere, authenticationOptions, completeAuthentication } from '../auth/passkeys.ts';
 import { record } from '../services/telemetry.ts';
 import { facesOf } from '../lib/hosts.ts';
 import { audit } from '../services/audit.ts';
@@ -137,7 +137,8 @@ function userCount(ctx: AppContext) { return (ctx.db.prepare('SELECT COUNT(*) AS
 /**
  * Where a CAC or the organization's provider is the only way in, no password is accepted or set by any route: not at
  * sign-in, not through a reset link, not by accepting an invitation, not to confirm a sensitive change. Otherwise a
- * reset link would be a password sign-in by another door.
+ * reset link would be a password sign-in by another door. A passkey is refused the same way: the only way in is the
+ * only way in (register: c06-passkey-accepted-under-exclusive-modes).
  */
 function assertPasswordsAccepted(ctx: AppContext, cardMessage = 'Vantage requires a CAC here. Sign in with your card.') {
   if (ctx.config.cac.exclusive) throw forbidden(cardMessage, 'cac_required');
@@ -342,6 +343,8 @@ authRouter.post('/login/mfa', wrap((req, res) => {
 
 authRouter.post('/passkey/options', wrap(async (req, res) => {
   const ctx = req.ctx;
+  // Where a card or the organization's provider is the only way in, a passkey is not another one (register: c06).
+  assertPasskeysUsedHere(ctx);
   const ip = clientIp(req);
   const limited = limiters.loginIp.limited(ip);
   if (limited) throw tooMany('Too many sign-in attempts from this connection. Try again later.', limited.retryAfter);
@@ -353,6 +356,7 @@ authRouter.post('/passkey/options', wrap(async (req, res) => {
 
 authRouter.post('/passkey/verify', wrap(async (req, res) => {
   const ctx = req.ctx;
+  assertPasskeysUsedHere(ctx);
   const ip = clientIp(req);
   const { key, response } = req.body || {};
   if (typeof key !== 'string' || !response || typeof response !== 'object') throw badRequest('A passkey response is required.');
@@ -376,9 +380,11 @@ authRouter.post('/logout', requireAuth, wrap((req, res) => {
 /** Step-up authentication for sensitive settings. */
 authRouter.post('/sudo', requireAuth, wrap(async (req, res) => {
   const ctx = req.ctx;
-  // A CAC-only deployment confirms with the card (POST /cac/step-up). The organization's provider does not offer a
-  // step-up yet, so a password set before it was made the only way in still confirms there; signing in again does too.
+  // A CAC-only deployment confirms with the card (POST /cac/step-up). A provider-only deployment confirms through the
+  // provider: GET /oidc/start?reauth=1 asks it to authenticate the person again, and the return opens the window. A
+  // password set before either was made the only way in confirms nothing there.
   if (ctx.config.cac.exclusive) throw forbidden('Confirm with your CAC here.', 'cac_required');
+  if (ctx.config.oidc.exclusive) throw forbidden(`Confirm through ${ctx.config.oidc.label} here.`, 'oidc_required');
   const { password } = parse(z.object({ password: z.string().max(512) }), req.body);
   // Failures here count toward the same lockout as sign-in: a stolen session must not become a way to guess the password.
   try { assertNotLocked(ctx, req.user.id); } catch (e) { record(ctx, 'security.step_up', { granted: false, method: 'password' }, { id: req.user.id }); throw e; }
@@ -621,7 +627,11 @@ authRouter.get('/oidc/start', wrap(async (req, res) => {
   const limited = limiters.loginIp.limited(ip);
   if (limited) return res.redirect(302, signInPage(req, res, 'throttled'));
   limiters.loginIp.bump(ip);
-  const consented = req.query.consent === '1';
+  // Confirming it is you (the step-up dialog) asks the provider to authenticate the person again instead of returning
+  // the session it already holds. The notice was accepted when the session asking was opened, so it is not asked twice.
+  const reauth = req.query.reauth === '1';
+  const signedIn = reauth && Boolean(resolveSession(ctx, req.cookies?.[SESSION_COOKIE] as string | undefined, { touch: false }));
+  const consented = req.query.consent === '1' || signedIn;
   // The notice is accepted on the sign-in page before the browser leaves for the provider; the answer rides in the state.
   if (consentFor(ctx) && !consented) return res.redirect(302, signInPage(req, res, 'consent_required'));
   const options = cookieOptions(req);
@@ -630,7 +640,7 @@ authRouter.get('/oidc/start', wrap(async (req, res) => {
   const presented = req.cookies?.[name];
   const browser = isBrowserBinding(presented) ? presented : newBrowserBinding();
   try {
-    const url = await startSignIn(ctx, { face, consented, returnTo: localPath(req.query.return), browser });
+    const url = await startSignIn(ctx, { face, consented, returnTo: localPath(req.query.return), browser, reauth });
     res.cookie(name, browser, { ...options, maxAge: STATE_MINUTES * 60_000 });
     res.redirect(302, url);
   } catch (error) {

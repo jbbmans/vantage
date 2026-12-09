@@ -46,7 +46,7 @@ line, not the only one.
 | Variable | Meaning |
 | --- | --- |
 | `CAC_MODE` | `off` (default), `direct`, `proxy` |
-| `CAC_EXCLUSIVE` | `true` stops passwords being accepted at all: sign-in, self-registration, password resets, creating an account from an invitation, emailed sign-in details, and the password step-up. The card confirms sensitive changes instead |
+| `CAC_EXCLUSIVE` | `true` stops passwords being accepted at all: sign-in, self-registration, password resets, creating an account from an invitation, emailed sign-in details, and the password step-up. The card confirms sensitive changes instead. Passkeys are not used either: none signs in and none can be added |
 | `CAC_CA_BUNDLE` | PEM bundle of issuing CAs. Required for `direct` |
 | `CAC_TLS_CERT`, `CAC_TLS_KEY` | this server's own certificate. Required for `direct` |
 | `CAC_CRL_DIR` | directory of the issuing CAs' CRLs (DER `.crl` as DoD publishes them, or PEM). Required for `direct`. A card whose serial is listed, or whose issuer has no CRL in the directory, is refused. Keep it fresh with a scheduled download; Vantage reloads it within ten minutes of a change, and keeps the previous set if a refresh is unreadable |
@@ -142,7 +142,7 @@ password and MFA), and is sent back already signed in. Vantage never sees their 
 | `VANTAGE_OIDC_EDIPI_CLAIM` | The claim that carries the EDIPI. Required with `VANTAGE_OIDC_LINK=edipi`. |
 | `VANTAGE_OIDC_TRUST_EMAIL` | Treat the provider's address as verified even without `email_verified`. On by default for Entra ID, whose tenant controls its users' addresses. |
 | `VANTAGE_OIDC_AUTO_PROVISION` | Create the account on first sign-in for someone the personnel roster lists as active (needs the EDIPI claim). |
-| `VANTAGE_OIDC_EXCLUSIVE` | Turn password sign-in, self-registration, password resets and account creation from an invitation off. Passkeys and CAC, where enabled, still work. |
+| `VANTAGE_OIDC_EXCLUSIVE` | Turn every other way in off: password sign-in, self-registration, password resets, account creation from an invitation, passkey sign-in and the password step-up. A sensitive change is confirmed through the provider, which is asked to authenticate the person again (`max_age=0`). A linked CAC still confirms where cards are enabled. |
 
 Register these redirect URIs with the provider, one for each face that people sign in on:
 `https://<app host>/api/auth/oidc/callback` and, for each console with a host of its own,

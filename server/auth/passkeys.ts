@@ -5,6 +5,7 @@ import {
 import type { AppContext } from '../context.ts';
 import { now } from '../lib/ids.ts';
 import { hmac, sha256 } from '../lib/crypto.ts';
+import { forbidden } from '../lib/errors.ts';
 
 /** A passkey is used on the application and on the Unit Manager console, wherever each one lives. */
 const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console])];
@@ -124,3 +125,12 @@ export function deletePasskey(ctx: AppContext, userId: string, id: string): bool
 }
 
 export function resetPasskeyChallenges(ctx: AppContext) { ctx.db.prepare('DELETE FROM passkey_challenges').run(); }
+
+/**
+ * Where a card or the organization's provider is the only way in, passkeys are not used: none signs in and none is
+ * added (register: c06-passkey-accepted-under-exclusive-modes).
+ */
+export function assertPasskeysUsedHere(ctx: AppContext): void {
+  if (ctx.config.cac.exclusive) throw forbidden('Vantage requires a CAC here. Passkeys are not used.', 'cac_required');
+  if (ctx.config.oidc.exclusive) throw forbidden(`Vantage signs in through your organization here. Use ${ctx.config.oidc.label}.`, 'oidc_required');
+}
