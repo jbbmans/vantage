@@ -91,7 +91,7 @@ Open http://localhost:5173 and create the Lead Vantage Administrator account and
 | `npm run test:browser` | builds the client and runs the Playwright suite (desktop, phone, axe) |
 | `npm run build` | production client into `dist/` |
 | `npm start` | production server (`node server/index.ts`), serves `dist/` |
-| `VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>` | make an account a Lead Vantage Administrator and give it a temporary password, from the shell |
+| `VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>` | make an account a Lead Vantage Administrator again from the shell, by the way the instance signs in: a temporary password, its CAC (`--edipi`) or the provider (`--email`) |
 | `VANTAGE_FACTORY_RESET=1 node scripts/factory-reset.ts ERASE-EVERYTHING` | delete the database; the next start runs first-time setup |
 | `VANTAGE_START_OVER=1 VANTAGE_ADMIN_PASSWORD=… node scripts/start-over.ts ERASE-EVERYTHING --unit … [--roster file]` | erase everything in place, create a Lead Vantage Administrator and the first Unit Instance, and import a roster; see [operations.md](docs/operations.md#starting-over) |
 
