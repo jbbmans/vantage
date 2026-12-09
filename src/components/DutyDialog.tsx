@@ -8,7 +8,7 @@ import { invalidateDomains, useDutyOptions, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { TIME_HINT, militaryTime, parseTime } from '../../shared/timeframe';
 import {
-  CLAIMED_CONDITIONS, CONDITION_HINTS, CONDITION_LABELS, DUTY_STATUS_LABELS, describeScore, dutyConditions, dutyFacts, dutyProblems, formatHours, isDecidedDuty, scoreDuty,
+  CLAIMED_CONDITIONS, CONDITION_HINTS, CONDITION_LABELS, DUTY_STATUS_LABELS, describeScore, dutyConditions, dutyFacts, dutyProblems, dutyRecorder, formatHours, isDecidedDuty, scoreDuty,
   type ClaimedCondition, type DutyCandidate,
 } from '../../shared/duty';
 import type { ScoringCondition } from '../../shared/dutyScoring';
@@ -118,6 +118,8 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
   const fixedPlace = mode.kind === 'edit' && !unit;
   const notTheirs = mode.kind === 'edit' && Boolean(identity) && mode.row.user_id !== identity?.user.id;
   const fixedUnit = fixedPlace || notTheirs;
+  // While a duty waits, only whoever recorded it changes what it is scored by (the server refuses anyone else, ADR-0024 §3).
+  const wordsOnly = mode.kind === 'edit' && mode.row.approval_status === 'pending' && Boolean(identity) && dutyRecorder(mode.row) !== identity?.user.id;
   const types = useMemo(() => (opts?.types ?? []).filter((t) => t.org_id === unit?.org_id), [opts, unit]);
   const keptType = mode.kind === 'edit' && !types.some((t) => t.id === mode.row.duty_type_id)
     ? [{ id: mode.row.duty_type_id, name: `${mode.row.duty_type_name || 'Its duty type'}${mode.row.duty_type_active === false ? ' (retired)' : ''}` }] : [];
@@ -178,7 +180,8 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
       description={mode.kind === 'new' && mode.forUser ? <>For {mode.forUser.name}. They are told, and they cannot change it: you or a records manager can.</>
         : mode.kind === 'move' ? <>“{mode.activity.title}” moves from Activities to Duty with its files and comments. Give what an activity does not hold: the duty type and its times.</>
           : returned ? 'A reviewer returned it. Saving your correction sends it back for review.'
-            : 'Duty is recorded once it has been stood, and waits for a reviewer before it counts.'}
+            : wordsOnly ? 'This duty is waiting for review. You can correct its title, place and notes here. To correct its day, times, type or conditions, return it with a reason first: the correction is then in its history and its Marine is told.'
+              : 'Duty is recorded once it has been stood, and waits for a reviewer before it counts.'}
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button><Button variant="primary" onClick={save} loading={saving} disabled={options.isLoading}>{returned ? 'Save and send back' : mode.kind === 'edit' ? 'Save changes' : mode.kind === 'move' ? 'Move to Duty' : 'Record duty'}</Button></>}>
       <form ref={form} className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
         {mode.kind === 'edit' && returned && mode.row.review_reason && (

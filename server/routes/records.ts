@@ -24,7 +24,7 @@ import { buildRecordExport } from '../services/personalExport.ts';
 import { consumeDraft, draftParam } from '../services/drafts.ts';
 import { kindOfTable } from '../../shared/drafts.ts';
 import { importedFrom } from '../services/recordImport.ts';
-import { withDutyNames, isAnonymizedDuty, type StoredDuty } from '../services/duties.ts';
+import { withDutyNames, isAnonymizedDuty, filesChanged, type StoredDuty } from '../services/duties.ts';
 import { dutyReviewHistory, reviewDuty } from '../services/dutyReview.ts';
 import {
   acknowledgeCounseling, amendCounseling, assertCounselingStillReadable, counselingRevisions, counselingWorksheet, finalizeCounseling, mayManageCounselingFiles,
@@ -315,9 +315,14 @@ recordsRouter.post('/:table/:id/attachments', wrap((req, _res, next) => { upload
   if (liveCount(req, table, current.id) >= limit) throw full();
   const id = newId();
   try {
-    // The file keeps the unit its record sits in now, so a later move is judged by where it was added (ADR-0008).
-    ctx.db.prepare('INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, kind, description, scan_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, table, current.id, req.user.id, current.unit_id ?? null, inspected.filename, inspected.mime, inspected.size, inspected.sha256, req.body, now(), details.kind, details.description, scanStatus);
+    // This handler awaits the scan, so it runs outside the request's transaction (wrap): the file and the move of its
+    // duty's version are written together here, or not at all.
+    ctx.db.transaction(() => {
+      // The file keeps the unit its record sits in now, so a later move is judged by where it was added (ADR-0008).
+      ctx.db.prepare('INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, kind, description, scan_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, table, current.id, req.user.id, current.unit_id ?? null, inspected.filename, inspected.mime, inspected.size, inspected.sha256, req.body, now(), details.kind, details.description, scanStatus);
+      filesChanged(ctx, table, current.id);
+    })();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw conflict('That exact file is already attached.', 'duplicate_attachment');
     throw error;
@@ -358,6 +363,7 @@ recordsRouter.put('/:table/:id/attachments/:attachmentId', wrap((req, res) => {
   const changed = (['kind', 'description'] as const).filter((k) => next[k] !== file[k]);
   if (!changed.length) return res.json(attachmentMeta(file));
   req.ctx.db.prepare('UPDATE attachments SET kind = ?, description = ? WHERE id = ? AND record_table = ? AND record_id = ? AND deleted_at IS NULL').run(next.kind, next.description, file.id, table, row.id);
+  filesChanged(req.ctx, table, row.id);
   // Which details changed, never what they say.
   audit(req.ctx, { actor_id: req.user.id, action: 'update_attachment', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `attachment ${file.id}; changed ${changed.join(', ')}${changed.includes('kind') ? `; ${file.kind ?? 'none'} to ${next.kind ?? 'none'}` : ''}`, ip: clientIp(req) });
   res.json(attachmentMeta({ ...file, ...next }));
@@ -368,6 +374,7 @@ recordsRouter.delete('/:table/:id/attachments/:attachmentId', wrap((req, res) =>
   const attachmentId = String(req.params.attachmentId);
   const r = req.ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND record_table = ? AND record_id = ? AND deleted_at IS NULL').run(now(), attachmentId, table, row.id);
   if (!r.changes) throw notFound('No such attachment.');
+  filesChanged(req.ctx, table, row.id);
   audit(req.ctx, { actor_id: req.user.id, action: 'delete_attachment', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `attachment ${attachmentId}`, ip: clientIp(req) });
   res.json({ ok: true } satisfies Ok);
 }));

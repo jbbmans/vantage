@@ -4,7 +4,7 @@ import { PERMISSIONS, can, detailUnitsFor, isMember, orgOfUnit, scopeFor, type S
 import { badRequest, forbidden } from '../lib/errors.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import {
-  CLAIMED_CONDITIONS, DUTY_STATUSES, DUTY_STATUS_LABELS, dutyConditions, dutyFacts, dutyFromActivity, dutyProblems, isDecidedDuty, readsLikeDuty, scoreDuty,
+  CLAIMED_CONDITIONS, DUTY_STATUSES, DUTY_STATUS_LABELS, dutyConditions, dutyFacts, dutyFromActivity, dutyProblems, dutyRecorder, isDecidedDuty, readsLikeDuty, scoreDuty,
   type DutyCandidate, type DutyCandidatesResponse, type DutyOptionsResponse, type DutyScoringBasis, type DutyScoringVersion, type DutyStatus,
 } from '../../shared/duty.ts';
 import type { Duty } from '../../shared/types.ts';
@@ -83,6 +83,38 @@ export function dutyColumns(ctx: AppContext, row: Row, opts: { typeChanged: bool
     hours: facts.hours, days: facts.days, overnight: facts.overnight ? 1 : 0, multi_day: facts.multi_day ? 1 : 0, conditions,
     scoring_policy_id: score.policy_id, scoring_version: score.version, calculated_points: score.points, scoring_basis: JSON.stringify(score.basis),
   };
+}
+
+/**
+ * What only whoever recorded a duty does while it is not decided (ADR-0024 §3): change what it is scored by while it
+ * waits, and bin it. Anyone else who may correct records goes through its review, where a reason is kept, the change is
+ * a line of its history and its Marine is told: they return it and then correct it, or they reject it. Without this a
+ * reviewer could change a waiting duty's points by editing it and then approve it, or bin it instead of rejecting it,
+ * with no reason, no history and nothing said to its Marine. A returned duty is still corrected by a records manager,
+ * since its return and the correction are both in its history.
+ */
+export function assertRecordersToChange(row: Row, userId: string, doing: 'rescore' | 'delete') {
+  if (dutyRecorder(row as { user_id: string; recorded_by?: string | null }) === userId) return;
+  const status = row.approval_status;
+  if (doing === 'rescore' && status === 'pending') {
+    throw forbidden('This duty is waiting for review. Return it with a reason before you correct its day, times, type, conditions or unit, so the correction is in its history and its Marine is told.', 'duty_in_review');
+  }
+  if (doing === 'delete' && status === 'pending') {
+    throw forbidden('This duty is waiting for review, and only whoever recorded it bins it. Reject it with a reason, which is kept with it and which its Marine reads.', 'duty_in_review');
+  }
+  if (doing === 'delete' && status === 'returned') {
+    throw forbidden('This duty was returned for correction, and only whoever recorded it bins it. To close it yourself, reopen it and reject it, each with a reason.', 'duty_in_review');
+  }
+}
+
+/**
+ * A duty's files are part of what its reviewer decides (ADR-0024 §3). Whatever adds a file to a record, takes one off or
+ * changes what is said of one calls this in the same transaction: a duty's version moves on, so a decision made on the
+ * duty as it stood before is refused as stale and the reviewer looks again. No other record type is decided on its
+ * files, so theirs stay where they were.
+ */
+export function filesChanged(ctx: AppContext, table: string, recordId: string): void {
+  if (table === 'duties') ctx.db.prepare('UPDATE duties SET version = version + 1 WHERE id = ?').run(recordId);
 }
 
 /** A duty a reviewer has decided is refused any change, with words that say why. */

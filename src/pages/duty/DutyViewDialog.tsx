@@ -12,9 +12,9 @@ import { formatTimeframe } from '../../../shared/timeframe';
 import { hasReviewOptions } from '../../../shared/dutyReview';
 import type { useDutyPage } from './useDutyPage';
 
-type Props = Pick<ReturnType<typeof useDutyPage>, 'viewed' | 'identity' | 'me' | 'setView' | 'setOpenId' | 'editViewed' | 'goTo'>;
+type Props = Pick<ReturnType<typeof useDutyPage>, 'viewed' | 'identity' | 'me' | 'setView' | 'setOpenId' | 'editViewed' | 'goTo' | 'refreshView'>;
 
-export function DutyViewDialog({ viewed, identity, me, setView, setOpenId, editViewed, goTo }: Props) {
+export function DutyViewDialog({ viewed, identity, me, setView, setOpenId, editViewed, goTo, refreshView }: Props) {
   return (
     <Dialog open={Boolean(viewed)} onOpenChange={(o) => { if (!o) { setView(null); setOpenId(''); } }} title={viewed ? viewed.title || viewed.duty_type_name || 'Duty' : ''} description={viewed ? formatTimeframe('duties', viewed, { pattern: 'd MMMM yyyy' }) || undefined : undefined} size="lg"
       footer={viewed ? <><DownloadMenu size="sm" choices={recordDownloads('duties', viewed.id, true)} />{canCorrectDuty(identity, viewed) && viewed.approval_status !== 'returned' && <Button onClick={() => editViewed(viewed)}>Edit</Button>}</> : undefined}>
@@ -26,7 +26,7 @@ export function DutyViewDialog({ viewed, identity, me, setView, setOpenId, editV
       )}
       {viewed && <DutyDetail row={viewed} me={me} />}
       {viewed && <DutyReviewHistory id={viewed.id} className="mt-4" />}
-      {viewed && <div className="mt-4"><Attachments table="duties" id={viewed.id} canEdit={canCorrectDuty(identity, viewed)} /></div>}
+      {viewed && <div className="mt-4"><Attachments table="duties" id={viewed.id} canEdit={canCorrectDuty(identity, viewed)} onChanged={() => refreshView(viewed.id)} /></div>}
       {viewed && <RecordLineage store="duties" id={viewed.id} onUndone={goTo} className="mt-4" />}
       {viewed && <div className="mt-4"><Discussion host={{ kind: 'record', table: 'duties', id: viewed.id }} canModerate={Boolean(viewed.unit_id) && can(identity, PERMISSIONS.MANAGE_RECORDS, viewed.unit_id)} /></div>}
     </Dialog>

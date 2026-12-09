@@ -39,6 +39,18 @@ export function mayCorrectDuty(
   return Boolean(r.unit_id) && holds(PERMISSIONS.MANAGE_RECORDS, r.unit_id!);
 }
 
+/** Who answers for what a duty says: whoever recorded it, which is its Marine unless a leader recorded it for them (ADR-0023 §4). */
+export const dutyRecorder = (r: { user_id: string; recorded_by?: string | null }): string => (r.recorded_by && r.recorded_by !== r.user_id ? r.recorded_by : r.user_id);
+
+/**
+ * Whether the reader may bin a duty, as the server decides, so a page offers Delete only where it can succeed: whoever
+ * recorded it, while they may still correct it. A records manager or reviewer never bins duty that waits for a decision
+ * or was returned. They reject it, with a reason that is kept and that its Marine reads (ADR-0024 §3).
+ */
+export function mayBinDuty(r: Parameters<typeof mayCorrectDuty>[0], me: string | null | undefined, holds: (permission: number, unitId: string) => boolean, serves: (unitId: string) => boolean): boolean {
+  return Boolean(me) && dutyRecorder(r) === me && mayCorrectDuty(r, me, holds, serves);
+}
+
 /** Conditions only whoever records it can say, and a reviewer checks. */
 export const CLAIMED_CONDITIONS = ['holiday', 'short_notice', 'extended', 'consecutive'] as const satisfies readonly ScoringCondition[];
 export type ClaimedCondition = (typeof CLAIMED_CONDITIONS)[number];

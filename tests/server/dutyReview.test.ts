@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { PERMISSIONS, PERMISSION_LIST, ROLE_TEMPLATE, ALL_PERMISSIONS, FULL_UNIT_AUTHORITY, NAMED_ONLY_BITS, has } from '../../shared/permissions.ts';
 import { DUTY_REVIEW_COLUMNS, NO_REVIEW_OPTIONS, countedPoints, dutyReviewOptions, hasReviewOptions, isOverridden, overridePoints, type DutyReviewAuthority } from '../../shared/dutyReview.ts';
+import { dutyRecorder, mayBinDuty } from '../../shared/duty.ts';
 import { dutyReviewAuthority, dutyReviewUnits } from '../../server/authz/records.ts';
 import { scopeFor, type Scope } from '../../server/authz/scope.ts';
 import { guardSelfNamed, guardSelfReach } from '../../server/services/org.ts';
@@ -1153,3 +1154,200 @@ test('retention: an anonymized duty keeps its decision and its points, loses its
   assert.deepEqual(app.ctx.db.pragma('foreign_key_check'), []);
   saveSchedule(app.ctx, 'G8', { record_type: 'duties', retain_days: 365, disposition: 'anonymize', enabled: false }, op.id);
 });
+
+// What a reviewer may not do around a decision (register: reviewer-correction-bypasses-override, reviewer-bins-submitted-duty)
+
+test('a waiting duty is corrected in what it is scored by only by whoever recorded it: a reviewer returns it first, so the correction is in its history and its Marine is told', async () => {
+  const d = await recorded(reyes.token, { title: 'DNCO, the day in question' });
+  assert.deepEqual([d.approval_status, d.calculated_points], ['pending', 3]);
+  const toldBefore = notesFor(reyes.id, d.id).length;
+  // 16 May 2026 is a Saturday: under version 1 the edit would make it 4.5 points, which an approval would then count
+  // with no reason given, no line of history for the change and nothing said to its Marine.
+  for (const [who, person] of [['an SNCO who reviews', nguyen], ['the SNCOIC, who holds the override', top], ['the Unit Leader', op]] as const) {
+    const res = await put(person.token, `/api/records/duties/${d.id}`, { date: '2026-05-16', end_date: '2026-05-16', version: d.version });
+    assert.equal(res.status, 403, `${who}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'duty_in_review', who);
+    assert.match(res.body.error, /Return it with a reason/, who);
+  }
+  assert.equal((await put(nguyen.token, `/api/records/duties/${d.id}`, { conditions: ['holiday'], version: d.version })).body.code, 'duty_in_review', 'nor what it claims');
+  assert.equal((await put(nguyen.token, `/api/records/duties/${d.id}`, { end_time: '2000', version: d.version })).body.code, 'duty_in_review', 'nor its hours');
+  const row = rowOf('duties', d.id)!;
+  assert.deepEqual([row.date, row.calculated_points, row.version, row.approval_status], [d.date, 3, d.version, 'pending'], 'it waits as its Marine submitted it');
+  assert.equal(historyOf(d.id).length, 0);
+
+  // Its words are still a records manager's to correct: they score nothing, and the edit is on the audit trail.
+  const words = await put(nguyen.token, `/api/records/duties/${d.id}`, { location: 'Bldg 1101', version: d.version });
+  assert.equal(words.status, 200, JSON.stringify(words.body));
+  assert.equal(words.body.calculated_points, 3);
+  // Its Marine corrects their own while it waits, as before.
+  const own = await put(reyes.token, `/api/records/duties/${d.id}`, { end_time: '1700', version: words.body.version });
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+  assert.equal(own.body.hours, 9);
+
+  // How a reviewer corrects it: returned with a reason, corrected, then decided. Each is in its history, and its Marine is told.
+  const returned = await decide(nguyen.token, d.id, 'return', { reason: 'The roster has you on the Saturday.' });
+  const fixed = await put(nguyen.token, `/api/records/duties/${d.id}`, { date: '2026-05-16', end_date: '2026-05-16', version: returned.version });
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
+  assert.deepEqual([fixed.body.approval_status, fixed.body.calculated_points], ['pending', 4.5]);
+  const approved = await decide(nguyen.token, d.id, 'approve');
+  assert.equal(approved.approved_points, 4.5);
+  const history = historyOf(d.id);
+  assert.deepEqual(history.map((h) => [h.event, h.actor_id, h.calculated_points]), [['returned', nguyen.id, 3], ['resubmitted', nguyen.id, 4.5], ['approved', nguyen.id, 4.5]]);
+  assert.equal(history[0].reason, 'The roster has you on the Saturday.');
+  const titles = notesFor(reyes.id, d.id).slice(toldBefore).map((n) => n.title);
+  assert.ok(titles.some((t) => /returned your duty/.test(t)) && titles.some((t) => /approved your duty for 4\.5 points/.test(t)), JSON.stringify(titles));
+
+  // Whoever recorded a duty for its Marine answers for what it says, and corrects it while it waits.
+  const forReyes = await recorded(diaz.token, { user_id: reyes.id, title: 'Recorded by the fire team leader' });
+  const corrected = await put(diaz.token, `/api/records/duties/${forReyes.id}`, { date: '2026-05-23', end_date: '2026-05-23', version: forReyes.version });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+  assert.equal(corrected.body.calculated_points, 4.5);
+  const notTheirs = await put(nguyen.token, `/api/records/duties/${forReyes.id}`, { date: '2026-05-30', end_date: '2026-05-30', version: corrected.body.version });
+  assert.deepEqual([notTheirs.status, notTheirs.body.code], [403, 'duty_in_review']);
+});
+
+test('a duty that is not decided is binned only by whoever recorded it: a reviewer rejects it, with a reason its Marine reads', async () => {
+  const d = await recorded(reyes.token, { title: 'DNCO, in dispute' });
+  for (const [who, person] of [['an SNCO who reviews', nguyen], ['the SNCOIC', top], ['the Unit Leader', op]] as const) {
+    const res = await del(person.token, `/api/records/duties/${d.id}`);
+    assert.equal(res.status, 403, `${who}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.code, 'duty_in_review', who);
+    assert.match(res.body.error, /Reject it with a reason/, who);
+  }
+  assert.equal(rowOf('duties', d.id)!.deleted_at, null, 'it is still waiting');
+  assert.equal(auditOf('delete', d.id).length, 0);
+
+  // Returned, it is its Marine's to correct or withdraw, and still not a reviewer's to bin.
+  await decide(nguyen.token, d.id, 'return', { reason: 'Which post was it?' });
+  const again = await del(nguyen.token, `/api/records/duties/${d.id}`);
+  assert.deepEqual([again.status, again.body.code], [403, 'duty_in_review']);
+  assert.match(again.body.error, /reopen it and reject it/i);
+  assert.equal(rowOf('duties', d.id)!.deleted_at, null);
+
+  // What a reviewer does instead is kept with its reason, and its Marine is told.
+  await decide(reyes.token, d.id, 'resubmit');
+  await decide(nguyen.token, d.id, 'reject', { reason: 'Not on the roster that day.' });
+  assert.deepEqual(historyOf(d.id).map((h) => h.event), ['returned', 'resubmitted', 'rejected']);
+  assert.equal(historyOf(d.id).at(-1)!.reason, 'Not on the roster that day.');
+  assert.match(notesFor(reyes.id, d.id).at(-1)!.title, /rejected your duty$/);
+
+  // Its Marine withdraws their own while it waits, and whoever recorded one for a Marine bins what they recorded.
+  const mine = await recorded(reyes.token);
+  assert.equal((await del(reyes.token, `/api/records/duties/${mine.id}`)).status, 200);
+  const forReyes = await recorded(diaz.token, { user_id: reyes.id });
+  assert.equal((await del(nguyen.token, `/api/records/duties/${forReyes.id}`)).body.code, 'duty_in_review');
+  assert.equal((await del(diaz.token, `/api/records/duties/${forReyes.id}`)).status, 200);
+
+  // The page's rule is the server's, so Delete is offered only where it will be taken.
+  const all = () => true;
+  const own = { user_id: 'marine', unit_id: 'G8', approval_status: 'pending' };
+  const byLeader = { ...own, recorded_by: 'leader' };
+  assert.deepEqual([dutyRecorder(own), dutyRecorder(byLeader), dutyRecorder({ ...own, recorded_by: 'marine' })], ['marine', 'leader', 'marine']);
+  assert.equal(mayBinDuty(own, 'marine', all, all), true);
+  assert.equal(mayBinDuty(own, 'reviewer', all, all), false, 'a records manager who reviews');
+  assert.equal(mayBinDuty({ ...own, approval_status: 'returned' }, 'reviewer', all, all), false);
+  assert.equal(mayBinDuty(byLeader, 'leader', all, all), true);
+  assert.equal(mayBinDuty(byLeader, 'marine', all, all), false, 'its Marine does not bin what a leader recorded');
+  assert.equal(mayBinDuty({ ...own, approval_status: 'approved' }, 'marine', all, all), false, 'decided, it stays');
+  assert.equal(mayBinDuty(own, null, all, all), false);
+});
+
+test('a duty’s files are part of what a reviewer decides: add one, remove one or change what is said of one, and a decision on the duty as it stood is refused', async () => {
+  // register: duty-evidence-changes-under-decision.
+  const file = (token: string, id: string, body: string, name: string) => app.call('POST', `/api/records/duties/${id}/attachments`, {
+    token, raw: Buffer.from(`%PDF-1.4\n% ${body}\n%%EOF\n`), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': name },
+  });
+  const d = await recorded(reyes.token, { title: 'DNCO, with the roster' });
+  const roster = await file(reyes.token, d.id, 'the roster, signed', 'roster.pdf');
+  assert.equal(roster.status, 201, JSON.stringify(roster.body));
+  const versionOf = () => Number(rowOf('duties', d.id)!.version);
+  assert.equal(versionOf(), d.version + 1, 'a file added moves the duty on');
+
+  // The reviewer opens it and reads the roster.
+  const opened = (await get(nguyen.token, `/api/records/duties/${d.id}`)).body;
+  assert.equal(opened.version, d.version + 1);
+  const seen = await get(nguyen.token, `/api/records/duties/${d.id}/attachments`);
+  assert.deepEqual(seen.body.attachments.map((a: { original_name: string }) => a.original_name), ['roster.pdf']);
+
+  // Its Marine swaps the file before the decision lands.
+  assert.equal((await del(reyes.token, `/api/records/duties/${d.id}/attachments/${roster.body.id}`)).status, 200);
+  assert.equal(versionOf(), opened.version + 1, 'a file removed moves it on');
+  const other = await file(reyes.token, d.id, 'a different roster', 'roster.pdf');
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  assert.equal(versionOf(), opened.version + 2);
+
+  for (const action of ['approve', 'reject', 'return']) {
+    const stale = await review(nguyen.token, d.id, { action, reason: 'As the roster shows.', version: opened.version });
+    assert.equal(stale.status, 409, `${action}: ${JSON.stringify(stale.body)}`);
+    assert.equal(stale.body.code, 'stale', action);
+    assert.equal(stale.body.current.version, opened.version + 2, 'the duty as it stands now comes back with the refusal');
+  }
+  assert.equal(rowOf('duties', d.id)!.approval_status, 'pending');
+  assert.equal(historyOf(d.id).length, 0);
+
+  // What is said about a file is read by a reviewer too; saying the same again changes nothing.
+  const said = await put(reyes.token, `/api/records/duties/${d.id}/attachments/${other.body.id}`, { description: 'Signed by the OOD' });
+  assert.equal(said.status, 200, JSON.stringify(said.body));
+  assert.equal(versionOf(), opened.version + 3);
+  assert.equal((await put(reyes.token, `/api/records/duties/${d.id}/attachments/${other.body.id}`, { description: 'Signed by the OOD' })).status, 200);
+  assert.equal(versionOf(), opened.version + 3, 'nothing changed, so the duty stays where it was');
+
+  // Looked at again, it is decided.
+  const approved = await decide(nguyen.token, d.id, 'approve');
+  assert.equal(approved.approval_status, 'approved');
+
+  // Its Marine's own correction still saves after they add a file, with the duty as it stands.
+  const mine = await recorded(reyes.token, { title: 'DNCO, corrected after a file' });
+  assert.equal((await file(reyes.token, mine.id, 'relief log', 'log.pdf')).status, 201);
+  const old = await put(reyes.token, `/api/records/duties/${mine.id}`, { title: 'DNCO, relieved at 1600', version: mine.version });
+  assert.equal(old.body.code, 'stale', 'the version from before the file is behind');
+  const fresh = await put(reyes.token, `/api/records/duties/${mine.id}`, { title: 'DNCO, relieved at 1600', version: Number(rowOf('duties', mine.id)!.version) });
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+
+  // A file on any other record type leaves that record's version alone: only duty is decided on its files.
+  const activity = await post(reyes.token, '/api/records/activities', { title: 'Inventory of the armory', date: '2026-05-20', category: 'Operations', visibility: 'unit', unit_id: 'G8' });
+  assert.equal(activity.status, 201, JSON.stringify(activity.body));
+  const onActivity = await app.call('POST', `/api/records/activities/${activity.body.id}/attachments`, {
+    token: reyes.token, raw: Buffer.from('%PDF-1.4\n% count sheet\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'count.pdf' },
+  });
+  assert.equal(onActivity.status, 201, JSON.stringify(onActivity.body));
+  assert.equal(rowOf('activities', activity.body.id)!.version, activity.body.version);
+});
+
+test('an import that brings a duty with its file keeps step with the duty’s version, and so does its undo', async () => {
+  // A duty moves on with each file (above). An import that makes a duty and then attaches its file leaves it one version
+  // on; its undo takes the file off first and must still find the duty as the import left it, not as one changed since.
+  const giver = await app.register('rvfilesfrom', { rank_id: 'Cpl', last_name: 'Ibarra' });
+  const taker = await app.register('rvfilesto', { rank_id: 'Cpl', last_name: 'Jensen' });
+  await enroll(app, op.token, 'G8', giver.id);
+  await enroll(app, op.token, 'G8', taker.id);
+  giver.token = await login('rvfilesfrom');
+  taker.token = await login('rvfilesto');
+  const src = await recorded(giver.token, { title: 'DNCO, exported with its log' });
+  const log = await app.call('POST', `/api/records/duties/${src.id}/attachments`, {
+    token: giver.token, raw: Buffer.from('%PDF-1.4\n% the duty log\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'duty-log.pdf' },
+  });
+  assert.equal(log.status, 201, JSON.stringify(log.body));
+  const zip = await app.call('GET', '/api/me/export?format=zip&sections=duty,attachments', { token: giver.token, binary: true });
+  assert.equal(zip.status, 200);
+
+  const staged = await app.call('POST', '/api/me/imports', { token: taker.token, raw: zip.buffer!, headers: { 'content-type': 'application/zip', 'x-filename': 'ibarra.zip' } });
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 400));
+  assert.deepEqual([staged.body.counts.new, staged.body.attachments.included], [1, 1], JSON.stringify(staged.body.attachments));
+  const committed = await post(taker.token, `/api/me/imports/${staged.body.id}/commit`, { expected: { new: staged.body.counts.new, update: staged.body.counts.update } });
+  assert.equal(committed.status, 200, JSON.stringify(committed.body).slice(0, 400));
+  const made = app.ctx.db.prepare('SELECT * FROM duties WHERE user_id = ? AND deleted_at IS NULL').all(taker.id) as Array<Record<string, any>>;
+  assert.equal(made.length, 1);
+  assert.equal(made[0].version, 2, 'made at version 1, and moved on by its file');
+  const left = app.ctx.db.prepare("SELECT version_after FROM record_import_origins WHERE import_id = ? AND record_table = 'duties'").get(staged.body.id) as { version_after: number };
+  assert.equal(left.version_after, 2, 'the import knows where it left the duty');
+  // A reviewer who had the duty from before its file must look again.
+  assert.equal((await review(nguyen.token, made[0].id, { action: 'approve', version: 1 })).body.code, 'stale');
+
+  const undone = await post(taker.token, `/api/me/imports/${staged.body.id}/undo`);
+  assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 400));
+  assert.deepEqual(undone.body.results.undone, { removed: 2, restored: 0, kept: 0 }, 'the file and its duty both come off: nothing reads as changed since');
+  assert.ok(rowOf('duties', made[0].id)!.deleted_at, 'the duty is in the recycle bin');
+  assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'duties' AND record_id = ? AND deleted_at IS NULL").get(made[0].id) as { n: number }).n, 0);
+});
+

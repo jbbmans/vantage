@@ -10,7 +10,7 @@ import { REDACTED, valueType } from '../../shared/constants.ts';
 import { isDrawnFromWork, isLineageTable, kindText, recordKindOf, type LineageTable } from '../../shared/recordKinds.ts';
 import { isTimeframed, timeframeColumns, timeframeProblems } from '../../shared/timeframe.ts';
 import { recordPeriodClause } from './timeframes.ts';
-import { assertDutyOpen, assertDutyWords, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import { assertDutyOpen, assertDutyWords, assertRecordersToChange, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
 import type { Award, Goal, RecordRows, Task, Training } from '../../shared/types.ts';
 import { RESUBMIT_SETS, resubmittedByCorrection } from './dutyReview.ts';
 import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail, type CounselingRow } from './counselings.ts';
@@ -611,7 +611,10 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   // changes; otherwise it keeps the score it has (ADR-0023).
   const given = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
   if (table === 'duties') assertDutyWords(given);
-  const derived = table === 'duties' && (rescoresDuty(row as Record<string, unknown>, given) || scopeChanged)
+  const rescored = table === 'duties' && (rescoresDuty(row as Record<string, unknown>, given) || scopeChanged);
+  // While it waits, only whoever recorded a duty changes what it is scored by: a reviewer returns it first (ADR-0024 §3).
+  if (rescored) assertRecordersToChange(row as Record<string, unknown>, user.id, 'rescore');
+  const derived = rescored
     ? dutyColumns(ctx, { ...row, ...given, unit_id: finalUnit }, { typeChanged: given.duty_type_id !== undefined && given.duty_type_id !== row.duty_type_id })
     : null;
   // Not scored again, its conditions are the ones it has: the same claims, beside the weekend and overnight its times give.
@@ -694,6 +697,8 @@ export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   if (table === 'duties' && canRead(scope, user.id, row)) assertDutyOpen(row, 'delete');
   const refused = editRefusal(ctx, scope, user.id, row, 'delete');
   if (refused) throw refused;
+  // A duty not yet decided is binned by whoever recorded it; a reviewer rejects it, with a reason (ADR-0024 §3).
+  if (table === 'duties') assertRecordersToChange(row as Record<string, unknown>, user.id, 'delete');
   let detail: string | undefined;
   ctx.db.transaction(() => {
     ctx.db.prepare(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(now(), now(), id);

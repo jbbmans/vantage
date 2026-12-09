@@ -38,16 +38,20 @@ const ACTIONS = 'ml-auto flex min-w-[min(17rem,100%)] shrink-0 items-center just
  * them; whoever may edit it adds, describes and removes them. The server decides all of it again: this only offers what
  * it will accept.
  */
-export function Attachments(props: { table: api.Store; id: string; canEdit: boolean }) {
+export function Attachments(props: {
+  table: api.Store; id: string; canEdit: boolean;
+  /** Called after a file is added, described or removed. A duty moves on with its files, so its page reads it again. */
+  onChanged?: () => void;
+}) {
   // One panel per record: a form or a confirmation left open never carries over to the next record shown in its place.
   return <AttachmentsPanel key={`${props.table}:${props.id}`} {...props} />;
 }
 
-function AttachmentsPanel({ table, id, canEdit }: { table: api.Store; id: string; canEdit: boolean }) {
+function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store; id: string; canEdit: boolean; onChanged?: () => void }) {
   const {
     on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, isPending,
     rows, allowed, maxMb, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
-  } = useAttachmentsPanel(table, id, canEdit);
+  } = useAttachmentsPanel(table, id, canEdit, onChanged);
 
   const subtitle = withheld ? 'turned off for this Unit Instance' : !on ? 'turned off on Vantage'
     : evidence ? 'Certificates, transcripts, completion and qualification documents, and rosters' : 'Kept in Vantage, never sent anywhere else';

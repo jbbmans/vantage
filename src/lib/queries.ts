@@ -12,7 +12,7 @@ import { has } from '../../shared/permissions.ts';
 import type { MetricPoint } from '../../shared/metricEngine.ts';
 import type { AssignedItem } from '../../shared/caseView';
 import type { LineageResponse, LineageTable, MovableTable, MoveCandidatesResponse, TimelineResponse } from '../../shared/recordKinds';
-import { mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
+import { mayBinDuty, mayCorrectDuty, type DutyCandidatesResponse, type DutyOptionsResponse } from '../../shared/duty';
 // Types only: the import registry reads its goal options from the record schemas, which would put zod in every page's first load.
 import type { ImportTable } from '../../shared/recordTransfer';
 import type { CareerSummaryFilters, CareerTable, ImportScreenRow, RecordListFilters, RecordListPage, RecordListTable, TaskCountFilters } from '../../shared/recordLists';
@@ -185,6 +185,9 @@ export function useReviewDuty() {
       invalidateDomains(qc, 'duty');
       qc.invalidateQueries({ queryKey: ['notifications'] });
       qc.invalidateQueries({ queryKey: discussionKey({ kind: 'record', table: 'duties', id: v.id }) });
+      // A decision refused because the duty moved on may have been refused for its files (ADR-0024 §3): they are read
+      // again, so the reviewer looks at what is on it now.
+      qc.invalidateQueries({ queryKey: ['attachments', 'duties', v.id] });
     },
   });
 }
@@ -360,6 +363,9 @@ export function can(identity: Identity | undefined, flag: number, unitId?: strin
 /** Whether the reader may correct this duty, as the server decides (ADR-0023 §4): the same rule on every page. */
 export const canCorrectDuty = (identity: Identity | undefined, r: Parameters<typeof mayCorrectDuty>[0]) =>
   mayCorrectDuty(r, identity?.user.id, (p, u) => can(identity, p, u), (u) => Boolean(identity?.memberships?.some((m) => m.unit_id === u)));
+/** Whether the reader may bin this duty, as the server decides (ADR-0024 §3): whoever recorded it, never a reviewer. */
+export const canBinDuty = (identity: Identity | undefined, r: Parameters<typeof mayBinDuty>[0]) =>
+  mayBinDuty(r, identity?.user.id, (p, u) => can(identity, p, u), (u) => Boolean(identity?.memberships?.some((m) => m.unit_id === u)));
 export const unitsWith = (identity: Identity | undefined, flag: number) => identity ? Object.keys(identity.permissions).filter((id) => can(identity, flag, id)) : [];
 
 export function unitName(identity: Identity | undefined, unitId?: string | null, org?: { units?: Array<{ id: string; name: string; short_name: string | null }> }) {
