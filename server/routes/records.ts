@@ -27,7 +27,7 @@ import { importedFrom } from '../services/recordImport.ts';
 import { withDutyNames, isAnonymizedDuty, filesChanged, type StoredDuty } from '../services/duties.ts';
 import { dutyReviewHistory, reviewDuty } from '../services/dutyReview.ts';
 import {
-  acknowledgeCounseling, amendCounseling, assertCounselingStillReadable, counselingRevisions, counselingWorksheet, finalizeCounseling, mayManageCounselingFiles,
+  acknowledgeCounseling, amendCounseling, assertCounselingStillReadable, assertTakesOutCounseling, counselingRevisions, counselingWorksheet, finalizeCounseling, mayManageCounselingFiles,
   shareCounseling, withCounselingDetail, withdrawCounseling, worksheetFileName, type CounselingRow,
 } from '../services/counselings.ts';
 import { renderCounselingPdf } from '../lib/pdfCounseling.ts';
@@ -107,7 +107,8 @@ const edipiPrinted = (doc: { edipi: { reported: boolean; senior: boolean } }) =>
 
 /**
  * One record to keep: as JSON, a one-row CSV, or a ZIP with its files; a counseling also as its COUNSELING WORKSHEET
- * (ADR-0027, ADR-0033), drawn from the stored record and never stored itself. Whoever may read the record may download it.
+ * (ADR-0027, ADR-0033), drawn from the stored record and never stored itself. Whoever may read the record may download
+ * it; a counseling leaves only for its Marine, its counselor and whoever may open that Marine's records (ADR-0027 §6a).
  */
 recordsRouter.get('/:table/:id/export', wrap(async (req, res) => {
   const table = tableParam(req);
@@ -134,17 +135,23 @@ recordsRouter.get('/:table/:id/export', wrap(async (req, res) => {
     });
     return;
   }
-  readableRecord(req.ctx, req.user, table, id, req);
+  // Read, and for a counseling allowed out, now, again at its turn, and again before it is sent (ADR-0035).
+  const held = (user: typeof req.user, reqKey: object) => {
+    const row = readableRecord(req.ctx, user, table, id, reqKey);
+    if (table === 'counselings') assertTakesOutCounseling(req.ctx, user, row, reqKey);
+    return row;
+  };
+  held(req.user, req);
   const format = req.query.format === 'csv' ? 'csv' : req.query.format === 'zip' ? 'zip' : 'json';
   await sendExport(req, res, {
     authority: 'session',
     draw: async (spool, turn) => {
-      const row = readableRecord(req.ctx, turn.user, table, id, {});
+      const row = held(turn.user, {});
       const out = buildRecordExport(req.ctx, table, row as Record<string, unknown>, format, { files: isAttachable(table) });
       await spool.write(out.body);
       return {
         filename: out.filename, contentType: out.contentType, headers: { 'X-Content-Type-Options': 'nosniff' },
-        stillHeld: (after) => { readableRecord(req.ctx, after.user, table, id, {}); },
+        stillHeld: (after) => { held(after.user, {}); },
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'export_record', entity: table, entity_id: row.id, subject_id: row.user_id !== req.user.id ? row.user_id : null, unit_id: row.unit_id, detail: `${format}${out.attachments ? `; ${out.attachments} files` : ''}`, ip: clientIp(req) }),
       };
     },

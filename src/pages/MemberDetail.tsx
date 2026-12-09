@@ -136,7 +136,7 @@ export default function MemberDetail() {
             <DescriptionList items={[['Strengths', c.strengths], ['Areas to improve', c.improvements], ['Goals set', c.goals_set]]} />
             <CounselingHistory row={c} className="mt-3" />
             <div className="mt-2 flex flex-wrap justify-end gap-1">
-              <Button size="xs" variant="ghost" onClick={() => openCounselingPrint(c.id)}><Printer className="h-3.5 w-3.5" aria-hidden />Print</Button>
+              {c.takes_out && <Button size="xs" variant="ghost" onClick={() => openCounselingPrint(c.id)}><Printer className="h-3.5 w-3.5" aria-hidden />Print</Button>}
               <CounselingActions row={c} size="xs" onEdit={() => setCounseling({ draft: counselingDraft(c), row: c })} onAmend={() => setAmending(c)} onMoved={() => refetch()} />
             </div>
           </article>

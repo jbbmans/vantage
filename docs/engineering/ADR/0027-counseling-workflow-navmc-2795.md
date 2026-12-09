@@ -168,6 +168,33 @@ What the document holds:
 - On the print page the handling line heads and foots every printed page, as in the PDF: the worksheet sits in the
   report print frame (ADR-0020), whose table header and footer repeat on each page.
 
+### 6a. Who takes a counseling out as a document
+
+Reading a final counseling shared with its unit is as it was (section 1, ADR-0013): whoever holds View shared records
+there reads it on screen, with its worksheet in the dialog and its amendment history.
+
+**Taking it out of Vantage is narrower.** Its worksheet for the print page (`GET .../worksheet?purpose=print`), its PDF
+and its export as a file (`GET .../export`, as PDF, JSON, CSV or ZIP) are for:
+
+- its Marine;
+- its counselor;
+- whoever may open that Marine's records: Open member records in a unit the Marine serves in, above them there, in the
+  counseling's own Unit Instance (`takesOutCounseling`, `server/services/counselings.ts`).
+
+That is what every other document about one Marine takes: the JEPES and FITREP input, the analysis, a report about
+them (`['self', 'VIEW_MEMBER_DETAIL']` in the privileged routes). The worksheet was the exception. A reader of shared
+records who could not open the Marine's page, and Vantage support on read-only access, could draw the whole worksheet
+with its particulars and signature blocks, print it and keep it.
+
+Anyone else is refused with 403 `counseling_document`, and nothing is drawn or audited as drawn. The rule is asked when
+the file is requested, again at its turn, and again before it is sent (ADR-0035). Each counseling a reader is given
+says whether it is theirs to take out (`takes_out`), and the app offers Print and Download only then.
+
+**Left as it is, and the owner's to decide:** whether reading a final counseling on screen should also take Open
+member records. NAVMC 2795 keeps a counseling's documentation for the senior and the Marine, and a leader's counseling
+is shared with its unit without the Marine choosing that. Narrowing the read rule would change every list, count and
+notice that reads counselings, so it is not done here.
+
 ### 7. Audit
 
 | Action | When |

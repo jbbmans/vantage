@@ -139,6 +139,11 @@ export interface Counseling extends BaseRecord {
   counselor_display?: string;
   /** What the reader may do with its workflow, as it stands: the rule the server enforces. */
   workflow?: CounselingOptions;
+  /**
+   * Whether the reader may take it out of Vantage as a document: print its worksheet, or download it as a PDF or a file.
+   * Its Marine, its counselor, and whoever may open that Marine's records; reading it on screen takes less (ADR-0027 §6a).
+   */
+  takes_out?: boolean;
 }
 
 export type DateRange = { start: Date; end: Date; label?: string };
