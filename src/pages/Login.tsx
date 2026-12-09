@@ -99,6 +99,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
                 <Button size="xs" onClick={() => { setStatusError(''); onRetry(); api.setupStatus().then(keepStatus).catch((e) => setStatusError(api.errorText(e))); }}>Retry</Button>
               </div>
             )}
+            {api.signOutPending() && <div role="status" className="auth-notice warn compact">You are signed out on this device. Vantage could not reach the server to end your session there. It ends it as soon as the connection returns, and the session ends on its own once idle.</div>}
             {error && <div role="alert" className="auth-notice error compact">{error}</div>}
 
             {gated && <ConsentForm status={status} setConsented={setConsented} />}
