@@ -68,6 +68,12 @@ history: the person, a leader, the personnel feed, Vantage support, an import or
   025) records the dates a membership is created with, as set from nothing, so a script that inserts one dated leaves
   its history too.
 - Billet and primary-unit changes stay in `unit_membership_periods`, as before.
+- **A billet changed under the same title** is a `personnel_events` row (field `billet`, from and to the catalogue's
+  billet, in its unit). A period closes when a billet's title changes, and two billets of the catalogue can carry one
+  title: the command's own and one unit's, each with its code. Moving a Marine from one to the other changed no title,
+  so it left nothing; so did typing the same title in, which takes the Marine out of the catalogue. `changeAssignment`
+  writes the row, since no trigger does, and names who, how and why as for every other. A reader is told which billet
+  by its title and code, or by whose billet it is where those are the same (`billetSides`), never by its id.
 
 The service then names who made each change, how (`source`: self, leader, feed, support, departure), why (`reason`,
 optional, up to 200 characters) and the bulk change it belongs to (`batch_id`), by marking the newest row before it

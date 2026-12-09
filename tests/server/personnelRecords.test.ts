@@ -535,3 +535,54 @@ test('a billet is not narrowed to one unit while a Marine in another holds it', 
   assert.equal((await call('PATCH', op.token, `/api/orgs/G8/billets/${billetId}`, { unit_id: 'G8' })).status, 200);
   assert.equal((await call('PATCH', op.token, `/api/orgs/G8/billets/${billetId}`, { unit_id: null })).status, 200);
 });
+
+test('a Marine moved to another billet of the catalogue under the same title leaves that in their history', async () => {
+  // register: billet-id-change-no-history. The database closes a membership period when a billet's title changes. Two
+  // billets of the catalogue can carry one title (the command's own and one unit's, each with its code), and moving a
+  // Marine from one to the other changed no title: which billet they hold changed, and nothing recorded it.
+  const fresh = await person('billetmove', 'G8');
+  const units = await post(op.token, '/api/orgs/G8/billets', { title: 'Disbursing Clerk', code: '3432-G8', unit_id: 'G8' });
+  assert.equal(units.status, 201, JSON.stringify(units.body));
+  assert.equal((await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: billetId, reason: 'Checked in' })).status, 200);
+  const periods = () => db().prepare('SELECT billet, start_reason, ended_at FROM unit_membership_periods WHERE user_id = ? AND unit_id = ? ORDER BY id').all(fresh.id, 'G8') as Array<Record<string, any>>;
+  const periodsBefore = periods().length;
+  assert.deepEqual(events(fresh.id, 'billet'), [], 'a new title is a new period, which says it; no second line');
+
+  const moved = await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: units.body.id, reason: 'Realigned to the section T/O' });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.deepEqual(moved.body.changed, ['billet_id'], 'the title is the same; the billet is not');
+  assert.equal(member(fresh.id, 'G8')!.billet_id, units.body.id);
+  assert.equal(periods().length, periodsBefore, 'no title changed, so no period closed');
+  const written = events(fresh.id, 'billet');
+  assert.equal(written.length, 1, 'and the history has the change');
+  assert.deepEqual([written[0].from_value, written[0].to_value, written[0].org_id, written[0].unit_id], [billetId, units.body.id, 'G8', 'G8']);
+  assert.deepEqual([written[0].actor_id, written[0].source, written[0].reason], [op.id, 'leader', 'Realigned to the section T/O'], 'with who, how and why, as every other line of it');
+
+  // Whoever reads the history is told which billet, by what tells the two apart.
+  const read = await get(op.token, `/api/org/team/${fresh.id}/personnel`);
+  const line = read.body.history.events.find((e: any) => e.field === 'billet');
+  assert.deepEqual([line.from_label, line.to_label], ['Disbursing Clerk (3432)', 'Disbursing Clerk (3432-G8)']);
+  assert.equal(line.actor.id, op.id);
+  const own = (await get(fresh.token, '/api/me/export?format=json')).body.personnel.history.find((e: any) => e.field === 'billet');
+  assert.deepEqual([own.from_value, own.to_value, own.reason], ['Disbursing Clerk (3432)', 'Disbursing Clerk (3432-G8)', 'Realigned to the section T/O'], 'their own export names the billets, never this instance’s ids for them');
+
+  // The same choice again changes nothing and writes nothing.
+  assert.deepEqual((await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: units.body.id })).body.changed, []);
+  assert.equal(events(fresh.id, 'billet').length, 1);
+  // A title typed in, the same words, takes the Marine out of the catalogue: that is a change too.
+  const typed = await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet: 'Disbursing Clerk' });
+  assert.deepEqual(typed.body.changed, ['billet_id']);
+  const out = events(fresh.id, 'billet').at(-1)!;
+  assert.deepEqual([out.from_value, out.to_value], [units.body.id, null]);
+  const after = (await get(op.token, `/api/org/team/${fresh.id}/personnel`)).body.history.events.filter((e: any) => e.field === 'billet');
+  assert.deepEqual([after[0].from_label, after[0].to_label], ['Disbursing Clerk (3432-G8)', 'the same title, typed in'], 'newest first');
+  // Two billets with one title and no code between them are told apart by whose they are.
+  const plain = await post(op.token, '/api/orgs/G8/billets', { title: 'Budget Analyst' });
+  const plainUnit = await post(op.token, '/api/orgs/G8/billets', { title: 'Budget Analyst', unit_id: 'G8' });
+  assert.equal(plain.status, 201); assert.equal(plainUnit.status, 201, JSON.stringify(plainUnit.body));
+  await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: plain.body.id });
+  await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: plainUnit.body.id });
+  const told = (await get(op.token, `/api/org/team/${fresh.id}/personnel`)).body.history.events.find((e: any) => e.field === 'billet');
+  assert.deepEqual([told.from_label, told.to_label], ['Budget Analyst, a billet of every unit', 'Budget Analyst, a billet of this unit']);
+});
+

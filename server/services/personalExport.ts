@@ -15,6 +15,7 @@ import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
 import { buildZip, type ZipEntry } from '../lib/zip.ts';
 import { membershipHistory } from './membership.ts';
+import { billetSides } from './personnelRecords.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { exportableNotices } from './notifications.ts';
 import { withoutEdipis } from './auditQuery.ts';
@@ -77,7 +78,12 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
   // A supervisor is a person: the history names them by rank and name, as the app's own page does, never by this
   // instance's id for them. Someone who is no longer here is a former member.
   const supervisorName = (v: unknown) => (v == null || v === '' ? v : personLabel(ctx, v) ?? 'A former member');
-  const personnelHistory = personnelEvents.map((e) => (e.field === 'supervisor' ? { ...e, from_value: supervisorName(e.from_value), to_value: supervisorName(e.to_value) } : e));
+  // A billet of the catalogue is named as the app's own page names it, for the same reason.
+  const personnelHistory = personnelEvents.map((e) => {
+    if (e.field === 'supervisor') return { ...e, from_value: supervisorName(e.from_value), to_value: supervisorName(e.to_value) };
+    if (e.field === 'billet') { const [from, to] = billetSides(ctx, (e.from_value as string | null) ?? null, (e.to_value as string | null) ?? null); return { ...e, from_value: from, to_value: to }; }
+    return e;
+  });
 
   const records: Record<string, Row[]> = {};
   for (const table of RECORD_TABLE_NAMES) {
