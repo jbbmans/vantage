@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
-import { pdfLayout, type PdfPage, type PdfRun } from './helpers.ts';
+import { pdfLayout, pdfStructure, type PdfPage, type PdfPart, type PdfRun } from './helpers.ts';
 import { renderReportDocumentPdf } from '../../server/lib/pdfReport.ts';
 import { renderAnalysisPdf } from '../../server/services/analyticsPdf.ts';
 import { renderReportPdf } from '../../server/services/pdf.ts';
 import { renderCounselingPdf } from '../../server/lib/pdfCounseling.ts';
 import type { CounselingDocument } from '../../shared/counseling.ts';
 import { pdfText } from '../../server/lib/winAnsi.ts';
+import { TAGGED_TABLE_ROWS } from '../../server/lib/pdfDocument.ts';
 import { LANDSCAPE_COLUMNS, REPORT_FORMAT, type ReportDocument } from '../../shared/reportCatalog.ts';
 
 /**
@@ -241,5 +242,134 @@ test('a counseling worksheet keeps every administrative value inside its box, wh
   const typed = usual.runs.filter((r) => ['DIAZ', 'ANA', 'QUARTERLY', 'LOPEZ', 'FISCAL CLERK'].includes(r.text));
   assert.equal(typed.length, 5);
   assert.ok(typed.every((r) => r.size === 10));
+});
+
+test('every PDF is tagged: a screen reader is given its headings, tables and reading order, and passes over the page furniture', async () => {
+  // register: pdfs-untagged. No PDF had a structure: a screen reader was given the page as loose runs of text in the
+  // order they were drawn, with the handling line and the page number read out among them, and a table as one run a cell.
+  const columns = [{ key: 'date', label: 'Date', kind: 'date' as const }, { key: 'title', label: 'Entry' }, { key: 'amount', label: 'Amount', kind: 'money' as const }];
+  const rows = Array.from({ length: 120 }, (_, i) => ({ date: `2026-07-${String((i % 28) + 1).padStart(2, '0')}`, title: `Reconciled batch ${i + 1} of ULOs in DAI`, amount: 1000 + i }));
+  const centre: ReportDocument = {
+    ...report, filters: [{ label: 'Area', value: 'Every area' }], summary: [{ label: 'Entries', value: 120, kind: 'number' }],
+    sections: [{ id: 's', heading: 'What was logged', lede: 'Every entry of the period.', tables: [{ id: 't', title: 'Entries', columns, rows, total: rows.length, empty: 'Nothing.' }], chart: { title: 'Entries by month', kind: 'number', bars: [{ label: 'July', value: 80 }, { label: 'August', value: 40 }], table: 't', column: 'amount' } }],
+    notes: ['Planned entries are left out.'],
+  };
+  const analysis = fixture<AnalysisPdf>('analysis');
+  const input = fixture<InputPdf>('input');
+  const counseling = fixture<CounselingDocument>('counseling');
+  const files = {
+    report: await renderReportDocumentPdf(centre),
+    analysis: await renderAnalysisPdf({ ...analysis, classification: 'CUI//PRVCY' }),
+    input: await renderReportPdf({ ...input, classification: 'CUI//PRVCY' }),
+    counseling: await renderCounselingPdf(counseling),
+  };
+
+  const of = (s: { parts: PdfPart[] }, type: string) => s.parts.filter((p) => p.type === type);
+  for (const [name, file] of Object.entries(files)) {
+    const s = pdfStructure(file);
+    assert.equal(s.marked, true, `${name}: the file says it is tagged`);
+    assert.equal(s.lang, 'en-US', `${name}: and what language it is in`);
+    assert.equal(s.displayTitle, true, `${name}: a reader shows its title, not its file name`);
+    assert.equal(s.root?.type, 'Document', `${name}: its structure is one document`);
+    const pages = pdfLayout(file);
+    // Everything on the page is either part of the structure or marked as something to pass over.
+    assert.deepEqual(allRuns(pages).filter((r) => r.tag === null).map((r) => r.text), [], `${name}: no text is outside the structure`);
+    assert.equal(pages.reduce((n, p) => n + p.paths.unmarked, 0), 0, `${name}: no rule, band or bar is left as content`);
+    assert.ok(pages.reduce((n, p) => n + p.paths.artifact, 0) > 0, `${name}: its drawing is marked as drawing`);
+    // The page furniture is passed over: it is on every page, and in no part of the structure.
+    const read = s.parts.map((p) => p.text).join('\n');
+    for (const page of pages) {
+      const furniture = page.runs.filter((r) => r.tag === 'Artifact').map((r) => r.text);
+      assert.ok(furniture.some((t) => /^Page \d+ of \d+$/.test(t)), `${name}: the page number is furniture`);
+      assert.ok(furniture.some((t) => t.includes(name === 'counseling' ? counseling.marking : 'CUI//PRVCY')), `${name}: the handling line is furniture`);
+    }
+    assert.ok(!/Page \d+ of \d+/.test(read) && !read.includes('CUI//PRVCY'), `${name}: neither is read out as content`);
+    // One first heading, and it comes before every other heading.
+    assert.equal(of(s, 'H1').length, 1, `${name}: one first heading`);
+    const headings = s.parts.filter((p) => /^H\d$/.test(p.type));
+    assert.equal(headings[0].type, 'H1', `${name}: it is the first heading`);
+    assert.ok(of(s, 'H2').length >= 2, `${name}: its sections are headings`);
+    // What is read is what is printed: every run that is not furniture is the content of exactly one part.
+    const body = allRuns(pages).filter((r) => r.tag !== 'Artifact');
+    assert.equal(squeeze(body.map((r) => r.text).join(' ')).length, squeeze(s.parts.map((p) => p.text).join(' ')).length, `${name}: all of the page's text is in the structure, once`);
+  }
+
+  // The report: its headings by level, and one table however many pages it runs.
+  const r = pdfStructure(files.report);
+  assert.equal(of(r, 'H1')[0].text, 'Activity');
+  assert.deepEqual(of(r, 'H2').map((p) => p.text), ['FILTERS', 'SUMMARY', 'What was logged', 'About these figures']);
+  assert.deepEqual(of(r, 'H3').map((p) => p.text), ['Entries by month', 'Entries']);
+  assert.ok(pdfLayout(files.report).length >= 3, 'the table runs over several pages');
+  const tables = of(r, 'Table');
+  assert.equal(tables.length, 1, 'one table, not one a page');
+  const [head, ...data] = tables[0].kids;
+  assert.deepEqual(tables[0].kids.map((k) => k.type), Array(rows.length + 1).fill('TR'), 'a row a record, under one header row');
+  assert.deepEqual(head.kids.map((k) => [k.type, k.scope, k.text]), [['TH', 'Column', 'DATE'], ['TH', 'Column', 'ENTRY'], ['TH', 'Column', 'AMOUNT']], 'header cells, each naming its column');
+  assert.deepEqual(data[0].kids.map((k) => [k.type, k.text]), [['TD', '2026-07-01'], ['TD', 'Reconciled batch 1 of ULOs in DAI'], ['TD', '$1,000.00']]);
+  assert.deepEqual(data[119].kids.map((k) => k.text), ['2026-07-08', 'Reconciled batch 120 of ULOs in DAI', '$1,119.00']);
+  assert.equal(of(r, 'TH').length, columns.length, 'the header drawn again on each later page is furniture, read once');
+  assert.ok(pdfLayout(files.report).slice(1).every((p) => p.runs.some((x) => x.tag === 'Artifact' && x.text === 'ENTRY')), 'and it is still printed on each');
+  // The order read is the order on the page: top to bottom, and across a row.
+  const firstPage = pdfLayout(files.report)[0];
+  const printed = firstPage.runs.filter((x) => x.tag !== 'Artifact');
+  assert.deepEqual(printed.map((x) => x.text), [...printed].sort((a, b) => (Math.abs(a.top - b.top) > 3 ? a.top - b.top : a.x - b.x)).map((x) => x.text), 'the first page is written in reading order');
+
+  // A table longer than TAGGED_TABLE_ROWS is read a line a row, under a line of its headers: a part of the file for
+  // every cell made a 5,000-row report eight times its size.
+  const many = Array.from({ length: TAGGED_TABLE_ROWS + 1 }, (_, n) => rows[n % rows.length]);
+  const longTable = await renderReportDocumentPdf({ ...centre, sections: [{ id: 's', heading: 'What was logged', tables: [{ id: 't', title: 'Entries', columns, rows: many, total: many.length, empty: 'Nothing.' }] }] });
+  const lt = pdfStructure(longTable);
+  assert.equal(of(lt, 'Table').length + of(lt, 'TR').length + of(lt, 'TD').length, 0, 'no part a cell');
+  const lines = of(lt, 'Sect')[0].kids;
+  assert.deepEqual([lines.length, ...new Set(lines.map((k) => k.type))], [many.length + 1, 'P'], 'a line a row, after the line of headers');
+  assert.equal(lines[0].text, 'DATE ENTRY AMOUNT');
+  assert.equal(lines[1].text, '2026-07-01 Reconciled batch 1 of ULOs in DAI $1,000.00');
+  assert.equal(lines[many.length].text, '2026-07-21 Reconciled batch 21 of ULOs in DAI $1,020.00', 'down to the last row');
+  assert.deepEqual(allRuns(pdfLayout(longTable)).filter((x) => x.tag === null), [], 'and still nothing outside the structure');
+  assert.ok(longTable.length < 420_000, `and the file stays small (${longTable.length} bytes for ${many.length} rows)`);
+
+  // The analysis: a numbered section reads as one heading, and each table has its header row.
+  const a = pdfStructure(files.analysis);
+  assert.equal(of(a, 'H1')[0].text, analysis.report.subject);
+  assert.equal(of(a, 'H2')[0].text, '1 Executive summary');
+  assert.ok(of(a, 'H3').length >= 3);
+  const kpis = of(a, 'Table')[0];
+  assert.deepEqual(kpis.kids[0].kids.map((k) => [k.type, k.text]), [['TH', 'METRIC'], ['TH', 'CURRENT'], ['TH', 'PRIOR PERIOD'], ['TH', 'CHANGE']]);
+  assert.equal(kpis.kids.length, analysis.report.kpis.length + 1);
+  assert.equal(kpis.kids[1].kids[0].text, analysis.report.kpis[0].label);
+  for (const t of of(a, 'Table')) for (const row of t.kids) assert.equal(row.kids.length, t.kids[0].kids.length, 'every row has a cell for every column');
+
+  // The input: the title, its sections, and each area under them.
+  const i = pdfStructure(files.input);
+  assert.equal(of(i, 'H1')[0].text, input.title);
+  assert.deepEqual(of(i, 'H2').map((p) => p.text).slice(0, 2), ['SUMMARY', 'BILLET ACCOMPLISHMENTS (MCO 1616.1, APPENDIX E)']);
+  assert.ok(of(i, 'H3').some((p) => p.text.startsWith('MOS / Mission Accomplishment')));
+
+  // The worksheet: each box is read as its label and then its value, and a blank box as its label and then its field.
+  const c = pdfStructure(files.counseling);
+  assert.equal(of(c, 'H1')[0].text, 'COUNSELING WORKSHEET');
+  assert.deepEqual(of(c, 'H2').map((p) => p.text).slice(0, 3), ['A. ADMINISTRATIVE INFORMATION', 'B. BILLET TITLE', 'C. MAJOR ACCOMPLISHMENTS/SIGNIFICANT EVENTS']);
+  const boxes = of(c, 'P').map((p) => p.text);
+  for (const box of ['Marine Reported On: Last Name DIAZ', 'First Name ANA', 'Rank CPL', 'Occasion: (Initial, scheduled, event related, etc.) QUARTERLY']) assert.ok(boxes.includes(box), `"${box}" is read as one box (${boxes.slice(0, 12).join(' | ')})`);
+  const dor = of(c, 'P').find((p) => p.text === 'DOR')!;
+  assert.deepEqual(dor.kids.map((k) => [k.type, k.fields]), [['Form', ['reported_dor']]], 'a blank box is its label, then its field');
+  const onPage = pdfLayout(files.counseling).flatMap((p) => p.fields);
+  assert.ok(onPage.length >= 8, `the worksheet has its fields (${onPage.length})`);
+  assert.deepEqual(of(c, 'Form').flatMap((p) => p.fields).sort(), onPage.map((f) => f.name).sort(), 'every field has its place in the reading order');
+  assert.ok(onPage.every((f) => f.tooltip && f.structParent !== null), 'and each is named by its tooltip');
+  // A signature is read with its own label, before the date beside it.
+  const certification = c.parts.slice(c.parts.findIndex((p) => p.text === 'G. CERTIFICATION') + 1);
+  const order = certification.flatMap((p) => (p.type === 'Form' ? p.fields : p.type === 'P' && /^(Signature of|Date$)/.test(p.text) ? [p.text] : []));
+  assert.deepEqual(order.slice(0, 4), ['Signature of Marine Performing Counseling (Reporting Senior)', 'senior_signature', 'Date', 'senior_signed']);
+
+  // A section that runs on to a second page is one run of text under one heading; its bar on the next page is furniture.
+  const long = { ...counseling, worksheet: { ...counseling.worksheet, sections: counseling.worksheet.sections.map((sec) => (sec.key === 'accomplishments' ? { ...sec, parts: [{ label: '', text: Array.from({ length: 140 }, (_, n) => `Line ${n + 1} of what was done this period, in full.`).join(' ') }] } : sec)) } };
+  const longFile = await renderCounselingPdf(long);
+  const l = pdfStructure(longFile);
+  const continued = pdfLayout(longFile).flatMap((p) => p.runs).filter((x) => x.text.includes('(CONTINUED)'));
+  assert.ok(continued.length >= 1 && continued.every((x) => x.tag === 'Artifact'), 'the bar of a section run on is furniture');
+  assert.equal(of(l, 'H2').filter((p) => p.text.startsWith('C. MAJOR ACCOMPLISHMENTS')).length, 1, 'so the section has one heading');
+  const run = l.parts[l.parts.findIndex((p) => p.text.startsWith('C. MAJOR ACCOMPLISHMENTS')) + 1];
+  assert.ok(run.type === 'P' && run.text.startsWith('Line 1 of what was done') && run.text.includes('Line 140 of what was done'), 'and one run of text, across the page break');
 });
 

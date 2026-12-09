@@ -3,7 +3,7 @@ import type { Narrative } from '../../shared/narrative.ts';
 import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import { formatDollars, formatDollarsExact, formatNumber, NO_VALUE } from '../../shared/metrics.ts';
 import type { Movement } from '../../shared/delta.ts';
-import { ACCENT, INK, INK2, MUTED, RULE, SOFT, ZEBRA, columnFloors, columnWidths, drawMark, eachPage, ensureRoom, hrule, newPdf, pageBottom, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
+import { ACCENT, INK, INK2, MUTED, RULE, SOFT, ZEBRA, artifact, block, columnFloors, columnWidths, drawMark, eachPage, ensureRoom, hrule, newPdf, pageBottom, pageOf, pdfBytes, tableParts, textWidth } from '../lib/pdfDocument.ts';
 
 interface Col { label: string; width: number; align?: 'left' | 'right'; key: string }
 
@@ -27,8 +27,10 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
     const bottom = () => pageBottom(doc);
     const ensure = (h: number) => ensureRoom(doc, h);
 
-    const h1 = (n: string, t: string) => { ensure(60); doc.moveDown(0.8); doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT).text(n.toUpperCase(), { characterSpacing: 1.5 }); doc.font('Helvetica-Bold').fontSize(15).fillColor(INK).text(t); doc.moveDown(0.3); };
-    const h2 = (t: string) => { ensure(40); doc.moveDown(0.5); doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(t); doc.moveDown(0.15); };
+    // For a screen reader: the subject is the first heading, a numbered section (its number and its name, read as one)
+    // the second, and what stands under it the third.
+    const h1 = (n: string, t: string) => { ensure(60); doc.moveDown(0.8); block(doc, 'H2', () => { doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT).text(n.toUpperCase(), { characterSpacing: 1.5 }); doc.font('Helvetica-Bold').fontSize(15).fillColor(INK).text(t); }); doc.moveDown(0.3); };
+    const h2 = (t: string) => { ensure(40); doc.moveDown(0.5); block(doc, 'H3', () => doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(t)); doc.moveDown(0.15); };
     const p = (t: string, color = INK2, size = 9.5) => { doc.font('Helvetica').fontSize(size).fillColor(color).text(t, { lineGap: 2 }); };
     const rule = () => hrule(doc, left, width, { before: 0.3, after: 0.5 });
 
@@ -53,20 +55,25 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
         const h = rowH + (Math.max(...scaled.map((c, i) => lines(labels[i], c.width - 8, 'Helvetica-Bold', size - 0.5))) - 1) * step('Helvetica-Bold', size - 0.5);
         ensure(h + rowH);
         let x = left; const y = doc.y;
-        doc.rect(left, y, width, h).fill(SOFT);
-        scaled.forEach((c, i) => { doc.font('Helvetica-Bold').fontSize(size - 0.5).fillColor(INK2); doc.text(labels[i], x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineGap: GAP, characterSpacing: 0.3 }); x += c.width; });
+        artifact(doc, () => doc.rect(left, y, width, h).fill(SOFT));
+        tags.row(() => scaled.forEach((c, i) => { tags.header(() => { doc.font('Helvetica-Bold').fontSize(size - 0.5).fillColor(INK2); doc.text(labels[i], x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineGap: GAP, characterSpacing: 0.3 }); }); x += c.width; }));
         doc.y = y + h;
       };
       if (!rows.length) { p(opts.emptyText || 'Nothing in this period.', MUTED, 9); doc.x = left; return; }
-      header();
-      rows.forEach((row, i) => {
-        const cells = scaled.map((c) => shown(row[c.key]));
-        const h = rowH + (Math.max(...scaled.map((c, n) => lines(cells[n], c.width - 8, 'Helvetica', size))) - 1) * step('Helvetica', size);
-        if (doc.y + h > bottom()) { doc.addPage(); header(); }
-        let x = left; const y = doc.y;
-        if (opts.zebra && i % 2 === 1) doc.rect(left, y, width, h).fill(ZEBRA);
-        scaled.forEach((c, n) => { doc.font('Helvetica').fontSize(size).fillColor(INK); doc.text(cells[n], x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineGap: GAP }); x += c.width; });
-        doc.y = y + h;
+      // One table to a screen reader: its header row, then a row a record. The header drawn again after a page break
+      // is that page's furniture.
+      const tags = tableParts(doc, rows.length);
+      tags.table(() => {
+        header();
+        rows.forEach((row, i) => {
+          const cells = scaled.map((c) => shown(row[c.key]));
+          const h = rowH + (Math.max(...scaled.map((c, n) => lines(cells[n], c.width - 8, 'Helvetica', size))) - 1) * step('Helvetica', size);
+          if (doc.y + h > bottom()) { doc.addPage(); artifact(doc, header, 'Pagination'); }
+          let x = left; const y = doc.y;
+          if (opts.zebra && i % 2 === 1) artifact(doc, () => doc.rect(left, y, width, h).fill(ZEBRA));
+          tags.row(() => scaled.forEach((c, n) => { tags.cell(() => { doc.font('Helvetica').fontSize(size).fillColor(INK); doc.text(cells[n], x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineGap: GAP }); }); x += c.width; }));
+          doc.y = y + h;
+        });
       });
       doc.x = left; doc.moveDown(0.4);
     }
@@ -78,18 +85,18 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       const gap = 6; const bw = Math.min(64, Math.max(4, (width - gap * (series.length - 1)) / Math.max(1, series.length)));
       series.forEach((s, i) => {
         const x = left + i * (bw + gap); const h = (s.value / max) * (height - 18); const y = top + (height - 18) - h;
-        doc.rect(x, y, bw, Math.max(h, s.value ? 1 : 0)).fill(opts.color || ACCENT);
+        artifact(doc, () => doc.rect(x, y, bw, Math.max(h, s.value ? 1 : 0)).fill(opts.color || ACCENT));
         if (s.value) doc.font('Helvetica').fontSize(6.5).fillColor(INK2).text(format(s.value), x - 4, y - 8, { width: bw + 8, align: 'center', lineBreak: false });
         doc.font('Helvetica').fontSize(6.5).fillColor(MUTED).text(s.label, x - 4, top + height - 14, { width: bw + 8, align: 'center', lineBreak: false });
       });
-      doc.strokeColor(RULE).lineWidth(0.5).moveTo(left, top + height - 18).lineTo(left + width, top + height - 18).stroke();
+      artifact(doc, () => doc.strokeColor(RULE).lineWidth(0.5).moveTo(left, top + height - 18).lineTo(left + width, top + height - 18).stroke());
       doc.x = left; doc.y = top + height + 4;
     }
 
     drawMark(doc, left + width - 40, doc.y - 6, 40);
     doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text('VANTAGE  ·  PERFORMANCE ANALYSIS', left, doc.y, { characterSpacing: 2, width: width - 56 });
     doc.moveDown(0.3);
-    doc.font('Helvetica-Bold').fontSize(22).fillColor(INK).text(r.subject || 'Performance record');
+    block(doc, 'H1', () => doc.font('Helvetica-Bold').fontSize(22).fillColor(INK).text(r.subject || 'Performance record'));
     doc.moveDown(0.1);
     p(`${r.units.length ? `${r.units.map((u) => u.short_name || u.name).join(', ')}  ·  ` : ''}${r.person?.mos ? `MOS ${r.person.mos}  ·  ` : ''}${r.track.toUpperCase()} track`, INK2, 10);
     p(`Period ${r.period.label} (${r.period.from} to ${r.period.to})  ·  compared with ${r.prior.from} to ${r.prior.to}  ·  generated ${r.generatedAt}`, MUTED, 8.5);

@@ -145,6 +145,35 @@ draws a file:
 - **JSON:** the document itself.
 - Files are named for what they are, whom they are about and the day: `vantage-error-report-g-8-comptroller-…-2026-10-29.pdf`.
 
+### 5a. Every PDF is tagged
+
+The four PDFs (a report, the analysis, the JEPES and FITREP input, the counseling worksheet) are tagged PDFs, made so
+in the one place they share (`newPdf`, `server/lib/pdfDocument.ts`):
+
+- **The file says what it is:** tagged, in English (`en-US`), PDF 1.7, with its title shown by a reader in place of the
+  file's name. A file past PDF 1.3 also carries XMP metadata, which repeats the Info dictionary and nothing more.
+- **Every text is part of the structure.** `newPdf` puts each text a builder draws under the Document: as the content
+  of the heading or cell being drawn (`block`), or as a paragraph of its own. A builder cannot draw text outside it.
+- **Headings.** The title is the first heading; a section's, and a box's such as FILTERS, the second; a table's, a
+  chart's or an area's the third. On the worksheet the bars A to G are second headings.
+- **Tables** (`tableParts`): a row of header cells, each naming its column, then a row a record and a cell a value. A
+  table is one table however many pages it runs: the header drawn again after a page break is that page's furniture.
+  **A table of more than 500 rows is read a line a row** under a line of its headers. A part of the file for every
+  cell made a report of 5,000 rows and eleven columns 7.4 MB where it had been under 1; read a line a row it is 1.4 MB.
+  The CSV and the workbook hold the same rows as a table.
+- **Passed over** (`artifact`): rules, bands, bars and the mark as layout; the handling line, the page's number, the
+  running foot and a repeated header as pagination. A screen reader reads none of them.
+- **The worksheet's boxes** are read a box at a time, a label and then its value (`openBlock`), though the form draws a
+  row's labels and then its values. A blank box is its label and then its field (`formField`): each field has its place
+  in the structure, is named by its tooltip, and is reached by Tab in reading order. A section that runs on to a
+  second page is one run of text under one heading; its "(CONTINUED)" bar is furniture.
+- **Reading order is drawing order**, which is top to bottom and across a row.
+
+What this is not: a PDF/UA file. PDF/UA requires every font to be embedded, and the standard fonts are not; embedding
+one is the same decision as printing a name in another script (`winAnsi.ts`). The structure is read back by
+`tests/server/pdfLayout.test.ts` and by poppler (`pdfinfo -struct-text`); it has not been checked with veraPDF, PAC or
+a screen reader.
+
 ### 6. The handling line
 
 A Vantage Administrator sets one line printed on every report, on screen, at the top and foot of every printed and PDF

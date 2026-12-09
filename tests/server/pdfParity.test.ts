@@ -18,8 +18,9 @@ import type { CounselingDocument } from '../../shared/counseling.ts';
  *
  * The digest is of the file as text: each object in order with its stream inflated and its /Length taken out, then the
  * trailer, with no cross-reference table. Deflate output can differ between zlib builds; what it inflates to does not.
- * The two values PDFKit takes from the clock are set to fixed ones: the creation date in the Info dictionary, and the
- * trailer's file ID, which is a hash of it.
+ * The values PDFKit takes from the clock are set to fixed ones: the creation date, which it writes in the Info dictionary
+ * and again in the file's XMP metadata (a tagged file is past PDF 1.3 and carries it), and the trailer's file ID, which
+ * is a hash of it.
  *
  * A page meant to change: VANTAGE_PDF_DIGESTS=write node --test tests/server/pdfParity.test.ts, then commit digests.json.
  */
@@ -38,11 +39,15 @@ const dateObject = (text: string) => {
   return new RegExp(`((?:^|\\n)${ref[1]} 0 obj\\n)\\((D:\\d{14}Z)\\)(?=\\n)`);
 };
 const creationDate = (pdf: Buffer) => dateObject(pdf.toString('latin1')).exec(pdf.toString('latin1'))?.[2];
+/** The same moment in the file's XMP metadata, to the second. */
+const XMP_DATE = /<xmp:CreateDate>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)<\/xmp:CreateDate>/;
+const metadataDate = (pdf: Buffer) => XMP_DATE.exec(pdf.toString('latin1'))?.[1];
 /** The creation date set to 2000-01-01 and the trailer's file ID to zeros; the widths stay, so no offset moves. */
 function fixClock(text: string): string {
   const date = dateObject(text);
   assert.match(text, date, 'the creation date is an object of its own');
-  const fixed = text.replace(date, '$1(D:20000101000000Z)');
+  assert.match(text, XMP_DATE, 'the metadata names the creation date too');
+  const fixed = text.replace(date, '$1(D:20000101000000Z)').replace(XMP_DATE, '<xmp:CreateDate>2000-01-01T00:00:00Z</xmp:CreateDate>');
   const trailer = fixed.lastIndexOf('\ntrailer\n');
   const id = /\/ID \[<[0-9a-f]{32}> <[0-9a-f]{32}>\]/;
   assert.ok(trailer !== -1 && id.test(fixed.slice(trailer)), 'the trailer has a file ID');
@@ -235,6 +240,7 @@ test('two drawings of one input differ only in the creation date and the file ID
       }
       assert.equal(creationDate(one), 'D:20260115030000Z', name);
       assert.equal(creationDate(two), 'D:20310715213045Z', name);
+      assert.deepEqual([metadataDate(one), metadataDate(two)], ['2026-01-15T03:00:00Z', '2031-07-15T21:30:45Z'], `${name}: the metadata's date is the same moment`);
       assert.notEqual(one.toString('latin1').match(/\/ID \[<([0-9a-f]{32})>/)?.[1], two.toString('latin1').match(/\/ID \[<([0-9a-f]{32})>/)?.[1], `${name}: the file ID follows the clock`);
       assert.equal(one.length, two.length, name);
       assert.ok(once(one).equals(once(two)), `${name}: every other byte is the same`);

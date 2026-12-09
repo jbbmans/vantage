@@ -2,7 +2,7 @@ import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import type { Narrative } from '../../shared/narrative.ts';
 import type { Metrics } from '../../shared/metrics.ts';
 import { formatDollarsExact, formatNumber } from '../../shared/metrics.ts';
-import { INK, MUTED, drawMark, eachPage, handlingLine, hrule, newPdf, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
+import { INK, MUTED, block, drawMark, eachPage, handlingLine, hrule, newPdf, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
 import { FITREP_SECTIONS } from '../../shared/evaluationTracks.ts';
 import type { WorksheetBlocks } from '../../shared/writer/worksheet.ts';
 import { formatTimeframe } from '../../shared/timeframe.ts';
@@ -23,14 +23,15 @@ export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
   return pdfBytes(doc, () => {
     const width = textWidth(doc);
     const rule = () => hrule(doc, doc.x, width, { before: 0.4, after: 0.6 });
-    const h2 = (t: string) => { doc.moveDown(0.6); doc.font('Helvetica-Bold').fontSize(11).fillColor(INK).text(t.toUpperCase(), { characterSpacing: 0.8 }); doc.moveDown(0.25); };
+    // For a screen reader: the title is the first heading, a section's the second, an area's the third.
+    const h2 = (t: string) => { doc.moveDown(0.6); block(doc, 'H2', () => doc.font('Helvetica-Bold').fontSize(11).fillColor(INK).text(t.toUpperCase(), { characterSpacing: 0.8 })); doc.moveDown(0.25); };
     const body = (t: string, opts: PDFKit.Mixins.TextOptions = {}) => doc.font('Helvetica').fontSize(10).fillColor(INK).text(t, { lineGap: 2.2, ...opts });
     const meta = (t: string) => doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(t);
 
     drawMark(doc, doc.page.margins.left + width - 36, doc.y - 4, 36);
     doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text('VANTAGE', doc.page.margins.left, doc.y, { characterSpacing: 2, width: width - 48 });
     doc.moveDown(0.2);
-    doc.font('Helvetica-Bold').fontSize(20).fillColor(INK).text(input.title);
+    block(doc, 'H1', () => doc.font('Helvetica-Bold').fontSize(20).fillColor(INK).text(input.title));
     doc.moveDown(0.15);
     body(`${input.subject}${input.unitLine ? `  ·  ${input.unitLine}` : ''}`);
     meta(`${input.period}  ·  ${input.track.toUpperCase()} track  ·  Generated ${input.generatedAt}`);
@@ -79,7 +80,7 @@ export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
       if (!group.count) continue;
       doc.moveDown(0.3);
       const section = input.track === 'fitrep' ? FITREP_SECTIONS.find((x) => x.key === group.area)?.section : undefined;
-      doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(`${section ? `Section ${section}: ` : ''}${group.area}  (${group.count})`);
+      block(doc, 'H3', () => doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(`${section ? `Section ${section}: ` : ''}${group.area}  (${group.count})`));
       for (const b of group.bullets) body(`•  ${b.text}`, { indent: 0, paragraphGap: 2 });
       // What the limit leaves out, said once after the bullets; a count when it adds up to nothing to say.
       if (group.rollup) { doc.moveDown(0.15); doc.font('Helvetica-Oblique').fontSize(9.5).fillColor(MUTED).text(group.rollup, { lineGap: 1.5 }); }

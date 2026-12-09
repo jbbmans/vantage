@@ -33,12 +33,123 @@ interface PdfSetup {
 }
 
 /**
+ * The document's structure for a screen reader (a tagged PDF). `root` is the Document; `open` the parts being drawn
+ * that hold other parts (a table, a row); `leaf` the part being drawn that holds text (a heading, a cell); `quiet` is
+ * above zero while what is drawn is already inside a marked sequence, so nothing opens another inside it.
+ */
+interface Tags { root: PDFKit.PDFStructureElement; open: PDFKit.PDFStructureElement[]; leaf: PDFKit.PDFStructureElement | null; quiet: number }
+const TAGS = new WeakMap<PDFKit.PDFDocument, Tags>();
+const parentOf = (t: Tags) => t.open[t.open.length - 1] ?? t.root;
+
+/**
+ * A part of the document that holds other parts: a table, a row. What `draw` draws goes under it, in the order drawn,
+ * which is the order a screen reader reads. A draw that returns a promise keeps the part open until it settles.
+ */
+export function part<T>(doc: PDFKit.PDFDocument, type: 'Table' | 'TR' | 'Sect' | 'L' | 'LI', draw: () => T): T {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) return draw();
+  const el = doc.struct(type);
+  parentOf(t).add(el);
+  const leaf = t.leaf; t.leaf = null; t.open.push(el);
+  const close = () => { t.open.splice(t.open.lastIndexOf(el), 1); t.leaf = leaf; el.end(); };
+  let out: T;
+  try { out = draw(); } catch (err) { close(); throw err; }
+  if (out instanceof Promise) return out.finally(close) as T;
+  close();
+  return out;
+}
+
+/**
+ * A part that holds text: a heading, a cell of a table. Every text `draw` draws is its content. Text drawn outside any
+ * such part is a paragraph of its own. A header cell names the column under it (`scope`).
+ */
+export function block<T>(doc: PDFKit.PDFDocument, type: 'H1' | 'H2' | 'H3' | 'P' | 'TH' | 'TD' | 'LBody' | 'Caption', draw: () => T): T {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) return draw();
+  const el = doc.struct(type);
+  if (type === 'TH') (el as unknown as { dictionary: { data: Record<string, unknown> } }).dictionary.data.A = { O: 'Table', Scope: 'Column' };
+  parentOf(t).add(el);
+  const leaf = t.leaf; t.leaf = el;
+  try { return draw(); } finally { t.leaf = leaf; el.end(); }
+}
+
+/** Several pieces of text drawn together as one line: one paragraph, and one marked sequence, for all of them. */
+function line(doc: PDFKit.PDFDocument, draw: () => void) {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) { draw(); return; }
+  parentOf(t).add(doc.struct('P', {}, () => { t.quiet++; try { draw(); } finally { t.quiet--; } }));
+}
+
+/** A table of more rows than this is given to a screen reader a line a row (`tableParts`). */
+export const TAGGED_TABLE_ROWS = 500;
+
+/**
+ * How a table is given to a screen reader. Up to TAGGED_TABLE_ROWS rows it is a table: a row of header cells, each
+ * naming its column, then a row a record and a cell a value. Every cell is then a part of the file, and a report of
+ * 5,000 rows and eleven columns grew from under 1 MB to over 7. So a longer table is read a line a row, its cells in
+ * their order, after a line of its headers; the CSV and the workbook hold the same rows as a table.
+ */
+export function tableParts(doc: PDFKit.PDFDocument, rows: number) {
+  const whole = rows <= TAGGED_TABLE_ROWS;
+  return {
+    table: <T>(draw: () => T): T => part(doc, whole ? 'Table' : 'Sect', draw),
+    row: (draw: () => void) => { if (whole) part(doc, 'TR', draw); else line(doc, draw); },
+    header: (draw: () => void) => { block(doc, 'TH', draw); },
+    cell: (draw: () => void) => { block(doc, 'TD', draw); },
+  };
+}
+
+/**
+ * A part that holds text and is drawn in pieces, with other drawing between them: a box of a form whose label is drawn
+ * with its row's labels and whose value with its row's values. It keeps the place in the reading order it was opened
+ * at, and each `draw` adds to it, so a screen reader reads a label and then its value.
+ */
+export function openBlock(doc: PDFKit.PDFDocument, type: 'P'): { draw: <T>(fn: () => T) => T; end: () => void } {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) return { draw: (fn) => fn(), end: () => undefined };
+  const el = doc.struct(type);
+  parentOf(t).add(el);
+  return {
+    draw: (fn) => { const leaf = t.leaf; t.leaf = el; try { return fn(); } finally { t.leaf = leaf; } },
+    end: () => el.end(),
+  };
+}
+
+/**
+ * A form field's place in the reading order: in the block being drawn, or after what was drawn last. `draw` makes the
+ * field and names `parent` as its annotation's parent in the structure, so a screen reader comes to the field where it
+ * stands on the form. The field's tooltip is what it is called.
+ */
+export function formField(doc: PDFKit.PDFDocument, draw: (parent: PDFKit.PDFStructureElement | undefined) => void) {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) { draw(undefined); return; }
+  const el = doc.struct('Form');
+  (t.leaf ?? parentOf(t)).add(el);
+  try { draw(el); } finally { el.end(); }
+}
+
+/**
+ * Drawing that is not the document's content, and that a screen reader passes over: a rule, a band behind a row, the
+ * mark (`Layout`); and what repeats on every page, the handling line, the page's number and a table's header drawn
+ * again after a page break (`Pagination`).
+ */
+export function artifact<T>(doc: PDFKit.PDFDocument, draw: () => T, type: 'Layout' | 'Pagination' = 'Layout'): T {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) return draw();
+  doc.markContent('Artifact', { type });
+  t.quiet++;
+  try { return draw(); } finally { t.quiet--; doc.endMarkedContent(); }
+}
+
+/**
  * A Letter document by Vantage. Its Info keys go in one order, and one not given is left out: the order is part of the
- * file and of its ID, and PDFKit cannot write an undefined value.
+ * file and of its ID, and PDFKit cannot write an undefined value. It is a tagged PDF in English whose title a reader
+ * shows in place of the file's name.
  */
 export function newPdf(setup: PdfSetup): PDFKit.PDFDocument {
   const doc = new PDFDocument({
     size: 'LETTER', layout: setup.layout ?? 'portrait', margins: setup.margins, bufferPages: setup.bufferPages ?? false,
+    pdfVersion: '1.7', tagged: true, lang: 'en-US', displayTitle: true,
     info: {
       Title: setup.title, Author: 'Vantage', Subject: setup.subject,
       ...(setup.keywords === undefined ? {} : { Keywords: setup.keywords }),
@@ -54,15 +165,25 @@ export function newPdf(setup: PdfSetup): PDFKit.PDFDocument {
   // unless it is also given a height: the lines after the first then land on whatever is drawn under them. The height
   // of one line is given here, so such text is one line, cut with an ellipsis where it is longer.
   const text = d.text.bind(doc);
-  d.text = plain((value: string, ...rest: unknown[]) => {
+  const oneLine = (rest: unknown[]) => {
     const last = rest[rest.length - 1];
-    if (last && typeof last === 'object') {
-      const options = last as PDFKit.Mixins.TextOptions;
-      if (options.lineBreak === false && options.width != null && options.height == null) {
-        return text(value, ...rest.slice(0, -1), { ...options, height: doc.currentLineHeight(true), ellipsis: options.ellipsis ?? true });
-      }
-    }
-    return text(value, ...rest);
+    if (!last || typeof last !== 'object') return rest;
+    const options = last as PDFKit.Mixins.TextOptions;
+    if (options.lineBreak !== false || options.width == null || options.height != null) return rest;
+    return [...rest.slice(0, -1), { ...options, height: doc.currentLineHeight(true), ellipsis: options.ellipsis ?? true }];
+  };
+  // Every text is part of the document's structure: the content of the heading or cell being drawn (`block`), or a
+  // paragraph of its own. Inside an artifact, or inside a text already being drawn, it is drawn as it is.
+  const root = doc.struct('Document');
+  doc.addStructure(root);
+  const tags: Tags = { root, open: [], leaf: null, quiet: 0 };
+  TAGS.set(doc, tags);
+  d.text = plain((value: string, ...rest: unknown[]) => {
+    const args = oneLine(rest);
+    if (tags.quiet) return text(value, ...args);
+    const marked = () => { tags.quiet++; try { text(value, ...args); } finally { tags.quiet--; } };
+    if (tags.leaf) tags.leaf.add(marked); else parentOf(tags).add(doc.struct('P', {}, marked));
+    return doc;
   });
   d.widthOfString = plain(d.widthOfString.bind(doc));
   d.heightOfString = plain(d.heightOfString.bind(doc));
@@ -98,7 +219,7 @@ export const ensureRoom = (doc: PDFKit.PDFDocument, height: number) => { if (doc
 /** A rule across the text, with room above and below it in lines. */
 export function hrule(doc: PDFKit.PDFDocument, x: number, width: number, space: { before: number; after: number }) {
   doc.moveDown(space.before);
-  doc.strokeColor(RULE).lineWidth(0.6).moveTo(x, doc.y).lineTo(x + width, doc.y).stroke();
+  artifact(doc, () => doc.strokeColor(RULE).lineWidth(0.6).moveTo(x, doc.y).lineTo(x + width, doc.y).stroke());
   doc.moveDown(space.after);
 }
 
@@ -165,7 +286,7 @@ export function eachPage(doc: PDFKit.PDFDocument, draw: (n: number, count: numbe
     doc.switchToPage(i);
     const { top, bottom } = doc.page.margins;
     doc.page.margins.top = 0; doc.page.margins.bottom = 0;
-    draw(i - range.start + 1, range.count);
+    artifact(doc, () => draw(i - range.start + 1, range.count), 'Pagination');
     doc.page.margins.top = top; doc.page.margins.bottom = bottom;
   }
 }
@@ -199,10 +320,12 @@ export function drawMark(doc: PDFKit.PDFDocument, x: number, y: number, size: nu
     doc.path(translated).fill(color);
   };
 
-  doc.save();
-  path('M 7 34 L 35 34 L 60 77 L 85 34 L 113 34 L 60 118 L 7 34 Z', '#0B2D5B');
-  path('M 60 2 L 90 32 L 74 48 L 60 34 L 46 48 L 30 32 L 60 2 Z', '#14B8A6');
-  path('M 60 33 L 82 58 L 60 90 L 38 58 L 60 33 Z', '#FFFFFF');
-  path('M 60 43 L 72 58 L 60 78 L 48 58 L 60 43 Z', '#2563EB');
-  doc.restore();
+  artifact(doc, () => {
+    doc.save();
+    path('M 7 34 L 35 34 L 60 77 L 85 34 L 113 34 L 60 118 L 7 34 Z', '#0B2D5B');
+    path('M 60 2 L 90 32 L 74 48 L 60 34 L 46 48 L 30 32 L 60 2 Z', '#14B8A6');
+    path('M 60 33 L 82 58 L 60 90 L 38 58 L 60 33 Z', '#FFFFFF');
+    path('M 60 43 L 72 58 L 60 78 L 48 58 L 60 43 Z', '#2563EB');
+    doc.restore();
+  });
 }

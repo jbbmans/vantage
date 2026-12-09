@@ -1,4 +1,4 @@
-import { eachPage, handlingLine, newPdf, pageOf, pdfBytes } from './pdfDocument.ts';
+import { artifact, block, eachPage, formField, handlingLine, newPdf, openBlock, pageOf, pdfBytes } from './pdfDocument.ts';
 import { pdfText } from './winAnsi.ts';
 import {
   WORKSHEET_COLUMNS, amendmentLine, dayOf, documentBand, signatureNotes,
@@ -92,17 +92,22 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     const internals = doc as unknown as { _fieldDict: (name: string, type: string | null, options: Record<string, unknown>) => Record<string, unknown> };
     const baseFieldDict = internals._fieldDict.bind(doc);
     internals._fieldDict = (name, type, options) => Object.assign(baseFieldDict(name, type, options), (options.raw as Record<string, unknown> | undefined) ?? {});
+    // A field stands in the reading order where it stands on the form (`structParent`, which PDFKit takes out of the
+    // field and turns into the field's place in the structure). PDFKit has a reader tab through a tagged page's fields
+    // in that order.
     const field = (name: string, x: number, y: number, w: number, h: number, opts: { tooltip: string; maxLength?: number; multiline?: boolean; size?: number }) => {
       doc.font('Courier');
       const raw: Record<string, unknown> = { TU: new String(pdfText(opts.tooltip)), DA: new String(`/${fontId()} ${opts.size ?? VALUE_SIZE} Tf 0 g`) };
       if (opts.maxLength) raw.MaxLen = opts.maxLength;
-      doc.formText(name, x, y, w, h, { value: '', multiline: Boolean(opts.multiline), raw });
+      formField(doc, (structParent) => doc.formText(name, x, y, w, h, { value: '', multiline: Boolean(opts.multiline), raw: structParent ? { ...raw, structParent } : raw }));
     };
     const signatureField = (name: string, x: number, y: number, w: number, h: number, tooltip: string) => {
-      doc.formAnnotation(name, null as unknown as string, x, y, w, h, { raw: { FT: 'Sig', TU: new String(pdfText(tooltip)) } });
+      const raw: Record<string, unknown> = { FT: 'Sig', TU: new String(pdfText(tooltip)) };
+      formField(doc, (structParent) => doc.formAnnotation(name, null as unknown as string, x, y, w, h, { raw: structParent ? { ...raw, structParent } : raw }));
     };
 
-    const rule = (x1: number, y1: number, x2: number, y2: number) => doc.lineWidth(0.75).strokeColor(INK).moveTo(x1, y1).lineTo(x2, y2).stroke();
+    // The form's lines and bars are its drawing, not its content: a screen reader passes over them.
+    const rule = (x1: number, y1: number, x2: number, y2: number) => artifact(doc, () => doc.lineWidth(0.75).strokeColor(INK).moveTo(x1, y1).lineTo(x2, y2).stroke());
     const sides = (y1: number, y2: number) => { rule(LEFT, y1, LEFT, y2); rule(LEFT + WIDTH, y1, LEFT + WIDTH, y2); };
     const label = (t: string, x: number, y: number, w: number, size = 7) =>
       doc.font('Helvetica').fontSize(size).fillColor(INK).text(pdfText(t), x, y, { width: w, lineBreak: false, ellipsis: true });
@@ -129,11 +134,15 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
         return;
       }
     };
-    /** A black section bar, its heading in upright bold white type, not italic. */
-    const bar = (y: number, heading: string, note?: string) => {
+    /**
+     * A black section bar, its heading in upright bold white type, not italic. To a screen reader it is a heading; the
+     * bar of a section run on to the next page (`continued`) is that page's furniture, so the section is read once.
+     */
+    const bar = (y: number, heading: string, note?: string, continued = false) => {
       const top = y + (H.bar - 9.5) / 2 + 0.8;
-      doc.rect(LEFT, y, WIDTH, H.bar).fill(INK);
-      doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#ffffff').text(pdfText(heading), LEFT + 5, top, { lineBreak: false });
+      artifact(doc, () => doc.rect(LEFT, y, WIDTH, H.bar).fill(INK));
+      const words = () => doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#ffffff').text(pdfText(heading), LEFT + 5, top, { lineBreak: false });
+      if (continued) artifact(doc, words, 'Pagination'); else block(doc, 'H2', words);
       // The note sits on the heading's baseline, smaller.
       const after = LEFT + 5 + doc.widthOfString(pdfText(heading)) + 3;
       if (note) doc.font('Helvetica').fontSize(6.5).text(pdfText(note), after, top + 2.2, { lineBreak: false });
@@ -144,19 +153,22 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     // One administrative row: its labels, then its boxes on the form's columns
     const adminRow = (y: number, boxes: WorksheetBox[], valueHeight: number) => {
       sides(y, y + H.label + valueHeight);
-      for (const b of boxes) {
+      // The row's labels are drawn, then its values under them. A screen reader reads box by box: a label, then its value.
+      const read = boxes.map(() => openBlock(doc, 'P'));
+      boxes.forEach((b, i) => read[i].draw(() => {
         const x = xOf(b.cols[0]) + 3;
         if (b.label.length > 1) label(b.label[0], x, y + 2.2, wOf([b.cols[0], 8]) - 4);
         label(b.label[b.label.length - 1], x, y + H.label - 9, wOf(b.cols) - 4);
-      }
+      }));
       const top = y + H.label;
       rule(LEFT, top, LEFT + WIDTH, top);
       for (const b of boxes.slice(1)) rule(xOf(b.cols[0]), top, xOf(b.cols[0]), top + valueHeight);
-      for (const b of boxes) {
+      boxes.forEach((b, i) => read[i].draw(() => {
         const x = xOf(b.cols[0]); const w = wOf(b.cols);
         if (b.fill) field(b.fill.field, x + 1.5, top + 1.5, w - 3, Math.min(valueHeight - 3, 16), { tooltip: b.fill.tooltip, maxLength: b.fill.maxLength });
         else value(b.value, x + 3, top, w - 6, valueHeight);
-      }
+      }));
+      for (const box of read) box.end();
       const end = top + valueHeight;
       rule(LEFT, end, LEFT + WIDTH, end);
       return end;
@@ -176,7 +188,7 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
 
     // Title, a band when this is not the final current text, and the references line
     const band = documentBand(form);
-    doc.font('Helvetica-Bold').fontSize(13).fillColor(INK).text(form.worksheet.title, LEFT, TOP + 2, { width: WIDTH, align: 'center', lineBreak: false });
+    block(doc, 'H1', () => doc.font('Helvetica-Bold').fontSize(13).fillColor(INK).text(form.worksheet.title, LEFT, TOP + 2, { width: WIDTH, align: 'center', lineBreak: false }));
     if (band) doc.font('Helvetica-Bold').fontSize(7.5).fillColor(ALERT).text(pdfText(band), LEFT, TOP + 20, { width: WIDTH, align: 'right', lineBreak: false, ellipsis: true });
     label(form.worksheet.references, LEFT + 1, FORM_TOP - 9.5, WIDTH * 0.7, 7);
 
@@ -201,22 +213,27 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
       let lines = sectionLines(section, size);
       let heading = section.heading;
       let height = sectionHeight(section.key, lines.length, size, tight);
+      // A section's text is one run to a screen reader, under its heading, however many pages it is drawn on.
+      let body: ReturnType<typeof openBlock> | null = null;
+      const text = (draw: () => void) => { body ??= openBlock(doc, 'P'); body.draw(draw); };
       while (y + H.bar + height > BOTTOM) {
         const room = Math.floor((BOTTOM - y - H.bar - PAD * 2 - 2) / lineHeight(size));
         if (room < 3) { doc.addPage(); y = FORM_TOP; continue; }
-        y = bar(y, heading);
+        y = bar(y, heading, undefined, heading !== section.heading);
         sides(y, BOTTOM);
-        drawLines(lines.slice(0, room), y);
+        const first = lines.slice(0, room); const at = y;
+        text(() => drawLines(first, at));
         rule(LEFT, BOTTOM, LEFT + WIDTH, BOTTOM);
         lines = lines.slice(room);
         heading = `${section.heading} (CONTINUED)`;
         height = Math.max(H.sections[section.key] / 2, lines.length * lineHeight(size) + PAD * 2 + 2);
         doc.addPage(); y = FORM_TOP;
       }
-      y = bar(y, heading);
+      y = bar(y, heading, undefined, heading !== section.heading);
       sides(y, y + height);
       if (!section.parts.length) field(`section_${section.key}`, LEFT + 1.5, y + 1.5, WIDTH - 3, height - 3, { tooltip: `${section.heading}: nothing recorded in Vantage. Type here, or write on the printed copy.`, multiline: true, size: 9 });
-      else drawLines(lines, y);
+      else { const rest = lines; const at = y; text(() => drawLines(rest, at)); }
+      (body as ReturnType<typeof openBlock> | null)?.end();
       y += height;
       rule(LEFT, y, LEFT + WIDTH, y);
     }
@@ -226,14 +243,21 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     y = bar(y, form.worksheet.certification.heading);
     for (const row of form.worksheet.certification.rows) {
       sides(y, y + H.sigLabel + H.sigBox);
-      label(row.label, LEFT + 4, y + 2.3, xOf(5) - LEFT - 8, 6.8);
-      label(row.date.label[0], xOf(5) + 3, y + 2.3, wOf([5, 8]) - 6, 6.8);
+      // Read as: whose signature, its box, then the date's label and its box.
+      const who = openBlock(doc, 'P'); const when = openBlock(doc, 'P');
+      const labelsAt = y;
+      who.draw(() => label(row.label, LEFT + 4, labelsAt + 2.3, xOf(5) - LEFT - 8, 6.8));
+      when.draw(() => label(row.date.label[0], xOf(5) + 3, labelsAt + 2.3, wOf([5, 8]) - 6, 6.8));
       y += H.sigLabel;
       rule(LEFT, y, LEFT + WIDTH, y);
       rule(xOf(5), y, xOf(5), y + H.sigBox);
-      signatureField(row.key, LEFT + 1.5, y + 1.5, xOf(5) - LEFT - 3, H.sigBox - 3, `${row.label}: sign here (a CAC digital signature, or by hand on the printed copy).`);
-      if (row.date.fill) field(row.date.fill.field, xOf(5) + 1.5, y + 1.5, wOf([5, 8]) - 3, H.sigBox - 3, { tooltip: row.date.fill.tooltip, maxLength: row.date.fill.maxLength });
-      else value(row.date.value, xOf(5) + 3, y, wOf([5, 8]) - 6, H.sigBox);
+      const boxAt = y;
+      who.draw(() => signatureField(row.key, LEFT + 1.5, boxAt + 1.5, xOf(5) - LEFT - 3, H.sigBox - 3, `${row.label}: sign here (a CAC digital signature, or by hand on the printed copy).`));
+      when.draw(() => {
+        if (row.date.fill) field(row.date.fill.field, xOf(5) + 1.5, boxAt + 1.5, wOf([5, 8]) - 3, H.sigBox - 3, { tooltip: row.date.fill.tooltip, maxLength: row.date.fill.maxLength });
+        else value(row.date.value, xOf(5) + 3, boxAt, wOf([5, 8]) - 6, H.sigBox);
+      });
+      who.end(); when.end();
       y += H.sigBox;
       rule(LEFT, y, LEFT + WIDTH, y);
     }
@@ -244,17 +268,17 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
       const notes = signatureNotes(form);
       doc.addPage();
       let at = TOP + 6;
-      const para = (t: string, font: string, sz: number, color = INK, gap = 3) => {
+      const para = (t: string, font: string, sz: number, color = INK, gap = 3, as: 'P' | 'H2' | 'H3' = 'P') => {
         if (at > BOTTOM - 30) { doc.addPage(); at = TOP + 6; }
-        doc.font(font).fontSize(sz).fillColor(color).text(pdfText(t), LEFT, at, { width: WIDTH, lineGap: 1.4 });
+        block(doc, as, () => doc.font(font).fontSize(sz).fillColor(color).text(pdfText(t), LEFT, at, { width: WIDTH, lineGap: 1.4 }));
         at = doc.y + gap;
       };
-      para('About this counseling worksheet', 'Helvetica-Bold', 12, INK, 6);
+      para('About this counseling worksheet', 'Helvetica-Bold', 12, INK, 6, 'H2');
       if (band) para(band, 'Helvetica-Bold', 9, ALERT, 6);
       para(`Marine reported on: ${notes.subject}`, 'Helvetica', 9);
       para(`Marine performing counseling: ${notes.counselor}`, 'Helvetica', 9, INK, 8);
       if (form.amendments.length) {
-        para(`Amendment history (${form.amendments_total})`, 'Helvetica-Bold', 10, INK, 4);
+        para(`Amendment history (${form.amendments_total})`, 'Helvetica-Bold', 10, INK, 4, 'H3');
         for (const a of form.amendments) {
           para(amendmentLine(a, form.generated.zone).replace(/ · /g, '  ·  '), 'Helvetica-Bold', 8, MUTED, 1);
           para(`Why: ${a.reason}`, 'Helvetica', 8.5, INK, 4);

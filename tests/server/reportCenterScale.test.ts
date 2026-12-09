@@ -251,6 +251,9 @@ test('RPT-6: a 5,000-row PDF lets other work run while it draws, and draws the s
   assert.ok(ticks >= REPORT_ROW_LIMIT / PDF_ROWS_PER_TURN / 2, `the timer ran ${ticks} times in ${took} ms`);
   // Drawn in one go, the event loop stood still for the whole render (about 2 s here).
   assert.ok(worst < Math.max(1_000, took / 2), `the longest stretch was ${worst} ms of ${took} ms`);
+  // Tagged for a screen reader a line a row at this length (tableParts): a part of the file for each of its 55,000
+  // cells made it 7.4 MB. It is about 1.4 MB.
+  assert.ok(pdf.length < 2_000_000, `the file is ${pdf.length} bytes`);
 });
 
 test('RPT-6: exports are drawn one at a time, and past the line a reader is asked to try again', async () => {
