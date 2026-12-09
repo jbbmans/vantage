@@ -292,7 +292,7 @@ print page and every file are drawn from.
 - **Files cannot carry formulas.** CSV cells that start like a formula are written as text; the workbook writes
   inline strings.
 - **The handling line** on every page and file is a Vantage Administrator setting (`reportMarking`, default "Working
-  paper"). The marking MCEN requires is MCEN's to give.
+  paper"). It is the first row of a report's CSV, the second row of a workbook's About sheet and the `marking` of the JSON. The marking MCEN requires is MCEN's to give.
 - **A saved report keeps choices, never data,** is checked as a run is, is shared only with a unit the person reads,
   names no Marine when shared, and is run with the reader's own authority. Only its owner changes it.
 
