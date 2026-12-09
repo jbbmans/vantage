@@ -47,6 +47,14 @@ test('a policy requirement fails closed when the certificate does not assert it'
   assert.throws(() => identityFromPem(OTHER, { ...base, requirePolicyOids: ['2.16.840.1.101.3.2.1.3.13'] }), (e: CacError) => e.code === 'cac_policy');
 });
 
+test('only a sign-in certificate signs in, and an EDIPI is read from the UPN, never from an email address', () => {
+  const signing = fixture('cac-email.pem');   // email protection only (synthetic)
+  assert.throws(() => identityFromPem(signing, base), (e: CacError) => e.code === 'cac_wrong_certificate');
+  const mail = fixture('cac-rfc822.pem');     // client auth, SAN email:1234567890@mail.mil, no EDIPI in the CN (synthetic)
+  assert.throws(() => identityFromPem(mail, base), (e: CacError) => e.code === 'cac_no_edipi');
+  assert.equal(identityFromPem(USER, base).edipi, '1234567890', 'the authentication certificate still signs in');
+});
+
 test('a forged certificate header without the proxy secret does not sign anyone in', async () => {
   const app = await startApp(proxyEnv);
   try {
