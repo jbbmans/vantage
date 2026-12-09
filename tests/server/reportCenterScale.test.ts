@@ -205,7 +205,8 @@ test('RPT-10: a spreadsheet cut at the row limit says so in the file and in its 
     const csv = await app.call('GET', exportUrl({ ...params, format: 'csv' }), { token: op.token });
     assert.equal(csv.status, 200);
     assert.equal(csv.headers.get('x-vantage-rows'), `${REPORT_ROW_LIMIT}/${REPORT_ROW_LIMIT + 1}`);
-    assert.equal(csv.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n').length - 1, REPORT_ROW_LIMIT);
+    // The handling line, then the header, then the rows.
+    assert.equal(csv.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n').length - 2, REPORT_ROW_LIMIT);
 
     const xlsx = await app.call('GET', exportUrl({ ...params, format: 'xlsx' }), { token: op.token, binary: true });
     assert.equal(xlsx.status, 200);
