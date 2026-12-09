@@ -433,6 +433,20 @@ export function storeParsedMessage(
   return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
 }
 
+/**
+ * Whether the caller may put a saved message where the request says, decided from the request alone before its file is
+ * read: a conversation they name must be one they may add to, and otherwise the unit and visibility they give must be
+ * somewhere they may place a new one. importEml decides again once it has the message, which may join a conversation
+ * it answers instead; a request that says nothing the caller may do is refused either way.
+ */
+export function assertEmlTarget(ctx: AppContext, user: SessionUser, scope: Scope, opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit' }): void {
+  if (opts.threadId) {
+    if (!writable(scope, user, readableThread(ctx, user, scope, opts.threadId))) throw forbidden('That correspondence is not yours to add to.');
+    return;
+  }
+  assertPlacement(scope, opts.unitId || null, opts.visibility === 'private' ? 'private' : 'unit');
+}
+
 export function importEml(
   ctx: AppContext,
   user: SessionUser,
