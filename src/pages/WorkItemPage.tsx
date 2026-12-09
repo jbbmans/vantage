@@ -59,7 +59,8 @@ export default function WorkItemPage() {
   const flagship = identity?.demo && identity.demo.flagship.reference === item.reference ? identity.demo.flagship : null;
   const iContributed = c.contributors.some((p) => p.user_id === me);
   const caseEvents = toCaseEvents(c.events);
-  const lifecycle = procedure?.family === 'normal_condition';
+  // The lifecycle figures belong on every case read from them: a condition, and what is done with what is left of an obligation.
+  const lifecycle = procedure?.family === 'normal_condition' || procedure?.family === 'obligation_lifecycle';
   const unavailable = c.procedure_unavailable;
 
   return (

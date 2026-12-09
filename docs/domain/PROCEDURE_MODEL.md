@@ -202,3 +202,36 @@ cause, and a verification with a reference. The decision on a DOU cause, for exa
 payment evidence to have been reviewed first.
 
 Covered by `tests/server/fmraProcedures.test.ts` and `tests/server/fmra.test.ts`.
+
+## What is left of an obligation (v1.0.0, validated SME workflows)
+
+Three procedures the reference does not teach, drafted from DoD FMR Volume 3, Chapter 8 (August
+2023), the FAR and MARADMIN 359/25, and validated by the product owner, a serving Financial Management
+Resource Analyst (3451), on 2026-12-09 (`shared/obligationProcedures.ts`, family
+`obligation_lifecycle`). Screen paths are left out on purpose. Each starts from the lifecycle figures.
+
+| Key | Short | Trigger | Resolves on |
+|---|---|---|---|
+| `ulo_deobligation` | De-obligation | Part or all of an unliquidated obligation is no longer needed | the obligation verified reduced, with the amount substantiated |
+| `partial_liquidation` | Partial liquidation | A payment for less than the obligation | the balance cleared, or validated as still owed |
+| `award_closeout` | Closeout | Everything on an award is delivered and paid | nothing still open, with delivery and payment, no open exceptions and the requisition released each verified |
+
+- **De-obligation** (FMR 3-8, 16.8). The amount and the day it was identified are recorded, the amount
+  is substantiated (never below what is still owed), and the route follows the kind of obligation: the
+  contracting officer's modification (16.8.2), the performing agency's amended acceptance (16.8.5), or
+  for travel, after documented attempts to reach the traveler or written consent (16.8.3), through DTS
+  and by hand in DAI only case by case (MARADMIN 359/25). Each route's submission is refused until its
+  prerequisite is verified. The FMR's two 10-day clocks are stated in the help, not tracked.
+- **Partial liquidation** (FMR 3-8, 8.3.2 and 16). The balance is still owed (validated, with a date to
+  look again), excess (de-obligated once nothing more will be billed, as a case of its own), or a
+  payment that posted elsewhere (worked as a UMT, as a case of its own).
+- **Award closeout**, the product owner's six steps: everything delivered, accepted and paid;
+  obligated minus paid is the excess (formula `closeout_excess`, which also shows what the requisition
+  holds above the obligation); UMTs, invoice holds and claims cleared; contracting closes out and
+  de-obligates the excess, or for a MIPR the performing agency's final bill (FAR 4.804-1, 4.804-5,
+  DFARS PGI 204.804); what is left on the requisition released; nothing still open. Closeout is refused
+  until no exception is open, and the case resolves only when each of those is verified.
+
+Every procedure version is checked whole by one test: a condition names a real decision and choice, a
+prerequisite and a resolution name a check some step verifies, and a validated workflow names its
+validator by role (`tests/server/fmraProcedures.test.ts`).

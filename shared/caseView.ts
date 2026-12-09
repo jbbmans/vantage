@@ -1,6 +1,6 @@
 import type { Stage } from './caseModel.ts';
 import type { EntryInput } from './caseSchemas.ts';
-import type { CandidateCalculation, LifecycleCalculation, Procedure, ShortfallCalculation, StepProgress } from './procedures.ts';
+import type { CandidateCalculation, CloseoutCalculation, LifecycleCalculation, Procedure, ShortfallCalculation, StepProgress } from './procedures.ts';
 import type { CONTRIBUTION_DEFINITIONS } from './record.ts';
 import type { CaseDiagnosis } from './caseDiagnosis.ts';
 import type { ExampleState } from './caseGuidance.ts';
@@ -21,6 +21,7 @@ export type CalculationBody = { version: string; title: string; formula_text: st
   | CandidateCalculation
   | (LifecycleCalculation & { formula: 'lifecycle_residual' })
   | (ShortfallCalculation & { formula: 'umt_award_shortfall' })
+  | (CloseoutCalculation & { formula: 'closeout_excess' })
 );
 
 type FundsCheckEntry = Extract<EntryInput, { kind: 'funds_check' }>;

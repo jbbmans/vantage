@@ -14,7 +14,7 @@ export const RESOLVES_VALID = { check: 'balance_validated', label: 'The open bal
 
 const METHOD_OPTIONS = METHOD_LIST.map((m) => ({ key: m.key, label: m.short }));
 
-const DOCUMENT: ProcedureField = { key: 'document_number', label: 'Document number' };
+export const DOCUMENT: ProcedureField = { key: 'document_number', label: 'Document number' };
 export const LIFECYCLE_FIELDS: ProcedureField[] = [
   { key: 'purchase_method', label: 'Purchase method', options: METHOD_OPTIONS, optional: true, hint: 'Decides which evidence proves each phase.' },
   { key: 'commitment_amount', label: 'Commitment', money: true, allowNotShown: true },
@@ -23,15 +23,15 @@ export const LIFECYCLE_FIELDS: ProcedureField[] = [
   { key: 'paid_amount', label: 'Paid', money: true, allowNotShown: true },
 ];
 
-const KSD_FIELDS: ProcedureField[] = [
+export const KSD_FIELDS: ProcedureField[] = [
   { key: 'ksd_request', label: 'Request / order evidence examined', optional: true, hint: 'e.g. approved UPR, signed DD 448, DD 1610' },
   { key: 'ksd_receipt', label: 'Receipt / acceptance evidence examined', optional: true, hint: 'e.g. DD 250, DD 1348-1A, signed vendor receipt' },
   { key: 'ksd_payment', label: 'Payment evidence examined', optional: true, hint: 'e.g. SF 1034, paid DD 1351-2, certified US Bank statement' },
 ];
 
-const REFER = { key: 'refer_for_review', label: 'Refer for review', hint: 'The evidence does not settle it. Say what is unknown.' };
+export const REFER = { key: 'refer_for_review', label: 'Refer for review', hint: 'The evidence does not settle it. Say what is unknown.' };
 
-const observeBalances = (source: string): ProcedureStep => ({
+export const observeBalances = (source: string): ProcedureStep => ({
   key: 'observe_balances', title: 'Record the lifecycle figures', kind: 'research',
   fields: [DOCUMENT, ...LIFECYCLE_FIELDS],
   responsibility: ['p2p_inquiry'],
@@ -43,7 +43,7 @@ const observeBalances = (source: string): ProcedureStep => ({
   },
 });
 
-const residual = (source: string): ProcedureStep => ({
+export const residual = (source: string): ProcedureStep => ({
   key: 'calculate', title: 'Calculate the open residual', kind: 'calculation', formula: 'lifecycle_residual',
   help: {
     objective: 'See which phase is open and by how much, with every input cited.',
@@ -84,17 +84,17 @@ const causeDecision = (key: string, condition: NormalKey, extra: Array<{ key: st
   };
 };
 
-const verifyStep = (key: string, check: string, title: string, what: string, source: string, onlyWhen?: ProcedureStep['onlyWhen']): ProcedureStep => ({
+export const verifyStep = (key: string, check: string, title: string, what: string, source: string, onlyWhen?: ProcedureStep['onlyWhen']): ProcedureStep => ({
   key, title, kind: 'verification', check, onlyWhen, responsibility: ['p2p_inquiry'],
   help: { objective: title, system: 'DAI', what, done: 'A verified result with a reference is recorded.', path: null, source },
 });
 
-const action = (key: string, title: string, what: string, opts: Partial<ProcedureStep> & { source: string; meaning?: string }): ProcedureStep => ({
+export const action = (key: string, title: string, what: string, opts: Partial<ProcedureStep> & { source: string; meaning?: string }): ProcedureStep => ({
   key, title, kind: 'action', waitsOn: opts.waitsOn ?? 'approval', onlyWhen: opts.onlyWhen, requires: opts.requires, responsibility: opts.responsibility,
   help: { objective: title, system: opts.help?.system ?? 'DAI', what, meaning: opts.meaning ?? 'Submitted is not approved, and approved is not posted.', done: 'The submission and its reference are recorded.', path: null, source: opts.source },
 });
 
-const posted = (steps: string[], onlyWhen: ProcedureStep['onlyWhen'], source: string, completesOn: 'posted' | 'effective' = 'posted', title = 'Correction approved and posted'): ProcedureStep => ({
+export const posted = (steps: string[], onlyWhen: ProcedureStep['onlyWhen'], source: string, completesOn: 'posted' | 'effective' = 'posted', title = 'Correction approved and posted'): ProcedureStep => ({
   key: 'correction_posted', title, kind: 'external', waitsOn: 'posting', observes: { steps, completesOn }, onlyWhen,
   help: {
     objective: 'Confirm the correction took effect in the system of record.',
@@ -104,7 +104,7 @@ const posted = (steps: string[], onlyWhen: ProcedureStep['onlyWhen'], source: st
   },
 });
 
-const resolveStep = (what: string): ProcedureStep => ({
+export const resolveStep = (what: string): ProcedureStep => ({
   key: 'resolve', title: 'Resolve', kind: 'resolution',
   help: { objective: 'Close the case on the evidence.', what, done: 'The case is resolved.', path: null },
 });

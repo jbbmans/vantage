@@ -125,7 +125,7 @@ export interface Procedure {
   title: string;
   /** A few words for a chip in a list: "UMT", "OCMT". */
   short: string;
-  family: 'umt' | 'normal_condition' | 'abnormal_condition';
+  family: 'umt' | 'normal_condition' | 'abnormal_condition' | 'obligation_lifecycle';
   trigger: string;
   objective: string;
   authority: Authority;
@@ -150,3 +150,7 @@ export interface Procedure {
   changes?: string[];
   steps: ProcedureStep[];
 }
+
+/** Who validated the workflows of 2026-12-09, by role. Never a name: the role is what gives the validation its weight. */
+export const SME_VALIDATOR = 'The product owner, a serving Financial Management Resource Analyst (3451)';
+export const SME_REVIEWED = '2026-12-09';

@@ -13,6 +13,7 @@ const HEADLINE_FIGURE: Record<string, (body: CalculationBody) => number | null> 
   umt2way_award_adjustment: (b) => (b.formula === 'umt2way_award_adjustment' ? b.adjustment_cents : null),
   umt_award_shortfall: (b) => (b.formula === 'umt_award_shortfall' ? b.shortfall_cents : null),
   lifecycle_residual: (b) => (b.formula === 'lifecycle_residual' ? b.findings[0]?.residual_cents ?? null : null),
+  closeout_excess: (b) => (b.formula === 'closeout_excess' ? b.excess_cents : null),
 };
 
 const CALCULATE_LABEL: Record<string, string> = {

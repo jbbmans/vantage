@@ -1,8 +1,9 @@
 import { parseMoney, sumCents, formatCents } from './money.ts';
 import { diagnose } from './fmra/diagnose.ts';
 import type { MethodKey } from './fmra/methods.ts';
-import type { Procedure, ProcedureStep } from './procedureTypes.ts';
+import { SME_VALIDATOR, SME_REVIEWED, type Procedure, type ProcedureStep } from './procedureTypes.ts';
 import { FMRA_PROCEDURES, RESOLVES_CLEARED } from './fmraProcedures.ts';
+import { OBLIGATION_PROCEDURES } from './obligationProcedures.ts';
 
 export * from './procedureTypes.ts';
 
@@ -192,9 +193,7 @@ export const UMT_2WAY_V020: Procedure = (() => {
   };
 })();
 
-/** Who validated the workflows of 2026-12-09, by role. Never a name: the role is what gives the validation its weight. */
-export const SME_VALIDATOR = 'The product owner, a serving Financial Management Resource Analyst (3451)';
-export const SME_REVIEWED = '2026-12-09';
+export { SME_VALIDATOR, SME_REVIEWED };
 
 /**
  * 2-Way UMT 0.3.0: the walkthrough with its open questions answered (docs/domain/SME_QUESTIONS.md). It is the current
@@ -323,7 +322,7 @@ export const UMT_2WAY: Procedure = (() => {
   };
 })();
 
-const ALL: Procedure[] = [UMT_2WAY_V010, UMT_2WAY_V020, UMT_2WAY, ...FMRA_PROCEDURES];
+const ALL: Procedure[] = [UMT_2WAY_V010, UMT_2WAY_V020, UMT_2WAY, ...FMRA_PROCEDURES, ...OBLIGATION_PROCEDURES];
 
 const registry = <T,>(entries: Iterable<readonly [string, T]> = []): Record<string, T> => Object.assign(Object.create(null) as Record<string, T>, Object.fromEntries(entries));
 
@@ -816,6 +815,71 @@ export function awardShortfall(allEvents: CaseEvent[]): ShortfallCalculation | {
   };
 }
 
+/** What closeoutExcess works out: the excess to de-obligate at closeout, and what the requisition still holds. */
+export interface CloseoutCalculation {
+  ok: true;
+  inputs: CalcInput[];
+  obligation_cents: number;
+  paid_cents: number;
+  /** Obligated minus paid. Negative when more was paid than obligated, which stops for review. */
+  excess_cents: number;
+  /** Committed minus obligated: what the requisition holds above the award, released once it closes. Null when the commitment is not read. */
+  commitment_cents: number | null;
+  requisition_left_cents: number | null;
+  display: string;
+  requires_review: boolean;
+  /** Why a person reviews it before anything changes, when one does. */
+  review: string | null;
+}
+
+/**
+ * Award closeout's arithmetic as the product owner stated it (2026-12-09): obligated minus paid is the excess. It is
+ * excess only once everything is delivered and accepted and the final invoice is paid, which the procedure verifies
+ * first. What the requisition holds above the obligation is shown too, since it is released once the award closes.
+ * A figure not shown is not zero, so the obligation and the amount paid must both be read. More paid than obligated,
+ * or more obligated than committed, stops for a person's review.
+ */
+export function closeoutExcess(allEvents: CaseEvent[]): CloseoutCalculation | { ok: false; missing: string[] } {
+  const events = standing(order(allEvents));
+  const latestOf = (field: string) => latestBySeq(events.filter((e) => e.kind === 'observation' && e.body.field === field));
+  const shown = (e: CaseEvent | null): e is CaseEvent => Boolean(e) && !e!.body.not_shown && Number.isSafeInteger(e!.body.amount_cents);
+  const obligation = latestOf('obligation_amount');
+  const paid = latestOf('paid_amount');
+  const commitment = latestOf('commitment_amount');
+  // Read as "Record the … first": a figure recorded as not shown is named as such, since it is on the case already.
+  const need = (e: CaseEvent | null, name: string) => (!e ? name : !shown(e) ? `${name} as an amount (it is recorded as not shown)` : null);
+  const missing = [need(obligation, 'obligation'), need(paid, 'amount paid')].filter(Boolean) as string[];
+  if (missing.length || !shown(obligation) || !shown(paid)) return { ok: false as const, missing };
+  const ob = obligation.body.amount_cents as number;
+  const pd = paid.body.amount_cents as number;
+  const excess = sumCents([ob, -pd]);
+  const committed = shown(commitment) ? (commitment.body.amount_cents as number) : null;
+  const left = committed == null ? null : sumCents([committed, -ob]);
+  const review = excess < 0
+    ? `More was paid (${formatCents(pd)}) than obligated (${formatCents(ob)}): an overpayment, or a payment that posted to the wrong document. Stop and refer it for review.`
+    : left != null && left < 0
+      ? `More is obligated (${formatCents(ob)}) than committed (${formatCents(committed!)}): check the figures come from one document before anything is released.`
+      : null;
+  return {
+    ok: true as const,
+    inputs: [
+      ...(commitment ? [{ event_id: commitment.id, field: 'commitment_amount', label: 'Commitment', cents: committed, source: sourceOf(commitment), ...(commitment.body.not_shown ? { not_shown: true } : {}) }] : []),
+      { event_id: obligation.id, field: 'obligation_amount', label: 'Obligation', cents: ob, source: sourceOf(obligation) },
+      { event_id: paid.id, field: 'paid_amount', label: 'Paid', cents: pd, source: sourceOf(paid) },
+    ],
+    obligation_cents: ob,
+    paid_cents: pd,
+    excess_cents: excess,
+    commitment_cents: committed,
+    requisition_left_cents: left,
+    display: excess < 0
+      ? `Paid exceeds the obligation by ${formatCents(-excess)}`
+      : `${formatCents(excess)} excess to de-obligate${left == null ? '' : `; ${formatCents(left)} left on the requisition`}`,
+    requires_review: review != null,
+    review,
+  };
+}
+
 export const FORMULAS: Record<string, Formula> = registry<Formula>(Object.entries({
   [UMT_FORMULA.key]: { ...UMT_FORMULA, inputs: ['current_award', 'invoice_amount', 'pending_invoice_amount', 'umt_amount'], compute: (e) => candidateAdjustment(e) as never },
   lifecycle_residual: {
@@ -831,6 +895,13 @@ export const FORMULAS: Record<string, Formula> = registry<Formula>(Object.entrie
     applicability: 'A candidate. Validate the billed amount before modifying the award (FMRAC 11.2). A negative or zero result needs review.',
     inputs: ['po_line_amount', 'billed_amount'],
     compute: (e) => awardShortfall(e) as never,
+  },
+  closeout_excess: {
+    key: 'closeout_excess', version: '1.0.0', title: 'Excess at closeout',
+    text: 'excess = obligation − paid; left on the requisition = commitment − obligation',
+    applicability: 'Excess only once everything is delivered and accepted and the final invoice is paid. Validated by the product owner, a serving Financial Management Resource Analyst (3451). It shows what to de-obligate; contracting or the performing agency de-obligates it.',
+    inputs: ['commitment_amount', 'obligation_amount', 'paid_amount'],
+    compute: (e) => closeoutExcess(e) as never,
   },
 }));
 
@@ -857,6 +928,11 @@ export function observationCents(amount: unknown): { ok: true; cents: number } |
 
 const SUGGESTIONS: Array<{ key: string; test: RegExp; why: string }> = [
   { key: 'umt_2way_po_qty', test: /2\s*-?\s*WAY\s+PO\s+MATCH.*open\s+qty.*less\s+than.*DCAS\s+qty/i, why: 'The trigger text is the 2-Way UMT: PO open quantity below DCAS quantity.' },
+  // What is to be done to an obligation comes before the condition it was found in: "de-obligate the UDOU's excess"
+  // is a de-obligation, and "clear the UMTs before closeout" is a closeout.
+  { key: 'award_closeout', test: /\bclose-?\s?out\b/i, why: 'The text names an award closeout.' },
+  { key: 'ulo_deobligation', test: /\bde-?obligat/i, why: 'The text names a de-obligation.' },
+  { key: 'partial_liquidation', test: /partial(ly)?\s+(liquidat|paid|payment)/i, why: 'The text names a partly liquidated obligation.' },
   { key: 'umt_four_stage', test: /no matching record|billed\s*am(ou)?n?t\s+is\s+greater|not enough qty received|not in approved status|data elements do not match|unmatched|\bUMT\b|1081/i, why: 'The text names an unmatched-transaction error.' },
   { key: 'invoice_hold', test: /invoices?\s+on\s+hold|\bhold\b.*invoice|quantity billed exceeds/i, why: 'The text names an invoice hold.' },
   { key: 'feeder_reject', test: /\breject(ed)?\b|budget journal|costjon|\bLOA\b.*mismatch|BFS error/i, why: 'The text names a feeder-system reject.' },

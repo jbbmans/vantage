@@ -26,7 +26,7 @@ import { METHODS, methodFromText, type MethodKey } from './fmra/methods.ts';
 import { WORK_RESPONSIBILITY, responsibilityName, SEPARATION_OF_DUTIES, type WorkResponsibility } from './fmra/roles.ts';
 import { cite, citeText } from './fmra/source.ts';
 import {
-  standing, progress, stepApplies, decisionOf, decisionRule, latestVerification, latestFundsCheck, resolutionChecks, selfResolved, awardShortfall,
+  standing, progress, stepApplies, decisionOf, decisionRule, latestVerification, latestFundsCheck, resolutionChecks, selfResolved, awardShortfall, closeoutExcess,
   candidateAdjustment, calculationState, FORMULAS, suggestProcedure, PROCEDURES, type CaseEvent, type StepProgress,
 } from './procedures.ts';
 import { PROVENANCE, provenanceOf, type Authority, type Procedure, type ProcedureStep, type ProvenanceTier } from './procedureTypes.ts';
@@ -909,7 +909,7 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
         // the next decision or check after it, never on a step the cause skips, a stale result or a closed case.
         else if (recorded.body.requires_review && !excluded && !isClosed(input)) {
           const after = r.events.some((e) => (e.seq ?? 0) > (recorded.seq ?? 0) && (e.kind === 'decision' || e.kind === 'verification') && e.body.choice !== 'refer_for_review');
-          if (!after) out.push(decide('Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission. This stands until a person records the next decision or check after it.', { evidence: [recorded.id] }));
+          if (!after) out.push(decide(typeof recorded.body.review === 'string' ? recorded.body.review : 'Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission. This stands until a person records the next decision or check after it.', { evidence: [recorded.id] }));
         }
         continue;
       }
@@ -918,11 +918,13 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
         if (!r.balance) out.push(unknown(`${step.title}: needs the four lifecycle figures.`));
         continue;
       }
-      const live = step.formula === 'umt_award_shortfall' ? awardShortfall(input.events) : step.formula === 'umt2way_award_adjustment' ? candidateAdjustment(input.events) : null;
+      const live = step.formula === 'umt_award_shortfall' ? awardShortfall(input.events)
+        : step.formula === 'umt2way_award_adjustment' ? candidateAdjustment(input.events)
+          : step.formula === 'closeout_excess' ? closeoutExcess(input.events) : null;
       if (!live) continue;
       if (live.ok) {
         out.push(derived(`${formula?.title || step.title}: ${live.display}.`, formula?.text || step.help.what, procBasis(step), { detail: formula?.applicability || null, evidence: live.inputs.map((i) => i.event_id) }));
-        if (live.requires_review) out.push(decide('Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission.'));
+        if (live.requires_review) out.push(decide('review' in live && typeof live.review === 'string' ? live.review : 'Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission.'));
       } else {
         out.push(unknown(`${formula?.title || step.title}: needs ${listText(live.missing)}.`));
       }

@@ -31,13 +31,18 @@ amendment step is its execution.
 | Funds checked ≠ funds obligated | A funds check is a control (`funds_check`) with one of PASSED, FAILED, WARNING, NOT_RUN, UNKNOWN. It never changes an obligation. |
 | Invoice expected ≠ invoice posted | Posting is a verification (`verification: invoice_posted`) that needs a reference. |
 | Response received ≠ matter resolved | Correspondence keeps reply, knowledge-received and resolved as three dates. |
-| Procedure followed ≠ condition verified | A procedure case resolves only after `verification: condition_cleared` is verified with a reference. |
+| Procedure followed ≠ condition verified | A procedure case resolves only after its outcome is verified with a reference, and every check the procedure also needs (`resolveNeeds`). |
+| Verified ≠ resolved by a second person | Where the Unit Instance keeps the default, whoever verified the outcome does not also resolve it (ADR-0062). A case resolved by its own verifier says so. |
+| Committed ≠ unliquidated | An open commitment is never a ULO (below). |
 
 ## Controls
 
 - Submission of the award modification is refused when the latest funds check is FAILED, NOT_RUN,
-  UNKNOWN or absent. A WARNING needs a written acknowledgement, stored with the submission together
-  with the id and result of the check it relied on.
+  UNKNOWN or absent. Under the 2-Way UMT as validated (v0.3.0) a WARNING is refused too: only PASSED
+  permits submission. Under v0.1.0 and v0.2.0 a WARNING needs a written acknowledgement. Either way the
+  submission stores the id and result of the check it relied on.
+- The 2-Way UMT's funding decision is made on the figures: funding is sufficient only when the
+  requisition's unobligated balance covers the increase (`PROCEDURE_MODEL.md`).
 - A verified result needs a reference.
 - A decision needs a rationale and one of the procedure's choices.
 
@@ -98,9 +103,16 @@ later were posted, and is marked a candidate until that figure is read.
 The "true available balance" the reference describes (available funds less pending file items not yet
 posted) is shown as a teaching aid in the Reference, never computed against a live ledger.
 
+## What is left of an obligation
+
+De-obligating an unsupported amount, a payment for less than the obligation, and closing out an award
+are procedures of their own, validated SME workflows of 2026-12-09 (`PROCEDURE_MODEL.md`). At
+closeout, obligated minus paid is the excess, once everything is delivered and accepted and the final
+invoice is paid; before then the difference is not yet excess. More paid than obligated stops for
+review as an overpayment or a misposted payment.
+
 ## Not yet modeled
 
-ULO deobligation as its own procedure (the normal-condition procedures cover research, the correction
-decision and verification, but not the deobligation document itself), partial liquidation, award
-closeout, funding changes across fiscal years, and anything multi-line. Each needs its own procedure,
-modeled from an actual SOP (`PROCEDURE_MODEL.md`).
+Funding changes across fiscal years, and an award worked as one case across several lines (the 2-Way
+UMT is worked line by line, and the other procedures take one document to a case). Each needs its own
+procedure, validated as these were.
