@@ -46,6 +46,7 @@ import type {
 } from '../../shared/api/me.ts';
 import type { NoticesMarkedRead } from '../../shared/notifications.ts';
 import type { ImportList } from '../../shared/recordTransfer.ts';
+import { uploadNameFromHeader } from '../services/attachments.ts';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -262,7 +263,7 @@ const importBody: express.RequestHandler = (req, res, next) =>
 
 meRouter.post('/imports', importBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  const filename = String(req.get('x-filename') || 'import').slice(0, 255);
+  const filename = uploadNameFromHeader(req.get('x-filename'), 'import');
   res.status(201).json(await stageImport(req.ctx, req.user, { buffer, filename, sessionId: req.sessionId }, req, clientIp(req)));
 }));
 meRouter.get('/imports', wrap((req, res) => res.json({ imports: listImports(req.ctx, req.user) } satisfies ImportList)));

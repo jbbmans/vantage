@@ -92,6 +92,7 @@ import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { RuntimeSettings } from '../../shared/settings.ts';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
 import { revokeTokens } from '../auth/tokens.ts';
+import { uploadNameFromHeader } from '../services/attachments.ts';
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -327,7 +328,7 @@ platformRouter.post('/course-sources/:id/withdraw', requirePlatform('platform.se
 platformRouter.post('/course-sources/:id/import', requirePlatform('platform.settings'), express.raw({ type: () => true, limit: MAX_CATALOG_BYTES }), wrap(async (req, res) => {
   const { as_of } = parse(stageCatalogQuery, req.query);
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  const filename = String(req.get('x-filename') || 'catalog').slice(0, 255);
+  const filename = uploadNameFromHeader(req.get('x-filename'), 'catalog');
   res.status(201).json(await stageCatalog(req.ctx, req.user, String(req.params.id), { buffer, filename, contentType: String(req.get('content-type') || ''), as_of, sessionId: req.sessionId }, ip(req)));
 }));
 platformRouter.post('/course-sources/:id/loads/:loadId/apply', requirePlatform('platform.settings'), wrap((req, res) => {
