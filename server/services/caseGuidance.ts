@@ -256,7 +256,7 @@ export function guidanceForCase(ctx: AppContext, user: SessionUser, scope: Scope
       if (!w || !readable(scope, user, w)) continue;
       example = { id: w.id, title: w.title };
     }
-    out.push({ id: r.id, authority: r.authority, issue: r.issue, section: r.section, text: r.text, citation: r.citation, enterprise: r.org_id === null, effective_on: r.effective_on, cause: r.cause, case: example });
+    out.push({ id: r.id, authority: r.authority, issue: r.issue, section: r.section, text: r.text, citation: r.citation, approved_by: r.approved_by, enterprise: r.org_id === null, effective_on: r.effective_on, cause: r.cause, case: example });
   }
   return out;
 }

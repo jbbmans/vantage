@@ -120,6 +120,11 @@ export interface Procedure {
   authority: Authority;
   source: string;
   reviewed: string | null;
+  /**
+   * Who approved the SOP or validated the workflow this version encodes, by office or role, on the day in `reviewed`.
+   * The diagnosis says it beside every step that rests on the procedure. Absent on a version nobody has validated.
+   */
+  validated_by?: string | null;
   limitations: string[];
   /** Citations for the procedure as a whole. */
   references?: string[];

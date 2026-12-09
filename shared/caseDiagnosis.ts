@@ -63,6 +63,8 @@ export interface GuidanceEntry {
   section: GuidanceSection;
   text: string;
   citation: string;
+  /** Who approved the SOP or validated the workflow, as put on file with it. */
+  approved_by?: string | null;
   /** On file for the whole service rather than one Unit Instance. */
   enterprise: boolean;
   effective_on: string | null;
@@ -118,6 +120,8 @@ export interface Basis {
   rank: number;
   tier: ProvenanceTier['tier'];
   citation: string | null;
+  /** Who approved a command SOP or validated an SME workflow: the person whose authority the statement rests on. */
+  approved_by?: string | null;
   guidance_id?: string;
   /** A validated past case the reader may open. */
   case_id?: string | null;
@@ -166,6 +170,17 @@ export function basisOf(authority: Authority, citation: string | null, extra: Pa
   const p = provenanceOf(authority);
   return { authority, rank: p.rank, tier: p.tier, citation, ...extra };
 }
+/**
+ * A statement's source as it is written out wherever it is not drawn as a page: what kind of source, its rank, its
+ * citation, and who approved the SOP or validated the workflow where somebody did. One wording, so the page, a print and
+ * an AI brief never say different things about whose authority a step rests on.
+ */
+export function basisSource(b: Basis): string {
+  const who = b.approved_by ? `; ${approvalVerb(b.authority)} by ${b.approved_by}` : '';
+  return `${provenanceOf(b.authority).label} (rank ${b.rank})${b.citation ? `: ${b.citation}` : ''}${who}`;
+}
+/** An SME workflow is validated; an SOP, and anything else with a name beside it, is approved. */
+export const approvalVerb = (authority: Authority) => (authority === 'validated_sme_workflow' ? 'validated' : 'approved');
 const fmrac = (citation: string) => basisOf('training_reference', citation);
 const fact = (text: string, from: string | null, more: Partial<Statement> = {}): Statement => ({ label: 'known_fact', text, from, ...more });
 const derived = (text: string, how: string, basis: Basis | null = null, more: Partial<Statement> = {}): Statement => ({ label: 'derived_value', text, how, basis, ...more });
@@ -355,7 +370,7 @@ function matchLabel(input: DiagnosisInput, events: CaseEvent[], appliedIssue: Is
   for (const t of texts) {
     if (TWO_WAY.test(t.text) && (!appliedIssue || family(appliedIssue) === 'umt')) {
       const p = PROCEDURES.umt_2way_po_qty;
-      return { issue: 'umt_2way', key: 'po_open_qty_below_dcas', label: p.trigger, from: t.from, feeder: null, basis: basisOf(p.authority, p.source) };
+      return { issue: 'umt_2way', key: 'po_open_qty_below_dcas', label: p.trigger, from: t.from, feeder: null, basis: basisOf(p.authority, p.source, { approved_by: p.validated_by ?? null }) };
     }
     const text = words(t.text);
     const candidates = PHRASES.filter((p) => (appliedIssue ? family(p.issue) === family(appliedIssue) || p.distinctive : p.distinctive) && (!feeder || !p.feeder || p.feeder === feeder));
@@ -419,7 +434,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   const plan = usable ? r.plan : null;
   const stepState = (key: string) => r.steps?.get(key) || null;
   const applies = (step: ProcedureStep) => stepApplies(step, r.events);
-  const procBasis = (step?: ProcedureStep) => basisOf(plan!.authority, step?.help.source || plan!.references?.[0] || plan!.source);
+  const procBasis = (step?: ProcedureStep) => basisOf(plan!.authority, step?.help.source || plan!.references?.[0] || plan!.source, { approved_by: plan!.validated_by ?? null });
   const evidenceFrom = (ids: string[]) => {
     const e = [...r.events].reverse().find((x) => ids.includes(x.id));
     return e ? fromOf(input, e) : null;
@@ -720,7 +735,7 @@ function addGuidance(r: Reading, section: GuidanceSection, out: Statement[]) {
       out.push(rec(`A validated past case${which}${causeLabel ? ` had cause “${lower(causeLabel)}”` : ''}: ${g.text}`, basisOf('historical_case', g.citation, { guidance_id: g.id, case_id: g.case?.id ?? null })));
       continue;
     }
-    out.push(rec(g.text, basisOf(g.authority, g.citation, { guidance_id: g.id }), { detail: g.enterprise ? 'On file for the whole service.' : null }));
+    out.push(rec(g.text, basisOf(g.authority, g.citation, { guidance_id: g.id, approved_by: g.approved_by ?? null }), { detail: g.enterprise ? 'On file for the whole service.' : null }));
   }
 }
 
@@ -789,7 +804,7 @@ function causeSection(r: Reading, out: Statement[], plan: Procedure | null, deci
     return;
   }
   if (!r.causeStep) {
-    out.push(rec(`The trigger names the condition: ${plan.trigger}`, basisOf(plan.authority, plan.source)));
+    out.push(rec(`The trigger names the condition: ${plan.trigger}`, basisOf(plan.authority, plan.source, { approved_by: plan.validated_by ?? null })));
     addGuidance(r, 'probable_cause', out);
     return;
   }
@@ -915,7 +930,7 @@ export function diagnosisForBrief(d: CaseDiagnosis) {
     headline: d.headline,
     sections: d.sections.map((x) => ({
       section: x.title,
-      statements: x.statements.map((st) => ({ label: STATEMENT_LABEL_TEXT[st.label], text: st.text, source: st.basis ? `${provenanceOf(st.basis.authority).label} (rank ${st.basis.rank})${st.basis.citation ? `: ${st.basis.citation}` : ''}` : null })),
+      statements: x.statements.map((st) => ({ label: STATEMENT_LABEL_TEXT[st.label], text: st.text, source: st.basis ? basisSource(st.basis) : null })),
     })),
   };
 }
