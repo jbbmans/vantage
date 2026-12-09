@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CHANGES, LATEST_CHANGE } from '@/config/changes';
+import { CHANGES, CHANGE_IDS, LATEST_CHANGE } from '@/config/changes';
 import { VERSION } from '@/lib/version';
 
 /**
@@ -240,8 +240,8 @@ const CHANGELOG: TrustPage = {
   heading: 'What changed, and when.',
   lede: `Vantage ${VERSION}. The changes someone using it would notice, newest first.`,
   updated: LATEST_CHANGE,
-  sections: CHANGES.map((change) => ({
-    id: `changes-${change.date}`,
+  sections: CHANGES.map((change, i) => ({
+    id: CHANGE_IDS[i],
     title: `${change.title}, ${longDate(change.date)}`,
     body: <ul>{change.items.map((item) => <li key={item}>{item}</li>)}</ul>,
   })),

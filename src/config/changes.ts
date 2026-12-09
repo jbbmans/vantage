@@ -7,6 +7,26 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-09',
+    title: 'The 2-Way UMT as validated, three new procedures, and a second person to resolve',
+    items: [
+      'The 2-Way UMT procedure is now a validated workflow, checked by a serving Financial Management Resource Analyst. The funding call is made on the figures: funding is sufficient only when the requisition’s unobligated balance covers the increase. Every invoice billed counts, and one not yet posted is flagged pending. Only a PASSED funds check lets you submit. A UMT is cleared when the payment shows matched in DAI and the line is gone from the next UMT report. A case begun on an earlier version keeps it.',
+      'Whoever verified a case’s outcome no longer resolves it as well: someone else who may resolve work checks it and closes it. A Unit Manager can turn this off in the console, and a case resolved by the person who verified it says so.',
+      'Three new procedures: de-obligating an amount no longer needed, a partly liquidated obligation, and closing out an award, with the excess worked out for you.',
+      'The Reference defines an unliquidated obligation (UDOU, DOU and OTO are ULOs; an open commitment never is), shows each of the book’s purchase thresholds beside today’s figure and its source, and spells out DTR as the Daily Transaction Report.',
+    ],
+  },
+  {
+    date: '2026-12-09',
+    title: 'PDFs a screen reader can follow, and tighter rules on what leaves Vantage',
+    items: [
+      'Every PDF is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page. Messages on the screen are no longer printed with the page.',
+      'A counseling can be printed or downloaded by its Marine, its counselor and whoever may open that Marine’s records. Anyone else who may read it reads it in Vantage.',
+      'A move to another billet with the same title is now in a Marine’s history, a Marine’s timezone is theirs alone to set, and the Unit Instance structure file leaves out EDIPIs and sign-in details.',
+      'Giving up a role tells the other Leads, and when someone else ends a role, its holder is told too.',
+    ],
+  },
+  {
     date: '2026-12-06',
     title: 'Every Field guide film made again',
     items: [
@@ -467,3 +487,12 @@ export const CHANGES: Change[] = [
 ];
 
 export const LATEST_CHANGE = CHANGES[0].date;
+
+/**
+ * Each entry's anchor on the public changes page: its day, with a count after it for a later entry on the same day. The
+ * newest of a day keeps the plain anchor, so a link to a day still lands on it, and no two sections share an id.
+ */
+export const CHANGE_IDS: string[] = CHANGES.map((change, i) => {
+  const before = CHANGES.slice(0, i).filter((c) => c.date === change.date).length;
+  return `changes-${change.date}${before ? `-${before + 1}` : ''}`;
+});

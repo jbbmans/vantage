@@ -6,6 +6,7 @@ import { PROJECT_ROOT, loadConfig } from '../../server/config.ts';
 import { announcePublicPage, indexNowKey } from '../../server/services/indexNow.ts';
 import { startApp } from './helpers.ts';
 import { MARK_PATHS } from '../../shared/brand.ts';
+import { CHANGES, CHANGE_IDS } from '../../src/config/changes.ts';
 
 test('public HTML exposes the product while private and missing routes cannot be indexed', async () => {
   assert.ok(existsSync(join(PROJECT_ROOT, 'dist/public.html')), 'Run npm run build before the public SEO test.');
@@ -177,4 +178,17 @@ test('every screen the app declares is served by the server, not answered with i
       assert.ok(res.status === 200 || (path === '/operator' && res.status === 301), `${concrete} is a screen in the app, but the server answered it with ${res.status}`);
     }
   } finally { await app.close(); }
+});
+
+test('every entry on the public changes page has its own anchor, and the newest of a day keeps the day’s', () => {
+  assert.equal(CHANGE_IDS.length, CHANGES.length);
+  assert.equal(new Set(CHANGE_IDS).size, CHANGE_IDS.length, 'no two sections share an id');
+  const days = new Map<string, number>();
+  CHANGES.forEach((c, i) => {
+    const n = (days.get(c.date) ?? 0) + 1;
+    days.set(c.date, n);
+    assert.equal(CHANGE_IDS[i], n === 1 ? `changes-${c.date}` : `changes-${c.date}-${n}`);
+  });
+  assert.ok([...days.values()].some((n) => n > 1), 'a day with two entries is covered');
+  for (let i = 1; i < CHANGES.length; i++) assert.ok(CHANGES[i - 1].date >= CHANGES[i].date, 'newest first');
 });
