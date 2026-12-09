@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
+import { readZip, ZipError } from '../../server/lib/zip.ts';
 import { errorReportTypesOf } from '../../server/services/unitConfig.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
@@ -671,3 +672,41 @@ test('a type a report has been filed under keeps its code and name, so a filed r
   assert.equal((await post(nco.token, `/api/error-reports/snapshots/${filed.id}/withdraw`, { reason: 'Filed under the wrong type' })).status, 200);
   assert.equal((await change(id, { name: 'Travel' })).body.code, 'type_in_use');
 });
+
+test('a damaged workbook is refused in words, in a preview, at filing and in a work import, and is never read in part', async () => {
+  // register: damaged-workbook-500. Only a workbook's first bytes are checked when it is uploaded, so a damaged one
+  // reaches the reader. Its refusal came back as an unhandled 500, and damage the decompressor happened to accept was
+  // read as fewer rows with nothing said.
+  const good = writeWorkbook([{ name: 'ULO', rows: [HEAD.split(','), ...Array.from({ length: 400 }, (_, i) => [`W${i}`, '1', 'Obligation not liquidated', 'Unmatched', `${i}.25`, '', 'Open', '', 'G8'])] }]);
+  const flipped = (at: number) => { const b = Buffer.from(good); const i = Math.floor(b.length * at); for (let k = 0; k < 24; k += 1) b[i + k] ^= 0xff; return b; };
+  const damaged: Array<[string, Buffer]> = [
+    ['cut short', good.subarray(0, Math.floor(good.length * 0.6))],
+    ['a part that does not decompress', flipped(0.2)],
+    ['a part that decompresses to something else', flipped(0.65)],
+  ];
+  // The reader itself: every kind of damage is a ZipError, the last one by the part's checksum.
+  for (const [what, bytes] of damaged) assert.throws(() => readZip(bytes), ZipError, what);
+  assert.throws(() => readZip(flipped(0.65)), /does not match its checksum/);
+  assert.equal(readZip(good).size > 0, true);
+
+  const sync = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'SYNC')!;
+  const before = count('SELECT COUNT(*) AS n FROM error_snapshots');
+  for (const [what, bytes] of damaged) {
+    const name = `SYNC ${what}.xlsx`;
+    const request = await plan(nco.token, name, bytes, { type_id: sync.id });
+    for (const path of ['/api/error-reports/preview', '/api/error-reports/snapshots']) {
+      const res = await post(nco.token, path, request);
+      assert.equal(res.status, 400, `${what}, ${path}: ${JSON.stringify(res.body)}`);
+      assert.match(res.body.error, /workbook/i, what);
+    }
+    // The same reader serves a work import.
+    const work = await post(nco.token, '/api/work/imports/preview', { source_file_id: request.source_file_id, sheet_name: 'ULO', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', mapping: { Document: 'reference', Description: 'title' } });
+    assert.equal(work.status, 400, `${what}, a work import: ${JSON.stringify(work.body)}`);
+  }
+  assert.equal(count('SELECT COUNT(*) AS n FROM error_snapshots'), before, 'nothing was filed from a damaged workbook');
+  // The workbook as it was written is read whole.
+  const whole = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC whole.xlsx', good, { type_id: sync.id }));
+  assert.equal(whole.status, 200, JSON.stringify(whole.body));
+  assert.equal(whole.body.rows, 400);
+});
+

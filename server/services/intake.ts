@@ -249,7 +249,14 @@ export function sheetRows(ctx: AppContext, row: SourceFileRow, sheetName: string
   const buffer = sourceBytes(ctx, row.id);
   const limits = { maxRows: ctx.config.intake.maxRows, maxColumns: ctx.config.intake.maxColumns };
   if (row.kind === 'xlsx') {
-    const wb = readWorkbook(buffer, limits);
+    // Only a workbook's first bytes are checked when it is uploaded, so a damaged one is found here: refused in the
+    // reader's own words (400), as inspecting it is, not as a failure of the server.
+    let wb: ReturnType<typeof readWorkbook>;
+    try { wb = readWorkbook(buffer, limits); }
+    catch (e) {
+      if (e instanceof WorkbookError || e instanceof ZipError) throw badRequest(e.message);
+      throw e;
+    }
     // A named sheet that is missing is an error, not a reason to import whichever sheet comes first.
     const sheet = sheetName ? wb.sheets.find((s) => s.name === sheetName) : wb.sheets[0];
     if (!sheet) throw badRequest(sheetName ? `This workbook has no sheet named “${sheetName}”. Choose one of its sheets.` : 'This workbook has no sheets.');
