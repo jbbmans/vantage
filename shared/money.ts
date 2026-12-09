@@ -24,6 +24,34 @@ export function parseMoney(input: unknown): { ok: true; cents: number } | { ok: 
   return { ok: true, cents: negative && cents !== 0 ? -cents : cents };
 }
 
+/**
+ * An amount as a spreadsheet cell holds it, as whole cents (ADR-0005). Two decimals or fewer read as parseMoney reads
+ * them. A cell that came from arithmetic can carry a float's noise beyond the cent (1234.5600000001, 0.2999999999):
+ * that is the cent it stands for, and it is taken on the digits, never by multiplying a float. A real third decimal
+ * (1.005, 12.345) is not noise and is refused with `decimals`, since a dollar figure is never rounded here; the caller
+ * says so beside the row. Noise is at least four zeros, or four nines, straight after the cent: within a millionth of
+ * a dollar of it, far inside what a sum of two-decimal figures can drift and far outside a deliberate third decimal.
+ */
+export function parseSheetMoney(input: string): { ok: true; cents: number } | { ok: false; error: string; decimals?: true } {
+  const plain = parseMoney(input);
+  if (plain.ok) return plain;
+  let text = String(input).trim().replace(/[\s,$]/g, '').replace(/^USD/i, '');
+  let negative = false;
+  if (/^\(.*\)$/.test(text)) { negative = true; text = text.slice(1, -1); }
+  if (text.startsWith('-')) { negative = !negative; text = text.slice(1); }
+  else if (text.startsWith('+')) text = text.slice(1);
+  const match = /^(\d*)\.(\d{3,})$/.exec(text);
+  if (!match) return plain;
+  const [, whole, fraction] = match;
+  const tail = fraction.slice(2);
+  const up = /^9{4,}/.test(tail);
+  if (!up && !/^0+$/.test(tail) && !/^0{4,}/.test(tail)) return { ok: false, error: 'Use at most two decimal places.', decimals: true };
+  const big = BigInt(whole || '0') * 100n + BigInt(fraction.slice(0, 2)) + (up ? 1n : 0n);
+  if (big > BigInt(MAX_CENTS)) return { ok: false, error: 'That amount is too large.' };
+  const cents = Number(big);
+  return { ok: true, cents: negative && cents !== 0 ? -cents : cents };
+}
+
 export function assertCents(value: number): number {
   if (!Number.isSafeInteger(value)) throw new Error(`Not a whole number of cents: ${value}`);
   return value;

@@ -4,6 +4,7 @@ import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
 import { errorReportTypesOf } from '../../server/services/unitConfig.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
+import { parseSheetMoney } from '../../shared/money.ts';
 import { primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import {
   STANDARD_ERROR_REPORT_TYPES, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
@@ -595,3 +596,43 @@ test('the Unit Instance’s report types travel in its configuration file', asyn
   const lines = planG1.body.lines.filter((l: { kind: string }) => l.kind === 'error_report_type');
   assert.ok(lines.some((l: { label: string; outcome: string }) => l.label.startsWith('GTCC') && l.outcome === 'add'));
 });
+
+test('an amount’s float noise beyond the cent is the cent it stands for, and a real third decimal is noted, never rounded', async () => {
+  // register: amount-float-rounding. An amount with three or more decimals went through a float (x * 100, then rounded),
+  // which gave 1.005 as 100 cents, 2.675 as 267 and 1.115 as 112, with nothing said. ADR-0005: money is never
+  // multiplied as a float, and more than two decimals is refused.
+  const cents = (text: string) => { const p = parseSheetMoney(text); return p.ok ? p.cents : p.error; };
+  // What a spreadsheet's arithmetic leaves behind: the cent it stands for, worked on the digits.
+  assert.deepEqual(['1234.5600000001', '1234.5599999999', '0.30000000000000004', '99.9999999999', '(1,234.5600000001)', '$ 0.2999999999', '.5600000001', '-0.0000000001'].map(cents),
+    [123456, 123456, 30, 10000, -123456, 30, 56, 0]);
+  // Zeros after the cent are the same amount, and two decimals or fewer read as they always did.
+  assert.deepEqual(['12.340', '12.3400000', '1,000.00', '250.5', '75', '(5.00)'].map(cents), [1234, 1234, 100000, 25050, 7500, -500]);
+  // A real third decimal is not a float's noise: it is refused, the same way whichever side of the half it falls.
+  for (const real of ['1.005', '2.675', '1.115', '12.345', '0.001', '5.5551', '1.0049999999999999', '7.12999']) {
+    assert.deepEqual(parseSheetMoney(real), { ok: false, error: 'Use at most two decimal places.', decimals: true }, real);
+  }
+  assert.equal(parseSheetMoney('lots').ok, false);
+  assert.equal(parseSheetMoney('1.2345E3').ok, false, 'an exponent is written out in full or not read');
+  assert.equal(parseSheetMoney(`${'9'.repeat(20)}.5600000001`).ok, false, 'too large for whole cents');
+
+  // On a report: the readable amounts are filed to the cent, and each row whose amount was not is filed without one
+  // and says why.
+  const sheet = [HEAD,
+    'F1,1,Sum of two lines,Unmatched,1234.5600000001,,Open,,G8',
+    'F2,1,Sum of three lines,Unmatched,1234.5599999999,,Open,,G8',
+    'F3,1,A dime and two,Unmatched,0.30000000000000004,,Open,,G8',
+    'F4,1,Trailing zero,Unmatched,12.340,,Open,,G8',
+    'F5,1,Half a cent up,Unmatched,1.005,,Open,,G8',
+    'F6,1,Half a cent more,Unmatched,2.675,,Open,,G8',
+    'F7,1,Half a cent again,Unmatched,1.115,,Open,,G8',
+    'F8,1,Not a figure,Unmatched,lots,,Open,,G8',
+  ].join('\n');
+  const sync = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'SYNC')!;
+  const pv = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC decimals.csv', sheet, { type_id: sync.id }));
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  assert.deepEqual([pv.body.rows, pv.body.open], [8, 8], 'every row is filed');
+  assert.equal(pv.body.open_cents, 123456 + 123456 + 30 + 1234, 'only the amounts that could be read to the cent are counted');
+  const notes = (pv.body.rejections as Array<{ source_row: number; value: string; reason: string }>).map((r) => [r.value, /more than two decimal places/.test(r.reason) ? 'decimals' : /not a dollar figure/.test(r.reason) ? 'unreadable' : r.reason]);
+  assert.deepEqual(notes, [['1.005', 'decimals'], ['2.675', 'decimals'], ['1.115', 'decimals'], ['lots', 'unreadable']]);
+});
+
