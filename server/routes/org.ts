@@ -411,8 +411,10 @@ orgRouter.delete('/units/:unitId/members/:userId', wrap((req, res) => {
   const userId = String(req.params.userId);
   const scope = scopeFor(ctx, req.user, req);
   if (!getUnit(ctx, unitId)) throw notFound('No such unit.');
-  if (!ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(userId, unitId)) throw notFound('That Marine is not a member of this unit.');
+  // Authority first: who serves in a unit is told only to someone who manages its members. Asked the other way round,
+  // anyone signed in learned of any account whether it was in any unit, by a 404 or a 403.
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot remove members from that unit.');
+  if (!ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(userId, unitId)) throw notFound('That Marine is not a member of this unit.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
   if (isUnitOwner(ctx, userId, unitId)) throw badRequest('That Marine leads this unit. Transfer ownership first.', { code: 'last_owner' });
   if (userId !== req.user.id && !isUnitOwner(ctx, req.user.id, unitId) && positionIn(scopeFor(ctx, { id: userId }), unitId) >= positionIn(scope, unitId)) throw forbidden('You cannot remove a Marine whose role is at or above your own.', 'hierarchy');

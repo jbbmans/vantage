@@ -562,3 +562,36 @@ test('giving up one’s own role needs nobody else, and is never silent; ending 
   assert.equal(notices(staff.support!.id, 'You are no longer %').length, 1, 'a staff role someone else ended is told to its holder');
 });
 
+test('whether a Marine is in a unit is told only to someone who may manage it: removal and role grants refuse on authority first', async () => {
+  // register: member-removal-membership-oracle. Removing a member checked that the Marine was in the unit before it
+  // checked that the caller could remove anyone there: 404 for a stranger, 403 for a member. So anyone signed in, in
+  // another Unit Instance too, could ask of any account and any unit whether it serves there. Granting a role answered
+  // the same way (400 for a stranger, 403 for a member).
+  const member = marine.id;                       // serves in G8
+  const stranger = g1lead.id;                     // does not
+  const nobody = '00000000-0000-4000-8000-000000000000';
+  const remove = (token: string, userId: string) => app.call('DELETE', `/api/org/units/G8/members/${userId}`, { token });
+  const grant = (token: string, userId: string) => post(token, `/api/org/team/${userId}/roles`, { role_id: 'G8:nco', unit_id: 'G8' });
+  const answer = (res: { status: number; body: any }) => [res.status, res.body?.code ?? null, res.body?.error];
+
+  // Signed in afresh: earlier tests changed what both hold, which ends their sessions.
+  for (const [name, token] of [['someone who leads a unit of another Unit Instance', await login('gonelead')], ['a Marine of the unit who manages nobody', await login('plainmarine')]] as const) {
+    const removed = [await remove(token, member), await remove(token, stranger), await remove(token, nobody)].map(answer);
+    assert.equal(removed[0][0], 403, `${name}: refused`);
+    assert.deepEqual(removed[1], removed[0], `${name}: the same answer for someone who is not in the unit`);
+    assert.deepEqual(removed[2], removed[0], `${name}: and for an account that does not exist`);
+    const granted = [await grant(token, member), await grant(token, stranger), await grant(token, nobody)].map(answer);
+    assert.equal(granted[0][0], 403, `${name}: a role grant is refused`);
+    assert.deepEqual(granted[1], granted[0], `${name}: with the same answer for a stranger`);
+    assert.deepEqual(granted[2], granted[0], `${name}: and for nobody`);
+  }
+  assert.ok(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'G8'").get(member), 'and nothing was removed');
+
+  // Whoever manages the unit's members is still told plainly, as before.
+  const told = await remove(op.token, stranger);
+  assert.deepEqual([told.status, told.body.error], [404, 'That Marine is not a member of this unit.']);
+  const role = await grant(op.token, stranger);
+  assert.deepEqual([role.status, role.body.error], [400, 'That Marine is not a member of this unit.']);
+  assert.equal((await grant(op.token, member)).status, 200);
+});
+
