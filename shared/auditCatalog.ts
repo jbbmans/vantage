@@ -80,8 +80,8 @@ const USER = [
   'work_claim_released_on_departure', 'procedure_applied', 'procedure_migrated', 'upload_source', 'run_import',
   // Financial error reports (ADR-0021): a report filed or withdrawn, and every read of a unit's comparison or its rows.
   'error_snapshot_filed', 'error_snapshot_withdrawn', 'view_error_report',
-  'create_connector', 'start_connector_authorization', 'authorize_connector', 'disconnect_connector', 'sync_mailbox',
-  'create_thread', 'thread_state', 'link_thread', 'import_email',
+  'create_connector', 'start_connector_authorization', 'authorize_connector', 'disconnect_connector', 'delete_connector', 'sync_mailbox',
+  'create_thread', 'thread_state', 'link_thread', 'unlink_thread', 'import_email',
   // A contact added or changed (ADR-0035): what kind of change, never the contact's words.
   'create_contact', 'edit_contact',
   // Asking for help, and answering one's own request.

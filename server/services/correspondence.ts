@@ -527,10 +527,11 @@ export function linkThread(ctx: AppContext, user: SessionUser, scope: Scope, thr
   return { linked: true, work_item_id: item.id };
 }
 
-export function unlinkThread(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, workItemId: string) {
+/** Takes the thread off one piece of work. Says whether there was a link to take, so the route audits only what happened. */
+export function unlinkThread(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, workItemId: string): { unlinked: boolean } {
   const thread = readableThread(ctx, user, scope, threadId);
   if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to unlink.');
-  ctx.db.prepare('DELETE FROM thread_links WHERE thread_id = ? AND work_item_id = ?').run(threadId, workItemId);
+  return { unlinked: ctx.db.prepare('DELETE FROM thread_links WHERE thread_id = ? AND work_item_id = ?').run(threadId, workItemId).changes > 0 };
 }
 
 export function linkThreadMany(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, workItemIds: string[]) {

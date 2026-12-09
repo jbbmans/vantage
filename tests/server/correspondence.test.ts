@@ -423,3 +423,41 @@ test('a sync refused part way stores the pages before the refusal and none after
     assert.deepEqual({ stored: again.stored, skipped: again.skipped }, { stored: 1, skipped: 1 });
   } finally { await fresh.close(); }
 });
+
+test('deleting a mailbox connection and unlinking correspondence from work are on the trail, as making and linking are', async () => {
+  // register: unaudited-connector-delete-and-unlink. Making a connection, starting its authorization, disconnecting it
+  // and linking a thread to work were each audited. Deleting the connection, which detaches every thread it brought
+  // in, and unlinking a thread from a piece of work were not: the two that take something away left no trace.
+  const trail = (action: string) => app.ctx.db.prepare('SELECT actor_id, entity, entity_id, unit_id, detail FROM audit_log WHERE action = ? ORDER BY seq').all(action) as Array<{ actor_id: string; entity: string; entity_id: string; unit_id: string | null; detail: string | null }>;
+
+  const items = await seedWork(op.token, 2);
+  const t = await thread(op.token);
+  assert.equal((await app.call('POST', `/api/correspondence/threads/${t.id}/links`, { token: op.token, body: { work_item_ids: items.map((i: { id: string }) => i.id) } })).body.linked, 2);
+  const unlinks = trail('unlink_thread').length;
+  // Someone who may not unlink it leaves nothing: refused, and not recorded as done.
+  assert.equal((await app.call('DELETE', `/api/correspondence/threads/${t.id}/links/${items[0].id}`, { token: peer.token })).status, 403);
+  assert.equal(trail('unlink_thread').length, unlinks);
+  const unlinked = await app.call('DELETE', `/api/correspondence/threads/${t.id}/links/${items[0].id}`, { token: op.token });
+  assert.equal(unlinked.status, 204);
+  assert.deepEqual(trail('unlink_thread').at(-1), { actor_id: op.id, entity: 'threads', entity_id: t.id, unit_id: null, detail: `work ${items[0].id}` }, 'who, which thread, which work, filed as a link is');
+  assert.equal(trail('link_thread').at(-1)!.unit_id, null);
+  // Asked again there is nothing to unlink, and nothing more is written: the trail says what happened.
+  assert.equal((await app.call('DELETE', `/api/correspondence/threads/${t.id}/links/${items[0].id}`, { token: op.token })).status, 204);
+  assert.equal(trail('unlink_thread').length, unlinks + 1);
+  assert.equal((await app.call('GET', `/api/correspondence/threads/${t.id}`, { token: op.token })).body.links.length, 1);
+
+  const made = await app.call('POST', '/api/correspondence/connectors', { token: op.token, body: { cloud: 'usgovdod', account_label: 'fiscal@usmc.mil' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const connectorId = made.body.id as string;
+  app.ctx.db.prepare('UPDATE threads SET connector_id = ? WHERE id = ?').run(connectorId, t.id);
+  const deletes = trail('delete_connector').length;
+  assert.equal((await app.call('DELETE', `/api/correspondence/connectors/${connectorId}`, { token: peer.token })).status, 403, 'another person’s connection is not theirs to delete');
+  assert.equal(trail('delete_connector').length, deletes);
+  assert.equal((await app.call('DELETE', `/api/correspondence/connectors/${connectorId}`, { token: op.token })).status, 204);
+  const entry = trail('delete_connector').at(-1)!;
+  assert.deepEqual([entry.actor_id, entry.entity, entry.entity_id], [op.id, 'connectors', connectorId]);
+  assert.match(entry.detail ?? '', /^\w+ \(usgovdod\); 1 thread kept, detached$/, 'which service and cloud it was, and what became of what it brought in');
+  assert.ok(!(entry.detail ?? '').includes('fiscal@usmc.mil'), 'never the mailbox’s address');
+  assert.equal((app.ctx.db.prepare('SELECT connector_id FROM threads WHERE id = ?').get(t.id) as { connector_id: string | null }).connector_id, null);
+});
+

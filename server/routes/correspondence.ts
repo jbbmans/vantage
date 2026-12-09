@@ -152,8 +152,10 @@ correspondenceRouter.post('/threads/:id/links', wrap((req, res) => {
   res.status(201).json(result satisfies ThreadLinkResult);
 }));
 
+// Unlinking is on the trail as linking is: it takes a thread off a piece of work. Only a link really taken is recorded.
 correspondenceRouter.delete('/threads/:id/links/:workItemId', wrap((req, res) => {
-  unlinkThread(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), String(req.params.workItemId));
+  const { unlinked } = unlinkThread(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), String(req.params.workItemId));
+  if (unlinked) audit(req.ctx, { actor_id: req.user.id, action: 'unlink_thread', entity: 'threads', entity_id: String(req.params.id), detail: `work ${String(req.params.workItemId)}`, ip: clientIp(req) });
   res.status(204).end();
 }));
 
@@ -232,8 +234,10 @@ correspondenceRouter.get('/connectors/:id/authorization', wrap((req, res) => {
   res.json({ connector: publicView(connector), plan: authorizationPlan(connector, req.ctx.config.m365.tenant), availability: mailboxAvailability(req.ctx) } satisfies ConnectorAuthorization);
 }));
 
+// Deleting a connection is on the trail as making, authorizing and disconnecting it are.
 correspondenceRouter.delete('/connectors/:id', wrap((req, res) => {
-  deleteConnector(req.ctx, req.user, String(req.params.id));
+  const gone = deleteConnector(req.ctx, req.user, String(req.params.id));
+  audit(req.ctx, { actor_id: req.user.id, action: 'delete_connector', entity: 'connectors', entity_id: String(req.params.id), detail: `${gone.provider} (${gone.cloud}); ${gone.threads} thread${gone.threads === 1 ? '' : 's'} kept, detached`, ip: clientIp(req) });
   res.status(204).end();
 }));
 
