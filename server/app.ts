@@ -324,9 +324,11 @@ export function createApp(ctx: AppContext) {
 
   let aiOrigin = '';
   try { aiOrigin = new URL(config.ai.baseUrl).origin; } catch {}
+  // Pages talk to this server only. The Vantage Administrator console alone may also reach the AI gateway, where its
+  // probe checks from the administrator's own network whether GenAI.mil answers there (VANTAGE-SEC-013).
+  const cspFor = (connect: string) => `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'${connect ? ` ${connect}` : ''}; frame-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'${config.production ? '; upgrade-insecure-requests' : ''}`;
   app.use((req, res, next) => {
-    res.setHeader('X-Vantage-Build', build);
-    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${aiOrigin}; frame-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'${config.production ? '; upgrade-insecure-requests' : ''}`);
+    res.setHeader('Content-Security-Policy', cspFor(''));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -348,7 +350,9 @@ export function createApp(ctx: AppContext) {
   app.get('/api/health', (req, res) => {
     try {
       ctx.db.prepare('SELECT 1').get();
-      res.json({ ok: true, version: VERSION, build, client: clientBuild, uptime: Math.round(process.uptime()), maintenance: ctx.runtime.maintenance, mode: ctx.config.accessMode, profile: ctx.config.deployment.profile });
+      // Unauthenticated, so it says only that the service and its database answer, and which client build to load. The
+      // version, uptime, mode and profile are on the Vantage Administrator console's health page (VANTAGE-SEC-013).
+      res.json({ ok: true, client: clientBuild });
     } catch (error) {
       console.error('Health check failed:', error);
       res.status(503).json({ ok: false, error: 'Database health check failed.' });
@@ -529,6 +533,7 @@ export function createApp(ctx: AppContext) {
       if (faces.has('admin') && (hosts.adminBase === '' || adminPath) && config.accessMode === 'accounts') {
         if (hosts.adminBase === '' && adminPath) return res.redirect(301, adminTarget(hosts, path, query));
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        if (adminDocument && aiOrigin) res.setHeader('Content-Security-Policy', cspFor(aiOrigin));
         return adminDocument ? page(adminDocument) : notFound(res);
       }
       if (adminPath && config.accessMode === 'accounts') return res.redirect(301, adminTarget(hosts, path, query));

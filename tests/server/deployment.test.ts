@@ -120,7 +120,7 @@ test('on MCEN there is no public site: / is the application, and nothing is publ
     // Its links into the public page are there in the markup but hidden, because that page is not.
     assert.match(security.text, /<html[^>]* data-public-site="none"/);
     assert.match(security.text, /<a href="\/#access" data-landing="">/);
-    assert.equal((await app.call('GET', '/api/health')).body.profile, 'mcen');
+    assert.equal(app.ctx.config.deployment.profile, 'mcen');
   } finally { await app.close(); }
 });
 
