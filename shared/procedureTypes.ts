@@ -73,6 +73,12 @@ export interface ProcedureField {
   multiple?: boolean;
   /** The step can be done without it. */
   optional?: boolean;
+  /** A reading under any of these fields meets this one too: an invoice is recorded as posted or as not yet posted. */
+  alsoMetBy?: string[];
+  /** More may be recorded, one at a time: the field stays open after the first and takes a reference of its own. */
+  again?: boolean;
+  /** What its reference is called, when `again` or `multiple` gives it one. */
+  referenceLabel?: string;
   allowNotShown?: boolean;
   /** Choose one of these; stored as the option key. */
   options?: Array<{ key: string; label: string }>;
@@ -101,9 +107,14 @@ export interface ProcedureStep {
   /** For calculation steps: the formula it runs. */
   formula?: string;
   prepareOnly?: { submittedAt: string };
-  /** Submitting this step is refused unless this control has passed. */
-  gate?: 'funds_check';
+  /**
+   * Submitting this step is refused unless this control has passed. `funds_check` lets a WARNING through with a written
+   * acknowledgement; `funds_check_passed` takes a PASSED result and nothing else.
+   */
+  gate?: 'funds_check' | 'funds_check_passed';
   requires?: { check: string; message: string };
+  /** A decision the figures on the case settle: the rule says which choices they leave open (decisionRule). */
+  rule?: 'umt2way_funding';
   responsibility?: string[];
   help: StepHelp;
 }
@@ -129,6 +140,12 @@ export interface Procedure {
   /** Citations for the procedure as a whole. */
   references?: string[];
   resolvesOn?: Array<{ check: string; label: string }>;
+  /** Checks that must every one be verified before the case resolves, besides one of `resolvesOn`. */
+  resolveNeeds?: Array<{ check: string; label: string }>;
+  /** The procedure leaves system screen paths out on purpose: its steps say what to confirm, not where to click. */
+  screenPaths?: 'left_out';
+  /** Whose work it describes, where a source says: which offices or commands work it this way. */
+  applies?: string;
   /** What changed from the previous version, when there is one. */
   changes?: string[];
   steps: ProcedureStep[];

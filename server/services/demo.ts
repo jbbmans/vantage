@@ -24,9 +24,9 @@ export const FLAGSHIP_SYSTEM_VALUES = {
     { field: 'current_award', label: 'Current award amount', display: '$91,250.00' },
     { field: 'invoice_amount', label: 'Invoice SYN-INV-0047-1', display: '$45,000.00', reference: 'SYN-INV-0047-1' },
     { field: 'invoice_amount', label: 'Invoice SYN-INV-0047-2', display: '$44,725.00', reference: 'SYN-INV-0047-2' },
-    { field: 'requisition_funding', label: 'Requisition funding available', display: '$1,500.00' },
+    { field: 'requisition_funding', label: 'Unobligated requisition balance', display: '$1,500.00' },
   ],
-  scenario: 'In this synthetic scenario the analyst chooses to amend the requisition. That choice is the scenario, not a rule Vantage applies.',
+  scenario: 'In this synthetic scenario the balance is $1,275.00 short of the increase, so the requisition is amended first: funding is sufficient only when the unobligated balance covers the increase.',
 } as const;
 
 interface Person { key: string; first: string; last: string; rank: string; role: string; billet: string }
@@ -167,8 +167,14 @@ function seedWork(ctx: AppContext, unitId: string, ids: Record<string, string>):
   const items: SeedItem[] = [];
   for (let n = 1; n <= 93; n++) {
     const umt = n === 47 ? 430_000 : cents(300, 9_000);
-    const award = n === 47 ? 9_125_000 : cents(20_000, 150_000);
+    // How far the award falls short of what was billed. Drawn where the award itself used to be, so every figure after
+    // it on the sheet stays what it was. A 2-Way UMT is an award that does not cover its invoices: the award is the
+    // target less this, and the candidate adjustment is always an increase (a zero or downward one is referred, never
+    // worked through, so the seeded history would contradict the procedure it follows).
+    const short = n === 47 ? 0 : 0.02 + rand() * 0.1;
     const invoices = n === 47 ? [4_500_000, 4_472_500] : [cents(5_000, 60_000), ...(rand() > 0.5 ? [cents(2_000, 40_000)] : [])];
+    const target = invoices.reduce((a, b) => a + b, 0) + umt;
+    const award = n === 47 ? 9_125_000 : target - Math.max(Math.round(target * short), 100);
     const dueIn = n === 47 ? 5 : n <= 76 ? -Math.floor(rand() * 20) - 1 : Math.floor(rand() * 25) - 3;
     items.push({ n, open: 1 + Math.floor(rand() * 9), umtCents: umt, awardCents: award, invoices, due: dayOffset(dueIn), createdAt: n >= 83 ? secondBatchAt : importedAt });
   }
@@ -242,7 +248,7 @@ function seedWork(ctx: AppContext, unitId: string, ids: Record<string, string>):
     const invoiceTotal = i.invoices.reduce((a, b) => a + b, 0);
     const target = invoiceTotal + i.umtCents;
     const adjustment = target - i.awardCents;
-    ev(id, who, 'observation', t(1.8), obs('requisition_funding', 'Requisition funding available', Math.max(adjustment, 0) + 50_000), 'record_funding');
+    ev(id, who, 'observation', t(1.8), obs('requisition_funding', 'Unobligated requisition balance', adjustment + 50_000), 'record_funding');
     ev(id, who, 'calculation', t(1.9), {
       ok: true, formula: UMT_FORMULA.key, version: UMT_FORMULA.version, title: UMT_FORMULA.title, formula_text: UMT_FORMULA.text, applicability: UMT_FORMULA.applicability, source: 'calculated',
       inputs: [
@@ -254,7 +260,7 @@ function seedWork(ctx: AppContext, unitId: string, ids: Record<string, string>):
       direction: adjustment > 0 ? 'upward' : adjustment === 0 ? 'zero' : 'downward', requires_review: adjustment <= 0,
       display: `${formatCents(adjustment, { signed: true })} (target ${formatCents(target)})`,
     }, 'calculate');
-    ev(id, who, 'decision', t(2), { decision: 'funding_decision', choice: 'funding_sufficient', rationale: 'Requisition shows enough available funding for the modification.' }, 'funding_decision');
+    ev(id, who, 'decision', t(2), { decision: 'funding_decision', choice: 'funding_sufficient', rationale: 'The requisition’s unobligated balance covers the increase.' }, 'funding_decision');
     ev(id, who, 'funds_check', t(2.5), { result: 'PASSED', system: 'DAI' });
     ev(id, who, 'action_prepared', t(2.8), { reference: `SYN-MOD-${n}` }, 'award_modification');
     ev(id, who, 'action_submitted', t(3), { reference: `SYN-MOD-${n}`, funds_check_result: 'PASSED' }, 'submit_modification');
@@ -263,9 +269,11 @@ function seedWork(ctx: AppContext, unitId: string, ids: Record<string, string>):
     ev(id, who, 'external_event', t(5), { event: 'posted', system: 'DAI' }, 'submit_modification');
     ev(id, who, 'action_submitted', t(5.2), { reference: `SYN-N1081-${n}` }, 'non1081_match');
     ev(id, who, 'verification', t(5.5), { check: 'invoice_posted', result: 'verified', reference: `DAI invoice status, SYN-INV-${String(n).padStart(4, '0')}-1` }, 'verify_invoice');
+    ev(id, who, 'verification', t(5.6), { check: 'payment_matched', result: 'verified', reference: `DAI payment status, SYN-N1081-${n}: matched` }, 'verify_matched');
     ev(id, who, 'verification', t(5.8), { check: 'condition_cleared', result: 'verified', reference: 'Q4 UMT report: line no longer listed' }, 'verify_cleared');
-    ev(id, who, 'stage_changed', t(6), { from: 'verification_required', to: 'resolved', reason: 'Verified cleared.' });
-    ev(id, who, 'resolved', t(6), { reason: 'Verified cleared.' });
+    // A second person resolves what an analyst verified (ADR-0062): here the section lead closes each one.
+    ev(id, ids.leader, 'stage_changed', t(6), { from: 'verification_required', to: 'resolved', reason: 'Checked the evidence: verified cleared.' });
+    ev(id, ids.leader, 'resolved', t(6), { reason: 'Checked the evidence: verified cleared.' });
     setItem.run(null, null, 'resolved', 'resolved', null, null, null, t(6), t(6), id);
     return id;
   };

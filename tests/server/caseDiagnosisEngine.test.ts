@@ -5,7 +5,7 @@ import {
   DIAGNOSIS_ENGINE, STATEMENT_LABELS, diagnoseCase, diagnosisForBrief, issueReading, orderStatements, summarize,
   type CaseDiagnosis, type DiagnosisInput, type GuidanceEntry, type Statement,
 } from '../../shared/caseDiagnosis.ts';
-import { FORMULAS, PROCEDURES } from '../../shared/procedures.ts';
+import { FORMULAS, PROCEDURES, PROCEDURE_VERSIONS } from '../../shared/procedures.ts';
 import { PROVENANCE, provenanceOf } from '../../shared/procedureTypes.ts';
 
 /**
@@ -277,7 +277,8 @@ test('a calculation the decided cause rules out is neither worked out nor asked 
 });
 
 test('the funds check reads as Vantage enforces it: a warning goes ahead only with an acknowledgement, and one given at submission is a fact', () => {
-  const p = PROCEDURES.umt_2way_po_qty;
+  // 0.2.0 is the version whose gate takes an acknowledged warning; the current one takes PASSED alone (next test).
+  const p = PROCEDURE_VERSIONS.umt_2way_po_qty['0.2.0'];
   const applied = ev('procedure_applied', { procedure: p.key, version: p.version, authority: p.authority });
   const input: DiagnosisInput = { item: item({ title: '2-Way UMT', reference: 'UMT-2W' }), events: [applied], procedure: p, today: '2026-11-02' };
   const approvals = (events: ReturnType<typeof ev>[]) => section(diagnoseCase({ ...input, events: [applied, ...events] }), 'approvals');
@@ -303,6 +304,51 @@ test('the funds check reads as Vantage enforces it: a warning goes ahead only wi
   assert.equal(ack.label, 'known_fact');
   assert.match(ack.text, /closed line/);
   assert.deepEqual(ack.evidence, [submitted.id]);
+});
+
+test('where only a PASSED funds check permits submission, a warning is told so and nobody is asked to decide', () => {
+  const p = PROCEDURES.umt_2way_po_qty;
+  assert.equal(p.steps.find((s) => s.key === 'submit_modification')!.gate, 'funds_check_passed');
+  const applied = ev('procedure_applied', { procedure: p.key, version: p.version, authority: p.authority });
+  const input: DiagnosisInput = { item: item({ title: '2-Way UMT', reference: 'UMT-2W-3' }), events: [applied], procedure: p, today: '2026-12-09' };
+  const approvals = section(diagnoseCase({ ...input, events: [applied, ev('funds_check', { result: 'WARNING', system: 'DAI' })] }), 'approvals');
+  assert.ok(!approvals.some((s) => s.text === 'Whether to submit against the funds check’s warning.'), 'there is no such decision to make');
+  const told = approvals.find((s) => s.text.startsWith('Record the funds check'))!;
+  assert.equal(told.label, 'recommendation');
+  assert.match(told.detail || '', /only a PASSED check permits it\. Resolve the warning and record a new check\./);
+  assert.equal(told.basis?.authority, 'validated_sme_workflow');
+});
+
+test('the diagnosis works the funding comparison from the figures, and says what a resolution still needs', () => {
+  const p = PROCEDURES.umt_2way_po_qty;
+  const applied = ev('procedure_applied', { procedure: p.key, version: p.version, authority: p.authority });
+  const input: DiagnosisInput = { item: item({ title: '2-Way UMT', reference: 'UMT-2W-4' }), events: [applied], procedure: p, today: '2026-12-09' };
+  const figures = [
+    ev('observation', { field: 'requisition_funding', amount_cents: 150_000 }),
+    ev('calculation', { formula: 'umt2way_award_adjustment', adjustment_cents: 277_500, inputs: [], display: '+$2,775.00 (target $94,025.00)' }),
+  ];
+  const action = section(diagnoseCase({ ...input, events: [applied, ...figures] }), 'corrective_action');
+  const compared = action.find((s) => /is \$1,275\.00 short of the increase \(\$2,775\.00\): amend the requisition first/.test(s.text))!;
+  assert.equal(compared.label, 'derived_value', 'arithmetic Vantage did, shown as that');
+  assert.deepEqual(compared.evidence, figures.map((e) => e.id));
+
+  const wrong = ev('decision', { decision: 'funding_decision', choice: 'funding_sufficient', rationale: 'Looked ample.' });
+  const again = section(diagnoseCase({ ...input, events: [applied, ...figures, wrong] }), 'corrective_action');
+  assert.ok(again.some((s) => s.label === 'decision_required' && s.text === 'Decide on requisition funding again.'), 'a decision the figures do not support is asked again');
+
+  const cleared = ev('verification', { check: 'condition_cleared', result: 'verified', reference: 'UMT report 12-08' });
+  const criteria = section(diagnoseCase({ ...input, events: [applied, cleared] }), 'resolution_criteria');
+  assert.ok(criteria.some((s) => s.label === 'known_fact' && s.text === 'Met: the line is gone from the next UMT report.'));
+  assert.deepEqual(criteria.filter((s) => s.text.startsWith('Resolve only when, as well:')).map((s) => s.text), [
+    'Resolve only when, as well: the invoice is verified posted.',
+    'Resolve only when, as well: the payment shows matched in DAI.',
+  ]);
+
+  // Resolved by the person who verified it: the diagnosis says so beside the resolution.
+  const closed: DiagnosisInput = { ...input, item: { ...input.item, stage: 'resolved' } };
+  const mine = [cleared, ev('verification', { check: 'invoice_posted', result: 'verified', reference: 'DAI' }), ev('verification', { check: 'payment_matched', result: 'verified', reference: 'DAI' }), ev('resolved', { reason: 'Cleared.', self_resolved: true })];
+  const said = section(diagnoseCase({ ...closed, events: [applied, ...mine] }), 'resolution_criteria');
+  assert.ok(said.some((s) => s.label === 'derived_value' && s.text === 'The person who verified the outcome also resolved the case. No second person checked it.'));
 });
 
 test('a correction to the imported error text replaces the sheet’s words, which are not read again', () => {

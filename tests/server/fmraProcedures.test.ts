@@ -39,8 +39,11 @@ const balances = async (id: string, figures: Record<string, string | null>, meth
 };
 
 test('every version stays published, and a pinned version is run exactly or not at all', () => {
-  assert.equal(PROCEDURES.umt_2way_po_qty.version, '0.2.0');
+  assert.equal(PROCEDURES.umt_2way_po_qty.version, '0.3.0');
   assert.ok(PROCEDURE_VERSIONS.umt_2way_po_qty['0.1.0'], 'the first version is still there');
+  assert.ok(PROCEDURE_VERSIONS.umt_2way_po_qty['0.2.0'], 'and the one the validated workflow replaced');
+  assert.equal(procedureFor('umt_2way_po_qty', '0.2.0')!.authority, 'sme_walkthrough', 'an older version keeps the authority it was published with');
+  assert.equal(procedureFor('umt_2way_po_qty', '0.2.0')!.steps.find((s) => s.key === 'submit_modification')!.gate, 'funds_check', 'and its own controls');
   assert.equal(procedureFor('umt_2way_po_qty', '0.1.0'), UMT_2WAY_V010);
   assert.equal(procedureFor('umt_2way_po_qty', '9.9.9'), null, 'an unknown version is never silently swapped for another');
   assert.ok(!UMT_2WAY_V010.steps.some((s) => s.key === 'non1081_match'));
@@ -61,13 +64,13 @@ test('a case pinned to an older version runs it, and moving to the current one i
   app.ctx.db.prepare("UPDATE work_items SET procedure_key = 'umt_2way_po_qty', procedure_version = '0.1.0' WHERE id = ?").run(id);
   let d = await detail(op.token, id);
   assert.equal(d.case.procedure.pinned_version, '0.1.0');
-  assert.equal(d.case.procedure.newer_version, '0.2.0');
+  assert.equal(d.case.procedure.newer_version, '0.3.0');
   assert.ok(!d.case.procedure.steps.some((s: any) => s.key === 'non1081_match'), 'it runs exactly the version it began under');
 
   const moved = await post(op.token, `/api/work/items/${id}/procedure`, { key: 'umt_2way_po_qty' });
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
   d = await detail(op.token, id);
-  assert.equal(d.case.procedure.pinned_version, '0.2.0');
+  assert.equal(d.case.procedure.pinned_version, '0.3.0');
   const applied = d.case.events.filter((e: any) => e.kind === 'procedure_applied').at(-1);
   assert.equal(applied.body.from_version, '0.1.0');
   assert.equal(applied.actor_id, op.id);

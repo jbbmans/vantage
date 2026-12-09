@@ -71,6 +71,17 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
  * Seat someone in a unit. Through the API when the enroller may enroll them directly (they already lead them); a
  * freshly registered account accepts a join code or invitation itself in the product, so tests seat it in the service.
  */
+/**
+ * What a 2-Way UMT resolves on besides the line being gone from the report: the invoice verified posted and the payment
+ * verified matched in DAI. A test about something else calls this so that its case can resolve.
+ */
+export async function verifyUmtPrerequisites(app: TestApp, token: string, id: string) {
+  for (const [check, step] of [['invoice_posted', 'verify_invoice'], ['payment_matched', 'verify_matched']] as const) {
+    const r = await app.call('POST', `/api/work/items/${id}/entries`, { token, body: { kind: 'verification', check, result: 'verified', reference: `DAI, ${check.replace('_', ' ')}`, step } });
+    if (r.status !== 201) throw new Error(`${check}: ${r.status} ${JSON.stringify(r.body)}`);
+  }
+}
+
 export async function enroll(app: TestApp, operatorToken: string, unitId: string, userId: string, roleKey?: string) {
   const res = await app.call('POST', `/api/org/units/${unitId}/members`, { token: operatorToken, body: { user_id: userId, role_id: roleKey ? `${unitId}:${roleKey}` : null } });
   if (res.status === 201) return;

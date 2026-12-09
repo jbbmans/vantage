@@ -124,6 +124,7 @@ export default function WorkItemPage() {
               onBackToNext={() => setFocusStep(null)}
               onDone={() => { setFocusStep(null); refresh(); }}
               onResolve={() => setStageOpen('resolved')}
+              onAskCheck={() => setStageOpen('verification_required')}
               onJump={(k) => setFocusStep(k)}
             />
           )}

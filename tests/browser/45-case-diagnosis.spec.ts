@@ -184,7 +184,7 @@ test('a leader who did not resolve a verified case validates it as an example, t
   const first = await udouCase(page.request, `${tag}-1`);
   const next = await udouCase(page.request, `${tag}-2`);
 
-  // An SNCO of G8 works and resolves the first.
+  // The operator works the first and verifies it. An SNCO of G8, a second person, checks that and resolves it (ADR-0062).
   const name = unique('exsnco');
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const snco = await context.newPage();
@@ -194,9 +194,9 @@ test('a leader who did not resolve a verified case validates it as an example, t
   await ok(await page.request.post(`/api/org/team/${me.user.id}/roles`, { headers: H, data: { role_id: 'G8:snco', unit_id: 'G8' } }));
   await loginAs(snco, name);
   const s = snco.request;
-  await ok(await s.post(`/api/work/items/${first}/claim`, { headers: H, data: {} }));
-  await ok(await s.post(`/api/work/items/${first}/entries`, { headers: H, data: { kind: 'decision', decision: 'udou_cause', choice: 'valid_back_order', rationale: 'Vendor confirms the balance ships in December.', step: 'cause' } }));
-  await ok(await s.post(`/api/work/items/${first}/entries`, { headers: H, data: { kind: 'verification', check: 'balance_validated', result: 'verified', reference: 'Vendor email', step: 'verify_valid' } }));
+  await ok(await page.request.post(`/api/work/items/${first}/claim`, { headers: H, data: {} }));
+  await ok(await page.request.post(`/api/work/items/${first}/entries`, { headers: H, data: { kind: 'decision', decision: 'udou_cause', choice: 'valid_back_order', rationale: 'Vendor confirms the balance ships in December.', step: 'cause' } }));
+  await ok(await page.request.post(`/api/work/items/${first}/entries`, { headers: H, data: { kind: 'verification', check: 'balance_validated', result: 'verified', reference: 'Vendor email', step: 'verify_valid' } }));
   await ok(await s.post(`/api/work/items/${first}/stage`, { headers: H, data: { stage: 'resolved', reason: 'Validated as a back-order.' } }));
   await snco.goto(`/work/items/${first}`);
   await expect(snco.locator('#diagnosis')).toContainText('Rules v1.0.0');

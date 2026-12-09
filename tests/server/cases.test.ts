@@ -1,8 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, enroll, type TestApp } from './helpers.ts';
+import { startApp, enroll, verifyUmtPrerequisites, type TestApp } from './helpers.ts';
 import { parseMoney, formatCents, sumCents } from '../../shared/money.ts';
-import { UMT_2WAY, progress } from '../../shared/procedures.ts';
+import { UMT_2WAY, UMT_2WAY_V020, fundingTest, progress, selfResolved, type CaseEvent } from '../../shared/procedures.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -26,11 +26,13 @@ after(async () => { await app.close(); });
 const post = (token: string, path: string, body: unknown = {}, headers: Record<string, string> = {}) => app.call('POST', path, { token, body, headers });
 const detail = async (token: string, id: string) => (await app.call('GET', `/api/work/items/${id}`, { token })).body;
 
-async function umtCase(reference = `SYN-26-P-${Math.floor(Math.random() * 9000 + 1000)}`) {
+/** A 2-Way UMT case under the current procedure, or begun under an older version and still pinned to it. */
+async function umtCase(reference = `SYN-26-P-${Math.floor(Math.random() * 9000 + 1000)}`, pinned?: string) {
   const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: '2-Way UMT: PO open qty below DCAS qty', reference });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const applied = await post(op.token, `/api/work/items/${made.body.id}/procedure`, { key: UMT_2WAY.key });
   assert.equal(applied.status, 200, JSON.stringify(applied.body));
+  if (pinned) app.ctx.db.prepare('UPDATE work_items SET procedure_version = ? WHERE id = ?').run(pinned, made.body.id);
   return made.body.id as string;
 }
 
@@ -47,6 +49,13 @@ async function researchReferenceValues(token: string, id: string) {
     const r = await entry(token, id, body);
     assert.equal(r.status, 201, JSON.stringify(r.body));
   }
+}
+
+/** The reference figures (an increase of $2,775.00), calculated, with the requisition's unobligated balance read. */
+async function readyToDecide(token: string, id: string, balance: string) {
+  await researchReferenceValues(token, id);
+  assert.equal((await post(token, `/api/work/items/${id}/calculate`)).status, 201);
+  assert.equal((await entry(token, id, { kind: 'observation', field: 'requisition_funding', amount: balance, system: 'DAI', step: 'record_funding' })).status, 201);
 }
 
 test('money is parsed to exact cents from text, never through a float', () => {
@@ -143,26 +152,41 @@ test('the history is append-only at the database', async () => {
   assert.throws(() => db.prepare('DELETE FROM work_events WHERE id = ?').run(one.id), /append-only/);
 });
 
-test('a failed, missing, or inconclusive funds check stops submission; a warning needs a stated reason', async () => {
+test('only a PASSED funds check permits submission: a failed, missing, inconclusive or warning result stops it', async () => {
   const id = await umtCase();
   await post(avery.token, `/api/work/items/${id}/claim`, {});
   const submit = (extra: Record<string, unknown> = {}) => entry(avery.token, id, { kind: 'action_submitted', step: 'submit_modification', reference: 'P00001', ...extra });
 
   let r = await submit();
   assert.equal(r.status, 409); assert.equal(r.body.code, 'control_not_passed', 'no funds check at all');
-  for (const result of ['FAILED', 'NOT_RUN', 'UNKNOWN']) {
+  for (const result of ['FAILED', 'NOT_RUN', 'UNKNOWN', 'WARNING']) {
     await entry(avery.token, id, { kind: 'funds_check', result, system: 'DAI' });
     r = await submit();
     assert.equal(r.status, 409, `${result} blocks submission`);
     assert.equal(r.body.code, 'control_not_passed');
   }
-  await entry(avery.token, id, { kind: 'funds_check', result: 'WARNING', system: 'DAI' });
+  r = await submit({ control_acknowledgement: 'Warning concerned a closed line; confirmed with the budget officer.' });
+  assert.equal(r.status, 409, 'a warning cannot be acknowledged past the gate by anyone');
+  assert.equal(r.body.code, 'control_not_passed');
+  assert.match(r.body.error, /Only a PASSED check permits submission/);
+  await entry(avery.token, id, { kind: 'funds_check', result: 'PASSED', system: 'DAI' });
   r = await submit();
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(JSON.parse(r.body.event.body).funds_check_result, 'PASSED', 'the submission records which check it relied on');
+});
+
+test('a case begun under 0.2.0 keeps that version’s gate: a warning with a stated reason still submits there', async () => {
+  const id = await umtCase(undefined, '0.2.0');
+  await post(avery.token, `/api/work/items/${id}/claim`, {});
+  const submit = (extra: Record<string, unknown> = {}) => entry(avery.token, id, { kind: 'action_submitted', step: 'submit_modification', reference: 'P00001', ...extra });
+  await entry(avery.token, id, { kind: 'funds_check', result: 'WARNING', system: 'DAI' });
+  let r = await submit();
   assert.equal(r.status, 409); assert.equal(r.body.code, 'control_warning');
   r = await submit({ control_acknowledgement: 'Warning concerned a closed line; confirmed with the budget officer.' });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  const body = JSON.parse(r.body.event.body);
-  assert.equal(body.funds_check_result, 'WARNING', 'the submission records which check it relied on');
+  assert.equal(JSON.parse(r.body.event.body).funds_check_result, 'WARNING', 'the submission records which check it relied on');
+  // And it decides on the analyst’s own comparison, as it did: no figures are needed for the choice.
+  assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice: 'funding_sufficient', rationale: 'Requisition shows $5,000 available.' })).status, 201);
 });
 
 test('approved is not posted, and following the steps is not verifying the condition cleared', async () => {
@@ -189,7 +213,18 @@ test('approved is not posted, and following the steps is not verifying the condi
   assert.equal(viaAction.status, 409, 'the older action path cannot skip the verification either');
 
   await entry(avery.token, id, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 2026-09-20, line cleared' });
-  const resolved = await post(avery.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Verified cleared.' });
+  // The line gone from the report is half of cleared: the invoice posted and the payment matched are needed too.
+  const half = await post(avery.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Verified cleared.' });
+  assert.equal(half.status, 409, JSON.stringify(half.body)); assert.equal(half.body.code, 'verification_required');
+  assert.match(half.body.error, /^Verify the outcome before resolving this: the invoice is verified posted; and the payment shows matched in DAI\.$/);
+  d = await detail(avery.token, id);
+  assert.equal(d.case.resolution.met.ok, false);
+  assert.equal(d.case.resolution.met.check, 'condition_cleared');
+  assert.deepEqual(d.case.resolution.met.missing.map((m: any) => m.check), ['invoice_posted', 'payment_matched']);
+  await entry(avery.token, id, { kind: 'verification', check: 'invoice_posted', result: 'verified', reference: 'DAI invoice status, INV-A', step: 'verify_invoice' });
+  await entry(avery.token, id, { kind: 'verification', check: 'payment_matched', result: 'verified', reference: 'DAI payment status: matched', step: 'verify_matched' });
+  // Avery verified the outcome, so by default somebody else resolves it.
+  const resolved = await post(chen.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Checked the evidence: verified cleared.' });
   assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
   assert.equal(resolved.body.state, 'resolved');
   d = await detail(avery.token, id);
@@ -201,6 +236,7 @@ test('approved is not posted, and following the steps is not verifying the condi
 test('a decision needs a reason and one of the procedure’s choices; amendment steps drop out when not needed', async () => {
   const id = await umtCase();
   await post(avery.token, `/api/work/items/${id}/claim`, {});
+  await readyToDecide(avery.token, id, '5,000.00');
   assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice: 'amend_requisition' })).status, 400, 'rationale required');
   assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice: 'guess', rationale: 'x' })).status, 400);
   assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice: 'funding_sufficient', rationale: 'Requisition shows $5,000 available.' })).status, 201);
@@ -227,7 +263,8 @@ test('waiting needs a category, blocked needs a reason, and each maps to the que
 });
 
 test('a handoff keeps each person’s own contribution, and says who passed it, to whom, and why', async () => {
-  const id = await umtCase();
+  // Begun under 0.2.0, where the funding call is the analyst’s own: this is about who is credited with what.
+  const id = await umtCase(undefined, '0.2.0');
   await post(avery.token, `/api/work/items/${id}/claim`, {});
   await researchReferenceValues(avery.token, id);
   const handed = await post(avery.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: 'Award and invoices recorded; funding decision next.' });
@@ -296,8 +333,11 @@ test('procedure progress is read from events and never infers a decision', () =>
   assert.equal(p.next, 'identify');
   assert.equal(p.steps.find((s) => s.key === 'identify')!.status, 'current', 'a reference alone does not supply the UMT amount');
   assert.equal(p.steps.find((s) => s.key === 'funding_decision')!.status, 'upcoming');
-  assert.ok(UMT_2WAY.steps.every((s) => s.help.path === null), 'no system path is published until an SME confirms it');
-  assert.equal(UMT_2WAY.authority, 'sme_walkthrough');
+  assert.ok(UMT_2WAY.steps.every((s) => s.help.path === null), 'no system path is published');
+  assert.equal(UMT_2WAY.screenPaths, 'left_out', 'and the current version says that is on purpose');
+  assert.equal(UMT_2WAY.authority, 'validated_sme_workflow');
+  assert.match(UMT_2WAY.validated_by!, /serving Financial Management Resource Analyst \(3451\)/, 'validated by a role, never a name');
+  assert.equal(UMT_2WAY_V020.authority, 'sme_walkthrough', 'the walkthrough it grew from says what it was');
 });
 
 test('the same invoice recorded twice counts once; unreferenced invoices each count', async () => {
@@ -367,4 +407,239 @@ test('setting a closed case’s state again by an edit tells its holder nothing 
   assert.equal(caseRow(id).title, 'Synthetic case closed twice, renamed');
   assert.equal(noticesTo(avery.id, 'work_moved', id).length, 1, 'once, however often the edit is sent');
   assert.equal(caseRow(id).resolved_at, resolvedAt, 'when it was resolved does not move');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The 2-Way UMT as validated (0.3.0): the answers to docs/domain/SME_QUESTIONS.md, enforced where they are rules.
+
+test('the funding decision is made on the figures: sufficient only when the unobligated requisition balance covers the increase', async () => {
+  const id = await umtCase();
+  await post(avery.token, `/api/work/items/${id}/claim`, {});
+  const decide = (choice: string) => entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice, rationale: 'Read on the requisition in DAI.', step: 'funding_decision' });
+
+  // No figures yet: the comparison cannot be made, and only referring it for review is open.
+  let r = await decide('funding_sufficient');
+  assert.equal(r.status, 409); assert.equal(r.body.code, 'evidence_required');
+  assert.deepEqual(r.body.missing, ['the candidate adjustment', 'the unobligated requisition balance']);
+
+  // An increase of $2,775.00 against a balance of $1,500.00: short by $1,275.00, so the requisition is amended first.
+  await readyToDecide(avery.token, id, '1,500.00');
+  r = await decide('funding_sufficient');
+  assert.equal(r.status, 409, JSON.stringify(r.body)); assert.equal(r.body.code, 'decision_not_supported');
+  assert.match(r.body.error, /\$1,500\.00\) is \$1,275\.00 short of the increase \(\$2,775\.00\): amend the requisition first/);
+  assert.deepEqual(r.body.allowed, ['amend_requisition', 'refer_for_review']);
+  r = await decide('amend_requisition');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const rested = JSON.parse(r.body.event.body).rested_on;
+  assert.deepEqual({ adjustment: rested.adjustment_cents, balance: rested.unobligated_cents, covers: rested.covers, short: rested.shortfall_cents }, { adjustment: 277_500, balance: 150_000, covers: false, short: 127_500 }, 'the decision carries the figures it rested on');
+  let d = await detail(avery.token, id);
+  assert.equal(d.case.progress.steps.find((s: any) => s.key === 'amend_requisition').status, 'current', 'the amendment is now a step of this case');
+
+  // A balance that covers it to the cent is sufficient, and no amendment is needed.
+  const exact = await umtCase();
+  await post(avery.token, `/api/work/items/${exact}/claim`, {});
+  await readyToDecide(avery.token, exact, '2,775.00');
+  r = await entry(avery.token, exact, { kind: 'decision', decision: 'funding_decision', choice: 'funding_sufficient', rationale: 'The balance covers the increase.', step: 'funding_decision' });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(JSON.parse(r.body.event.body).rested_on.covers, true);
+  d = await detail(avery.token, exact);
+  assert.equal(d.case.progress.steps.find((s: any) => s.key === 'funding_decision').status, 'done');
+  assert.equal(d.case.progress.steps.find((s: any) => s.key === 'amend_requisition').status, 'skipped');
+
+  // The figures move after the decision: a later reading of the balance no longer covers it, and the decision says so.
+  await entry(avery.token, exact, { kind: 'observation', field: 'requisition_funding', amount: '2,000.00', system: 'DAI', step: 'record_funding' });
+  d = await detail(avery.token, exact);
+  const stale = d.case.progress.steps.find((s: any) => s.key === 'funding_decision');
+  assert.equal(stale.status, 'attention');
+  assert.match(stale.note, /The figures no longer support this decision\..*\$775\.00 short.*Decide again\./);
+});
+
+test('a zero or downward adjustment stops the case: it is referred for review, never funded or amended', async () => {
+  const id = await umtCase();
+  await post(avery.token, `/api/work/items/${id}/claim`, {});
+  for (const body of [
+    { kind: 'observation', field: 'umt_amount', amount: '300.00', system: 'DAI', step: 'identify' },
+    { kind: 'observation', field: 'current_award', amount: '10,000.00', system: 'DAI', step: 'research_award' },
+    { kind: 'observation', field: 'invoice_amount', amount: '9,700.00', system: 'DAI', reference: 'INV-Z', step: 'research_award' },
+    { kind: 'observation', field: 'requisition_funding', amount: '50,000.00', system: 'DAI', step: 'record_funding' },
+  ]) assert.equal((await entry(avery.token, id, body)).status, 201);
+  assert.equal((await post(avery.token, `/api/work/items/${id}/calculate`)).status, 201);
+  for (const choice of ['funding_sufficient', 'amend_requisition']) {
+    const r = await entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice, rationale: 'The balance is ample.' });
+    assert.equal(r.status, 409, `${choice}: ${JSON.stringify(r.body)}`);
+    assert.equal(r.body.code, 'decision_not_supported');
+    assert.match(r.body.error, /The candidate adjustment is zero, which is not an increase to fund\. Stop and refer it for review\./);
+    assert.deepEqual(r.body.allowed, ['refer_for_review']);
+  }
+  const referred = await entry(avery.token, id, { kind: 'decision', decision: 'funding_decision', choice: 'refer_for_review', rationale: 'Invoices and the UMT amount equal the award; nothing to increase.' });
+  assert.equal(referred.status, 201, JSON.stringify(referred.body));
+  const d = await detail(avery.token, id);
+  assert.equal(d.case.progress.steps.find((s: any) => s.key === 'funding_decision').note, 'Referred for review.');
+
+  const at = (seq: number, kind: string, body: Record<string, unknown>): CaseEvent => ({ id: `e${seq}`, kind, actor_id: 'a', occurred_at: `2026-12-0${seq}T12:00:00.000Z`, supersedes_id: null, seq, body });
+  const downward = fundingTest([
+    at(1, 'observation', { field: 'requisition_funding', amount_cents: 9_999_999 }),
+    at(2, 'calculation', { formula: 'umt2way_award_adjustment', adjustment_cents: -1, inputs: [] }),
+  ]);
+  assert.ok(downward.ok);
+  assert.deepEqual(downward.allowed, ['refer_for_review'], 'however large the balance');
+});
+
+test('every invoice billed counts, one not yet posted is flagged pending, and the same invoice read again counts once', async () => {
+  const id = await umtCase();
+  await post(avery.token, `/api/work/items/${id}/claim`, {});
+  for (const body of [
+    { kind: 'observation', field: 'umt_amount', amount: '$4,300.00', system: 'DAI', step: 'identify' },
+    { kind: 'observation', field: 'current_award', amount: '91,250', system: 'DAI', step: 'research_award' },
+    { kind: 'observation', field: 'pending_invoice_amount', amount: '44,725.00', system: 'WAWF', reference: 'INV-B', step: 'research_award' },
+  ]) assert.equal((await entry(avery.token, id, body)).status, 201);
+  let d = await detail(avery.token, id);
+  assert.equal(d.case.progress.steps.find((s: any) => s.key === 'research_award').status, 'done', 'an invoice that has only been billed is still an invoice on the line');
+  let calc = JSON.parse((await post(avery.token, `/api/work/items/${id}/calculate`)).body.body);
+  assert.equal(calc.invoice_total_cents, 4_472_500);
+  assert.equal(calc.pending_invoice_cents, 4_472_500);
+  assert.equal(calc.pending_invoices, 1);
+
+  await entry(avery.token, id, { kind: 'observation', field: 'invoice_amount', amount: '45,000.00', system: 'DAI', reference: 'INV-A', step: 'research_award' });
+  calc = JSON.parse((await post(avery.token, `/api/work/items/${id}/calculate`)).body.body);
+  assert.equal(calc.invoice_total_cents, 8_972_500, 'posted and pending both count');
+  assert.equal(calc.adjustment_cents, 277_500);
+  assert.deepEqual({ cents: calc.pending_invoice_cents, n: calc.pending_invoices }, { cents: 4_472_500, n: 1 });
+  assert.ok(calc.inputs.some((i: any) => /\(INV-B\), not yet posted$/.test(i.label)), 'the pending one is named as pending among the inputs');
+  d = await detail(avery.token, id);
+  assert.equal(d.case.latest_calculation.pending_invoices, 1, 'and the case page is told');
+
+  // It posts: read again under the same number, on this one award, it is the same invoice, now posted.
+  await entry(avery.token, id, { kind: 'observation', field: 'invoice_amount', amount: '44,725.00', system: 'DAI', reference: 'inv-b', step: 'research_award' });
+  d = await detail(avery.token, id);
+  assert.equal(d.case.latest_calculation.stale, true, 'the earlier figure no longer describes the case');
+  calc = JSON.parse((await post(avery.token, `/api/work/items/${id}/calculate`)).body.body);
+  assert.equal(calc.invoice_total_cents, 8_972_500, 'counted once');
+  assert.equal(calc.pending_invoices, undefined);
+  assert.equal(calc.pending_invoice_cents, undefined);
+
+  // A case begun before 0.3.0 has no such field, so nothing is recorded as pending there.
+  const old = await umtCase(undefined, '0.2.0');
+  await post(avery.token, `/api/work/items/${old}/claim`, {});
+  assert.equal((await detail(avery.token, old)).case.procedure.steps.find((s: any) => s.key === 'research_award').fields.some((f: any) => f.key === 'pending_invoice_amount'), false);
+});
+
+test('the case page is told what a 2-Way UMT resolves on, and which line and kind of line it is', async () => {
+  const id = await umtCase();
+  await post(avery.token, `/api/work/items/${id}/claim`, {});
+  const d = await detail(avery.token, id);
+  assert.deepEqual(d.case.resolution.checks.map((c: any) => c.check), ['condition_cleared']);
+  assert.equal(d.case.resolution.checks[0].label, 'The line is gone from the next UMT report');
+  assert.deepEqual(d.case.resolution.needs.map((c: any) => c.check), ['invoice_posted', 'payment_matched']);
+  const keys = d.case.procedure.steps.map((s: any) => s.key);
+  assert.ok(keys.indexOf('verify_invoice') < keys.indexOf('verify_matched') && keys.indexOf('verify_matched') < keys.indexOf('verify_cleared'));
+  assert.equal(d.case.procedure.steps.find((s: any) => s.key === 'submit_modification').gate, 'funds_check_passed');
+
+  // A supply line counts units, a service line dollars: which one this is is recorded, never guessed.
+  assert.equal((await entry(avery.token, id, { kind: 'observation', field: 'line_type', value_text: 'both', step: 'identify' })).status, 400);
+  const line = await entry(avery.token, id, { kind: 'observation', field: 'line_type', value_text: 'service', step: 'identify' });
+  assert.equal(line.status, 201, JSON.stringify(line.body));
+  assert.equal(JSON.parse(line.body.event.body).display, 'Service line (quantities are dollars)');
+  assert.equal((await entry(avery.token, id, { kind: 'observation', field: 'po_line', value_text: '0002', step: 'identify' })).status, 201);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Who resolves a verified case (ADR-0062).
+
+/** A case with all three results verified by whoever holds it. */
+async function verifiedCase(token: string) {
+  const id = await umtCase();
+  await post(token, `/api/work/items/${id}/claim`, {});
+  await verifyUmtPrerequisites(app, token, id);
+  const v = await entry(token, id, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 2026-12-01: line no longer listed', step: 'verify_cleared' });
+  assert.equal(v.status, 201, JSON.stringify(v.body));
+  return id;
+}
+const settings = (work: Record<string, unknown>) => app.call('PATCH', '/api/orgs/G8/configuration/settings', { token: op.token, body: { work } });
+const closing = (id: string) => (app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'work_closed' AND entity_id = ? ORDER BY seq DESC LIMIT 1").get(id) as { detail: string }).detail;
+
+test('whoever verified a case’s outcome does not also resolve it: a second person does', async () => {
+  const id = await verifiedCase(avery.token);
+  let d = await detail(avery.token, id);
+  assert.equal(d.case.resolution.met.ok, true);
+  assert.equal(d.case.resolution.verified_by, avery.id);
+  assert.deepEqual(d.case.resolution.second_person, { required: true, you_verified: true });
+
+  const own = await post(avery.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Verified cleared.' });
+  assert.equal(own.status, 403, JSON.stringify(own.body)); assert.equal(own.body.code, 'second_person_required');
+  const byEdit = await app.call('PATCH', `/api/work/items/${id}`, { token: avery.token, body: { state: 'resolved' } });
+  assert.equal(byEdit.status, 403, 'the generic edit is no way round it'); assert.equal(byEdit.body.code, 'second_person_required');
+  assert.notEqual((await detail(avery.token, id)).case.stage, 'resolved');
+
+  assert.deepEqual((await detail(chen.token, id)).case.resolution.second_person, { required: true, you_verified: false });
+  const closed = await post(chen.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Checked the report and the match: cleared.' });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  d = await detail(avery.token, id);
+  assert.equal(d.case.resolution.self_resolved, false);
+  const resolved = d.case.events.find((e: any) => e.kind === 'resolved');
+  assert.equal(resolved.actor_id, chen.id);
+  assert.equal(resolved.body.self_resolved, undefined);
+  assert.equal(closing(id), 'resolved');
+
+  // The result that stands is the one that counts: checked again by a second person, the first may close it.
+  const again = await verifiedCase(avery.token);
+  assert.equal((await post(avery.token, `/api/work/items/${again}/handoff`, { to_user_id: chen.id, note: 'Please check the next report yourself.' })).status, 200);
+  assert.equal((await entry(chen.token, again, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 2026-12-02: still not listed', step: 'verify_cleared' })).status, 201);
+  assert.equal((await post(chen.token, `/api/work/items/${again}/stage`, { stage: 'resolved' })).body.code, 'second_person_required', 'now Chen is the one who verified it');
+  assert.equal((await post(avery.token, `/api/work/items/${again}/stage`, { stage: 'resolved', reason: 'Chen re-checked it.' })).status, 200);
+});
+
+test('a Unit Instance may let the same person resolve, and the case then says so for good', async () => {
+  const before = await verifiedCase(avery.token);
+  const off = await settings({ resolveBySecondPerson: false });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal(off.body.work.resolveBySecondPerson, false);
+  const said = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'unit_settings_updated' ORDER BY seq DESC LIMIT 1").get() as { detail: string };
+  assert.match(said.detail, /who resolves a verified case: a second person → the same person may/);
+  let viaStage = '';
+  let viaEdit = '';
+  try {
+    assert.deepEqual((await detail(avery.token, before)).case.resolution.second_person, { required: false, you_verified: true });
+    viaStage = before;
+    const own = await post(avery.token, `/api/work/items/${viaStage}/stage`, { stage: 'resolved', reason: 'Verified cleared.' });
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+    viaEdit = await verifiedCase(avery.token);
+    assert.equal((await app.call('PATCH', `/api/work/items/${viaEdit}`, { token: avery.token, body: { state: 'resolved' } })).status, 200);
+    for (const id of [viaStage, viaEdit]) {
+      const d = await detail(chen.token, id);
+      assert.equal(d.case.resolution.self_resolved, true, 'anyone who opens it is told');
+      assert.equal(d.case.events.find((e: any) => e.kind === 'resolved').body.self_resolved, true, 'it is on the sealed history');
+      assert.equal(d.case.integrity.status, 'verified');
+      assert.match(closing(id), /^resolved; resolved by the person who verified its outcome$/, 'and in the audit trail');
+    }
+  } finally {
+    assert.equal((await settings({ resolveBySecondPerson: true })).status, 200);
+  }
+  // Turning the rule back on does not unsay it.
+  assert.equal((await detail(chen.token, viaStage)).case.resolution.self_resolved, true);
+  // Reopened and closed by somebody else, it stands on a second person's word, and says that.
+  assert.equal((await post(chen.token, `/api/work/items/${viaStage}/stage`, { stage: 'researching', reason: 'Looking at it again.' })).status, 200);
+  assert.equal((await detail(chen.token, viaStage)).case.resolution.self_resolved, false, 'not resolved, so not self-resolved');
+  assert.equal((await post(avery.token, `/api/work/items/${viaStage}/stage`, { stage: 'resolved' })).body.code, 'second_person_required');
+  assert.equal((await post(chen.token, `/api/work/items/${viaStage}/stage`, { stage: 'resolved', reason: 'Confirmed.' })).status, 200);
+  assert.equal((await detail(chen.token, viaStage)).case.resolution.self_resolved, false);
+
+  // A case resolved before the rule existed says so as well: it is read from the history, not from a flag.
+  const at = (seq: number, kind: string, actor: string, body: Record<string, unknown> = {}): CaseEvent => ({ id: `h${seq}`, kind, actor_id: actor, occurred_at: `2026-0${seq}-01T12:00:00.000Z`, supersedes_id: null, seq, body });
+  const old = [at(1, 'verification', 'a', { check: 'condition_cleared', result: 'verified' }), at(2, 'resolved', 'a')];
+  assert.deepEqual(selfResolved(UMT_2WAY_V020, old), { resolver: 'a', verifier: 'a', self: true });
+  assert.equal(selfResolved(UMT_2WAY_V020, [old[0], at(2, 'resolved', 'b')])!.self, false);
+  assert.equal(selfResolved(UMT_2WAY_V020, [...old, at(3, 'reopened', 'b')]), null);
+});
+
+test('work on one person’s own list has no second person to ask: its owner resolves it, and it says so', async () => {
+  const made = await post(avery.token, '/api/work/items', { title: 'Own 2-Way UMT practice case', reference: 'SYN-OWN-1', visibility: 'private' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.id as string;
+  assert.equal((await post(avery.token, `/api/work/items/${id}/procedure`, { key: UMT_2WAY.key })).status, 200);
+  await verifyUmtPrerequisites(app, avery.token, id);
+  assert.equal((await entry(avery.token, id, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 2026-12-01', step: 'verify_cleared' })).status, 201);
+  assert.deepEqual((await detail(avery.token, id)).case.resolution.second_person, { required: false, you_verified: true });
+  assert.equal((await post(avery.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Cleared.' })).status, 200);
+  assert.equal((await detail(avery.token, id)).case.resolution.self_resolved, true);
 });

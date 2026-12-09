@@ -45,6 +45,8 @@ export function ProcedurePanel({ procedure, progress, active, resolution, onPick
       <details className="border-t border-line px-5 py-3 text-xs text-ink-3">
         <summary className="cursor-pointer font-medium text-ink-2">Source: {AUTHORITY_LABEL[procedure.authority]}</summary>
         <p className="mt-2">{procedure.source}</p>
+        {procedure.validated_by && <p className="mt-2">Validated by {procedure.validated_by.charAt(0).toLowerCase() + procedure.validated_by.slice(1)}{procedure.reviewed ? `, ${procedure.reviewed}` : ''}.</p>}
+        {procedure.applies && <p className="mt-2">Applies to: {procedure.applies.charAt(0).toLowerCase() + procedure.applies.slice(1)}</p>}
         {procedure.references?.length ? <div className="mt-2 flex flex-wrap gap-1">{procedure.references.map((r) => <span key={r} className="cite">{r}</span>)}</div> : null}
         <ul className="mt-2 list-disc space-y-1 pl-4">{procedure.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
       </details>

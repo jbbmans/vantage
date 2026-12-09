@@ -182,8 +182,9 @@ test('a Vantage Administrator puts official guidance on file for every Unit Inst
 test('a resolved, verified case becomes an example only at the hands of another leader, and is offered only to its readers', async () => {
   const id = ids['OB-2'];
   assert.equal((await post(op.token, `/api/work/items/${id}/procedure`, { key: 'udou_research' })).status, 200);
-  assert.equal((await post(snco.token, `/api/work/items/${id}/claim`)).status, 200);
-  const entry = (body: Record<string, unknown>) => post(snco.token, `/api/work/items/${id}/entries`, body);
+  // An analyst works it and verifies the outcome; a second person, here the SNCO, checks that and closes it.
+  assert.equal((await post(nco.token, `/api/work/items/${id}/claim`)).status, 200);
+  const entry = (body: Record<string, unknown>) => post(nco.token, `/api/work/items/${id}/entries`, body);
   assert.equal((await entry({ kind: 'decision', decision: 'udou_cause', choice: 'valid_back_order', rationale: 'Vendor confirms the balance ships in December.', step: 'cause' })).status, 201);
   assert.equal((await entry({ kind: 'verification', check: 'balance_validated', result: 'verified', reference: 'Vendor email 2026-11-01', step: 'verify_valid' })).status, 201);
   const resolved = await post(snco.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Validated as a back-order.' });

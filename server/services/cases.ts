@@ -12,7 +12,7 @@ import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, RESEARCH_KINDS, type Pro
 import { entrySchema, stageChangeSchema, handoffSchema, type EntryInput } from '../../shared/caseSchemas.ts';
 import {
   pinnedProcedure, procedureFor, progress, latestFundsCheck, observationCents, stepApplies, isVerified, resolutionMet, resolutionChecks,
-  fieldsOf, calculationState, FORMULAS, PROCEDURES,
+  fieldsOf, calculationState, decisionRule, midSentence, outcomeVerifier, selfResolved, FORMULAS, PROCEDURES,
   type CaseEvent, type Procedure, type ProcedureStep,
 } from '../../shared/procedures.ts';
 import { formatCents } from '../../shared/money.ts';
@@ -20,8 +20,9 @@ import type { CalculationBody, CaseView, FundsCheckBody } from '../../shared/cas
 import type { CaseEntryResult, WorkEventRow as EventRow } from '../../shared/api/work.ts';
 import { parse } from '../lib/http.ts';
 import {
-  getItem, mayClaim, mayReassign, mayResolve, mayProgress, mayAct, readable, readableItem, type WorkItemRow,
+  getItem, mayClaim, mayReassign, mayResolve, mayProgress, mayAct, readable, readableItem, sharedWithUnit, type WorkItemRow,
 } from './work.ts';
+import { unitSettingsOf } from './unitConfig.ts';
 import { diagnosisFor } from './caseDiagnosis.ts';
 import { exampleState } from './caseGuidance.ts';
 import { replayedWorkRequest, workRequestKey, type WorkRequest } from './workRequests.ts';
@@ -72,15 +73,44 @@ type CaseRow = WorkItemRow & { stage?: string | null; procedure_key?: string | n
 
 export const procedureOf = (row: Pick<CaseRow, 'procedure_key' | 'procedure_version'>) => pinnedProcedure(row.procedure_key, row.procedure_version);
 
-export function assertMayResolveCase(ctx: AppContext, row: CaseRow) {
-  if (!row.procedure_key) return;
+/**
+ * Whether a second person resolves this case (ADR-0062): work shared with a unit, in a Unit Instance that has not
+ * turned the rule off. Work nobody else can open has no second person to ask, so the rule cannot apply to it.
+ */
+export function secondPersonResolves(ctx: AppContext, row: Pick<WorkItemRow, 'unit_id' | 'visibility'>): boolean {
+  if (!sharedWithUnit(row)) return false;
+  const org = orgOfUnit(ctx, row.unit_id!);
+  return org ? unitSettingsOf(ctx, org).work.resolveBySecondPerson : true;
+}
+
+/** What the trail says of a resolution by the person who verified its outcome. */
+export const SELF_RESOLVED_DETAIL = 'resolved by the person who verified its outcome';
+
+/** What a resolution rests on: who verified the outcome, and whether whoever resolves is that same person. */
+export interface ResolutionFacts { verifierId: string | null; selfResolved: boolean }
+
+/**
+ * A case that follows a procedure resolves on evidence: its outcome verified, and every check the procedure also needs.
+ * Whoever verified the outcome does not also resolve it where a second person resolves; where the same person may, the
+ * resolution says so on the case's history (the caller writes what this returns).
+ */
+export function assertMayResolveCase(ctx: AppContext, row: CaseRow, user: Pick<SessionUser, 'id'>): ResolutionFacts {
+  if (!row.procedure_key) return { verifierId: null, selfResolved: false };
   const pinned = procedureOf(row);
   const events = caseEventsOf(eventsFor(ctx, row.id));
-  const met = pinned.procedure ? resolutionMet(pinned.procedure, events) : { ok: isVerified(events, 'condition_cleared'), check: 'condition_cleared' };
+  const met = resolutionMet(pinned.procedure, events);
   if (!met.ok) {
-    const needed = resolutionChecks(pinned.procedure).map((r) => r.label.toLowerCase()).join(', or ');
+    // What is still to verify: the outcome itself unless it already is, then each check the procedure also needs.
+    const outcome = met.check ? [] : [resolutionChecks(pinned.procedure).map((r) => midSentence(r.label)).join(', or ')];
+    const needed = [...outcome, ...met.missing.map((r) => midSentence(r.label))].join('; and ');
     throw conflict(`Verify the outcome before resolving this: ${needed}.`, 'verification_required');
   }
+  const verifierId = outcomeVerifier(pinned.procedure, events);
+  const self = Boolean(verifierId) && verifierId === user.id;
+  if (self && secondPersonResolves(ctx, row)) {
+    throw forbidden('You verified this outcome, so someone else resolves it. Ask another analyst who may resolve work to check it and close it.', 'second_person_required');
+  }
+  return { verifierId, selfResolved: self };
 }
 
 export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: CaseRow): CaseView {
@@ -95,9 +125,14 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
   const calc = calcEvents.at(-1) || null;
   const funds = latestFundsCheck(caseEvents);
   const superseded = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
+  const verifiedBy = procedure || row.procedure_key ? outcomeVerifier(procedure, caseEvents) : null;
   const resolution = procedure || row.procedure_key ? {
     checks: resolutionChecks(procedure),
+    needs: procedure?.resolveNeeds ?? [],
     met: resolutionMet(procedure, caseEvents),
+    verified_by: verifiedBy,
+    second_person: { required: secondPersonResolves(ctx, row), you_verified: Boolean(verifiedBy) && verifiedBy === user.id },
+    self_resolved: stage === 'resolved' ? Boolean(selfResolved(procedure, caseEvents)?.self) : false,
   } : null;
   return {
     stage,
@@ -256,10 +291,20 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
         if (decisionStep?.requires && !isVerified(events, decisionStep.requires.check)) {
           throw conflict(decisionStep.requires.message, 'evidence_required');
         }
+        // A decision the figures settle is made on the figures: what they do not support is refused, and the decision
+        // carries the figures it rested on, so a reviewer reads the comparison and not only the choice.
+        const rule = decisionRule(decisionStep, events);
+        if (rule) {
+          if (!rule.allowed.includes(input.choice)) {
+            throw conflict(rule.reason, rule.ok ? 'decision_not_supported' : 'evidence_required', rule.ok ? { allowed: rule.allowed } : { allowed: rule.allowed, missing: rule.missing });
+          }
+          payload.rule = decisionStep!.rule;
+          if (rule.ok) payload.rested_on = { adjustment_cents: rule.adjustment_cents, unobligated_cents: rule.unobligated_cents, covers: rule.covers, shortfall_cents: rule.shortfall_cents, calculation_id: rule.calculation_id, funding_id: rule.funding_id };
+        }
         break;
       }
       case 'action_submitted': {
-        if (step?.gate === 'funds_check') {
+        if (step?.gate) {
           // A failed or inconclusive control cannot silently permit submission.
           const check = latestFundsCheck(events);
           const result = check?.body.result as string | undefined;
@@ -268,6 +313,10 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
               !check ? 'Record the funds check before submitting.' : `The latest funds check is ${result}. Resolve it and record a new check before submitting.`,
               'control_not_passed',
             );
+          }
+          // The strict gate takes PASSED and nothing else: a warning cannot be acknowledged past it by anyone.
+          if (result === 'WARNING' && step.gate === 'funds_check_passed') {
+            throw conflict('The latest funds check returned a warning. Only a PASSED check permits submission: resolve the warning and record a new check.', 'control_not_passed');
           }
           if (result === 'WARNING' && !input.control_acknowledgement) {
             throw conflict('The latest funds check returned a warning. Say what the warning was and why submission is still right.', 'control_warning', { fieldErrors: { control_acknowledgement: 'Required after a warning.' } });
@@ -320,7 +369,7 @@ export function moveStage(
   row: CaseRow,
   actorId: string | null,
   to: Stage,
-  opts: { reason: string | null; category: WaitingCategory | null; expectedBy?: string | null; correlationId?: string | null },
+  opts: { reason: string | null; category: WaitingCategory | null; expectedBy?: string | null; correlationId?: string | null; selfResolved?: boolean },
 ) {
   const from = stageOf(row);
   const at = now();
@@ -332,7 +381,8 @@ export function moveStage(
   if (to === 'waiting' && (from !== 'waiting' || opts.category !== row.waiting_category)) {
     appendEvent(ctx, { item: row, actorId, kind: 'waiting_started', body: { category: opts.category, expected_by: opts.expectedBy ?? null }, correlationId: opts.correlationId });
   }
-  if (to === 'resolved') appendEvent(ctx, { item: row, actorId, kind: 'resolved', body: { reason: opts.reason }, correlationId: opts.correlationId });
+  // A resolution by whoever verified the outcome says so on the sealed history, where no later setting can unsay it.
+  if (to === 'resolved') appendEvent(ctx, { item: row, actorId, kind: 'resolved', body: { reason: opts.reason, ...(opts.selfResolved ? { self_resolved: true } : {}) }, correlationId: opts.correlationId });
   if (CLOSED_STAGES.has(from) && !CLOSED_STAGES.has(to)) appendEvent(ctx, { item: row, actorId, kind: 'reopened', body: { reason: opts.reason }, correlationId: opts.correlationId });
 
   const waiting = to === 'waiting';
@@ -400,13 +450,13 @@ export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id
     if (to === 'waiting' && !input.waiting_category) throw badRequest('Say what the work is waiting on.', { fieldErrors: { waiting_category: 'Required.' } });
     if (to === 'blocked' && !input.reason) throw badRequest('Say what is blocking it.', { fieldErrors: { reason: 'Required.' } });
     if (to === 'not_applicable' && row.procedure_key && !input.reason) throw badRequest('Say why this does not apply.', { fieldErrors: { reason: 'Required.' } });
-    if (to === 'resolved') assertMayResolveCase(ctx, row);
+    const facts = to === 'resolved' ? assertMayResolveCase(ctx, row, user) : null;
     const returning = isReturn(from, to);
     if (returning && row.claimed_by !== user.id && !input.reason) {
       throw badRequest('Say what needs correcting.', { fieldErrors: { reason: 'Required.' } });
     }
-    moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null });
-    if (closing || reopening) audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: to });
+    moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null, selfResolved: facts?.selfResolved });
+    if (closing || reopening) audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${to}; ${SELF_RESOLVED_DETAIL}` : to });
     if (returning) tellReturned(ctx, user, row);
     if (closing) caseClosed(ctx, user, row, to);
     return getItem(ctx, id)!;

@@ -398,3 +398,47 @@ test('the standard duty list skips a type the Unit Instance already has under it
   const names = ((await get(lead, '/api/orgs/G3/configuration')).body.dutyTypes as Array<{ name: string }>).map((d) => d.name);
   assert.equal(names.filter((n) => n === 'Barracks Duty').length, 1);
 });
+
+test('who resolves a verified case is a Unit Instance setting: on unless a Unit Manager turns it off, kept in its history, and a file that turns it off says so', async () => {
+  const um = org.admin!.token;
+  const rule = async (token: string, orgId: string) => (await get(token, `/api/orgs/${orgId}/configuration`)).body.settings.work.resolveBySecondPerson;
+  assert.equal(DEFAULT_UNIT_SETTINGS.work.resolveBySecondPerson, true);
+  assert.equal(await rule(um, 'G8'), true, 'on until somebody turns it off');
+  assert.equal(normalizeUnitSettings({ work: { resolveBySecondPerson: 'no' } }).work.resolveBySecondPerson, true, 'only a stored false turns it off');
+  assert.equal(normalizeUnitSettings({ work: { resolveBySecondPerson: false } }).work.resolveBySecondPerson, false);
+
+  const path = '/api/orgs/G8/configuration/settings';
+  assert.equal((await patch(um, path, { work: { resolveBySecondPerson: 'no' } })).status, 400);
+  // Signed in afresh: earlier tests in this file end sessions.
+  for (const username of ['cfgrec', 'cfgaud', 'cfgmarine']) {
+    const refused = await patch(await login(username), path, { work: { resolveBySecondPerson: false } });
+    assert.ok([403, 404].includes(refused.status), `only whoever configures the Unit Instance: ${refused.status} ${JSON.stringify(refused.body)}`);
+  }
+  assert.equal(await rule(um, 'G8'), true);
+
+  const hours = (await get(um, '/api/orgs/G8/configuration')).body.settings.work.claimExpiryHours;
+  const off = await patch(um, path, { work: { resolveBySecondPerson: false } });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.deepEqual(off.body.work, { claimExpiryHours: hours, resolveBySecondPerson: false }, 'the other work setting is left as it was');
+  assert.match(lastAudit('unit_settings_updated')!.detail, /who resolves a verified case: a second person → the same person may/);
+  assert.equal(await rule(g1lead.token, 'G1'), true, 'G1 keeps its own');
+  const history = await get(um, '/api/orgs/G8/settings/history?setting=resolveBySecondPerson');
+  assert.equal(history.status, 200, JSON.stringify(history.body));
+  assert.deepEqual([history.body.changes[0].before, history.body.changes[0].after], [true, false]);
+  assert.equal((await patch(um, path, { work: { claimExpiryHours: hours } })).body.work.resolveBySecondPerson, false, 'saving the other setting does not turn it back on');
+
+  // The configuration file carries it. Brought into another Unit Instance, turning the rule off is a line of its own.
+  const exported = (await get(um, '/api/orgs/G8/configuration/export')).body;
+  assert.equal(exported.settings.work.resolveBySecondPerson, false);
+  const file = { ...exported, billets: [], dutyTypes: [], trainingRequirements: [], errorReportTypes: [], scoringPolicies: [] };
+  const plan = await post(g1lead.token, '/api/orgs/G1/configuration/import', file);
+  assert.equal(plan.status, 200, JSON.stringify(plan.body));
+  assert.ok(plan.body.lines.some((l: { kind: string; label: string }) => l.kind === 'setting' && l.label === 'Whoever verified a case may also resolve it (a second person is no longer required)'), JSON.stringify(plan.body.lines));
+  assert.equal(await rule(g1lead.token, 'G1'), true, 'a plan changes nothing');
+  // A file that says nothing of the rule leaves it as it is here.
+  const silent = await post(g1lead.token, '/api/orgs/G1/configuration/import', { ...file, settings: { work: { claimExpiryHours: exported.settings.work.claimExpiryHours } } });
+  assert.ok(!silent.body.lines.some((l: { label: string }) => /resolve/i.test(l.label)), JSON.stringify(silent.body.lines));
+
+  assert.equal((await patch(um, path, { work: { resolveBySecondPerson: true } })).status, 200);
+  assert.equal(await rule(um, 'G8'), true);
+});

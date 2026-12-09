@@ -9,8 +9,9 @@ export function ResearchField({ f, have, value, reference, notShown, onValue, on
   onValue: (v: string) => void; onReference: (v: string) => void; onNotShown: (v: boolean) => void;
   extra?: Array<{ amount: string; reference: string }>; setExtra?: (fn: (p: Array<{ amount: string; reference: string }>) => Array<{ amount: string; reference: string }>) => void;
 }) {
-  const label = have.length && f.multiple ? `Another ${f.label.toLowerCase()}` : f.label;
-  const showInput = !have.length || f.multiple;
+  const repeats = Boolean(f.multiple || f.again);
+  const label = have.length && repeats ? `Another ${f.label.toLowerCase()}` : f.label;
+  const showInput = !have.length || repeats;
   return (
     <div>
       {have.length > 0 && (
@@ -21,7 +22,7 @@ export function ResearchField({ f, have, value, reference, notShown, onValue, on
         </p>
       )}
       {showInput && (
-        <div className={cn('grid grid-cols-1 gap-2', f.multiple && 'sm:grid-cols-[1fr_12rem]', f.allowNotShown && 'sm:grid-cols-[1fr_auto]')}>
+        <div className={cn('grid grid-cols-1 gap-2', repeats && 'sm:grid-cols-[1fr_12rem]', f.allowNotShown && 'sm:grid-cols-[1fr_auto]')}>
           <Field label={<>{label}{f.optional && <span className="ml-1.5 text-xs font-normal text-ink-3">optional</span>}</>} hint={f.hint || (f.money ? 'As shown, e.g. 45,000.00' : undefined)}>
             {f.options
               ? <Select value={value} onValueChange={onValue} placeholder="Choose" options={f.options.map((o) => ({ value: o.key, label: o.label }))} />
@@ -29,7 +30,7 @@ export function ResearchField({ f, have, value, reference, notShown, onValue, on
                 ? <NumberInput value={notShown ? '' : value} disabled={notShown} onChange={(e) => onValue(e.target.value)} placeholder={notShown ? 'Not shown' : f.quantity ? '0' : '0.00'} />
                 : <Input value={value} onChange={(e) => onValue(e.target.value)} />}
           </Field>
-          {f.multiple && <Field label="Reference"><Input value={reference} onChange={(e) => onReference(e.target.value)} placeholder="Invoice number" /></Field>}
+          {repeats && <Field label={f.referenceLabel || 'Reference'}><Input value={reference} onChange={(e) => onReference(e.target.value)} placeholder="Invoice number" /></Field>}
           {f.allowNotShown && (
             <label className="flex cursor-pointer items-center gap-1.5 self-end pb-2.5 text-xs text-ink-3" title="The report shows a dash. That is recorded as its own fact, not as zero.">
               <input type="checkbox" checked={notShown} onChange={(e) => onNotShown(e.target.checked)} />Not shown

@@ -26,7 +26,7 @@ import { METHODS, methodFromText, type MethodKey } from './fmra/methods.ts';
 import { WORK_RESPONSIBILITY, responsibilityName, SEPARATION_OF_DUTIES, type WorkResponsibility } from './fmra/roles.ts';
 import { cite, citeText } from './fmra/source.ts';
 import {
-  standing, progress, stepApplies, decisionOf, latestVerification, latestFundsCheck, resolutionChecks, awardShortfall,
+  standing, progress, stepApplies, decisionOf, decisionRule, latestVerification, latestFundsCheck, resolutionChecks, selfResolved, awardShortfall,
   candidateAdjustment, calculationState, FORMULAS, suggestProcedure, PROCEDURES, type CaseEvent, type StepProgress,
 } from './procedures.ts';
 import { PROVENANCE, provenanceOf, type Authority, type Procedure, type ProcedureStep, type ProvenanceTier } from './procedureTypes.ts';
@@ -558,8 +558,14 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
       } else if (step.kind === 'decision' && step !== r.causeStep && step.decision) {
         const d = decisionOf(r.events, step.decision.key);
         const choice = d ? step.decision.choices.find((c) => c.key === d.body.choice) : null;
+        // A decision the figures settle: the comparison as it stands now, worked from the figures on the case.
+        const rule = decisionRule(step, r.events);
+        if (rule?.ok) action.push(derived(rule.reason, 'Set the latest reading of the unobligated requisition balance against the candidate adjustment.', procBasis(step), { evidence: [rule.funding_id, rule.calculation_id] }));
         if (d && d.body.choice !== 'refer_for_review') action.push(fact(`${step.title}: ${choice?.label || d.body.choice}.`, fromOf(input, d), { detail: d.body.rationale || null, evidence: [d.id] }));
         else action.push(decide(`${step.title}.`, d ? `Referred for review${d.body.rationale ? `: ${d.body.rationale}` : '.'}` : step.help.what, { evidence: d ? [d.id] : [] }));
+        if (d && rule?.ok && !rule.allowed.includes(String(d.body.choice))) {
+          action.push(decide(`${step.title} again.`, 'The figures on the case no longer support the decision recorded.', { evidence: [d.id] }));
+        }
       }
     }
     const guards: Array<[string, string]> = [];
@@ -580,13 +586,16 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         else approvals.push(decide(`Approval of “${lower(step.title)}”.`, `An approver decides once it is submitted: submitting it does not approve it, and approval does not post it.${stepRoles(step).length ? ` Prepared by someone holding ${listText(stepRoles(step))}.` : ''}`));
       }
       if (step.kind === 'control') {
-        // The control as Vantage enforces it (recordEntry, action_submitted): PASSED lets the submission go; WARNING lets
-        // it go only with an acknowledgement saying what the warning was and why submission is still right; no check, or
-        // FAILED, NOT_RUN or UNKNOWN, refuses it.
+        // The control as Vantage enforces it (recordEntry, action_submitted): PASSED lets the submission go; no check, or
+        // FAILED, NOT_RUN or UNKNOWN, refuses it. WARNING is refused where the procedure's gate takes PASSED alone, and
+        // elsewhere goes only with an acknowledgement saying what the warning was and why submission is still right.
         const check = latestFundsCheck(r.events);
         const result = check ? String(check.body.result) : null;
+        const strict = plan.steps.some((x) => x.gate === 'funds_check_passed');
         if (check) approvals.push(fact(`Funds check: ${result}.`, fromOf(input, check), { evidence: [check.id] }));
-        if (result === 'WARNING') {
+        if (result === 'WARNING' && strict) {
+          approvals.push(rec(`${step.title}: ${step.help.what}`, procBasis(step), { detail: 'Vantage refuses the submission while the latest check is WARNING: only a PASSED check permits it. Resolve the warning and record a new check.' }));
+        } else if (result === 'WARNING') {
           const relied = [...r.events].reverse().find((e) => e.kind === 'action_submitted' && e.body.funds_check_id === check!.id && e.body.control_acknowledgement);
           if (relied) approvals.push(fact(`The warning was acknowledged at submission: “${String(relied.body.control_acknowledgement)}”`, fromOf(input, relied), { evidence: [relied.id] }));
           else approvals.push(decide('Whether to submit against the funds check’s warning.', 'Vantage accepts the submission against a warning only with an acknowledgement: what the warning was and why submission is still right. Or resolve it and record a new check.', { evidence: [check!.id] }));
@@ -656,11 +665,23 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
       if (v?.body.result === 'verified') resolution.push(fact(`Met: ${lower(check.label)}.`, fromOf(input, v), { evidence: [v.id] }));
       else if (!met) resolution.push(rec(`Resolve when: ${lower(check.label)}.`, procBasis(), { detail: r.trusted ? 'Vantage refuses to resolve the case before one of these is verified.' : null }));
     }
+    // What the procedure needs verified besides the outcome itself: each is met or still asked for, never assumed.
+    for (const need of plan.resolveNeeds ?? []) {
+      const v = latestVerification(r.events, need.check);
+      const needStep = plan.steps.find((x) => x.kind === 'verification' && x.check === need.check);
+      if (v?.body.result === 'verified') resolution.push(fact(`Met: ${lower(need.label)}.`, fromOf(input, v), { evidence: [v.id] }));
+      else resolution.push(rec(`Resolve only when, as well: ${lower(need.label)}.`, procBasis(needStep), { detail: r.trusted ? 'Vantage refuses to resolve the case until this is verified too.' : null }));
+    }
     if (r.issue === 'umt' || r.issue === 'umt_2way') resolution.push(rec(`Done means: ${UMT_COMPLETION.join(' ')}`, fmrac(citeText(UMT.cite)), { detail: 'Editorial completion criteria drawn from the reference.' }));
   }
   const resolved = input.item.stage === 'resolved' ? [...r.events].reverse().find((e) => e.kind === 'resolved') : null;
-  if (resolved) resolution.push(fact('The case is resolved.', fromOf(input, resolved), { evidence: [resolved.id] }));
-  else if (input.item.stage === 'resolved') {
+  if (resolved) {
+    resolution.push(fact('The case is resolved.', fromOf(input, resolved), { evidence: [resolved.id] }));
+    // Said wherever the resolution is: the same person verified the outcome and closed the case.
+    if (selfResolved(plan, r.events)?.self) {
+      resolution.push(derived('The person who verified the outcome also resolved the case. No second person checked it.', 'Compared who recorded the verified result with who resolved the case.', null, { evidence: [resolved.id] }));
+    }
+  } else if (input.item.stage === 'resolved') {
     // Closed without Vantage's resolution step: it came in closed, or was closed some other way. It is not asked to be
     // resolved again, and it is never shown as a verified resolution.
     const closedBy = [...r.events].reverse().find((e) => e.kind === 'stage_changed' && e.body.to === 'resolved');

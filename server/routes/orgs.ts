@@ -651,7 +651,7 @@ orgsRouter.patch('/:orgId/training-requirements/:id', inOrg('org.config'), wrap(
 const periods = REPORT_PERIODS as unknown as [PeriodKey, ...PeriodKey[]];
 orgsRouter.patch('/:orgId/configuration/settings', inOrg('org.config'), wrap((req, res) => {
   const body = parse(z.object({
-    work: z.object({ claimExpiryHours: z.number().int() }).partial().optional(),
+    work: z.object({ claimExpiryHours: z.number().int(), resolveBySecondPerson: z.boolean() }).partial().optional(),
     reports: z.object({ defaultPeriod: z.enum(periods) }).partial().optional(),
   }), req.body);
   res.json(updateUnitSettings(req.ctx, req.user, orgOf(req).id, body, ip(req)) satisfies UnitSettings);
@@ -718,7 +718,7 @@ const configurationFile = z.object({
   })).max(2000).default([]),
   errorReportTypes: z.array(z.object({ code: text(20).default(''), name: text(80).trim().min(1), description: text(300).nullish() })).max(500).default([]),
   settings: z.object({
-    work: z.object({ claimExpiryHours: z.number() }).partial().optional(),
+    work: z.object({ claimExpiryHours: z.number(), resolveBySecondPerson: z.boolean() }).partial().optional(),
     reports: z.object({ defaultPeriod: z.enum(periods) }).partial().optional(),
   }).optional(),
   scoringPolicies: z.array(z.object({

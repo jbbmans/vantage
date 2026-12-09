@@ -29,7 +29,7 @@ async function workUmt(page, id, { claim = true, decide = true } = {}) {
   await page.getByLabel('Invoice 2').fill('44,725.00');
   await role(page, 'button', 'Record what you found').click();
   await settle(page);
-  await page.getByLabel('Requisition funding available').fill('1,500.00');
+  await page.getByLabel('Unobligated requisition balance').fill('1,500.00');
   await role(page, 'button', 'Record what you found').click();
   await settle(page);
   await role(page, 'button', 'Calculate the candidate').click();
@@ -175,7 +175,7 @@ async function queue(browser) {
     const tk = take(page, F, 'q-calc');
     await tk.start();
     await tk.click(role(page, 'button', 'Record what you found'), { travel: 0.45, after: 0.1 });
-    await tk.type(page.getByLabel('Requisition funding available'), '1,500.00', { cps: 30 });
+    await tk.type(page.getByLabel('Unobligated requisition balance'), '1,500.00', { cps: 30 });
     await tk.click(role(page, 'button', 'Record what you found'), { travel: 0.4, after: 0.05 });
     tk.until(c.dur * 0.4);
     await tk.click(role(page, 'button', 'Calculate the candidate'), { travel: 0.5, after: 0.1 });

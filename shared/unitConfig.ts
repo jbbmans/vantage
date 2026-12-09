@@ -15,12 +15,20 @@ export const UNIT_SETTING_LIMITS = {
 export const REPORT_PERIODS: readonly PeriodKey[] = PERIOD_OPTIONS.map((p) => p.value);
 
 export interface UnitSettings {
-  work: { claimExpiryHours: number };
+  work: {
+    claimExpiryHours: number;
+    /**
+     * A case one person verified is resolved by another: whoever recorded the verified outcome a resolution rests on
+     * may not also resolve it. On unless a Unit Instance turns it off; off, the same person may, and the case always
+     * says that the person who verified it resolved it.
+     */
+    resolveBySecondPerson: boolean;
+  };
   reports: { defaultPeriod: PeriodKey };
 }
 
 export const DEFAULT_UNIT_SETTINGS: UnitSettings = {
-  work: { claimExpiryHours: UNIT_SETTING_LIMITS.claimExpiryHours.default },
+  work: { claimExpiryHours: UNIT_SETTING_LIMITS.claimExpiryHours.default, resolveBySecondPerson: true },
   reports: { defaultPeriod: DEFAULT_PERIOD },
 };
 
@@ -28,11 +36,15 @@ const clamp = (n: number, { min, max }: { min: number; max: number }) => Math.mi
 
 /** A stored settings object, whatever it holds, as settings within the enterprise limits. */
 export function normalizeUnitSettings(raw: unknown): UnitSettings {
-  const value = (raw && typeof raw === 'object' ? raw : {}) as { work?: { claimExpiryHours?: unknown }; reports?: { defaultPeriod?: unknown } };
+  const value = (raw && typeof raw === 'object' ? raw : {}) as { work?: { claimExpiryHours?: unknown; resolveBySecondPerson?: unknown }; reports?: { defaultPeriod?: unknown } };
   const hours = Number(value.work?.claimExpiryHours);
   const period = value.reports?.defaultPeriod;
   return {
-    work: { claimExpiryHours: value.work?.claimExpiryHours != null && Number.isFinite(hours) ? clamp(hours, UNIT_SETTING_LIMITS.claimExpiryHours) : DEFAULT_UNIT_SETTINGS.work.claimExpiryHours },
+    work: {
+      claimExpiryHours: value.work?.claimExpiryHours != null && Number.isFinite(hours) ? clamp(hours, UNIT_SETTING_LIMITS.claimExpiryHours) : DEFAULT_UNIT_SETTINGS.work.claimExpiryHours,
+      // Anything but a stored false is the default: the rule is on until a Unit Manager turns it off.
+      resolveBySecondPerson: value.work?.resolveBySecondPerson !== false,
+    },
     reports: { defaultPeriod: REPORT_PERIODS.includes(period as PeriodKey) ? (period as PeriodKey) : DEFAULT_UNIT_SETTINGS.reports.defaultPeriod },
   };
 }

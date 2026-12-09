@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
-import { Button, Field, NumberInput, Panel, Select, Skeleton } from '@/components/ui/primitives';
+import { Button, Field, NumberInput, Panel, Select, Skeleton, Switch } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
@@ -10,7 +10,7 @@ import { Failed, orgHistory, useAct, useOrgLatest } from '../sections';
 import { HistoryDisclosure, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
 import { useConfiguration } from './common';
 
-const WORK_SETTINGS = ['claimExpiryHours', 'reportPeriod'] as const;
+const WORK_SETTINGS = ['claimExpiryHours', 'resolveBySecondPerson', 'reportPeriod'] as const;
 
 export function WorkAndReports({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
@@ -21,11 +21,13 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
   const refreshHistory = useHistoryRefresh();
   const [hours, setHours] = useState<string | null>(null);
   const [period, setPeriod] = useState<PeriodKey | null>(null);
+  const [second, setSecond] = useState<boolean | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const limit = data.limits.claimExpiryHours;
   const shownHours = hours ?? String(data.settings.work.claimExpiryHours);
   const shownPeriod = period ?? data.settings.reports.defaultPeriod;
+  const shownSecond = second ?? data.settings.work.resolveBySecondPerson;
   const n = Number(shownHours);
   const valid = Number.isInteger(n) && n >= limit.min && n <= limit.max;
   // Each panel saves its own setting and leaves the other's unsaved change as it is.
@@ -40,6 +42,14 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         {can('org.config') && <Button className="mt-3" variant="primary" disabled={!valid || n === data.settings.work.claimExpiryHours} onClick={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}><Save className="h-4 w-4" />Save</Button>}
         <LastChanged change={latest.data?.latest.claimExpiryHours} className="mt-3 text-xs text-ink-3" />
         <HistoryDisclosure subject="How long a claim holds" {...orgHistory(org.id, { setting: 'claimExpiryHours' })} />
+      </Panel>
+      <Panel title="Who resolves a case" subtitle="The cases that follow a procedure and close on a verified outcome.">
+        <Switch checked={shownSecond} disabled={!can('org.config')} onChange={setSecond} label="A second person resolves a verified case"
+          description="On, whoever verified a case’s outcome cannot also resolve it: another analyst who may resolve work checks it and closes it. Off, the same person may." />
+        <p className="mt-2 text-xs text-ink-3">It is on unless you turn it off. Either way, a case resolved by the person who verified it says so on the case, in its history and in the audit trail, and turning this back on does not unsay it. It applies to work a unit shares, not to anyone’s own list.</p>
+        {can('org.config') && <Button className="mt-3" variant="primary" disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a case may resolve it, and the case will say so.', () => setSecond(null))}><Save className="h-4 w-4" />Save</Button>}
+        <LastChanged change={latest.data?.latest.resolveBySecondPerson} className="mt-3 text-xs text-ink-3" />
+        <HistoryDisclosure subject="Who resolves a verified case" {...orgHistory(org.id, { setting: 'resolveBySecondPerson' })} />
       </Panel>
       <Panel title="Reports" subtitle="Where Reports and Records open for your Marines.">
         <Field label="Default period"><Select value={shownPeriod} disabled={!can('org.config')} onValueChange={(v) => setPeriod(v as PeriodKey)} options={data.catalog.periods.map((p) => ({ value: p.value, label: p.label }))} /></Field>

@@ -3,7 +3,7 @@ import { Button, Field, Input, NumberInput, Textarea } from '@/components/ui/pri
 import type { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { WAITING_LABEL } from '../../../shared/caseModel';
-import { FORMULAS, type ProcedureStep } from '../../../shared/procedures';
+import { FORMULAS, type Procedure, type ProcedureStep } from '../../../shared/procedures';
 import { formatCents, parseMoney } from '../../../shared/money';
 import type { CalculationBody, CaseEventView, CaseView } from '../../../shared/caseView';
 import { ResearchField } from './ResearchField';
@@ -109,13 +109,15 @@ export function actionStepForm({ step, caseData, requiresMet, prerequisite, onJu
   busy: boolean; submit: (bodies: Array<Record<string, unknown>>, message: string) => Promise<void>;
 }) {
   const prepareOnly = Boolean(step.prepareOnly);
-  const gated = step.gate === 'funds_check';
-  const needsAck = gated && caseData.latest_funds_check?.result === 'WARNING';
-  const fundsBlocked = gated && (!caseData.latest_funds_check || ['FAILED', 'NOT_RUN', 'UNKNOWN'].includes(caseData.latest_funds_check.result));
+  const gated = Boolean(step.gate);
+  // The strict gate takes PASSED and nothing else: a warning is resolved and the check run again, never acknowledged.
+  const strict = step.gate === 'funds_check_passed';
+  const needsAck = gated && !strict && caseData.latest_funds_check?.result === 'WARNING';
+  const fundsBlocked = gated && (!caseData.latest_funds_check || [...(strict ? ['WARNING'] : []), 'FAILED', 'NOT_RUN', 'UNKNOWN'].includes(caseData.latest_funds_check.result));
   const blocked = fundsBlocked || !requiresMet;
   return (
     <div className="mt-5 space-y-3.5">
-      {fundsBlocked && <GateNotice message={caseData.latest_funds_check ? `The latest funds check is ${caseData.latest_funds_check.result}. Submission waits on a PASSED check.` : 'Record the funds check first. Submission waits on a PASSED check.'} />}
+      {fundsBlocked && <GateNotice message={caseData.latest_funds_check ? `The latest funds check is ${caseData.latest_funds_check.result.replace('_', ' ')}. ${strict ? 'Only a PASSED check permits submission: resolve it and record a new check.' : 'Submission waits on a PASSED check.'}` : 'Record the funds check first. Submission waits on a PASSED check.'} />}
       {!requiresMet && step.requires && <GateNotice message={step.requires.message} action={prerequisite ? <Button size="xs" onClick={() => onJump(prerequisite.key)}>{prerequisite.title}</Button> : undefined} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Reference" hint="The document, modification or request number"><Input value={values.reference || ''} onChange={(e) => set('reference', e.target.value)} /></Field>
@@ -137,19 +139,34 @@ export function actionStepForm({ step, caseData, requiresMet, prerequisite, onJu
   );
 }
 
-export function resolutionForm({ caseData, onResolve }: { caseData: CaseView; onResolve: () => void }) {
-  const checks = caseData.resolution?.checks || [];
-  const met = caseData.resolution?.met;
+/** Why a second person resolves, in the words the case page uses wherever it says so. */
+export const SECOND_PERSON_NOTICE = 'You verified this outcome, so someone else resolves it. Ask another analyst who may resolve work to check it and close it.';
+
+export function resolutionForm({ caseData, onResolve, onJump, onAskCheck, procedure }: { caseData: CaseView; onResolve: () => void; onJump?: (key: string) => void; onAskCheck?: () => void; procedure?: Procedure }) {
+  const r = caseData.resolution;
+  const checks = r?.checks || [];
+  const needs = r?.needs || [];
+  const met = r?.met;
+  const missing = new Set((met?.missing || []).map((m) => m.check));
+  const secondPerson = Boolean(met?.ok && r?.second_person.required && r.second_person.you_verified);
+  const line = (check: string, label: string, done: boolean) => {
+    const step = !done && onJump ? procedure?.steps.find((s) => s.kind === 'verification' && s.check === check) : null;
+    return (
+      <li key={check} className="flex flex-wrap items-center gap-2 text-sm">{done ? <CheckCircle2 className="h-4 w-4 text-good" aria-hidden /> : <CircleDashed className="h-4 w-4 text-ink-3" aria-hidden />}<span className={done ? 'text-ink' : 'text-ink-2'}>{label}</span><span className="sr-only">{done ? ', verified' : ', not verified yet'}</span>{step && <Button size="xs" variant="ghost" onClick={() => onJump!(step.key)}>Go to it</Button>}</li>
+    );
+  };
+  const waiting = !met?.check ? `Resolves once ${checks.length > 1 ? 'one of these is' : 'this is'} verified${needs.length ? ', with every check beneath it' : ''}.` : 'Resolves once every check here is verified.';
   return (
     <div className="mt-5 space-y-3">
       <ul className="space-y-1.5">
-        {checks.map((r: { check: string; label: string }) => (
-          <li key={r.check} className="flex items-center gap-2 text-sm">{met?.check === r.check ? <CheckCircle2 className="h-4 w-4 text-good" aria-hidden /> : <CircleDashed className="h-4 w-4 text-ink-3" aria-hidden />}<span className={met?.check === r.check ? 'text-ink' : 'text-ink-2'}>{r.label}</span></li>
-        ))}
+        {checks.map((c) => line(c.check, c.label, met?.check === c.check))}
+        {needs.map((c) => line(c.check, c.label, !missing.has(c.check)))}
       </ul>
+      {secondPerson && <GateNotice message={SECOND_PERSON_NOTICE} action={onAskCheck && caseData.stage !== 'verification_required' && caseData.permissions.progress ? <Button size="xs" onClick={onAskCheck}>Ask someone to check it</Button> : undefined} />}
+      {caseData.stage === 'resolved' && r?.self_resolved && <p className="text-sm text-warn" data-testid="self-resolved">Resolved by the person who verified its outcome. No second person checked it.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-2">{met?.ok ? 'The resolution condition is met.' : `Resolves once ${checks.length > 1 ? 'one of these is' : 'this is'} verified.`}</p>
-        <Button variant="primary" disabled={!met?.ok} onClick={onResolve}><CheckCircle2 className="h-4 w-4" />Resolve</Button>
+        <p className="text-sm text-ink-2">{met?.ok ? (r?.second_person.required ? 'The resolution condition is met. A second person resolves it.' : 'The resolution condition is met.') : waiting}</p>
+        <Button variant="primary" disabled={!met?.ok || secondPerson} onClick={onResolve}><CheckCircle2 className="h-4 w-4" />Resolve</Button>
       </div>
     </div>
   );

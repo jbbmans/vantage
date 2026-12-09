@@ -70,7 +70,7 @@ test('a Marine claims, researches, calculates, decides, hands off, and keeps a p
   await page.getByLabel('Invoice 2').fill('44,725.00');
   await page.getByRole('button', { name: 'Record what you found' }).click();
   await expect(page.getByText('3 values recorded.')).toBeVisible();
-  await page.getByLabel('Requisition funding available').fill('1,500.00');
+  await page.getByLabel('Unobligated requisition balance').fill('1,500.00');
   await page.getByRole('button', { name: 'Record what you found' }).click();
   await page.getByRole('button', { name: 'Calculate the candidate', exact: true }).click();
 

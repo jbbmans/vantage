@@ -22,6 +22,11 @@ export function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_
             <Figure label={`Award adjustment (${calc.direction})`} cents={calc.adjustment_cents} signed accent />
           </dl>
         )}
+        {(!calc.formula || calc.formula === 'umt2way_award_adjustment') && calc.pending_invoices ? (
+          <p className="mt-3 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25" data-testid="pending-invoices"><Info className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
+            <span>Pending: {formatCents(calc.pending_invoice_cents ?? 0)} of the invoice total is {calc.pending_invoices === 1 ? 'one invoice' : `${calc.pending_invoices} invoices`} billed but not yet posted. It counts in the total; verify it posts.</span>
+          </p>
+        ) : null}
         {calc.formula === 'umt_award_shortfall' && (
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Figure label="PO line" cents={calc.po_line_cents} />

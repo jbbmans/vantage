@@ -301,7 +301,7 @@ export type ImportOutcome = 'add' | 'restore' | 'exists' | 'skip';
 /** What a configuration file brings: one kind of the Unit Instance's configuration. */
 export type ConfigurationKind = 'billet' | 'duty_type' | 'training_requirement' | 'error_report_type';
 export interface ImportLine { kind: ConfigurationKind | 'setting' | 'scoring_policy'; label: string; outcome: ImportOutcome; reason?: string }
-export interface UnitSettingsPatch { work?: { claimExpiryHours?: number }; reports?: { defaultPeriod?: PeriodKey } }
+export interface UnitSettingsPatch { work?: { claimExpiryHours?: number; resolveBySecondPerson?: boolean }; reports?: { defaultPeriod?: PeriodKey } }
 /** What a configuration file would add, restore or skip, or did. */
 export interface ImportPlan { lines: ImportLine[]; counts: Record<ImportOutcome, number>; settings: UnitSettingsPatch }
 export interface ConfigurationImport extends ImportPlan { applied: boolean }
