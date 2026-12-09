@@ -907,6 +907,7 @@ test('a session the limit pushes out, one that runs out on a request and one the
 const TEST_ENV = { NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: ':memory:', VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_PUBLIC_URL: 'http://localhost:5173' };
 const MCEN_ENV = {
   NODE_ENV: 'production', VANTAGE_TEST: '', VANTAGE_SECRET: 's'.repeat(40), VANTAGE_SETUP_TOKEN: 't'.repeat(30), VANTAGE_DEPLOYMENT_PROFILE: 'mcen',
+  CAC_MODE: 'proxy', CAC_PROXY_SECRET: 'p'.repeat(40), VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514',
   VANTAGE_APP_URL: 'https://vantage.example.mil', VANTAGE_PUBLIC_URL: '', VANTAGE_SITE_URL: '', VANTAGE_CONSOLE_URL: '', VANTAGE_ADMIN_URL: '',
 };
 const refusal = (env: Record<string, string>) => { try { loadConfig(env as NodeJS.ProcessEnv); return null; } catch (e) { return (e as Error).message; } };

@@ -21,7 +21,9 @@ const PROD = {
   VANTAGE_APP_URL: 'https://vantage.example.mil', VANTAGE_PUBLIC_URL: '', VANTAGE_SITE_URL: '', VANTAGE_CONSOLE_URL: '', VANTAGE_ADMIN_URL: '',
 };
 const prod = (extra: Record<string, string> = {}) => loadConfig({ ...PROD, ...extra } as NodeJS.ProcessEnv);
-const mcen = (extra: Record<string, string> = {}) => prod({ VANTAGE_DEPLOYMENT_PROFILE: 'mcen', ...extra });
+/** A deployed MCEN instance with the posture the profile requires: a card gateway and a TLS audit collector. */
+const MCEN_POSTURE = { CAC_MODE: 'proxy', CAC_PROXY_SECRET: 'p'.repeat(40), VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514' };
+const mcen = (extra: Record<string, string> = {}) => prod({ VANTAGE_DEPLOYMENT_PROFILE: 'mcen', ...MCEN_POSTURE, ...extra });
 
 test('the profile is named, or inferred so the running legacy site keeps working', () => {
   assert.equal(loadConfig({ NODE_ENV: 'test', VANTAGE_TEST: '1' } as NodeJS.ProcessEnv).deployment.profile, 'development');
@@ -213,4 +215,28 @@ test('a database that already holds several Unit Instances will not start as ded
       assert.equal((await dedicated.call('GET', '/api/me', { token: admin.token })).status, 200, 'and the deployment is as it was');
     } finally { await dedicated.close(); }
   } finally { await app.close(); }
+});
+
+test('a deployed MCEN instance refuses to start with a weak posture, and names every one at once', () => {
+  // register: c08-mcen-weak-postures-not-refused. The baseline (a card gateway, a TLS collector, the defaults) starts.
+  const ok = mcen();
+  assert.equal(ok.intake.scanRequired, true, 'unscanned files are refused unless said otherwise, and saying otherwise is refused');
+  const bare = (extra: Record<string, string>) => prod({ VANTAGE_DEPLOYMENT_PROFILE: 'mcen', ...extra });
+  const refusals: Array<[Record<string, string>, RegExp]> = [
+    [{ CAC_MODE: 'off', CAC_PROXY_SECRET: '' }, /CAC_MODE \/ VANTAGE_OIDC_ISSUER/],
+    [{ CAC_MODE: 'direct', CAC_PROXY_SECRET: '', CAC_CA_BUNDLE: 'tests/fixtures/cac-ca.pem', CAC_REVOCATION: 'off' }, /CAC_REVOCATION=off/],
+    [{ VANTAGE_SCAN_REQUIRED: 'false' }, /VANTAGE_SCAN_REQUIRED=false/],
+    [{ VANTAGE_AUDIT_SYSLOG: '' }, /VANTAGE_AUDIT_SYSLOG: on MCEN the audit trail leaves the host/],
+    [{ VANTAGE_AUDIT_SYSLOG: 'udp://siem.example.mil:514' }, /VANTAGE_AUDIT_SYSLOG=udp:\/\/.*only over TLS/],
+    [{ VANTAGE_AUDIT_SYSLOG: 'tcp://siem.example.mil:514' }, /VANTAGE_AUDIT_SYSLOG=tcp:\/\/.*only over TLS/],
+    [{ VANTAGE_IDLE_MINUTES: '30' }, /VANTAGE_IDLE_MINUTES=30/],
+    [{ VANTAGE_STAFF_IDLE_MINUTES: '20' }, /VANTAGE_STAFF_IDLE_MINUTES=20/],
+  ];
+  for (const [env, pattern] of refusals) assert.throws(() => mcen(env), pattern, JSON.stringify(env));
+  // The enterprise provider is an identity too, and all the problems are named together.
+  assert.doesNotThrow(() => bare({ VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514', VANTAGE_OIDC_ISSUER: 'https://login.example.mil/tenant', VANTAGE_OIDC_CLIENT_ID: 'vantage', VANTAGE_OIDC_CLIENT_SECRET: 'x'.repeat(24) }));
+  assert.throws(() => bare({ VANTAGE_IDLE_MINUTES: '45' }), (e: Error) => /CAC_MODE \/ VANTAGE_OIDC_ISSUER/.test(e.message) && /VANTAGE_AUDIT_SYSLOG:/.test(e.message) && /VANTAGE_IDLE_MINUTES=45/.test(e.message));
+  // The suite's own MCEN instances are not deployments, and other profiles are not held to it.
+  assert.doesNotThrow(() => loadConfig({ NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DEPLOYMENT_PROFILE: 'mcen' } as NodeJS.ProcessEnv));
+  assert.doesNotThrow(() => prod({ VANTAGE_PUBLIC_URL: 'https://legacy.example.com', VANTAGE_APP_URL: '', VANTAGE_IDLE_MINUTES: '60' }));
 });

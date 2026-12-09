@@ -402,6 +402,32 @@ function mcenRefusals(env: NodeJS.ProcessEnv, values: { accessMode: string; emai
   return problems;
 }
 
+/** The longest an idle session lasts on MCEN, in minutes (DISA Application Security and Development STIG). */
+export const MCEN_IDLE_CEILING_MINUTES = 15;
+
+/**
+ * The security posture a deployed MCEN instance starts with, named all at once like the refusals above (register:
+ * c08-mcen-weak-postures-not-refused; set by the owner on 2026-12-09): people sign in with a card or through the
+ * enterprise provider, a card's revocation is checked, every upload is scanned, the audit trail leaves the host over
+ * TLS, and an idle session ends within fifteen minutes. The test suite's MCEN instances are not deployments and are
+ * not held to it.
+ */
+function mcenPostureRefusals(env: NodeJS.ProcessEnv, production: boolean): string[] {
+  const problems: string[] = [];
+  const cac = readCacConfig(env, production);
+  if (cac.mode === 'off' && !(env.VANTAGE_OIDC_ISSUER || '').trim()) problems.push('CAC_MODE / VANTAGE_OIDC_ISSUER: on MCEN people sign in with a CAC or through the enterprise identity provider. Set CAC_MODE to direct or proxy, or configure VANTAGE_OIDC_ISSUER.');
+  if (cac.mode === 'direct' && cac.revocation === 'off') problems.push('CAC_REVOCATION=off: a revoked card would still sign in. Use crl with CAC_CRL_DIR, or CAC_MODE=proxy behind a gateway that checks revocation.');
+  if (!envBool(env, 'VANTAGE_SCAN_REQUIRED', true)) problems.push('VANTAGE_SCAN_REQUIRED=false: on MCEN a file that could not be scanned is refused. Leave it unset, and name the scanner with VANTAGE_CLAMD or VANTAGE_SCANNER_COMMAND.');
+  const syslog = readAuditConfig(env).syslog;
+  if (!syslog) problems.push('VANTAGE_AUDIT_SYSLOG: on MCEN the audit trail leaves the host. Set it to the collector, such as tls://siem.example.mil:6514.');
+  else if (!syslog.toLowerCase().startsWith('tls://')) problems.push(`VANTAGE_AUDIT_SYSLOG=${syslog.split('://')[0]}://: audit records cross the network only over TLS on MCEN. Use tls://, with VANTAGE_AUDIT_SYSLOG_CA if the collector's certificate needs it.`);
+  const idle = envInt(env, 'VANTAGE_IDLE_MINUTES', 15, 1, 24 * 60);
+  const staffIdle = env.VANTAGE_STAFF_IDLE_MINUTES ? envInt(env, 'VANTAGE_STAFF_IDLE_MINUTES', 10, 1, 24 * 60) : envInt(env, 'VANTAGE_OPERATOR_IDLE_MINUTES', 10, 1, 24 * 60);
+  if (idle > MCEN_IDLE_CEILING_MINUTES) problems.push(`VANTAGE_IDLE_MINUTES=${idle}: an idle session ends within ${MCEN_IDLE_CEILING_MINUTES} minutes on MCEN.`);
+  if (staffIdle > MCEN_IDLE_CEILING_MINUTES) problems.push(`VANTAGE_STAFF_IDLE_MINUTES=${staffIdle}: an idle staff or console session ends within ${MCEN_IDLE_CEILING_MINUTES} minutes on MCEN.`);
+  return problems;
+}
+
 /**
  * Query settings in SMTP_URL that would decide the connection's security. On MCEN the service sets those itself, TLS
  * required and its certificate checked, so a URL that names one is refused rather than quietly overridden.
@@ -511,6 +537,7 @@ export function loadConfig(env = process.env): AppConfig {
   const clientIp = clientIpSource(env.VANTAGE_CLIENT_IP);
   if (deployment.profile === 'mcen') {
     const problems = mcenRefusals(env, { accessMode, emailProvider, clientIp, site, app, allowedDomains: allowed.domains });
+    if (production) problems.push(...mcenPostureRefusals(env, production));
     if (problems.length) throw new Error(`VANTAGE_DEPLOYMENT_PROFILE=mcen refuses:\n- ${problems.join('\n- ')}`);
   }
 
@@ -571,7 +598,8 @@ export function loadConfig(env = process.env): AppConfig {
       scannerCommand: env.VANTAGE_SCANNER_COMMAND ? String(env.VANTAGE_SCANNER_COMMAND) : null,
       clamd: (env.VANTAGE_CLAMD || '').trim() || null,
       // Accredited hosts: refuse a file that could not be scanned rather than keep it marked as not scanned.
-      scanRequired: envBool(env, 'VANTAGE_SCAN_REQUIRED', false),
+      // On MCEN that is the default, and the profile refuses to start with it turned off.
+      scanRequired: envBool(env, 'VANTAGE_SCAN_REQUIRED', deployment.profile === 'mcen'),
     },
     recordImports: {
       maxBytes: envInt(env, 'VANTAGE_RECORD_IMPORT_MAX_BYTES', 50 * MIB, 1, GIB),

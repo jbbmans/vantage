@@ -53,6 +53,7 @@ test('an exact entry is that domain only, a "*." entry every subdomain but not t
 
 const MCEN = {
   NODE_ENV: 'production', VANTAGE_TEST: '', VANTAGE_SECRET: 's'.repeat(40), VANTAGE_SETUP_TOKEN: 't'.repeat(30), VANTAGE_DEPLOYMENT_PROFILE: 'mcen',
+  CAC_MODE: 'proxy', CAC_PROXY_SECRET: 'p'.repeat(40), VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514',
   VANTAGE_APP_URL: 'https://vantage.example.mil', VANTAGE_PUBLIC_URL: '', VANTAGE_SITE_URL: '', VANTAGE_CONSOLE_URL: '', VANTAGE_ADMIN_URL: '',
   VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL: 'smtps://relay.example.mil:465',
 };
