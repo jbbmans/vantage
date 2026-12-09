@@ -58,6 +58,7 @@ import type { AuditPage } from '../../shared/auditCatalog.ts';
 import type { Inventory } from '../../shared/privacyInventory.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { ScoringPolicy } from '../../shared/dutyScoring.ts';
+import { MalwareRejected, scanUpload } from '../services/scanner.ts';
 import type { ErrorReportType } from '../../shared/errorReports.ts';
 import type { ActivityFeed, InstanceDay, Trend } from '../../shared/trends.ts';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../shared/unitConfig.ts';
@@ -276,7 +277,31 @@ function stillInOrg(req: Request, ...permissions: OrgPermission[]): SessionUser 
   return user;
 }
 
-orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, wrap(async (req, res) => {
+/**
+ * A roster somebody uploads is a file like any other: it is scanned before anything reads it, and where the instance
+ * accepts only scanned files (VANTAGE_SCAN_REQUIRED) one that could not be scanned is refused (register:
+ * c13-roster-import-skips-required-scan). The scan awaits, so the caller is checked again as they stand afterwards.
+ */
+const scanRoster = (name: (req: Request) => string, ...permissions: OrgPermission[]) => wrap(async (req, _res, next) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : typeof req.body === 'string' ? Buffer.from(req.body, 'utf8') : Buffer.alloc(0);
+  if (!body.length) return next();
+  try { await scanUpload(req.ctx.config.intake, body, name(req)); }
+  catch (e) {
+    if (e instanceof MalwareRejected) audit(req.ctx, { actor_id: req.user.id, action: 'upload_rejected', entity: 'organization', entity_id: orgOf(req).id, org_id: orgOf(req).id, detail: `roster rejected by the malware scanner: ${e.finding}`.slice(0, 300), ip: ip(req) });
+    throw e;
+  }
+  const live = liveSession(req.ctx, req.sessionId, req.user.id);
+  const user = live ? currentSessionUser(req.ctx, req.user.id) : null;
+  if (!live || !user) throw unauthorized();
+  const scope = scopeFor(req.ctx, user);
+  const orgId = String(req.params.orgId);
+  if (!getOrg(req.ctx, orgId) || !scope.orgs[orgId]) throw notFound('No such Unit Instance.');
+  if (!permissions.some((p) => orgCan(scope, p, orgId))) throw forbidden('Your access changed while this was being prepared. Try again.', 'access_changed');
+  next();
+});
+const uploadName = (req: Request, fallback: string) => { let name = String(req.get('x-vantage-filename') || fallback); try { name = decodeURIComponent(name); } catch {} return name.slice(0, 200); };
+
+orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, scanRoster((req) => uploadName(req, 'roster.xlsx'), 'org.members'), wrap(async (req, res) => {
   const org = orgOf(req);
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!buffer.length) throw badRequest('Choose a roster file.');
@@ -317,7 +342,7 @@ const rosterBody = express.text({ type: ['text/*', 'application/json'], limit: '
 orgsRouter.get('/:orgId/personnel', inOrg('org.personnel'), wrap((req, res) => res.json({ ...rosterStats(req.ctx, orgOf(req).id), sourcedFields: SOURCED_FIELDS } satisfies RosterStats)));
 orgsRouter.get('/:orgId/personnel/divergence', inOrg('org.personnel'), wrap((req, res) => res.json(divergence(req.ctx, orgOf(req).id) satisfies RosterDivergence)));
 
-orgsRouter.post('/:orgId/personnel/sync', inOrg('org.personnel'), rosterBody, wrap((req, res) => {
+orgsRouter.post('/:orgId/personnel/sync', inOrg('org.personnel'), rosterBody, scanRoster(() => 'roster.csv', 'org.personnel'), wrap((req, res) => {
   const ctx = req.ctx;
   const org = orgOf(req);
   const apply = String(req.query.apply || '') === '1';
