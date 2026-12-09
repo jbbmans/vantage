@@ -5,6 +5,7 @@ import { isTimeUnit } from './metricEngine.ts';
 import { writeNarrative, type CaseWork, type WrittenNarrative } from './writer/compose.ts';
 import { areaNamesFor, type AreaNames, type EntryInput } from './writer/facts.ts';
 import type { Density, Format } from './writer/realize.ts';
+import { addMoney } from './money.ts';
 
 export const DEFAULT_LIMIT = 1000;
 
@@ -31,8 +32,8 @@ function summarise(list: BulletSource[] = [], metrics: MetricsConfig = DEFAULT_M
       else if (!MEASURE_UNIT.test(key)) units[key] = (units[key] || 0) + Number(a.quantity);
     }
     if (a.dollar_amount) {
-      if (isSummable(a.dollar_type, metrics)) dollars += Number(a.dollar_amount);
-      else reviewed += Number(a.dollar_amount);
+      if (isSummable(a.dollar_type, metrics)) dollars = addMoney(dollars, a.dollar_amount);
+      else reviewed = addMoney(reviewed, a.dollar_amount);
     }
     if (a.system) systems.add(a.system);
     if (a.organization) orgs.add(a.organization);

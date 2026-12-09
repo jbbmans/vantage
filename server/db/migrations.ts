@@ -662,6 +662,18 @@ export const MIGRATIONS: Migration[] = [
     // count fills the last 30 days from the trail. Rolled back by restoring the pre-upgrade copy with the previous build.
     run: (db) => db.exec('CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at, org_id, unit_id)'),
   },
+  {
+    id: 49,
+    name: '049_money_to_the_cent',
+    // Every dollar figure kept to the cent (VANTAGE-REP-001): an activity's and a work action's dollar amount and a work
+    // item's amount, where one was stored with more places, are rounded to the nearest cent. No column changes and nothing
+    // else is read or moved. Rolled back by restoring the pre-upgrade copy with the previous build.
+    run: (db) => {
+      for (const [table, column] of [['activities', 'dollar_amount'], ['work_actions', 'dollar_amount'], ['work_items', 'amount']] as const) {
+        db.prepare(`UPDATE ${table} SET ${column} = ROUND(${column}, 2) WHERE ${column} IS NOT NULL AND ${column} <> ROUND(${column}, 2)`).run();
+      }
+    },
+  },
 ];
 
 /** The readiness columns migration 044 adds, as schema.sql declares them, so a new and an upgraded database match. */

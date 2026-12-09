@@ -28,6 +28,7 @@ import type {
   ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
 } from '../../shared/api/work.ts';
 import type { Rejection } from '../../shared/api/common.ts';
+import { roundMoney } from '../../shared/money.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
@@ -350,7 +351,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
 
     const title = (fields.title || keyParts.join(' / ')).slice(0, 300);
     const state = fields.state ? (STATE_WORDS[fields.state.toLowerCase()] || (VALID_STATES.has(fields.state) ? fields.state : 'open')) : 'open';
-    const amount = fields.amount ? parseNumber(fields.amount) : null;
+    const amount = fields.amount ? roundMoney(parseNumber(fields.amount)) : null;
     if (fields.amount && amount == null) rejections.push({ source_row: sourceRow, value: fields.amount, reason: 'The amount on this row is not a number Vantage can read. It was imported without a value.' });
     const quantity = fields.quantity ? parseNumber(fields.quantity) : null;
     const dueDate = fields.due_date ? parseDate(fields.due_date) : null;

@@ -2,8 +2,9 @@ import type { AppContext } from '../../context.ts';
 import { stageOf } from '../cases.ts';
 import { PROCEDURES } from '../../../shared/procedures.ts';
 import type { ReportQuery } from '../../../shared/reportCatalog.ts';
-import { SCAN_READ, scanned, DAY_MS, r2 } from './helpers.ts';
+import { SCAN_READ, scanned, DAY_MS } from './helpers.ts';
 import type { ReportTarget, Period } from './target.ts';
+import { sqlSumMoney, sumMoney } from '../../../shared/money.ts';
 
 /**
  * The cases a report reads, how they are capped and totalled, and how a case is described: its procedure, age and amount.
@@ -74,7 +75,7 @@ export function readCases(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: 
 export function caseTotals(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, today: string, opts: CaseOptions = {}, period: Pick<Period, 'from' | 'to'> | null = null) {
   const { sql, params } = caseQuery(t, q, period, opts);
   const closed = CLOSED_CASE_SQL.replace(/\bt\./g, 'c.');
-  return ctx.db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(c.amount), 0) AS amount,
+  return ctx.db.prepare(`SELECT COUNT(*) AS count, ${sqlSumMoney('c.amount')} AS amount,
       COUNT(CASE WHEN NOT (${closed}) AND COALESCE(c.due_date, '') <> '' AND c.due_date < ? THEN 1 END) AS overdue,
       COUNT(CASE WHEN COALESCE(c.claimed_by, '') = '' THEN 1 END) AS unassigned
     FROM (${sql}) c`).get(today, ...params) as { count: number; amount: number; overdue: number; unassigned: number };
@@ -87,4 +88,4 @@ export const procedureOfCase = (c: CaseRow) => (c.procedure_key ? PROCEDURES[c.p
 export const procedureLabel = (c: CaseRow) => procedureOfCase(c)?.short || (c.procedure_key ? c.procedure_key : 'No procedure');
 export const ageOf = (c: CaseRow, at: number) => Math.max(0, Math.floor(((c.closed_at ? Date.parse(c.closed_at) : at) - Date.parse(c.created_at)) / DAY_MS));
 
-export const amountOf = (list: Array<{ amount: number | null }>) => r2(list.reduce((n, c) => n + (Number(c.amount) || 0), 0));
+export const amountOf = (list: Array<{ amount: number | null }>) => sumMoney(list.map((c) => c.amount));
