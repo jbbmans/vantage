@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   diagnose, sourceExamples, describeError, ERROR_OPTIONS, METHODS, METHOD_KEYS, routeRequirement, trueAvailableBalance,
   NORMAL_CONDITIONS, UMT_ERRORS, ROUTES, GLOSSARY, searchGlossary, DISCREPANCIES, citeText, cite, PRINTED_THRESHOLDS,
-  NORMAL_KEYS, ULO, ULO_KEYS, OPEN_STAGE, REPORT_NOTES, isUlo,
+  NORMAL_KEYS, ULO, ULO_KEYS, OPEN_STAGE, REPORT_NOTES, isUlo, MICRO_PURCHASE, THRESHOLD_NOTE, SERVMART_FUEL_RULE,
 } from '../../shared/fmra/index.ts';
 import { STANDARD_ERROR_REPORT_TYPES } from '../../shared/errorReports.ts';
 
@@ -176,7 +176,7 @@ test('the router narrows the method and never presents a printed threshold as a 
   assert.deepEqual(routeRequirement({ kind: 'good', hasNsn: true }).methods, ['servmart']);
   const big = routeRequirement({ kind: 'service', amountCents: 500_000 });
   assert.deepEqual(big.methods, ['contract']);
-  assert.ok(big.cautions.some((c) => c.includes('not a verified current limit')));
+  assert.ok(big.cautions.some((c) => c.startsWith('The book’s printed threshold.') && c.endsWith('Confirm the applicable authority.')));
   const small = routeRequirement({ kind: 'good', amountCents: 999_999 });
   assert.deepEqual(small.methods, ['gpc', 'contract']);
   assert.ok(small.cautions.some((c) => c.includes('does not by itself authorize')));
@@ -238,4 +238,39 @@ test('an open commitment and an unliquidated obligation are two stages: UDOU, DO
   assert.ok(ULO.sources.some((s) => /DoD FMR Glossary/.test(s)));
   assert.match(ULO.confirmed, /serving Financial Management Resource Analyst \(3451\), 2026-12-09/);
   for (const key of NORMAL_KEYS) assert.match(ULO.standing[key], isUlo(key) ? /^A kind of ULO: / : /^Not a ULO: /, key);
+});
+
+test('each printed threshold is shown with the current figure and its source, and the routing says where an amount falls now', () => {
+  // The book's values stay what the book printed.
+  assert.deepEqual(PRINTED_THRESHOLDS.map((t) => [t.category, t.cents]), [['Services', 350_000], ['Goods', 1_000_000], ['Training', 2_500_000]]);
+  for (const t of PRINTED_THRESHOLDS) {
+    assert.ok(t.current.text && t.current.source, `${t.category}: a current figure and where it is written`);
+    assert.ok(Number.isSafeInteger(t.current.cents));
+  }
+  // The micro-purchase threshold: $15,000 since 1 October 2025, and $2,500 for services under the Service Contract Labor Standards.
+  assert.deepEqual([MICRO_PURCHASE.cents, MICRO_PURCHASE.servicesUnderSclsCents, MICRO_PURCHASE.since], [1_500_000, 250_000, '2025-10-01']);
+  assert.match(MICRO_PURCHASE.source, /^FAR 2\.101, as adjusted by FAC 2025-06 \(FAR Case 2024-001\), effective 1 October 2025\./);
+  const goods = PRINTED_THRESHOLDS.find((t) => t.category === 'Goods')!;
+  assert.equal(goods.current.cents, 1_500_000);
+  assert.match(PRINTED_THRESHOLDS.find((t) => t.category === 'Services')!.current.text, /\$2,500 for services under the Service Contract Labor Standards/);
+  assert.match(PRINTED_THRESHOLDS.find((t) => t.category === 'Training')!.current.source, /^DoDI 1400\.25, Volume 410/);
+  assert.match(THRESHOLD_NOTE, /The current figure and its source are shown beside each/);
+  assert.doesNotMatch(THRESHOLD_NOTE, /printed training values, not verified current limits/);
+
+  // A $12,000 item: above the book's $10,000, so its diagram routes to contracting; below today's $15,000, and it says so.
+  const item = routeRequirement({ kind: 'good', amountCents: 1_200_000 });
+  assert.deepEqual(item.methods, ['contract'], 'the book’s route is the book’s');
+  assert.ok(item.cautions.some((c) => c === 'The book’s printed threshold. Against the current micro-purchase threshold of $15,000 (FAR 2.101, since 1 October 2025) it is at or below it. Confirm the applicable authority.'), item.cautions.join(' | '));
+  const service = routeRequirement({ kind: 'service', amountCents: 300_000 });
+  assert.deepEqual(service.methods, ['gpc', 'contract']);
+  assert.ok(service.cautions.some((c) => /a service under the Service Contract Labor Standards has a threshold of \$2,500\..*does not by itself authorize a card purchase/.test(c)), service.cautions.join(' | '));
+  assert.ok(routeRequirement({ kind: 'good', amountCents: 1_600_000 }).cautions.some((c) => /it is above it\./.test(c)));
+});
+
+test('the DTR is the Daily Transaction Report, with the message that names it', () => {
+  const dtr = GLOSSARY.find((t) => t.term === 'DTR')!;
+  assert.match(dtr.meaning, /^Daily Transaction Report\. MARADMIN 272\/25 \(Requisition Accounting Requirements, June 2025\) requires it to be reconciled for Procure to Pay\./);
+  assert.doesNotMatch(dtr.meaning, /Not expanded/);
+  assert.match(SERVMART_FUEL_RULE.text, /reconciles the DTR \(Daily Transaction Report\)/);
+  assert.ok(searchGlossary('daily transaction').some((t) => t.term === 'DTR'));
 });

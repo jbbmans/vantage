@@ -32,7 +32,7 @@ export const RECEIPT_STATES = [
 ] as const;
 
 export const SERVMART_FUEL_RULE = {
-  text: 'For ServMart and fuel, the fiscal clerk updates the pending file, reconciles the DTR, and verifies DAI posting. The book does not expand "DTR", so the label is kept rather than inventing a report title.',
+  text: 'For ServMart and fuel, the fiscal clerk updates the pending file, reconciles the DTR (Daily Transaction Report), and verifies DAI posting. The book prints only "DTR"; MARADMIN 272/25 names the report.',
   cite: cite('6.3', '33-51'),
 };
 

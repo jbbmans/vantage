@@ -25,7 +25,7 @@ export const GLOSSARY: Term[] = [
   { term: 'DOU', meaning: 'Delivered Order, Unpaid: delivered amount without the posted disbursement.' },
   { term: 'OTO', meaning: 'Outstanding Travel Order: DTS obligation without full posted disbursement.' },
   { term: 'ULO', meaning: 'Unliquidated obligation: the part of an obligation that disbursements have not yet paid off. UDOU, DOU and OTO are its kinds, and the book teaches those three and not the name over them. An open commitment (OCMT) is not a ULO, since nothing is obligated yet. (DoD FMR Glossary; DoD FMR Volume 3, Chapter 8.)', see: ['UDOU', 'DOU', 'OTO', 'OCMT'] },
-  { term: 'DTR', meaning: 'The book’s reconciliation-report label. Not expanded in the supplied material, so it is kept as printed.' },
+  { term: 'DTR', meaning: 'Daily Transaction Report. MARADMIN 272/25 (Requisition Accounting Requirements, June 2025) requires it to be reconciled for Procure to Pay. The book prints only the letters; the expansion was confirmed by the product owner, a serving Financial Management Resource Analyst (3451).' },
   { term: 'DTS / TDY', meaning: 'Defense Travel System / temporary duty.' },
   { term: 'DD 1610', meaning: 'Travel authorization (with the DTS authorization).' },
   { term: 'DD 1351-2', meaning: 'Travel voucher (with the DTS voucher).' },
