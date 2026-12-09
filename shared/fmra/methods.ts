@@ -366,13 +366,38 @@ export const ROUTING_NOTES = [
   { text: 'Contractual procurement is also described as suitable for complex requirements. An amount below a threshold does not by itself establish authority for a card purchase.', cite: cite('3.3', '14, 17-18') },
 ] as const;
 
-export const PRINTED_THRESHOLDS = [
-  { category: 'Services', cents: 350_000 },
-  { category: 'Goods', cents: 1_000_000 },
-  { category: 'Training', cents: 2_500_000 },
-] as const;
+/** A figure as it stands now, beside the book's: what it is, from when, and where it is written. */
+export interface CurrentFigure { text: string; cents: number; since: string | null; source: string }
 
-export const THRESHOLD_NOTE = 'Pages 17-18 split commercial goods at $10,000 and commercial services at $3,500: "over" routes to contracting, "under" to GPC. Page 14 describes GPC purchases as at or below the threshold, so the exact-boundary case is clearer in the prose than in the diagram. These are printed training values, not verified current limits.';
+/** The micro-purchase threshold: $15,000 since 1 October 2025, and $2,500 for services under the Service Contract Labor Standards. */
+export const MICRO_PURCHASE = {
+  cents: 1_500_000,
+  servicesUnderSclsCents: 250_000,
+  since: '2025-10-01',
+  source: 'FAR 2.101, as adjusted by FAC 2025-06 (FAR Case 2024-001), effective 1 October 2025. The statute that adjusts thresholds for inflation leaves the Service Contract Labor Standards threshold out, so it stays $2,500.',
+} as const;
+
+/**
+ * The book's printed thresholds, each with the current figure and its source beside it (the product owner's rule,
+ * 2026-12-09: the book value, then the current figure and where it comes from). The book's are what the routing
+ * diagram was drawn on; the current ones are what governs now. Vantage enforces neither.
+ */
+export const PRINTED_THRESHOLDS: ReadonlyArray<{ category: 'Services' | 'Goods' | 'Training'; cents: number; current: CurrentFigure }> = [
+  {
+    category: 'Services', cents: 350_000,
+    current: { text: '$15,000, the micro-purchase threshold. $2,500 for services under the Service Contract Labor Standards.', cents: MICRO_PURCHASE.cents, since: MICRO_PURCHASE.since, source: MICRO_PURCHASE.source },
+  },
+  {
+    category: 'Goods', cents: 1_000_000,
+    current: { text: '$15,000, the micro-purchase threshold.', cents: MICRO_PURCHASE.cents, since: MICRO_PURCHASE.since, source: MICRO_PURCHASE.source },
+  },
+  {
+    category: 'Training', cents: 2_500_000,
+    current: { text: '$25,000 for a training payment on one SF 182 made by purchase card.', cents: 2_500_000, since: null, source: 'DoDI 1400.25, Volume 410, as the Army’s purchase card procedures cite it (AFARS Appendix EE, 8-1). The Marine Corps’ own card procedures were not checked.' },
+  },
+];
+
+export const THRESHOLD_NOTE = 'Pages 17-18 split commercial goods at $10,000 and commercial services at $3,500: "over" routes to contracting, "under" to GPC. Page 14 describes GPC purchases as at or below the threshold, so the exact-boundary case is clearer in the prose than in the diagram. These are the book’s printed values. The current figure and its source are shown beside each; neither is a delegation of authority, and a cardholder’s own limits can be lower.';
 
 export type RoutingAnswer = {
   methods: MethodKey[];
@@ -405,13 +430,16 @@ export function routeRequirement(input: {
   }
   if (input.amountCents != null) {
     const printed = `$${(threshold / 100).toLocaleString('en-US')}`;
+    // The book's route, then where the amount falls against the threshold in force now (PRINTED_THRESHOLDS).
+    const over = input.amountCents > MICRO_PURCHASE.cents;
+    const now = `Against the current micro-purchase threshold of $15,000 (FAR 2.101, since 1 October 2025) it is ${over ? 'above' : 'at or below'} it${input.kind === 'service' ? '; a service under the Service Contract Labor Standards has a threshold of $2,500' : ''}.`;
     if (input.amountCents > threshold) {
       reasons.push(`Above the book’s printed ${input.kind} threshold of ${printed}, the diagram routes to contracting.`);
-      cautions.push('Printed training threshold, not a verified current limit. Confirm the applicable authority.');
+      cautions.push(`The book’s printed threshold. ${now} Confirm the applicable authority.`);
       return { methods: ['contract'], reasons, cautions };
     }
     reasons.push(`At or below the book’s printed ${input.kind} threshold of ${printed}, the diagram routes to GPC.`);
-    cautions.push('Printed training threshold, not a verified current limit. Being under it does not by itself authorize a card purchase.');
+    cautions.push(`The book’s printed threshold. ${now} Being under a threshold does not by itself authorize a card purchase.`);
     return { methods: ['gpc', 'contract'], reasons, cautions };
   }
   cautions.push('Without an amount the threshold split cannot be read.');

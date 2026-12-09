@@ -30,6 +30,7 @@ import { limitOf } from '../services/limits.ts';
 import type { BulkWorkResponse, HandoffCandidate } from '../../shared/bulkWork.ts';
 import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../shared/caseView.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
+import { uploadNameFromHeader } from '../services/attachments.ts';
 import type {
   CaseEntryResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
   SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow, WorkItemList, WorkView, WorkViewRow,
@@ -55,14 +56,14 @@ const uploadBody: express.RequestHandler = (req, res, next) =>
 
 workRouter.post('/sources', uploadBody, wrap(async (req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  const filename = String(req.get('x-filename') || 'upload').slice(0, 255);
+  const filename = uploadNameFromHeader(req.get('x-filename'), 'upload');
   const unitId = req.get('x-unit-id') ? String(req.get('x-unit-id')) : null;
   const visibility = req.get('x-visibility') === 'private' ? 'private' : 'unit';
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const row = await uploadSource(req.ctx, req.user, scope, scannerFor({ clamd: req.ctx.config.intake.clamd, command: req.ctx.config.intake.scannerCommand }), {
     filename, contentType: String(req.get('content-type') || 'application/octet-stream'), buffer, unitId, visibility,
   }, req.sessionId);
-  audit(req.ctx, { actor_id: req.user.id, action: 'upload_source', entity: 'source_files', entity_id: row.id, unit_id: row.unit_id, detail: `${row.filename} (${row.byte_size} bytes, scan ${row.scan_status})`, ip: clientIp(req) });
+  audit(req.ctx, { actor_id: req.user.id, action: 'upload_source', entity: 'source_files', entity_id: row.id, unit_id: row.unit_id, detail: `${row.filename} (${buffer.length} bytes, scan ${row.scan_status})`, ip: clientIp(req) });
   res.status(201).json(row satisfies SourceFileRow);
 }));
 

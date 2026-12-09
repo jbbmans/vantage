@@ -123,8 +123,10 @@ the phone menu, kept by a busy button, moved to the first field a save refuses; 
 
 ## Not done
 
-- **Tagged PDFs** (PDF/UA): pdfkit has the flags, but the hand-drawn report tables need structure elements and a layout
-  rewrite, and nothing here can verify the result (veraPDF or a screen reader).
+- **PDF/UA.** The PDFs are tagged since [ADR-0020](0020-reports-printable-output.md) section 5a: headings, tables,
+  reading order, language, and the page furniture passed over. They are not PDF/UA files: the standard fonts are not
+  embedded, which PDF/UA requires, and the result has been read back by the tests and by poppler, not checked with
+  veraPDF, PAC or a screen reader.
 - **Virtualizing every table**: capped lists with "Show more", server paging and the Workbench's existing windowing
   cover the measured cases without changing print or find-in-page.
 - **Segmented filters** still use `role="tablist"` without panels (the roster's "Show" filter among them); a

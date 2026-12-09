@@ -36,6 +36,13 @@ transactions), IOH (invoices on hold) and SYNC (sync errors). An instance with n
 opens its error reports or its configuration; the audit entry names no one. Unit Managers add their own kinds for future
 categories.
 
+**A filed report keeps the type it was filed as.** A report names its type by the type's row, so a new code or name on
+that row would relabel every report already filed under it. Once a report has been filed under a type, a withdrawn one
+included, the type's code and name are fixed (`saveErrorReportType`, 409 `type_in_use`); its description and whether it
+is in use still change. A different report is another type: the old one is retired and keeps its series. Keeping the
+label on each report instead was the alternative; it needs two columns on `error_snapshots` and lets one series run
+under two names, and it was not done.
+
 ### 2. A report is filed from an upload, as it stood on its day
 
 The file goes through the intake's own upload (`/api/work/sources`), scan, reader and identifier rules, so every limit
@@ -51,7 +58,10 @@ keeps every row either way. The uploader chooses:
 | A role for each other column | Reference, description, error type, amount, owner, status, unit or office, opened date, age in days, kept, or left out |
 | Statuses that mean closed | The first report of a series starts with the usual words ticked; later ones start from the last report's choice |
 
-An amount, opened date or age Vantage cannot read is noted, and the row is filed without it. An **owner** counts toward
+An amount, opened date or age Vantage cannot read is noted, and the row is filed without it. An amount is read to the
+cent on its digits (`parseSheetMoney`, ADR-0005): a float's noise beyond the cent, as a spreadsheet's arithmetic leaves
+(1234.5600000001, 0.2999999999), is the cent it stands for, and an amount with a real third decimal (1.005) is noted
+and filed without one, never rounded. An **owner** counts toward
 a Marine only when it names exactly one Marine of the unit or the units beneath it, by username, email, DoD ID or a
 form of their name. A name two Marines share names neither. Every column kept is filed with the row as the file had
 it. The next report of a series starts with the last one's layout.
@@ -79,13 +89,14 @@ chosen. For each identifier:
 
 | Standing | Meaning |
 | --- | --- |
-| New | Open now, and on no earlier report of the series |
+| New | Open now, and on no report of the series up to the earlier one. Against a report that is not the one just before, an error first seen on a report in between is New to that comparison |
 | Still open | Open on both |
-| Reopened | Open now, not open on the earlier report, but on some report before it (open or closed) |
+| Reopened | Open now and not open on the earlier report, though it was on that report, closed, or on one before it (open or closed) |
 | Resolved | Open on the earlier report; gone, or closed, now |
 
-Flags on an identifier on both reports: **amount changed**, **owner changed** (compared without case, spacing or
-punctuation) and **status changed**. A row closed on both has no standing, but its flags still count.
+Flags on an identifier on both reports: **amount changed** (an amount on both, and different: one that could not be
+read on either report is not known to have changed, and is left out of the net change), **owner changed** (compared
+without case, spacing or punctuation) and **status changed**. A row closed on both has no standing, but its flags still count.
 
 The figures (`summarize` in `shared/errorReports.ts`):
 

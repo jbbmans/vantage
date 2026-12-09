@@ -108,8 +108,11 @@ export async function renderFile(doc: ReportDocument, format: ReportFileFormat):
     const [header, ...rest] = main ? tableMatrix(main) : [['No data']];
     const heads = header.map(String);
     const csv = rowsToCsv(rest.map((r) => Object.fromEntries(heads.map((h, i) => [h, r[i]]))), heads);
+    // The handling line is the file's first row, as it is the first line of every page (ADR-0020; register:
+    // c31-csv-no-handling-line). The table's header is the row after it.
+    const marking = rowsToCsv([], [doc.marking]);
     return {
-      body: `\uFEFF${csv}`, contentType: 'text/csv; charset=utf-8', filename: reportFileName(doc, 'csv'),
+      body: `\uFEFF${marking}\r\n${csv}`, contentType: 'text/csv; charset=utf-8', filename: reportFileName(doc, 'csv'),
       ...(main ? { rows: { shown: main.rows.length, total: main.total } } : {}),
     };
   }

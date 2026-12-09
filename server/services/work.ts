@@ -8,7 +8,7 @@ import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
-import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed } from './cases.ts';
+import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
 import { notify } from './notifications.ts';
 import { whoActs } from './comments.ts';
 import { orgOfUnit } from '../authz/scope.ts';
@@ -31,7 +31,9 @@ const CLOSED_STATES = new Set<string>(['resolved', 'not_applicable']);
 
 const hydrate = <T extends WorkItemRow>(row: T): Omit<T, 'data'> & { data: Record<string, string> } => ({ ...row, data: JSON.parse(row.data || '{}') as Record<string, string> });
 
-const shared = (row: WorkItemRow) => row.visibility === 'unit' && Boolean(row.unit_id);
+const shared = (row: Pick<WorkItemRow, 'visibility' | 'unit_id'>) => row.visibility === 'unit' && Boolean(row.unit_id);
+/** Work a unit shares, as against one person's own list. */
+export const sharedWithUnit = shared;
 const stillHere = (scope: Scope, row: WorkItemRow) => !shared(row) || isMember(scope, row.unit_id);
 
 export function readable(scope: Scope, user: SessionUser, row: WorkItemRow): boolean {
@@ -377,7 +379,7 @@ export function updateItem(ctx: AppContext, user: SessionUser, scope: Scope, id:
       } else if (!mayProgress(scope, user, row)) {
         throw forbidden('Pick this work up before changing it.');
       }
-      if (row.procedure_key && patch.state === 'resolved') assertMayResolveCase(ctx, row);
+      const facts = row.procedure_key && patch.state === 'resolved' ? assertMayResolveCase(ctx, row, user) : null;
       if (row.procedure_key && patch.state === 'not_applicable') {
         throw conflict('This work follows a procedure. Mark it not applicable from the case, with the reason.', 'reason_required');
       }
@@ -397,10 +399,10 @@ export function updateItem(ctx: AppContext, user: SessionUser, scope: Scope, id:
       const fromStage = (row as WorkItemRow & { stage?: string | null }).stage || STATE_TO_STAGE[row.state];
       if (fromStage !== toStage) {
         appendEvent(ctx, { item: row, actorId: user.id, kind: 'stage_changed', body: { from: fromStage, to: toStage, reason: null } });
-        if (toStage === 'resolved') appendEvent(ctx, { item: row, actorId: user.id, kind: 'resolved', body: {} });
+        if (toStage === 'resolved') appendEvent(ctx, { item: row, actorId: user.id, kind: 'resolved', body: facts?.selfResolved ? { self_resolved: true } : {} });
         if (CLOSED_STATES.has(row.state) && !closing) appendEvent(ctx, { item: row, actorId: user.id, kind: 'reopened', body: {} });
         // A case closed or reopened here is in the trail as one moved from its stage is (ADR-0040), once the change is made.
-        if (closing || reopening) after.push(() => audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: toStage }));
+        if (closing || reopening) after.push(() => audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${toStage}; ${SELF_RESOLVED_DETAIL}` : toStage }));
       }
     }
 

@@ -150,7 +150,8 @@ export function removeMember(ctx: AppContext, userId: string, unitId: string, ac
     const instanceRolesEnded = endInstanceRoles ? endInstanceRolesOnDeparture(ctx, userId, orgOfUnit(ctx, unitId), actorId, reason) : [];
     // So does their personnel record there: supervisor, check-in, responsibilities, and anyone they supervised (ADR-0017).
     const personnel = endInstanceRoles ? endPersonnelOnDeparture(ctx, userId, orgOfUnit(ctx, unitId), actorId) : { responsibilitiesEnded: 0, supervisionsEnded: 0 };
-    return { roles, recordsFrozen, claimsReleased, instanceRolesEnded, leaderEnded, ...personnel };
+    // frozenAt: the moment its records carry as frozen, for whoever may give the membership back (the personnel feed).
+    return { roles, recordsFrozen, frozenAt, claimsReleased, instanceRolesEnded, leaderEnded, ...personnel };
   })();
 }
 
@@ -499,18 +500,22 @@ export function assertMayGrantRole(ctx: AppContext, actor: SessionUser, scope: S
 export function validateRoleGrant(ctx: AppContext, actor: SessionUser, scope: Scope, role: RoleRow | undefined, unitId: string, targetId: string) {
   if (!role) throw notFound('No such role.');
   if (role.unit_id !== unitId) throw forbidden('That role belongs to another unit.', 'scope');
+  // Authority first: who serves in a unit, and who leads it, is told only to someone who may grant roles there. Asked
+  // the other way round, anyone signed in learned of any account whether it was in any unit, by a 400 or a 403.
+  const leads = isUnitOwner(ctx, actor.id, unitId);
+  const staffing = !leads && orgStaffing(ctx, scope, unitId);
+  if (!leads && !staffing && !can(scope, PERMISSIONS.MANAGE_ROLES, unitId)) throw forbidden('You cannot manage roles in that unit.');
   if (role.key === 'unit-leader' && !isUnitOwner(ctx, targetId, unitId)) throw badRequest('Transfer unit ownership to grant the Unit Leader role.');
   const targetScope = scopeFor(ctx, { id: targetId });
   if (!targetScope.unitIds.includes(unitId)) throw badRequest('That Marine is not a member of this unit.');
   // Whoever the grantor is, the Unit Leader included: approving your own duty is granted by someone else (ADR-0024 §2).
   guardSelfNamed(actor, role.permissions, targetId, `Granting yourself ${role.name}`);
-  if (isUnitOwner(ctx, actor.id, unitId)) return;
-  if (orgStaffing(ctx, scope, unitId)) {
+  if (leads) return;
+  if (staffing) {
     guardSelfReach(ctx, actor, scope, unitId, role.permissions, targetId, `Granting yourself ${role.name}`);
     guardUnprovenOwnAccount(ctx, actor, targetId, { scope, unitId, bits: role.permissions });
     return;
   }
-  if (!can(scope, PERMISSIONS.MANAGE_ROLES, unitId)) throw forbidden('You cannot manage roles in that unit.');
   if (role.position >= positionIn(scope, unitId)) throw forbidden('You cannot grant a role at or above your own.', 'hierarchy');
   const mine = scope.permissions[unitId] || 0;
   if (!has(mine, PERMISSIONS.ADMINISTRATOR) && (role.permissions & ~mine) !== 0) throw forbidden('That role carries permissions you do not hold yourself.', 'delegation');

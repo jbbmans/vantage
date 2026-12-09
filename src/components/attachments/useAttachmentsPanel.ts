@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { useIdentity } from '@/lib/queries';
+import { invalidateRecords, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { takesEvidenceKind, type AttachmentDetails, type AttachmentRow, type AttachmentsResponse, type EvidenceKind } from '../../../shared/attachments';
 
@@ -12,7 +12,7 @@ type FieldErrors = { kind?: string; description?: string; file?: string };
 /** How many frames focus waits for what comes next to be drawn and enabled: about half a second. */
 const FOCUS_FRAMES = 30;
 
-export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boolean) {
+export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boolean, onChanged?: () => void) {
   const toast = useToast();
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
@@ -75,6 +75,10 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
     void qc.invalidateQueries({ queryKey: ['attachments', table, id] });
     // The lists that count a training's evidence.
     if (evidence) { void qc.invalidateQueries({ queryKey: ['records', table] }); void qc.invalidateQueries({ queryKey: ['member'] }); }
+    // A duty moves on with its files (ADR-0024 §3): the lists that hold it are read again, so the next save or decision
+    // is made on the duty as it stands, and whoever shows it is told.
+    if (table === 'duties') invalidateRecords(qc, 'duties');
+    onChanged?.();
   };
   const tooLarge = (file: File) => (files && file.size > files.maxBytes ? `Files are limited to ${maxMb} MB.` : null);
   const fromServer = (e: unknown, fallback: keyof FieldErrors): FieldErrors => (e instanceof api.ApiError && e.fieldErrors && Object.keys(e.fieldErrors).length ? e.fieldErrors as FieldErrors : { [fallback]: api.errorText(e) });

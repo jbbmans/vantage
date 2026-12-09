@@ -46,6 +46,16 @@ export function cleanFilename(value: unknown): string {
 }
 
 /**
+ * The name of a file sent whole as a request's body (work intake, a personal import, a course catalog), from the
+ * header that carries it. A header's bytes arrive as Latin-1, so C1 control characters can be sent in one; the name is
+ * cleaned as an attachment's is before it is stored, listed or written to the append-only audit trail. These headers
+ * are not percent-encoded, so a percent sign stays one. A name with nothing left takes the fallback.
+ */
+export function uploadNameFromHeader(value: unknown, fallback: string): string {
+  return cleanFilename(value) || fallback;
+}
+
+/**
  * A filename as an upload sends it: percent-encoded once, because a header holds only ASCII. Decoded here and nowhere
  * else, so a stored name is never decoded a second time on its way out or through an import. One that does not decode
  * is taken as written.

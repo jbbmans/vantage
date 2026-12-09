@@ -59,6 +59,11 @@ export interface DutyForScoring { duty_type_id: string; hours: number; days: num
 export interface PointsResult { rule: ScoringRule | null; base: number; factor: number; applied: ScoringCondition[]; points: number }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/**
+ * A figure shown in the arithmetic, kept as it was used: six places clear a binary fraction's stray digits without
+ * rounding away a multiplier such as 1.875 (register: multiplier-display-rounded).
+ */
+const asUsed = (n: number) => Number(n.toFixed(6));
 
 /** The points one duty earns under one policy: the rule for its type, then its conditions' multipliers. */
 export function calculatePoints(policy: ScoringPolicyContent, duty: DutyForScoring): PointsResult {
@@ -72,7 +77,9 @@ export function calculatePoints(policy: ScoringPolicyContent, duty: DutyForScori
   else if (rule?.method === 'bands') base = [...(rule.bands ?? [])].sort((a, b) => a.from_hours - b.from_hours).filter((b) => hours >= b.from_hours).at(-1)?.points ?? 0;
   const applied = policy.multipliers.filter((m) => duty.conditions.includes(m.condition));
   const factor = !applied.length ? 1 : policy.combine === 'multiply' ? applied.reduce((f, m) => f * m.factor, 1) : Math.max(...applied.map((m) => m.factor));
-  return { rule, base: round2(base), factor: round2(factor), applied: applied.map((m) => m.condition), points: rule ? round2(base * factor) : 0 };
+  // The base and the multiplier are given as they were used, so the arithmetic a page shows (base × multiplier) gives
+  // the points beside it once rounded to two places: 5 × 1.875 is 9.38, where 5 × 1.88 would be 9.40.
+  return { rule, base: asUsed(base), factor: asUsed(factor), applied: applied.map((m) => m.condition), points: rule ? round2(asUsed(base) * asUsed(factor)) : 0 };
 }
 
 /** The version in force on a day: the latest one taking effect on or before it that was not withdrawn. */

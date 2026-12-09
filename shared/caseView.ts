@@ -1,6 +1,6 @@
 import type { Stage } from './caseModel.ts';
 import type { EntryInput } from './caseSchemas.ts';
-import type { CandidateCalculation, LifecycleCalculation, Procedure, ShortfallCalculation, StepProgress } from './procedures.ts';
+import type { CandidateCalculation, CloseoutCalculation, LifecycleCalculation, Procedure, ShortfallCalculation, StepProgress } from './procedures.ts';
 import type { CONTRIBUTION_DEFINITIONS } from './record.ts';
 import type { CaseDiagnosis } from './caseDiagnosis.ts';
 import type { ExampleState } from './caseGuidance.ts';
@@ -21,6 +21,7 @@ export type CalculationBody = { version: string; title: string; formula_text: st
   | CandidateCalculation
   | (LifecycleCalculation & { formula: 'lifecycle_residual' })
   | (ShortfallCalculation & { formula: 'umt_award_shortfall' })
+  | (CloseoutCalculation & { formula: 'closeout_excess' })
 );
 
 type FundsCheckEntry = Extract<EntryInput, { kind: 'funds_check' }>;
@@ -92,7 +93,19 @@ export interface CaseView {
   calculations: Array<CalculationState & { id: string; formula: string; step: string | null }>;
   /** The newest funds check's body, flattened, with the step it was recorded on back from the event's column when it has one. */
   latest_funds_check: (FundsCheckBody & { id: string; step?: string }) | null;
-  resolution: { checks: Array<{ check: string; label: string }>; met: { ok: boolean; check: string | null } } | null;
+  resolution: {
+    /** The checks any one of which, verified, is the outcome. */
+    checks: Array<{ check: string; label: string }>;
+    /** The checks that must every one be verified as well. */
+    needs: Array<{ check: string; label: string }>;
+    met: { ok: boolean; check: string | null; missing: Array<{ check: string; label: string }> };
+    /** Who recorded the verified outcome, once it is. */
+    verified_by: string | null;
+    /** Whether a second person resolves this case, and whether this reader is the one who verified it. */
+    second_person: { required: boolean; you_verified: boolean };
+    /** The case stands resolved by the person who had verified its outcome. */
+    self_resolved: boolean;
+  } | null;
   integrity: CaseIntegrity;
   events: CaseEventView[];
   people: Record<string, CasePerson>;

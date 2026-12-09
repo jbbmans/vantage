@@ -44,7 +44,7 @@ import { endSupervisionsOf, withPersonnelNote } from '../services/personnelRecor
 import { APPROVAL_HOURS, CREDENTIAL_ACTIONS, cancelApproval, decideApproval, listApprovals, requestApproval, useApproval, type UsedApproval } from '../services/credentialApprovals.ts';
 import { assignManager, createOrganization, getOrg, listOrganizations, nameFirstOwner, orgCounts, orgRoleHolders, publicOrg, removeManager, setOrgStatus, updateOrganization } from '../services/organizations.ts';
 import { accessForPlatform, endAccess, requestAccess, ACCESS_DEFAULT_MINUTES, ACCESS_MAX_MINUTES } from '../services/access.ts';
-import { platformRolesOf } from '../authz/platform.ts';
+import { platformRolesOf, staffWith } from '../authz/platform.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import { assertRuntimePatchAllowed, deploymentPosture } from '../services/deployment.ts';
 import { JOB_EXCEPTIONS_DAYS, JOB_EXCEPTIONS_KEPT, JOB_RUNS_KEPT, backupStatus, healthReport, jobRuns, jobStatus, migrationStatus, runJobByHand, versionStatus, type SavedRun } from '../services/operations.ts';
@@ -92,6 +92,7 @@ import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import type { RuntimeSettings } from '../../shared/settings.ts';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
 import { revokeTokens } from '../auth/tokens.ts';
+import { uploadNameFromHeader } from '../services/attachments.ts';
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -327,7 +328,7 @@ platformRouter.post('/course-sources/:id/withdraw', requirePlatform('platform.se
 platformRouter.post('/course-sources/:id/import', requirePlatform('platform.settings'), express.raw({ type: () => true, limit: MAX_CATALOG_BYTES }), wrap(async (req, res) => {
   const { as_of } = parse(stageCatalogQuery, req.query);
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  const filename = String(req.get('x-filename') || 'catalog').slice(0, 255);
+  const filename = uploadNameFromHeader(req.get('x-filename'), 'catalog');
   res.status(201).json(await stageCatalog(req.ctx, req.user, String(req.params.id), { buffer, filename, contentType: String(req.get('content-type') || ''), as_of, sessionId: req.sessionId }, ip(req)));
 }));
 platformRouter.post('/course-sources/:id/loads/:loadId/apply', requirePlatform('platform.settings'), wrap((req, res) => {
@@ -836,7 +837,7 @@ platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res)
     ? ctx.db.prepare('SELECT id, first_name, last_name, totp_enabled FROM users WHERE id = ? AND active = 1').get(body.user_id)
     : ctx.db.prepare('SELECT id, first_name, last_name, totp_enabled FROM users WHERE username = ? COLLATE NOCASE AND active = 1').get(String(body.username || ''))) as { id: string; first_name: string; last_name: string; totp_enabled: number } | undefined;
   if (!user) throw notFound('No such active account.');
-  if (user.id === req.user.id) throw forbidden('Another Lead Vantage Administrator changes your own staff roles.', 'self_grant');
+  if (user.id === req.user.id) throw forbidden('Another Lead Vantage Administrator gives you a staff role. Giving one up is yours to do.', 'self_grant');
   const passkeys = (ctx.db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(user.id) as { n: number }).n;
   if (!user.totp_enabled && !passkeys) throw badRequest('Vantage staff sign in with a second factor. They set one up in Settings first.', { code: 'mfa_required' });
   const r = ctx.db.prepare('INSERT OR IGNORE INTO platform_roles (user_id, role, granted_by, created_at) VALUES (?, ?, ?, ?)').run(user.id, body.role, req.user.id, now());
@@ -847,6 +848,10 @@ platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res)
   res.status(201).json({ ok: true } satisfies Ok);
 }));
 
+// Ending a staff role asks for no second person when it is the actor's own, as granting one does: giving a role up
+// reduces authority (ADR-0010 section 4), and the last Lead Vantage Administrator still cannot go. It is never silent:
+// the trail names the actor as its own subject, the other Lead Vantage Administrators are told, and so is anyone whose
+// role someone else ended.
 platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'), wrap((req, res) => {
   const ctx = req.ctx;
   const userId = String(req.params.userId);
@@ -861,6 +866,14 @@ platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'),
   if (!platformRolesOf(ctx, userId).length) ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE staff_user_id = ? AND status IN ('pending', 'active')").run(now(), req.user.id, userId);
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_revoked', entity: 'platform', entity_id: userId, subject_id: userId, detail: role, ip: ip(req) });
+  const label = PLATFORM_ROLES[role as PlatformRole]?.label ?? role;
+  const own = userId === req.user.id;
+  const who = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
+  const by = `${req.user.first_name} ${req.user.last_name}`;
+  if (!own) notify(ctx, userId, { kind: 'system', title: `You are no longer ${label}`, message: `Ended by ${by}.`, actionUrl: '/settings' });
+  for (const lead of staffWith(ctx, 'platform.staff')) {
+    if (lead !== req.user.id && lead !== userId) notify(ctx, lead, { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A staff member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : `Ended by ${by}.`, actionUrl: '/admin/staff' });
+  }
   res.json({ ok: true } satisfies Ok);
 }));
 

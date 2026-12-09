@@ -369,6 +369,10 @@ test('where only a card signs in, every password path is closed: reset, invitati
     assert.deepEqual((await cac.call('GET', '/api/me', { token: owner.token })).body.session.stepUp, ['cac'], 'the dialog offers the card alone');
     assert.equal(cac.ctx.db.prepare("SELECT 1 FROM tokens WHERE kind = 'reset'").get(), undefined, 'no reset link was issued');
     assert.equal(signInMethods(cac.ctx.config).password, false);
+    // A passkey is not another way in, and none can be added (register: c06-passkey-accepted-under-exclusive-modes).
+    await refused('/api/auth/passkey/options', { username: 'boletz' });
+    await refused('/api/auth/passkey/verify', { key: 'k', response: {} });
+    assert.equal(signInMethods(cac.ctx.config).passkey, false);
   } finally { await cac.close(); }
 });
 

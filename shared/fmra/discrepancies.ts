@@ -1,6 +1,6 @@
 export const DISCREPANCIES = [
   { pages: '3', issue: 'Marine Logistics Group abbreviated MIG; MARFOR/MEF chain expressed universally.', treatment: 'MLG for logistics, MIG for information. The hierarchy is the book’s model, not a universal routing rule.' },
-  { pages: '14, 17-18', issue: 'Threshold values and the over/under diagram.', treatment: '$3,500 services, $10,000 goods and $25,000 training kept as printed values and marked as unverified current guidance. Vantage enforces none of them.' },
+  { pages: '14, 17-18', issue: 'Threshold values and the over/under diagram.', treatment: '$3,500 services, $10,000 goods and $25,000 training kept as printed values, each shown beside the current figure and its source (the micro-purchase threshold has been $15,000 since 1 October 2025). Vantage enforces none of them.' },
   { pages: '53', issue: '"Zero-based budget" equated with "use it or lose it".', treatment: 'The execution concern is kept; the definition is flagged as unreliable.' },
   { pages: '54', issue: 'Budget timing, and an automatic continuing-resolution implication.', treatment: 'Classroom sequence and timing kept; a CR is not treated as automatic funding authority.' },
   { pages: '61', issue: 'Requisitions Approver duplicates the preparer text and typical user.', treatment: 'Label kept with the discrepancy. Assign approval from the observed workflow and actual delegation.' },

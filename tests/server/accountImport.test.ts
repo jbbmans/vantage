@@ -108,3 +108,38 @@ test('a file with no usable header is refused plainly', async () => {
   assert.equal(r.status, 400);
   assert.match(r.body.error, /Username/);
 });
+
+test('where only scanned files are accepted and no scanner answers, neither roster upload is read or applied', async () => {
+  // register: c13-roster-import-skips-required-scan
+  const strict = await startApp({ VANTAGE_SCAN_REQUIRED: 'true', VANTAGE_CLAMD: 'tcp://127.0.0.1:1' });
+  try {
+    const owner = await strict.setupOperator();
+    const users = () => (strict.ctx.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
+    const before = users();
+    for (const path of ['/api/orgs/G8/accounts/import', '/api/orgs/G8/accounts/import?apply=1']) {
+      const r = await strict.call('POST', path, { token: owner.token, raw: Buffer.from(CSV), headers: csv });
+      assert.deepEqual([r.status, r.body.code], [503, 'scan_unavailable'], path);
+    }
+    const feed = 'EDIPI,Last Name,First Name,Rank\n1234567890,Stone,Avery,SSgt\n';
+    for (const path of ['/api/orgs/G8/personnel/sync?source=MCTFS', '/api/orgs/G8/personnel/sync?source=MCTFS&apply=1']) {
+      const r = await strict.call('POST', path, { token: owner.token, raw: Buffer.from(feed), headers: { 'content-type': 'text/csv' } });
+      assert.deepEqual([r.status, r.body.code], [503, 'scan_unavailable'], path);
+    }
+    assert.equal(users(), before, 'no account was made');
+    assert.equal(strict.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action IN ('accounts_imported', 'personnel_sync_planned')").get(), undefined, 'nothing was read');
+  } finally { await strict.close(); }
+});
+
+test('a generated passphrase draws each word and its digits uniformly: every draw maps to exactly one outcome', async () => {
+  // register: codeql-biased-random-passphrase
+  const { passphrase, PASSPHRASE_WORDS } = await import('../../server/services/accountImport.ts');
+  const first = PASSPHRASE_WORDS[0], last = PASSPHRASE_WORDS[PASSPHRASE_WORDS.length - 1];
+  assert.equal(passphrase(() => 0), `${first}-${first}-${first}-1000`);
+  assert.equal(passphrase((n) => n - 1), `${last}-${last}-${last}-9999`);
+  // Asked for a number below the count of choices, never for a byte to fold: nothing is left over to favor the first few.
+  const asked: number[] = [];
+  passphrase((n) => { asked.push(n); return 0; });
+  assert.deepEqual(asked, [PASSPHRASE_WORDS.length, PASSPHRASE_WORDS.length, PASSPHRASE_WORDS.length, 9000]);
+  assert.equal(new Set(PASSPHRASE_WORDS).size, PASSPHRASE_WORDS.length);
+  for (let i = 0; i < 50; i++) assert.match(passphrase(), /^[a-z]+-[a-z]+-[a-z]+-[1-9]\d{3}$/);
+});

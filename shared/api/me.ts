@@ -59,7 +59,7 @@ export interface Identity {
   /** Read-only access an organization approved for this staff member, while it lasts. */
   vantageAccess: Array<{ grantId: string; orgId: string; expiresAt: string; reason: string }>;
   /** stepUp: how this person can confirm it is them; empty means only signing in again does. */
-  session: { id: string; method: string; sudoUntil: string | null; stepUp: Array<'password' | 'cac'> };
+  session: { id: string; method: string; sudoUntil: string | null; stepUp: Array<'password' | 'cac' | 'oidc'> };
   /** The demo and the person's workspace in it, on a demo instance only. */
   demo: DemoStatus | null;
   instance: {

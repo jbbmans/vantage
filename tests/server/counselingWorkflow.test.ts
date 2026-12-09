@@ -8,6 +8,7 @@ import { exportInstance } from '../../server/services/exports.ts';
 import { saveSchedule, runDisposition, REDACTED } from '../../server/services/retention.ts';
 import { readZip } from '../../server/lib/zip.ts';
 import { auditListedRecords } from '../../server/services/audit.ts';
+import { PERMISSIONS } from '../../shared/permissions.ts';
 import {
   COUNSELING_STAGES, EDIPI_NOTICE, WORKSHEET_COLUMNS, counselingDocument, counselingOptions, counselingWorksheet, dayOf, documentBand, formDay, leadingRank, nameParts,
   signatureNotes, worksheetFills, worksheetSections, type CounselingDocument, type CounselingDocumentInput, type CounselingParticulars,
@@ -769,3 +770,72 @@ test('its history leaves with it: in the instance export and the Marine’s own 
   assert.equal((counselor.counseling_revisions as Array<Record<string, any>>).find((r) => r.counseling_id === c.id)!.amended_by, 'me');
   assert.ok(counselor.records.counselings.some((r: any) => r.id === draft.id));
 });
+
+test('a counseling leaves Vantage as a document only for its Marine, its counselor and whoever may open that Marine’s records', async () => {
+  // register: counseling-pdf-broad-readers. A final counseling shared with the unit is read by whoever holds View shared
+  // records there, and its worksheet followed that rule: an NCO who cannot open the Marine's records, and Vantage support
+  // on read-only access, could draw the whole COUNSELING WORKSHEET as a PDF, print it, or download the record as a file.
+  const c = await finalize(await written());
+  const path = `/api/records/counselings/${c.id}`;
+  // Vantage support, let in read-only by the Unit Instance.
+  const helper = await app.register('helper', { last_name: 'Helper', rank_id: 'Sgt' });
+  app.ctx.db.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(helper.id);
+  assert.equal((await post(op.token, '/api/platform/staff', { user_id: helper.id, role: 'support' })).status, 201);
+  app.ctx.db.prepare('UPDATE users SET totp_enabled = 0 WHERE id = ?').run(helper.id);
+  helper.token = await login('helper');
+  const asked = await post(helper.token, '/api/platform/access', { org_id: 'G8', reason: 'Ticket 77: a worksheet will not open', minutes: 60 });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  assert.equal((await post(op.token, `/api/orgs/G8/access/${asked.body.id}/approve`, {})).status, 200);
+
+  const outside = [['an NCO who reads shared records', nguyen], ['Vantage support on read-only access', helper]] as const;
+  const inside = [['its Marine', diaz], ['its counselor', lopez], ['an SNCO who opens the Marine’s records', reyes], ['the unit’s leader', op]] as const;
+
+  // Reading it on screen is as it was: the record, its worksheet in the dialog, its amendment history.
+  for (const [name, who] of [...outside, ...inside]) {
+    const read = await get(who.token, path);
+    assert.equal(read.status, 200, `${name} reads it`);
+    assert.equal((await get(who.token, `${path}/worksheet`)).status, 200, `${name} reads its worksheet on screen`);
+    assert.equal((await get(who.token, `${path}/revisions`)).status, 200, `${name} reads its history`);
+    assert.equal(read.body.takes_out, inside.some(([, p]) => p === who), `${name} is told whether print and download are theirs`);
+  }
+  // The list says the same of each counseling on it.
+  const listed = (await get(nguyen.token, '/api/records/counselings')).body.find((r: { id: string }) => r.id === c.id);
+  assert.equal(listed.takes_out, false);
+  assert.equal((await get(reyes.token, '/api/records/counselings')).body.find((r: { id: string }) => r.id === c.id).takes_out, true);
+
+  // Taking it out: the print page's worksheet, the PDF, and the record as a file.
+  const ways = [`${path}/worksheet?purpose=print`, `${path}/export?format=pdf`, `${path}/export?format=json`, `${path}/export?format=csv`, `${path}/export?format=zip`];
+  for (const [name, who] of outside) {
+    const seq = lastSeq();
+    for (const way of ways) {
+      const res = await file(who.token, way);
+      assert.equal(res.status, 403, `${name}: ${way} is refused`);
+      assert.equal(JSON.parse(res.buffer!.toString('utf8')).code, 'counseling_document', 'and says why');
+    }
+    assert.deepEqual(auditSince(seq).filter((a) => ['export_record', 'print_counseling'].includes(a.action)), [], `${name}: nothing was drawn, so nothing is on the trail as drawn`);
+  }
+  for (const [name, who] of inside) {
+    const seq = lastSeq();
+    for (const way of ways) assert.equal((await file(who.token, way)).status, 200, `${name}: ${way}`);
+    const drawn = auditSince(seq).filter((a) => ['export_record', 'print_counseling'].includes(a.action));
+    assert.deepEqual(drawn.map((a) => a.action).sort(), ['export_record', 'export_record', 'export_record', 'export_record', 'print_counseling'], `${name}: each is on the trail`);
+  }
+  const pdf = await file(reyes.token, `${path}/export?format=pdf`);
+  assert.equal(pdf.buffer!.subarray(0, 5).toString('latin1'), '%PDF-');
+
+  // Opening the Marine's records is what it takes, not the role's name: an NCO given that right, above the Marine, draws it.
+  app.ctx.db.prepare("UPDATE roles SET permissions = permissions | ? WHERE id = 'G8:nco'").run(PERMISSIONS.VIEW_MEMBER_DETAIL);
+  try {
+    assert.equal((await get(nguyen.token, path)).body.takes_out, true);
+    assert.equal((await file(nguyen.token, `${path}/export?format=pdf`)).status, 200);
+    // And not over a Marine at their own level: Nguyen's counseling is not a fellow NCO's to take out.
+    await enroll(app, op.token, 'G8', kim.id, 'nco');
+    const peers = await finalize(await written({}, lopez.token, nguyen.id));
+    const kimNow = await login('kim');
+    assert.equal((await get(kimNow, `/api/records/counselings/${peers.id}`)).status, 200, 'a peer still reads what is shared with the unit');
+    assert.equal((await file(kimNow, `/api/records/counselings/${peers.id}/export?format=pdf`)).status, 403, 'and does not take it out');
+  } finally {
+    app.ctx.db.prepare("UPDATE roles SET permissions = permissions & ~? WHERE id = 'G8:nco'").run(PERMISSIONS.VIEW_MEMBER_DETAIL);
+  }
+});
+

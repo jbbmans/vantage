@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, enroll, type TestApp } from './helpers.ts';
+import { startApp, enroll, verifyUmtPrerequisites, type TestApp } from './helpers.ts';
 import { UMT_2WAY } from '../../shared/procedures.ts';
 
 let app: TestApp;
@@ -139,6 +139,7 @@ test('F09: a saved draft links its case, counts once, and credits money only for
 
   const id2 = await umt('SYN-AC-6');
   await post(avery.token, `/api/work/items/${id2}/claim`);
+  await verifyUmtPrerequisites(app, avery.token, id2);
   await post(avery.token, `/api/work/items/${id2}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 09-23' });
   const resolved = await post(op.token, `/api/work/items/${id2}/stage`, { stage: 'resolved', reason: 'Cleared on the report.' });
   assert.equal(resolved.status, 200, JSON.stringify(resolved.body));

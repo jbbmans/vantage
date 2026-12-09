@@ -142,6 +142,23 @@ Deliberate allowances: a leader who recorded duty for a Marine and also reviews 
 is not their own duty; and a reviewer who corrects a returned duty (which sends it back) may then approve it. Both leave
 the Marine's duty decided by someone other than the Marine, and both are in its history.
 
+**What only whoever recorded a duty does** (`assertRecordersToChange`, 403 `duty_in_review`). Whoever recorded a duty
+answers for what it says: its Marine, or the leader who recorded it for them (`dutyRecorder` in `shared/duty.ts`). While
+a duty is not decided, two things are theirs alone:
+
+- **changing what a waiting duty is scored by** (its day, times, type, claimed conditions or unit). A records manager
+  still corrects its title, place and notes. To correct the rest, a reviewer returns it with a reason first; the
+  correction then sends it back with a line of history at its new score, and its Marine was told of the return;
+- **binning it**, waiting or returned. A reviewer rejects it instead, with a reason its Marine reads.
+
+Before this, Edit others' records let a reviewer change a waiting duty's points by editing it and then approve it at the
+new score, or bin it instead of rejecting it, with no reason, no line of history and nothing said to its Marine: an
+override without Override duty points. The Duty page offers Delete by the same rule (`mayBinDuty`).
+
+**A duty's files are part of what a reviewer decides.** Adding a file to a duty, removing one, or changing what is said
+about one moves the duty's `version`, in the same transaction, so a decision made on the duty as it stood before is
+refused (409 `stale`, with the current duty) and the reviewer looks again.
+
 ### 4. Every decision is kept
 
 `duty_reviews` (from `schema.sql`, with migration 032) holds one row for each decision, each change of points and each

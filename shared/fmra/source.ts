@@ -7,7 +7,7 @@ export const FMRAC_SOURCE = {
   marking: 'DoD community only (source marking retained)',
   scope: 'Conceptual and workflow training reference. Not a DAI operating manual, not current policy, and not a delegation of authority.',
   limits: [
-    'Thresholds, permissions, local routing and timing examples are the book’s printed values, not verified current requirements.',
+    'Thresholds, permissions, local routing and timing examples are the book’s printed values, not verified current requirements. Where a current figure has been checked, it is shown beside the book’s with its source.',
     'Classroom numerical examples are illustrations, never live balances.',
     'Where the book conflicts with itself, both readings are kept and the conflict is recorded.',
     'Operational authority remains with applicable policy, approved procedures, appointments and system controls.',

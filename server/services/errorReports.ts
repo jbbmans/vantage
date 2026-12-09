@@ -8,7 +8,7 @@ import { PERMISSIONS, assertSameInstance, can, orgOfUnit, subtreeIds, type Scope
 import { getUnit } from './org.ts';
 import { assertIntakeOn, normalizeRows, parseDate, readableSource, sameReport, sheetRows, type Rejection } from './intake.ts';
 import { errorReportTypesOf } from './unitConfig.ts';
-import { parseMoney } from '../../shared/money.ts';
+import { parseSheetMoney } from '../../shared/money.ts';
 import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
   ageOf, centsOf, closedByDefault, compareRows, groupLines, groupRow, groupValue, inDrill, normalOwner, normalStatus, shownRow, summarize,
@@ -125,17 +125,11 @@ interface ReadReport {
   owners: { named: number; matched: number };
 }
 
-/** An amount as whole cents. A spreadsheet's float (1234.5600000001) is rounded to the cent, as it was typed. */
-function centsFrom(text: string): number | null {
-  const parsed = parseMoney(text);
-  if (parsed.ok) return parsed.cents;
-  const plain = text.replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1');
-  if (/^-?\d*\.\d{3,}$/.test(plain)) {
-    const n = Math.round(Number(plain) * 100);
-    return Number.isSafeInteger(n) ? n : null;
-  }
-  return null;
-}
+/** Why a row's amount was not filed: more than two real decimals (never rounded, ADR-0005), or not a figure at all. */
+const AMOUNT_NOTES = {
+  decimals: 'The amount on this row has more than two decimal places. Vantage keeps whole cents and does not round a dollar figure, so it was filed without one.',
+  unreadable: 'The amount on this row is not a dollar figure Vantage can read. It was filed without one.',
+} as const;
 
 function daysFrom(text: string): number | null {
   const plain = text.replace(/[,\s]/g, '').replace(/days?$/i, '');
@@ -221,8 +215,10 @@ function readReport(ctx: AppContext, user: SessionUser, scope: Scope, plan: Fili
     };
     const status = cell('status', 80);
     const amountText = cell('amount', 60);
-    const amount = amountText ? centsFrom(amountText) : null;
-    if (amountText && amount == null) notes.push({ source_row: r.source_row, value: amountText, reason: 'The amount on this row is not a dollar figure Vantage can read. It was filed without one.' });
+    // A spreadsheet's float noise beyond the cent is the cent it stands for; anything else is noted, never rounded.
+    const figure = amountText ? parseSheetMoney(amountText) : null;
+    const amount = figure?.ok ? figure.cents : null;
+    if (figure && !figure.ok) notes.push({ source_row: r.source_row, value: amountText!, reason: figure.decimals ? AMOUNT_NOTES.decimals : AMOUNT_NOTES.unreadable });
     const openedText = cell('opened', 40);
     const opened = openedText ? parseDate(openedText) : null;
     if (openedText && !opened) notes.push({ source_row: r.source_row, value: openedText, reason: 'The opened date on this row is not a date Vantage can read. It was filed without one.' });

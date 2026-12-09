@@ -73,6 +73,12 @@ export interface ProcedureField {
   multiple?: boolean;
   /** The step can be done without it. */
   optional?: boolean;
+  /** A reading under any of these fields meets this one too: an invoice is recorded as posted or as not yet posted. */
+  alsoMetBy?: string[];
+  /** More may be recorded, one at a time: the field stays open after the first and takes a reference of its own. */
+  again?: boolean;
+  /** What its reference is called, when `again` or `multiple` gives it one. */
+  referenceLabel?: string;
   allowNotShown?: boolean;
   /** Choose one of these; stored as the option key. */
   options?: Array<{ key: string; label: string }>;
@@ -101,9 +107,14 @@ export interface ProcedureStep {
   /** For calculation steps: the formula it runs. */
   formula?: string;
   prepareOnly?: { submittedAt: string };
-  /** Submitting this step is refused unless this control has passed. */
-  gate?: 'funds_check';
+  /**
+   * Submitting this step is refused unless this control has passed. `funds_check` lets a WARNING through with a written
+   * acknowledgement; `funds_check_passed` takes a PASSED result and nothing else.
+   */
+  gate?: 'funds_check' | 'funds_check_passed';
   requires?: { check: string; message: string };
+  /** A decision the figures on the case settle: the rule says which choices they leave open (decisionRule). */
+  rule?: 'umt2way_funding';
   responsibility?: string[];
   help: StepHelp;
 }
@@ -114,17 +125,32 @@ export interface Procedure {
   title: string;
   /** A few words for a chip in a list: "UMT", "OCMT". */
   short: string;
-  family: 'umt' | 'normal_condition' | 'abnormal_condition';
+  family: 'umt' | 'normal_condition' | 'abnormal_condition' | 'obligation_lifecycle';
   trigger: string;
   objective: string;
   authority: Authority;
   source: string;
   reviewed: string | null;
+  /**
+   * Who approved the SOP or validated the workflow this version encodes, by office or role, on the day in `reviewed`.
+   * The diagnosis says it beside every step that rests on the procedure. Absent on a version nobody has validated.
+   */
+  validated_by?: string | null;
   limitations: string[];
   /** Citations for the procedure as a whole. */
   references?: string[];
   resolvesOn?: Array<{ check: string; label: string }>;
+  /** Checks that must every one be verified before the case resolves, besides one of `resolvesOn`. */
+  resolveNeeds?: Array<{ check: string; label: string }>;
+  /** The procedure leaves system screen paths out on purpose: its steps say what to confirm, not where to click. */
+  screenPaths?: 'left_out';
+  /** Whose work it describes, where a source says: which offices or commands work it this way. */
+  applies?: string;
   /** What changed from the previous version, when there is one. */
   changes?: string[];
   steps: ProcedureStep[];
 }
+
+/** Who validated the workflows of 2026-12-09, by role. Never a name: the role is what gives the validation its weight. */
+export const SME_VALIDATOR = 'The product owner, a serving Financial Management Resource Analyst (3451)';
+export const SME_REVIEWED = '2026-12-09';

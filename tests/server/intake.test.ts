@@ -1,7 +1,10 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, enroll, type TestApp } from './helpers.ts';
+import { createHash } from 'node:crypto';
+import { startApp, enroll, fakeClamd, EICAR, type TestApp } from './helpers.ts';
 import { buildZip } from '../../server/lib/zip.ts';
+import { pruneSources, storedBytesFor } from '../../server/services/intake.ts';
+import { exportInstance } from '../../server/services/exports.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -215,3 +218,81 @@ test('status words in the source map onto the states Vantage uses', async () => 
   assert.equal(byKey.get('ULO-0265'), 'in_progress');
   assert.equal(byKey.get('MIPR-9001'), 'waiting');
 });
+
+test('a workbook the malware scanner rejects is recorded with its verdict, and its bytes are not kept', async () => {
+  // register: intake-keeps-rejected-malware-bytes. The row, its hash and what the scanner found stay; the bytes do not
+  // wait out the retention window, count against nobody's storage and are in no archive.
+  const clamd = await fakeClamd();
+  const scanned = await startApp({ VANTAGE_CLAMD: clamd.address });
+  try {
+    const owner = await scanned.setupOperator();
+    const send = (name: string, body: Buffer | string) => scanned.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(body), headers: H(name, 'text/csv') });
+    const held = (id: string) => scanned.ctx.db.prepare('SELECT length(content) AS bytes, byte_size, sha256, scan_status, scan_detail FROM source_files WHERE id = ?').get(id) as Record<string, any>;
+
+    const bad = await send('ledger.csv', EICAR);
+    assert.equal(bad.status, 201, JSON.stringify(bad.body));
+    assert.equal(bad.body.scan_status, 'rejected');
+    const row = held(bad.body.id);
+    assert.deepEqual([row.bytes, row.byte_size, row.scan_status], [0, 0, 'rejected'], 'the rejected bytes are gone at once');
+    assert.equal(row.sha256, createHash('sha256').update(EICAR).digest('hex'), 'its hash says which file it was');
+    assert.match(row.scan_detail, /EICAR/, 'and what the scanner found');
+    assert.equal(storedBytesFor(scanned.ctx, owner.id), 0, 'it holds none of its sender’s storage');
+    const trail = scanned.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'upload_source' AND entity_id = ?").get(bad.body.id) as { detail: string };
+    assert.match(trail.detail, new RegExp(`\\(${EICAR.length} bytes, scan rejected\\)`), 'the trail still says how large the file was');
+    // It is still listed as rejected, and still never opened.
+    const listed = await scanned.call('GET', '/api/work/sources', { token: owner.token });
+    assert.equal(listed.body.find((s: { id: string }) => s.id === bad.body.id).scan_status, 'rejected');
+    assert.equal((await scanned.call('GET', `/api/work/sources/${bad.body.id}`, { token: owner.token })).status, 403);
+
+    // A clean file keeps its bytes for its import, and the service archive carries them. It carries no rejected bytes.
+    const good = await send('work.csv', CSV);
+    assert.equal(good.status, 201, JSON.stringify(good.body));
+    assert.deepEqual([held(good.body.id).bytes, held(good.body.id).scan_status], [Buffer.byteLength(CSV), 'clean']);
+    const archive = JSON.stringify(exportInstance(scanned.ctx));
+    assert.ok(archive.includes(Buffer.from(CSV).toString('base64')), 'the archive holds a source’s bytes as base64');
+    assert.ok(!archive.includes(EICAR.toString('base64')), 'and none that the scanner rejected');
+
+    // One rejected before this was kept whole: the sweep releases it whatever its age, and leaves clean files alone.
+    scanned.ctx.db.prepare(`INSERT INTO source_files (id, user_id, unit_id, visibility, filename, content_type, kind, byte_size, sha256, scan_status, scan_detail, scanner, scanned_at, content, created_at)
+      VALUES ('legacy-rejected', ?, 'G8', 'unit', 'old.csv', 'text/csv', 'delimited', ?, ?, 'rejected', 'Win.Test.EICAR_HDB-1', 'clamd', ?, ?, ?)`)
+      .run(owner.id, EICAR.length, createHash('sha256').update(EICAR).digest('hex'), new Date().toISOString(), EICAR, new Date().toISOString());
+    assert.equal(held('legacy-rejected').bytes, EICAR.length);
+    pruneSources(scanned.ctx);
+    assert.deepEqual([held('legacy-rejected').bytes, held('legacy-rejected').byte_size, held('legacy-rejected').scan_status], [0, 0, 'rejected']);
+    assert.equal(held(good.body.id).bytes, Buffer.byteLength(CSV));
+    // Past the retention window a rejected file's row leaves the source list, as a released source's does. Until then it shows.
+    const isListed = async (id: string) => (await scanned.call('GET', '/api/work/sources', { token: owner.token })).body.some((s: { id: string }) => s.id === id);
+    assert.deepEqual([await isListed('legacy-rejected'), await isListed(bad.body.id)], [true, true]);
+    scanned.ctx.db.prepare("UPDATE source_files SET created_at = ? WHERE id = 'legacy-rejected'").run(new Date(Date.now() - (scanned.ctx.config.intake.retainDays + 1) * 86_400_000).toISOString());
+    pruneSources(scanned.ctx);
+    assert.deepEqual([await isListed('legacy-rejected'), await isListed(bad.body.id)], [false, true]);
+  } finally { clamd.close(); await scanned.close(); }
+});
+
+test('a source’s filename is cleaned before it is stored, listed or written to the trail', async () => {
+  // register: intake-filename-not-cleaned. A header's bytes arrive as Latin-1, so C1 control characters (U+0080 to U+009F)
+  // could be sent in a name, kept as sent, shown in the source list and written to the append-only trail.
+  const sent = await upload(op.token, 'q3\u0085 led\u009bger\u0090.csv', CSV);
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  assert.equal(sent.body.filename, 'q3 ledger.csv');
+  // eslint-disable-next-line no-control-regex
+  const control = /[\u0000-\u001f\u007f-\u009f]/;
+  const stored = app.ctx.db.prepare('SELECT filename FROM source_files WHERE id = ?').get(sent.body.id) as { filename: string };
+  assert.ok(!control.test(stored.filename), JSON.stringify(stored.filename));
+  const trail = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'upload_source' AND entity_id = ?").get(sent.body.id) as { detail: string };
+  assert.ok(!control.test(trail.detail), JSON.stringify(trail.detail));
+  assert.match(trail.detail, /^q3 ledger\.csv \(/);
+  const listed = await app.call('GET', '/api/work/sources', { token: op.token });
+  assert.ok(!control.test(JSON.stringify(listed.body.map((s: { filename: string }) => s.filename))));
+  // A path is not a name, and a name of nothing but what is taken out still has one.
+  assert.equal((await upload(op.token, '../../etc/passwd.csv', CSV)).body.filename, 'passwd.csv');
+  const bare = await upload(op.token, '\u0085\u009b', CSV);
+  assert.equal(bare.status, 201, JSON.stringify(bare.body));
+  assert.equal(bare.body.filename, 'upload');
+  // A personal import and a course catalog import take their names the same way.
+  const personal = await app.call('POST', '/api/me/imports', { token: op.token, raw: Buffer.from('Title,Date\nStood duty,2026-05-01\n'), headers: { 'content-type': 'text/csv', 'x-filename': 'acti\u0085vities\u009b.csv' } });
+  assert.equal(personal.status, 201, JSON.stringify(personal.body).slice(0, 300));
+  const kept = app.ctx.db.prepare('SELECT filename FROM record_imports WHERE id = ?').get(personal.body.id) as { filename: string };
+  assert.equal(kept.filename, 'activities.csv');
+});
+

@@ -145,6 +145,15 @@ export function invalidateUserSessions(ctx: AppContext, userId: string, exceptId
   })();
 }
 
+/**
+ * Ends the person's sessions that one method opened, all but `exceptId`. Removing a passkey ends what a passkey
+ * opened (register: c35-passkey-profile-and-removal); the epoch does not move, since nothing else about the account
+ * changed and the session making the change stays.
+ */
+export function endSessionsOpenedBy(ctx: AppContext, userId: string, method: string, exceptId: string | null = null): number {
+  return ctx.db.prepare('DELETE FROM sessions WHERE user_id = ? AND method = ? AND id <> ?').run(userId, method, exceptId ?? '').changes;
+}
+
 /** Every session row, live or not yet pruned: the prune job counts before and after to say how many it removed. */
 export const sessionCount = (ctx: AppContext) => (ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
 

@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
+import { inflateSync } from 'node:zlib';
 import { loadConfig } from '../../server/config.ts';
 import { createApp, createContext } from '../../server/app.ts';
 import type { AppContext } from '../../server/context.ts';
@@ -70,6 +71,17 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
  * Seat someone in a unit. Through the API when the enroller may enroll them directly (they already lead them); a
  * freshly registered account accepts a join code or invitation itself in the product, so tests seat it in the service.
  */
+/**
+ * What a 2-Way UMT resolves on besides the line being gone from the report: the invoice verified posted and the payment
+ * verified matched in DAI. A test about something else calls this so that its case can resolve.
+ */
+export async function verifyUmtPrerequisites(app: TestApp, token: string, id: string) {
+  for (const [check, step] of [['invoice_posted', 'verify_invoice'], ['payment_matched', 'verify_matched']] as const) {
+    const r = await app.call('POST', `/api/work/items/${id}/entries`, { token, body: { kind: 'verification', check, result: 'verified', reference: `DAI, ${check.replace('_', ' ')}`, step } });
+    if (r.status !== 201) throw new Error(`${check}: ${r.status} ${JSON.stringify(r.body)}`);
+  }
+}
+
 export async function enroll(app: TestApp, operatorToken: string, unitId: string, userId: string, roleKey?: string) {
   const res = await app.call('POST', `/api/org/units/${unitId}/members`, { token: operatorToken, body: { user_id: userId, role_id: roleKey ? `${unitId}:${roleKey}` : null } });
   if (res.status === 201) return;
@@ -150,3 +162,122 @@ export async function unanswered(request: Promise<unknown>) {
   await new Promise((r) => setTimeout(r, 150));
   return !answered;
 }
+
+/**
+ * One run of text on a page: where its baseline starts, measured from the page's top left, and how it was set. `tag` is
+ * what the run is marked as in a tagged PDF (a structure type, or Artifact for what a screen reader passes over), and
+ * `mcid` its content's number on the page where it belongs to the structure; both are null for text marked as nothing.
+ */
+export interface PdfRun { x: number; top: number; size: number; font: string; text: string; tag: string | null; mcid: number | null }
+/** A rectangle a page draws (a box, a bar or a table's band), from the page's top left. */
+export interface PdfRect { x: number; top: number; w: number; h: number }
+export interface PdfPage { width: number; height: number; runs: PdfRun[]; rects: PdfRect[]; /** The page's object number. */ id: number; /** How many of its painted paths are marked as artifacts, and how many are marked as nothing. */ paths: { artifact: number; unmarked: number }; /** Its form fields, by name, with the structure key each is filed under. */ fields: Array<{ name: string; tooltip: string | null; structParent: number | null }>; tabs: string | null }
+/** A part of a tagged PDF's structure: its type, what it holds in reading order, and the text drawn as its own content. */
+export interface PdfPart { type: string; kids: PdfPart[]; text: string; /** A header cell's scope. */ scope: string | null; /** The form fields filed under it, by name. */ fields: string[] }
+export interface PdfStructure { marked: boolean; lang: string | null; displayTitle: boolean; version: string; root: PdfPart | null; /** Every part, in reading order. */ parts: PdfPart[] }
+
+/** The bytes PDFKit writes for the characters of WinAnsi that Latin-1 does not hold. */
+const WIN_ANSI: Record<number, string> = { 0x80: '€', 0x85: '…', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '\u2014', 0x8a: 'Š', 0x9a: 'š', 0x8e: 'Ž', 0x9e: 'ž', 0x8c: 'Œ', 0x9c: 'œ', 0x9f: 'Ÿ' };
+
+/**
+ * What a PDF drawn by PDFKit puts on each page, in page order: every run of text with where it starts, and every
+ * rectangle. PDFKit writes one text block per line, with the line's position in a matrix of its own, so a wrapped
+ * paragraph reads here as one run a line. A test of layout asks this where text landed; it does not render the page.
+ * Only what PDFKit's standard fonts write is read (WinAnsi hex strings).
+ */
+export function pdfLayout(pdf: Buffer): PdfPage[] {
+  const raw = pdf.toString('latin1');
+  const objectAt = new Map<number, number>();
+  for (const m of raw.matchAll(/(?:^|\n)(\d+) 0 obj\n/g)) objectAt.set(Number(m[1]), m.index + (m[0].startsWith('\n') ? 1 : 0));
+  const body = (id: number) => { const at = objectAt.get(id); if (at === undefined) throw new Error(`no object ${id}`); return raw.slice(at, raw.indexOf('\nendobj', at)); };
+  const stream = (id: number) => {
+    const at = objectAt.get(id)!; const head = raw.indexOf('stream\n', at); const length = Number(/\/Length (\d+)/.exec(raw.slice(at, head))?.[1]);
+    return inflateSync(pdf.subarray(head + 7, head + 7 + length)).toString('latin1');
+  };
+  const root = [...objectAt.keys()].find((id) => /\/Type \/Pages\b/.test(body(id)));
+  if (root === undefined) throw new Error('the file has no page tree');
+  const kids = [...(/\/Kids \[([^\]]*)\]/.exec(body(root))?.[1] ?? '').matchAll(/(\d+) 0 R/g)].map((m) => Number(m[1]));
+  return kids.map((kid) => {
+    const page = body(kid);
+    const box = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(page)!;
+    const width = Number(box[1]); const height = Number(box[2]);
+    const content = stream(Number(/\/Contents (\d+) 0 R/.exec(page)![1]));
+    const runs: PdfRun[] = [];
+    // The page in the order it is written: a marked sequence opening or closing, a text block, a path painted.
+    const marks: Array<{ tag: string; mcid: number | null }> = [];
+    const paths = { artifact: 0, unmarked: 0 };
+    for (const m of content.matchAll(/(?:^|\n)\/(\w+)(?: <<\n([\s\S]*?)\n>>)? (?:BDC|BMC)(?=\n|$)|(?:^|\n)(EMC)(?=\n|$)|BT\n([\s\S]*?)\nET|(?:^|\n)(S|f|f\*|B|B\*)(?=\n|$)/g)) {
+      if (m[1]) { const id = /\/MCID (\d+)/.exec(m[2] ?? ''); marks.push({ tag: m[1], mcid: id ? Number(id[1]) : null }); continue; }
+      if (m[3]) { if (!marks.pop()) throw new Error('a marked sequence is closed that was never opened'); continue; }
+      const artifact = marks.some((k) => k.tag === 'Artifact');
+      if (m[5]) { if (artifact) paths.artifact++; else if (!marks.length) paths.unmarked++; continue; }
+      const at = /1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm/.exec(m[4]); const font = /\/(F\d+) ([\d.]+) Tf/.exec(m[4]);
+      if (!at || !font) continue;
+      const text = [...m[4].matchAll(/<([0-9a-f]*)>/g)].map((h) => Buffer.from(h[1], 'hex')).map((b) => [...b].map((c) => WIN_ANSI[c] ?? String.fromCharCode(c)).join('')).join('');
+      const mark = artifact ? { tag: 'Artifact', mcid: null } : marks[marks.length - 1] ?? { tag: null, mcid: null };
+      runs.push({ x: Number(at[1]), top: height - Number(at[2]), size: Number(font[2]), font: font[1], text, tag: mark.tag, mcid: mark.mcid });
+    }
+    if (marks.length) throw new Error(`a page ends with ${marks.length} marked sequences still open`);
+    const rects = [...content.matchAll(/(?:^|\n)(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re\n/g)].map((m) => ({ x: Number(m[1]), top: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }));
+    const annots = [...(/\/Annots \[([^\]]*)\]/.exec(page)?.[1] ?? '').matchAll(/(\d+) 0 R/g)].map((a) => body(Number(a[1])));
+    const fields = annots.filter((a) => /\/Subtype \/Widget\b/.test(a)).map((a) => ({ name: /\/T \(([^)]*)\)/.exec(a)?.[1] ?? '', tooltip: /\/TU \(((?:[^()\\]|\\.)*)\)/.exec(a)?.[1] ?? null, structParent: /\/StructParent (\d+)/.test(a) ? Number(/\/StructParent (\d+)/.exec(a)![1]) : null }));
+    return { width, height, runs, rects, id: kid, paths, fields, tabs: /\/Tabs \/(\w+)/.exec(page)?.[1] ?? null };
+  });
+}
+
+/**
+ * The structure of a tagged PDF drawn by PDFKit, as a screen reader is given it: the tree under the Document, each
+ * part with its type, its parts in reading order and the text marked as its own content. Null root when the file has
+ * no structure. Read from the file's objects, which PDFKit writes uncompressed.
+ */
+export function pdfStructure(pdf: Buffer): PdfStructure {
+  const raw = pdf.toString('latin1');
+  const objectAt = new Map<number, number>();
+  for (const m of raw.matchAll(/(?:^|\n)(\d+) 0 obj\n/g)) objectAt.set(Number(m[1]), m.index + (m[0].startsWith('\n') ? 1 : 0));
+  const body = (id: number) => { const at = objectAt.get(id); if (at === undefined) throw new Error(`no object ${id}`); return raw.slice(at, raw.indexOf('\nendobj', at)); };
+  const catalog = body([...objectAt.keys()].find((id) => /\/Type \/Catalog\b/.test(body(id)))!);
+  const refOf = (text: string, key: string) => { const m = new RegExp(`/${key} (\\d+) 0 R`).exec(text); return m ? Number(m[1]) : null; };
+  const markInfo = refOf(catalog, 'MarkInfo'); const prefs = refOf(catalog, 'ViewerPreferences'); const treeRoot = refOf(catalog, 'StructTreeRoot');
+  const out: PdfStructure = {
+    marked: markInfo !== null && /\/Marked true\b/.test(body(markInfo)), lang: /\/Lang \(([^)]*)\)/.exec(catalog)?.[1] ?? null,
+    displayTitle: prefs !== null && /\/DisplayDocTitle true\b/.test(body(prefs)), version: /^%PDF-([\d.]+)/.exec(raw)?.[1] ?? '', root: null, parts: [],
+  };
+  if (treeRoot === null) return out;
+  // The text of each marked content, by page and number, and the form fields by the key they are filed under.
+  const pages = pdfLayout(pdf);
+  const textAt = new Map<string, string[]>();
+  for (const page of pages) for (const r of page.runs) if (r.mcid !== null) { const k = `${page.id}:${r.mcid}`; textAt.set(k, [...(textAt.get(k) ?? []), r.text]); }
+  const fieldByObject = new Map<number, string>();
+  for (const [id] of objectAt) { const b = body(id); if (/\/Subtype \/Widget\b/.test(b)) fieldByObject.set(id, /\/T \(([^)]*)\)/.exec(b)?.[1] ?? ''); }
+  const kidsOf = (text: string) => {
+    const at = text.indexOf('/K ');
+    if (at === -1) return '';
+    if (text[at + 3] !== '[') return text.slice(at + 3, text.indexOf('\n', at) === -1 ? undefined : text.indexOf('\n', at));
+    let depth = 0;
+    for (let i = at + 3; i < text.length; i++) { if (text[i] === '[') depth++; else if (text[i] === ']' && --depth === 0) return text.slice(at + 4, i); }
+    return '';
+  };
+  const read = (id: number): PdfPart => {
+    const b = body(id);
+    const part: PdfPart = { type: /\/S \/(\w+)/.exec(b)?.[1] ?? '', kids: [], text: '', scope: /\/Scope \/(\w+)/.exec(b)?.[1] ?? null, fields: [] };
+    // The part's own page is the one named outside its list of content, which may name other pages for what ran on.
+    const listed = kidsOf(b);
+    const page = refOf(b.replace(listed, ''), 'Pg');
+    const own: string[] = [];
+    for (const k of listed.matchAll(/<<([\s\S]*?)>>|(\d+) 0 R|(\d+)/g)) {
+      if (k[1] !== undefined) {
+        if (/\/Type \/OBJR\b/.test(k[1])) { const field = fieldByObject.get(refOf(k[1], 'Obj')!); if (field !== undefined) part.fields.push(field); continue; }
+        own.push(...(textAt.get(`${refOf(k[1], 'Pg')}:${/\/MCID (\d+)/.exec(k[1])![1]}`) ?? []));
+      } else if (k[2] !== undefined) part.kids.push(read(Number(k[2])));
+      else own.push(...(textAt.get(`${page}:${k[3]}`) ?? []));
+    }
+    part.text = own.join(' ').replace(/\s+/g, ' ').trim();
+    return part;
+  };
+  const top = [...kidsOf(body(treeRoot)).matchAll(/(\d+) 0 R/g)].map((m) => read(Number(m[1])));
+  out.root = top.find((p) => p.type === 'Document') ?? top[0] ?? null;
+  const walk = (p: PdfPart) => { out.parts.push(p); p.kids.forEach(walk); };
+  if (out.root) walk(out.root);
+  return out;
+}
+

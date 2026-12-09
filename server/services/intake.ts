@@ -80,26 +80,47 @@ export function assertCapacity(ctx: AppContext, userId: string, incoming: number
   }
 }
 
+/**
+ * Files the scanner rejected before their bytes were discarded at once (uploadSource) still hold them: released here,
+ * whatever their age and whether or not a retention window is set. A legal hold keeps them as it keeps any source.
+ */
+function releaseRejectedSources(ctx: AppContext): number {
+  const due = (ctx.db.prepare("SELECT COUNT(*) AS n FROM source_files WHERE scan_status = 'rejected' AND byte_size > 0").get() as { n: number }).n;
+  if (!due) return 0;
+  const holds = holdState(ctx);
+  if (holds.instance || holds.types.has('source_files') || holds.types.has('work_items')) return 0;
+  const users = heldUsersClause(holds);
+  const acted = Number(ctx.db.prepare(`UPDATE source_files SET content = zeroblob(0), byte_size = 0 WHERE scan_status = 'rejected' AND byte_size > 0${users.sql}`).run(...users.params).changes || 0);
+  if (acted) recordDispositionRun(ctx, { actorId: null, recordType: 'source_files', disposition: 'destroy', eligible: due, acted, held: due - acted, detail: 'bytes of files the malware scanner rejected released; rows, hashes and verdicts kept' });
+  return acted;
+}
+
 export function pruneSources(ctx: AppContext): number {
+  const rejected = releaseRejectedSources(ctx);
   const days = ctx.config.intake.retainDays;
-  if (!days) return 0;
+  if (!days) return rejected;
   const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
   const holds = holdState(ctx);
   const due = (ctx.db.prepare('SELECT COUNT(*) AS n FROM source_files WHERE created_at < ? AND byte_size > 0').get(cutoff) as { n: number }).n;
-  if (!due) return 0;
+  // A rejected file's bytes went when it was rejected. Its row leaves the source list at the age a released source's does.
+  const REJECTED_ROWS = "created_at < ? AND scan_status = 'rejected' AND byte_size = 0 AND deleted_at IS NULL";
+  const listed = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM source_files WHERE ${REJECTED_ROWS}`).get(cutoff) as { n: number }).n;
+  if (!due && !listed) return rejected;
   const typeHeld = holds.types.has('source_files') || holds.types.has('work_items');
   if (holds.instance || typeHeld) {
-    recordDispositionRun(ctx, { actorId: null, recordType: 'source_files', disposition: 'destroy', eligible: 0, acted: 0, held: due, detail: holds.instance ? 'source bytes kept: an instance-wide legal hold is open' : 'source bytes kept: a hold covers imported work' });
-    return 0;
+    if (due) recordDispositionRun(ctx, { actorId: null, recordType: 'source_files', disposition: 'destroy', eligible: 0, acted: 0, held: due, detail: holds.instance ? 'source bytes kept: an instance-wide legal hold is open' : 'source bytes kept: a hold covers imported work' });
+    return rejected;
   }
   const users = heldUsersClause(holds);
+  if (listed) ctx.db.prepare(`UPDATE source_files SET deleted_at = ? WHERE ${REJECTED_ROWS}${users.sql}`).run(now(), cutoff, ...users.params);
+  if (!due) return rejected;
   const held = users.params.length ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM source_files WHERE created_at < ? AND byte_size > 0${users.onlySql}`).get(cutoff, ...users.params) as { n: number }).n : 0;
   const result = ctx.db.prepare(
     `UPDATE source_files SET content = zeroblob(0), byte_size = 0, deleted_at = COALESCE(deleted_at, ?), notes = COALESCE(notes, '') || ' Bytes released after the retention window.' WHERE created_at < ? AND byte_size > 0${users.sql}`
   ).run(now(), cutoff, ...users.params);
   const acted = Number(result.changes || 0);
   recordDispositionRun(ctx, { actorId: null, recordType: 'source_files', disposition: 'destroy', eligible: due - held, acted, held, detail: `source bytes released after ${days} days; rows, hashes and imported work kept` });
-  return acted;
+  return acted + rejected;
 }
 
 /** Vantage can turn spreadsheet intake off for one Unit Instance (ADR-0014): uploads and imports into it are refused. */
@@ -155,7 +176,11 @@ export async function uploadSource(
     ctx.db.prepare('DELETE FROM source_files WHERE id = ?').run(id);
     throw new HttpError(503, `${verdict.detail} This instance accepts only scanned files; try again shortly or ask your administrator.`, 'scan_unavailable');
   }
-  ctx.db.prepare('UPDATE source_files SET scan_status = ?, scan_detail = ?, scanner = ?, scanned_at = ? WHERE id = ?')
+  // What the scanner rejected is not kept. Its row stays, with its hash and what was found, so its sender and the trail
+  // can say which file it was; the bytes go now, rather than wait out the retention window in the database, in every
+  // backup of it and in the service archive.
+  const discard = verdict.verdict === 'rejected' ? ', content = zeroblob(0), byte_size = 0' : '';
+  ctx.db.prepare(`UPDATE source_files SET scan_status = ?, scan_detail = ?, scanner = ?, scanned_at = ?${discard} WHERE id = ?`)
     .run(verdict.verdict, verdict.detail, verdict.scanner, now(), id);
 
   record(ctx, 'import.uploaded', {
@@ -224,7 +249,14 @@ export function sheetRows(ctx: AppContext, row: SourceFileRow, sheetName: string
   const buffer = sourceBytes(ctx, row.id);
   const limits = { maxRows: ctx.config.intake.maxRows, maxColumns: ctx.config.intake.maxColumns };
   if (row.kind === 'xlsx') {
-    const wb = readWorkbook(buffer, limits);
+    // Only a workbook's first bytes are checked when it is uploaded, so a damaged one is found here: refused in the
+    // reader's own words (400), as inspecting it is, not as a failure of the server.
+    let wb: ReturnType<typeof readWorkbook>;
+    try { wb = readWorkbook(buffer, limits); }
+    catch (e) {
+      if (e instanceof WorkbookError || e instanceof ZipError) throw badRequest(e.message);
+      throw e;
+    }
     // A named sheet that is missing is an error, not a reason to import whichever sheet comes first.
     const sheet = sheetName ? wb.sheets.find((s) => s.name === sheetName) : wb.sheets[0];
     if (!sheet) throw badRequest(sheetName ? `This workbook has no sheet named “${sheetName}”. Choose one of its sheets.` : 'This workbook has no sheets.');

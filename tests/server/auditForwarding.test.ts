@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Socket } from 'node:net';
 import { startApp } from './helpers.ts';
 import { audit } from '../../server/services/audit.ts';
-import { syslogLine, closeAuditSink } from '../../server/services/auditSink.ts';
+import { syslogLine, closeAuditSink, resumeAuditForwarding, auditForwardingStatus } from '../../server/services/auditSink.ts';
 
 /** A syslog collector that reads RFC 6587 octet-counted frames. */
 async function collector() {
@@ -78,4 +78,89 @@ test('a syslog line carries the action as its message id and never a control cha
 
 test('an address that is not udp, tcp or tls is refused at start', async () => {
   await assert.rejects(startApp({ VANTAGE_AUDIT_SYSLOG: 'http://siem.example.mil' }), /VANTAGE_AUDIT_SYSLOG/);
+});
+
+/** A collector on a port of its own choosing that can go away and come back on the same port. */
+async function restartable(port = 0, opts: { resetFirst?: boolean } = {}) {
+  const lines: string[] = [];
+  const sockets = new Set<Socket>();
+  let resets = opts.resetFirst ? 1 : 0;
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    let buf = Buffer.alloc(0);
+    socket.on('error', () => {});
+    socket.on('data', (chunk) => {
+      // The first connection dies as soon as it is sent anything: what was written into it never arrived.
+      if (resets > 0) { resets -= 1; socket.destroy(); return; }
+      buf = Buffer.concat([buf, chunk]);
+      for (;;) {
+        const space = buf.indexOf(0x20);
+        if (space < 0) break;
+        const len = Number(buf.subarray(0, space).toString('utf8'));
+        if (buf.length < space + 1 + len) break;
+        lines.push(buf.subarray(space + 1, space + 1 + len).toString('utf8'));
+        buf = buf.subarray(space + 1 + len);
+      }
+    });
+  });
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', () => r()));
+  const actions = () => lines.map((l) => (JSON.parse(l.slice(l.indexOf('{'))) as { action: string }).action);
+  return { lines, actions, port: (server.address() as { port: number }).port, close: () => new Promise<void>((r) => { for (const s of sockets) s.destroy(); server.close(() => r()); }) };
+}
+
+// register: c12-audit-forwarder-drops-and-miscounts
+
+test('an outage longer than any queue loses no audit record: the table is the queue, and what waits is sent in order when the collector is back', async () => {
+  const first = await restartable();
+  const port = first.port;
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${port}` });
+  let siem = first;
+  try {
+    audit(app.ctx, { action: 'before_outage', category: 'enterprise' });
+    await until(() => siem.actions().includes('before_outage'));
+    await siem.close();
+    // More than the 10,000 the old in-memory queue held before it began dropping the oldest.
+    const many = 10_050;
+    app.ctx.db.transaction(() => { for (let i = 0; i < many; i++) audit(app.ctx, { action: `outage_${i}`, category: 'enterprise' }); })();
+    await new Promise((r) => setTimeout(r, 50));
+    const waiting = auditForwardingStatus(app.ctx).syslog!;
+    assert.equal(waiting.dropped, 0);
+    assert.ok(waiting.queued >= many, `${waiting.queued} wait, none dropped`);
+    siem = await restartable(port);
+    resumeAuditForwarding(app.ctx);
+    await until(() => siem.actions().includes(`outage_${many - 1}`), 20_000);
+    const got = siem.actions().filter((a) => a.startsWith('outage_'));
+    assert.equal(got[0], 'outage_0', 'the oldest waiting record was not dropped');
+    assert.equal(new Set(got).size, many, 'every record arrived');
+    assert.deepEqual([...new Set(got)], Array.from({ length: many }, (_, i) => `outage_${i}`), 'in the order written');
+    await until(() => auditForwardingStatus(app.ctx).syslog!.queued === 0);
+    assert.equal(auditForwardingStatus(app.ctx).syslog!.queued, 0);
+  } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
+});
+
+test('records written before a restart are sent after it, and a write the connection never confirmed is sent again', async () => {
+  const first = await restartable();
+  const port = first.port;
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${port}` });
+  let siem = first;
+  try {
+    audit(app.ctx, { action: 'first_process', category: 'enterprise' });
+    await until(() => siem.actions().includes('first_process'));
+    await siem.close();
+    for (const action of ['while_down_1', 'while_down_2', 'while_down_3']) audit(app.ctx, { action, category: 'enterprise' });
+    await new Promise((r) => setTimeout(r, 30));
+    // The process stops with three records unsent. The next one starts with no memory of them but the cursor.
+    closeAuditSink(app.ctx);
+    // The collector comes back, and drops the first connection the moment it is sent anything.
+    siem = await restartable(port, { resetFirst: true });
+    resumeAuditForwarding(app.ctx);
+    await until(() => siem.actions().includes('while_down_3'), 15_000);
+    // Delivery is at least once: a record the old connection had not held long enough to count may arrive again, never go missing.
+    assert.deepEqual([...new Set(siem.actions())].filter((a) => a.startsWith('while_down_')), ['while_down_1', 'while_down_2', 'while_down_3'], 'all three, in order, though the first connection died holding them');
+    await until(() => auditForwardingStatus(app.ctx).syslog!.queued === 0, 5_000);
+    assert.equal(auditForwardingStatus(app.ctx).syslog!.dropped, 0);
+    const settled = auditForwardingStatus(app.ctx).syslog!;
+    assert.ok(settled.sent >= 3 && settled.sent <= 12, `sent counts only writes a living connection kept (${settled.sent})`);
+    assert.equal(siem.lines.length >= settled.sent, true, 'never more counted than arrived');
+  } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
 });

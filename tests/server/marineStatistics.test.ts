@@ -392,7 +392,10 @@ test('the Statistics report says what the tab says, carries the Privacy Act stat
     const csv = await file(reyes.token, url('csv'));
     assert.equal(csv.status, 200);
     const text = csv.buffer!.toString('utf8').replace(/^\uFEFF/, '');
-    assert.ok(text.startsWith('"Month","Entries"'), `the CSV is the month by month table alone: ${JSON.stringify(text.slice(0, 120))}`);
+    // Its handling line leads the file, as it leads every page of the PDF; the month by month table alone follows.
+    const [marking, header] = text.split('\r\n');
+    assert.equal(marking, '"Working paper"');
+    assert.ok(header.startsWith('"Month","Entries"'), `the CSV is the month by month table alone: ${JSON.stringify(text.slice(0, 120))}`);
     assert.deepEqual(auditedSince(exported, 'export_report').map((r) => r.unit_id), ['FISCAL', 'BUDGET', 'FISCAL', 'BUDGET', 'FISCAL', 'BUDGET', 'FISCAL', 'BUDGET']);
   } finally {
     app.ctx.config.privacyActStatement = null;

@@ -15,6 +15,7 @@ import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
 import { buildZip, type ZipEntry } from '../lib/zip.ts';
 import { membershipHistory } from './membership.ts';
+import { billetSides } from './personnelRecords.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { exportableNotices } from './notifications.ts';
 import { withoutEdipis } from './auditQuery.ts';
@@ -72,8 +73,17 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
     FROM personnel_records pr LEFT JOIN organizations o ON o.id = pr.org_id LEFT JOIN users s ON s.id = pr.supervisor_id WHERE pr.user_id = ? ORDER BY pr.org_id`).all(userId) as Row[];
   const responsibilities = db.prepare(`SELECT r.id, r.org_id, r.unit_id, r.title, r.starts_on, r.ends_on, ${nameOf('a')} AS assigned_by, r.created_at, r.ended_at, ${nameOf('e')} AS ended_by, r.end_reason
     FROM personnel_responsibilities r LEFT JOIN users a ON a.id = r.assigned_by LEFT JOIN users e ON e.id = r.ended_by WHERE r.user_id = ? ORDER BY r.created_at`).all(userId) as Row[];
-  const personnelHistory = db.prepare(`SELECT ev.at, ev.org_id, ev.unit_id, ev.field, ev.from_value, ev.to_value, ev.source, ev.reason, CASE WHEN ev.actor_id = ? THEN 'me' ELSE ${nameOf('a')} END AS actor, ev.batch_id
+  const personnelEvents = db.prepare(`SELECT ev.at, ev.org_id, ev.unit_id, ev.field, ev.from_value, ev.to_value, ev.source, ev.reason, CASE WHEN ev.actor_id = ? THEN 'me' ELSE ${nameOf('a')} END AS actor, ev.batch_id
     FROM personnel_events ev LEFT JOIN users a ON a.id = ev.actor_id WHERE ev.user_id = ? ORDER BY ev.at, ev.id`).all(userId, userId) as Row[];
+  // A supervisor is a person: the history names them by rank and name, as the app's own page does, never by this
+  // instance's id for them. Someone who is no longer here is a former member.
+  const supervisorName = (v: unknown) => (v == null || v === '' ? v : personLabel(ctx, v) ?? 'A former member');
+  // A billet of the catalogue is named as the app's own page names it, for the same reason.
+  const personnelHistory = personnelEvents.map((e) => {
+    if (e.field === 'supervisor') return { ...e, from_value: supervisorName(e.from_value), to_value: supervisorName(e.to_value) };
+    if (e.field === 'billet') { const [from, to] = billetSides(ctx, (e.from_value as string | null) ?? null, (e.to_value as string | null) ?? null); return { ...e, from_value: from, to_value: to }; }
+    return e;
+  });
 
   const records: Record<string, Row[]> = {};
   for (const table of RECORD_TABLE_NAMES) {
@@ -443,8 +453,10 @@ export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: str
  */
 export function buildRecordExport(ctx: AppContext, table: ImportTable, row: Row, format: 'json' | 'csv' | 'zip', { files = true } = {}): { body: Buffer | string; filename: string; contentType: string; attachments: number } {
   // Each file with what is tracked about it (ADR-0025): what it is, what was written about it, and who added it by name,
-  // never by id, which is this instance's.
-  const meta = (ctx.db.prepare('SELECT id, record_table, record_id, original_name, mime_type, size_bytes, sha256, created_at, kind, description, scan_status, uploaded_by FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL ORDER BY created_at').all(table, String(row.id)) as Row[])
+  // never by id, which is this instance's. A record in the recycle bin shows no files anywhere: they are not listed or
+  // opened there, so its own export neither describes nor carries them. Restoring it brings them back, and a person's
+  // whole export still holds everything of theirs, the bin included.
+  const meta = row.deleted_at ? [] : (ctx.db.prepare('SELECT id, record_table, record_id, original_name, mime_type, size_bytes, sha256, created_at, kind, description, scan_status, uploaded_by FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL ORDER BY created_at').all(table, String(row.id)) as Row[])
     .map(({ uploaded_by, ...a }) => ({ ...a, uploader_label: personLabel(ctx, uploaded_by), file: attachmentPath(a) }) as Row);
   const record: Row = { ...row };
   if (table === 'counselings' && row.counselor_id && row.counselor_id !== row.user_id) record.counselor_label = personLabel(ctx, row.counselor_id);

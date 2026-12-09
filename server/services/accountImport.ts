@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { AppContext, SessionUser } from '../context.ts';
 import { readWorkbook, readDelimited, sniffDelimiter, WorkbookError, ZipError } from '../lib/workbook.ts';
 import { badRequest, conflict } from '../lib/errors.ts';
@@ -181,10 +181,16 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
   };
 }
 
-const passphrase = () => {
-  const words = ['anchor', 'basalt', 'cedar', 'delta', 'ember', 'falcon', 'granite', 'harbor', 'island', 'juniper', 'kestrel', 'lantern', 'meadow', 'north', 'orchard', 'prairie', 'quartz', 'ridge', 'summit', 'timber', 'valley', 'willow'];
-  const pick = () => words[randomBytes(1)[0] % words.length];
-  return `${pick()}-${pick()}-${pick()}-${randomBytes(2).readUInt16BE(0) % 9000 + 1000}`;
+export const PASSPHRASE_WORDS: readonly string[] = ['anchor', 'basalt', 'cedar', 'delta', 'ember', 'falcon', 'granite', 'harbor', 'island', 'juniper', 'kestrel', 'lantern', 'meadow', 'north', 'orchard', 'prairie', 'quartz', 'ridge', 'summit', 'timber', 'valley', 'willow'];
+
+/**
+ * A temporary passphrase: three words and four digits. Each is drawn uniformly: `draw(n)` returns a whole number from 0
+ * up to but not including n, and the default, crypto.randomInt, rejects the leftover values that taking a random byte
+ * modulo n would fold onto the first few choices (register: codeql-biased-random-passphrase).
+ */
+export const passphrase = (draw: (n: number) => number = randomInt): string => {
+  const pick = () => PASSPHRASE_WORDS[draw(PASSPHRASE_WORDS.length)];
+  return `${pick()}-${pick()}-${pick()}-${1000 + draw(9000)}`;
 };
 
 /**

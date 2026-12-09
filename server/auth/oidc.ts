@@ -149,7 +149,7 @@ export const redirectUri = (ctx: AppContext, face: Face) => `${new URL(ctx.confi
  * Begins a sign-in: records the attempt, bound to the browser's cookie (`browser`), and returns the provider URL to send
  * the browser to. A browser keeps at most PENDING_PER_BROWSER sign-ins in progress; beginning another drops its oldest.
  */
-export async function startSignIn(ctx: AppContext, opts: { face: Face; consented: boolean; returnTo: string | null; browser: string }): Promise<string> {
+export async function startSignIn(ctx: AppContext, opts: { face: Face; consented: boolean; returnTo: string | null; browser: string; reauth?: boolean }): Promise<string> {
   if (!isBrowserBinding(opts.browser)) throw new OidcError('The sign-in could not be started. Start again.', 'oidc_state');
   const doc = await discovery(ctx);
   const state = randomBytes(32).toString('base64url');
@@ -171,6 +171,9 @@ export async function startSignIn(ctx: AppContext, opts: { face: Face; consented
     client_id: ctx.config.oidc.clientId, response_type: 'code', redirect_uri: redirectUri(ctx, opts.face), scope: ctx.config.oidc.scopes,
     state, nonce, code_challenge: challenge, code_challenge_method: 'S256', response_mode: 'query',
   });
+  // max_age=0 has the provider authenticate the person now and say when it did (auth_time), which is what opens the
+  // step-up window on the return (OpenID Connect Core 3.1.2.1).
+  if (opts.reauth) params.set('max_age', '0');
   return `${doc.authorization_endpoint}?${params.toString()}`;
 }
 

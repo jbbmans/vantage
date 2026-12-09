@@ -249,7 +249,10 @@ against them is the audit trail copied off the host as it is written (ADR-0013 Â
 **Data:** one Unit Instance's, unit's or person's data, for its own use. Each entry says what it holds, who
 takes it and that it restores nothing:
 
-- the Unit Instance's structure, roster, configuration and audit trail;
+- the Unit Instance's structure, roster, configuration and audit trail. The structure file names each member by who
+  they are and where they serve (name, rank, username, account active or not, units with billet and roles), field by
+  field (`exportOrganization`): it is not the console's member list, so it holds no EDIPI, email address, sign-in
+  details (last sign-in, second factor, passkeys, lockout) or count of other commands;
 - the platform audit trail;
 - the account roster and personnel feed imports;
 - a unit's shared work, the personal export, reports;
@@ -293,6 +296,13 @@ one Unit Instance, with a reason of at least ten characters:
   while files already attached stay readable. A spreadsheet upload or import into the Unit Instance's units is
   refused after the placement check, so only someone who may place work there learns it is withheld.
 - **What decides the Unit Instance:** the record's unit, or for a private record its owner's primary unit.
+- **A record that holds files does not arrive there.** Files go where their record goes, so a record with a live file
+  is refused a move into a Unit Instance where attachments are withheld (`assertFilesMayFollow`, 403
+  `feature_withheld`): by an edit that re-places it, by the activity import, by recording an activity as duty there,
+  and by an import's undo. Taking it out of every unit first changes nothing, since arrival is judged by the unit it
+  sits in. What was already in that instance moves about inside it, a record with files may leave it, and a record
+  without files goes as before. Before this, the same files reached the instance by being attached elsewhere and
+  moved in with their record.
 
 This answers ADR-0011's "Not now". The Unit Manager is not bypassed: a withheld feature is visible on their
 Operations page, with the reason and since when, and they were told.

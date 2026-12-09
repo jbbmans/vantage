@@ -69,6 +69,20 @@ and is named. The ranges are wide; how tight a session limit the accredited host
 
 The Vantage Administrator console cannot turn self-registration or self-service Unit Instances back on.
 
+## What a deployed instance must have to start
+
+With `NODE_ENV=production` the profile refuses to start, naming every problem at once, unless all of these hold:
+
+| Requirement | Setting |
+|---|---|
+| People sign in with a card or through the enterprise provider | `CAC_MODE=proxy` or `direct`, or `VANTAGE_OIDC_ISSUER` |
+| A card's revocation is checked | `CAC_REVOCATION` is not `off` in direct mode; in proxy mode the gateway checks |
+| A file that could not be scanned is refused | `VANTAGE_SCAN_REQUIRED` is on by default here and cannot be turned off |
+| The audit trail leaves the host over TLS | `VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514` (a `udp://` or `tcp://` collector is refused) |
+| An idle session ends within 15 minutes | `VANTAGE_IDLE_MINUTES` and `VANTAGE_STAFF_IDLE_MINUTES` are 15 or less (defaults 15 and 10) |
+
+The ISSM may set stricter values. The test suite's MCEN instances are not deployments and are not held to this.
+
 ## Enterprise services Vantage can use
 
 Each is off until it is set. Each points at a service the enterprise names.
@@ -79,7 +93,7 @@ Each is off until it is set. Each points at a service the enterprise names.
 | Sign-in with the enterprise IdP | `VANTAGE_OIDC_ISSUER`, `VANTAGE_OIDC_CLIENT_ID`, `VANTAGE_OIDC_CLIENT_SECRET` | I-05 |
 | Mail through the enterprise relay | `VANTAGE_EMAIL_PROVIDER=smtp`, `SMTP_URL`, `VANTAGE_EMAIL_FROM`, `VANTAGE_EMAIL_ALLOWED_DOMAINS` | I-15, I-37 |
 | Audit records to the SIEM | `VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514` | I-08 |
-| Malware scanning of uploads | `VANTAGE_CLAMD`, and `VANTAGE_SCAN_REQUIRED=true` | I-07 |
+| Malware scanning of uploads | `VANTAGE_CLAMD` or `VANTAGE_SCANNER_COMMAND`; `VANTAGE_SCAN_REQUIRED` is already on | I-07 |
 | Files with team messages, by email | The relay, the allowed domains and the scanner above; `VANTAGE_ATTACHMENT_MAX_BYTES` within the relay's limit | I-07, I-37, I-38 |
 
 A team message's files go by email only when all of the first three are set: the relay, reached over TLS (Vantage opens

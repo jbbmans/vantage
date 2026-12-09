@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
-import { PROCEDURES, PROCEDURE_VERSIONS, UMT_2WAY, UMT_2WAY_V010, progress, suggestProcedure, procedureFor } from '../../shared/procedures.ts';
+import { PROCEDURES, PROCEDURE_VERSIONS, UMT_2WAY, UMT_2WAY_V010, progress, suggestProcedure, procedureFor, FORMULAS, resolutionChecks, closeoutExcess, type CaseEvent } from '../../shared/procedures.ts';
+import { OBLIGATION_PROCEDURES } from '../../shared/obligationProcedures.ts';
 import { caseIntegrity } from '../../server/services/caseSeal.ts';
 
 let app: TestApp;
@@ -39,8 +40,11 @@ const balances = async (id: string, figures: Record<string, string | null>, meth
 };
 
 test('every version stays published, and a pinned version is run exactly or not at all', () => {
-  assert.equal(PROCEDURES.umt_2way_po_qty.version, '0.2.0');
+  assert.equal(PROCEDURES.umt_2way_po_qty.version, '0.3.0');
   assert.ok(PROCEDURE_VERSIONS.umt_2way_po_qty['0.1.0'], 'the first version is still there');
+  assert.ok(PROCEDURE_VERSIONS.umt_2way_po_qty['0.2.0'], 'and the one the validated workflow replaced');
+  assert.equal(procedureFor('umt_2way_po_qty', '0.2.0')!.authority, 'sme_walkthrough', 'an older version keeps the authority it was published with');
+  assert.equal(procedureFor('umt_2way_po_qty', '0.2.0')!.steps.find((s) => s.key === 'submit_modification')!.gate, 'funds_check', 'and its own controls');
   assert.equal(procedureFor('umt_2way_po_qty', '0.1.0'), UMT_2WAY_V010);
   assert.equal(procedureFor('umt_2way_po_qty', '9.9.9'), null, 'an unknown version is never silently swapped for another');
   assert.ok(!UMT_2WAY_V010.steps.some((s) => s.key === 'non1081_match'));
@@ -61,13 +65,13 @@ test('a case pinned to an older version runs it, and moving to the current one i
   app.ctx.db.prepare("UPDATE work_items SET procedure_key = 'umt_2way_po_qty', procedure_version = '0.1.0' WHERE id = ?").run(id);
   let d = await detail(op.token, id);
   assert.equal(d.case.procedure.pinned_version, '0.1.0');
-  assert.equal(d.case.procedure.newer_version, '0.2.0');
+  assert.equal(d.case.procedure.newer_version, '0.3.0');
   assert.ok(!d.case.procedure.steps.some((s: any) => s.key === 'non1081_match'), 'it runs exactly the version it began under');
 
   const moved = await post(op.token, `/api/work/items/${id}/procedure`, { key: 'umt_2way_po_qty' });
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
   d = await detail(op.token, id);
-  assert.equal(d.case.procedure.pinned_version, '0.2.0');
+  assert.equal(d.case.procedure.pinned_version, '0.3.0');
   const applied = d.case.events.filter((e: any) => e.kind === 'procedure_applied').at(-1);
   assert.equal(applied.body.from_version, '0.1.0');
   assert.equal(applied.actor_id, op.id);
@@ -359,4 +363,174 @@ test('history sentences read naturally from imperative step titles', async () =>
   assert.equal(actedOn('submitted', 'Match the payment to the award (NON-1081)'), 'submitted: match the payment to the award (NON-1081)');
   assert.equal(stepObject('Submit the modification'), 'the modification');
   assert.equal(stepObject('Amendment approved and effective'), 'Amendment approved and effective');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Every procedure, every version, wired whole.
+
+test('every procedure is wired whole: conditions name real decisions and choices, and prerequisites and resolutions name checks a step verifies', () => {
+  let n = 0;
+  for (const [key, versions] of Object.entries(PROCEDURE_VERSIONS)) for (const p of Object.values(versions)) {
+    n++;
+    const where = `${key}@${p.version}`;
+    const keys = p.steps.map((s) => s.key);
+    assert.equal(new Set(keys).size, keys.length, `${where}: step keys are unique`);
+    const decisions = new Map(p.steps.filter((s) => s.kind === 'decision' && s.decision).map((s) => [s.decision!.key, new Set(s.decision!.choices.map((c) => c.key))]));
+    const checks = new Set(p.steps.filter((s) => s.kind === 'verification' && s.check).map((s) => s.check!));
+    for (const s of p.steps) {
+      if (s.onlyWhen) {
+        const choices = decisions.get(s.onlyWhen.decision);
+        assert.ok(choices, `${where}/${s.key}: waits on a decision the procedure makes`);
+        for (const c of s.onlyWhen.choices) assert.ok(choices!.has(c), `${where}/${s.key}: ${c} is a choice of ${s.onlyWhen.decision}`);
+      }
+      if (s.requires) assert.ok(checks.has(s.requires.check), `${where}/${s.key}: ${s.requires.check} is verified by a step`);
+      for (const k of [...(s.observes?.steps ?? []), ...(s.observes?.step ? [s.observes.step] : [])]) assert.ok(keys.includes(k), `${where}/${s.key}: observes ${k}`);
+      if (s.kind === 'calculation') assert.ok(s.formula && FORMULAS[s.formula], `${where}/${s.key}: its formula exists`);
+    }
+    for (const r of [...resolutionChecks(p), ...(p.resolveNeeds ?? [])]) assert.ok(checks.has(r.check), `${where}: resolves on ${r.check}, which a step verifies`);
+    if (p.authority === 'validated_sme_workflow') {
+      assert.equal(p.validated_by, 'The product owner, a serving Financial Management Resource Analyst (3451)', `${where}: validated by a role, never a name`);
+      assert.equal(p.reviewed, '2026-12-09');
+      assert.equal(p.screenPaths, 'left_out');
+    }
+  }
+  assert.ok(n >= 14, `${n} procedure versions checked`);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What is left of an obligation (docs/domain/FINANCIAL_LIFECYCLE.md): validated SME workflows of 2026-12-09.
+
+test('the obligation procedures are published as validated workflows with their sources, and suggested from a case’s words', () => {
+  assert.deepEqual(OBLIGATION_PROCEDURES.map((p) => p.key), ['ulo_deobligation', 'partial_liquidation', 'award_closeout']);
+  for (const p of OBLIGATION_PROCEDURES) {
+    assert.equal(PROCEDURES[p.key], p, `${p.key} is current`);
+    assert.equal(p.authority, 'validated_sme_workflow');
+    assert.equal(p.family, 'obligation_lifecycle');
+  }
+  assert.match(PROCEDURES.ulo_deobligation.source, /^DoD FMR Volume 3, Chapter 8 \(August 2023\), section 16\.8/);
+  assert.ok(PROCEDURES.ulo_deobligation.references!.some((r) => /^MARADMIN 359\/25/.test(r)));
+  assert.ok(PROCEDURES.award_closeout.references!.some((r) => /FAR 4\.804-1 and 4\.804-5/.test(r)));
+  assert.equal(suggestProcedure('Close out PO N0018926P0042: everything delivered')!.key, 'award_closeout');
+  assert.equal(suggestProcedure('UDOU over 120 days, de-obligate the excess')!.key, 'ulo_deobligation', 'what is to be done wins over the condition it was found in');
+  assert.equal(suggestProcedure('Obligation partially liquidated, $1,200 left')!.key, 'partial_liquidation');
+  assert.equal(suggestProcedure('UDOU over 120 days')!.key, 'udou_research', 'a condition alone is still researched as one');
+});
+
+test('a de-obligation comes off only once substantiated, through the document its kind needs, and resolves when the obligation shows reduced', async () => {
+  const id = await caseUnder('ulo_deobligation', 'Excess on a closed order');
+  await balances(id, { commitment_amount: '10,000.00', obligation_amount: '10,000.00', delivered_amount: '8,750.00', paid_amount: '8,750.00' });
+  assert.equal((await entry(avery.token, id, { kind: 'observation', field: 'deobligation_amount', amount: '1,250.00', step: 'amount' })).status, 201);
+  assert.equal((await entry(avery.token, id, { kind: 'observation', field: 'identified_on', value_text: '2026-12-01', step: 'amount' })).status, 201);
+  assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'deobligation_route', choice: 'contract', rationale: 'A firm-fixed-price order; contracting removes the excess.', step: 'route' })).status, 201);
+  let d = await detail(avery.token, id);
+  const status = (key: string) => d.case.progress.steps.find((s: any) => s.key === key).status;
+  assert.equal(status('obtain_amended_acceptance'), 'skipped');
+  assert.equal(status('clear_travel'), 'skipped');
+
+  const early = await entry(avery.token, id, { kind: 'action_submitted', step: 'request_modification', reference: 'P00003' });
+  assert.equal(early.status, 409); assert.equal(early.body.code, 'evidence_required');
+  assert.equal(early.body.error, 'Substantiate the amount before asking for the modification.');
+  assert.equal((await entry(avery.token, id, { kind: 'action_submitted', step: 'clear_travel', reference: 'X' })).body.code, 'step_not_applicable');
+
+  assert.equal((await entry(avery.token, id, { kind: 'verification', check: 'deobligation_substantiated', result: 'verified', reference: 'Final invoice paid 2026-11-20; vendor letter: no further deliveries', step: 'substantiate' })).status, 201);
+  assert.equal((await entry(avery.token, id, { kind: 'action_submitted', step: 'request_modification', reference: 'P00003' })).status, 201);
+  await entry(avery.token, id, { kind: 'external_event', step: 'request_modification', event: 'approved', system: 'DAI' });
+  d = await detail(avery.token, id);
+  const posting = d.case.progress.steps.find((s: any) => s.key === 'correction_posted');
+  assert.notEqual(posting.status, 'done', 'approved is not posted');
+  assert.equal(posting.note, 'Approved, not yet posted.');
+  await entry(avery.token, id, { kind: 'external_event', step: 'request_modification', event: 'posted', system: 'DAI' });
+  assert.equal((await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved' })).body.code, 'verification_required');
+  await entry(avery.token, id, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'Award shows $8,750.00 obligated after P00003', step: 'verify_cleared' });
+  assert.equal((await post(avery.token, `/api/work/items/${id}/stage`, { stage: 'resolved' })).body.code, 'second_person_required');
+  const done = await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'De-obligated and verified.' });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+
+  // A travel obligation comes off only after the attempts to reach the traveler, or written consent, are documented.
+  const trip = await caseUnder('ulo_deobligation', 'Travel order, voucher never filed');
+  assert.equal((await entry(avery.token, trip, { kind: 'decision', decision: 'deobligation_route', choice: 'travel', rationale: 'A DTS order; the trip did not occur.', step: 'route' })).status, 201);
+  assert.equal((await entry(avery.token, trip, { kind: 'action_submitted', step: 'clear_travel', reference: 'DTS zero-dollar voucher' })).body.code, 'evidence_required');
+  await entry(avery.token, trip, { kind: 'verification', check: 'travel_deobligation_authorized', result: 'verified', reference: 'Three emails to the traveler, 2026-11-02 to 11-16; AO consent 11-20', step: 'travel_authorized' });
+  assert.equal((await entry(avery.token, trip, { kind: 'action_submitted', step: 'clear_travel', reference: 'DTS zero-dollar voucher' })).status, 201);
+  // And it does not resolve on the reduction alone: the amount must be substantiated as well.
+  await entry(avery.token, trip, { kind: 'external_event', step: 'clear_travel', event: 'posted', system: 'DAI' });
+  await entry(avery.token, trip, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'OTO report 2026-12-01: order gone', step: 'verify_cleared' });
+  const half = await post(op.token, `/api/work/items/${trip}/stage`, { stage: 'resolved' });
+  assert.equal(half.body.code, 'verification_required');
+  assert.match(half.body.error, /the amount de-obligated is substantiated\.$/);
+});
+
+test('a partly liquidated obligation is still owed, excess, or misposted: the excess comes off only once nothing more will be billed', async () => {
+  const id = await caseUnder('partial_liquidation', 'Paid $8,750 of $10,000');
+  await balances(id, { commitment_amount: '10,000.00', obligation_amount: '10,000.00', delivered_amount: '10,000.00', paid_amount: '8,750.00' });
+  assert.equal((await entry(avery.token, id, { kind: 'observation', field: 'final_invoice', value_text: 'yes', step: 'research' })).status, 201);
+  assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'remaining_balance', choice: 'excess', rationale: 'Final invoice paid; vendor confirms nothing more.', step: 'balance' })).status, 201);
+  const early = await entry(avery.token, id, { kind: 'action_submitted', step: 'start_deobligation', reference: 'Case SYN-DEOB-1' });
+  assert.equal(early.body.code, 'evidence_required');
+  assert.equal(early.body.error, 'Confirm nothing more will be billed before de-obligating the excess.');
+  await entry(avery.token, id, { kind: 'verification', check: 'final_payment_confirmed', result: 'verified', reference: 'Vendor final invoice INV-9, paid 2026-11-20', step: 'confirm_final' });
+  assert.equal((await entry(avery.token, id, { kind: 'action_submitted', step: 'start_deobligation', reference: 'Case SYN-DEOB-1' })).status, 201);
+
+  // Still owed: it resolves on the balance validated, and nothing is taken off.
+  const owed = await caseUnder('partial_liquidation', 'Paid $4,000 of $10,000');
+  assert.equal((await entry(avery.token, owed, { kind: 'decision', decision: 'remaining_balance', choice: 'more_expected', rationale: 'Two deliveries are still scheduled.', step: 'balance' })).status, 201);
+  const d = await detail(avery.token, owed);
+  assert.equal(d.case.progress.steps.find((s: any) => s.key === 'start_deobligation').status, 'skipped');
+  await entry(avery.token, owed, { kind: 'verification', check: 'balance_validated', result: 'verified', reference: 'Delivery schedule: 2 of 4 lots due January', step: 'verify_valid' });
+  assert.equal((await post(op.token, `/api/work/items/${owed}/stage`, { stage: 'resolved', reason: 'Validated as still owed.' })).status, 200);
+});
+
+test('award closeout: obligated minus paid is the excess, and the award closes only when nothing is left open', async () => {
+  const id = await caseUnder('award_closeout', 'Close out N0018926P0042');
+  await balances(id, { commitment_amount: '10,500.00', obligation_amount: '10,000.00', delivered_amount: '8,750.00', paid_amount: null });
+  let r = await post(avery.token, `/api/work/items/${id}/calculate`);
+  assert.equal(r.status, 400, 'a dash is not zero');
+  assert.equal(r.body.error, 'Record the amount paid as an amount (it is recorded as not shown) first.');
+  await entry(avery.token, id, { kind: 'observation', field: 'paid_amount', amount: '8,750.00', step: 'observe_balances' });
+  r = await post(avery.token, `/api/work/items/${id}/calculate`);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const calc = JSON.parse(r.body.body);
+  assert.deepEqual([calc.formula, calc.excess_cents, calc.requisition_left_cents, calc.requires_review], ['closeout_excess', 125_000, 50_000, false]);
+  assert.equal(calc.display, '$1,250.00 excess to de-obligate; $500.00 left on the requisition');
+  assert.deepEqual(calc.inputs.map((i: any) => i.field), ['commitment_amount', 'obligation_amount', 'paid_amount']);
+
+  assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'closeout_route', choice: 'contract', rationale: 'A purchase order; contracting closes it.', step: 'route' })).status, 201);
+  const early = await entry(avery.token, id, { kind: 'action_submitted', step: 'request_closeout', reference: 'Closeout request 12-09' });
+  assert.equal(early.body.code, 'evidence_required');
+  assert.equal(early.body.error, 'Clear any UMTs, invoice holds or claims before asking for closeout.');
+  await entry(avery.token, id, { kind: 'verification', check: 'no_open_exceptions', result: 'verified', reference: 'UMT and invoice-hold reports 2026-12-08: none for the award', step: 'clear_exceptions' });
+  assert.equal((await entry(avery.token, id, { kind: 'action_submitted', step: 'request_closeout', reference: 'Closeout request 12-09' })).status, 201);
+  await entry(avery.token, id, { kind: 'external_event', step: 'request_closeout', event: 'posted', system: 'DAI', reference: 'P00004' });
+
+  // Nothing open is not enough on its own: delivery and payment, and the requisition released, are each verified.
+  await entry(avery.token, id, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'ULO, OCMT, UMT and hold reports 2026-12-15: nothing for the award', step: 'verify_cleared' });
+  let half = await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved' });
+  assert.equal(half.body.code, 'verification_required');
+  assert.equal(half.body.error, 'Verify the outcome before resolving this: everything is delivered, accepted and paid; and what was left on the requisition is released.');
+  await entry(avery.token, id, { kind: 'verification', check: 'delivery_and_final_payment', result: 'verified', reference: 'Receipts 8,750.00 accepted; final invoice INV-9 paid', step: 'confirm_complete' });
+  half = await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved' });
+  assert.match(half.body.error, /: what was left on the requisition is released\.$/);
+  await entry(avery.token, id, { kind: 'verification', check: 'requisition_released', result: 'verified', reference: 'Requisition amendment 2, effective 2026-12-12', step: 'release_requisition' });
+  const done = await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Closed out.' });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+});
+
+test('the closeout arithmetic stops for review when more was paid than obligated, or more obligated than committed', () => {
+  const at = (seq: number, field: string, amount_cents: number | null): CaseEvent => ({ id: `c${seq}`, kind: 'observation', actor_id: 'a', occurred_at: `2026-12-0${seq}T12:00:00.000Z`, supersedes_id: null, seq, body: amount_cents == null ? { field, not_shown: true } : { field, amount_cents } });
+  const over = closeoutExcess([at(1, 'obligation_amount', 1_000_000), at(2, 'paid_amount', 1_050_000)]);
+  assert.ok(over.ok);
+  assert.equal(over.excess_cents, -50_000);
+  assert.equal(over.requires_review, true);
+  assert.equal(over.display, 'Paid exceeds the obligation by $500.00');
+  assert.match(over.review!, /^More was paid \(\$10,500\.00\) than obligated \(\$10,000\.00\).*Stop and refer it for review\.$/);
+  const short = closeoutExcess([at(1, 'commitment_amount', 900_000), at(2, 'obligation_amount', 1_000_000), at(3, 'paid_amount', 1_000_000)]);
+  assert.ok(short.ok);
+  assert.equal(short.requires_review, true);
+  assert.match(short.review!, /^More is obligated \(\$10,000\.00\) than committed \(\$9,000\.00\)/);
+  const unread = closeoutExcess([at(1, 'commitment_amount', null), at(2, 'obligation_amount', 1_000_000), at(3, 'paid_amount', 1_000_000)]);
+  assert.ok(unread.ok);
+  assert.deepEqual([unread.excess_cents, unread.requisition_left_cents, unread.requires_review, unread.display], [0, null, false, '$0.00 excess to de-obligate']);
+  assert.equal(unread.inputs[0].not_shown, true, 'a commitment not shown is named as such');
+  const nothing = closeoutExcess([]);
+  assert.deepEqual(nothing, { ok: false, missing: ['obligation', 'amount paid'] });
 });

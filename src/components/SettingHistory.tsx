@@ -52,6 +52,7 @@ export function describeValue(setting: string, value: unknown): string {
   if (setting === 'vantageAccess' && typeof value === 'string') return ACCESS[value] ?? value;
   if (setting === 'claimExpiryHours' && typeof value === 'number') return `${value} hour${value === 1 ? '' : 's'}`;
   if (setting === 'reportPeriod' && typeof value === 'string') return PERIODS.get(value) ?? value;
+  if (setting === 'resolveBySecondPerson' && typeof value === 'boolean') return value ? 'A second person resolves it' : 'The person who verified it may resolve it';
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
   if (typeof value === 'number') return value.toLocaleString('en-US');
   if (Array.isArray(value)) return value.length ? value.map(String).join(', ') : 'None';

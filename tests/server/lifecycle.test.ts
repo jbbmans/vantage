@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, today, PASSWORD, type TestApp } from './helpers.ts';
+import { startApp, today, PASSWORD, verifyUmtPrerequisites, type TestApp } from './helpers.ts';
 import { UMT_2WAY } from '../../shared/procedures.ts';
 import { parseRoster, planSync, applySync } from '../../server/services/personnel.ts';
 import { verifyAuditChain } from '../../server/services/audit.ts';
@@ -60,7 +60,9 @@ test('1. arrival: a join code brings a Cpl into the section on JEPES, and the pe
 test('2. daily work: claim a case, verify it, keep the draft; Quick Log the rest', async () => {
   const id = await umt('SYN-LC-1');
   assert.equal((await post(nguyen.token, `/api/work/items/${id}/claim`)).status, 200);
+  await verifyUmtPrerequisites(app, nguyen.token, id);
   await post(nguyen.token, `/api/work/items/${id}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 09-23' });
+  assert.equal((await post(nguyen.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Cleared on the report.' })).body.code, 'second_person_required', 'whoever verified it does not also close it');
   assert.equal((await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Cleared on the report.' })).status, 200);
   const draft = await post(nguyen.token, '/api/record/drafts/from-work', { work_item_id: id });
   assert.equal(draft.status, 201, JSON.stringify(draft.body));

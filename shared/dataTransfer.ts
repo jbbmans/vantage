@@ -52,7 +52,7 @@ export const DATA_TRANSFERS: readonly DataTransfer[] = [
   },
   {
     id: 'organization_structure', kind: 'data', label: 'Unit Instance structure', format: 'vantage-organization/1 JSON',
-    holds: 'Units, unit roles, members and who holds which role. No records.', who: 'Unit Managers (Export structure).',
+    holds: 'Units, unit roles, members and who holds which role. No EDIPI, email address, sign-in details or records.', who: 'Unit Managers (Export structure).',
     routes: ['GET /api/orgs/:orgId/export'], restores: 'Not imported: a copy for the command’s own files.',
   },
   {

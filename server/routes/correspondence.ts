@@ -12,7 +12,7 @@ import { audit } from '../services/audit.ts';
 import { MalwareRejected, scanUpload } from '../services/scanner.ts';
 import {
   listContacts, saveContact, listThreads, threadListQuery, createThread, threadDetail, setThreadState,
-  addMessage, importEml, linkThreadMany, unlinkThread, threadsForItem, assertPlacement, THREAD_STATES,
+  addMessage, importEml, assertEmlTarget, linkThreadMany, unlinkThread, threadsForItem, assertPlacement, THREAD_STATES,
 } from '../services/correspondence.ts';
 import {
   listConnectors, createConnector, ownedConnector, deleteConnector, authorizationPlan,
@@ -152,8 +152,10 @@ correspondenceRouter.post('/threads/:id/links', wrap((req, res) => {
   res.status(201).json(result satisfies ThreadLinkResult);
 }));
 
+// Unlinking is on the trail as linking is: it takes a thread off a piece of work. Only a link really taken is recorded.
 correspondenceRouter.delete('/threads/:id/links/:workItemId', wrap((req, res) => {
-  unlinkThread(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), String(req.params.workItemId));
+  const { unlinked } = unlinkThread(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), String(req.params.workItemId));
+  if (unlinked) audit(req.ctx, { actor_id: req.user.id, action: 'unlink_thread', entity: 'threads', entity_id: String(req.params.id), detail: `work ${String(req.params.workItemId)}`, ip: clientIp(req) });
   res.status(204).end();
 }));
 
@@ -166,7 +168,18 @@ correspondenceRouter.get('/items/:id/threads', wrap((req, res) => {
 const emlBody: express.RequestHandler = (req, res, next) =>
   express.raw({ type: () => true, limit: limitOf(req.ctx, 'intakeMaxBytes') })(req, res, next);
 
-correspondenceRouter.post('/messages/import', emlBody, wrap(async (req, res) => {
+/** Where a saved message is to go, as its request's headers say. */
+const emlTarget = (req: express.Request) => ({
+  threadId: req.get('x-thread-id') || null,
+  unitId: req.get('x-unit-id') || null,
+  visibility: req.get('x-visibility') === 'private' ? 'private' as const : 'unit' as const,
+});
+
+// Where the message may go is settled before its file is read (as an attachment's upload is, ADR-0025): a caller who
+// names a conversation they may not add to, or a unit they may not place correspondence in, is refused without the
+// server taking in a body up to the size limit or sending it to the scanner. The handler decides again once it has the
+// message and the scan has answered.
+correspondenceRouter.post('/messages/import', wrap((req, _res, next) => { assertEmlTarget(req.ctx, req.user, scopeFor(req.ctx, req.user, req), emlTarget(req)); next(); }), emlBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!buffer.length) throw badRequest('That file is empty.');
   // A data import never takes an infrastructure backup (ADR-0014).
@@ -184,9 +197,7 @@ correspondenceRouter.post('/messages/import', emlBody, wrap(async (req, res) => 
   if (!sessionStands(req.ctx, req.sessionId, req.user.id)) throw unauthorized();
   const scope = scopeFor(req.ctx, req.user);
   const result = importEml(req.ctx, req.user, scope, buffer, {
-    threadId: req.get('x-thread-id') || null,
-    unitId: req.get('x-unit-id') || null,
-    visibility: req.get('x-visibility') === 'private' ? 'private' : 'unit',
+    ...emlTarget(req),
     contactId: req.get('x-contact-id') || null,
     direction: req.get('x-direction') === 'outbound' ? 'outbound' : 'inbound',
   });
@@ -223,8 +234,10 @@ correspondenceRouter.get('/connectors/:id/authorization', wrap((req, res) => {
   res.json({ connector: publicView(connector), plan: authorizationPlan(connector, req.ctx.config.m365.tenant), availability: mailboxAvailability(req.ctx) } satisfies ConnectorAuthorization);
 }));
 
+// Deleting a connection is on the trail as making, authorizing and disconnecting it are.
 correspondenceRouter.delete('/connectors/:id', wrap((req, res) => {
-  deleteConnector(req.ctx, req.user, String(req.params.id));
+  const gone = deleteConnector(req.ctx, req.user, String(req.params.id));
+  audit(req.ctx, { actor_id: req.user.id, action: 'delete_connector', entity: 'connectors', entity_id: String(req.params.id), detail: `${gone.provider} (${gone.cloud}); ${gone.threads} thread${gone.threads === 1 ? '' : 's'} kept, detached`, ip: clientIp(req) });
   res.status(204).end();
 }));
 

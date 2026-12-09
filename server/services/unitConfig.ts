@@ -198,6 +198,15 @@ export function saveErrorReportType(ctx: AppContext, actor: Pick<SessionUser, 'i
   };
   const at = now();
   const rowId = id ?? newId();
+  // A filed report keeps the type it was filed as. Reports are kept as they stood and name their type by this row, so a
+  // new code or name here would relabel every one of them. Once one is filed, a withdrawn one included, the type's code
+  // and name are fixed; what it says about itself and whether it is in use are not. A different report is another type.
+  if (before && (next.code !== before.code || next.name !== before.name) && ctx.db.prepare('SELECT 1 FROM error_snapshots WHERE type_id = ? LIMIT 1').get(rowId)) {
+    const fixed = 'Fixed once a report is filed.';
+    throw conflict(`Reports have been filed as ${before.code} (${before.name}), and a filed report keeps the type it was filed as. Retire this type and add another for reports from now on.`, 'type_in_use', {
+      fieldErrors: { ...(next.code !== before.code ? { code: fixed } : {}), ...(next.name !== before.name ? { name: fixed } : {}) },
+    });
+  }
   try {
     if (before) ctx.db.prepare('UPDATE error_report_types SET code = ?, name = ?, description = ?, active = ?, updated_at = ? WHERE id = ?').run(next.code, next.name, next.description, next.active, at, rowId);
     else ctx.db.prepare('INSERT INTO error_report_types (id, org_id, code, name, description, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)').run(rowId, orgId, next.code, next.name, next.description, actor.id, at, at);
@@ -312,23 +321,27 @@ export function updateUnitSettings(ctx: AppContext, actor: Pick<SessionUser, 'id
   }
   const period = patch.reports?.defaultPeriod;
   if (period !== undefined && !REPORT_PERIODS.includes(period)) throw badRequest('That is not a report period.', { fieldErrors: { defaultPeriod: 'Choose a period.' } });
+  const second = patch.work?.resolveBySecondPerson;
+  if (second !== undefined && typeof second !== 'boolean') throw badRequest('Say whether a second person resolves a case: yes or no.', { fieldErrors: { resolveBySecondPerson: 'Yes or no.' } });
   const current = orgSettings(org);
   const before = normalizeUnitSettings(current);
   const after: UnitSettings = {
-    work: { claimExpiryHours: hours ?? before.work.claimExpiryHours },
+    work: { claimExpiryHours: hours ?? before.work.claimExpiryHours, resolveBySecondPerson: second ?? before.work.resolveBySecondPerson },
     reports: { defaultPeriod: period ?? before.reports.defaultPeriod },
   };
+  const said = (v: boolean) => (v ? 'a second person' : 'the same person may');
   const detail = [
     after.work.claimExpiryHours !== before.work.claimExpiryHours && `claim expiry: ${before.work.claimExpiryHours}h → ${after.work.claimExpiryHours}h`,
+    after.work.resolveBySecondPerson !== before.work.resolveBySecondPerson && `who resolves a verified case: ${said(before.work.resolveBySecondPerson)} → ${said(after.work.resolveBySecondPerson)}`,
     after.reports.defaultPeriod !== before.reports.defaultPeriod && `report period: ${before.reports.defaultPeriod} → ${after.reports.defaultPeriod}`,
   ].filter(Boolean).join('; ');
   if (!detail) return after;
   ctx.db.transaction(() => {
     ctx.db.prepare('UPDATE organizations SET settings = ?, updated_at = ? WHERE id = ?').run(JSON.stringify({ ...current, ...after }), now(), orgId);
     // Each one that changed, with its value before and after, in the Unit Instance's history (ADR-0053).
-    recordChanges(ctx, { scope: 'org', orgId, actorId: actor.id }, ['claimExpiryHours', 'reportPeriod'],
-      { claimExpiryHours: before.work.claimExpiryHours, reportPeriod: before.reports.defaultPeriod },
-      { claimExpiryHours: after.work.claimExpiryHours, reportPeriod: after.reports.defaultPeriod });
+    recordChanges(ctx, { scope: 'org', orgId, actorId: actor.id }, ['claimExpiryHours', 'resolveBySecondPerson', 'reportPeriod'],
+      { claimExpiryHours: before.work.claimExpiryHours, resolveBySecondPerson: before.work.resolveBySecondPerson, reportPeriod: before.reports.defaultPeriod },
+      { claimExpiryHours: after.work.claimExpiryHours, resolveBySecondPerson: after.work.resolveBySecondPerson, reportPeriod: after.reports.defaultPeriod });
     audit(ctx, { actor_id: actor.id, action: 'unit_settings_updated', entity: 'organization', entity_id: orgId, org_id: orgId, detail, ip });
   })();
   return after;
@@ -497,6 +510,11 @@ export function planConfigurationImport(ctx: AppContext, orgId: string, file: Un
   if (file.settings?.work?.claimExpiryHours !== undefined && wanted.work.claimExpiryHours !== current.work.claimExpiryHours) {
     settings.work = { claimExpiryHours: wanted.work.claimExpiryHours };
     lines.push({ kind: 'setting', label: `Claim expiry ${current.work.claimExpiryHours}h → ${wanted.work.claimExpiryHours}h`, outcome: 'add' });
+  }
+  // A file that says nothing of the rule leaves it as it is here; one that turns it off says so on its own line.
+  if (typeof file.settings?.work?.resolveBySecondPerson === 'boolean' && wanted.work.resolveBySecondPerson !== current.work.resolveBySecondPerson) {
+    settings.work = { ...settings.work, resolveBySecondPerson: wanted.work.resolveBySecondPerson };
+    lines.push({ kind: 'setting', label: wanted.work.resolveBySecondPerson ? 'A second person resolves a verified case' : 'Whoever verified a case may also resolve it (a second person is no longer required)', outcome: 'add' });
   }
   if (file.settings?.reports?.defaultPeriod !== undefined && wanted.reports.defaultPeriod !== current.reports.defaultPeriod) {
     settings.reports = { defaultPeriod: wanted.reports.defaultPeriod };

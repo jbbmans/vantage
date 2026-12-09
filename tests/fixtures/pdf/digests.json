@@ -1,14 +1,14 @@
 {
-  "input": "298baf3807574af455c2f554b57491e96e335733682b0df492d6455f8a1de140",
-  "input, many pages": "0a57c38e0f3218bffae9f7fcc8ddd4b8bc357ba312e5fcc329dc01f2d419626b",
-  "input, FITREP with the worksheet": "2d1e1d8a56b00cf32312f921783fb5731df70224a9abcef3fe54037a702f7bb7",
-  "analysis": "11db418bc1452582b1a6caa14e701ebde4122c52df53b522c1d6fe22fbd15f19",
-  "analysis, no narrative, a subject outside WinAnsi": "6d75f89a57f170ab377b80cde9429d43b4f7ece8652c7f493d846cdc853a0635",
-  "report center": "f0062b5b82b2dcbb6f738fb788f2e233da3f516d94fa921a6b8370c05817749d",
-  "report center, landscape": "bb8a21e968c6b28d020f766252ce7a4f4db29576971241e087f6292fd29d37de",
-  "report center, a bars chart without filters or privacy": "03e333b1dc46dae6dde5c91c459f1cfec2679500348c966bf91f695f680344cf",
-  "report center, figures, an empty table and cells cut short": "05ebf810f5174bb444b42ae0302d23c6a87cf8345370763f343fd1cdd3ccace3",
-  "counseling": "99b2af48e6eb3915acec268f8e20e271b9a135a8e6997d2b0b5c9c7e537c6629",
-  "counseling, long and continued": "d5edd4c8b98f9673a36b31e8a1e52da62d5ff615b35af5c722eb14fedf4e5714",
-  "counseling, a draft": "6ff1223c46ddcd1ba0c09474c186fd92435b5cc0987097f79c9b181f578d2824"
+  "input": "038060130897015fd1669d871504a3b9337cd604bab9c38cf8d1dd24cec73a0a",
+  "input, many pages": "23c78eb5b8edeea5752eac71257f10a9c2732a211fb3256691450d57f49b648b",
+  "input, FITREP with the worksheet": "d1be07555c9272a3c49bde6ca4bf40ba2bac3b7794ef954ac16515fdae915fcb",
+  "analysis": "b54607355f331fc0985de8b917bc32028703c40f1815cffaf8bf813308fff3e8",
+  "analysis, no narrative, a subject outside WinAnsi": "a1e4a8a2fb0bde9c6765b6b107dd239466b3ce42f895be779738565f0a043713",
+  "report center": "4076a14aba00d03d8ea7f787d72769f8875161eb461472d6a111c8db4e2c64e2",
+  "report center, landscape": "4fd1cd8530db7274376af686136854e40d4128369e611a6dfbe5a56deb8f8648",
+  "report center, a bars chart without filters or privacy": "b6d44b5590486d8d8cd91d22ea15831c549d938e2045f8cb78f4d1024e90deaf",
+  "report center, figures, an empty table and cells cut short": "0bfecf263846ba56c035821e4198f18ac4ef7b07a070f485b0ccbbb76d1e6e15",
+  "counseling": "78f80275d5f9b3d810017fc88fcdc2877d34c13512feb1538b25b6e7913bfce4",
+  "counseling, long and continued": "4968affa83ab3666dbf2ff3d8f2fb3737882a0e77e0556e6cd5130df9433f7e6",
+  "counseling, a draft": "640e48f08192234d9d3490ea2a27da2e56c53e61753ce8ab20f1ef7f5bce36df"
 }

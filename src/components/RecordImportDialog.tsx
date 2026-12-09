@@ -159,7 +159,7 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, disabled }: { tabl
                 <input type="checkbox" className="mt-1" checked={r.include} disabled={!r.toggle || disabled} onChange={(e) => choose(r.ref, { include: e.target.checked })} aria-label={`Import ${r.title || 'this row'}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-ink">{r.title || <span className="text-ink-3">Untitled</span>}</p>
-                  <p className="text-xs text-ink-3">{[r.date, r.source, r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
+                  <p className="text-xs text-ink-3">{[r.date, r.source, r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : r.placement === 'own_unit' ? 'comes in under your own unit' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
                   {r.reason && <p className={cn('mt-0.5 text-xs', r.outcome === 'problem' ? 'text-bad' : 'text-ink-2')}>{r.reason}</p>}
                   {r.duplicateOf && <p className="mt-0.5 text-xs text-ink-3">Yours: {r.duplicateOf.title}</p>}
                   {r.suggestion && r.as === 'activities' && (

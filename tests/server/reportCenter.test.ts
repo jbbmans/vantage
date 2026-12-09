@@ -366,8 +366,9 @@ test('each format is drawn from the same document', async () => {
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type') || '', /^text\/csv/);
   const lines = csv.text.replace(/^\uFEFF/, '').split('\r\n');
-  assert.equal(lines[0], tableOf(doc, 'cases')!.columns.map((c) => `"${c.label}"`).join(','), 'the CSV holds the main table, its header first');
-  assert.equal(lines.length - 1, tableOf(doc, 'cases')!.rows.length);
+  assert.equal(lines[0], '"Working paper"', 'the handling line is the first row of the file');
+  assert.equal(lines[1], tableOf(doc, 'cases')!.columns.map((c) => `"${c.label}"`).join(','), 'then the main table, its header first');
+  assert.equal(lines.length - 2, tableOf(doc, 'cases')!.rows.length);
   assert.ok(lines.some((l) => l.includes('"ULO-1001"') && l.includes('"500.5"') && l.endsWith('"Yes"')), 'raw amounts, and a flag as Yes or No');
   const xlsx = await file(op.token, exportUrl({ ...params, format: 'xlsx' }));
   assert.equal(xlsx.status, 200);
@@ -413,6 +414,9 @@ test('the handling line is the enterprise’s, on every page and file', async ()
   assert.equal(json.body.marking, 'CUI//PRVCY');
   const pdf = await app.call('GET', exportUrl({ type: 'activity', format: 'pdf' }), { token: marine.token, binary: true });
   assert.ok(pdfDraws(pdf.buffer!, 'CUI//PRVCY'), 'on the report’s PDF');
+  // register: c31-csv-no-handling-line. The CSV's first row, and the workbook's About sheet.
+  const csv = await app.call('GET', exportUrl({ type: 'activity', format: 'csv' }), { token: marine.token });
+  assert.equal(csv.text.replace(/^\uFEFF/, '').split('\r\n')[0], '"CUI//PRVCY"', 'the first row of the report’s CSV');
   assert.ok(!pdfDraws(pdf.buffer!, 'Working paper'));
   // The analysis PDF, which has always printed a handling line, prints this one too.
   const analysis = await app.call('GET', '/api/reports/analysis.pdf', { token: marine.token, binary: true });

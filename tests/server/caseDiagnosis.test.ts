@@ -5,7 +5,7 @@ import { guidanceForCase } from '../../server/services/caseGuidance.ts';
 import type { SessionUser } from '../../server/context.ts';
 import type { Scope } from '../../server/authz/scope.ts';
 import type { WorkItemRow } from '../../server/services/work.ts';
-import type { CaseDiagnosis, Statement } from '../../shared/caseDiagnosis.ts';
+import { basisSource, diagnosisForBrief, type CaseDiagnosis, type Statement } from '../../shared/caseDiagnosis.ts';
 
 /**
  * The automatic financial case diagnoser on the server (ADR-0022): every case a reader opens is diagnosed from what
@@ -182,8 +182,9 @@ test('a Vantage Administrator puts official guidance on file for every Unit Inst
 test('a resolved, verified case becomes an example only at the hands of another leader, and is offered only to its readers', async () => {
   const id = ids['OB-2'];
   assert.equal((await post(op.token, `/api/work/items/${id}/procedure`, { key: 'udou_research' })).status, 200);
-  assert.equal((await post(snco.token, `/api/work/items/${id}/claim`)).status, 200);
-  const entry = (body: Record<string, unknown>) => post(snco.token, `/api/work/items/${id}/entries`, body);
+  // An analyst works it and verifies the outcome; a second person, here the SNCO, checks that and closes it.
+  assert.equal((await post(nco.token, `/api/work/items/${id}/claim`)).status, 200);
+  const entry = (body: Record<string, unknown>) => post(nco.token, `/api/work/items/${id}/entries`, body);
   assert.equal((await entry({ kind: 'decision', decision: 'udou_cause', choice: 'valid_back_order', rationale: 'Vendor confirms the balance ships in December.', step: 'cause' })).status, 201);
   assert.equal((await entry({ kind: 'verification', check: 'balance_validated', result: 'verified', reference: 'Vendor email 2026-11-01', step: 'verify_valid' })).status, 201);
   const resolved = await post(snco.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Validated as a back-order.' });
@@ -355,3 +356,32 @@ test('a new wording takes effect no later than the one it replaces would, so no 
   assert.equal((await post(op.token, '/api/platform/case-guidance', { ...body, text: 'Reissued.', supersedes_id: policy.body.id, effective_on: shift(5) })).status, 400);
   for (const id of [policy.body.id]) await post(op.token, `/api/platform/case-guidance/${id}/retire`, { reason: 'Test cleanup.' });
 });
+
+test('the diagnosis says who approved an SOP and who validated an SME workflow, wherever it names that source', async () => {
+  // register: diagnosis-omits-approver. Guidance is put on file with who approved or validated it, and the diagnosis
+  // gave its text and citation but not that name: a reader could not tell whose authority a step rested on.
+  const src = await upload(op.token, 'approvers.csv', ['Document,Condition,Commitment,Obligation,Delivered,Paid', 'AP-1,Parts on back order,100.00,100.00,0.00,0.00'].join('\n'));
+  assert.equal(src.status, 201, JSON.stringify(src.body));
+  assert.equal((await post(op.token, '/api/work/imports', { source_file_id: src.body.id, sheet_name: 'approvers.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', mapping: MAPPING })).status, 201);
+  const id = (await get(nco.token, '/api/work/items?q=AP-1')).body.items[0].id as string;
+
+  const sop = await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'Check the back-order report with the supply chief.', approved_by: 'Comptroller, G-8' });
+  assert.equal(sop.status, 201, JSON.stringify(sop.body));
+  const sme = await post(op.token, '/api/orgs/G8/case-guidance', { authority: 'validated_sme_workflow', issue: 'udou', section: 'research', text: 'Confirm the delivery date with the vendor before any deobligation.', citation: 'G-8 UDOU walkthrough, validated', approved_by: 'Fiscal Chief, G-8' });
+  assert.equal(sme.status, 201, JSON.stringify(sme.body));
+
+  const { diagnosis: d } = await diagnosis(nco.token, id);
+  assert.equal(d.issue.key, 'udou');
+  const from = (guidanceId: string) => statements(d).find((s) => s.basis?.guidance_id === guidanceId)!;
+  assert.equal(from(sop.body.id).basis!.approved_by, 'Comptroller, G-8');
+  assert.equal(from(sme.body.id).basis!.approved_by, 'Fiscal Chief, G-8');
+  // One wording for every place a source is written out: the page, the print and the AI brief.
+  assert.equal(basisSource(from(sop.body.id).basis!), 'Approved command SOP (rank 3): G-8 SOP 7300.2 para 4.b; approved by Comptroller, G-8');
+  assert.equal(basisSource(from(sme.body.id).basis!), 'Validated SME workflow (rank 4): G-8 UDOU walkthrough, validated; validated by Fiscal Chief, G-8');
+  const brief = JSON.stringify(diagnosisForBrief(d));
+  assert.ok(brief.includes('approved by Comptroller, G-8') && brief.includes('validated by Fiscal Chief, G-8'), 'the AI brief is given the same source line');
+  // A source with nobody to name says nothing of it.
+  const fmrac = statements(d).find((s) => s.basis?.authority === 'training_reference');
+  if (fmrac) assert.doesNotMatch(basisSource(fmrac.basis!), /approved by|validated by/);
+});
+

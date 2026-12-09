@@ -75,6 +75,7 @@ export function readZip(buf: Buffer, limits: ZipLimits = {}): Map<string, Buffer
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new ZipError('This workbook is damaged. Its directory does not line up.');
     const flags = buf.readUInt16LE(p + 8);
     const method = buf.readUInt16LE(p + 10);
+    const checksum = buf.readUInt32LE(p + 16);
     const compressed = buf.readUInt32LE(p + 20);
     const uncompressed = buf.readUInt32LE(p + 24);
     const nameLen = buf.readUInt16LE(p + 28);
@@ -109,6 +110,9 @@ export function readZip(buf: Buffer, limits: ZipLimits = {}): Map<string, Buffer
       }
     } else throw new ZipError(`This workbook uses a compression method we do not read (${method}).`);
     if (data.length > budget) throw new ZipError('This workbook expands past the size limit we will read.');
+    // The directory holds each part's CRC-32. Damage can leave a part that still decompresses, to fewer rows or other
+    // text: without this it would be read as if it were whole. A part that does not match is refused, never read in part.
+    if ((crc32(data) >>> 0) !== checksum) throw new ZipError(`This workbook is damaged. The part "${name}" does not match its checksum. Save it again from Excel and upload that.`);
     total += data.length;
     out.set(name, data);
   }

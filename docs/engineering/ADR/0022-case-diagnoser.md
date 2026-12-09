@@ -125,6 +125,11 @@ given to no case.
 | Approved command SOP, validated SME workflow (each names who approved or validated it) | A Unit Manager with `org.config` (Unit Manager console → Case guidance) | Its own Unit Instance |
 | Validated historical case | A unit leader, from a resolved case (§4.1) | Readers of that case, in its Unit Instance |
 
+**The diagnosis says whose authority a step rests on.** A recommendation drawn from an approved SOP or a validated SME
+workflow carries who approved or validated it (`Basis.approved_by`), beside its kind, rank and citation: on the case
+page, and in the one written form every other place uses (`basisSource`), the AI brief included. A procedure that has
+been validated names who validated it the same way (`Procedure.validated_by`, with the day in `reviewed`).
+
 An entry is **never edited or deleted.** A new wording is a new entry that retires the old one with it. Because the
 old one is retired at once, the new wording must take effect no later than the old one would (today, or the old one's
 own effective day if that is still to come); otherwise no wording would be given to a case in between, and the request

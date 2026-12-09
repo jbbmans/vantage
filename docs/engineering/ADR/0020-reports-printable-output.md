@@ -125,6 +125,19 @@ draws a file:
   cut, with the header again after each page break and "(continued)"; the handling line at the top and foot of every
   page; "Page n of m". Landscape when a table is wider than eight columns (`LANDSCAPE_COLUMNS`). A cell over 600
   characters, or taller than half a page, is shortened in print so a row never splits, and the PDF says so.
+  - **The filters box is as tall as its text.** A long value (a list of names, a search) wraps under its own label and
+    the box grows to hold every line; a value over 240 characters is shortened and says so. Before, the box was drawn
+    for one line a filter and a second line was printed over the next filter.
+  - **A column is never narrower than what must stay whole in it** (`columnFloors`, `server/lib/pdfDocument.ts`): the
+    longest word of its header, and its widest date or figure. The room left over is shared by weight as before. So a
+    wide table no longer prints "2026-11-" over "02" or a header one letter to a line. The analysis PDF's tables use
+    the same rule and wrap their cells too; they cut an entry's title and text to one line before.
+  - **Letters the standard fonts cannot draw print by their plain form** (`server/lib/winAnsi.ts`): an accented letter
+    by its base letter (Kovač as Kovac, Nguyễn as Nguyen), and a few signs by what is typed for them. A letter of
+    another script still prints as "?". Every string a builder draws or measures goes through this, in the document
+    itself (`newPdf`), so no builder can forget it; the analysis and input PDFs did.
+  - **One line means one line.** Text drawn with a width and `lineBreak: false` is cut to that one line with an
+    ellipsis. PDFKit wraps such text unless it is also given a height, which `newPdf` now gives.
 - **CSV:** the report's main table, raw values (amounts as numbers, a flag as Yes or No), formula-like cells written as
   text (`shared/csv.ts`), with a byte-order mark for Excel.
 - **XLSX:** an About sheet (title, handling line, about, unit, period, generated, filters, summary, notes) and a sheet
@@ -132,13 +145,43 @@ draws a file:
 - **JSON:** the document itself.
 - Files are named for what they are, whom they are about and the day: `vantage-error-report-g-8-comptroller-…-2026-10-29.pdf`.
 
+### 5a. Every PDF is tagged
+
+The four PDFs (a report, the analysis, the JEPES and FITREP input, the counseling worksheet) are tagged PDFs, made so
+in the one place they share (`newPdf`, `server/lib/pdfDocument.ts`):
+
+- **The file says what it is:** tagged, in English (`en-US`), PDF 1.7, with its title shown by a reader in place of the
+  file's name. A file past PDF 1.3 also carries XMP metadata, which repeats the Info dictionary and nothing more.
+- **Every text is part of the structure.** `newPdf` puts each text a builder draws under the Document: as the content
+  of the heading or cell being drawn (`block`), or as a paragraph of its own. A builder cannot draw text outside it.
+- **Headings.** The title is the first heading; a section's, and a box's such as FILTERS, the second; a table's, a
+  chart's or an area's the third. On the worksheet the bars A to G are second headings.
+- **Tables** (`tableParts`): a row of header cells, each naming its column, then a row a record and a cell a value. A
+  table is one table however many pages it runs: the header drawn again after a page break is that page's furniture.
+  **A table of more than 500 rows is read a line a row** under a line of its headers. A part of the file for every
+  cell made a report of 5,000 rows and eleven columns 7.4 MB where it had been under 1; read a line a row it is 1.4 MB.
+  The CSV and the workbook hold the same rows as a table.
+- **Passed over** (`artifact`): rules, bands, bars and the mark as layout; the handling line, the page's number, the
+  running foot and a repeated header as pagination. A screen reader reads none of them.
+- **The worksheet's boxes** are read a box at a time, a label and then its value (`openBlock`), though the form draws a
+  row's labels and then its values. A blank box is its label and then its field (`formField`): each field has its place
+  in the structure, is named by its tooltip, and is reached by Tab in reading order. A section that runs on to a
+  second page is one run of text under one heading; its "(CONTINUED)" bar is furniture.
+- **Reading order is drawing order**, which is top to bottom and across a row.
+
+What this is not: a PDF/UA file. PDF/UA requires every font to be embedded, and the standard fonts are not; embedding
+one is the same decision as printing a name in another script (`winAnsi.ts`). The structure is read back by
+`tests/server/pdfLayout.test.ts` and by poppler (`pdfinfo -struct-text`); it has not been checked with veraPDF, PAC or
+a screen reader.
+
 ### 6. The handling line
 
 A Vantage Administrator sets one line printed on every report, on screen, at the top and foot of every printed and PDF
 page, and in every file (runtime `reportMarking`, Identity panel of the Vantage Administrator console, one line, never
 blank). It defaults to "Working paper", what the analysis PDF already said, and the analysis PDF now prints the line
 set. The counseling worksheet ([ADR-0027](0027-counseling-workflow-navmc-2795.md)) prints it too, on its print page and its PDF,
-which reuse this ADR's print page frame and PDF pieces. The JEPES and FITREP input PDF prints no handling line, as before. **The wording MCEN requires for these reports
+which reuse this ADR's print page frame and PDF pieces. The JEPES and FITREP input PDF prints it as well, at the top
+and foot of every page with "Page n of m" (it printed neither before). **The wording MCEN requires for these reports
 (for example a CUI marking) is MCEN's to give;** Vantage only prints what is set.
 
 ### 7. Printing

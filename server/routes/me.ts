@@ -11,10 +11,10 @@ import { withPersonnelNote } from '../services/personnelRecords.ts';
 import { hashPassword, verifyPassword, encryptSecret, decryptSecret, sha256 } from '../lib/crypto.ts';
 import { secretsOf } from '../lib/keys.ts';
 import { assertNotLocked, recordFailure, clearFailures } from '../auth/lockout.ts';
-import { assertConfirmedProof, assertProofCurrent, credentialsChanged, invalidateUserSessions, listSessions, liveSession, revokeSessionByPrefix, sessionRef, SESSION_COOKIE, SIGNED_IN_COOKIE } from '../auth/sessions.ts';
+import { endSessionsOpenedBy, assertConfirmedProof, assertProofCurrent, credentialsChanged, invalidateUserSessions, listSessions, liveSession, revokeSessionByPrefix, sessionRef, SESSION_COOKIE, SIGNED_IN_COOKIE } from '../auth/sessions.ts';
 import { generateTotpSecret, otpauthUrl, matchTotp, generateRecoveryCodes } from '../auth/totp.ts';
 import { assertMayRemoveFactor } from '../auth/staffFactor.ts';
-import { registrationOptions, completeRegistration, listPasskeys, deletePasskey } from '../auth/passkeys.ts';
+import { assertPasskeysUsedHere, registrationOptions, completeRegistration, listPasskeys, deletePasskey } from '../auth/passkeys.ts';
 import { issueToken, consumeToken, peekToken, revokeTokens } from '../auth/tokens.ts';
 import { mailAllowance } from '../auth/limiter.ts';
 import { audit } from '../services/audit.ts';
@@ -46,6 +46,7 @@ import type {
 } from '../../shared/api/me.ts';
 import type { NoticesMarkedRead } from '../../shared/notifications.ts';
 import type { ImportList } from '../../shared/recordTransfer.ts';
+import { uploadNameFromHeader } from '../services/attachments.ts';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -62,10 +63,12 @@ meRouter.get('/', wrap((req, res) => {
   const edipiOnFile = card ? { source: 'account' as const, last4: card.slice(-4) } : typed ? { source: 'typed' as const, last4: typed.slice(-4) } : null;
   // How this person can confirm it is them for a sensitive change: their password where one is set and accepted here,
   // their card where one is linked (ADR-0009). Neither means signing in again, which confirms it too.
-  const credentials = ctx.db.prepare("SELECT password_hash <> '' AS has_password, edipi IS NOT NULL AS has_card FROM users WHERE id = ?").get(req.user.id) as { has_password: number; has_card: number };
+  const credentials = ctx.db.prepare("SELECT password_hash <> '' AS has_password, edipi IS NOT NULL AS has_card, oidc_subject IS NOT NULL AS has_provider FROM users WHERE id = ?").get(req.user.id) as { has_password: number; has_card: number; has_provider: number };
   const stepUp = [
-    ...(credentials.has_password && !ctx.config.cac.exclusive ? ['password' as const] : []),
+    ...(credentials.has_password && !ctx.config.cac.exclusive && !ctx.config.oidc.exclusive ? ['password' as const] : []),
     ...(credentials.has_card && ctx.config.cac.mode !== 'off' ? ['cac' as const] : []),
+    // The organization's provider, asked to authenticate the person again (GET /auth/oidc/start?reauth=1).
+    ...(credentials.has_provider && ctx.config.oidc.enabled && !ctx.config.cac.exclusive ? ['oidc' as const] : []),
   ];
   // Where the person's own Unit Instance opens reports when they have not chosen (ADR-0012): the one holding their primary unit.
   const homeOrg = scope.primaryUnitId ? orgOfUnit(ctx, scope.primaryUnitId) : null;
@@ -260,7 +263,7 @@ const importBody: express.RequestHandler = (req, res, next) =>
 
 meRouter.post('/imports', importBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  const filename = String(req.get('x-filename') || 'import').slice(0, 255);
+  const filename = uploadNameFromHeader(req.get('x-filename'), 'import');
   res.status(201).json(await stageImport(req.ctx, req.user, { buffer, filename, sessionId: req.sessionId }, req, clientIp(req)));
 }));
 meRouter.get('/imports', wrap((req, res) => res.json({ imports: listImports(req.ctx, req.user) } satisfies ImportList)));
@@ -338,8 +341,9 @@ meRouter.post('/mfa/recovery/regenerate', requireSudo, wrap((req, res) => {
 }));
 
 meRouter.get('/passkeys', wrap((req, res) => res.json({ passkeys: listPasskeys(req.ctx, req.user.id), rpId: req.ctx.config.rpId } satisfies Passkeys)));
-meRouter.post('/passkeys/options', requireSudo, wrap(async (req, res) => res.json(await registrationOptions(req.ctx, req.user) satisfies PasskeyRegistrationOptions)));
+meRouter.post('/passkeys/options', requireSudo, wrap(async (req, res) => { assertPasskeysUsedHere(req.ctx); return res.json(await registrationOptions(req.ctx, req.user) satisfies PasskeyRegistrationOptions); }));
 meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
+  assertPasskeysUsedHere(req.ctx);
   const { response, name } = req.body || {};
   if (!response || typeof response !== 'object') throw badRequest('A passkey response is required.');
   const epoch = (req.ctx.db.prepare('SELECT auth_epoch FROM users WHERE id = ?').get(req.user.id) as { auth_epoch: number }).auth_epoch;
@@ -354,7 +358,9 @@ meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
 meRouter.delete('/passkeys/:id', requireSudo, wrap((req, res) => {
   assertMayRemoveFactor(req.ctx, req.user.id, 'passkey');
   if (!deletePasskey(req.ctx, req.user.id, String(req.params.id))) throw notFound('No such passkey.');
-  audit(req.ctx, { actor_id: req.user.id, action: 'passkey_removed', ip: clientIp(req) });
+  // Sessions a passkey opened end with it; the one making the change stays (register: c35-passkey-profile-and-removal).
+  const ended = endSessionsOpenedBy(req.ctx, req.user.id, 'passkey', req.sessionId);
+  audit(req.ctx, { actor_id: req.user.id, action: 'passkey_removed', detail: ended ? `${ended} session${ended === 1 ? '' : 's'} a passkey opened ended` : null, ip: clientIp(req) });
   res.json({ ok: true, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyRemoved);
 }));
 

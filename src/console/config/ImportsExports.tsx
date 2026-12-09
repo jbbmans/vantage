@@ -64,7 +64,7 @@ export function ImportsExports({ org }: { org: OrgSummary }) {
         {!can('org.export') && !can('org.audit') ? <p className="text-sm text-ink-3">Your Unit Instance role exports nothing.</p> : (
           <ul className="divide-y divide-line">
             {can('org.export') && <>
-              <Row title="Structure" hint="Units, unit roles, members and who holds which role. JSON."><Button size="sm" loading={busy === 'structure'} onClick={() => download('structure', api.orgExportUrl(org.id), `vantage-${slug}.json`)}><Download className="h-4 w-4" />Structure</Button></Row>
+              <Row title="Structure" hint="Units, unit roles, members and who holds which role. No EDIPI or sign-in details. JSON."><Button size="sm" loading={busy === 'structure'} onClick={() => download('structure', api.orgExportUrl(org.id), `vantage-${slug}.json`)}><Download className="h-4 w-4" />Structure</Button></Row>
               <Row title="Roster" hint="Each member’s units, billets and roles, for a spreadsheet. No EDIPI or email address. CSV."><Button size="sm" loading={busy === 'roster'} onClick={() => download('roster', api.orgRosterUrl(org.id), `vantage-${slug}-roster.csv`)}><Download className="h-4 w-4" />Roster</Button></Row>
               <Row title="Configuration" hint="Billets, duty types, training requirements, duty scoring versions and settings, to keep or to load into another Unit Instance. JSON."><Button size="sm" loading={busy === 'configuration'} onClick={() => download('configuration', api.orgConfigurationExportUrl(org.id), `vantage-${slug}-configuration.json`)}><Download className="h-4 w-4" />Configuration</Button></Row>
             </>}

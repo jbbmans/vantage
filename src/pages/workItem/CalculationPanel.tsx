@@ -10,7 +10,7 @@ import { NO_VALUE } from '../../../shared/metrics';
 export function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_calculation']> }) {
   const badge = calc.stale ? <Badge tone="warn">Stale</Badge> : <Badge tone={calc.requires_review ? 'warn' : 'accent'}>{calc.requires_review ? 'Needs review' : 'Candidate'}</Badge>;
   return (
-    <Panel title={calc.formula === 'lifecycle_residual' ? 'Open residual' : 'Candidate calculation'} subtitle={[calc.title, calc.formula_text].filter(Boolean).join(' · ')} action={badge}>
+    <Panel title={calc.formula === 'lifecycle_residual' ? 'Open residual' : calc.formula === 'closeout_excess' ? 'Excess at closeout' : 'Candidate calculation'} subtitle={[calc.title, calc.formula_text].filter(Boolean).join(' · ')} action={badge}>
       {calc.stale && (
         <p className="mb-4 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />This figure no longer describes the case: {calc.reasons?.join('; ')}. Calculate again to include the current values.</p>
       )}
@@ -22,12 +22,33 @@ export function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_
             <Figure label={`Award adjustment (${calc.direction})`} cents={calc.adjustment_cents} signed accent />
           </dl>
         )}
+        {(!calc.formula || calc.formula === 'umt2way_award_adjustment') && calc.pending_invoices ? (
+          <p className="mt-3 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25" data-testid="pending-invoices"><Info className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
+            <span>Pending: {formatCents(calc.pending_invoice_cents ?? 0)} of the invoice total is {calc.pending_invoices === 1 ? 'one invoice' : `${calc.pending_invoices} invoices`} billed but not yet posted. It counts in the total; verify it posts.</span>
+          </p>
+        ) : null}
         {calc.formula === 'umt_award_shortfall' && (
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Figure label="PO line" cents={calc.po_line_cents} />
             <Figure label="Billed" cents={calc.billed_cents} />
             <Figure label={`Shortfall (${calc.direction})`} cents={calc.shortfall_cents} signed accent />
           </dl>
+        )}
+        {calc.formula === 'closeout_excess' && (
+          <>
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Figure label="Obligated" cents={calc.obligation_cents} />
+              <Figure label="Paid" cents={calc.paid_cents} />
+              <Figure label="Excess to de-obligate" cents={calc.excess_cents} accent />
+            </dl>
+            {calc.requisition_left_cents != null && (
+              <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Figure label="Committed" cents={calc.commitment_cents ?? 0} />
+                <Figure label="Left on the requisition" cents={calc.requisition_left_cents} />
+              </dl>
+            )}
+            {calc.review && <p className="mt-3 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><Info className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />{calc.review}</p>}
+          </>
         )}
         {calc.formula === 'lifecycle_residual' && (
           <div className="flex flex-wrap gap-2">

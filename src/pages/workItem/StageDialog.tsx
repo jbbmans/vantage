@@ -8,9 +8,10 @@ import { PersonPicker } from '@/components/PersonPicker';
 import { discussionKey, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { STAGE_LABEL, WAITING_CATEGORIES, WAITING_LABEL, type Stage } from '../../../shared/caseModel';
-import type { Procedure } from '../../../shared/procedures';
+import { midSentence, type Procedure } from '../../../shared/procedures';
 import type { CaseView } from '../../../shared/caseView';
 import { REQUEST_MAX, type Speaker } from '../../../shared/workflowMessages';
+import { SECOND_PERSON_NOTICE } from './stepForms';
 
 /** The stages a case is worked in. Leaving "Verification required" for one of these sends it back for correction (ADR-0031). */
 const isReturn = (from: Stage, to: Stage) => from === 'verification_required' && !['verification_required', 'resolved', 'not_applicable'].includes(to);
@@ -31,6 +32,12 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
   // The holder may take their own work back without saying why; anyone else says what needs correcting.
   const needsReason = stage === 'blocked' || (stage === 'not_applicable' && Boolean(procedure)) || (returning && !holding);
   const blockedResolve = stage === 'resolved' && procedure && !resolution?.met?.ok;
+  // Where a second person resolves, whoever verified the outcome is told so here and not by a refusal after the click.
+  const secondPerson = stage === 'resolved' && Boolean(procedure && resolution?.met?.ok && resolution.second_person.required && resolution.second_person.you_verified);
+  const stillNeeded = [
+    ...(resolution?.met?.check ? [] : [(resolution?.checks || []).map((r) => midSentence(r.label)).join(', or ')]),
+    ...(resolution?.met?.missing || []).map((r) => midSentence(r.label)),
+  ].join('; and ');
   const asking = verifying && askVerify && Boolean(verifier);
   const note = verifyNote.trim();
   const noteTooLong = note.length > REQUEST_MAX;
@@ -40,7 +47,7 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
       description={returning
         ? `It goes back to ${label}. ${holding ? 'You hold it, so saying what needs correcting is up to you.' : 'Its holder is told, and so is whoever asked for it to be verified.'}`
         : stage === 'resolved' && procedure ? 'This work follows a procedure, so it resolves only once its outcome is verified.' : stage === 'waiting' ? 'Waiting time is tracked as elapsed time, never as work.' : stage === 'not_applicable' && procedure ? 'Closing procedure work as not applicable closes it without verifying it, so say why.' : undefined}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(blockedResolve) || (needsCategory && !category) || (needsReason && !reason.trim()) || (verifying && askVerify && (!verifier || !note || noteTooLong))} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(blockedResolve) || secondPerson || (needsCategory && !category) || (needsReason && !reason.trim()) || (verifying && askVerify && (!verifier || !note || noteTooLong))} onClick={async () => {
         setBusy(true);
         try { await api.changeStage(itemId, { stage, waiting_category: category || null, reason: reason.trim() || null, version }); }
         catch (e) { toast.error(api.errorText(e)); setBusy(false); return; }
@@ -58,7 +65,8 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
         onDone();
       }}>{returning ? 'Return for correction' : 'Move it'}</Button></>}>
       <div className="space-y-3">
-        {blockedResolve && <p className="flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />Not yet: {(resolution?.checks || []).map((r) => r.label.toLowerCase()).join(', or ')}.</p>}
+        {blockedResolve && <p className="flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />Not yet: {stillNeeded}.</p>}
+        {secondPerson && <p className="flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />{SECOND_PERSON_NOTICE}</p>}
         {needsCategory && <Field label="Waiting on" required><Select value={category} onValueChange={setCategory} placeholder="Choose" options={WAITING_CATEGORIES.map((w) => ({ value: w, label: WAITING_LABEL[w] }))} /></Field>}
         <Field label={returning ? 'What needs correcting' : stage === 'blocked' ? 'What is blocking it' : 'Reason'} required={needsReason}
           hint={returning && holding ? 'Optional, since you hold it. It goes on the case history.' : returning ? 'It goes on the case history, where its holder reads it.' : undefined}>

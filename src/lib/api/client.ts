@@ -50,7 +50,14 @@ export function markSignedOut() {
 }
 
 export const hasSession = () => sessionState !== 'none';
-export const markSignedIn = () => { sessionState = 'active'; window.dispatchEvent(new CustomEvent('vantage:signed-in')); };
+/** True when the signed-in marker is set: someone is signed in on this browser. */
+export const hasSignedInMarker = () => Boolean(signedInMarker());
+export const markSignedIn = () => {
+  sessionState = 'active';
+  // A sign-out that never reached the server is superseded: the session cookie is this sign-in's now.
+  try { window.localStorage.removeItem('vantage.signOutPending'); } catch { /* private mode */ }
+  window.dispatchEvent(new CustomEvent('vantage:signed-in'));
+};
 
 /**
  * A request was answered 401. If someone signed in again after it left (in this tab or another: a role grant ends a

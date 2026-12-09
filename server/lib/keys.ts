@@ -84,19 +84,39 @@ const SEALED_COLUMNS: Array<[table: string, column: string]> = [
   ['email_queue', 'payload'],
 ];
 
+/** Stored values that no configured secret opens, by where they are kept. Counts only: never a value. */
+export type UnopenedSealedValues = Array<{ where: string; count: number }>;
+
+const lastUnopened = new WeakMap<Db, UnopenedSealedValues>();
+
+/**
+ * What the last re-sealing of this database could not open with any secret it was given (register:
+ * c16-unrecoverable-sealed-values-unreported). Each is something that will stop working: an authenticator that no
+ * longer verifies, a mailbox connection that no longer reads, a queued message that cannot be sent.
+ */
+export const unopenedSealedValues = (db: Db): UnopenedSealedValues => lastUnopened.get(db) ?? [];
+
+export const describeUnopened = (found: UnopenedSealedValues): string => found.map((f) => `${f.where}: ${f.count}`).join('; ');
+
 /** Re-seals under the current secret every stored value that only a previous secret opens. Returns how many changed. */
 export function resealStoredSecrets(db: Db, config: Pick<AppConfig, 'secret' | 'previousSecrets'>): number {
+  lastUnopened.delete(db);
   if (!config.previousSecrets.length) return 0;
   let changed = 0;
+  const unopened = new Map<string, number>();
+  let where = '';
   const reseal = (value: string | null): string | null => {
     if (!value || decryptSecret(config.secret, value) !== null) return null;
     const plain = decryptSecret(config.previousSecrets, value);
-    return plain === null ? null : encryptSecret(config.secret, plain);
+    // Neither the current secret nor a previous one opens it: it is counted and reported, never passed over in silence.
+    if (plain === null) { unopened.set(where, (unopened.get(where) || 0) + 1); return null; }
+    return encryptSecret(config.secret, plain);
   };
   db.transaction(() => {
     for (const [table, column] of SEALED_COLUMNS) {
       const rows = db.prepare(`SELECT rowid AS rid, ${column} AS v FROM ${table} WHERE ${column} IS NOT NULL`).all() as Array<{ rid: number; v: string }>;
       const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`);
+      where = `${table}.${column}`;
       for (const row of rows) {
         const next = reseal(row.v);
         if (next) { update.run(next, row.rid); changed += 1; }
@@ -106,9 +126,11 @@ export function resealStoredSecrets(db: Db, config: Pick<AppConfig, 'secret' | '
     const dkim = metaGet(db, 'mail_dkim');
     if (dkim) {
       const parsed = JSON.parse(dkim) as { key?: string };
+      where = 'meta.mail_dkim';
       const next = reseal(parsed.key ?? null);
       if (next) { metaSet(db, 'mail_dkim', JSON.stringify({ ...parsed, key: next })); changed += 1; }
     }
   })();
+  if (unopened.size) lastUnopened.set(db, [...unopened].map(([w, count]) => ({ where: w, count })));
   return changed;
 }

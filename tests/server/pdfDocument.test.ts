@@ -34,7 +34,8 @@ test('a PDF is its bytes only once the document ends, and a drawing that throws 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(settled, false, 'held at its end');
   realEnd();
-  assert.ok((await bytes).toString('latin1').startsWith('%PDF-1.3'));
+  // 1.7: a tagged file, which PDF 1.3 has no word for.
+  assert.ok((await bytes).toString('latin1').startsWith('%PDF-1.7'));
 
   const unheard: unknown[] = [];
   const listen = (reason: unknown) => unheard.push(reason);

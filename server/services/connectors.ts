@@ -75,11 +75,16 @@ export function ownedConnector(ctx: AppContext, user: SessionUser, id: string): 
   return row;
 }
 
-export function deleteConnector(ctx: AppContext, user: SessionUser, id: string) {
+/**
+ * Deletes a mailbox connection. The correspondence it brought in stays, detached from it. Says which service and cloud
+ * it was and how many threads it left behind, for the trail; never the mailbox's address.
+ */
+export function deleteConnector(ctx: AppContext, user: SessionUser, id: string): { provider: string; cloud: string; threads: number } {
   const row = ownedConnector(ctx, user, id);
-  ctx.db.transaction(() => {
-    ctx.db.prepare('UPDATE threads SET connector_id = NULL, provider = NULL, provider_thread_id = NULL WHERE connector_id = ?').run(row.id);
+  return ctx.db.transaction(() => {
+    const threads = ctx.db.prepare('UPDATE threads SET connector_id = NULL, provider = NULL, provider_thread_id = NULL WHERE connector_id = ?').run(row.id).changes;
     ctx.db.prepare('DELETE FROM connectors WHERE id = ?').run(row.id);
+    return { provider: row.provider, cloud: row.cloud, threads };
   })();
 }
 

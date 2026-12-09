@@ -61,7 +61,7 @@ export const DOWNLOAD_PATH = /\/(?:export|backup)(?:[/.]|$)|[/.](?:csv|pdf|zip)$
 export const NOT_BULK: ReadonlyArray<{ method: 'GET'; path: string; why: string }> = [
   { method: 'GET', path: '/api/demo/sample.csv', why: 'A fixed sample file for the import dialog. It holds no one’s records.' },
   { method: 'GET', path: '/api/studio/reports/:id/revisions/:revision/export.txt', why: 'One revision of one report its reader may already open. Audited as export_report_revision.' },
-  { method: 'GET', path: '/api/records/:table/:id/export', why: 'One record its reader may already open, with its files. Audited as export_record.' },
+  { method: 'GET', path: '/api/records/:table/:id/export', why: 'One record its reader may already open, with its files; a counseling only for its Marine, its counselor and whoever may open that Marine’s records (ADR-0027 §6a). Audited as export_record.' },
 ];
 
 const write = (action: string): AuditWrite => ({ action, category: auditCategoryOf(action) });

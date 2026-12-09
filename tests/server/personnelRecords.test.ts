@@ -535,3 +535,160 @@ test('a billet is not narrowed to one unit while a Marine in another holds it', 
   assert.equal((await call('PATCH', op.token, `/api/orgs/G8/billets/${billetId}`, { unit_id: 'G8' })).status, 200);
   assert.equal((await call('PATCH', op.token, `/api/orgs/G8/billets/${billetId}`, { unit_id: null })).status, 200);
 });
+
+test('a Marine moved to another billet of the catalogue under the same title leaves that in their history', async () => {
+  // register: billet-id-change-no-history. The database closes a membership period when a billet's title changes. Two
+  // billets of the catalogue can carry one title (the command's own and one unit's, each with its code), and moving a
+  // Marine from one to the other changed no title: which billet they hold changed, and nothing recorded it.
+  const fresh = await person('billetmove', 'G8');
+  const units = await post(op.token, '/api/orgs/G8/billets', { title: 'Disbursing Clerk', code: '3432-G8', unit_id: 'G8' });
+  assert.equal(units.status, 201, JSON.stringify(units.body));
+  assert.equal((await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: billetId, reason: 'Checked in' })).status, 200);
+  const periods = () => db().prepare('SELECT billet, start_reason, ended_at FROM unit_membership_periods WHERE user_id = ? AND unit_id = ? ORDER BY id').all(fresh.id, 'G8') as Array<Record<string, any>>;
+  const periodsBefore = periods().length;
+  assert.deepEqual(events(fresh.id, 'billet'), [], 'a new title is a new period, which says it; no second line');
+
+  const moved = await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: units.body.id, reason: 'Realigned to the section T/O' });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.deepEqual(moved.body.changed, ['billet_id'], 'the title is the same; the billet is not');
+  assert.equal(member(fresh.id, 'G8')!.billet_id, units.body.id);
+  assert.equal(periods().length, periodsBefore, 'no title changed, so no period closed');
+  const written = events(fresh.id, 'billet');
+  assert.equal(written.length, 1, 'and the history has the change');
+  assert.deepEqual([written[0].from_value, written[0].to_value, written[0].org_id, written[0].unit_id], [billetId, units.body.id, 'G8', 'G8']);
+  assert.deepEqual([written[0].actor_id, written[0].source, written[0].reason], [op.id, 'leader', 'Realigned to the section T/O'], 'with who, how and why, as every other line of it');
+
+  // Whoever reads the history is told which billet, by what tells the two apart.
+  const read = await get(op.token, `/api/org/team/${fresh.id}/personnel`);
+  const line = read.body.history.events.find((e: any) => e.field === 'billet');
+  assert.deepEqual([line.from_label, line.to_label], ['Disbursing Clerk (3432)', 'Disbursing Clerk (3432-G8)']);
+  assert.equal(line.actor.id, op.id);
+  const own = (await get(fresh.token, '/api/me/export?format=json')).body.personnel.history.find((e: any) => e.field === 'billet');
+  assert.deepEqual([own.from_value, own.to_value, own.reason], ['Disbursing Clerk (3432)', 'Disbursing Clerk (3432-G8)', 'Realigned to the section T/O'], 'their own export names the billets, never this instance’s ids for them');
+
+  // The same choice again changes nothing and writes nothing.
+  assert.deepEqual((await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: units.body.id })).body.changed, []);
+  assert.equal(events(fresh.id, 'billet').length, 1);
+  // A title typed in, the same words, takes the Marine out of the catalogue: that is a change too.
+  const typed = await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet: 'Disbursing Clerk' });
+  assert.deepEqual(typed.body.changed, ['billet_id']);
+  const out = events(fresh.id, 'billet').at(-1)!;
+  assert.deepEqual([out.from_value, out.to_value], [units.body.id, null]);
+  const after = (await get(op.token, `/api/org/team/${fresh.id}/personnel`)).body.history.events.filter((e: any) => e.field === 'billet');
+  assert.deepEqual([after[0].from_label, after[0].to_label], ['Disbursing Clerk (3432-G8)', 'the same title, typed in'], 'newest first');
+  // Two billets with one title and no code between them are told apart by whose they are.
+  const plain = await post(op.token, '/api/orgs/G8/billets', { title: 'Budget Analyst' });
+  const plainUnit = await post(op.token, '/api/orgs/G8/billets', { title: 'Budget Analyst', unit_id: 'G8' });
+  assert.equal(plain.status, 201); assert.equal(plainUnit.status, 201, JSON.stringify(plainUnit.body));
+  await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: plain.body.id });
+  await put(op.token, `/api/org/units/G8/members/${fresh.id}`, { billet_id: plainUnit.body.id });
+  const told = (await get(op.token, `/api/org/team/${fresh.id}/personnel`)).body.history.events.find((e: any) => e.field === 'billet');
+  assert.deepEqual([told.from_label, told.to_label], ['Budget Analyst, a billet of every unit', 'Budget Analyst, a billet of this unit']);
+});
+
+test('a Marine a leader seated again keeps what that leader set when the feed’s separation is undone', async () => {
+  // register: feed-restore-overwrites-rejoin. The feed keeps what a separation took and gives it back when a later
+  // extract lists the Marine as active. Between the two a leader had seated the Marine again, with another billet, other
+  // dates and another supervisor, and no NCO role: the restore wrote the old billet, dates, supervisor, primary unit and
+  // roles over all of it.
+  const fresh = await startApp();
+  try {
+    const owner = await fresh.setupOperator();
+    const sql = fresh.ctx.db;
+    const post = (path: string, body: unknown) => fresh.call('POST', path, { token: owner.token, body });
+    const marine = await fresh.register('rejoiner');
+    const other = await fresh.register('othersup');
+    await enroll(fresh, owner.token, 'G8', marine.id, 'nco');
+    await enroll(fresh, owner.token, 'G8', other.id, 'snco');
+    const section = await post('/api/org/units', { name: 'Budget Section', short_name: 'BUD', echelon: 'section', parent_id: 'G8' });
+    assert.equal(section.status, 201, JSON.stringify(section.body));
+    await enroll(fresh, owner.token, section.body.id, marine.id);
+    assert.equal((await post('/api/orgs/G8/roles', { user_id: marine.id, role: 'admin' })).status, 201);
+    sql.prepare("UPDATE users SET edipi = '9876500001' WHERE id = ?").run(marine.id);
+    const rifleman = (await post('/api/orgs/G8/billets', { title: 'Rifleman' })).body.id as string;
+    const squad = (await post('/api/orgs/G8/billets', { title: 'Squad Leader' })).body.id as string;
+    const assign = (unit: string, body: unknown) => fresh.call('PUT', `/api/org/units/${unit}/members/${marine.id}`, { token: owner.token, body });
+    assert.equal((await assign('G8', { billet_id: rifleman, primary: true, assignment_start: '2026-06-01', assignment_end: '2028-05-31', supervisor_id: owner.id, checked_in_on: '2026-05-28' })).status, 200);
+    // Something of theirs shared with the unit, which a separation freezes.
+    const marineToken = (await fresh.login('rejoiner')).body.token as string;
+    const entry = await fresh.call('POST', '/api/records/activities', { token: marineToken, body: { title: 'Reconciled 30 ULOs', date: '2026-07-01', visibility: 'unit', unit_id: 'G8' } });
+    assert.equal(entry.status, 201, JSON.stringify(entry.body));
+
+    const extract = (status: string) => fresh.call('POST', '/api/orgs/G8/personnel/sync?source=MCTFS&apply=1&confirm_separations=1', {
+      token: owner.token, raw: Buffer.from(`DoD ID,Last,First,MI,Grade,PMOS,EAS,RUC,Status\n9876500001,Marine,Rejoiner,,LCpl,0311,2027-11-01,G8,${status}`), headers: { 'content-type': 'text/plain' },
+    });
+    const seat = (unit: string) => sql.prepare('SELECT billet, billet_id, is_primary, assignment_start, assignment_end FROM unit_members WHERE user_id = ? AND unit_id = ?').get(marine.id, unit) as Record<string, any> | undefined;
+    const roles = (unit: string) => (sql.prepare('SELECT r.key FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND mr.unit_id = ? ORDER BY r.key').all(marine.id, unit) as Array<{ key: string }>).map((r) => r.key);
+    const kept = () => sql.prepare("SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = 'G8' AND user_id = ?").get(marine.id) as Record<string, any>;
+    const instanceRoles = () => (sql.prepare("SELECT role FROM org_roles WHERE org_id = 'G8' AND user_id = ?").all(marine.id) as Array<{ role: string }>).map((r) => r.role);
+    const frozen = () => (sql.prepare('SELECT frozen_at FROM activities WHERE id = ?').get(entry.body.id) as { frozen_at: string | null }).frozen_at;
+    assert.deepEqual(roles('G8'), ['marine', 'nco']);
+
+    assert.equal((await extract('Separated')).status, 200);
+    assert.equal(seat('G8'), undefined); assert.equal(seat(section.body.id), undefined);
+    assert.ok(frozen(), 'what they shared is frozen as they leave');
+    assert.deepEqual(instanceRoles(), []);
+
+    // Their account, which the separation deactivated, is reactivated, and a leader seats them in G8 again: as a Squad
+    // Leader under another supervisor, with no NCO role and no Unit Manager role.
+    const reactivated = await fresh.call('POST', `/api/platform/accounts/${marine.id}/reactivate`, { token: owner.token });
+    assert.equal(reactivated.status, 200, JSON.stringify(reactivated.body));
+    await enroll(fresh, owner.token, 'G8', marine.id);
+    assert.equal((await assign('G8', { billet_id: squad, assignment_start: '2026-12-01', assignment_end: '2029-11-30', supervisor_id: other.id, checked_in_on: '2026-12-02' })).status, 200);
+    const set = { ...seat('G8')! };
+    assert.deepEqual(roles('G8'), ['marine']);
+
+    const seq = (sql.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log').get() as { n: number }).n;
+    assert.equal((await extract('Active')).status, 200);
+    assert.deepEqual(seat('G8'), set, 'the seat a leader gave them since is left exactly as set: billet, dates, primary');
+    assert.deepEqual([set.billet, set.billet_id, set.assignment_start, set.assignment_end], ['Squad Leader', squad, '2026-12-01', '2029-11-30']);
+    assert.deepEqual([kept().supervisor_id, kept().checked_in_on], [other.id, '2026-12-02'], 'and so are the supervisor and check-in named since');
+    assert.deepEqual(roles('G8'), ['marine'], 'a role nobody gave them again does not come back by itself');
+    assert.deepEqual(instanceRoles(), [], 'nor does a Unit Instance role');
+    // What nobody has decided since comes back as it was: the other unit they served in, and their frozen record thaws.
+    assert.ok(seat(section.body.id), 'the unit they have not been seated in again comes back');
+    assert.equal(seat(section.body.id)!.is_primary, 0, 'without taking the primary unit from where a leader put it');
+    assert.equal(seat('G8')!.is_primary, set.is_primary);
+    assert.equal(frozen(), null, 'what the separation froze is theirs to edit again');
+    const told = sql.prepare("SELECT detail FROM audit_log WHERE seq > ? AND action = 'personnel_restored'").get(seq) as { detail: string };
+    assert.match(told.detail, /1 membership restored; 1 held again and left as set/);
+    assert.equal(sql.prepare("SELECT removed_units FROM personnel_roster WHERE org_id = 'G8' AND edipi = '9876500001'").pluck().get(), null, 'and it is done once');
+
+    // With nobody having seated them since, everything the separation took comes back, as before.
+    assert.equal((await extract('Separated')).status, 200);
+    assert.ok(frozen());
+    assert.equal((await extract('Active')).status, 200);
+    assert.deepEqual([seat('G8')!.billet_id, seat('G8')!.assignment_start, kept().supervisor_id], [squad, '2026-12-01', other.id]);
+    assert.deepEqual(roles('G8'), ['marine']);
+    assert.equal(frozen(), null, 'and what it froze thaws, whenever in the run each unit was left');
+  } finally { await fresh.close(); }
+});
+
+test('a Marine’s timezone is their own setting: a leader who keeps their profile cannot set it', async () => {
+  // register: leader-sets-timezone. The leader's profile route took the Marine's own profile fields less the email
+  // address, and their timezone is one of those: how their own dates and times are shown to them. Whoever manages the
+  // Marine's membership could change it.
+  const zone = () => db().prepare('SELECT timezone, mos FROM users WHERE id = ?').get(delta.id) as { timezone: string | null; mos: string | null };
+  assert.equal((await put(delta.token, '/api/me/profile', { timezone: 'Pacific/Honolulu' })).status, 200, 'theirs to set');
+  const before = zone();
+  assert.equal(before.timezone, 'Pacific/Honolulu');
+  const edits = audits('edit_member_profile').length;
+  for (const [who, name] of [[op, 'the unit’s leader'], [manager, 'a Unit Manager']] as const) {
+    for (const body of [{ timezone: 'America/Chicago' }, { timezone: null }, { mos: '0111', timezone: 'America/Chicago' }]) {
+      const res = await put(who.token, `/api/org/team/${delta.id}/profile`, body);
+      assert.equal(res.status, 403, `${name}: ${JSON.stringify(body)} -> ${JSON.stringify(res.body)}`);
+      assert.equal(res.body.code, 'own_setting');
+    }
+  }
+  assert.deepEqual(zone(), before, 'nothing changed, not even the field sent beside it');
+  assert.equal(audits('edit_member_profile').length, edits, 'and nothing was recorded as edited');
+  // What a leader does keep is unchanged: the same save without the timezone goes through.
+  const kept = await put(op.token, `/api/org/team/${delta.id}/profile`, { mos: '0111' });
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  assert.deepEqual(kept.body.changed, ['mos']);
+  assert.deepEqual(zone(), { timezone: 'Pacific/Honolulu', mos: '0111' });
+  // And the Marine still clears their own.
+  assert.equal((await put(delta.token, '/api/me/profile', { timezone: null })).status, 200);
+  assert.equal(zone().timezone, null);
+});
+

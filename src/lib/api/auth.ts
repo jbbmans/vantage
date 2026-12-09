@@ -2,7 +2,8 @@ import type { ForgotPassword, InviteClaimed, InviteStatus, PasskeyOptions, Passw
 import type { Ok } from '../../../shared/api/common';
 import { clearDrafts } from '../drafts.ts';
 import { outbox } from '../outbox.ts';
-import { ApiError, api, markSignedIn, markSignedOut } from './client.ts';
+import { ApiError, api, hasSignedInMarker, markSignedIn, markSignedOut } from './client.ts';
+import { finishPendingSignOut, signOut, signOutIsPending, type SignOutParts } from '../signOut.ts';
 
 export const setupStatus = () => api.get<SetupStatus>('/auth/setup');
 export const runSetup = (payload: unknown) => api.post<SignedIn>('/auth/setup', payload).then((r) => { markSignedIn(); return r; });
@@ -13,16 +14,30 @@ export const cacLogin = () => api.post<SignedIn>('/auth/cac').then((r) => { mark
 export const loginMfa = (challenge: string, code: string) => api.post<SignedIn>('/auth/login/mfa', { challenge, code }).then((r) => { markSignedIn(); return r; });
 export const passkeyOptions = (username?: string) => api.post<PasskeyOptions>('/auth/passkey/options', { username });
 export const passkeyVerify = (key: string, response: unknown) => api.post<SignedIn>('/auth/passkey/verify', { key, response }).then((r) => { markSignedIn(); return r; });
+const browserStore = (): SignOutParts['store'] => { try { return window.localStorage; } catch { return null; } };
+const signOutParts = (): SignOutParts => ({
+  // A session the server no longer knows is a session ended.
+  endSession: async () => { try { await api.post<Ok>('/auth/logout'); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; } },
+  clearBrowser: () => { clearDrafts(); markSignedOut(); },
+  clearQueue: () => outbox.clear(),
+  store: browserStore(),
+  signedInAgain: hasSignedInMarker,
+});
+
 /**
- * Signs out. Unsaved text in this browser goes whatever the server answers: the person asked to sign out. Entries still
- * queued to send go too once the server has answered (VANTAGE-SEC-007): online, the queue has already sent what it can,
- * and what is left failed and is listed for the person. Offline the sign-out itself fails, and the queue stays to send.
+ * Signs out (src/lib/signOut.ts). This browser is signed out whatever the server answers: unsaved text, recent visits
+ * and the signed-in marker go. Entries still queued to send go too once the server has answered (VANTAGE-SEC-007).
+ * When the server could not be told, `ended` is false: its session is ended as soon as it can be reached, and the
+ * queue stays for its owner.
  */
-export const logout = async () => {
-  try { await api.post<Ok>('/auth/logout'); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; } finally { clearDrafts(); }
-  await outbox.clear();
-  markSignedOut();
-};
+export const logout = () => signOut(signOutParts());
+/** Ends the session a failed sign-out left on the server. Run at start and when the network returns. */
+export const finishSignOut = () => finishPendingSignOut(signOutParts());
+export const signOutPending = () => signOutIsPending(browserStore());
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { void finishSignOut(); });
+  queueMicrotask(() => { void finishSignOut(); });
+}
 export const sudo = (password: string) => api.post<StepUp>('/auth/sudo', { password });
 export const cacStepUp = () => api.post<StepUp>('/auth/cac/step-up');
 /** Accepts an invitation into the account already signed in: the same record, a new unit. */

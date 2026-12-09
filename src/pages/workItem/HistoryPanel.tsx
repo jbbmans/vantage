@@ -96,7 +96,7 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
     case 'action_recorded': return `recorded work: ${String(b.action || 'worked')}${b.quantity != null ? `, ${b.quantity} ${b.unit_label || ''}`.trimEnd() : ''}`;
     case 'claimed': return 'claimed this';
     case 'released': return 'released this';
-    case 'resolved': return 'resolved this';
+    case 'resolved': return b.self_resolved ? 'resolved this, having verified its outcome themselves' : 'resolved this';
     case 'reopened': return 'reopened this';
     case 'created': return 'brought this in';
     case 'source_revised': return `saw the source sheet change${Array.isArray(b.changes) ? ` (${b.changes.length} value${b.changes.length === 1 ? '' : 's'})` : ''}`;

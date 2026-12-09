@@ -199,3 +199,20 @@ test('only a Unit Manager of the Unit Instance publishes or withdraws, and only 
   const versions = (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM duty_scoring_policies WHERE org_id = 'G1'").get() as { n: number }).n;
   assert.equal(versions, 0, 'nothing reached G1');
 });
+
+test('the base and the multiplier are shown as they were used, so the arithmetic shown gives the points', () => {
+  // register: multiplier-display-rounded. 5 × 1.875 is 9.38; shown as 5 × 1.88 it would read 9.40.
+  const both: ScoringPolicyContent = {
+    rules: [{ duty_type_id: 'a', method: 'fixed', points: 5, bands: null }, { duty_type_id: 'b', method: 'per_hour', points: 0.33, bands: null }],
+    multipliers: [{ condition: 'holiday', factor: 1.5 }, { condition: 'weekend', factor: 1.25 }], combine: 'multiply',
+  };
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const fixed = calculatePoints(both, { duty_type_id: 'a', hours: 24, days: 1, conditions: ['holiday', 'weekend'] });
+  assert.deepEqual([fixed.base, fixed.factor, fixed.points], [5, 1.875, 9.38]);
+  const hourly = calculatePoints(both, { duty_type_id: 'b', hours: 7.5, days: 1, conditions: ['holiday', 'weekend'] });
+  assert.deepEqual([hourly.base, hourly.factor], [2.475, 1.875], 'neither figure is rounded away');
+  for (const r of [fixed, hourly]) assert.equal(round2(r.base * r.factor), r.points, `${r.base} × ${r.factor} gives ${r.points}`);
+  // Binary fractions leave no stray digits on show.
+  const tenths: ScoringPolicyContent = { ...both, multipliers: [{ condition: 'holiday', factor: 1.1 }, { condition: 'weekend', factor: 1.1 }] };
+  assert.equal(calculatePoints(tenths, { duty_type_id: 'a', hours: 24, days: 1, conditions: ['holiday', 'weekend'] }).factor, 1.21);
+});

@@ -10,7 +10,8 @@ import { REDACTED, valueType } from '../../shared/constants.ts';
 import { isDrawnFromWork, isLineageTable, kindText, recordKindOf, type LineageTable } from '../../shared/recordKinds.ts';
 import { isTimeframed, timeframeColumns, timeframeProblems } from '../../shared/timeframe.ts';
 import { recordPeriodClause } from './timeframes.ts';
-import { assertDutyOpen, assertDutyWords, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import { isWithheld } from './instanceFlags.ts';
+import { assertDutyOpen, assertDutyWords, assertRecordersToChange, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
 import type { Award, Goal, RecordRows, Task, Training } from '../../shared/types.ts';
 import { RESUBMIT_SETS, resubmittedByCorrection } from './dutyReview.ts';
 import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail, type CounselingRow } from './counselings.ts';
@@ -360,6 +361,20 @@ export function assertCarriesNothingAcross(ctx: AppContext, table: RecordTable, 
 }
 
 /**
+ * A record's files go where it goes. Where Vantage has turned attachments off for a Unit Instance (ADR-0014) nothing new
+ * is added there, and a record that holds files does not arrive there either: otherwise the same files reach it by
+ * being attached in another instance, or to an entry in no unit, and moved in with their record. What was already in
+ * that instance stays readable and moves about inside it, and a record without files goes as before. Judged by the
+ * unit it sits in, so an entry taken out of every unit first arrives no differently.
+ */
+export function assertFilesMayFollow(ctx: AppContext, table: string, row: { id: string; unit_id: string | null }, toUnitId: string | null) {
+  const to = orgOfUnit(ctx, toUnitId);
+  if (!to || to === orgOfUnit(ctx, row.unit_id) || !isWithheld(ctx, to, 'attachments')) return;
+  if (!ctx.db.prepare('SELECT 1 FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL LIMIT 1').get(table, row.id)) return;
+  throw forbidden('Vantage has turned file attachments off for that Unit Instance, and this entry holds files. Remove its files first, or keep it where it is.', 'feature_withheld');
+}
+
+/**
  * Whether the caller may put their record, or one they re-place, in this unit with this visibility: by the table's share
  * permission, and one's own duty only in a unit one serves in (ADR-0023 §4), so create, edit and an import's undo agree.
  */
@@ -379,6 +394,7 @@ export function assertRestorable(ctx: AppContext, scope: Scope, user: SessionUse
   const moved = back.unitId !== row.unit_id || back.visibility !== row.visibility;
   if (moved) {
     if (mayLeaveInstance(ctx, row.unit_id, back.unitId)) assertCarriesNothingAcross(ctx, table, row, back.unitId);
+    assertFilesMayFollow(ctx, table, row, back.unitId);
     if (back.visibility === 'unit' && !back.unitId) throw badRequest('Choose a unit before sharing this record.');
     if (back.unitId && back.unitId !== row.unit_id && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(back.unitId)) throw badRequest('No such unit.');
     if (!placeable(scope, table, back.visibility, back.unitId)) throw placementRefused(table);
@@ -596,6 +612,7 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   // A counselor may re-place what they wrote, inside the Unit Instance it was written in. Only its owner takes it across.
   if (scopeChanged && row.user_id !== user.id) assertReplaceableByOther(ctx, row, finalUnit);
   if (mayLeaveInstance(ctx, row.unit_id, finalUnit)) assertCarriesNothingAcross(ctx, table, row, finalUnit);
+  if (scopeChanged) assertFilesMayFollow(ctx, table, row, finalUnit);
   if (finalVisibility === 'unit' && !finalUnit) throw badRequest('Choose a unit before sharing this record.', { fieldErrors: { unit_id: 'Required to share.' } });
   if (finalUnit && finalUnit !== row.unit_id && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(finalUnit)) throw badRequest('No such unit.');
   if (scopeChanged && !placeable(scope, table, finalVisibility, finalUnit)) throw placementRefused(table);
@@ -611,7 +628,10 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   // changes; otherwise it keeps the score it has (ADR-0023).
   const given = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
   if (table === 'duties') assertDutyWords(given);
-  const derived = table === 'duties' && (rescoresDuty(row as Record<string, unknown>, given) || scopeChanged)
+  const rescored = table === 'duties' && (rescoresDuty(row as Record<string, unknown>, given) || scopeChanged);
+  // While it waits, only whoever recorded a duty changes what it is scored by: a reviewer returns it first (ADR-0024 §3).
+  if (rescored) assertRecordersToChange(row as Record<string, unknown>, user.id, 'rescore');
+  const derived = rescored
     ? dutyColumns(ctx, { ...row, ...given, unit_id: finalUnit }, { typeChanged: given.duty_type_id !== undefined && given.duty_type_id !== row.duty_type_id })
     : null;
   // Not scored again, its conditions are the ones it has: the same claims, beside the weekend and overnight its times give.
@@ -694,6 +714,8 @@ export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTa
   if (table === 'duties' && canRead(scope, user.id, row)) assertDutyOpen(row, 'delete');
   const refused = editRefusal(ctx, scope, user.id, row, 'delete');
   if (refused) throw refused;
+  // A duty not yet decided is binned by whoever recorded it; a reviewer rejects it, with a reason (ADR-0024 §3).
+  if (table === 'duties') assertRecordersToChange(row as Record<string, unknown>, user.id, 'delete');
   let detail: string | undefined;
   ctx.db.transaction(() => {
     ctx.db.prepare(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(now(), now(), id);
@@ -759,6 +781,7 @@ export function importActivities(ctx: AppContext, user: SessionUser, rows: unkno
       checkProjectLink(ctx, scope, user.id, 'activities', data.project_id === undefined ? kept : ((data.project_id as string | null) || null), kept, unitId, Boolean(existing) && (existing!.unit_id !== unitId || existing!.visibility !== visibility));
       // Re-placing one's own entry by import is the same move as editing it, and carries no more across (ADR-0008).
       if (existing && !existing.frozen_at && mayLeaveInstance(ctx, existing.unit_id, unitId)) assertCarriesNothingAcross(ctx, 'activities', existing, unitId);
+      if (existing && !existing.frozen_at) assertFilesMayFollow(ctx, 'activities', existing, unitId);
     } catch (error) {
       if (error instanceof HttpError) throw new HttpError(error.status, `Row ${i + 1}: ${error.message}`, error.code, { row: i });
       throw error;

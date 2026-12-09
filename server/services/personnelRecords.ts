@@ -159,7 +159,7 @@ function deepest(rows: MembershipRow[], tree: ReturnType<typeof unitTree>): Memb
  * The supervisors above a Marine in one Unit Instance, nearest first: ten deep for the chain a record shows, the whole
  * way up (`depth` Infinity) when checking for a loop.
  */
-function supervisorChain(ctx: AppContext, orgId: string, userId: string, depth = 10): string[] {
+export function supervisorChain(ctx: AppContext, orgId: string, userId: string, depth = 10): string[] {
   const out: string[] = [];
   const seen = new Set([userId]);
   let current: string | null = userId;
@@ -290,6 +290,26 @@ function responsibilityOf(r: ResponsibilityRow, labels: Map<string, string>, ref
 }
 
 /**
+ * How a history names the two sides of a billet line (field `billet`): each billet of the catalogue by its title and
+ * its code, and, where that tells the two apart no better than the title did, by whose billet it is. The line is only
+ * written when the title stayed the same, so a side with no billet is that title typed in. Never the catalogue's ids.
+ */
+export function billetSides(ctx: AppContext, from: string | null, to: string | null): [string, string] {
+  const ids = [from, to].filter((v): v is string => Boolean(v));
+  const rows = new Map((ids.length ? ctx.db.prepare('SELECT id, title, code, unit_id, active FROM unit_billets WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) as Array<{ id: string; title: string; code: string | null; unit_id: string | null; active: number }> : []).map((b) => [b.id, b]));
+  const name = (id: string | null) => {
+    if (!id) return 'the same title, typed in';
+    const b = rows.get(id);
+    return b ? `${b.title}${b.code ? ` (${b.code})` : ''}` : 'a billet no longer in the catalogue';
+  };
+  const whose = (id: string | null) => {
+    const b = id ? rows.get(id) : undefined;
+    return b ? `${name(id)}, a billet of ${b.unit_id ? 'this unit' : 'every unit'}${b.active ? '' : ', no longer offered'}` : name(id);
+  };
+  return name(from) === name(to) ? [whose(from), whose(to)] : [name(from), name(to)];
+}
+
+/**
  * The history the reader may see: membership periods (ADR-0009) and personnel events. orgIds limits both to those Unit
  * Instances, and units to those the reader can view, so a leader never learns another command's part. A change to the
  * person (rank, MOS, EAS, account) belongs to no instance: a leader sees those made since the Marine first joined the
@@ -312,8 +332,9 @@ function historyOf(ctx: AppContext, userId: string, orgIds: string[] | null, vie
     if (field === 'rank') return ranks.get(v) || v;
     return v;
   };
+  const sides = (r: (typeof kept)[number]): [string | null, string | null] => (r.field === 'billet' ? billetSides(ctx, r.from_value, r.to_value) : [label(r.field, r.from_value), label(r.field, r.to_value)]);
   const events: PersonnelEvent[] = kept.map((r) => ({
-    id: r.id, field: r.field, from_value: r.from_value, to_value: r.to_value, from_label: label(r.field, r.from_value), to_label: label(r.field, r.to_value),
+    id: r.id, field: r.field, from_value: r.from_value, to_value: r.to_value, from_label: sides(r)[0], to_label: sides(r)[1],
     unit_id: r.unit_id, unit_label: r.unit_id ? labels.get(r.unit_id) ?? null : null, source: r.source, reason: r.reason, batch_id: r.batch_id, at: r.at,
     actor: r.actor_id && (!orgIds || r.org_id) ? people.get(r.actor_id) ?? null : null,
   }));
@@ -509,6 +530,14 @@ export function changeAssignment(ctx: AppContext, c: ChangeContext, unitId: stri
     put('assignment_start', body.assignment_start, current.assignment_start);
     put('assignment_end', body.assignment_end, current.assignment_end);
     if (sets.length) ctx.db.prepare(`UPDATE unit_members SET ${sets.join(', ')} WHERE user_id = ? AND unit_id = ?`).run(...vals, userId, unitId);
+    // The database closes a membership period when a billet's title changes (unit_membership_changed). Another billet
+    // of the catalogue under the same title changes no title, and neither does a title typed in again in the same
+    // words: which billet the Marine holds changed with nothing to say so. That is written here, as a line of their
+    // history in this unit; who, how and why are named below with the rest.
+    if (changed.includes('billet_id') && !changed.includes('billet')) {
+      ctx.db.prepare("INSERT INTO personnel_events (user_id, org_id, unit_id, field, from_value, to_value, at) VALUES (?, ?, ?, 'billet', ?, ?, ?)")
+        .run(userId, orgId, unitId, current.billet_id, billetId ?? null, now());
+    }
     if (body.primary && !current.is_primary) { setPrimaryUnit(ctx, userId, unitId); changed.push('primary'); }
     if (orgId && (supervisor !== undefined || body.checked_in_on !== undefined)) {
       const rec = ctx.db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined;

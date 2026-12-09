@@ -14,7 +14,7 @@ import { TABLES, activityFingerprint, assertRestorable, capacityProblem, createR
 import { saveCareerStep } from './record.ts';
 import { inspectAttachment } from './attachments.ts';
 import { cleanDescription, isAttachable, isEvidenceKind, takesEvidenceKind, type EvidenceKind } from '../../shared/attachments.ts';
-import { sameClaims } from './duties.ts';
+import { filesChanged, sameClaims } from './duties.ts';
 import { MalwareRejected, scanUpload } from './scanner.ts';
 import { featureOn } from './instanceFlags.ts';
 import { sourcedFieldsFor } from './personnel.ts';
@@ -23,6 +23,7 @@ import { audit } from './audit.ts';
 import { attachmentPath } from './personalExport.ts';
 import { infrastructureBodyProblem, infrastructureFileProblem, DATA_EXPORT_FORMATS } from '../../shared/dataTransfer.ts';
 import { DUTY_REVIEW_COLUMNS } from '../../shared/dutyReview.ts';
+import { formatDate } from '../../shared/metrics.ts';
 import { parseDelimited, MAX_IMPORT_COLUMNS } from '../../shared/csv.ts';
 import { BLANK_IS_ZERO, prefsSchema, profileSchema, readinessSchema, type RecordTable } from '../../shared/schemas.ts';
 import { careerProfileSchema, careerStepSchema } from '../../shared/recordSchemas.ts';
@@ -30,7 +31,7 @@ import { screenImport } from '../../shared/duplicates.ts';
 import { cleanCourseCode } from '../../shared/courses.ts';
 import { isDrawnFromWork, isMovableTable, kindText, movedFields, recordKindOf } from '../../shared/recordKinds.ts';
 import {
-  IMPORT_TABLES, PERSONAL_FORMAT, PROFILE_COLUMNS, READINESS_COLUMNS, RECORD_COLUMNS, RECORD_FORMAT, DELETED_AT_HEADER,
+  IMPORT_TABLES, PERSONAL_FORMAT, PROFILE_COLUMNS, READINESS_COLUMNS, RECORD_COLUMNS, RECORD_FORMAT, DELETED_AT_HEADER, FROM_WORK_HEADER, RECORDED_BY_HEADER, referenceSheet, sameHeader,
   TABLE_LABELS, guessColumns, isImportTable, isRecordTypeHeader, readCell, readRow, routeFor, tableFromHeaders,
   type ImportResults, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome, type RouteTarget,
 } from '../../shared/recordTransfer.ts';
@@ -353,16 +354,27 @@ function fromSpreadsheet(content: Buffer, kind: 'csv' | 'xlsx', filename: string
   }
   const candidates: Candidate[] = [];
   const sheets: SheetInfo[] = [];
+  const notImported: Source['notImported'] = [];
   let profile: Source['profile'] = null;
   let total = 0;
+  /** What a sheet's own columns do not hold, and the export writes beside them: read back, never mapped to a field. */
+  const marker = (h: string) => sameHeader(h, DELETED_AT_HEADER) || sameHeader(h, FROM_WORK_HEADER) || sameHeader(h, RECORDED_BY_HEADER);
   const blank = (ref: string, source: string, from: Candidate['from'], record: Row, problem: string | null, fieldErrors: Record<string, string> = {}): Candidate =>
     ({ ref, source, from, sourceId: null, record, problem, fieldErrors, vantage: false, deleted: false, author: null, fingerprint: null, sourceProject: null });
   raw.forEach((sheet, s) => {
     const { headers, rows } = keyed(sheet.matrix);
     if (!headers.length) return;
+    // A sheet the export writes for reference holds no records: it is left alone by its name, and said to be, unless
+    // the person has chosen what to read it as.
+    const reference = kind === 'xlsx' && !plan.sheets?.[sheet.name]?.table ? referenceSheet(sheet.name) : null;
+    if (reference) {
+      sheets.push({ name: sheet.name, headers, rows, table: 'skip', routedBy: 'sheet', mapping: {}, preset: null });
+      if (reference.reason && rows.length) notImported.push({ key: reference.key, label: reference.name, count: rows.length, reason: reference.reason });
+      return;
+    }
     const route = routeSheet(sheet.name, headers, plan, kind === 'csv');
     const table = route.table;
-    const mapping: Record<string, string> = isImportTable(table) ? { ...guessColumns(RECORD_COLUMNS[table], headers.filter((h) => h.toLowerCase() !== DELETED_AT_HEADER.toLowerCase())), ...(plan.sheets?.[sheet.name]?.mapping ?? {}) } : {};
+    const mapping: Record<string, string> = isImportTable(table) ? { ...guessColumns(RECORD_COLUMNS[table], headers.filter((h) => !marker(h))), ...(plan.sheets?.[sheet.name]?.mapping ?? {}) } : {};
     // A mapping names only this sheet's own headers.
     for (const [field, header] of Object.entries(mapping)) if (!header || !headers.includes(header)) delete mapping[field];
     sheets.push({ name: sheet.name, headers, rows, table, routedBy: route.routedBy, mapping, preset: route.preset });
@@ -379,8 +391,10 @@ function fromSpreadsheet(content: Buffer, kind: 'csv' | 'xlsx', filename: string
     }
     const typeHeader = headers.find(isRecordTypeHeader);
     const deletedHeader = headers.find((h) => h.toLowerCase() === DELETED_AT_HEADER.toLowerCase());
+    const workHeader = headers.find((h) => sameHeader(h, FROM_WORK_HEADER));
+    const authorHeader = headers.find((h) => sameHeader(h, RECORDED_BY_HEADER));
     // On a sheet of several record types, each row's columns are read as its own type's, never the Record Type column.
-    const fields = headers.filter((h) => h !== typeHeader && h !== deletedHeader);
+    const fields = headers.filter((h) => h !== typeHeader && !marker(h));
     const mappings = new Map<ImportTable, Record<string, string>>();
     const mappingFor = (t: ImportTable) => { if (!mappings.has(t)) mappings.set(t, t === table ? mapping : guessColumns(RECORD_COLUMNS[t], fields)); return mappings.get(t)!; };
     rows.forEach((row, i) => {
@@ -408,11 +422,22 @@ function fromSpreadsheet(content: Buffer, kind: 'csv' | 'xlsx', filename: string
       const sourceId = read.record.id ? String(read.record.id) : null;
       const preset = target.preset ?? {};
       const inferred = (read.inferred ?? []).filter((k) => !(k in preset));
-      candidates.push({ ...blank(ref, where, t, read.record, read.problem, read.fieldErrors), sourceId, inferred, deleted: Boolean(deletedHeader && String(row[deletedHeader] ?? '').trim()) });
+      // An entry drawn from a financial case says so: on a sheet or file of financial management work (its preset), or
+      // by Yes in the column the export writes on any activity sheet. It comes in as financial work, under a mark of
+      // its own, as one from a Vantage file does. The mark is not a field of the record.
+      const fromWork = t === 'activities' && (read.record.from_work === true || Boolean(workHeader && /^(y|yes|true|1)$/i.test(String(row[workHeader] ?? '').trim())));
+      delete read.record.from_work;
+      const fingerprint = fromWork ? `work:sheet:${createHash('sha256').update(JSON.stringify(['title', 'date', 'end_date', 'quantity', 'unit_label', 'dollar_amount', 'dollar_type'].map((k) => read.record[k] ?? null))).digest('hex')}` : null;
+      // Who the sheet says wrote it, when that is not its owner (the export's Recorded By column): a counseling a leader
+      // gave, an award or duty somebody recorded for the Marine. It comes in as the importer's own copy and still says who.
+      const author = authorHeader && (t === 'counselings' || t === 'awards' || t === 'duties') ? str(row[authorHeader]).replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || null : null;
+      if (author && t === 'counselings' && !read.record.counselor_name) read.record.counselor_name = author;
+      if (author && t === 'awards' && !read.record.recommending_official) read.record.recommending_official = author;
+      candidates.push({ ...blank(ref, where, t, read.record, read.problem, read.fieldErrors), sourceId, inferred, deleted: Boolean(deletedHeader && String(row[deletedHeader] ?? '').trim()), author, fingerprint });
     });
   });
   if (total >= IMPORT_MAX_ROWS) notes.push(`Imports read at most ${IMPORT_MAX_ROWS} rows; split a larger file.`);
-  return { kind, exported: null, notes, candidates, sheets, profile, attachments: [], notImported: [] };
+  return { kind, exported: null, notes, candidates, sheets, profile, attachments: [], notImported };
 }
 
 function readSource(content: Buffer, filename: string, plan: ImportPlan): Source {
@@ -475,6 +500,7 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
   const seenKeys = new Map<string, string>();
   const projectIds = new Map<string, string>();
   const twins = twinIndex(ctx, user.id);
+  let unscored = 0;
 
   const ordered = [...source.candidates].sort((a, b) => order(targetOf(a, choices)) - order(targetOf(b, choices)));
   const near = nearDuplicates(ctx, user.id, ordered.filter((c) => targetOf(c, choices) === 'activities'));
@@ -567,10 +593,20 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
       if (as === 'projects' && c.sourceId) projectIds.set(c.sourceId, id);
       const notes: string[] = [];
       if (placed.why && (!placed.kept || as === 'duties')) notes.push(placed.why);
+      // A duty is scored once, when it is recorded, under the version in force on its day (ADR-0023). With no version
+      // covering that day it comes in with no points, and a version brought in afterwards changes nothing already
+      // recorded: said here, before anything is imported, with what to do about it.
+      if (as === 'duties') {
+        const made = ctx.db.prepare('SELECT date, scoring_version FROM duties WHERE id = ?').get(id) as { date: string; scoring_version: number | null };
+        if (made.scoring_version == null) {
+          unscored += 1;
+          notes.push(`No scoring version of that unit covers ${formatDate(made.date, 'd MMM yyyy')}, so this duty comes in with no points. Bring in the unit’s configuration first, or leave it out until a Unit Manager has published the scoring: a duty is scored when it is recorded, and a version added later does not score it.`);
+        }
+      }
       const nearOne = near.get(c.ref);
       if (nearOne) notes.push(`Looks like “${nearOne}” on the same day; leave it out if it is the same.`);
       if (c.author) notes.push(`Written by ${c.author}; it comes in as your own copy, marked as imported.`);
-      push('new', { placement: placed.kept ? 'kept' : 'private', reason: notes.join(' ') || null });
+      push('new', { placement: placed.ownUnit ? 'own_unit' : placed.kept ? 'kept' : 'private', reason: notes.join(' ') || null });
       state.results.created[as] = (state.results.created[as] ?? 0) + 1;
       state.origins.push({ table: as, id, action: 'created', sourceId: c.sourceId, ref: c.source, author: c.author, before: null, versionAfter: 1 });
     } catch (e) {
@@ -579,6 +615,9 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     }
   }
 
+  if (unscored) {
+    state.notes.push(`${unscored} ${unscored === 1 ? 'duty comes' : 'duties come'} in with no points, because no scoring version covers ${unscored === 1 ? 'its day' : 'their days'}. Bring in the unit’s configuration first if it holds the scoring for then; a version added after the import does not score duty already recorded.`);
+  }
   // The account's record limit, once for all the import adds: counted here, where everything it adds is in.
   const capacity = capacityProblem(ctx, user.id, 0);
   if (capacity && Object.keys(state.results.created).length) {
@@ -696,7 +735,7 @@ function importFieldErrors(table: ImportTable, errors: Record<string, string> | 
   return { ...rest, duty_type: type };
 }
 
-function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, mode: 'keep' | 'private'): { visibility: string; unitId: string | null; kept: boolean; why: string | null } {
+function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, mode: 'keep' | 'private'): { visibility: string; unitId: string | null; kept: boolean; why: string | null; ownUnit?: boolean } {
   if (table === 'career_steps') return { visibility: 'private', unitId: null, kept: true, why: null };
   const spec = TABLES[table as RecordTable];
   const home = scope.homeUnitId ?? null;
@@ -706,9 +745,12 @@ function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, m
     const wanted = typeof record.unit_id === 'string' && record.unit_id ? record.unit_id : null;
     const placeable = (u: string | null): u is string => Boolean(u && ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(u) && canPlaceOwnDuty(scope, u));
     const unitId = placeable(wanted) ? wanted : home;
-    const why = unitId !== wanted && wanted ? 'The unit it was stood for is not one you serve in here, so it comes in under your own unit.'
+    // Under the importer's own unit instead of the one the file names: that is not where the file put it, and the review
+    // says so rather than "kept".
+    const ownUnit = Boolean(wanted) && unitId !== wanted;
+    const why = ownUnit ? 'The unit it was stood for is not one you serve in here, so it comes in under your own unit.'
       : mode === 'private' ? 'Duty is stood for a unit, so it comes in shared with that unit, not private.' : null;
-    return { visibility: 'unit', unitId, kept: true, why };
+    return { visibility: 'unit', unitId, kept: !ownUnit, why, ownUnit };
   }
   const wantedVisibility = record.visibility === 'unit' ? 'unit' : 'private';
   const wantedUnit = typeof record.unit_id === 'string' && record.unit_id ? record.unit_id : null;
@@ -860,6 +902,13 @@ function attachFiles(ctx: AppContext, user: SessionUser, scope: Scope, source: S
     // And what its scan at upload said, as a file added on its own keeps (ADR-0040).
     ctx.db.prepare('INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, kind, description, scan_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, target.table, target.id, user.id, record.unit_id ?? null, inspected.filename, inspected.mime, inspected.size, inspected.sha256, a.data, now(), takesEvidenceKind(target.table) ? a.kind : null, a.description, scanned);
+    // A duty moves on with its file (ADR-0024 §3). Where this import also made or updated that duty, the version it
+    // left the duty at is the one its undo will look for.
+    filesChanged(ctx, target.table, target.id);
+    if (target.table === 'duties') {
+      const own = state.origins.find((o) => o.table === 'duties' && o.id === target.id && o.versionAfter != null);
+      if (own) own.versionAfter = Number(own.versionAfter) + 1;
+    }
     attachments.included += 1;
     state.results.attachments += 1;
     state.origins.push({ table: 'attachments', id, action: 'attached', sourceId: a.ref.replace(/^file:/, ''), ref: a.path, author: null, before: null, versionAfter: null });
@@ -1119,6 +1168,9 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
   const origins = ctx.db.prepare('SELECT * FROM record_import_origins WHERE import_id = ? AND user_id = ? ORDER BY rowid DESC').all(row.id, user.id) as Array<{ record_table: string; record_id: string; action: string; before: string | null; version_after: number | null }>;
   let removed = 0; let restored = 0; let kept = 0;
   const scope = scopeFor(ctx, user, {});
+  // Duties this undo took a file off: each removal moved its duty's version on by one (filesChanged), which is the
+  // undo's own doing and not a change somebody made since the import. Files come off before their records are looked at.
+  const movedOn = new Map<string, number>();
   ctx.db.transaction(() => {
     const at = now();
     for (const o of origins) {
@@ -1129,7 +1181,12 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
         if (!file) continue;
         const host = isAttachable(file.record_table) ? getRecord(ctx, file.record_table as RecordTable, file.record_id) : undefined;
         if (!host || !canEdit(scope, user.id, host)) { kept += 1; continue; }
-        removed += ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, o.record_id).changes;
+        const off = ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, o.record_id).changes;
+        removed += off;
+        if (off) {
+          filesChanged(ctx, file.record_table, file.record_id);
+          if (file.record_table === 'duties') movedOn.set(file.record_id, (movedOn.get(file.record_id) ?? 0) + 1);
+        }
         continue;
       }
       if (o.action === 'profile') {
@@ -1151,7 +1208,8 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
       if (!isImportTable(o.record_table)) continue;
       const current = ctx.db.prepare(`SELECT * FROM ${o.record_table} WHERE id = ?`).get(o.record_id) as Row | undefined;
       // Only what nobody changed since, and what its owner may still change: a record frozen when they left its unit stays.
-      if (!current || current.user_id !== user.id || Number(current.version) !== Number(o.version_after)) { kept += 1; continue; }
+      const leftAt = Number(o.version_after) + (o.record_table === 'duties' ? movedOn.get(o.record_id) ?? 0 : 0);
+      if (!current || current.user_id !== user.id || Number(current.version) !== leftAt) { kept += 1; continue; }
       if (o.record_table !== 'career_steps' && !canEdit(scope, user.id, current as unknown as RecordRow)) { kept += 1; continue; }
       if (o.action === 'created') {
         if (current.deleted_at) continue;

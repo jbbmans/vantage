@@ -2,11 +2,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
+import { readZip, ZipError } from '../../server/lib/zip.ts';
 import { errorReportTypesOf } from '../../server/services/unitConfig.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
+import { parseSheetMoney } from '../../shared/money.ts';
 import { primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import {
-  STANDARD_ERROR_REPORT_TYPES, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
+  FLAG_LABELS, STANDARD_ERROR_REPORT_TYPES, STANDING_LABELS, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
   type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type SeriesHistory, type SnapshotRow,
 } from '../../shared/errorReports.ts';
 
@@ -595,3 +597,153 @@ test('the Unit Instance’s report types travel in its configuration file', asyn
   const lines = planG1.body.lines.filter((l: { kind: string }) => l.kind === 'error_report_type');
   assert.ok(lines.some((l: { label: string; outcome: string }) => l.label.startsWith('GTCC') && l.outcome === 'add'));
 });
+
+test('an amount’s float noise beyond the cent is the cent it stands for, and a real third decimal is noted, never rounded', async () => {
+  // register: amount-float-rounding. An amount with three or more decimals went through a float (x * 100, then rounded),
+  // which gave 1.005 as 100 cents, 2.675 as 267 and 1.115 as 112, with nothing said. ADR-0005: money is never
+  // multiplied as a float, and more than two decimals is refused.
+  const cents = (text: string) => { const p = parseSheetMoney(text); return p.ok ? p.cents : p.error; };
+  // What a spreadsheet's arithmetic leaves behind: the cent it stands for, worked on the digits.
+  assert.deepEqual(['1234.5600000001', '1234.5599999999', '0.30000000000000004', '99.9999999999', '(1,234.5600000001)', '$ 0.2999999999', '.5600000001', '-0.0000000001'].map(cents),
+    [123456, 123456, 30, 10000, -123456, 30, 56, 0]);
+  // Zeros after the cent are the same amount, and two decimals or fewer read as they always did.
+  assert.deepEqual(['12.340', '12.3400000', '1,000.00', '250.5', '75', '(5.00)'].map(cents), [1234, 1234, 100000, 25050, 7500, -500]);
+  // A real third decimal is not a float's noise: it is refused, the same way whichever side of the half it falls.
+  for (const real of ['1.005', '2.675', '1.115', '12.345', '0.001', '5.5551', '1.0049999999999999', '7.12999']) {
+    assert.deepEqual(parseSheetMoney(real), { ok: false, error: 'Use at most two decimal places.', decimals: true }, real);
+  }
+  assert.equal(parseSheetMoney('lots').ok, false);
+  assert.equal(parseSheetMoney('1.2345E3').ok, false, 'an exponent is written out in full or not read');
+  assert.equal(parseSheetMoney(`${'9'.repeat(20)}.5600000001`).ok, false, 'too large for whole cents');
+
+  // On a report: the readable amounts are filed to the cent, and each row whose amount was not is filed without one
+  // and says why.
+  const sheet = [HEAD,
+    'F1,1,Sum of two lines,Unmatched,1234.5600000001,,Open,,G8',
+    'F2,1,Sum of three lines,Unmatched,1234.5599999999,,Open,,G8',
+    'F3,1,A dime and two,Unmatched,0.30000000000000004,,Open,,G8',
+    'F4,1,Trailing zero,Unmatched,12.340,,Open,,G8',
+    'F5,1,Half a cent up,Unmatched,1.005,,Open,,G8',
+    'F6,1,Half a cent more,Unmatched,2.675,,Open,,G8',
+    'F7,1,Half a cent again,Unmatched,1.115,,Open,,G8',
+    'F8,1,Not a figure,Unmatched,lots,,Open,,G8',
+  ].join('\n');
+  const sync = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'SYNC')!;
+  const pv = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC decimals.csv', sheet, { type_id: sync.id }));
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  assert.deepEqual([pv.body.rows, pv.body.open], [8, 8], 'every row is filed');
+  assert.equal(pv.body.open_cents, 123456 + 123456 + 30 + 1234, 'only the amounts that could be read to the cent are counted');
+  const notes = (pv.body.rejections as Array<{ source_row: number; value: string; reason: string }>).map((r) => [r.value, /more than two decimal places/.test(r.reason) ? 'decimals' : /not a dollar figure/.test(r.reason) ? 'unreadable' : r.reason]);
+  assert.deepEqual(notes, [['1.005', 'decimals'], ['2.675', 'decimals'], ['1.115', 'decimals'], ['lots', 'unreadable']]);
+});
+
+test('a type a report has been filed under keeps its code and name, so a filed report keeps the type it was filed as', async () => {
+  // register: type-recode-relabels-history. A report names its type by the type's row, and reports are kept as they
+  // stood. A new code or name on that row relabelled every report already filed under it.
+  const typeOf = (id: string) => errorReportTypesOf(app.ctx, 'G8').find((t) => t.id === id)!;
+  const change = (id: string, body: Record<string, unknown>) => patch(op.token, `/api/orgs/G8/error-report-types/${id}`, body);
+
+  // A type nothing has been filed under is renamed and re-coded freely.
+  const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Travel holds', code: 'TRVL', description: 'Travel orders not settled.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.id as string;
+  const renamed = await change(id, { code: 'TVL', name: 'Travel order holds' });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+  assert.deepEqual([renamed.body.code, renamed.body.name], ['TVL', 'Travel order holds']);
+
+  // Once a report is filed under it, the report is a TVL report for good.
+  const filed = await fileReport(nco.token, 'TVL first.csv', [HEAD, 'T1,1,Order not settled,Unmatched,40.00,,Open,,G8'].join('\n'), { type_id: id });
+  for (const body of [{ code: 'OCMT-2' }, { name: 'Open commitments, old' }, { code: 'X1', name: 'Something else' }]) {
+    const res = await change(id, body);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'type_in_use');
+    assert.match(res.body.error, /^Reports have been filed as TVL \(Travel order holds\), and a filed report keeps the type it was filed as\. Retire this type and add another/);
+  }
+  assert.deepEqual([typeOf(id).code, typeOf(id).name], ['TVL', 'Travel order holds']);
+  // What it says about itself, and whether it is in use, are still a Unit Manager's to change. So is saying the same again.
+  const described = await change(id, { description: 'Travel orders with no settlement against them yet.' });
+  assert.equal(described.status, 200, JSON.stringify(described.body));
+  assert.equal(described.body.description, 'Travel orders with no settlement against them yet.');
+  assert.equal((await change(id, { code: 'tvl', name: ' Travel order holds ' })).status, 200, 'the same code and name, as they are compared');
+  assert.equal((await change(id, { active: false })).status, 200);
+  assert.equal((await change(id, { active: true })).status, 200);
+
+  // A withdrawn report is still a filed one: it is kept, and keeps what it was filed as.
+  assert.equal((await post(nco.token, `/api/error-reports/snapshots/${filed.id}/withdraw`, { reason: 'Filed under the wrong type' })).status, 200);
+  assert.equal((await change(id, { name: 'Travel' })).body.code, 'type_in_use');
+});
+
+test('a damaged workbook is refused in words, in a preview, at filing and in a work import, and is never read in part', async () => {
+  // register: damaged-workbook-500. Only a workbook's first bytes are checked when it is uploaded, so a damaged one
+  // reaches the reader. Its refusal came back as an unhandled 500, and damage the decompressor happened to accept was
+  // read as fewer rows with nothing said.
+  const good = writeWorkbook([{ name: 'ULO', rows: [HEAD.split(','), ...Array.from({ length: 400 }, (_, i) => [`W${i}`, '1', 'Obligation not liquidated', 'Unmatched', `${i}.25`, '', 'Open', '', 'G8'])] }]);
+  const flipped = (at: number) => { const b = Buffer.from(good); const i = Math.floor(b.length * at); for (let k = 0; k < 24; k += 1) b[i + k] ^= 0xff; return b; };
+  const damaged: Array<[string, Buffer]> = [
+    ['cut short', good.subarray(0, Math.floor(good.length * 0.6))],
+    ['a part that does not decompress', flipped(0.2)],
+    ['a part that decompresses to something else', flipped(0.65)],
+  ];
+  // The reader itself: every kind of damage is a ZipError, the last one by the part's checksum.
+  for (const [what, bytes] of damaged) assert.throws(() => readZip(bytes), ZipError, what);
+  assert.throws(() => readZip(flipped(0.65)), /does not match its checksum/);
+  assert.equal(readZip(good).size > 0, true);
+
+  const sync = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'SYNC')!;
+  const before = count('SELECT COUNT(*) AS n FROM error_snapshots');
+  for (const [what, bytes] of damaged) {
+    const name = `SYNC ${what}.xlsx`;
+    const request = await plan(nco.token, name, bytes, { type_id: sync.id });
+    for (const path of ['/api/error-reports/preview', '/api/error-reports/snapshots']) {
+      const res = await post(nco.token, path, request);
+      assert.equal(res.status, 400, `${what}, ${path}: ${JSON.stringify(res.body)}`);
+      assert.match(res.body.error, /workbook/i, what);
+    }
+    // The same reader serves a work import.
+    const work = await post(nco.token, '/api/work/imports/preview', { source_file_id: request.source_file_id, sheet_name: 'ULO', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', mapping: { Document: 'reference', Description: 'title' } });
+    assert.equal(work.status, 400, `${what}, a work import: ${JSON.stringify(work.body)}`);
+  }
+  assert.equal(count('SELECT COUNT(*) AS n FROM error_snapshots'), before, 'nothing was filed from a damaged workbook');
+  // The workbook as it was written is read whole.
+  const whole = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC whole.xlsx', good, { type_id: sync.id }));
+  assert.equal(whole.status, 200, JSON.stringify(whole.body));
+  assert.equal(whole.body.rows, 400);
+});
+
+test('an amount that could not be read on one of two reports is not a change of amount, so the net change is only of amounts known on both', () => {
+  // register: net-change-unknown-as-zero. A missing amount was compared as a different amount and then summed as $0,
+  // so the net change reported the whole of the other report's figure.
+  const before = [row('A', { amount_cents: 1000 }), row('B', { amount_cents: null }), row('C', { amount_cents: 75000 }), row('D', { amount_cents: null }), row('E', { amount_cents: 500 })];
+  const after = [row('A', { amount_cents: 900 }), row('B', { amount_cents: 50000 }), row('C', { amount_cents: null }), row('D', { amount_cents: null }), row('E', { amount_cents: 500 })];
+  const compared = compareRows(before, after, new Set(['A', 'B', 'C', 'D', 'E']));
+  const by = Object.fromEntries(compared.map((r) => [r.key, r.flags]));
+  assert.deepEqual(by, { A: ['amount_changed'], B: [], C: [], D: [], E: [] }, 'only A has a different amount on both');
+  const facts = { firstOpenOn: new Map<string, string>(), persistent: new Set<string>(), recurring: new Set<string>(), persistentKnown: false };
+  const changed = summarize(compared, { before: '2026-09-24', after: '2026-10-01' }, facts).figures.find((f) => f.id === 'amount_changed')!;
+  assert.deepEqual([changed.value, changed.cents], [1, -100], 'not 1,000.00 - 900.00 + 500.00 - 750.00');
+  assert.match(FLAG_LABELS.amount_changed.hint, /an amount on both/i, 'and the figure says what it counts');
+  // The amounts themselves still show beside each row, read or not.
+  assert.deepEqual(compared.find((r) => r.key === 'B')!.after!.amount_cents, 50000);
+});
+
+test('New is an error on no report up to the earlier one, which is what it counts when the two reports are not next to each other', () => {
+  // register: new-standing-hint-wrong-for-span. Against an older report, an error first seen on a report in between
+  // is New. The words said "on no earlier report of this series", which was not true of it.
+  const r1 = [row('A')];
+  const r3 = [row('A'), row('M'), row('N')];
+  // `seen` is every identifier on any report up to and including the earlier one (R1). M first appeared on R2.
+  const compared = compareRows(r1, r3, new Set(['A']));
+  const by = Object.fromEntries(compared.map((r) => [r.key, r.standing]));
+  assert.deepEqual(by, { A: 'still_open', M: 'new', N: 'new' });
+  assert.doesNotMatch(STANDING_LABELS.new.hint, /no earlier report/);
+  assert.match(STANDING_LABELS.new.hint, /up to the earlier one/);
+  // Reopened says the same of where it was seen: on the earlier report, closed, or on one before it.
+  const back = compareRows([row('C', { closed: true, status: 'Closed' })], [row('C'), row('F')], new Set(['C', 'F']));
+  assert.deepEqual(Object.fromEntries(back.map((r) => [r.key, r.standing])), { C: 'reopened', F: 'reopened' });
+  assert.match(STANDING_LABELS.reopened.hint, /on that report, closed, or on one before it/);
+  // The figure and the drill carry the same words.
+  const facts = { firstOpenOn: new Map<string, string>(), persistent: new Set<string>(), recurring: new Set<string>(), persistentKnown: false };
+  const figure = summarize(compared, { before: '2026-09-17', after: '2026-10-01' }, facts).figures.find((f) => f.id === 'new')!;
+  assert.deepEqual([figure.value, figure.hint], [2, STANDING_LABELS.new.hint]);
+});
+

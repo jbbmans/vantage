@@ -216,6 +216,12 @@ because it may have been exposed:
 Started with a secret that opens nothing in the database, Vantage refuses to start and says which variable to set.
 Exports taken before the change still import while `VANTAGE_SECRET_PREVIOUS` holds the old value.
 
+If a stored value was sealed under a secret older than either of the two, the start cannot open it. It says so: a
+warning on the console and a `sealed_values_unopened` audit record name where the values are kept and how many,
+never a value. They are left as they are and stop working (an authenticator no longer verifies, a mailbox connection
+no longer reads, a queued message is not sent). Name every earlier secret in `VANTAGE_SECRET_PREVIOUS`, separated by
+commas, and start again, or have the owners set those up again. The restore command prints the same warning.
+
 If you believe the chain key itself was exposed, the copies of the audit log held off the host (see
 [Audit records off the host](#audit-records-off-the-host)) are the evidence a rewrite would have to match.
 
@@ -227,6 +233,12 @@ who has the whole server has both. What catches them is a copy they do not contr
 - `VANTAGE_AUDIT_SYSLOG=tls://siem.example.mil:6514` (or `tcp://`, `udp://`) sends every audit record, as it is
   committed, to a syslog collector in RFC 5424 format (facility 13, log audit; octet-counted framing on TCP and TLS).
   `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a collector whose certificate is not in the system store.
+  To a `tcp://` or `tls://` collector nothing is dropped: the audit table is the queue. A cursor marks the last record
+  the connection kept, so an outage of any length is caught up in order when the collector returns, and a restart
+  resumes where the last process stopped. Syslog has no acknowledgement, so a record counts as sent only once its
+  write was flushed and the connection then stayed up for a second; anything short of that is sent again. Delivery is
+  at least once, and the collector tells a repeat by the record's `id`. The console's **queued** figure is what the
+  collector has not yet confirmed. `udp://` is best effort and keeps no cursor.
 - `VANTAGE_AUDIT_STDOUT=true` writes each record to standard output as one JSON line, for a platform that already
   ships container logs somewhere you keep.
 
@@ -274,7 +286,7 @@ Without a shell, the same result takes three steps: `VANTAGE_FACTORY_RESET=1 nod
 ## Recovering access
 
 - **A Unit Instance with no Lead Unit Manager left** (moved, separated, locked out): **Vantage Administrator console → Unit Instances → Name Lead Unit Manager** names one, only for a Unit Instance with none, and never the Vantage Administrator doing it (ADR-0010). Someone not yet a member is seated in its top unit. A Unit Instance that has Lead Unit Managers names its own. A Lead Unit Manager who has left every unit of the instance, or been separated by the roster feed, no longer counts.
-- **Every Lead Vantage Administrator locked out:** `VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>` on the server makes that account a Lead Vantage Administrator, clears its authenticator, and prints a temporary password. On Render use `render ssh vantage` then `cd /app && VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>`. Sessions for that user are reset; sign in with the temporary password and set a new one.
+- **Every Lead Vantage Administrator locked out:** `VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>` on the server makes that account a Lead Vantage Administrator again, active and with any lock lifted, by the way this instance signs people in. Where passwords are accepted it clears the authenticator and prints a temporary password. Where a CAC is the only way in it sets no password: the account signs in with its card, and `--edipi <ten digits>` links one if none is linked. Where the organization's provider is the only way in it sets no password either: the account signs in there, and `--email <address>` or `--edipi <ten digits>` gives the provider something to find it by. On Render use `render ssh vantage` then `cd /app && VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>`. Sessions for that user are reset; with a temporary password, sign in and set a new one.
 
 - **Vantage staff and second factors:** anyone holding a staff role signs in with TOTP, a passkey, a CAC or the identity provider; a password alone is refused (`second_factor_required`), and staff cannot remove their last factor. The start-up log names any staff account that has none. After `recover-operator.ts`, or support's **Reset 2FA** then **Temp password**, the temporary password signs in once so the person can change it and add a factor. `VANTAGE_STAFF_SECOND_FACTOR=false` turns the rule off; use it only to recover, then remove it.
 

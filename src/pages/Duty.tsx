@@ -11,7 +11,7 @@ import RecordImportDialog from '@/components/RecordImportDialog';
 import DownloadMenu, { categoryDownloads } from '@/components/DownloadMenu';
 import DutyDialog, { DUTY_TONE } from '@/components/DutyDialog';
 import { ApprovedPoints, DutyReviewActions } from '@/components/DutyReview';
-import { canCorrectDuty, useDutyCandidates, useKeepAsActivity, type Identity } from '@/lib/queries';
+import { canBinDuty, canCorrectDuty, useDutyCandidates, useKeepAsActivity, type Identity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatNumber } from '../../shared/metrics';
 import { DUTY_STATUS_LABELS, formatHours, type DutyCandidate } from '../../shared/duty';
@@ -42,7 +42,7 @@ export default function Duty() {
   const {
     place, toast, identity, me, setOpenId, setWho, range, custom, unit, setUnit, status, setStatus, queueUnit, setQueueUnit, summary, tabs, queue, reviewer,
     waiting, whoShown, listWho, filtered, list, rows, first, del, restore, form, setForm, setView, confirm, setConfirm, importing, setImporting, queueRows,
-    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
+    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
     panel, unitChoices, showFilters, queueChoices, queueUnitGone, queueUnitName,
   } = useDutyPage();
   const pendingValue = <><span aria-hidden>–</span><span className="sr-only">Loading</span></>;
@@ -164,7 +164,7 @@ export default function Duty() {
         </div>
       )}
 
-      <DutyViewDialog viewed={viewed} identity={identity} me={me} setView={setView} setOpenId={setOpenId} editViewed={editViewed} goTo={goTo} />
+      <DutyViewDialog viewed={viewed} identity={identity} me={me} setView={setView} setOpenId={setOpenId} editViewed={editViewed} goTo={goTo} refreshView={refreshView} />
 
       <DutyDialog mode={form} open={Boolean(form)} onOpenChange={(o) => { if (!o) setForm(null); }} onSaved={openSaved} />
       <RecordImportDialog open={importing} onOpenChange={setImporting} />
@@ -183,8 +183,10 @@ const DutyTableRow = memo(function DutyTableRow({ row: r, me, identity, onView, 
   row: DutyRow; me?: string; identity?: Identity; onView: (r: DutyRow) => void; onEdit: (r: DutyRow) => void; onDelete: (r: DutyRow) => void;
 }) {
   // As the server decides (canEdit in server/authz/records.ts): decided duty stays as decided; duty a leader recorded is
-  // theirs to correct, never its Marine's; a records manager corrects what is in their unit.
+  // theirs to correct, never its Marine's; a records manager corrects what is in their unit. Only whoever recorded a
+  // duty bins it: a reviewer rejects it, with a reason.
   const editable = canCorrectDuty(identity, r);
+  const binnable = canBinDuty(identity, r);
   const titled = rowTitleId(r.id);
   return (
     <tr>
@@ -199,7 +201,8 @@ const DutyTableRow = memo(function DutyTableRow({ row: r, me, identity, onView, 
       <td><Badge tone={DUTY_TONE[r.approval_status]}>{DUTY_STATUS_LABELS[r.approval_status]}</Badge></td>
       <td className="whitespace-nowrap text-right">
         <Button size="xs" variant="ghost" onClick={() => onView(r)} aria-describedby={titled} data-tutorial="duty-view">View</Button>
-        {editable && <><Button size="xs" variant="ghost" onClick={() => onEdit(r)} aria-describedby={titled}>{r.approval_status === 'returned' ? 'Correct' : 'Edit'}</Button><Button size="xs" variant="ghost" onClick={() => onDelete(r)} aria-describedby={titled}>Delete</Button></>}
+        {editable && <Button size="xs" variant="ghost" onClick={() => onEdit(r)} aria-describedby={titled}>{r.approval_status === 'returned' ? 'Correct' : 'Edit'}</Button>}
+        {binnable && <Button size="xs" variant="ghost" onClick={() => onDelete(r)} aria-describedby={titled}>Delete</Button>}
       </td>
     </tr>
   );

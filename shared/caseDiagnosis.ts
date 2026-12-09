@@ -26,7 +26,7 @@ import { METHODS, methodFromText, type MethodKey } from './fmra/methods.ts';
 import { WORK_RESPONSIBILITY, responsibilityName, SEPARATION_OF_DUTIES, type WorkResponsibility } from './fmra/roles.ts';
 import { cite, citeText } from './fmra/source.ts';
 import {
-  standing, progress, stepApplies, decisionOf, latestVerification, latestFundsCheck, resolutionChecks, awardShortfall,
+  standing, progress, stepApplies, decisionOf, decisionRule, latestVerification, latestFundsCheck, resolutionChecks, selfResolved, awardShortfall, closeoutExcess,
   candidateAdjustment, calculationState, FORMULAS, suggestProcedure, PROCEDURES, type CaseEvent, type StepProgress,
 } from './procedures.ts';
 import { PROVENANCE, provenanceOf, type Authority, type Procedure, type ProcedureStep, type ProvenanceTier } from './procedureTypes.ts';
@@ -63,6 +63,8 @@ export interface GuidanceEntry {
   section: GuidanceSection;
   text: string;
   citation: string;
+  /** Who approved the SOP or validated the workflow, as put on file with it. */
+  approved_by?: string | null;
   /** On file for the whole service rather than one Unit Instance. */
   enterprise: boolean;
   effective_on: string | null;
@@ -118,6 +120,8 @@ export interface Basis {
   rank: number;
   tier: ProvenanceTier['tier'];
   citation: string | null;
+  /** Who approved a command SOP or validated an SME workflow: the person whose authority the statement rests on. */
+  approved_by?: string | null;
   guidance_id?: string;
   /** A validated past case the reader may open. */
   case_id?: string | null;
@@ -166,6 +170,17 @@ export function basisOf(authority: Authority, citation: string | null, extra: Pa
   const p = provenanceOf(authority);
   return { authority, rank: p.rank, tier: p.tier, citation, ...extra };
 }
+/**
+ * A statement's source as it is written out wherever it is not drawn as a page: what kind of source, its rank, its
+ * citation, and who approved the SOP or validated the workflow where somebody did. One wording, so the page, a print and
+ * an AI brief never say different things about whose authority a step rests on.
+ */
+export function basisSource(b: Basis): string {
+  const who = b.approved_by ? `; ${approvalVerb(b.authority)} by ${b.approved_by}` : '';
+  return `${provenanceOf(b.authority).label} (rank ${b.rank})${b.citation ? `: ${b.citation}` : ''}${who}`;
+}
+/** An SME workflow is validated; an SOP, and anything else with a name beside it, is approved. */
+export const approvalVerb = (authority: Authority) => (authority === 'validated_sme_workflow' ? 'validated' : 'approved');
 const fmrac = (citation: string) => basisOf('training_reference', citation);
 const fact = (text: string, from: string | null, more: Partial<Statement> = {}): Statement => ({ label: 'known_fact', text, from, ...more });
 const derived = (text: string, how: string, basis: Basis | null = null, more: Partial<Statement> = {}): Statement => ({ label: 'derived_value', text, how, basis, ...more });
@@ -355,7 +370,7 @@ function matchLabel(input: DiagnosisInput, events: CaseEvent[], appliedIssue: Is
   for (const t of texts) {
     if (TWO_WAY.test(t.text) && (!appliedIssue || family(appliedIssue) === 'umt')) {
       const p = PROCEDURES.umt_2way_po_qty;
-      return { issue: 'umt_2way', key: 'po_open_qty_below_dcas', label: p.trigger, from: t.from, feeder: null, basis: basisOf(p.authority, p.source) };
+      return { issue: 'umt_2way', key: 'po_open_qty_below_dcas', label: p.trigger, from: t.from, feeder: null, basis: basisOf(p.authority, p.source, { approved_by: p.validated_by ?? null }) };
     }
     const text = words(t.text);
     const candidates = PHRASES.filter((p) => (appliedIssue ? family(p.issue) === family(appliedIssue) || p.distinctive : p.distinctive) && (!feeder || !p.feeder || p.feeder === feeder));
@@ -419,7 +434,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   const plan = usable ? r.plan : null;
   const stepState = (key: string) => r.steps?.get(key) || null;
   const applies = (step: ProcedureStep) => stepApplies(step, r.events);
-  const procBasis = (step?: ProcedureStep) => basisOf(plan!.authority, step?.help.source || plan!.references?.[0] || plan!.source);
+  const procBasis = (step?: ProcedureStep) => basisOf(plan!.authority, step?.help.source || plan!.references?.[0] || plan!.source, { approved_by: plan!.validated_by ?? null });
   const evidenceFrom = (ids: string[]) => {
     const e = [...r.events].reverse().find((x) => ids.includes(x.id));
     return e ? fromOf(input, e) : null;
@@ -543,8 +558,14 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
       } else if (step.kind === 'decision' && step !== r.causeStep && step.decision) {
         const d = decisionOf(r.events, step.decision.key);
         const choice = d ? step.decision.choices.find((c) => c.key === d.body.choice) : null;
+        // A decision the figures settle: the comparison as it stands now, worked from the figures on the case.
+        const rule = decisionRule(step, r.events);
+        if (rule?.ok) action.push(derived(rule.reason, 'Set the latest reading of the unobligated requisition balance against the candidate adjustment.', procBasis(step), { evidence: [rule.funding_id, rule.calculation_id] }));
         if (d && d.body.choice !== 'refer_for_review') action.push(fact(`${step.title}: ${choice?.label || d.body.choice}.`, fromOf(input, d), { detail: d.body.rationale || null, evidence: [d.id] }));
         else action.push(decide(`${step.title}.`, d ? `Referred for review${d.body.rationale ? `: ${d.body.rationale}` : '.'}` : step.help.what, { evidence: d ? [d.id] : [] }));
+        if (d && rule?.ok && !rule.allowed.includes(String(d.body.choice))) {
+          action.push(decide(`${step.title} again.`, 'The figures on the case no longer support the decision recorded.', { evidence: [d.id] }));
+        }
       }
     }
     const guards: Array<[string, string]> = [];
@@ -565,13 +586,16 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         else approvals.push(decide(`Approval of “${lower(step.title)}”.`, `An approver decides once it is submitted: submitting it does not approve it, and approval does not post it.${stepRoles(step).length ? ` Prepared by someone holding ${listText(stepRoles(step))}.` : ''}`));
       }
       if (step.kind === 'control') {
-        // The control as Vantage enforces it (recordEntry, action_submitted): PASSED lets the submission go; WARNING lets
-        // it go only with an acknowledgement saying what the warning was and why submission is still right; no check, or
-        // FAILED, NOT_RUN or UNKNOWN, refuses it.
+        // The control as Vantage enforces it (recordEntry, action_submitted): PASSED lets the submission go; no check, or
+        // FAILED, NOT_RUN or UNKNOWN, refuses it. WARNING is refused where the procedure's gate takes PASSED alone, and
+        // elsewhere goes only with an acknowledgement saying what the warning was and why submission is still right.
         const check = latestFundsCheck(r.events);
         const result = check ? String(check.body.result) : null;
+        const strict = plan.steps.some((x) => x.gate === 'funds_check_passed');
         if (check) approvals.push(fact(`Funds check: ${result}.`, fromOf(input, check), { evidence: [check.id] }));
-        if (result === 'WARNING') {
+        if (result === 'WARNING' && strict) {
+          approvals.push(rec(`${step.title}: ${step.help.what}`, procBasis(step), { detail: 'Vantage refuses the submission while the latest check is WARNING: only a PASSED check permits it. Resolve the warning and record a new check.' }));
+        } else if (result === 'WARNING') {
           const relied = [...r.events].reverse().find((e) => e.kind === 'action_submitted' && e.body.funds_check_id === check!.id && e.body.control_acknowledgement);
           if (relied) approvals.push(fact(`The warning was acknowledged at submission: “${String(relied.body.control_acknowledgement)}”`, fromOf(input, relied), { evidence: [relied.id] }));
           else approvals.push(decide('Whether to submit against the funds check’s warning.', 'Vantage accepts the submission against a warning only with an acknowledgement: what the warning was and why submission is still right. Or resolve it and record a new check.', { evidence: [check!.id] }));
@@ -641,11 +665,23 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
       if (v?.body.result === 'verified') resolution.push(fact(`Met: ${lower(check.label)}.`, fromOf(input, v), { evidence: [v.id] }));
       else if (!met) resolution.push(rec(`Resolve when: ${lower(check.label)}.`, procBasis(), { detail: r.trusted ? 'Vantage refuses to resolve the case before one of these is verified.' : null }));
     }
+    // What the procedure needs verified besides the outcome itself: each is met or still asked for, never assumed.
+    for (const need of plan.resolveNeeds ?? []) {
+      const v = latestVerification(r.events, need.check);
+      const needStep = plan.steps.find((x) => x.kind === 'verification' && x.check === need.check);
+      if (v?.body.result === 'verified') resolution.push(fact(`Met: ${lower(need.label)}.`, fromOf(input, v), { evidence: [v.id] }));
+      else resolution.push(rec(`Resolve only when, as well: ${lower(need.label)}.`, procBasis(needStep), { detail: r.trusted ? 'Vantage refuses to resolve the case until this is verified too.' : null }));
+    }
     if (r.issue === 'umt' || r.issue === 'umt_2way') resolution.push(rec(`Done means: ${UMT_COMPLETION.join(' ')}`, fmrac(citeText(UMT.cite)), { detail: 'Editorial completion criteria drawn from the reference.' }));
   }
   const resolved = input.item.stage === 'resolved' ? [...r.events].reverse().find((e) => e.kind === 'resolved') : null;
-  if (resolved) resolution.push(fact('The case is resolved.', fromOf(input, resolved), { evidence: [resolved.id] }));
-  else if (input.item.stage === 'resolved') {
+  if (resolved) {
+    resolution.push(fact('The case is resolved.', fromOf(input, resolved), { evidence: [resolved.id] }));
+    // Said wherever the resolution is: the same person verified the outcome and closed the case.
+    if (selfResolved(plan, r.events)?.self) {
+      resolution.push(derived('The person who verified the outcome also resolved the case. No second person checked it.', 'Compared who recorded the verified result with who resolved the case.', null, { evidence: [resolved.id] }));
+    }
+  } else if (input.item.stage === 'resolved') {
     // Closed without Vantage's resolution step: it came in closed, or was closed some other way. It is not asked to be
     // resolved again, and it is never shown as a verified resolution.
     const closedBy = [...r.events].reverse().find((e) => e.kind === 'stage_changed' && e.body.to === 'resolved');
@@ -720,7 +756,7 @@ function addGuidance(r: Reading, section: GuidanceSection, out: Statement[]) {
       out.push(rec(`A validated past case${which}${causeLabel ? ` had cause “${lower(causeLabel)}”` : ''}: ${g.text}`, basisOf('historical_case', g.citation, { guidance_id: g.id, case_id: g.case?.id ?? null })));
       continue;
     }
-    out.push(rec(g.text, basisOf(g.authority, g.citation, { guidance_id: g.id }), { detail: g.enterprise ? 'On file for the whole service.' : null }));
+    out.push(rec(g.text, basisOf(g.authority, g.citation, { guidance_id: g.id, approved_by: g.approved_by ?? null }), { detail: g.enterprise ? 'On file for the whole service.' : null }));
   }
 }
 
@@ -789,7 +825,7 @@ function causeSection(r: Reading, out: Statement[], plan: Procedure | null, deci
     return;
   }
   if (!r.causeStep) {
-    out.push(rec(`The trigger names the condition: ${plan.trigger}`, basisOf(plan.authority, plan.source)));
+    out.push(rec(`The trigger names the condition: ${plan.trigger}`, basisOf(plan.authority, plan.source, { approved_by: plan.validated_by ?? null })));
     addGuidance(r, 'probable_cause', out);
     return;
   }
@@ -873,7 +909,7 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
         // the next decision or check after it, never on a step the cause skips, a stale result or a closed case.
         else if (recorded.body.requires_review && !excluded && !isClosed(input)) {
           const after = r.events.some((e) => (e.seq ?? 0) > (recorded.seq ?? 0) && (e.kind === 'decision' || e.kind === 'verification') && e.body.choice !== 'refer_for_review');
-          if (!after) out.push(decide('Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission. This stands until a person records the next decision or check after it.', { evidence: [recorded.id] }));
+          if (!after) out.push(decide(typeof recorded.body.review === 'string' ? recorded.body.review : 'Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission. This stands until a person records the next decision or check after it.', { evidence: [recorded.id] }));
         }
         continue;
       }
@@ -882,11 +918,13 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
         if (!r.balance) out.push(unknown(`${step.title}: needs the four lifecycle figures.`));
         continue;
       }
-      const live = step.formula === 'umt_award_shortfall' ? awardShortfall(input.events) : step.formula === 'umt2way_award_adjustment' ? candidateAdjustment(input.events) : null;
+      const live = step.formula === 'umt_award_shortfall' ? awardShortfall(input.events)
+        : step.formula === 'umt2way_award_adjustment' ? candidateAdjustment(input.events)
+          : step.formula === 'closeout_excess' ? closeoutExcess(input.events) : null;
       if (!live) continue;
       if (live.ok) {
         out.push(derived(`${formula?.title || step.title}: ${live.display}.`, formula?.text || step.help.what, procBasis(step), { detail: formula?.applicability || null, evidence: live.inputs.map((i) => i.event_id) }));
-        if (live.requires_review) out.push(decide('Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission.'));
+        if (live.requires_review) out.push(decide('review' in live && typeof live.review === 'string' ? live.review : 'Review the zero or downward result before anything changes.', 'The arithmetic is a candidate, never a permission.'));
       } else {
         out.push(unknown(`${formula?.title || step.title}: needs ${listText(live.missing)}.`));
       }
@@ -915,7 +953,7 @@ export function diagnosisForBrief(d: CaseDiagnosis) {
     headline: d.headline,
     sections: d.sections.map((x) => ({
       section: x.title,
-      statements: x.statements.map((st) => ({ label: STATEMENT_LABEL_TEXT[st.label], text: st.text, source: st.basis ? `${provenanceOf(st.basis.authority).label} (rank ${st.basis.rank})${st.basis.citation ? `: ${st.basis.citation}` : ''}` : null })),
+      statements: x.statements.map((st) => ({ label: STATEMENT_LABEL_TEXT[st.label], text: st.text, source: st.basis ? basisSource(st.basis) : null })),
     })),
   };
 }

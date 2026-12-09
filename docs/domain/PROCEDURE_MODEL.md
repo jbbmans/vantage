@@ -76,8 +76,58 @@ Reference check, with synthetic values:
 
 This is covered by `tests/server/cases.test.ts` and `tests/browser/22-demo.spec.ts`.
 
-The demo scenario's decision to amend is the scenario, not a rule. The funding-sufficiency comparison
-is an open question (SME_QUESTIONS Q-01).
+In v0.1.0 and v0.2.0 the funding call is the analyst's own comparison, with a written reason. v0.3.0
+makes it on the figures (below).
+
+## The 2-Way UMT as validated (v0.3.0)
+
+The walkthrough with the open questions about it answered (`SME_QUESTIONS.md`, Q-01 to Q-15) by the
+product owner, a serving Financial Management Resource Analyst (3451), on 2026-12-08 and 2026-12-09.
+
+| Field | Value |
+|---|---|
+| Authority | Validated SME workflow. Not an approved command SOP, and not policy: either overrides it |
+| Validated by | The product owner, a serving Financial Management Resource Analyst (3451), 2026-12-09 |
+| Applies to | Any Marine Corps shop working unmatched transactions in DAI |
+| Limitations | One award line to a case. Screen paths are left out on purpose. Which DAI indicator shows an amendment effective or a modification posted is not recorded. Other UMT types have their own procedure |
+
+What changed from v0.2.0, each where the answer is a rule and not only help text:
+
+1. **One line to a case** (Q-03). The PO line the message names, and whether it is a supply line
+   (quantities are units) or a service line (quantities are dollars), can be recorded (Q-02).
+2. **Every invoice billed counts** (Q-04). An invoice billed and not yet posted is recorded under its
+   own field. It is in the invoice total, is named "not yet posted" among the inputs, and the
+   calculation carries the pending amount and count. The arithmetic is unchanged.
+3. **An invoice is identified by its number within one award** (Q-15). On a case, two readings with
+   the same number are one invoice and the later stands, so a pending invoice read again as posted
+   counts once, as posted.
+4. **The funding decision is made on the figures** (Q-01, Q-05; `fundingTest`). It reads the newest
+   calculation that still stands and the latest reading of the requisition's unobligated balance:
+   - adjustment zero or downward: only "refer for review" can be recorded;
+   - balance at least the increase: "funding is sufficient" is open;
+   - balance short of the increase: "sufficient" is refused, and the requisition is amended first.
+
+   Referring for review is always open, figures or none. Amending is open on any increase. The decision
+   stores the figures it rested on, and one the figures later stop supporting shows as needing
+   attention.
+5. **Only a PASSED funds check permits submission** (Q-11). `gate: 'funds_check_passed'`: a WARNING is
+   refused as a failure is, with or without an acknowledgement.
+6. **Approved is not effective, and approved is not posted** (Q-07, Q-08). As before: separate
+   observations, and the step is done only on the second.
+7. **Cleared is two things, after a third** (Q-09, Q-10). The case resolves when the line is verified
+   gone from the next UMT report (`resolvesOn`), the payment is verified matched in DAI and the invoice
+   is verified posted (`resolveNeeds`). Each takes a reference.
+8. **The contracting office assigns modification numbers** (Q-06). Help text; the reference stays free.
+
+Steps: identify, research the award and invoices, record the unobligated requisition balance,
+calculate, decide on funding, amend the requisition and see it effective (only when amending), prepare
+the modification, record the funds check, submit, see it posted, match the payment (NON-1081), verify
+the invoice posted, verify the payment shows matched, verify the line is gone from the next UMT
+report, resolve. By default a second person resolves (ADR-0062).
+
+Reference check, with the synthetic values above and a balance of $1,500.00: the increase is $2,775.00,
+the balance is $1,275.00 short, so "sufficient" is refused and the requisition is amended first. With a
+balance of $2,775.00 it is sufficient to the cent. Covered by `tests/server/cases.test.ts`.
 
 ## Versions, pinning and migration
 
@@ -87,9 +137,12 @@ case to vX", and the move is an attributed `procedure_applied` event with `from_
 to a version the running build does not have is shown as such and refuses procedure writes (questions,
 findings and notes are still accepted) until somebody moves it on the record.
 
-The 2-Way UMT procedure is at **v0.2.0**, which adds "Match the payment to the award (NON-1081)" before
-the invoice verification, following the reference's rule that NON-1081 UMTs are the FMRA's to research
-and correct while 1081 UMTs belong to DFAS-Cleveland. v0.1.0 cases stay on v0.1.0 until moved.
+The 2-Way UMT procedure is at **v0.3.0**. v0.2.0 added "Match the payment to the award (NON-1081)"
+before the invoice verification, following the reference's rule that NON-1081 UMTs are the FMRA's to
+research and correct while 1081 UMTs belong to DFAS-Cleveland. v0.3.0 is the validated workflow above.
+All three versions stay published: a case on v0.1.0 or v0.2.0 keeps that version's steps, its gate
+(which takes an acknowledged WARNING) and its own funding call until it is moved, and moving it is an
+attributed event, never automatic.
 
 ## Step mechanics added for the FMRA procedures
 
@@ -109,7 +162,19 @@ and correct while 1081 UMTs belong to DFAS-Cleveland. v0.1.0 cases stay on v0.1.
   Financial Manager, …) from `shared/fmra/roles.ts`; research access never implies the authority to
   create an award, a receipt or a payment correction.
 - **Resolution.** `resolvesOn` lists the verifications any one of which resolves the case; resolving
-  without one is refused.
+  without one is refused. `resolveNeeds` lists verifications that must every one stand as well. Where a
+  second person resolves (ADR-0062), whoever verified the `resolvesOn` check is refused.
+- **A strict control.** `gate: 'funds_check_passed'` takes a PASSED funds check and nothing else.
+  `gate: 'funds_check'` also lets a WARNING through with a written acknowledgement.
+- **Decisions the figures settle.** `rule` on a decision names a rule (`umt2way_funding`) that says
+  which choices the figures on the case leave open. The server refuses the others (`409
+  decision_not_supported`, or `evidence_required` while a figure is missing) and the case page shows the
+  comparison before anybody chooses.
+- **Fields that repeat or stand in.** `again` keeps a field open for another reading with its own
+  reference; `alsoMetBy` lets a reading under one field meet another (an invoice is recorded as posted
+  or as pending).
+- **What a procedure says about itself.** `validated_by` and `reviewed` (who validated it, by role, and
+  when), `applies` (whose work it describes) and `screenPaths: 'left_out'` (paths omitted on purpose).
 - **Formulas.** Calculations name their formula (`umt2way_award_adjustment`, `lifecycle_residual`,
   `umt_award_shortfall`). A calculation is a snapshot: once an input is corrected or a newer reading of
   one is recorded, the server marks it stale with the reason.
@@ -137,3 +202,36 @@ cause, and a verification with a reference. The decision on a DOU cause, for exa
 payment evidence to have been reviewed first.
 
 Covered by `tests/server/fmraProcedures.test.ts` and `tests/server/fmra.test.ts`.
+
+## What is left of an obligation (v1.0.0, validated SME workflows)
+
+Three procedures the reference does not teach, drafted from DoD FMR Volume 3, Chapter 8 (August
+2023), the FAR and MARADMIN 359/25, and validated by the product owner, a serving Financial Management
+Resource Analyst (3451), on 2026-12-09 (`shared/obligationProcedures.ts`, family
+`obligation_lifecycle`). Screen paths are left out on purpose. Each starts from the lifecycle figures.
+
+| Key | Short | Trigger | Resolves on |
+|---|---|---|---|
+| `ulo_deobligation` | De-obligation | Part or all of an unliquidated obligation is no longer needed | the obligation verified reduced, with the amount substantiated |
+| `partial_liquidation` | Partial liquidation | A payment for less than the obligation | the balance cleared, or validated as still owed |
+| `award_closeout` | Closeout | Everything on an award is delivered and paid | nothing still open, with delivery and payment, no open exceptions and the requisition released each verified |
+
+- **De-obligation** (FMR 3-8, 16.8). The amount and the day it was identified are recorded, the amount
+  is substantiated (never below what is still owed), and the route follows the kind of obligation: the
+  contracting officer's modification (16.8.2), the performing agency's amended acceptance (16.8.5), or
+  for travel, after documented attempts to reach the traveler or written consent (16.8.3), through DTS
+  and by hand in DAI only case by case (MARADMIN 359/25). Each route's submission is refused until its
+  prerequisite is verified. The FMR's two 10-day clocks are stated in the help, not tracked.
+- **Partial liquidation** (FMR 3-8, 8.3.2 and 16). The balance is still owed (validated, with a date to
+  look again), excess (de-obligated once nothing more will be billed, as a case of its own), or a
+  payment that posted elsewhere (worked as a UMT, as a case of its own).
+- **Award closeout**, the product owner's six steps: everything delivered, accepted and paid;
+  obligated minus paid is the excess (formula `closeout_excess`, which also shows what the requisition
+  holds above the obligation); UMTs, invoice holds and claims cleared; contracting closes out and
+  de-obligates the excess, or for a MIPR the performing agency's final bill (FAR 4.804-1, 4.804-5,
+  DFARS PGI 204.804); what is left on the requisition released; nothing still open. Closeout is refused
+  until no exception is open, and the case resolves only when each of those is verified.
+
+Every procedure version is checked whole by one test: a condition names a real decision and choice, a
+prerequisite and a resolution name a check some step verifies, and a validated workflow names its
+validator by role (`tests/server/fmraProcedures.test.ts`).

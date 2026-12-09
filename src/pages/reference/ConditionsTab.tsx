@@ -1,5 +1,5 @@
 import LifecycleBars from '@/components/fmra/LifecycleBars';
-import { NORMAL_LIST, REPORT_NOTES, KPI, OAS, RESEARCH_FACTORS, RESEARCH_SEQUENCE, ANALYSIS_TYPES } from '../../../shared/fmra';
+import { NORMAL_LIST, REPORT_NOTES, KPI, OAS, RESEARCH_FACTORS, RESEARCH_SEQUENCE, ANALYSIS_TYPES, ULO, isUlo } from '../../../shared/fmra';
 import { Bullets, Note, Section } from './blocks';
 
 export function ConditionsTab() {
@@ -22,6 +22,7 @@ export function ConditionsTab() {
                 );
               })}
               <p className="font-mono text-2xs text-ink-3">{c.abbr} = {c.formula}</p>
+              <p className="text-xs text-ink-2"><span className={isUlo(c.key) ? 'chip mr-1.5' : 'chip mr-1.5 bg-surface-3'}>{isUlo(c.key) ? ULO.abbr : `Not a ${ULO.abbr}`}</span>{ULO.standing[c.key].replace(/^(A kind of ULO|Not a ULO): /, '')}</p>
             </div>
             <div>
               <p className="eyebrow mb-2.5">Causes, what tells them apart, and the supported path</p>
@@ -62,6 +63,10 @@ export function ConditionsTab() {
           <div className="mt-3"><Note>{OAS.practice}</Note></div>
         </Section>
       </div>
+      <Section id="ulo" title={`${ULO.abbr}: ${ULO.name}`} lede={ULO.definition}>
+        <p className="text-sm leading-relaxed text-ink-2">{NORMAL_LIST.filter((c) => isUlo(c.key)).map((c) => c.abbr).join(', ').replace(/, ([^,]*)$/, ' and $1')} are its kinds, told apart by what is still missing. {ULO.not}</p>
+        <p className="mt-2 text-xs text-ink-3">{ULO.sources.join('; ')}. {ULO.confirmed}</p>
+      </Section>
       <Section title="Before you subtract anything">
         <div className="space-y-2">{REPORT_NOTES.map((n) => <Note key={n.text} tone={n.cite.kind === 'discrepancy' ? 'warn' : 'info'}>{n.text}</Note>)}</div>
       </Section>

@@ -155,7 +155,9 @@ refused entry under its name (`upload_source`, `server/services/intake.ts`); nei
 - **Personal export and `attachments.csv`:** each file carries `kind`, `description` and, for a file someone else
   added, `uploader_label` (a name, never this instance's id). A file the person added to somebody else's record
   carries `kind` and `description` only while they can still open that record (section 3).
-- **Single-record export:** each file carries `kind`, `description` and `uploader_label`.
+- **Single-record export:** each file carries `kind`, `description` and `uploader_label`. A record in the recycle bin
+  shows no files (they are not listed or opened there), so its own export neither describes nor carries them;
+  restoring it brings them back. The personal export still holds everything of its owner's, the bin included.
 - **Import:** a known evidence type is kept only where the target record type takes one; a description is kept only if
   `cleanDescription` accepts it; anything else comes in empty and the file still comes in. The importer is the uploader
   and the date is the import's, as before; the export keeps who first added it. A file's scan verdict is looked up

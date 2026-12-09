@@ -36,6 +36,8 @@ export const ACCOUNT_STATUS: Record<AccountStatus, { label: string; tone: Tone }
 
 const FIELD_LABELS: Record<string, string> = {
   rank: 'Rank', mos: 'MOS', eas: 'EAS', account: 'Account', supervisor: 'Supervisor', checked_in: 'Check-in', assignment_start: 'Assignment start', assignment_end: 'Assignment end',
+  // Another billet of the catalogue under the same title: a change of title is a membership period instead.
+  billet: 'Billet',
 };
 const DATE_FIELDS = new Set(['eas', 'checked_in', 'assignment_start', 'assignment_end']);
 const SOURCES: Record<string, string> = { self: 'by themselves', leader: 'by a leader', feed: 'from the personnel feed', support: 'by Vantage support', departure: 'on leaving the command' };

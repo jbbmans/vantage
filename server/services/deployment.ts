@@ -88,7 +88,7 @@ export function signInMethods(config: AppConfig): SignInMethods {
   const { cac, oidc } = config;
   return {
     password: !cac.exclusive && !oidc.exclusive,
-    passkey: true,
+    passkey: !cac.exclusive && !oidc.exclusive,
     cac: { mode: cac.mode, exclusive: cac.exclusive, autoProvision: cac.autoProvisionFromRoster, revocation: cac.mode === 'direct' ? cac.revocation : cac.mode === 'proxy' ? 'gateway' : null, stepUp: cac.mode !== 'off' },
     oidc: { enabled: oidc.enabled, exclusive: oidc.exclusive, linkBy: oidc.linkBy, autoProvision: oidc.autoProvisionFromRoster },
     // The test suite's bearer tokens. Never true on a deployment: VANTAGE_TEST needs NODE_ENV=test and is refused in production.

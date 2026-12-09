@@ -45,7 +45,7 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
         </div>
       </div>
       <dl className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-        <div className="flex items-center gap-2"><dt className="sr-only">Stage</dt><dd><StageBadge stage={c.stage} waiting={c.waiting?.category} /></dd></div>
+        <div className="flex items-center gap-2"><dt className="sr-only">Stage</dt><dd className="flex flex-wrap items-center gap-2"><StageBadge stage={c.stage} waiting={c.waiting?.category} />{c.stage === 'resolved' && c.resolution?.self_resolved && <Badge tone="warn" title="Resolved by the person who verified its outcome. No second person checked it.">Self-resolved</Badge>}</dd></div>
         {c.waiting?.since && <div className="text-ink-3"><dt className="sr-only">Waiting</dt><dd>Waiting {elapsed(c.waiting.since)} (elapsed, not work)</dd></div>}
         {c.blocked_reason && <div className="text-bad"><dt className="sr-only">Blocked</dt><dd className="flex items-center gap-1.5"><OctagonAlert className="h-4 w-4" aria-hidden />{c.blocked_reason}</dd></div>}
         <div className="text-ink-2"><dt className="inline text-ink-3">Held by </dt><dd className="inline font-medium text-ink">{holding ? 'You' : holder ? personName(holder) : 'Nobody yet'}</dd></div>

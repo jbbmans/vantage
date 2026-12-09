@@ -1,4 +1,5 @@
 import type { AppContext, SessionUser } from '../context.ts';
+import { roundMoney } from '../../shared/money.ts';
 import type { Scope } from '../authz/scope.ts';
 import { can, PERMISSIONS, membersAcross } from '../authz/scope.ts';
 import { readableSubtree } from './dashboard.ts';
@@ -424,7 +425,7 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
       const verifiedByMe = events.some((e) => e.actor_id === user.id && e.kind === 'verification' && JSON.parse(e.body || '{}').result === 'verified' && !corrected.has(e.id));
       const resolved = stageOf(item) === 'resolved';
       if (item.amount != null && resolved && verifiedByMe) {
-        dollars = Math.round(Number(item.amount) * 100) / 100;
+        dollars = roundMoney(Number(item.amount));
         dollarType = 'reconciled';
         credit.push(`Amount credited as reconciled: the case is resolved and you recorded its verified outcome.`);
       } else if (item.amount != null) {

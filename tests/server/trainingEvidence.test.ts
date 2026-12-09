@@ -948,3 +948,79 @@ test('a role taken away, or an account closed, while the scanner holds a file le
     assert.equal((on.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'trainings' AND record_id = ?").get(mine) as { n: number }).n, 0);
   } finally { await unit.close(); }
 });
+
+test('where a saved message may go is settled before its file is read or scanned', async () => {
+  // register: eml-scan-before-authorization. The route took in the whole body and sent it to the scanner before it asked
+  // whether the caller could place it. The scanner's gate is shut here: a request that reaches it gets no answer.
+  const unit = await scannedUnit();
+  try {
+    const { on, clamd, lead, marine } = unit;
+    const stranger = await on.register('stranger', { last_name: 'Vance', first_name: 'Lee', rank_id: 'Cpl' });
+    const send = (token: string, n: number, headers: Record<string, string>) => on.call('POST', '/api/correspondence/messages/import', { token, raw: savedMessage(n), headers: { 'content-type': 'message/rfc822', ...headers } });
+    const filed = await send(lead.token, 41, { 'x-unit-id': 'G8', 'x-visibility': 'unit' });
+    assert.equal(filed.status, 201, JSON.stringify(filed.body));
+    const mine = await send(marine.token, 42, { 'x-visibility': 'private' });
+    assert.equal(mine.status, 201, JSON.stringify(mine.body));
+    const scans = { seen: 0 };
+    const threads = () => (on.ctx.db.prepare('SELECT COUNT(*) AS n FROM threads').get() as { n: number }).n;
+    const before = threads();
+
+    const gate = clamd.gate();
+    void gate.seen.then(() => { scans.seen += 1; });
+    try {
+      // Not a member of the unit named, no unit named for a shared message, and a conversation that is not theirs to
+      // add to or even to read: each is answered without the scanner, which would hold the request.
+      const refusals: Array<[string, Promise<{ status: number; body: any }>, number]> = [
+        ['a unit they do not serve in', send(stranger.token, 43, { 'x-unit-id': 'G8', 'x-visibility': 'unit' }), 403],
+        ['no unit for a shared message', send(marine.token, 44, { 'x-visibility': 'unit' }), 400],
+        ['a conversation they cannot read', send(stranger.token, 45, { 'x-thread-id': filed.body.thread.id }), 403],
+        ['a conversation that is another Marine’s own', send(lead.token, 46, { 'x-thread-id': mine.body.thread.id }), 403],
+        ['a conversation that is not there', send(marine.token, 47, { 'x-thread-id': 'no-such-thread' }), 404],
+      ];
+      for (const [what, sending, status] of refusals) {
+        assert.equal(await unanswered(sending), false, `${what}: answered without waiting on the scanner`);
+        assert.equal((await sending).status, status, `${what}: ${JSON.stringify((await sending).body)}`);
+      }
+      assert.equal(scans.seen, 0, 'the scanner never saw a file nobody could place');
+      assert.equal(threads(), before);
+
+      // Someone who may place it is scanned as before, and waits on the scanner.
+      const allowed = send(marine.token, 48, { 'x-unit-id': 'G8', 'x-visibility': 'unit' });
+      await gate.seen;
+      assert.equal(await unanswered(allowed), true, 'the scanner holds the message');
+      gate.release();
+      assert.equal((await allowed).status, 201);
+      assert.equal(threads(), before + 1);
+    } finally { gate.release(); }
+  } finally { await unit.close(); }
+});
+
+test('a binned training shows no evidence anywhere: its own export says and carries none, and restoring it brings the files back', async () => {
+  // register: binned-record-zip-carries-evidence. In the recycle bin a record's files are not listed or opened, yet its
+  // record ZIP still carried them, and its JSON still described them.
+  const id = await training(diaz.token, { visibility: 'unit', unit_id: 'G8' });
+  assert.equal((await attach(diaz.token, 'trainings', id, { kind: 'certificate', description: 'Completion certificate', name: 'binned-course.pdf' })).status, 201);
+  const zipOf = async () => {
+    const res = await app.call('GET', `/api/records/trainings/${id}/export?format=zip`, { token: diaz.token, binary: true });
+    assert.equal(res.status, 200);
+    const zip = readZip(res.buffer!);
+    return { listed: JSON.parse(zip.get('record.json')!.toString('utf8')).attachments.length as number, carried: [...zip.keys()].filter((k) => k.startsWith('attachments/')).length };
+  };
+  assert.deepEqual(await zipOf(), { listed: 1, carried: 1 });
+
+  assert.equal((await del(diaz.token, `/api/records/trainings/${id}`)).status, 200);
+  assert.equal((await files(diaz.token, 'trainings', id)).status, 404, 'in the bin, its files are not listed');
+  assert.deepEqual(await zipOf(), { listed: 0, carried: 0 }, 'and its own export agrees');
+  const json = await get(diaz.token, `/api/records/trainings/${id}/export?format=json`);
+  assert.equal(json.status, 200);
+  assert.deepEqual(json.body.attachments, []);
+  assert.ok(json.body.record.deleted_at, 'the export says the record is in the recycle bin');
+  const trail = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'export_record' AND entity_id = ? ORDER BY seq").all(id) as Array<{ detail: string }>;
+  assert.deepEqual(trail.map((t) => t.detail), ['zip; 1 files', 'zip', 'json'], 'and the trail counts only files that were sent');
+
+  // The files were never removed: restored, the record shows and carries them again.
+  assert.equal((await post(diaz.token, `/api/records/trainings/${id}/restore`)).status, 200);
+  assert.equal((await files(diaz.token, 'trainings', id)).body.attachments.length, 1);
+  assert.deepEqual(await zipOf(), { listed: 1, carried: 1 });
+});
+

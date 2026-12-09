@@ -114,6 +114,13 @@ export function useDutyPage() {
   const listed = view ? rows.find((r) => r.id === view.id) ?? waiting.find((r) => r.id === view.id) : undefined;
   const viewed = view ? (listed && listed.version >= view.version ? listed : view) : null;
 
+  // A duty moves on with its files (ADR-0024 §3). After one is added, described or removed, the open duty is read again,
+  // so an edit or a decision made from here is on the duty as it stands. Only while it is still the one open: a read
+  // that comes back after the duty was closed does not open it again.
+  const refreshView = useCallback((id: string) => {
+    void api.getRecord('duties', id).then((fresh) => setView((v) => (v && v.id === id ? fresh : v))).catch(() => undefined);
+  }, []);
+
   const goTo = (entry: MovedEntry) => { setView(null); setOpenId(''); navigate(entryHref(entry.table, entry.id)); };
   const openSaved = (saved: { id: string }) => { if (saved.id) setOpenId(saved.id); };
   const editViewed = (r: DutyRow) => { setView(null); setOpenId(''); setForm({ kind: 'edit', row: r }); };
@@ -147,7 +154,7 @@ export function useDutyPage() {
   return {
     place, toast, identity, me, setOpenId, setWho, range, custom, unit, setUnit, status, setStatus, queueUnit, setQueueUnit, summary, tabs, queue, reviewer,
     waiting, whoShown, listWho, filtered, list, rows, first, del, restore, form, setForm, setView, confirm, setConfirm, importing, setImporting, queueRows,
-    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
+    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
     panel, unitChoices, showFilters, queueChoices, queueUnitGone, queueUnitName,
   };
 }

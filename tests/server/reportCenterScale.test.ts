@@ -205,7 +205,8 @@ test('RPT-10: a spreadsheet cut at the row limit says so in the file and in its 
     const csv = await app.call('GET', exportUrl({ ...params, format: 'csv' }), { token: op.token });
     assert.equal(csv.status, 200);
     assert.equal(csv.headers.get('x-vantage-rows'), `${REPORT_ROW_LIMIT}/${REPORT_ROW_LIMIT + 1}`);
-    assert.equal(csv.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n').length - 1, REPORT_ROW_LIMIT);
+    // The handling line, then the header, then the rows.
+    assert.equal(csv.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n').length - 2, REPORT_ROW_LIMIT);
 
     const xlsx = await app.call('GET', exportUrl({ ...params, format: 'xlsx' }), { token: op.token, binary: true });
     assert.equal(xlsx.status, 200);
@@ -250,6 +251,9 @@ test('RPT-6: a 5,000-row PDF lets other work run while it draws, and draws the s
   assert.ok(ticks >= REPORT_ROW_LIMIT / PDF_ROWS_PER_TURN / 2, `the timer ran ${ticks} times in ${took} ms`);
   // Drawn in one go, the event loop stood still for the whole render (about 2 s here).
   assert.ok(worst < Math.max(1_000, took / 2), `the longest stretch was ${worst} ms of ${took} ms`);
+  // Tagged for a screen reader a line a row at this length (tableParts): a part of the file for each of its 55,000
+  // cells made it 7.4 MB. It is about 1.4 MB.
+  assert.ok(pdf.length < 2_000_000, `the file is ${pdf.length} bytes`);
 });
 
 test('RPT-6: exports are drawn one at a time, and past the line a reader is asked to try again', async () => {

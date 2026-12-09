@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { GuidanceList, RetireDialog } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
 import {
+  approvalVerb,
   STATEMENT_LABELS, STATEMENT_LABEL_MEANING, STATEMENT_LABEL_TEXT,
   type CaseDiagnosis, type DiagnosisSection, type Statement, type StatementLabel,
 } from '../../shared/caseDiagnosis';
@@ -39,7 +40,7 @@ function Source({ s }: { s: Statement }) {
     : s.basis.citation;
   return (
     <span className="block text-2xs text-ink-3">
-      <span className="font-medium text-ink-2">{p.label}, rank {p.rank}</span>{citation ? <> · {citation}</> : null}{p.caution ? ` · ${p.caution}` : ''}
+      <span className="font-medium text-ink-2">{p.label}, rank {p.rank}</span>{citation ? <> · {citation}</> : null}{s.basis.approved_by ? ` · ${approvalVerb(s.basis.authority)} by ${s.basis.approved_by}` : ''}{p.caution ? ` · ${p.caution}` : ''}
     </span>
   );
 }

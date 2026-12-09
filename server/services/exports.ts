@@ -83,6 +83,8 @@ const HOST_META = [
   'database_upkeep',
   // Which server holds this database now (server/db/writerLease.ts).
   'writer_lease',
+  // How far this host's audit forwarding has got (server/services/auditSink.ts).
+  'audit_forward_cursor',
 ] as const;
 
 /**
