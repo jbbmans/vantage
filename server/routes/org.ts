@@ -789,7 +789,10 @@ orgRouter.put('/team/:userId/profile', wrap((req, res) => {
   const units = profileUnitsFor(ctx, managed, id);
   if (!units.length) throw forbidden('Their profile is kept by the command that holds their primary unit.', 'cross_instance');
   stepUpOnInstanceAuthority(req, scope, units);
-  const body = parse(profileSchema.omit({ email: true }), req.body);
+  // Their timezone is how their own dates and times are shown to them: a setting, not a personnel fact, and theirs alone
+  // to change (Settings). Asked for here it is refused whole, so nothing sent beside it is saved by half.
+  if (req.body && typeof req.body === 'object' && 'timezone' in req.body) throw forbidden('A timezone is that Marine’s own to set, in their settings.', 'own_setting');
+  const body = parse(profileSchema.omit({ email: true, timezone: true }), req.body);
   if (body.rank_id && !ctx.db.prepare('SELECT 1 FROM ranks WHERE id = ?').get(body.rank_id)) throw badRequest('No such rank.', { fieldErrors: { rank_id: 'No such rank.' } });
   // What the personnel feed sets, only the feed changes, for a leader as for the Marine (ADR-0009).
   const attempted = sourcedFieldsFor(ctx, id).filter((f) => (body as Record<string, unknown>)[f] !== undefined && (body as Record<string, unknown>)[f] !== target[f]);

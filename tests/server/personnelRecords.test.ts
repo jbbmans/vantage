@@ -664,3 +664,31 @@ test('a Marine a leader seated again keeps what that leader set when the feed’
   } finally { await fresh.close(); }
 });
 
+test('a Marine’s timezone is their own setting: a leader who keeps their profile cannot set it', async () => {
+  // register: leader-sets-timezone. The leader's profile route took the Marine's own profile fields less the email
+  // address, and their timezone is one of those: how their own dates and times are shown to them. Whoever manages the
+  // Marine's membership could change it.
+  const zone = () => db().prepare('SELECT timezone, mos FROM users WHERE id = ?').get(delta.id) as { timezone: string | null; mos: string | null };
+  assert.equal((await put(delta.token, '/api/me/profile', { timezone: 'Pacific/Honolulu' })).status, 200, 'theirs to set');
+  const before = zone();
+  assert.equal(before.timezone, 'Pacific/Honolulu');
+  const edits = audits('edit_member_profile').length;
+  for (const [who, name] of [[op, 'the unit’s leader'], [manager, 'a Unit Manager']] as const) {
+    for (const body of [{ timezone: 'America/Chicago' }, { timezone: null }, { mos: '0111', timezone: 'America/Chicago' }]) {
+      const res = await put(who.token, `/api/org/team/${delta.id}/profile`, body);
+      assert.equal(res.status, 403, `${name}: ${JSON.stringify(body)} -> ${JSON.stringify(res.body)}`);
+      assert.equal(res.body.code, 'own_setting');
+    }
+  }
+  assert.deepEqual(zone(), before, 'nothing changed, not even the field sent beside it');
+  assert.equal(audits('edit_member_profile').length, edits, 'and nothing was recorded as edited');
+  // What a leader does keep is unchanged: the same save without the timezone goes through.
+  const kept = await put(op.token, `/api/org/team/${delta.id}/profile`, { mos: '0111' });
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  assert.deepEqual(kept.body.changed, ['mos']);
+  assert.deepEqual(zone(), { timezone: 'Pacific/Honolulu', mos: '0111' });
+  // And the Marine still clears their own.
+  assert.equal((await put(delta.token, '/api/me/profile', { timezone: null })).status, 200);
+  assert.equal(zone().timezone, null);
+});
+

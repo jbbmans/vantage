@@ -138,6 +138,10 @@ own billet title and choose their own primary unit, as before.
   by title only for memberships that have none. The command's list and a unit's own can share a title; the dialog
   then asks which, starting from the one the Marine holds, so a save that changes only a date never swaps them.
 - **Dates:** real calendar days; an end never before its start.
+- **The profile a leader keeps** (`PUT /api/org/team/:userId/profile`) is the Marine's personnel facts: name, rank, MOS
+  and EAS. Their email address and their timezone are their own. The timezone is how their own dates and times are
+  shown to them, a setting they keep in Settings; the route took it with the rest, so whoever managed the Marine could
+  change it. It is refused whole now (403 `own_setting`), with whatever was sent beside it.
 - **Responsibilities:** up to 80 characters, at most 20 held at once, no title held twice.
 - **Profile:** a leader's correction of rank, MOS or EAS now takes Manage members above the Marine (it took reading
   their records), so a Unit Manager corrects a rank without opening anything the Marine wrote. It is refused for
