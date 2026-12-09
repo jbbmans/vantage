@@ -523,3 +523,42 @@ test('a leader the roster separated by mistake leads again on restore, unless a 
   assert.equal(holdsLeaderRole(leader.id), false, 'the Unit Leader role goes only with leading the unit');
   assert.equal((scopeFor(app.ctx, { id: leader.id }).permissions.FDLC ?? 0) & PERMISSIONS.ADMINISTRATOR, 0);
 });
+
+test('giving up one’s own role needs nobody else, and is never silent; ending someone else’s tells them', async () => {
+  // register: role-self-revoke-asymmetry. Granting oneself a role is refused (self_grant); ending one's own is not,
+  // on purpose: it reduces authority (ADR-0010). What the missing second person would have seen is told instead: the
+  // other Leads hear of it, and a role someone else ended is told to its holder. Before, ending a role told nobody.
+  const notices = (userId: string, like: string) => (app.ctx.db.prepare('SELECT title, message FROM notifications WHERE user_id = ? AND title LIKE ? ORDER BY created_at, rowid').all(userId, like) as Array<{ title: string; message: string | null }>);
+  const trail = (action: string, subject: string) => app.ctx.db.prepare('SELECT actor_id, subject_id, detail FROM audit_log WHERE action = ? AND subject_id = ? ORDER BY seq DESC LIMIT 1').get(action, subject) as { actor_id: string; subject_id: string; detail: string };
+
+  // A Unit Instance: a second Lead Unit Manager gives the role up themselves.
+  const second = await orgRoleHolder('stepdown', 'owner');
+  assert.equal((await post(second.token, '/api/orgs/G8/roles', { user_id: second.id, role: 'admin' })).body.code, 'self_grant', 'giving oneself a role is still another Lead’s to do');
+  const gaveUp = await app.call('DELETE', `/api/orgs/G8/roles/${second.id}/owner`, { token: second.token });
+  assert.equal(gaveUp.status, 200, JSON.stringify(gaveUp.body));
+  assert.deepEqual(trail('org_role_revoked', second.id), { actor_id: second.id, subject_id: second.id, detail: 'owner' }, 'the trail names them as their own subject');
+  for (const lead of [op, org.owner!]) assert.deepEqual(notices(lead.id, '% is no longer Lead Unit Manager').at(-1), { title: 'Stepdown Marine is no longer Lead Unit Manager', message: 'They gave the role up themselves.' }, 'each other Lead Unit Manager is told');
+  assert.deepEqual(notices(second.id, 'You are no longer %'), [], 'and nobody tells them what they did themselves');
+  assert.equal((await get(await login('stepdown'), '/api/orgs/G8/overview')).status, 404, 'the authority is gone with it');
+
+  // Someone else's role: its holder is told, and so are the other Leads, but not the one who ended it.
+  const ended = await app.call('DELETE', `/api/orgs/G8/roles/${org.records!.id}/records`, { token: op.token });
+  assert.equal(ended.status, 200, JSON.stringify(ended.body));
+  assert.equal(notices(org.records!.id, 'You are no longer %').length, 1);
+  assert.match(notices(org.records!.id, 'You are no longer %')[0].message ?? '', /^Ended by /);
+  assert.equal(notices(org.owner!.id, '% is no longer Records Officer').length, 1);
+  assert.equal(notices(op.id, '% is no longer Records Officer').length, 0);
+
+  // Vantage staff, the same way: a second Lead Vantage Administrator gives the role up; the last one cannot.
+  const lead = await staffMember('vlead', 'owner');
+  assert.equal((await post(lead.token, '/api/platform/staff', { user_id: lead.id, role: 'support' })).body.code, 'self_grant');
+  const stepped = await app.call('DELETE', `/api/platform/staff/${lead.id}/owner`, { token: lead.token });
+  assert.equal(stepped.status, 200, JSON.stringify(stepped.body));
+  assert.deepEqual(trail('staff_role_revoked', lead.id), { actor_id: lead.id, subject_id: lead.id, detail: 'owner' });
+  assert.deepEqual(notices(op.id, '% is no longer Lead Vantage Administrator').at(-1), { title: 'Vlead Marine is no longer Lead Vantage Administrator', message: 'They gave the role up themselves.' });
+  assert.equal((await app.call('DELETE', `/api/platform/staff/${op.id}/owner`, { token: op.token })).body.code, 'last_owner', 'the last Lead Vantage Administrator stays');
+  const supportEnded = await app.call('DELETE', `/api/platform/staff/${staff.support!.id}/support`, { token: op.token });
+  assert.equal(supportEnded.status, 200);
+  assert.equal(notices(staff.support!.id, 'You are no longer %').length, 1, 'a staff role someone else ended is told to its holder');
+});
+

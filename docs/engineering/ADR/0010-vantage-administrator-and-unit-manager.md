@@ -123,7 +123,12 @@ open and the routes they do not.
 
 **A Unit Manager:**
 
-- never grants, extends or changes their own Unit Instance roles (unchanged);
+- never grants or extends their own Unit Instance roles (unchanged). **Giving one up is theirs to do**, with no
+  second person, because it reduces authority, as leaving their own last unit does (section 3); the last Lead Unit
+  Manager still cannot. The same holds for a Vantage staff role and the last Lead Vantage Administrator. So the routes
+  that end a role have no self check where the routes that grant one do, on purpose. Ending a role is never silent:
+  the trail names the actor as its own subject, the other Leads are told ("gave the role up themselves", or who ended
+  it), and anyone whose role someone else ended is told too. Before, ending a role told nobody;
 - never gives themselves, through Unit Instance authority, unit authority the chain of command has not
   given them. Reading Marines' records is the case that matters most, but a role that only makes units or
   manages members is refused too, because making a unit and then leading it reaches the same records.

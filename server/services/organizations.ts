@@ -167,7 +167,7 @@ export const liveOwners = (ctx: AppContext, orgId: string) =>
  */
 export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string, input: { user_id: string; role: string; expires_at?: string | null }, ip?: string, category?: AuditCategory) {
   if (!ORG_ROLE_KEYS.includes(input.role as OrgRole)) throw badRequest('That is not a Unit Instance role.');
-  if (input.user_id === actor.id) throw forbidden('Another Lead Unit Manager must change your own Unit Instance roles.', 'self_grant');
+  if (input.user_id === actor.id) throw forbidden('Another Lead Unit Manager gives you a Unit Instance role, or changes when one of yours ends. Giving one up is yours to do.', 'self_grant');
   const target = ctx.db.prepare('SELECT id, first_name, last_name FROM users WHERE id = ? AND active = 1').get(input.user_id) as { id: string; first_name: string; last_name: string } | undefined;
   if (!target) throw notFound('No such active account.');
   if (!isOrgMember(ctx, orgId, target.id)) throw badRequest('Unit Instance roles go to members of the Unit Instance. Add them to a unit first.', { fieldErrors: { user_id: 'Not a member of this Unit Instance.' } });
@@ -187,6 +187,12 @@ export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string,
   return orgRoleHolders(ctx, orgId);
 }
 
+/**
+ * Ends a Unit Instance role. Unlike granting one, this asks for no second person when the role is the actor's own:
+ * giving a role up reduces authority, as leaving one's own last unit does (ADR-0010 sections 3 and 4), and the last
+ * Lead Unit Manager still cannot go. What stands in for the second person is that it is never silent: the trail names
+ * the actor as its own subject, the other Lead Unit Managers are told, and so is anyone whose role someone else ended.
+ */
 export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, role: string, ip?: string, category?: AuditCategory) {
   if (!ORG_ROLE_KEYS.includes(role as OrgRole)) throw badRequest('That is not a Unit Instance role.');
   if (role === 'owner') {
@@ -197,6 +203,12 @@ export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string
   if (!r.changes) throw notFound('They do not hold that role.');
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: actor.id, action: 'org_role_revoked', category, entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: userId, detail: role, ip });
+  const label = ORG_ROLES[role as OrgRole].label;
+  const own = userId === actor.id;
+  const who = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
+  const by = `${actor.first_name} ${actor.last_name}`;
+  if (!own) notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${getOrg(ctx, orgId)?.name ?? 'a Unit Instance'}`, message: `Ended by ${by}.`, actionUrl: '/settings', orgId });
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : `Ended by ${by}.`, actionUrl: '/console/people' }, [actor.id, userId]);
   return orgRoleHolders(ctx, orgId);
 }
 
