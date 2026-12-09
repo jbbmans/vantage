@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
+import { inflateSync } from 'node:zlib';
 import { loadConfig } from '../../server/config.ts';
 import { createApp, createContext } from '../../server/app.ts';
 import type { AppContext } from '../../server/context.ts';
@@ -150,3 +151,48 @@ export async function unanswered(request: Promise<unknown>) {
   await new Promise((r) => setTimeout(r, 150));
   return !answered;
 }
+
+/** One run of text on a page: where its baseline starts, measured from the page's top left, and how it was set. */
+export interface PdfRun { x: number; top: number; size: number; font: string; text: string }
+/** A rectangle a page draws (a box, a bar or a table's band), from the page's top left. */
+export interface PdfRect { x: number; top: number; w: number; h: number }
+export interface PdfPage { width: number; height: number; runs: PdfRun[]; rects: PdfRect[] }
+
+/** The bytes PDFKit writes for the characters of WinAnsi that Latin-1 does not hold. */
+const WIN_ANSI: Record<number, string> = { 0x80: '€', 0x85: '…', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '\u2014', 0x8a: 'Š', 0x9a: 'š', 0x8e: 'Ž', 0x9e: 'ž', 0x8c: 'Œ', 0x9c: 'œ', 0x9f: 'Ÿ' };
+
+/**
+ * What a PDF drawn by PDFKit puts on each page, in page order: every run of text with where it starts, and every
+ * rectangle. PDFKit writes one text block per line, with the line's position in a matrix of its own, so a wrapped
+ * paragraph reads here as one run a line. A test of layout asks this where text landed; it does not render the page.
+ * Only what PDFKit's standard fonts write is read (WinAnsi hex strings).
+ */
+export function pdfLayout(pdf: Buffer): PdfPage[] {
+  const raw = pdf.toString('latin1');
+  const objectAt = new Map<number, number>();
+  for (const m of raw.matchAll(/(?:^|\n)(\d+) 0 obj\n/g)) objectAt.set(Number(m[1]), m.index + (m[0].startsWith('\n') ? 1 : 0));
+  const body = (id: number) => { const at = objectAt.get(id); if (at === undefined) throw new Error(`no object ${id}`); return raw.slice(at, raw.indexOf('\nendobj', at)); };
+  const stream = (id: number) => {
+    const at = objectAt.get(id)!; const head = raw.indexOf('stream\n', at); const length = Number(/\/Length (\d+)/.exec(raw.slice(at, head))?.[1]);
+    return inflateSync(pdf.subarray(head + 7, head + 7 + length)).toString('latin1');
+  };
+  const root = [...objectAt.keys()].find((id) => /\/Type \/Pages\b/.test(body(id)));
+  if (root === undefined) throw new Error('the file has no page tree');
+  const kids = [...(/\/Kids \[([^\]]*)\]/.exec(body(root))?.[1] ?? '').matchAll(/(\d+) 0 R/g)].map((m) => Number(m[1]));
+  return kids.map((kid) => {
+    const page = body(kid);
+    const box = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(page)!;
+    const width = Number(box[1]); const height = Number(box[2]);
+    const content = stream(Number(/\/Contents (\d+) 0 R/.exec(page)![1]));
+    const runs: PdfRun[] = [];
+    for (const block of content.matchAll(/BT\n([\s\S]*?)\nET/g)) {
+      const at = /1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm/.exec(block[1]); const font = /\/(F\d+) ([\d.]+) Tf/.exec(block[1]);
+      if (!at || !font) continue;
+      const text = [...block[1].matchAll(/<([0-9a-f]*)>/g)].map((h) => Buffer.from(h[1], 'hex')).map((b) => [...b].map((c) => WIN_ANSI[c] ?? String.fromCharCode(c)).join('')).join('');
+      runs.push({ x: Number(at[1]), top: height - Number(at[2]), size: Number(font[2]), font: font[1], text });
+    }
+    const rects = [...content.matchAll(/(?:^|\n)(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re\n/g)].map((m) => ({ x: Number(m[1]), top: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }));
+    return { width, height, runs, rects };
+  });
+}
+

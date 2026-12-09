@@ -2,7 +2,7 @@ import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import type { Narrative } from '../../shared/narrative.ts';
 import type { Metrics } from '../../shared/metrics.ts';
 import { formatDollarsExact, formatNumber } from '../../shared/metrics.ts';
-import { INK, MUTED, drawMark, hrule, newPdf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
+import { INK, MUTED, drawMark, eachPage, handlingLine, hrule, newPdf, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
 import { FITREP_SECTIONS } from '../../shared/evaluationTracks.ts';
 import type { WorksheetBlocks } from '../../shared/writer/worksheet.ts';
 import { formatTimeframe } from '../../shared/timeframe.ts';
@@ -14,10 +14,12 @@ interface ReportPdfInput {
   /** FITREP: the MRO worksheet's PME and Other blocks. */
   worksheet?: WorksheetBlocks | null;
   trainings?: Array<{ title: string; date: string | null; end_date?: string | null; start_time?: string | null; end_time?: string | null; ongoing?: number; hours: number | null }>;
+  /** The deployment's handling line for a report (ADR-0020). Without one the input is marked a working paper, as the analysis is. */
+  classification?: string;
 }
 
 export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
-  const doc = newPdf({ margins: { top: 54, bottom: 54, left: 54, right: 54 }, title: input.title, subject: input.subject });
+  const doc = newPdf({ margins: { top: 54, bottom: 54, left: 54, right: 54 }, bufferPages: true, title: input.title, subject: input.subject });
   return pdfBytes(doc, () => {
     const width = textWidth(doc);
     const rule = () => hrule(doc, doc.x, width, { before: 0.4, after: 0.6 });
@@ -102,5 +104,17 @@ export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
     doc.moveDown(1);
     rule();
     meta('Source-backed input prepared in Vantage. Every figure traces to a logged record. Official evaluations are written and recorded by the chain of command on MOL.');
+
+    // The handling line at the top and foot of every page, as on every other Vantage PDF, and which page of how many
+    // it is: an input of several pages was a stack of loose sheets with nothing to say how it is to be handled.
+    const left = doc.page.margins.left; const marking = input.classification || 'Working paper';
+    eachPage(doc, (n, count) => {
+      handlingLine(doc, marking, { x: left, y: 26, width, size: 8, color: INK });
+      const y = doc.page.height - 40;
+      handlingLine(doc, marking, { x: left, y, width, size: 8, color: INK });
+      doc.font('Helvetica').fontSize(7.5).fillColor(MUTED);
+      doc.text(`${input.title}  ·  ${input.subject}  ·  ${input.period}`, left, y + 11, { width: width * 0.75, lineBreak: false });
+      doc.text(pageOf(n, count), left + width * 0.75, y + 11, { width: width * 0.25, align: 'right', lineBreak: false });
+    });
   });
 }

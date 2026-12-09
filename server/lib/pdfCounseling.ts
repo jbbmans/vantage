@@ -41,6 +41,8 @@ const TOP = 30;
 const BOTTOM = PAGE.height - 42;
 const FORM_TOP = TOP + 38;
 const VALUE_SIZE = 10;
+/** A value too long for its box at the form's size is set smaller, down to this, before any of it is cut. */
+const VALUE_SIZES = [10, 9, 8, 7] as const;
 const NARRATIVE_SIZES = [9, 8, 7] as const;
 const PAD = 4;
 
@@ -104,8 +106,29 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     const sides = (y1: number, y2: number) => { rule(LEFT, y1, LEFT, y2); rule(LEFT + WIDTH, y1, LEFT + WIDTH, y2); };
     const label = (t: string, x: number, y: number, w: number, size = 7) =>
       doc.font('Helvetica').fontSize(size).fillColor(INK).text(pdfText(t), x, y, { width: w, lineBreak: false, ellipsis: true });
-    const value = (t: string, x: number, y: number, w: number) =>
-      doc.font('Courier').fontSize(VALUE_SIZE).fillColor(INK).text(pdfText(t), x, y, { width: w, lineBreak: false, ellipsis: true });
+    /**
+     * A typed value in its box, whose top is `top` and which is `h` tall. On one line at the form's size where it fits,
+     * as the form is typed. A longer one wraps inside the box, at the largest size at which every line of it fits; only
+     * past the smallest is it cut, with an ellipsis. It never leaves its box: a counselor's billet of three lines was
+     * printed through the bottom of its box and hidden under the next bar.
+     */
+    const value = (t: string, x: number, top: number, w: number, h: number, down = 6) => {
+      const text = pdfText(t);
+      doc.fillColor(INK);
+      if (text.length <= charsPerLine(VALUE_SIZE, w) && !text.includes('\n')) {
+        doc.font('Courier').fontSize(VALUE_SIZE).text(text, x, top + down, { lineBreak: false });
+        return;
+      }
+      for (const size of VALUE_SIZES) {
+        const lines = wrapCourier(text, charsPerLine(size, w));
+        const room = Math.max(1, Math.floor((h - 3) / lineHeight(size)));
+        if (lines.length > room && size !== VALUE_SIZES[VALUE_SIZES.length - 1]) continue;
+        const shown = lines.length <= room ? lines : [...lines.slice(0, room - 1), `${lines[room - 1].slice(0, charsPerLine(size, w) - 1).trimEnd()}…`];
+        doc.font('Courier').fontSize(size);
+        shown.forEach((l, n) => doc.text(l, x, top + 2 + n * lineHeight(size), { lineBreak: false }));
+        return;
+      }
+    };
     /** A black section bar, its heading in upright bold white type, not italic. */
     const bar = (y: number, heading: string, note?: string) => {
       const top = y + (H.bar - 9.5) / 2 + 0.8;
@@ -132,7 +155,7 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
       for (const b of boxes) {
         const x = xOf(b.cols[0]); const w = wOf(b.cols);
         if (b.fill) field(b.fill.field, x + 1.5, top + 1.5, w - 3, Math.min(valueHeight - 3, 16), { tooltip: b.fill.tooltip, maxLength: b.fill.maxLength });
-        else value(b.value, x + 3, top + 6, w - 6);
+        else value(b.value, x + 3, top, w - 6, valueHeight);
       }
       const end = top + valueHeight;
       rule(LEFT, end, LEFT + WIDTH, end);
@@ -143,7 +166,10 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     // them; else the largest at which it does once short sections give their spare room to long ones; else 9 point,
     // running on to the next page
     const sections = form.worksheet.sections;
-    const fixed = H.bar + H.label * 3 + H.valueTall * 2 + H.valueShort + H.bar + H.billet + sections.length * H.bar + H.bar + 2 * (H.sigLabel + H.sigBox);
+    // The billet box is as tall as the form has it, or as its text needs: a title with a description runs to several lines.
+    const billetLines = form.worksheet.billet.box.fill ? [] : wrapCourier(pdfText(form.worksheet.billet.box.value), charsPerLine(VALUE_SIZE, WIDTH - 8));
+    const billetHeight = Math.max(H.billet, billetLines.length * lineHeight(VALUE_SIZE) + 5);
+    const fixed = H.bar + H.label * 3 + H.valueTall * 2 + H.valueShort + H.bar + billetHeight + sections.length * H.bar + H.bar + 2 * (H.sigLabel + H.sigBox);
     const fits = ([size, tight]: readonly [number, boolean]) =>
       FORM_TOP + fixed + sections.reduce((n, s) => n + sectionHeight(s.key, sectionLines(s, size).length, size, tight), 0) <= BOTTOM;
     const [size, tight] = [...NARRATIVE_SIZES.map((n) => [n, false] as const), ...NARRATIVE_SIZES.map((n) => [n, true] as const)].find(fits) ?? [NARRATIVE_SIZES[0], false];
@@ -160,10 +186,10 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
     y = adminRow(y, form.worksheet.admin.rows[2], H.valueTall);
     y = bar(y, form.worksheet.billet.heading, form.worksheet.billet.note);
     const billet = form.worksheet.billet.box;
-    sides(y, y + H.billet);
+    sides(y, y + billetHeight);
     if (billet.fill) field(billet.fill.field, LEFT + 1.5, y + 1.5, WIDTH - 3, H.billet - 3, { tooltip: billet.fill.tooltip });
-    else value(billet.value, LEFT + 4, y + (H.billet - VALUE_SIZE) / 2 + 1, WIDTH - 8);
-    y += H.billet;
+    else value(billet.value, LEFT + 4, y, WIDTH - 8, billetHeight, (H.billet - VALUE_SIZE) / 2 + 1);
+    y += billetHeight;
     rule(LEFT, y, LEFT + WIDTH, y);
 
     // C to F: each section's text under its bar, running on to the next page when it must
@@ -207,7 +233,7 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
       rule(xOf(5), y, xOf(5), y + H.sigBox);
       signatureField(row.key, LEFT + 1.5, y + 1.5, xOf(5) - LEFT - 3, H.sigBox - 3, `${row.label}: sign here (a CAC digital signature, or by hand on the printed copy).`);
       if (row.date.fill) field(row.date.fill.field, xOf(5) + 1.5, y + 1.5, wOf([5, 8]) - 3, H.sigBox - 3, { tooltip: row.date.fill.tooltip, maxLength: row.date.fill.maxLength });
-      else value(row.date.value, xOf(5) + 3, y + 6, wOf([5, 8]) - 6);
+      else value(row.date.value, xOf(5) + 3, y, wOf([5, 8]) - 6, H.sigBox);
       y += H.sigBox;
       rule(LEFT, y, LEFT + WIDTH, y);
     }

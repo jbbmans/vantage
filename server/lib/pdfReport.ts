@@ -1,4 +1,4 @@
-import { ACCENT, HAIRLINE, INK, INK2, MUTED, SOFT, ZEBRA, columnWidths, drawMark, eachPage, ensureRoom, handlingLine, hrule, newPdf, pageBottom, pageOf, pdfBytes, textWidth } from './pdfDocument.ts';
+import { ACCENT, HAIRLINE, INK, INK2, MUTED, SOFT, ZEBRA, columnFloors, columnWidths, drawMark, eachPage, ensureRoom, handlingLine, hrule, newPdf, pageBottom, pageOf, pdfBytes, textWidth } from './pdfDocument.ts';
 import { pdfText } from './winAnsi.ts';
 import { LANDSCAPE_COLUMNS, chartBars, formatCell, isRightAligned, labelledColumn, printsWide, type ReportChart, type ReportDocument, type ReportFigure, type ReportTable } from '../../shared/reportCatalog.ts';
 
@@ -17,6 +17,8 @@ const PAD = 3.5;
  * the workbook hold it whole.
  */
 const MAX_CELL = 600;
+/** A filter's value longer than this is shortened in the cover's box; the report's data file holds it whole. */
+const MAX_FILTER = 240;
 
 /**
  * A long table is drawn this many rows at a time, with the event loop let go between, so other requests are answered
@@ -63,16 +65,30 @@ async function draw(doc: PDFKit.PDFDocument, report: ReportDocument, wide: boole
 
   if (report.filters.length) {
     doc.moveDown(0.5);
-    const colW = width / 2;
-    const boxH = Math.ceil(report.filters.length / 2) * 13 + 22;
+    // Two filters to a row. A label and a value each wrap in their own column, and a row is as tall as the taller of
+    // its two filters, so a long value is under nothing and the box holds every line. A row of one line each is 13
+    // points, as it always was.
+    const colW = width / 2; const labelW = colW * 0.36 - 6; const valueW = colW * 0.64 - 16; const ROW = 13;
+    const height = (t: string, font: string, w: number) => doc.font(font).fontSize(8).heightOfString(t, { width: w });
+    const line = height('X', 'Helvetica', 100);
+    const cells = report.filters.map((f) => {
+      const label = pdfText(`${f.label}:`);
+      const value = pdfText(f.value.length <= MAX_FILTER ? f.value : (shortened = true, `${f.value.slice(0, MAX_FILTER - 1).trimEnd()}…`));
+      return { label, value, lines: Math.max(1, Math.round(Math.max(height(label, 'Helvetica', labelW), height(value, 'Helvetica-Bold', valueW)) / line)) };
+    });
+    const rowHeights: number[] = [];
+    for (let i = 0; i < cells.length; i += 2) rowHeights.push(ROW + (Math.max(cells[i].lines, cells[i + 1]?.lines ?? 1) - 1) * line);
+    const boxH = rowHeights.reduce((n, h) => n + h, 0) + 22;
     ensure(boxH);
     const top = doc.y;
     doc.rect(left, top, width, boxH).fill(SOFT);
     doc.font('Helvetica-Bold').fontSize(7).fillColor(INK2).text('FILTERS', left + 8, top + 6, { characterSpacing: 1.2, lineBreak: false });
-    report.filters.forEach((f, i) => {
-      const x = left + 8 + (i % 2) * colW; const y = top + 18 + Math.floor(i / 2) * 13;
-      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(pdfText(`${f.label}:`), x, y, { width: colW * 0.36, lineBreak: false, ellipsis: true });
-      doc.font('Helvetica-Bold').fontSize(8).fillColor(INK).text(pdfText(f.value), x + colW * 0.36, y, { width: colW * 0.64 - 16, lineBreak: false, ellipsis: true });
+    let y = top + 18;
+    cells.forEach((c, i) => {
+      const x = left + 8 + (i % 2) * colW;
+      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(c.label, x, y, { width: labelW });
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(INK).text(c.value, x + colW * 0.36, y, { width: valueW });
+      if (i % 2 === 1) y += rowHeights[(i - 1) / 2];
     });
     doc.x = left; doc.y = top + boxH;
   }
@@ -160,7 +176,11 @@ async function draw(doc: PDFKit.PDFDocument, report: ReportDocument, wide: boole
     doc.moveDown(0.15);
     if (!t.rows.length) { text(t.empty, 'Helvetica', 8.5, MUTED); doc.moveDown(0.5); return; }
     const size = t.columns.length > LANDSCAPE_COLUMNS ? 7 : 7.8;
-    const widths = columnWidths(t.columns, width);
+    // No column is narrower than what must stay on one line in it (columnFloors): a wide table broke a date or a header
+    // word wherever its column ran out.
+    const cellsOf = function* (c: ReportTable['columns'][number]) { for (const row of t.rows) yield pdfText(formatCell(row[c.key], c.kind, report.currency)); };
+    const floors = columnFloors(doc, t.columns.map((c) => ({ label: pdfText(c.label.toUpperCase()), whole: c.kind !== undefined && c.kind !== 'text', cells: cellsOf(c) })), { head: { font: 'Helvetica-Bold', size }, body: { font: 'Helvetica', size }, pad: PAD });
+    const widths = columnWidths(t.columns, width, 10, floors);
     const cols = t.columns.map((c, i) => ({ ...c, w: widths[i] }));
     const cellHeight = (value: string, w: number, bold = false) => doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).heightOfString(value, { width: w - PAD * 2, lineGap: 0.8 });
     // A row is drawn in one piece, so no cell may be taller than half a page: the longest start of it that fits is kept.
@@ -227,7 +247,7 @@ async function draw(doc: PDFKit.PDFDocument, report: ReportDocument, wide: boole
     for (const t of section.tables) await table(t);
     for (const note of section.notes || []) text(`•  ${note}`, 'Helvetica', 8, INK2);
   }
-  const notes = [...report.notes, ...(shortened ? [`A cell longer than ${MAX_CELL} characters, or taller than half a page, is shortened here; the CSV and the workbook hold it whole.`] : [])];
+  const notes = [...report.notes, ...(shortened ? [`A cell longer than ${MAX_CELL} characters, or taller than half a page, is shortened here, and so is a filter longer than ${MAX_FILTER}; the CSV and the workbook hold each whole.`] : [])];
   if (notes.length) {
     ensure(60);
     doc.moveDown(0.6);

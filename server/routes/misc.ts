@@ -340,6 +340,7 @@ miscRouter.get('/reports/pdf', wrap(async (req, res) => {
       await spool.write(await renderReportPdf({
         title, subject: report.subject, unitLine: report.units.map((u) => u.short_name || u.name).join(', '), period: report.label, track: report.track,
         generatedAt: report.generatedAt, narrative: withEdits(report.narrative, q.narrative), pkg: report.pkg, metrics: report.metrics, counts: report.counts, awards: report.awards, trainings: report.trainings, worksheet: report.worksheet,
+        classification: req.ctx.runtime.reportMarking,
       }));
       return {
         filename: `vantage-${report.track}-input-${report.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`, contentType: 'application/pdf',

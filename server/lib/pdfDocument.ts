@@ -37,7 +37,7 @@ interface PdfSetup {
  * file and of its ID, and PDFKit cannot write an undefined value.
  */
 export function newPdf(setup: PdfSetup): PDFKit.PDFDocument {
-  return new PDFDocument({
+  const doc = new PDFDocument({
     size: 'LETTER', layout: setup.layout ?? 'portrait', margins: setup.margins, bufferPages: setup.bufferPages ?? false,
     info: {
       Title: setup.title, Author: 'Vantage', Subject: setup.subject,
@@ -45,6 +45,28 @@ export function newPdf(setup: PdfSetup): PDFKit.PDFDocument {
       ...(setup.created === undefined ? {} : { CreationDate: setup.created }),
     },
   });
+  // Whatever a builder draws or measures is first put as the standard fonts print it (winAnsi.ts), here, so that no
+  // builder can leave it out: two of the four did, and a name outside WinAnsi printed in them as PDFKit happened to
+  // encode it. pdfText leaves its own output alone, so a builder that already calls it draws what it drew.
+  const plain = <A extends unknown[], R>(method: (text: string, ...rest: A) => R) => (text: string, ...rest: A): R => method(typeof text === 'string' ? pdfText(text) : text, ...rest);
+  const d = doc as unknown as Record<'text' | 'widthOfString' | 'heightOfString', (text: string, ...rest: unknown[]) => unknown>;
+  // A builder that gives a width and says `lineBreak: false` means one line in that width. PDFKit wraps all the same,
+  // unless it is also given a height: the lines after the first then land on whatever is drawn under them. The height
+  // of one line is given here, so such text is one line, cut with an ellipsis where it is longer.
+  const text = d.text.bind(doc);
+  d.text = plain((value: string, ...rest: unknown[]) => {
+    const last = rest[rest.length - 1];
+    if (last && typeof last === 'object') {
+      const options = last as PDFKit.Mixins.TextOptions;
+      if (options.lineBreak === false && options.width != null && options.height == null) {
+        return text(value, ...rest.slice(0, -1), { ...options, height: doc.currentLineHeight(true), ellipsis: options.ellipsis ?? true });
+      }
+    }
+    return text(value, ...rest);
+  });
+  d.widthOfString = plain(d.widthOfString.bind(doc));
+  d.heightOfString = plain(d.heightOfString.bind(doc));
+  return doc;
 }
 
 /**
@@ -80,10 +102,57 @@ export function hrule(doc: PDFKit.PDFDocument, x: number, width: number, space: 
   doc.moveDown(space.after);
 }
 
-/** Columns across a width in proportion to their weights; a column with none weighs `fallback`. */
-export function columnWidths(cols: ReadonlyArray<{ width?: number }>, width: number, fallback = 10): number[] {
-  const total = cols.reduce((n, c) => n + (c.width || fallback), 0);
-  return cols.map((c) => ((c.width || fallback) / total) * width);
+/**
+ * Columns across a width in proportion to their weights; a column with none weighs `fallback`. With `floors`, no column
+ * is narrower than its floor: one whose share falls under it takes the floor, and the others share what is left by
+ * weight. A table whose columns already clear their floors is laid out by weight alone, as before. Where the floors do
+ * not fit across the width together, the width is shared by floor and something has to break.
+ */
+export function columnWidths(cols: ReadonlyArray<{ width?: number }>, width: number, fallback = 10, floors?: readonly number[]): number[] {
+  const weight = (c: { width?: number }) => c.width || fallback;
+  const total = cols.reduce((n, c) => n + weight(c), 0);
+  const shares = cols.map((c) => (weight(c) / total) * width);
+  if (!floors || shares.every((w, i) => w >= floors[i])) return shares;
+  const need = floors.reduce((n, f) => n + f, 0);
+  if (need >= width) return floors.map((f) => (f / need) * width);
+  const pinned = new Set<number>();
+  for (;;) {
+    const free = width - [...pinned].reduce((n, i) => n + floors[i], 0);
+    const open = cols.reduce((n, c, i) => (pinned.has(i) ? n : n + weight(c)), 0);
+    const widths = cols.map((c, i) => (pinned.has(i) ? floors[i] : (weight(c) / open) * free));
+    const under = widths.map((w, i) => (!pinned.has(i) && w < floors[i] ? i : -1)).filter((i) => i !== -1);
+    if (!under.length) return widths;
+    for (const i of under) pinned.add(i);
+  }
+}
+
+/** A word no longer than this stays on one line in its column; a longer one (a link, a hash) may break. */
+const UNBROKEN_WORD = 20;
+/** A date, an amount or a number no longer than this stays on one line. */
+const WHOLE_CELL = 28;
+/**
+ * The least each column of a table can be without breaking what should stay on one line in it: each word of its
+ * header; a cell that is a date, an amount or a number, whole; and in a text column its longest word, up to the length
+ * of a document number. Without a floor, a table of many columns broke a date or a header word wherever its column
+ * ran out. The few longest by length are measured, not every cell, since each measure is a call into the font.
+ */
+export function columnFloors(
+  doc: PDFKit.PDFDocument,
+  cols: ReadonlyArray<{ label: string; whole: boolean; cells: Iterable<string> }>,
+  set: { head: { font: string; size: number; spacing?: number }; body: { font: string; size: number }; pad: number },
+): number[] {
+  return cols.map((c) => {
+    const keep: string[] = [];
+    const offer = (s: string) => { if (!s || keep.includes(s)) return; keep.push(s); keep.sort((a, b) => b.length - a.length); if (keep.length > 4) keep.length = 4; };
+    for (const v of c.cells) {
+      if (c.whole) { if (v.length <= WHOLE_CELL) offer(v); } else for (const w of v.split(/\s+/)) if (w.length <= UNBROKEN_WORD) offer(w);
+    }
+    doc.font(set.head.font).fontSize(set.head.size);
+    const label = Math.max(0, ...c.label.split(/\s+/).filter(Boolean).map((w) => doc.widthOfString(w, set.head.spacing ? { characterSpacing: set.head.spacing } : {})));
+    doc.font(set.body.font).fontSize(set.body.size);
+    const cell = Math.max(0, ...keep.map((s) => doc.widthOfString(s)));
+    return Math.max(label, cell) + set.pad * 2 + 0.5;
+  });
 }
 
 /**

@@ -63,6 +63,12 @@ with short sections giving their room to long ones; only then a section runs on,
 page. A page after the form ("About this worksheet") prints only when there is something the form has no box for: a
 draft or replaced band, amendment history, own notes, or particulars that are as they are now rather than as finalized.
 
+A value in section A stays in its box. One that fits is typed on one line at 10 point, as on the form. A longer one (a
+counselor's billet, an occasion) wraps inside its box at the largest of 10, 9, 8 and 7 point at which every line of it
+fits, and only past 7 point is it cut, with an ellipsis. The billet title box of section B grows with its text, so a
+title with a description prints whole and section C starts under it. Before, a value too long for its box wrapped at
+10 point and ran down the page, under the next bar.
+
 ### 3. The EDIPI comes from each person's own profile, and only they set it
 
 - **Where it comes from.** The EDIPI on the account (`users.edipi`, from the CAC or the unit's roster, ADR-0009) when

@@ -3,7 +3,7 @@ import type { Narrative } from '../../shared/narrative.ts';
 import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import { formatDollars, formatDollarsExact, formatNumber, NO_VALUE } from '../../shared/metrics.ts';
 import type { Movement } from '../../shared/delta.ts';
-import { ACCENT, INK, INK2, MUTED, RULE, SOFT, ZEBRA, columnWidths, drawMark, eachPage, ensureRoom, fitText, hrule, newPdf, pageBottom, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
+import { ACCENT, INK, INK2, MUTED, RULE, SOFT, ZEBRA, columnFloors, columnWidths, drawMark, eachPage, ensureRoom, hrule, newPdf, pageBottom, pageOf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
 
 interface Col { label: string; width: number; align?: 'left' | 'right'; key: string }
 
@@ -32,26 +32,41 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
     const p = (t: string, color = INK2, size = 9.5) => { doc.font('Helvetica').fontSize(size).fillColor(color).text(t, { lineGap: 2 }); };
     const rule = () => hrule(doc, left, width, { before: 0.3, after: 0.5 });
 
-    const fit = (text: string, w: number) => fitText(text, w, (s) => doc.widthOfString(s));
+    /** A cell longer than this is shortened; nothing an entry's title or a goal's can hold comes near it. */
+    const MAX_CELL = 600;
     function table(cols: Col[], rows: Array<Record<string, unknown>>, opts: { zebra?: boolean; size?: number; emptyText?: string } = {}) {
-      const size = opts.size ?? 8.5; const rowH = size + 7;
-      const widths = columnWidths(cols, width);
+      const size = opts.size ?? 8.5; const rowH = size + 7; const GAP = 1.2;
+      const shown = (v: unknown) => { const text = v == null || v === '' ? NO_VALUE : String(v); return text.length <= MAX_CELL ? text : `${text.slice(0, MAX_CELL - 1).trimEnd()}…`; };
+      // No column is narrower than its header's words, its dates and figures whole, and its longest ordinary word.
+      const floors = columnFloors(doc, cols.map((c) => ({ label: c.label.toUpperCase(), whole: c.align === 'right' || c.key === 'date', cells: rows.map((row) => shown(row[c.key])) })), { head: { font: 'Helvetica-Bold', size: size - 0.5, spacing: 0.3 }, body: { font: 'Helvetica', size }, pad: 4 });
+      const widths = columnWidths(cols, width, 10, floors);
       const scaled = cols.map((c, i) => ({ ...c, width: widths[i] }));
+      // Every cell is printed whole, wrapped in its column, and a row is as tall as its tallest cell: an entry's title is
+      // never cut with an ellipsis. A row of one line each is the height it always was.
+      const lines = (text: string, w: number, font: string, at: number) => {
+        doc.font(font).fontSize(at);
+        return Math.max(1, Math.round(doc.heightOfString(text, { width: w, lineGap: GAP }) / doc.heightOfString('X', { width: 100, lineGap: GAP })));
+      };
+      const step = (font: string, at: number) => doc.font(font).fontSize(at).heightOfString('X', { width: 100, lineGap: GAP });
       const header = () => {
-        ensure(rowH * 2);
+        const labels = scaled.map((c) => c.label.toUpperCase());
+        const h = rowH + (Math.max(...scaled.map((c, i) => lines(labels[i], c.width - 8, 'Helvetica-Bold', size - 0.5))) - 1) * step('Helvetica-Bold', size - 0.5);
+        ensure(h + rowH);
         let x = left; const y = doc.y;
-        doc.rect(left, y, width, rowH).fill(SOFT);
-        for (const c of scaled) { doc.font('Helvetica-Bold').fontSize(size - 0.5).fillColor(INK2); doc.text(fit(c.label.toUpperCase(), c.width - 8), x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineBreak: false, characterSpacing: 0.4 }); x += c.width; }
-        doc.y = y + rowH;
+        doc.rect(left, y, width, h).fill(SOFT);
+        scaled.forEach((c, i) => { doc.font('Helvetica-Bold').fontSize(size - 0.5).fillColor(INK2); doc.text(labels[i], x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineGap: GAP, characterSpacing: 0.3 }); x += c.width; });
+        doc.y = y + h;
       };
       if (!rows.length) { p(opts.emptyText || 'Nothing in this period.', MUTED, 9); doc.x = left; return; }
       header();
       rows.forEach((row, i) => {
-        if (doc.y + rowH > bottom()) { doc.addPage(); header(); }
+        const cells = scaled.map((c) => shown(row[c.key]));
+        const h = rowH + (Math.max(...scaled.map((c, n) => lines(cells[n], c.width - 8, 'Helvetica', size))) - 1) * step('Helvetica', size);
+        if (doc.y + h > bottom()) { doc.addPage(); header(); }
         let x = left; const y = doc.y;
-        if (opts.zebra && i % 2 === 1) doc.rect(left, y, width, rowH).fill(ZEBRA);
-        for (const c of scaled) { const v = row[c.key]; doc.font('Helvetica').fontSize(size).fillColor(INK); doc.text(fit(v == null || v === '' ? NO_VALUE : String(v), c.width - 8), x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineBreak: false }); x += c.width; }
-        doc.y = y + rowH;
+        if (opts.zebra && i % 2 === 1) doc.rect(left, y, width, h).fill(ZEBRA);
+        scaled.forEach((c, n) => { doc.font('Helvetica').fontSize(size).fillColor(INK); doc.text(cells[n], x + 4, y + 3.5, { width: c.width - 8, align: c.align || 'left', lineGap: GAP }); x += c.width; });
+        doc.y = y + h;
       });
       doc.x = left; doc.moveDown(0.4);
     }
@@ -180,7 +195,8 @@ export function renderAnalysisPdf(input: AnalysisPdfInput): Promise<Buffer> {
       doc.font('Helvetica').fontSize(7.5).fillColor(MUTED);
       doc.text(`${input.classification || 'Working paper'}  ·  ${r.subject}  ·  ${r.period.label}`, left, y, { width: width * 0.7, lineBreak: false });
       doc.text(pageOf(n, count), left + width * 0.7, y, { width: width * 0.3, align: 'right', lineBreak: false });
-      doc.text('Source-backed analysis prepared in Vantage. Every figure traces to a logged record. Official evaluations are written and recorded by the chain of command on MOL.', left, y + 10, { width, lineBreak: false, ellipsis: true });
+      // Longer than the page is wide at this size: it takes its second line, as it always has, and is never cut.
+      doc.text('Source-backed analysis prepared in Vantage. Every figure traces to a logged record. Official evaluations are written and recorded by the chain of command on MOL.', left, y + 10, { width });
     });
   });
 }
