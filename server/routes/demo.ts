@@ -1,6 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
 import { HttpError, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { limiters } from '../auth/limiter.ts';
@@ -21,7 +21,8 @@ demoRouter.get('/status', wrap((req, res) => {
   res.json(demoStatus(req.ctx, session?.user.id ?? null));
 }));
 
-demoRouter.post('/start', wrap((req, res) => {
+// Starting a workspace removes the expired ones, with foreign keys off, which a transaction would ignore.
+demoRouter.post('/start', wrapOutsideTransaction((req, res) => {
   if (!req.get('x-vantage-client')) throw forbidden('Request rejected: missing client header.', 'csrf');
   const ip = clientIp(req);
   const limited = limiters.registerIp.limited(ip);
@@ -47,7 +48,7 @@ demoRouter.post('/persona', requireAuth, wrap((req, res) => {
   return finishSignIn(req, res, target, 'demo', 'demo_persona');
 }));
 
-demoRouter.post('/reset', requireAuth, wrap((req, res) => {
+demoRouter.post('/reset', requireAuth, wrapOutsideTransaction((req, res) => {
   const ws = workspaceOf(req.ctx, req.user.id);
   if (!ws) throw forbidden('Only a demo persona can reset the demo.');
   destroySession(req.ctx, req.sessionId);

@@ -4,7 +4,37 @@ import { BlockList, isIP } from 'node:net';
 import { HttpError } from './errors.ts';
 import { fieldErrors } from '../../shared/schemas.ts';
 
-export const wrap = (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown> | unknown): RequestHandler =>
+type Handler = (req: Request, res: Response, next: NextFunction) => Promise<unknown> | unknown;
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const isAsync = (fn: Handler) => fn.constructor.name === 'AsyncFunction';
+
+/**
+ * A route handler. One that changes something and runs start to finish without waiting does all of it in one
+ * transaction (VANTAGE-DAT-004): its change and the audit entry that records it are written together, or, if the
+ * process stops part way, neither is. A refusal is no different from before: what the handler wrote before refusing,
+ * a refusal's own audit entry among it, is kept, and the refusal goes on to the error handler. A handler that awaits
+ * commits as it goes, as before; one whose work cannot run inside a transaction is wrapped with wrapOutsideTransaction.
+ */
+export const wrap = (fn: Handler): RequestHandler => {
+  if (isAsync(fn)) return (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
+  return (req, res, next) => {
+    const db = req.ctx?.db;
+    if (READS.has(req.method) || !db || db.inTransaction) { Promise.resolve(fn(req, res, next)).catch(next); return; }
+    let thrown: { error: unknown } | null = null;
+    let result: unknown;
+    // Immediate: the write lock is taken at the start, so a read made first cannot be overtaken by another connection.
+    db.transaction(() => { try { result = fn(req, res, next); } catch (error) { thrown = { error }; } }).immediate();
+    if (thrown) throw (thrown as { error: unknown }).error;
+    Promise.resolve(result).catch(next);
+  };
+};
+
+/**
+ * A route handler whose work must not run inside a transaction: a VACUUM, or switching foreign keys off to load or
+ * remove a whole set of rows, which SQLite ignores inside one.
+ */
+export const wrapOutsideTransaction = (fn: Handler): RequestHandler =>
   (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
 
 export function parse<T>(schema: ZodType<T>, body: unknown): T {

@@ -184,6 +184,7 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
   const unmessaged = (archive.tables.comments || []).some((c) => !('kind' in c)) || (archive.tables.notifications || []).some((n) => !('entity' in n));
   let crossings: Record<string, number> = {};
   let outOfOrder: Record<string, number> = {};
+  if (ctx.db.inTransaction) throw new Error('Loading an archive cannot run inside a transaction: foreign keys cannot be switched off there.');
   ctx.db.pragma('foreign_keys = OFF');
   try {
     ctx.db.transaction(() => {

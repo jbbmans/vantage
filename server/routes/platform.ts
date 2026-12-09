@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { normalizeMetrics } from '../../shared/constants.ts';
 import { setCurrencySymbol } from '../../shared/metrics.ts';
 import { PLATFORM_ROLE_KEYS, PLATFORM_ROLES, PLATFORM_PERMISSION_LIST, ORG_ROLES, ORG_PERMISSION_LIST, UNIT_MANAGER_ROLES, type PlatformRole } from '../../shared/permissions.ts';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { notify, notifyOrg, notifyStaff } from '../services/notifications.ts';
 import { limitConsoleReads, requireAuth, requirePlatform, requireSudo } from '../auth/middleware.ts';
@@ -449,7 +449,8 @@ platformRouter.post('/maintenance', requirePlatform('platform.maintenance'), wra
   res.json({ ...maintenanceState(req.ctx) } satisfies MaintenanceReport);
 }));
 
-platformRouter.post('/maintenance/tasks/:task', requirePlatform('platform.maintenance'), wrap((req, res) => {
+// A task may VACUUM or checkpoint, neither of which runs inside a transaction.
+platformRouter.post('/maintenance/tasks/:task', requirePlatform('platform.maintenance'), wrapOutsideTransaction((req, res) => {
   res.json(runMaintenanceTask(req.ctx, req.user, String(req.params.task), ip(req)) satisfies TaskResult);
 }));
 
@@ -1108,7 +1109,8 @@ platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req,
   });
 }));
 
-platformRouter.post('/import', requirePlatform('platform.data'), express.json({ limit: '512mb' }), wrap((req, res) => {
+// Loading an archive turns foreign keys off, which a transaction would ignore.
+platformRouter.post('/import', requirePlatform('platform.data'), express.json({ limit: '512mb' }), wrapOutsideTransaction((req, res) => {
   let counts;
   try { counts = importInstance(req.ctx, req.body, req.user.id); } catch (error) { throw badRequest((error as Error).message); }
   res.json({ ok: true, counts, note: 'All sessions were reset. Sign in again.' } satisfies InstanceImported);
