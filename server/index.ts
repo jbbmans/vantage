@@ -3,7 +3,7 @@ import { createServer as createHttpsServer, type Server as HttpsServer } from 'n
 import { loadConfig } from './config.ts';
 import { createApp, createContext, startSchedulers } from './app.ts';
 import { VERSION } from './version.ts';
-import { closeAuditSink } from './services/auditSink.ts';
+import { closeAuditSink, resumeAuditForwarding } from './services/auditSink.ts';
 import { writeLineage } from './services/recovery.ts';
 import { readCrls, crlStamp } from './auth/crl.ts';
 import { sweepSpools } from './lib/spool.ts';
@@ -17,6 +17,8 @@ const ctx = createContext(config);
 const lease = await acquireWriterLease(ctx.db);
 const app = createApp(ctx);
 const stopSchedulers = startSchedulers(ctx);
+// Audit records the last process wrote and never got to the collector go first.
+resumeAuditForwarding(ctx);
 
 const banner = (scheme: string, extra = '') =>
   `Vantage v${VERSION} listening on ${scheme}://0.0.0.0:${config.port} (${config.production ? 'production' : 'development'}) profile=${config.deployment.profile} topology=${config.deployment.topology} db=${config.databasePath}${extra}`;

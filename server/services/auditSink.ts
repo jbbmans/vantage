@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import type { AppContext } from '../context.ts';
 import type { AuditConfig } from '../config.ts';
+import { metaGet, metaSet, type Db } from '../db/index.ts';
 import type { AuditForwardingStatus } from '../../shared/api/platform.ts';
 
 /**
@@ -15,6 +16,14 @@ import type { AuditForwardingStatus } from '../../shared/api/platform.ts';
  * re-signed. A copy held somewhere that person does not control (a SIEM, a syslog collector, the platform's
  * log store) is what makes a rewrite visible: the entry hashes there stop matching the chain here. The daily
  * anchor of every case head is an audit record, so it travels the same way.
+ *
+ * To a tcp:// or tls:// collector the audit table is itself the queue (register: c12-audit-forwarder-drops-and-miscounts).
+ * A cursor in the meta table marks the last record the connection confirmed writing; everything after it is read from
+ * the table in order and sent. So an outage drops nothing however long it lasts, and a restart resumes where the last
+ * process stopped. Syslog has no acknowledgement, and a write into a connection whose far end has just gone succeeds
+ * locally, so a record counts as sent only once its write was flushed and the connection then stayed up for a moment
+ * (CONFIRM_AFTER_MS). Anything short of that is sent again after reconnecting: delivery is at least once, and a
+ * collector tells a repeat by its id.
  */
 
 export interface ForwardedAudit {
@@ -28,7 +37,13 @@ export interface ForwardedAudit {
 
 export type { AuditForwardingStatus };
 
-const MAX_QUEUE = 10_000;
+/** Records read from the table and handed to the socket at a time. */
+const BATCH = 500;
+/** The meta key of the cursor: which collector, and the rowid of the last audit record it confirmed. Host-only. */
+export const FORWARD_CURSOR_KEY = 'audit_forward_cursor';
+/** How long a connection must outlive a flushed write before the record counts as sent. */
+export const CONFIRM_AFTER_MS = 1_000;
+const FORWARD_COLUMNS = 'id, at, action, actor_id, entity, entity_id, subject_id, unit_id, detail, ip, prev_hash, entry_hash, org_id, category';
 /** RFC 5424 facility 13 is "log audit"; severity 5 is notice. */
 const PRI = 13 * 8 + 5;
 const HOST = (hostname() || '-').replace(/[^\x21-\x7e]/g, '').slice(0, 255) || '-';
@@ -50,13 +65,25 @@ class SyslogSink {
   private udp: UdpSocket | null = null;
   private stream: Socket | null = null;
   private connecting = false;
-  private queue: string[] = [];
   private retryAt = 0;
+  private retryTimer: NodeJS.Timeout | null = null;
+  /** Highest rowid handed to the socket on this connection, and highest the socket confirmed. */
+  private written = 0;
+  private confirmed = 0;
+  private started = false;
+  private blocked = false;
+  private closed = false;
+  private persistTimer: NodeJS.Timeout | null = null;
+  /** Flushed on the current connection, oldest first, waiting out CONFIRM_AFTER_MS. */
+  private flushed: Array<{ seq: number; at: number }> = [];
+  private settleTimer: NodeJS.Timeout | null = null;
+  private readonly db: Db;
   sent = 0;
   dropped = 0;
   lastError: string | null = null;
 
-  constructor(cfg: AuditConfig) {
+  constructor(cfg: AuditConfig, db: Db) {
+    this.db = db;
     const url = new URL(cfg.syslog!);
     this.target = `${url.protocol}//${url.host}`;
     this.transport = url.protocol.replace(':', '') as SyslogSink['transport'];
@@ -64,9 +91,27 @@ class SyslogSink {
     this.port = Number(url.port) || (this.transport === 'tls' ? 6514 : 514);
     this.ca = cfg.syslogCa ? readFileSync(cfg.syslogCa) : undefined;
     this.appName = cfg.appName;
+    if (this.transport !== 'udp') this.restore();
   }
 
-  get queued() { return this.queue.length; }
+  /** Where the last process stopped, if it was sending to this collector. */
+  private restore() {
+    try {
+      const saved = JSON.parse(metaGet(this.db, FORWARD_CURSOR_KEY) || 'null') as { target?: string; seq?: number } | null;
+      const newest = (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM audit_log').get() as { n: number }).n;
+      // A cursor past the table's end is from another database (a restored copy): nothing it points at is here.
+      if (saved && saved.target === this.target && Number.isInteger(saved.seq) && saved.seq! <= newest) { this.confirmed = this.written = saved.seq!; this.started = true; }
+    } catch { /* no cursor yet */ }
+  }
+
+  /** True when a cursor for this collector was found: there may be records the last process never got out. */
+  get resumed() { return this.started; }
+
+  /** Records written to the audit table that the collector has not confirmed yet. */
+  get queued() {
+    if (this.transport === 'udp' || !this.started) return 0;
+    try { return (this.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE rowid > ?').get(this.confirmed) as { n: number }).n; } catch { return 0; }
+  }
 
   get connected() { return this.transport === 'udp' ? Boolean(this.udp) : Boolean(this.stream && !this.connecting); }
 
@@ -78,43 +123,114 @@ class SyslogSink {
       this.udp.send(Buffer.from(line, 'utf8'), this.port, this.host, (e) => { if (e) { this.dropped += 1; this.lastError = e.message; } else this.sent += 1; });
       return;
     }
-    if (this.queue.length >= MAX_QUEUE) { this.queue.shift(); this.dropped += 1; }
-    // RFC 6587 octet counting: the length in bytes, a space, then the message.
-    this.queue.push(`${Buffer.byteLength(line, 'utf8')} ${line}`);
-    this.flush();
+    // The first record ever sent to this collector is where the cursor starts: nothing before it is sent.
+    if (!this.started) {
+      const seq = (this.db.prepare('SELECT rowid AS seq FROM audit_log WHERE id = ?').get(entry.id) as { seq: number } | undefined)?.seq;
+      if (seq === undefined) return;
+      this.confirmed = this.written = seq - 1;
+      this.started = true;
+      this.persist();
+    }
+    this.pump();
   }
 
-  private flush() {
+  /** Sends what the table holds past the cursor, in order, as far as the connection will take it. */
+  pump() {
+    if (this.transport === 'udp' || this.closed || !this.started) return;
     if (!this.stream) { this.open(); return; }
-    if (this.connecting) return;
-    while (this.queue.length) {
-      const frame = this.queue.shift()!;
-      this.stream.write(frame);
-      this.sent += 1;
+    if (this.connecting || this.blocked) return;
+    const socket = this.stream;
+    let rows: Array<ForwardedAudit & { seq: number }>;
+    try { rows = this.db.prepare(`SELECT rowid AS seq, ${FORWARD_COLUMNS} FROM audit_log WHERE rowid > ? ORDER BY rowid LIMIT ?`).all(this.written, BATCH) as typeof rows; }
+    catch { return; /* database closed */ }
+    for (const { seq, ...entry } of rows) {
+      const line = syslogLine(entry, this.appName);
+      this.written = seq;
+      // RFC 6587 octet counting: the length in bytes, a space, then the message.
+      const flowing = socket.write(`${Buffer.byteLength(line, 'utf8')} ${line}`, (error) => {
+        // A write this connection did not take is not sent: the cursor stays behind it, and it goes again.
+        if (error || this.stream !== socket) return;
+        this.flushed.push({ seq, at: Date.now() });
+        this.settleSoon();
+      });
+      if (!flowing) {
+        this.blocked = true;
+        socket.once('drain', () => { if (this.stream === socket) { this.blocked = false; this.pump(); } });
+        return;
+      }
     }
+    if (rows.length === BATCH) setImmediate(() => this.pump()).unref();
+  }
+
+  /** Counts as sent what was flushed long enough ago on a connection that is still up. */
+  private settle() {
+    this.settleTimer = null;
+    if (!this.stream || this.stream.destroyed) return;
+    const due = Date.now() - CONFIRM_AFTER_MS;
+    let moved = false;
+    while (this.flushed.length && this.flushed[0].at <= due) {
+      const { seq } = this.flushed.shift()!;
+      this.sent += 1;
+      if (seq > this.confirmed) { this.confirmed = seq; moved = true; }
+    }
+    if (moved) this.persistSoon();
+    if (this.flushed.length) this.settleSoon();
+  }
+
+  private settleSoon() {
+    if (this.settleTimer || this.closed) return;
+    this.settleTimer = setTimeout(() => this.settle(), CONFIRM_AFTER_MS / 4);
+    this.settleTimer.unref();
+  }
+
+  private persist() {
+    if (this.persistTimer) { clearTimeout(this.persistTimer); this.persistTimer = null; }
+    try { metaSet(this.db, FORWARD_CURSOR_KEY, JSON.stringify({ target: this.target, seq: this.confirmed })); } catch { /* database closed */ }
+  }
+
+  /** The cursor is saved a few times a second at most, not once a record; a crash between repeats a few records. */
+  private persistSoon() {
+    if (this.persistTimer || this.closed) return;
+    this.persistTimer = setTimeout(() => { this.persistTimer = null; this.persist(); }, 250);
+    this.persistTimer.unref();
+  }
+
+  private retryLater() {
+    if (this.retryTimer || this.closed) return;
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; this.pump(); }, 5_000);
+    this.retryTimer.unref();
   }
 
   private open() {
     if (this.connecting || Date.now() < this.retryAt) return;
     this.connecting = true;
-    const onReady = () => { this.connecting = false; this.lastError = null; this.flush(); };
+    const onReady = () => { this.connecting = false; this.lastError = null; this.pump(); };
     const socket = this.transport === 'tls'
       ? tlsConnect({ host: this.host, port: this.port, ca: this.ca, servername: this.host }, onReady)
       : tcpConnect({ host: this.host, port: this.port }, onReady);
     socket.unref();
     socket.setKeepAlive(true);
     socket.on('error', (e) => { this.lastError = e.message; });
+    // The far end closing its side is the connection ending: nothing more is written into it.
+    socket.on('end', () => socket.destroy());
     socket.on('close', () => {
       if (this.stream === socket) this.stream = null;
       this.connecting = false;
+      this.blocked = false;
+      // Whatever this connection was handed and did not keep long enough to count goes again on the next one.
+      this.flushed = [];
+      this.written = this.confirmed;
       this.retryAt = Date.now() + 5_000;
-      // Anything still queued waits for the next record or the retry below.
-      if (this.queue.length) setTimeout(() => this.flush(), 5_000).unref();
+      if (this.queued) this.retryLater();
     });
     this.stream = socket;
   }
 
   close() {
+    this.closed = true;
+    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    if (this.settleTimer) { clearTimeout(this.settleTimer); this.settleTimer = null; }
+    if (this.transport !== 'udp' && this.started) this.persist();
     try { this.udp?.close(); } catch {}
     try { this.stream?.end(); } catch {}
     this.udp = null; this.stream = null;
@@ -123,32 +239,41 @@ class SyslogSink {
 
 const sinks = new WeakMap<AuditConfig, SyslogSink>();
 
-function sinkFor(cfg: AuditConfig): SyslogSink | null {
+function sinkFor(ctx: AppContext): SyslogSink | null {
+  const cfg = ctx.config.audit;
   if (!cfg.syslog) return null;
   let sink = sinks.get(cfg);
-  if (!sink) { sink = new SyslogSink(cfg); sinks.set(cfg, sink); }
+  if (!sink) { sink = new SyslogSink(cfg, ctx.db); sinks.set(cfg, sink); }
   return sink;
+}
+
+/**
+ * At start: sends what the last process wrote and never got out. Without a cursor there is nothing owed, and the first
+ * record written begins one.
+ */
+export function resumeAuditForwarding(ctx: AppContext) {
+  try { const sink = sinkFor(ctx); if (sink?.resumed) sink.pump(); } catch { /* forwarding never stops a start */ }
 }
 
 export function forwardAudit(ctx: AppContext, entry: ForwardedAudit) {
   const cfg = ctx.config.audit;
   try {
     if (cfg.stdout) process.stdout.write(`${JSON.stringify({ type: 'vantage.audit', ...entry })}\n`);
-    sinkFor(cfg)?.send(entry);
+    sinkFor(ctx)?.send(entry);
   } catch (e) {
     // Forwarding never blocks the record itself: the chain in the database is still written and still verifies.
-    const sink = sinkFor(cfg);
-    if (sink) { sink.dropped += 1; sink.lastError = (e as Error).message; }
+    const sink = sinks.get(cfg);
+    if (sink) { if (sink.transport === 'udp') sink.dropped += 1; sink.lastError = (e as Error).message; }
   }
 }
 
 export function auditForwardingStatus(ctx: AppContext): AuditForwardingStatus {
   const cfg = ctx.config.audit;
-  const sink = sinkFor(cfg);
+  const sink = sinkFor(ctx);
   return {
     stdout: cfg.stdout,
     syslog: sink ? { target: sink.target, transport: sink.transport, connected: sink.connected, sent: sink.sent, dropped: sink.dropped, queued: sink.queued, lastError: sink.lastError } : null,
   };
 }
 
-export function closeAuditSink(ctx: AppContext) { sinks.get(ctx.config.audit)?.close(); }
+export function closeAuditSink(ctx: AppContext) { sinks.get(ctx.config.audit)?.close(); sinks.delete(ctx.config.audit); }

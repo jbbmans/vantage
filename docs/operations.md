@@ -227,6 +227,12 @@ who has the whole server has both. What catches them is a copy they do not contr
 - `VANTAGE_AUDIT_SYSLOG=tls://siem.example.mil:6514` (or `tcp://`, `udp://`) sends every audit record, as it is
   committed, to a syslog collector in RFC 5424 format (facility 13, log audit; octet-counted framing on TCP and TLS).
   `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a collector whose certificate is not in the system store.
+  To a `tcp://` or `tls://` collector nothing is dropped: the audit table is the queue. A cursor marks the last record
+  the connection kept, so an outage of any length is caught up in order when the collector returns, and a restart
+  resumes where the last process stopped. Syslog has no acknowledgement, so a record counts as sent only once its
+  write was flushed and the connection then stayed up for a second; anything short of that is sent again. Delivery is
+  at least once, and the collector tells a repeat by the record's `id`. The console's **queued** figure is what the
+  collector has not yet confirmed. `udp://` is best effort and keeps no cursor.
 - `VANTAGE_AUDIT_STDOUT=true` writes each record to standard output as one JSON line, for a platform that already
   ships container logs somewhere you keep.
 
