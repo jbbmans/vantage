@@ -4,7 +4,7 @@ import {
 } from '@simplewebauthn/server';
 import type { AppContext } from '../context.ts';
 import { now } from '../lib/ids.ts';
-import { sha256 } from '../lib/crypto.ts';
+import { hmac, sha256 } from '../lib/crypto.ts';
 
 /** A passkey is used on the application and on the Unit Manager console, wherever each one lives. */
 const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console])];
@@ -75,6 +75,10 @@ export async function completeRegistration(ctx: AppContext, userId: string, resp
   return { id: credential.id, name };
 }
 
+function decoyCredentialId(ctx: AppContext, username: string): string {
+  return Buffer.from(hmac(ctx.config.secret, `passkey-decoy:${username.toLowerCase()}`), 'hex').toString('base64url');
+}
+
 export async function authenticationOptions(ctx: AppContext, username?: string | null) {
   let allow: Array<{ id: string; transports?: AuthenticatorTransport[] }> | undefined;
   let userId: string | null = null;
@@ -85,6 +89,10 @@ export async function authenticationOptions(ctx: AppContext, username?: string |
       allow = (ctx.db.prepare('SELECT id, transports FROM passkeys WHERE user_id = ?').all(user.id) as Array<{ id: string; transports: string }>)
         .map((c) => ({ id: c.id, transports: JSON.parse(c.transports || '[]') as AuthenticatorTransport[] }));
     }
+    // An unknown name, or an account with no passkey, used to get no list or an empty one, which told an unauthenticated
+    // caller whether the username exists (register: passkey-options-enumerate-usernames). Either now gets one credential
+    // id derived from the name under the service secret: the same every time, and matching no authenticator.
+    if (!allow?.length) allow = [{ id: decoyCredentialId(ctx, username), transports: ['internal', 'hybrid'] }];
   }
   const options = await generateAuthenticationOptions({ rpID: ctx.config.rpId, allowCredentials: allow, userVerification: 'required' });
   const key = `auth:${options.challenge}`;

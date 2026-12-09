@@ -38,8 +38,8 @@
       "stallMs": 1000
     },
     "password-change": {
-      "scale": "one change at 600,000 iterations (before: the loop held 85 ms)",
-      "statements": 19,
+      "scale": "one change at 600,000 iterations (before: the loop held 85 ms); one more statement spends the outstanding reset links",
+      "statements": 20,
       "stallMs": 40
     }
   },

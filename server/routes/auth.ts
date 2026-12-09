@@ -32,6 +32,7 @@ import { markEdipiVerified } from '../services/identity.ts';
 import type { ForgotPassword, InviteClaimed, InvitePayload, InviteStatus, MfaChallenge, PasskeyOptions, ResetStatus, SetupStatus, SignedIn, StepUp } from '../../shared/api/auth.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import { maskEdipi } from '../../shared/counseling.ts';
+import { limitOf } from '../services/limits.ts';
 
 export const authRouter = Router();
 
@@ -56,7 +57,7 @@ export function finishSignIn(req: Request, res: Response, user: { id: string; mu
  * the account's authentication epoch as the proof found it: the session is opened only if it is still the account's
  * (ADR-0035).
  */
-function openSession(req: Request, res: Response, user: { id: string; auth_epoch: number }, method: string, action: string, opts: { consented?: boolean } = {}) {
+function openSession(req: Request, res: Response, user: { id: string; auth_epoch: number }, method: string, action: string, opts: { consented?: boolean; sudo?: boolean } = {}) {
   const ctx = req.ctx;
   // The router refused anything unaccepted before it ran; this is the backstop for any future way in.
   if (consentFor(ctx) && !(opts.consented ?? req.get('x-vantage-consent') === '1')) throw forbidden('Read and accept the notice before signing in.', 'consent_required');
@@ -74,7 +75,7 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
   }
   assertStaffSignInFactor(ctx, user.id, method, action);
   clearFailures(ctx, user.id);
-  const { token, id, expires } = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: true, epoch: user.auth_epoch });
+  const { token, id, expires } = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: opts.sudo ?? true, epoch: user.auth_epoch });
   // The session by the id its list shows, so its end can be matched to it; the detail stays the method, which sign-in health counts.
   audit(ctx, { actor_id: user.id, action, entity: 'sessions', entity_id: sessionRef(id), ip: clientIp(req), detail: method });
   res.cookie(SESSION_COOKIE, token, cookieOptions(req));
@@ -663,7 +664,12 @@ authRouter.get('/oidc/callback', wrap(async (req, res) => {
     // The enterprise provider asserting the EDIPI the account carries proves it, as the card does (ADR-0009).
     const asserted = ctx.config.oidc.edipiClaim ? String(done.claims[ctx.config.oidc.edipiClaim] ?? '').trim() : '';
     if (/^\d{10}$/.test(asserted)) markEdipiVerified(ctx, user.id, asserted);
-    openSession(req, res, user, 'oidc', 'login', { consented: done.consented });
+    // A provider can return a session it opened hours ago without asking for anything. That return signs the person in,
+    // but opens the step-up window only when the provider says it authenticated them within that window (register:
+    // step-up-granted-by-any-sign-in). Otherwise a sensitive change asks again, as after any later moment.
+    const authTime = typeof done.claims.auth_time === 'number' ? done.claims.auth_time : null;
+    const fresh = authTime !== null && Date.now() / 1000 - authTime <= limitOf(ctx, 'stepUpMinutes') * 60;
+    openSession(req, res, user, 'oidc', 'login', { consented: done.consented, sudo: fresh });
     settle();
     res.redirect(302, done.returnTo || '/');
   } catch (error) {
