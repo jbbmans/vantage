@@ -31,9 +31,9 @@
       "stallMs": 150
     },
     "account-import": {
-      "scale": "500 accounts at 600,000 iterations; the suite imports 40 (before: the loop held for the whole import, about 40 s)",
+      "scale": "500 accounts at 600,000 iterations; the suite imports 40 (before: the loop held for the whole import, about 40 s); ten more statements read the sender's session and permission again once the roster's malware scan has answered",
       "rows": 500,
-      "statements": 16133,
+      "statements": 16143,
       "statementsPerRow": 32,
       "stallMs": 1000
     },
