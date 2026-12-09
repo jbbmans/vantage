@@ -767,3 +767,71 @@ test('a counselor’s authority in one Unit Instance never moves a counseling in
     for (const g of grants) put.run(g.user_id, g.role_id, g.unit_id, g.granted_by ?? null, g.created_at);
   }
 });
+
+test('a record that holds files does not arrive in a Unit Instance where attachments are withheld, in one step or two', async () => {
+  // register: withheld-attachments-move-in. Withholding stops a new file being added there (ADR-0014). Without this the
+  // same files reached it by attaching them elsewhere and then moving the record that holds them in.
+  app.ctx.runtime.attachmentsEnabled = true;
+  const made = async (body: Record<string, unknown>) => {
+    const res = await post(reyes.token, '/api/records/activities', { date: '2026-09-14', ...body });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body as { id: string };
+  };
+  const attach = (id: string, name: string) => app.call('POST', `/api/records/activities/${id}/attachments`, {
+    token: reyes.token, raw: Buffer.from(`evidence: ${name}`), headers: { 'content-type': 'text/plain', 'x-vantage-filename': name },
+  });
+  const liveFiles = (id: string) => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'activities' AND record_id = ? AND deleted_at IS NULL").get(id) as { n: number }).n;
+
+  // In G1 before the flag: its file was added while G1 took files, and stays with it there.
+  const already = await made({ title: 'Reyes filed the G1 roster', visibility: 'unit', unit_id: 'G1' });
+  assert.equal((await attach(already.id, 'g1-roster.txt')).status, 201);
+  const leaving = await made({ title: 'Reyes drafted the G1 turnover', visibility: 'unit', unit_id: 'G1' });
+  assert.equal((await attach(leaving.id, 'g1-turnover.txt')).status, 201);
+
+  app.ctx.db.prepare("INSERT INTO instance_feature_flags (org_id, flag, reason, set_by, set_at) VALUES ('G1', 'attachments', 'Paused for a records review', ?, ?)").run(op.id, new Date().toISOString());
+  try {
+    // Shared in G8, where files are taken, then moved across.
+    const shared = await made({ title: 'Reyes reconciled the G8 ledger', visibility: 'unit', unit_id: 'G8' });
+    assert.equal((await attach(shared.id, 'g8-ledger.txt')).status, 201);
+    const across = await put(reyes.token, `/api/records/activities/${shared.id}`, { unit_id: 'G1', visibility: 'unit' });
+    assert.equal(across.status, 403, JSON.stringify(across.body));
+    assert.equal(across.body.code, 'feature_withheld');
+    assert.match(across.body.error, /turned file attachments off for that Unit Instance/);
+    // By way of no unit at all: taking it private is its owner's to do, and it still does not arrive with its file.
+    assert.equal((await put(reyes.token, `/api/records/activities/${shared.id}`, { unit_id: null, visibility: 'private' })).status, 200);
+    const twoSteps = await put(reyes.token, `/api/records/activities/${shared.id}`, { unit_id: 'G1', visibility: 'unit' });
+    assert.deepEqual([twoSteps.status, twoSteps.body.code], [403, 'feature_withheld'], JSON.stringify(twoSteps.body));
+    const underTeam = await put(reyes.token, `/api/records/activities/${shared.id}`, { unit_id: 'MANPOWER', visibility: 'unit' });
+    assert.deepEqual([underTeam.status, underTeam.body.code], [403, 'feature_withheld'], 'nor to a unit beneath it');
+    // The same re-placing by the activity import.
+    const byImport = await post(reyes.token, '/api/records/activities/import', { rows: [{ id: shared.id, title: 'Reyes reconciled the G8 ledger', date: '2026-09-14', visibility: 'unit', unit_id: 'G1' }] });
+    assert.equal(byImport.status, 403, JSON.stringify(byImport.body));
+    assert.equal(byImport.body.code, 'feature_withheld');
+    // Nor as duty recorded there from the activity, which would carry the file with it.
+    const asDuty = await post(reyes.token, `/api/records/activities/${shared.id}/move`, { to: 'duties', fields: { unit_id: 'G1', duty_type_id: 'none', start_time: '0800', end_time: '1600' } });
+    assert.deepEqual([asDuty.status, asDuty.body.code], [403, 'feature_withheld'], JSON.stringify(asDuty.body));
+    assert.equal(liveFiles(shared.id), 1, 'the file is where it was, on a record that never arrived');
+    assert.equal((app.ctx.db.prepare('SELECT unit_id FROM activities WHERE id = ?').get(shared.id) as { unit_id: string | null }).unit_id, null);
+
+    // Without its file it goes, as any of its owner's records does.
+    const file = app.ctx.db.prepare("SELECT id FROM attachments WHERE record_id = ? AND deleted_at IS NULL").get(shared.id) as { id: string };
+    assert.equal((await del(reyes.token, `/api/records/activities/${shared.id}/attachments/${file.id}`)).status, 200);
+    const bare = await put(reyes.token, `/api/records/activities/${shared.id}`, { unit_id: 'G1', visibility: 'unit' });
+    assert.equal(bare.status, 200, JSON.stringify(bare.body));
+    // And nothing is added to it there.
+    const refused = await attach(shared.id, 'late.txt');
+    assert.deepEqual([refused.status, refused.body.code], [403, 'feature_withheld']);
+
+    // What was already in G1 with its file stays readable and moves about inside G1.
+    const within = await put(reyes.token, `/api/records/activities/${already.id}`, { unit_id: 'MANPOWER', visibility: 'unit' });
+    assert.equal(within.status, 200, JSON.stringify(within.body));
+    assert.equal(liveFiles(already.id), 1);
+    // A record with files leaves G1 for an instance that takes them, as before.
+    const out = await put(reyes.token, `/api/records/activities/${leaving.id}`, { unit_id: 'G8', visibility: 'unit' });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.equal(liveFiles(leaving.id), 1);
+  } finally {
+    app.ctx.db.prepare("DELETE FROM instance_feature_flags WHERE org_id = 'G1' AND flag = 'attachments'").run();
+  }
+});
+

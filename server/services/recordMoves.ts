@@ -8,7 +8,7 @@ import {
 import { dutyFromActivity, isDecidedDuty, type DutyCandidatesResponse } from '../../shared/duty.ts';
 import { orgOfUnit, sameInstance, scopeFor } from '../authz/scope.ts';
 import { assertFileableProject, canPlace, canPlaceOwnDuty, recordedByOther, type RecordRow } from '../authz/records.ts';
-import { TABLES, activityFingerprint, assertCarriesNothingAcross, checkTimeframe, getRecord, mayLeaveInstance, readableRecord } from './records.ts';
+import { TABLES, activityFingerprint, assertCarriesNothingAcross, assertFilesMayFollow, checkTimeframe, getRecord, mayLeaveInstance, readableRecord } from './records.ts';
 import { holdState, type HoldState } from './holds.ts';
 import { assertDutyWords, dutyColumns, dutyCandidates } from './duties.ts';
 import { audit, privateEntry } from './audit.ts';
@@ -326,6 +326,8 @@ function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.inf
   // edit that shares it there would not.
   if (row.unit_id && !sameInstance(ctx, row.unit_id, unitId)) throw forbidden('This entry stays in its Unit Instance. Record the duty in a unit there.', 'cross_instance');
   if (mayLeaveInstance(ctx, (row.unit_id as string | null) ?? null, unitId)) assertCarriesNothingAcross(ctx, 'activities', row as unknown as RecordRow, unitId);
+  // Its files move to the duty with it, and do not arrive where attachments are withheld (ADR-0014).
+  assertFilesMayFollow(ctx, 'activities', { id: String(row.id), unit_id: (row.unit_id as string | null) ?? null }, unitId);
   const data = parse(RECORD_SCHEMAS.duties as never, { ...dutyFromActivity(row), ...corrections }) as Record<string, unknown>;
   checkTimeframe('duties', data);
   assertDutyWords(data);
