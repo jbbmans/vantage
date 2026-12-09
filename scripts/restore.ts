@@ -6,7 +6,7 @@ import { loadConfig } from '../server/config.ts';
 import { SCHEMA_VERSION, backupDatabase, copyFilePrivate, metaGet, metaSet, openDatabase } from '../server/db/index.ts';
 import { sha256File, writeChecksumFile } from '../server/db/copies.ts';
 import { upgradeHistory } from '../server/db/upgrades.ts';
-import { loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret } from '../server/lib/keys.ts';
+import { describeUnopened, loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret, unopenedSealedValues } from '../server/lib/keys.ts';
 import { verifyAuditChainOf } from '../server/services/audit.ts';
 import { checkBackup, fileFaults } from '../server/services/backupCheck.ts';
 import { backupHistory } from '../server/services/backupLog.ts';
@@ -202,6 +202,8 @@ if (!chain.ok) abandon(`The backup's audit trail does not verify (${chain.reason
 // secret alone with authenticators, mailbox tokens and the signing key it can no longer open (ADR-0014).
 const resealed = resealStoredSecrets(db, config);
 if (resealed) console.log(`Sealed ${resealed} stored secret${resealed === 1 ? '' : 's'} again under the current VANTAGE_SECRET${rehearse ? ', in the scratch copy' : ''}.`);
+const unopened = unopenedSealedValues(db);
+if (unopened.length) console.warn(`Warning: no secret given opens ${unopened.reduce((n, u) => n + u.count, 0)} stored value(s) in the backup (${describeUnopened(unopened)}). They are restored as they are and will not work until every earlier secret is named in VANTAGE_SECRET_PREVIOUS, or their owners set them up again.`);
 
 // 4. Who authorized it: an active Lead Vantage Administrator, as the live database has it, or the backup when there is no live one
 type Owner = { id: string; username: string; first_name: string; last_name: string };

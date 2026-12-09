@@ -58,7 +58,7 @@ import { purgeDeleted } from './services/records.ts';
 import { releaseStaleClaims } from './services/work.ts';
 import { sealBacklog, anchorCaseHeads } from './services/caseSeal.ts';
 import { loadRuntime } from './runtime.ts';
-import { loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret } from './lib/keys.ts';
+import { describeUnopened, loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret, unopenedSealedValues } from './lib/keys.ts';
 import { configurePasswordHashing } from './lib/crypto.ts';
 import { announcePublicPage, indexNowKey } from './services/indexNow.ts';
 import { applyRuntimeLocks, installTopologyGuard } from './services/deployment.ts';
@@ -81,6 +81,8 @@ export function createContext(config: AppConfig): AppContext {
   const chainKey = loadChainKey(db, config);
   const resealed = resealStoredSecrets(db, config);
   if (resealed) console.log(`Re-sealed ${resealed} stored secret(s) under the new VANTAGE_SECRET. Remove VANTAGE_SECRET_PREVIOUS before the next start.`);
+  const unopened = unopenedSealedValues(db);
+  if (unopened.length) console.warn(`No secret this start was given opens ${unopened.reduce((n, u) => n + u.count, 0)} stored value(s) (${describeUnopened(unopened)}). They were left as they are and will not work: set every earlier secret in VANTAGE_SECRET_PREVIOUS and start again, or have their owners set them up again.`);
   const runtime = loadRuntime(db, config);
   const ctx: AppContext = { db, config, chainKey, mailer: createMailer(config, db, (refused) => auditMailRefusal(ctx, refused)), runtime, saveRuntime: () => metaSet(db, 'runtime', JSON.stringify(runtime)) };
   assertDatabaseMatchesMode(ctx);
@@ -105,6 +107,8 @@ export function createContext(config: AppConfig): AppContext {
   auditDrills(ctx);
   // A changed VANTAGE_SECRET is a key rotation: the trail says this start made it, and what it sealed again.
   if (rotated || resealed) audit(ctx, { actor_id: null, action: 'secret_rotated', entity: 'database', detail: `VANTAGE_SECRET changed: ${rotated ? 'the audit chain key wrapped under it, ' : ''}${resealed} stored secret${resealed === 1 ? '' : 's'} sealed again` });
+  // What neither secret opened is on the trail too: where, and how many, never a value.
+  if (unopened.length) audit(ctx, { actor_id: null, action: 'sealed_values_unopened', entity: 'database', detail: `no configured secret opens: ${describeUnopened(unopened)}`.slice(0, 300) });
   // Usernames named in VANTAGE_PLATFORM_OWNERS (or the older VANTAGE_OPERATOR) always own the platform. A grant the
   // configuration makes is audited when it is made, not on every start that finds it already in place.
   if (config.operatorUsernames.length) {

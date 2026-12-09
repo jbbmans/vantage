@@ -216,6 +216,12 @@ because it may have been exposed:
 Started with a secret that opens nothing in the database, Vantage refuses to start and says which variable to set.
 Exports taken before the change still import while `VANTAGE_SECRET_PREVIOUS` holds the old value.
 
+If a stored value was sealed under a secret older than either of the two, the start cannot open it. It says so: a
+warning on the console and a `sealed_values_unopened` audit record name where the values are kept and how many,
+never a value. They are left as they are and stop working (an authenticator no longer verifies, a mailbox connection
+no longer reads, a queued message is not sent). Name every earlier secret in `VANTAGE_SECRET_PREVIOUS`, separated by
+commas, and start again, or have the owners set those up again. The restore command prints the same warning.
+
 If you believe the chain key itself was exposed, the copies of the audit log held off the host (see
 [Audit records off the host](#audit-records-off-the-host)) are the evidence a rewrite would have to match.
 

@@ -143,7 +143,7 @@ const ENTERPRISE = [
   // A message the allowed recipient domains kept from leaving (ADR-0048): the service enforcing the deployment's setting.
   'email_refused',
   // What the service does to itself: a new build, each schema migration it runs, and what counting rows around them found.
-  'release_deployed', 'secret_rotated', 'schema_migrated', 'upgrade_verified', 'upgrade_rows_lost', 'upgrade_failed', 'upgrade_reviewed',
+  'release_deployed', 'secret_rotated', 'sealed_values_unopened', 'schema_migrated', 'upgrade_verified', 'upgrade_rows_lost', 'upgrade_failed', 'upgrade_reviewed',
   // Features turned off for one Unit Instance, and given back.
   'instance_feature_withheld', 'instance_feature_restored',
   // Official policy and system guidance the case diagnoser cites for every Unit Instance (ADR-0022).
