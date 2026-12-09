@@ -443,8 +443,10 @@ export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: str
  */
 export function buildRecordExport(ctx: AppContext, table: ImportTable, row: Row, format: 'json' | 'csv' | 'zip', { files = true } = {}): { body: Buffer | string; filename: string; contentType: string; attachments: number } {
   // Each file with what is tracked about it (ADR-0025): what it is, what was written about it, and who added it by name,
-  // never by id, which is this instance's.
-  const meta = (ctx.db.prepare('SELECT id, record_table, record_id, original_name, mime_type, size_bytes, sha256, created_at, kind, description, scan_status, uploaded_by FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL ORDER BY created_at').all(table, String(row.id)) as Row[])
+  // never by id, which is this instance's. A record in the recycle bin shows no files anywhere: they are not listed or
+  // opened there, so its own export neither describes nor carries them. Restoring it brings them back, and a person's
+  // whole export still holds everything of theirs, the bin included.
+  const meta = row.deleted_at ? [] : (ctx.db.prepare('SELECT id, record_table, record_id, original_name, mime_type, size_bytes, sha256, created_at, kind, description, scan_status, uploaded_by FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL ORDER BY created_at').all(table, String(row.id)) as Row[])
     .map(({ uploaded_by, ...a }) => ({ ...a, uploader_label: personLabel(ctx, uploaded_by), file: attachmentPath(a) }) as Row);
   const record: Row = { ...row };
   if (table === 'counselings' && row.counselor_id && row.counselor_id !== row.user_id) record.counselor_label = personLabel(ctx, row.counselor_id);

@@ -995,3 +995,32 @@ test('where a saved message may go is settled before its file is read or scanned
   } finally { await unit.close(); }
 });
 
+test('a binned training shows no evidence anywhere: its own export says and carries none, and restoring it brings the files back', async () => {
+  // register: binned-record-zip-carries-evidence. In the recycle bin a record's files are not listed or opened, yet its
+  // record ZIP still carried them, and its JSON still described them.
+  const id = await training(diaz.token, { visibility: 'unit', unit_id: 'G8' });
+  assert.equal((await attach(diaz.token, 'trainings', id, { kind: 'certificate', description: 'Completion certificate', name: 'binned-course.pdf' })).status, 201);
+  const zipOf = async () => {
+    const res = await app.call('GET', `/api/records/trainings/${id}/export?format=zip`, { token: diaz.token, binary: true });
+    assert.equal(res.status, 200);
+    const zip = readZip(res.buffer!);
+    return { listed: JSON.parse(zip.get('record.json')!.toString('utf8')).attachments.length as number, carried: [...zip.keys()].filter((k) => k.startsWith('attachments/')).length };
+  };
+  assert.deepEqual(await zipOf(), { listed: 1, carried: 1 });
+
+  assert.equal((await del(diaz.token, `/api/records/trainings/${id}`)).status, 200);
+  assert.equal((await files(diaz.token, 'trainings', id)).status, 404, 'in the bin, its files are not listed');
+  assert.deepEqual(await zipOf(), { listed: 0, carried: 0 }, 'and its own export agrees');
+  const json = await get(diaz.token, `/api/records/trainings/${id}/export?format=json`);
+  assert.equal(json.status, 200);
+  assert.deepEqual(json.body.attachments, []);
+  assert.ok(json.body.record.deleted_at, 'the export says the record is in the recycle bin');
+  const trail = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'export_record' AND entity_id = ? ORDER BY seq").all(id) as Array<{ detail: string }>;
+  assert.deepEqual(trail.map((t) => t.detail), ['zip; 1 files', 'zip', 'json'], 'and the trail counts only files that were sent');
+
+  // The files were never removed: restored, the record shows and carries them again.
+  assert.equal((await post(diaz.token, `/api/records/trainings/${id}/restore`)).status, 200);
+  assert.equal((await files(diaz.token, 'trainings', id)).body.attachments.length, 1);
+  assert.deepEqual(await zipOf(), { listed: 1, carried: 1 });
+});
+
