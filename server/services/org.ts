@@ -150,7 +150,8 @@ export function removeMember(ctx: AppContext, userId: string, unitId: string, ac
     const instanceRolesEnded = endInstanceRoles ? endInstanceRolesOnDeparture(ctx, userId, orgOfUnit(ctx, unitId), actorId, reason) : [];
     // So does their personnel record there: supervisor, check-in, responsibilities, and anyone they supervised (ADR-0017).
     const personnel = endInstanceRoles ? endPersonnelOnDeparture(ctx, userId, orgOfUnit(ctx, unitId), actorId) : { responsibilitiesEnded: 0, supervisionsEnded: 0 };
-    return { roles, recordsFrozen, claimsReleased, instanceRolesEnded, leaderEnded, ...personnel };
+    // frozenAt: the moment its records carry as frozen, for whoever may give the membership back (the personnel feed).
+    return { roles, recordsFrozen, frozenAt, claimsReleased, instanceRolesEnded, leaderEnded, ...personnel };
   })();
 }
 

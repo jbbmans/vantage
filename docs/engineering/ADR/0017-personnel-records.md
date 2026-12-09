@@ -158,6 +158,21 @@ restores them, the billet while the unit still staffs it and the supervisor whil
 Instance. Ended responsibilities stay ended; a leader adds them again. The Marine's personal export (Settings → Your
 data) carries their personnel record, responsibilities and history.
 
+**What a person decided since the separation stands.** A leader may have seated the Marine again before the extract
+that undoes it: another billet, other dates, another supervisor, and only the roles they chose to give. The restore
+wrote the old billet, dates, supervisor, primary unit and roles over all of that. Now:
+
+- a unit the Marine is in again is left exactly as it is, and its old roles are not given back;
+- a unit they are not in comes back as it was;
+- with any seat of theirs already in the Unit Instance, the primary unit does not move and no Unit Instance role
+  returns by itself;
+- a supervisor or check-in named since is kept, and the one kept from before fills only what is empty, never making a
+  loop;
+- their records frozen as they left thaw either way. They are thawed by the moment each unit's removal froze them
+  (`removeMember` returns it); kept as the run's own time, that matched only by chance.
+
+The trail says how many memberships were restored and how many were held again and left as set (`personnel_restored`).
+
 ### 7. Bulk operations
 
 `POST /api/org/units/:unitId/personnel/bulk` changes up to 200 Marines in a unit and the units beneath it at once:

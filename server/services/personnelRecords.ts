@@ -159,7 +159,7 @@ function deepest(rows: MembershipRow[], tree: ReturnType<typeof unitTree>): Memb
  * The supervisors above a Marine in one Unit Instance, nearest first: ten deep for the chain a record shows, the whole
  * way up (`depth` Infinity) when checking for a loop.
  */
-function supervisorChain(ctx: AppContext, orgId: string, userId: string, depth = 10): string[] {
+export function supervisorChain(ctx: AppContext, orgId: string, userId: string, depth = 10): string[] {
   const out: string[] = [];
   const seen = new Set([userId]);
   let current: string | null = userId;

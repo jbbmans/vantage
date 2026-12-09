@@ -4,7 +4,7 @@ import { audit } from './audit.ts';
 import { badRequest } from '../lib/errors.ts';
 import { createHash } from 'node:crypto';
 import { addMember, claimUnit, primaryOrgOf, removeMember, setPrimaryUnit } from './org.ts';
-import { notePersonnelChanges, personnelMark } from './personnelRecords.ts';
+import { notePersonnelChanges, personnelMark, supervisorChain } from './personnelRecords.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { RECORD_TABLE_NAMES } from './records.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
@@ -400,8 +400,10 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
       // So does their personnel record there (ADR-0017): its supervisor and check-in are kept for the same restore.
       const record = db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(plan.orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined;
       const personnel = record && (record.supervisor_id || record.checked_in_on) ? record : null;
-      for (const m of held) removeMember(ctx, userId, m.unit_id, actorId, 'roster_separation');
-      const kept: RemovedMemberships = units.map((m, i) => (i === 0 ? { ...m, ...(orgRoles.length ? { orgRoles } : {}), ...(personnel ? { personnel } : {}) } : m));
+      // Each unit's records are frozen at the moment its removal gives them, which is what the restore thaws by: kept
+      // as this run's own time, it matched only when the two fell in the same millisecond.
+      const frozenAt = new Map(held.map((m) => [m.unit_id, removeMember(ctx, userId, m.unit_id, actorId, 'roster_separation').frozenAt]));
+      const kept: RemovedMemberships = units.map((m, i) => ({ ...m, frozen_at: frozenAt.get(m.unit_id) ?? m.frozen_at, ...(i === 0 ? { ...(orgRoles.length ? { orgRoles } : {}), ...(personnel ? { personnel } : {}) } : {}) }));
       db.prepare('UPDATE personnel_roster SET removed_units = ? WHERE org_id = ? AND edipi = ?').run(JSON.stringify(kept), plan.orgId, edipi);
       return held.length;
     };
@@ -410,9 +412,24 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
       if (!row?.removed_units) return;
       let removed: RemovedMemberships = [];
       try { const parsed = JSON.parse(row.removed_units); if (Array.isArray(parsed)) removed = parsed; } catch { /* nothing to restore */ }
+      // What a person has decided since the separation stands. A Marine a leader has seated again holds a seat with the
+      // billet, dates, primary unit and roles that leader gave: the restore once wrote the old ones over all of them, and
+      // gave back roles nobody had given again. So a unit they are in again is left exactly as it is; one they are not in
+      // comes back as it was; and with any seat of theirs already in the Unit Instance, neither the primary unit nor a
+      // Unit Instance role moves, and a supervisor or check-in named since is kept.
+      const heldAgain = new Set((db.prepare('SELECT um.unit_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE um.user_id = ? AND un.org_id = ?').all(userId, plan.orgId) as Array<{ unit_id: string }>).map((r) => r.unit_id));
+      const seatedAgain = heldAgain.size > 0;
+      let restored = 0; let left = 0;
       for (const m of removed) {
         if (!db.prepare('SELECT 1 FROM units WHERE id = ? AND org_id = ? AND active = 1').get(m.unit_id, plan.orgId)) continue;
-        addMember(ctx, userId, m.unit_id, { primary: Boolean(m.is_primary), billet: m.billet, reason: 'roster_restored' });
+        if (heldAgain.has(m.unit_id)) {
+          left += 1;
+          // Their own records there, frozen as they left, are theirs to edit again: nobody decides that by seating them.
+          for (const table of RECORD_TABLE_NAMES) db.prepare(`UPDATE ${table} SET frozen_at = NULL, updated_at = ? WHERE user_id = ? AND unit_id = ? AND frozen_at = ?`).run(at, userId, m.unit_id, m.frozen_at);
+          continue;
+        }
+        restored += 1;
+        addMember(ctx, userId, m.unit_id, { primary: Boolean(m.is_primary) && !seatedAgain, billet: m.billet, reason: 'roster_restored' });
         // The billet from the list, while the unit still staffs it, and the assignment dates come back with the membership.
         const billetId = m.billet_id && db.prepare('SELECT 1 FROM unit_billets WHERE id = ? AND org_id = ? AND active = 1 AND (unit_id IS NULL OR unit_id = ?)').get(m.billet_id, plan.orgId, m.unit_id) ? m.billet_id : null;
         // Dates kept out of order before 026 are not given back, which the database would refuse for the whole extract
@@ -423,7 +440,7 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
         }
         // The primary unit this organization's own extract moved away goes back with the rest, even when it went to another
         // Unit Instance meanwhile: giving back what the same feed took is not taking from another instance (ADR-0008).
-        if (m.is_primary) setPrimaryUnit(ctx, userId, m.unit_id);
+        if (m.is_primary && !seatedAgain) setPrimaryUnit(ctx, userId, m.unit_id);
         // The leadership the separation ended comes back while nobody has been named in their place. Otherwise the Unit
         // Leader role stays with whoever leads it now: it goes only with leading the unit.
         const unled = db.prepare('SELECT 1 FROM units WHERE id = ? AND owner_user_id IS NULL').get(m.unit_id);
@@ -435,9 +452,10 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
         for (const r of m.roles) db.prepare("INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) SELECT ?, id, unit_id, NULL, ?, ? FROM roles WHERE id = ? AND unit_id = ? AND (key IS NOT 'unit-leader' OR ?)").run(userId, at, r.expires_at, r.role_id, m.unit_id, leads ? 1 : 0);
         for (const table of RECORD_TABLE_NAMES) db.prepare(`UPDATE ${table} SET frozen_at = NULL, updated_at = ? WHERE user_id = ? AND unit_id = ? AND frozen_at = ?`).run(at, userId, m.unit_id, m.frozen_at);
       }
-      // Back in a unit of the Unit Instance, the roles the separation ended come back with them, unless one has run out.
+      // Back in a unit of the Unit Instance, the roles the separation ended come back with them, unless one has run out,
+      // or a leader seated them first: a Unit Instance role is then that Unit Instance's to give again.
       if (db.prepare('SELECT 1 FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE um.user_id = ? AND un.org_id = ? LIMIT 1').get(userId, plan.orgId)) {
-        for (const r of removed.flatMap((m) => m.orgRoles ?? [])) {
+        for (const r of seatedAgain ? [] : removed.flatMap((m) => m.orgRoles ?? [])) {
           if (r.expires_at && r.expires_at <= at) continue;
           const back = db.prepare('INSERT OR IGNORE INTO org_roles (org_id, user_id, role, granted_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(plan.orgId, userId, r.role, r.granted_by, r.expires_at, at).changes;
           if (back) audit(ctx, { actor_id: actorId, action: 'org_role_restored', entity: 'organization', entity_id: plan.orgId, org_id: plan.orgId, subject_id: userId, detail: `${r.role} (${ORG_ROLES[r.role]?.label ?? r.role}): ${plan.source}: back on the roster` });
@@ -446,14 +464,21 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
         // have named the returning Marine as a supervisor while they were away, so this makes no loop.
         const personnel = removed.find((m) => m.personnel)?.personnel;
         if (personnel) {
-          const supervisorId = personnel.supervisor_id && db.prepare('SELECT 1 FROM unit_members um JOIN units un ON un.id = um.unit_id JOIN users u ON u.id = um.user_id WHERE um.user_id = ? AND un.org_id = ? AND u.active = 1 LIMIT 1').get(personnel.supervisor_id, plan.orgId) ? personnel.supervisor_id : null;
-          db.prepare(`INSERT INTO personnel_records (org_id, user_id, supervisor_id, checked_in_on, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)
-              ON CONFLICT(org_id, user_id) DO UPDATE SET supervisor_id = excluded.supervisor_id, checked_in_on = excluded.checked_in_on, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
-            .run(plan.orgId, userId, supervisorId, personnel.checked_in_on, at, actorId);
+          const now_ = db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(plan.orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined;
+          const was = personnel.supervisor_id && db.prepare('SELECT 1 FROM unit_members um JOIN units un ON un.id = um.unit_id JOIN users u ON u.id = um.user_id WHERE um.user_id = ? AND un.org_id = ? AND u.active = 1 LIMIT 1').get(personnel.supervisor_id, plan.orgId) ? personnel.supervisor_id : null;
+          // One named since the separation stands; the one kept from before fills only what is still empty. The
+          // supervisor kept is never the Marine's own subordinate by now: supervisorChain is asked again.
+          const supervisorId = now_?.supervisor_id ?? (was && !supervisorChain(ctx, plan.orgId, was, Infinity).includes(userId) ? was : null);
+          const checkedIn = now_?.checked_in_on ?? personnel.checked_in_on;
+          if (supervisorId !== (now_?.supervisor_id ?? null) || checkedIn !== (now_?.checked_in_on ?? null)) {
+            db.prepare(`INSERT INTO personnel_records (org_id, user_id, supervisor_id, checked_in_on, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(org_id, user_id) DO UPDATE SET supervisor_id = excluded.supervisor_id, checked_in_on = excluded.checked_in_on, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+              .run(plan.orgId, userId, supervisorId, checkedIn, at, actorId);
+          }
         }
       }
       db.prepare('UPDATE personnel_roster SET removed_units = NULL WHERE org_id = ? AND edipi = ?').run(plan.orgId, edipi);
-      audit(ctx, { actor_id: actorId, action: 'personnel_restored', entity: 'personnel_roster', entity_id: edipi, subject_id: userId, org_id: plan.orgId, detail: `${plan.source}: back on the roster; ${removed.length} membership${removed.length === 1 ? '' : 's'} restored` });
+      audit(ctx, { actor_id: actorId, action: 'personnel_restored', entity: 'personnel_roster', entity_id: edipi, subject_id: userId, org_id: plan.orgId, detail: `${plan.source}: back on the roster; ${restored} membership${restored === 1 ? '' : 's'} restored${left ? `; ${left} held again and left as set` : ''}` });
     };
 
     const write = (row: RosterRow) => upsert.run({ ...row, org_id: plan.orgId, source: plan.source, row_hash: rowHash(row), at });
