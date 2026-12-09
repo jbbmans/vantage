@@ -62,6 +62,26 @@ anchor, and names the gap between two adjacent phases (`shared/fmra/lifecycle.ts
 | delivered − paid | **DOU**, delivered order unpaid | a receipt not yet paid |
 | travel obligation − paid | **OTO**, open travel obligation | a TDY obligation not yet liquidated |
 
+### An open commitment is not an unliquidated obligation
+
+They are two stages and never overlap. A commitment is an administrative reservation of allotted funds
+in anticipation of an obligation, and an obligation is a legally binding agreement or action that will
+result in outlays (DoD FMR Volume 3, Chapter 8, August 2023, paragraphs 2.1 and 3.1). An unliquidated
+obligation (ULO) is the part of an obligation that disbursements have not yet paid off (DoD FMR
+Glossary, September 2021, "Unliquidated Obligation Balance"). An amount is either committed and not yet
+obligated, or obligated and not yet paid, never both. So:
+
+- an **OCMT** is committed and not yet obligated, and is never a ULO;
+- **UDOU**, **DOU** and **OTO** are the kinds of ULO the reference teaches, told apart by what is still
+  missing: the delivery, the payment, the travel settlement.
+
+`shared/fmra/conditions.ts` holds this as `ULO_KEYS`, `isUlo` and `OPEN_STAGE`, and the glossary, the
+Conditions page of the Reference and the standard ULO report type say the same. Confirmed as the
+working definition by the product owner, a serving Financial Management Resource Analyst (3451), on
+2026-12-09 (audit finding FIN-001, which had asked whether every ULO is an OCMT: it is not). A Unit
+Instance that already had its report types keeps the description it was given for its ULO report; it
+is its own to edit.
+
 The diagnoser (`shared/fmra/diagnose.ts`, and Reference → Diagnose in the app) classifies the figures as
 the reference's eight classroom examples do (full or partial), flags abnormal shapes (a later phase
 larger than an earlier one, payment without delivery), and answers in the reference's order: observed

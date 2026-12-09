@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   diagnose, sourceExamples, describeError, ERROR_OPTIONS, METHODS, METHOD_KEYS, routeRequirement, trueAvailableBalance,
   NORMAL_CONDITIONS, UMT_ERRORS, ROUTES, GLOSSARY, searchGlossary, DISCREPANCIES, citeText, cite, PRINTED_THRESHOLDS,
+  NORMAL_KEYS, ULO, ULO_KEYS, OPEN_STAGE, REPORT_NOTES, isUlo,
 } from '../../shared/fmra/index.ts';
+import { STANDARD_ERROR_REPORT_TYPES } from '../../shared/errorReports.ts';
 
 test('the diagnoser classifies all eight of the reference’s numerical examples', () => {
   const examples = sourceExamples();
@@ -204,4 +206,36 @@ test('the reading of the figures is one sentence with one full stop', () => {
   assert.ok(two.ok);
   if (!two.ok) return;
   assert.ok(!/\.\.|\.;/.test(two.meaning), two.meaning);
+});
+
+test('an open commitment and an unliquidated obligation are two stages: UDOU, DOU and OTO are ULOs, and an OCMT never is', () => {
+  assert.deepEqual([...ULO_KEYS], ['udou', 'dou', 'oto']);
+  assert.deepEqual(NORMAL_KEYS.filter(isUlo), ['udou', 'dou', 'oto'], 'every condition after the obligation');
+  assert.equal(isUlo('ocmt'), false);
+  // They never overlap: what an OCMT leaves open is committed and not obligated, what a ULO leaves open is obligated.
+  assert.deepEqual(OPEN_STAGE, { ocmt: 'commitment', udou: 'obligation', dou: 'obligation', oto: 'obligation' });
+  for (const key of NORMAL_KEYS) assert.equal(isUlo(key), OPEN_STAGE[key] === 'obligation', key);
+  assert.equal(NORMAL_CONDITIONS.ocmt.formula, 'commitment − obligation', 'an OCMT is measured before any obligation');
+
+  // Said the same way wherever a reader meets the word.
+  const ulo = GLOSSARY.find((t) => t.term === 'ULO')!;
+  assert.match(ulo.meaning, /^Unliquidated obligation: the part of an obligation that disbursements have not yet paid off\./);
+  assert.match(ulo.meaning, /UDOU, DOU and OTO are its kinds/);
+  assert.match(ulo.meaning, /An open commitment \(OCMT\) is not a ULO/);
+  assert.doesNotMatch(ulo.meaning, /as the term is (often )?used at work/, 'no longer a hedge on usage: a definition with its source');
+  assert.deepEqual(ulo.see, ['UDOU', 'DOU', 'OTO', 'OCMT']);
+  assert.ok(searchGlossary('unliquidated').some((t) => t.term === 'ULO'));
+  const note = REPORT_NOTES.find((n) => n.text.includes('"ULO"'))!;
+  assert.match(note.text, /every one of them is a ULO/);
+  assert.match(note.text, /An open commitment \(OCMT\) is the stage before, and is never a ULO\./);
+  const report = STANDARD_ERROR_REPORT_TYPES.find((t) => t.code === 'ULO')!;
+  assert.match(report.description, /\(UDOU\).*\(DOU\).*\(OTO\)/);
+  assert.match(report.description, /An open commitment is not one, and has its own report\./);
+  assert.ok(STANDARD_ERROR_REPORT_TYPES.some((t) => t.code === 'OCMT'), 'which is that report');
+
+  // Where the definition comes from, and who confirmed it, by role and never by name.
+  assert.ok(ULO.sources.some((s) => /DoD FMR Volume 3, Chapter 8/.test(s)));
+  assert.ok(ULO.sources.some((s) => /DoD FMR Glossary/.test(s)));
+  assert.match(ULO.confirmed, /serving Financial Management Resource Analyst \(3451\), 2026-12-09/);
+  for (const key of NORMAL_KEYS) assert.match(ULO.standing[key], isUlo(key) ? /^A kind of ULO: / : /^Not a ULO: /, key);
 });

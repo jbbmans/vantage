@@ -120,10 +120,51 @@ export const NORMAL_CONDITIONS: Record<NormalKey, NormalCondition> = {
 
 export const NORMAL_LIST = NORMAL_KEYS.map((k) => NORMAL_CONDITIONS[k]);
 
+/**
+ * Which of the conditions are unliquidated obligations (ULO), and where each sits in the lifecycle.
+ *
+ * An open commitment and a ULO are two stages, and they never overlap. A commitment is an administrative reservation
+ * of funds ahead of an obligation, and what an OCMT leaves open is the part of it no obligation has covered yet. A ULO
+ * is the part of an obligation that disbursements have not paid off. An amount is therefore committed and not yet
+ * obligated, or obligated and not yet paid, never both: no OCMT is a ULO. UDOU, DOU and OTO are the kinds of ULO this
+ * reference teaches, told apart by what is still missing (the delivery, the payment, the travel settlement), and
+ * every one of them is a ULO.
+ *
+ * Sources: DoD FMR Volume 3, Chapter 8 (August 2023), paragraphs 2.1 (commitment) and 3.1 (obligation), and the DoD
+ * FMR Glossary (September 2021), "Unliquidated Obligation Balance". Confirmed as the working definition by the product
+ * owner, a serving Financial Management Resource Analyst (3451), on 2026-12-09.
+ */
+export const ULO_KEYS = ['udou', 'dou', 'oto'] as const;
+export type UloKey = (typeof ULO_KEYS)[number];
+export const isUlo = (key: string): key is UloKey => (ULO_KEYS as readonly string[]).includes(key);
+
+/** The stage whose amount is open: an OCMT waits on its obligation, every ULO on its payment. */
+export const OPEN_STAGE: Record<NormalKey, 'commitment' | 'obligation'> = { ocmt: 'commitment', udou: 'obligation', dou: 'obligation', oto: 'obligation' };
+
+export const ULO = {
+  abbr: 'ULO',
+  name: 'Unliquidated obligation',
+  definition: 'The part of an obligation that disbursements have not yet paid off.',
+  kinds: ULO_KEYS,
+  not: 'An open commitment (OCMT) is not a ULO. It is the stage before: committed, and not yet obligated.',
+  /** What the reference page says of each condition. */
+  standing: {
+    ocmt: 'Not a ULO: committed, and not yet obligated.',
+    udou: 'A kind of ULO: obligated, with the delivery and the payment still to come.',
+    dou: 'A kind of ULO: delivered, and not yet paid.',
+    oto: 'A kind of ULO: a travel obligation not yet paid.',
+  } satisfies Record<NormalKey, string>,
+  sources: [
+    'DoD FMR Volume 3, Chapter 8 (August 2023), paragraphs 2.1 and 3.1',
+    'DoD FMR Glossary (September 2021), Unliquidated Obligation Balance',
+  ],
+  confirmed: 'Confirmed as the working definition by the product owner, a serving Financial Management Resource Analyst (3451), 2026-12-09.',
+} as const;
+
 export const REPORT_NOTES = [
   { text: 'A dash in the book’s examples means no amount is shown. It is not automatically a database zero.', cite: cite('8.3', '100-102') },
   { text: 'Use a consistent document, line and accounting scope, and tell cumulative totals from remaining balances, before subtracting anything.', cite: cite('8.3', '100-102', 'editorial') },
-  { text: '"ULO" is often used at work for unliquidated obligations. The book teaches UDOU and DOU as distinct conditions; do not collapse every open obligation into "undelivered".', cite: cite('8.2', '99-102') },
+  { text: '"ULO" (unliquidated obligation) is the name over UDOU, DOU and OTO: every one of them is a ULO. The book teaches the three as distinct conditions, so do not collapse every open obligation into "undelivered". An open commitment (OCMT) is the stage before, and is never a ULO.', cite: cite('8.2', '99-102', 'editorial') },
   { text: 'Page 100 uses "MIPR Acknowledgement" for an OCMT tied to a MIPR not yet acknowledged. Read it as an unacknowledged-MIPR condition, not a separate financial phase.', cite: cite('8.3', '100', 'discrepancy') },
 ] as const;
 

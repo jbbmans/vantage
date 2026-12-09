@@ -10,7 +10,7 @@ import type { Rejection } from './api/common.ts';
 
 /** The standard kinds of report, offered to every Unit Instance. A Unit Instance keeps its own. */
 export const STANDARD_ERROR_REPORT_TYPES: ReadonlyArray<{ code: string; name: string; description: string }> = [
-  { code: 'ULO', name: 'Unliquidated obligations', description: 'Obligations not yet fully paid, as the term is used at work.' },
+  { code: 'ULO', name: 'Unliquidated obligations', description: 'Obligations not yet fully paid: undelivered orders (UDOU), delivered orders unpaid (DOU) and outstanding travel orders (OTO). An open commitment is not one, and has its own report.' },
   { code: 'OCMT', name: 'Open commitments', description: 'Requisition amounts not yet covered by an obligation.' },
   { code: 'UMT', name: 'Unmatched transactions', description: 'Payments that did not match or post to the intended record.' },
   { code: 'IOH', name: 'Invoices on hold', description: 'Invoices that know where to post but cannot yet satisfy the conditions to be paid.' },
