@@ -219,3 +219,38 @@ test('Vantage support cannot take over a platform owner’s sign-in', async () =
   assert.equal((await post(helper.token, `/api/platform/accounts/${rivera.id}/unlock`)).status, 200, 'an ordinary account they can help');
   assert.equal((await get(helper.token, '/api/platform/backup')).status, 403, 'and the service’s data is not support’s');
 });
+
+test('the structure file says who serves where and in which role, and nothing of anyone’s EDIPI or sign-in', async () => {
+  // register: structure-export-edipi. The file is "units, unit roles, members and who holds which role", a copy for the
+  // command's own files. Its members were the rows the Unit Manager console lists, less the email address: each still
+  // carried the Marine's EDIPI, when they last signed in, whether they have a second factor or a passkey, whether they
+  // are locked out or must change their password, and how many other commands they serve in.
+  const sql = app.ctx.db;
+  sql.prepare("UPDATE users SET edipi = '5100000777', totp_enabled = 1, must_change_password = 1, last_login_at = '2026-11-30T08:00:00.000Z', locked_until = '2999-01-01T00:00:00.000Z' WHERE id = ?").run(nguyen.id);
+  await enroll(app, g1lead.token, 'G1', nguyen.id);
+  try {
+    const exported = await get(op.token, '/api/orgs/G8/export');
+    assert.equal(exported.status, 200, JSON.stringify(exported.body).slice(0, 200));
+    assert.equal(exported.body.format, 'vantage-organization/1');
+    const member = exported.body.members.find((m: { id: string }) => m.id === nguyen.id);
+    assert.deepEqual(Object.keys(member).sort(), ['active', 'first_name', 'id', 'last_name', 'rank_abbr', 'units', 'username'], 'who they are, and where they serve');
+    assert.deepEqual(member.units.map((u: { unit_id: string }) => u.unit_id), ['G8'], 'in which unit of this Unit Instance, and no other command’s');
+    assert.match(member.units[0].roles, /\bMarine\b/, 'and in which roles there');
+    // Nowhere in the file, under any name.
+    const keys = new Set<string>();
+    const walk = (v: unknown) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); } };
+    walk(exported.body);
+    for (const k of ['edipi', 'email', 'last_login_at', 'totp_enabled', 'must_change_password', 'locked_until', 'passkeys', 'other_orgs', 'password_hash']) assert.ok(!keys.has(k), `the file has no ${k}`);
+    const text = JSON.stringify(exported.body);
+    assert.ok(!text.includes('5100000777'), 'no EDIPI');
+    assert.ok(!text.includes('2026-11-30T08:00:00.000Z') && !text.includes('2999-01-01'), 'no sign-in time, no lockout');
+    assert.ok(text.includes('"members"') && exported.body.members.length >= 3 && exported.body.units.length >= 1 && exported.body.roles.length >= 1 && exported.body.organization_roles.length >= 1, 'and it is still the structure');
+    // The console's own list, which a Unit Manager works from on screen, is unchanged: it is not a file.
+    const onScreen = (await get(op.token, '/api/orgs/G8/members')).body.members.find((m: { id: string }) => m.id === nguyen.id);
+    assert.equal(onScreen.totp_enabled, 1);
+    assert.equal(onScreen.other_orgs, 1);
+  } finally {
+    sql.prepare('UPDATE users SET totp_enabled = 0, must_change_password = 0, locked_until = NULL WHERE id = ?').run(nguyen.id);
+  }
+});
+

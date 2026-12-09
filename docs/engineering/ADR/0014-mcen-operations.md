@@ -249,7 +249,10 @@ against them is the audit trail copied off the host as it is written (ADR-0013 Â
 **Data:** one Unit Instance's, unit's or person's data, for its own use. Each entry says what it holds, who
 takes it and that it restores nothing:
 
-- the Unit Instance's structure, roster, configuration and audit trail;
+- the Unit Instance's structure, roster, configuration and audit trail. The structure file names each member by who
+  they are and where they serve (name, rank, username, account active or not, units with billet and roles), field by
+  field (`exportOrganization`): it is not the console's member list, so it holds no EDIPI, email address, sign-in
+  details (last sign-in, second factor, passkeys, lockout) or count of other commands;
 - the platform audit trail;
 - the account roster and personnel feed imports;
 - a unit's shared work, the personal export, reports;

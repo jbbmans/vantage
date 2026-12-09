@@ -383,6 +383,12 @@ export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string
  * The organization's structure, for its own records: units, unit roles, members and who holds which role. Shared work
  * is not in it: that is exported unit by unit, by people whose unit role allows it, so the export cannot be a way
  * around the rule that organization roles do not read records.
+ *
+ * A member is who they are and where they serve: their name, rank, username, whether the account is active, and their
+ * units with billet and roles. The file took the rows the Unit Manager console lists, so it also carried each Marine's
+ * EDIPI and how they sign in (last sign-in, second factor, passkeys, lockout, a forced password change) and how many
+ * other commands they serve in. None of that is structure, and a file leaves the service: it is named here field by
+ * field, so a column added to the console's list is not added to the file.
  */
 export function exportOrganization(ctx: AppContext, orgId: string) {
   const org = getOrg(ctx, orgId);
@@ -395,7 +401,7 @@ export function exportOrganization(ctx: AppContext, orgId: string) {
     units: orgUnits(ctx, orgId),
     roles: (ctx.db.prepare('SELECT id, unit_id, key, name, description, position, permissions, is_default FROM roles WHERE unit_id IN (SELECT value FROM json_each(?)) ORDER BY unit_id, position DESC').all(unitIds) as Array<{ permissions: number } & Record<string, unknown>>)
       .map((r) => ({ ...r, permission_names: listPermissions(r.permissions) })),
-    members: allOrgMembers(ctx, orgId).map(({ email: _e, ...m }) => m),
+    members: allOrgMembers(ctx, orgId).map((m) => ({ id: m.id, username: m.username, first_name: m.first_name, last_name: m.last_name, rank_abbr: m.rank_abbr, active: m.active, units: m.units })),
     organization_roles: orgRoleHolders(ctx, orgId),
   };
 }
