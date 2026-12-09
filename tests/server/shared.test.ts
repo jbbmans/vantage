@@ -344,6 +344,29 @@ test('csv formula protection is added on export and removed again on import', ()
   assert.equal(records[0].title, '-40 ULOs deobligated');
 });
 
+test('a message on the screen is never printed with the page under it', async () => {
+  // register: toast-prints. The messages float over every page, the print pages included: one still up when a
+  // worksheet or a report was printed (the counseling print page says "Downloaded ..." after its PDF) went on the paper.
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../src/styles/index.css', import.meta.url), 'utf8');
+  const toast = readFileSync(new URL('../../src/components/ui/toast.tsx', import.meta.url), 'utf8');
+  // What prints is decided in the print rules: there, .no-print is taken off the page, and nothing puts it back.
+  const printRules = [...css.matchAll(/@media print\s*\{/g)].map((m) => {
+    let depth = 1; let i = m.index + m[0].length;
+    for (; i < css.length && depth; i++) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; }
+    return css.slice(m.index + m[0].length, i - 1);
+  });
+  assert.ok(printRules.some((r) => /(^|[\s}])\.no-print\s*\{\s*display:\s*none\s*!important;?\s*\}/.test(r)), 'print takes .no-print off the page');
+  assert.ok(!printRules.some((r) => /\.no-print[^{}]*\{[^}]*display:\s*(?!none)\S/.test(r)), 'and no print rule shows it again');
+  // The one place every message is drawn carries that class on its container, so none of them can print.
+  const containers = [...toast.matchAll(/<div[^>]*aria-live="polite"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(containers.length, 1, 'the messages have one container');
+  assert.match(containers[0], /className="(?:[^"]* )?no-print(?: [^"]*)?"/, 'and it is not printed');
+  assert.match(containers[0], /fixed/, 'it floats over the page, which is why it would print on it');
+  // Nothing else in the app draws a message of its own.
+  assert.equal([...toast.matchAll(/role=\{t\.kind === 'error' \? 'alert' : 'status'\}/g)].length, 1);
+});
+
 test('every colour choice has a palette for light and dark, and every palette is offered', async () => {
   const { readFileSync } = await import('node:fs');
   const { ACCENTS } = await import('../../shared/constants.ts');

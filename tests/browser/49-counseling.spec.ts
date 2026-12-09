@@ -186,6 +186,8 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
 
   await printed.emulateMedia({ media: 'print' });
   await expect(printed.getByRole('toolbar', { name: 'Print' })).toBeHidden();
+  // A message still on the screen ("Downloaded ...") is not printed with the worksheet.
+  expect(await printed.evaluate(() => getComputedStyle(document.querySelector('[data-toasts]')!).display), 'messages are not printed').toBe('none');
   // The handling line heads and foots every printed page, as the PDF's does.
   const frame = await printed.evaluate(() => ({
     head: getComputedStyle(document.querySelector('.cw .report-frame > thead')!).display,
