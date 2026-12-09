@@ -5,7 +5,7 @@ import {
 import type { AppContext } from '../context.ts';
 import { now } from '../lib/ids.ts';
 import { hmac, sha256 } from '../lib/crypto.ts';
-import { forbidden } from '../lib/errors.ts';
+import { forbidden, HttpError } from '../lib/errors.ts';
 
 /** A passkey is used on the application and on the Unit Manager console, wherever each one lives. */
 const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console])];
@@ -58,6 +58,17 @@ export async function registrationOptions(ctx: AppContext, user: { id: string; u
 }
 
 /**
+ * Why a passkey does not fit the instance's profile, or null (register: c35-passkey-profile-and-removal). Under
+ * device-bound, a passkey its provider can copy to other devices is refused whether or not it has been copied yet:
+ * the authenticator says which it is (the backup-eligible flag), and that never changes for a credential.
+ */
+export function passkeyProfileProblem(profile: 'any' | 'device-bound', passkey: { deviceType: string | null; backedUp: boolean }): string | null {
+  if (profile !== 'device-bound') return null;
+  if (passkey.deviceType === 'multiDevice' || passkey.backedUp) return 'This instance takes only a passkey that stays on the device that made it, such as a security key. That one can be copied to other devices by its provider.';
+  return null;
+}
+
+/**
  * Saves a new passkey once its response verifies. `stillAllowed` runs after that wait and before anything is written: the
  * caller's check that the session that asked is still live and still confirmed (ADR-0035). It throws to refuse.
  */
@@ -69,6 +80,8 @@ export async function completeRegistration(ctx: AppContext, userId: string, resp
   });
   if (!verification.verified || !verification.registrationInfo) throw new Error('The passkey could not be verified.');
   const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+  const unfit = passkeyProfileProblem(ctx.config.security.passkeyProfile, { deviceType: credentialDeviceType, backedUp: credentialBackedUp });
+  if (unfit) throw new HttpError(400, unfit, 'passkey_profile');
   stillAllowed?.();
   ctx.db.prepare(
     `INSERT INTO passkeys (id, user_id, public_key, counter, transports, device_type, backed_up, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -107,6 +120,9 @@ export async function completeAuthentication(ctx: AppContext, response: Authenti
   const row = ctx.db.prepare('SELECT * FROM passkeys WHERE id = ?').get(response.id) as PasskeyRow | undefined;
   if (!row) throw new Error('That passkey is not registered here.');
   if (pending.userId && pending.userId !== row.user_id) throw new Error('That passkey belongs to a different account.');
+  // One registered before the profile was set, or under another, signs in no longer.
+  const unfit = passkeyProfileProblem(ctx.config.security.passkeyProfile, { deviceType: row.device_type, backedUp: Boolean(row.backed_up) });
+  if (unfit) throw new Error(unfit);
   // The account's authentication epoch as this proof begins (ADR-0035): the session it opens must still be under it.
   const epoch = (ctx.db.prepare('SELECT auth_epoch FROM users WHERE id = ?').get(row.user_id) as { auth_epoch: number } | undefined)?.auth_epoch ?? -1;
   const verification = await verifyAuthenticationResponse({
@@ -114,8 +130,12 @@ export async function completeAuthentication(ctx: AppContext, response: Authenti
     credential: { id: row.id, publicKey: new Uint8Array(row.public_key), counter: row.counter, transports: JSON.parse(row.transports || '[]') },
   });
   if (!verification.verified) throw new Error('The passkey could not be verified.');
+  // What the authenticator says of itself now is what is kept, and what the profile is held against.
+  const { newCounter, credentialDeviceType, credentialBackedUp } = verification.authenticationInfo;
+  const nowUnfit = passkeyProfileProblem(ctx.config.security.passkeyProfile, { deviceType: credentialDeviceType, backedUp: credentialBackedUp });
   // A passkey removed while it was being checked opens nothing.
-  const kept = ctx.db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ? AND user_id = ?').run(verification.authenticationInfo.newCounter, now(), row.id, row.user_id).changes;
+  const kept = ctx.db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ?, device_type = ?, backed_up = ? WHERE id = ? AND user_id = ?').run(newCounter, now(), credentialDeviceType, credentialBackedUp ? 1 : 0, row.id, row.user_id).changes;
+  if (nowUnfit) throw new Error(nowUnfit);
   if (kept !== 1) throw new Error('That passkey was removed. Sign in another way.');
   return { userId: row.user_id, passkeyId: row.id, epoch };
 }

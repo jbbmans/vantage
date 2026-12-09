@@ -11,7 +11,7 @@ import { withPersonnelNote } from '../services/personnelRecords.ts';
 import { hashPassword, verifyPassword, encryptSecret, decryptSecret, sha256 } from '../lib/crypto.ts';
 import { secretsOf } from '../lib/keys.ts';
 import { assertNotLocked, recordFailure, clearFailures } from '../auth/lockout.ts';
-import { assertConfirmedProof, assertProofCurrent, credentialsChanged, invalidateUserSessions, listSessions, liveSession, revokeSessionByPrefix, sessionRef, SESSION_COOKIE, SIGNED_IN_COOKIE } from '../auth/sessions.ts';
+import { endSessionsOpenedBy, assertConfirmedProof, assertProofCurrent, credentialsChanged, invalidateUserSessions, listSessions, liveSession, revokeSessionByPrefix, sessionRef, SESSION_COOKIE, SIGNED_IN_COOKIE } from '../auth/sessions.ts';
 import { generateTotpSecret, otpauthUrl, matchTotp, generateRecoveryCodes } from '../auth/totp.ts';
 import { assertMayRemoveFactor } from '../auth/staffFactor.ts';
 import { assertPasskeysUsedHere, registrationOptions, completeRegistration, listPasskeys, deletePasskey } from '../auth/passkeys.ts';
@@ -357,7 +357,9 @@ meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
 meRouter.delete('/passkeys/:id', requireSudo, wrap((req, res) => {
   assertMayRemoveFactor(req.ctx, req.user.id, 'passkey');
   if (!deletePasskey(req.ctx, req.user.id, String(req.params.id))) throw notFound('No such passkey.');
-  audit(req.ctx, { actor_id: req.user.id, action: 'passkey_removed', ip: clientIp(req) });
+  // Sessions a passkey opened end with it; the one making the change stays (register: c35-passkey-profile-and-removal).
+  const ended = endSessionsOpenedBy(req.ctx, req.user.id, 'passkey', req.sessionId);
+  audit(req.ctx, { actor_id: req.user.id, action: 'passkey_removed', detail: ended ? `${ended} session${ended === 1 ? '' : 's'} a passkey opened ended` : null, ip: clientIp(req) });
   res.json({ ok: true, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyRemoved);
 }));
 

@@ -180,6 +180,8 @@ export interface SecurityConfig {
   browserBackups: boolean;
   /** Whether Vantage staff must hold a second factor to sign in and may not remove their last one (VANTAGE-SEC-002). */
   staffSecondFactor: boolean;
+  /** 'device-bound' refuses a passkey its provider can copy to other devices (a synced passkey). */
+  passkeyProfile: 'any' | 'device-bound';
 }
 
 function readSecurityConfig(env: NodeJS.ProcessEnv, production: boolean, test: boolean, profile: DeploymentProfile): SecurityConfig {
@@ -190,6 +192,10 @@ function readSecurityConfig(env: NodeJS.ProcessEnv, production: boolean, test: b
   if (!['off', 'dod', 'custom'].includes(banner)) throw new Error('VANTAGE_CONSENT_BANNER must be off, dod, or custom.');
   const consentText = String(env.VANTAGE_CONSENT_TEXT || '').trim();
   if (banner === 'custom' && !consentText) throw new Error('VANTAGE_CONSENT_BANNER=custom needs the notice in VANTAGE_CONSENT_TEXT.');
+  // Which passkeys an instance takes (register: c35-passkey-profile-and-removal). On MCEN, only one that stays on the
+  // device that made it; elsewhere any, unless said.
+  const passkeyProfile = (env.VANTAGE_PASSKEY_PROFILE || (profile === 'mcen' ? 'device-bound' : 'any')).trim().toLowerCase();
+  if (!['any', 'device-bound'].includes(passkeyProfile)) throw new Error('VANTAGE_PASSKEY_PROFILE must be any or device-bound.');
   return {
     passwordIterations,
     lockoutAttempts: envInt(env, 'VANTAGE_LOCKOUT_ATTEMPTS', 3, 1, 100),
@@ -201,6 +207,7 @@ function readSecurityConfig(env: NodeJS.ProcessEnv, production: boolean, test: b
     browserBackups: envBool(env, 'VANTAGE_BROWSER_BACKUPS', false),
     // On everywhere; off only to recover a staff account that has lost every factor.
     staffSecondFactor: envBool(env, 'VANTAGE_STAFF_SECOND_FACTOR', true),
+    passkeyProfile: passkeyProfile as SecurityConfig['passkeyProfile'],
   };
 }
 
