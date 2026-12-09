@@ -636,3 +636,38 @@ test('an amount’s float noise beyond the cent is the cent it stands for, and a
   assert.deepEqual(notes, [['1.005', 'decimals'], ['2.675', 'decimals'], ['1.115', 'decimals'], ['lots', 'unreadable']]);
 });
 
+test('a type a report has been filed under keeps its code and name, so a filed report keeps the type it was filed as', async () => {
+  // register: type-recode-relabels-history. A report names its type by the type's row, and reports are kept as they
+  // stood. A new code or name on that row relabelled every report already filed under it.
+  const typeOf = (id: string) => errorReportTypesOf(app.ctx, 'G8').find((t) => t.id === id)!;
+  const change = (id: string, body: Record<string, unknown>) => patch(op.token, `/api/orgs/G8/error-report-types/${id}`, body);
+
+  // A type nothing has been filed under is renamed and re-coded freely.
+  const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Travel holds', code: 'TRVL', description: 'Travel orders not settled.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.id as string;
+  const renamed = await change(id, { code: 'TVL', name: 'Travel order holds' });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+  assert.deepEqual([renamed.body.code, renamed.body.name], ['TVL', 'Travel order holds']);
+
+  // Once a report is filed under it, the report is a TVL report for good.
+  const filed = await fileReport(nco.token, 'TVL first.csv', [HEAD, 'T1,1,Order not settled,Unmatched,40.00,,Open,,G8'].join('\n'), { type_id: id });
+  for (const body of [{ code: 'OCMT-2' }, { name: 'Open commitments, old' }, { code: 'X1', name: 'Something else' }]) {
+    const res = await change(id, body);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'type_in_use');
+    assert.match(res.body.error, /^Reports have been filed as TVL \(Travel order holds\), and a filed report keeps the type it was filed as\. Retire this type and add another/);
+  }
+  assert.deepEqual([typeOf(id).code, typeOf(id).name], ['TVL', 'Travel order holds']);
+  // What it says about itself, and whether it is in use, are still a Unit Manager's to change. So is saying the same again.
+  const described = await change(id, { description: 'Travel orders with no settlement against them yet.' });
+  assert.equal(described.status, 200, JSON.stringify(described.body));
+  assert.equal(described.body.description, 'Travel orders with no settlement against them yet.');
+  assert.equal((await change(id, { code: 'tvl', name: ' Travel order holds ' })).status, 200, 'the same code and name, as they are compared');
+  assert.equal((await change(id, { active: false })).status, 200);
+  assert.equal((await change(id, { active: true })).status, 200);
+
+  // A withdrawn report is still a filed one: it is kept, and keeps what it was filed as.
+  assert.equal((await post(nco.token, `/api/error-reports/snapshots/${filed.id}/withdraw`, { reason: 'Filed under the wrong type' })).status, 200);
+  assert.equal((await change(id, { name: 'Travel' })).body.code, 'type_in_use');
+});

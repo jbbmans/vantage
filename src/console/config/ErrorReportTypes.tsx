@@ -35,7 +35,7 @@ export function ErrorReportTypes({ org }: { org: OrgSummary }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="max-w-2xl text-sm text-ink-2">Each unit files these reports under Work → Error reports, and compares each one with the report before it. Retiring a type keeps every report filed under it.</p>
+        <p className="max-w-2xl text-sm text-ink-2">Each unit files these reports under Work → Error reports, and compares each one with the report before it. Retiring a type keeps every report filed under it. Once a report is filed under a type, its name and code stay as they are, so the report keeps the type it was filed as: for a different report, retire the type and add another.</p>
         {can('org.config') && <span className="ml-auto flex flex-wrap gap-2">
           {missing.length > 0 && <Button size="sm" onClick={() => act(`Added ${missing.length} error report types.`, () => api.orgAddStandardErrorReportTypes(org.id), refresh)}>Add the standard list</Button>}
           <Button size="sm" variant="primary" onClick={() => setEditing({ code: '', name: '', description: '' })}><Plus className="h-4 w-4" />New error report type</Button>

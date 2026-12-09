@@ -36,6 +36,13 @@ transactions), IOH (invoices on hold) and SYNC (sync errors). An instance with n
 opens its error reports or its configuration; the audit entry names no one. Unit Managers add their own kinds for future
 categories.
 
+**A filed report keeps the type it was filed as.** A report names its type by the type's row, so a new code or name on
+that row would relabel every report already filed under it. Once a report has been filed under a type, a withdrawn one
+included, the type's code and name are fixed (`saveErrorReportType`, 409 `type_in_use`); its description and whether it
+is in use still change. A different report is another type: the old one is retired and keeps its series. Keeping the
+label on each report instead was the alternative; it needs two columns on `error_snapshots` and lets one series run
+under two names, and it was not done.
+
 ### 2. A report is filed from an upload, as it stood on its day
 
 The file goes through the intake's own upload (`/api/work/sources`), scan, reader and identifier rules, so every limit

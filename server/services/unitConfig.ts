@@ -198,6 +198,15 @@ export function saveErrorReportType(ctx: AppContext, actor: Pick<SessionUser, 'i
   };
   const at = now();
   const rowId = id ?? newId();
+  // A filed report keeps the type it was filed as. Reports are kept as they stood and name their type by this row, so a
+  // new code or name here would relabel every one of them. Once one is filed, a withdrawn one included, the type's code
+  // and name are fixed; what it says about itself and whether it is in use are not. A different report is another type.
+  if (before && (next.code !== before.code || next.name !== before.name) && ctx.db.prepare('SELECT 1 FROM error_snapshots WHERE type_id = ? LIMIT 1').get(rowId)) {
+    const fixed = 'Fixed once a report is filed.';
+    throw conflict(`Reports have been filed as ${before.code} (${before.name}), and a filed report keeps the type it was filed as. Retire this type and add another for reports from now on.`, 'type_in_use', {
+      fieldErrors: { ...(next.code !== before.code ? { code: fixed } : {}), ...(next.name !== before.name ? { name: fixed } : {}) },
+    });
+  }
   try {
     if (before) ctx.db.prepare('UPDATE error_report_types SET code = ?, name = ?, description = ?, active = ?, updated_at = ? WHERE id = ?').run(next.code, next.name, next.description, next.active, at, rowId);
     else ctx.db.prepare('INSERT INTO error_report_types (id, org_id, code, name, description, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)').run(rowId, orgId, next.code, next.name, next.description, actor.id, at, at);
