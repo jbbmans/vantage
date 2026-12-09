@@ -81,6 +81,8 @@ const HOST_META = [
   'database_id', 'upgrade_history', 'restore_history', 'drill_history',
   // What the scheduled upkeep last found in this file (ADR-0042).
   'database_upkeep',
+  // Which server holds this database now (server/db/writerLease.ts).
+  'writer_lease',
 ] as const;
 
 /**
