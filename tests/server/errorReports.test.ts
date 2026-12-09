@@ -8,7 +8,7 @@ import { PERMISSIONS } from '../../shared/permissions.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
 import { primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import {
-  STANDARD_ERROR_REPORT_TYPES, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
+  FLAG_LABELS, STANDARD_ERROR_REPORT_TYPES, STANDING_LABELS, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
   type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type SeriesHistory, type SnapshotRow,
 } from '../../shared/errorReports.ts';
 
@@ -708,5 +708,42 @@ test('a damaged workbook is refused in words, in a preview, at filing and in a w
   const whole = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC whole.xlsx', good, { type_id: sync.id }));
   assert.equal(whole.status, 200, JSON.stringify(whole.body));
   assert.equal(whole.body.rows, 400);
+});
+
+test('an amount that could not be read on one of two reports is not a change of amount, so the net change is only of amounts known on both', () => {
+  // register: net-change-unknown-as-zero. A missing amount was compared as a different amount and then summed as $0,
+  // so the net change reported the whole of the other report's figure.
+  const before = [row('A', { amount_cents: 1000 }), row('B', { amount_cents: null }), row('C', { amount_cents: 75000 }), row('D', { amount_cents: null }), row('E', { amount_cents: 500 })];
+  const after = [row('A', { amount_cents: 900 }), row('B', { amount_cents: 50000 }), row('C', { amount_cents: null }), row('D', { amount_cents: null }), row('E', { amount_cents: 500 })];
+  const compared = compareRows(before, after, new Set(['A', 'B', 'C', 'D', 'E']));
+  const by = Object.fromEntries(compared.map((r) => [r.key, r.flags]));
+  assert.deepEqual(by, { A: ['amount_changed'], B: [], C: [], D: [], E: [] }, 'only A has a different amount on both');
+  const facts = { firstOpenOn: new Map<string, string>(), persistent: new Set<string>(), recurring: new Set<string>(), persistentKnown: false };
+  const changed = summarize(compared, { before: '2026-09-24', after: '2026-10-01' }, facts).figures.find((f) => f.id === 'amount_changed')!;
+  assert.deepEqual([changed.value, changed.cents], [1, -100], 'not 1,000.00 - 900.00 + 500.00 - 750.00');
+  assert.match(FLAG_LABELS.amount_changed.hint, /an amount on both/i, 'and the figure says what it counts');
+  // The amounts themselves still show beside each row, read or not.
+  assert.deepEqual(compared.find((r) => r.key === 'B')!.after!.amount_cents, 50000);
+});
+
+test('New is an error on no report up to the earlier one, which is what it counts when the two reports are not next to each other', () => {
+  // register: new-standing-hint-wrong-for-span. Against an older report, an error first seen on a report in between
+  // is New. The words said "on no earlier report of this series", which was not true of it.
+  const r1 = [row('A')];
+  const r3 = [row('A'), row('M'), row('N')];
+  // `seen` is every identifier on any report up to and including the earlier one (R1). M first appeared on R2.
+  const compared = compareRows(r1, r3, new Set(['A']));
+  const by = Object.fromEntries(compared.map((r) => [r.key, r.standing]));
+  assert.deepEqual(by, { A: 'still_open', M: 'new', N: 'new' });
+  assert.doesNotMatch(STANDING_LABELS.new.hint, /no earlier report/);
+  assert.match(STANDING_LABELS.new.hint, /up to the earlier one/);
+  // Reopened says the same of where it was seen: on the earlier report, closed, or on one before it.
+  const back = compareRows([row('C', { closed: true, status: 'Closed' })], [row('C'), row('F')], new Set(['C', 'F']));
+  assert.deepEqual(Object.fromEntries(back.map((r) => [r.key, r.standing])), { C: 'reopened', F: 'reopened' });
+  assert.match(STANDING_LABELS.reopened.hint, /on that report, closed, or on one before it/);
+  // The figure and the drill carry the same words.
+  const facts = { firstOpenOn: new Map<string, string>(), persistent: new Set<string>(), recurring: new Set<string>(), persistentKnown: false };
+  const figure = summarize(compared, { before: '2026-09-17', after: '2026-10-01' }, facts).figures.find((f) => f.id === 'new')!;
+  assert.deepEqual([figure.value, figure.hint], [2, STANDING_LABELS.new.hint]);
 });
 

@@ -103,13 +103,16 @@ export const CHANGE_FLAGS = ['amount_changed', 'owner_changed', 'status_changed'
 export type ChangeFlag = (typeof CHANGE_FLAGS)[number];
 
 export const STANDING_LABELS: Record<Standing, { label: string; hint: string }> = {
-  new: { label: 'New', hint: 'Open now, and on no earlier report of this series' },
+  // "Earlier" is the report compared against, which need not be the one just before: an error first seen on a report
+  // between the two is New to this comparison, so the words speak of reports up to the earlier one, not of every
+  // report before this one.
+  new: { label: 'New', hint: 'Open now, and on no report of this series up to the earlier one' },
   still_open: { label: 'Still open', hint: 'Open on both reports' },
-  reopened: { label: 'Reopened', hint: 'Open now, not open on the earlier report, but on a report before it' },
+  reopened: { label: 'Reopened', hint: 'Open now and not open on the earlier report, though it was on that report, closed, or on one before it' },
   resolved: { label: 'Resolved', hint: 'Open on the earlier report; gone, or closed, now' },
 };
 export const FLAG_LABELS: Record<ChangeFlag, { label: string; hint: string }> = {
-  amount_changed: { label: 'Amount changed', hint: 'On both reports, with a different amount' },
+  amount_changed: { label: 'Amount changed', hint: 'On both reports, with an amount on both that differs' },
   owner_changed: { label: 'Owner changed', hint: 'On both reports, held by someone else' },
   status_changed: { label: 'Status changed', hint: 'On both reports, with a different status' },
 };
@@ -135,7 +138,9 @@ export function compareRows(before: readonly SnapshotRow[], after: readonly Snap
       : openBefore ? 'resolved' : null;
     const flags: ChangeFlag[] = [];
     if (a && b) {
-      if (a.amount_cents !== b.amount_cents) flags.push('amount_changed');
+      // An amount that could not be read on one of the reports is not known to have changed: counted as a change it
+      // would be summed as $0, and the net change would report the whole of the other figure.
+      if (a.amount_cents != null && b.amount_cents != null && a.amount_cents !== b.amount_cents) flags.push('amount_changed');
       if (normalOwner(a.owner) !== normalOwner(b.owner)) flags.push('owner_changed');
       if (normalStatus(a.status) !== normalStatus(b.status)) flags.push('status_changed');
     }
@@ -312,7 +317,7 @@ export function summarize(compared: readonly ComparedRow[], at: { before: string
       open('still_open', STANDING_LABELS.still_open.label, STANDING_LABELS.still_open.hint),
       open('reopened', STANDING_LABELS.reopened.label, STANDING_LABELS.reopened.hint),
       open('resolved', STANDING_LABELS.resolved.label, `${STANDING_LABELS.resolved.hint}. Valued as the earlier report had it`),
-      { id: 'amount_changed', label: FLAG_LABELS.amount_changed.label, kind: 'count', value: counts.amount_changed, cents: changedBy, drill: 'amount_changed', hint: 'The dollar figure is the net change' },
+      { id: 'amount_changed', label: FLAG_LABELS.amount_changed.label, kind: 'count', value: counts.amount_changed, cents: changedBy, drill: 'amount_changed', hint: 'The dollar figure is the net change, of amounts read on both reports' },
       { id: 'owner_changed', label: FLAG_LABELS.owner_changed.label, kind: 'count', value: counts.owner_changed, cents: after(sets.owner_changed), drill: 'owner_changed', hint: FLAG_LABELS.owner_changed.hint },
       { id: 'status_changed', label: FLAG_LABELS.status_changed.label, kind: 'count', value: counts.status_changed, cents: after(sets.status_changed), drill: 'status_changed', hint: FLAG_LABELS.status_changed.hint },
       { id: 'resolution_rate', label: 'Resolution rate', kind: 'percent', value: counts.before ? round1((counts.resolved / counts.before) * 100) : null, drill: 'resolved', hint: 'Resolved, of those open on the earlier report' },

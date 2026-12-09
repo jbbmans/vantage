@@ -89,13 +89,14 @@ chosen. For each identifier:
 
 | Standing | Meaning |
 | --- | --- |
-| New | Open now, and on no earlier report of the series |
+| New | Open now, and on no report of the series up to the earlier one. Against a report that is not the one just before, an error first seen on a report in between is New to that comparison |
 | Still open | Open on both |
-| Reopened | Open now, not open on the earlier report, but on some report before it (open or closed) |
+| Reopened | Open now and not open on the earlier report, though it was on that report, closed, or on one before it (open or closed) |
 | Resolved | Open on the earlier report; gone, or closed, now |
 
-Flags on an identifier on both reports: **amount changed**, **owner changed** (compared without case, spacing or
-punctuation) and **status changed**. A row closed on both has no standing, but its flags still count.
+Flags on an identifier on both reports: **amount changed** (an amount on both, and different: one that could not be
+read on either report is not known to have changed, and is left out of the net change), **owner changed** (compared
+without case, spacing or punctuation) and **status changed**. A row closed on both has no standing, but its flags still count.
 
 The figures (`summarize` in `shared/errorReports.ts`):
 
