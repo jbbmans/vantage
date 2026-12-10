@@ -3,6 +3,7 @@ import { Button, Input } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NoticeList } from '@/components/AnnouncementBanner';
+import { Mark } from '@/components/Logo';
 import { appHref } from '@/lib/links';
 import { AuthTopBar, BrandPanel, TrustLine } from './login/AuthFrame';
 import { ConsentForm, MfaForm, OrganizationSignIn, PasswordSignIn } from './login/SignInForms';
@@ -69,8 +70,8 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
       <main className="auth-stage">
         <section className="auth-shell" aria-labelledby="auth-heading">
           <div className={cn('auth-brand-lockup', !(status?.displayName && status.displayName !== 'Vantage') && 'auth-brand-lockup-default')}>
-            <div className="auth-mark-wrap"><img src="/mark.svg" alt="" /></div>
-            <p>{status?.displayName && status.displayName !== 'Vantage' ? status.displayName : 'VANTAGE'}</p>
+            <div className="auth-mark-wrap"><Mark size={40} /></div>
+            <p>{status?.displayName && status.displayName !== 'Vantage' ? status.displayName : 'Vantage'}</p>
             <span>{owners ? faceName : status?.displayName && status.displayName !== 'Vantage' ? 'Powered by Vantage' : 'Performance · Productivity · Readiness'}</span>
           </div>
 

@@ -57,7 +57,7 @@ function SiteNav() {
   return (
     <header className="ps-nav-wrap">
       <nav className="ps-nav ps-container" aria-label="Public navigation">
-        <a href="/" className="ps-brand" aria-label="Vantage home"><img src="/brand/mark-reversed.svg" alt="" width="24" height="24" /><span>VANTAGE</span></a>
+        <a href="/" className="ps-brand" aria-label="Vantage home"><img src="/brand/mark-reversed.svg" alt="" width="24" height="24" /><span>Vantage</span></a>
         <div className="ps-nav-links">
           {PAGE_LINKS.map(([href, label]) => <a key={href} href={href} data-landing="">{label}</a>)}
           <a href="/security">Security</a>
@@ -82,7 +82,7 @@ function SiteFooter() {
     <footer className="ps-footer">
       <div className="ps-container ps-footer-grid">
         <div className="ps-footer-brand">
-          <span className="ps-brand"><img src="/brand/mark-reversed.svg" alt="" width="22" height="22" /><span>VANTAGE</span></span>
+          <span className="ps-brand"><img src="/brand/mark-reversed.svg" alt="" width="24" height="24" /><span>Vantage</span></span>
           <p>Work, performance and readiness records for Marines and their units.</p>
         </div>
         <nav aria-label="About Vantage" data-landing="">

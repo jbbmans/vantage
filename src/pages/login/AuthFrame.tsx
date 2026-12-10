@@ -1,4 +1,5 @@
 import { ArrowRight, Fingerprint, LockKeyhole, Moon, ShieldCheck, Sun } from 'lucide-react';
+import Logo from '@/components/Logo';
 import { VERSION } from '@/lib/version';
 import { LINKS, appHref, siteHref } from '@/lib/links';
 import type { LoginState } from './useLoginState';
@@ -8,8 +9,7 @@ export function BrandPanel({ status }: Pick<LoginState, 'status'>) {
     <aside className="auth-brand-panel" aria-label="About Vantage">
       <div className="auth-brand-glow" aria-hidden />
       <a href={siteHref('/')} className="auth-panel-brand" aria-label="Vantage overview">
-        <img src="/brand/mark-reversed.svg" alt="" width="28" height="28" />
-        <span>VANTAGE</span>
+        <Logo size={28} reversed />
       </a>
       <div className="auth-panel-copy">
         <p className="auth-panel-eyebrow">Performance and work management</p>
@@ -28,8 +28,7 @@ export function AuthTopBar({ owners, theme, toggleTheme }: Pick<LoginState, 'the
   return (
     <header className="auth-topbar">
       <a href={owners ? appHref('/') : siteHref('/')} className="auth-top-brand" aria-label={owners ? 'Open the Vantage app' : 'Vantage overview'}>
-        <img src="/mark.svg" alt="" />
-        <span>VANTAGE</span>
+        <Logo size={28} />
       </a>
       <div className="auth-top-actions">
         {owners

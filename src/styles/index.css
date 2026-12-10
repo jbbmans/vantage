@@ -30,6 +30,8 @@
     --deep: 12 25 48;           /* a panel in the brand's deepest shade: tooltips, icon tiles, specimens */
     --deep-2: 24 42 74;
     --brand-teal: 20 184 166;
+    --logo-ink: 55 53 47;       /* the logo's own ink and blue, the same in every palette: shared/brand.ts */
+    --logo-sight: 31 111 197;
     --shadow-rgb: 11 22 44;
     --shadow-hairline: 0 0 0 1px rgb(var(--line));
     --shadow-card: 0 0 0 1px rgb(var(--line)), 0 1px 1px rgb(var(--shadow-rgb) / .035);
@@ -60,6 +62,8 @@
     --deep-2: 20 33 56;
     --shadow-rgb: 0 0 0;
     --brand-teal: 45 212 191;
+    --logo-ink: 230 230 227;
+    --logo-sight: 94 162 224;
     --shadow-hairline: 0 0 0 1px rgb(var(--line));
     --shadow-card: 0 0 0 1px rgb(var(--line)), 0 1px 2px rgb(0 0 0 / .3);
     --shadow-lift: 0 0 0 1px rgb(var(--line-strong)), 0 14px 30px -14px rgb(0 0 0 / .7);

@@ -36,7 +36,8 @@ A counseling's worksheet is paper, not the app, and keeps paper's colours and Ar
 | `--good` `--warn` `--bad` `--info` | semantic; `--info` is `#1D4ED8` so an info badge clears AA at 11px | same | Status only, never decoration |
 | `--rail` | The coat's navy `#0C1930` | `#070D19` | The navigation rail, the top bar, the masthead (`--frame`) |
 | `--deep` / `--deep-2` | `#0C1930` / `#182A4A` | the rail's shade | Tooltips, icon tiles, specimen blocks, modal scrims |
-| `--brand-teal` | `#14B8A6` | `#2DD4BF` | The mark |
+| `--logo-ink` / `--logo-sight` | `#37352F` / `#1F6FC5` | `#E6E6E3` / `#5EA2E0` | The logo's mark and name, the same in every palette (`shared/brand.ts`) |
+| `--brand-teal` | `#14B8A6` | `#2DD4BF` | No longer part of the mark; unused, and goes with the interface redesign |
 | `--marker` | per palette | per palette | The rail's active marker, the masthead's eyebrow and the rule over key figures (gold on Cobalt) |
 | `--signal` / `--signal-ink` | Scarlet `186 12 47` on Cobalt; the accent elsewhere | `190 28 56` | The one global action (Log activity), the phone's centre button, unread badges |
 | `--frame` | the root's `--rail` | the root's `--rail` | The navy ground of the rail, top bar and masthead, read once at the root |
