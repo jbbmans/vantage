@@ -12,7 +12,7 @@ export const SITE = {
   description: 'Vantage helps Marines and their leaders track work, performance records, readiness and goals, and build JEPES and FITREP input from traceable evidence.',
   imageAlt: 'The Vantage mark beside the words Performance, Productivity, Readiness',
   /** The date the public page last changed in substance. The sitemap reports it; bump it when the page does. */
-  updated: '2026-11-30',
+  updated: '2026-12-10',
 } as const;
 
 export const FAQS: ReadonlyArray<readonly [string, string]> = [

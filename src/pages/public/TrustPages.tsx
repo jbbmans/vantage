@@ -118,7 +118,7 @@ const ACCESSIBILITY: TrustPage = {
   eyebrow: 'Accessibility',
   heading: 'Usable by everyone who has to use it.',
   lede: 'Vantage aims to conform to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, which is also the standard Section 508 points to.',
-  updated: '2026-11-30',
+  updated: '2026-12-10',
   sections: [
     {
       id: 'testing', title: 'How it is tested',
@@ -150,9 +150,8 @@ const ACCESSIBILITY: TrustPage = {
       id: 'limits', title: 'Known limitations',
       body: <>
         <ul>
-          <li>Some dense tables (the queue, workload by person) scroll sideways on a narrow screen rather than reflowing.</li>
+          <li>Some dense tables (the queue, workload by person, and the comparison on the home page) scroll sideways on a narrow screen rather than reflowing.</li>
           <li>The films have no audio description yet. Their words are on screen, in the captions and beside each player.</li>
-          <li>Generated PDFs are not tagged for screen readers; what they contain is always available as a page in the app.</li>
         </ul>
       </>,
     },
