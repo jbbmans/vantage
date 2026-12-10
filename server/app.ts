@@ -268,17 +268,17 @@ export function securityTxt(site: string, contact: string | null, at = new Date(
 
 /** The answer for an address that is nothing here: on brand, readable without scripts, light or dark with the device. */
 const NOT_FOUND_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Page not found · Vantage</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#0b1526;--ink2:#3a4658;--line:rgba(11,21,38,.1);--accent:#1f55d6}
-@media (prefers-color-scheme:dark){:root{--bg:#07152a;--card:#0f2140;--ink:#eaf0f8;--ink2:#aebbd0;--line:rgba(255,255,255,.1);--accent:#7aa2ff}}
+:root{--bg:#f4f6f9;--card:#fff;--ink:#0b1526;--ink2:#3a4658;--line:rgba(11,21,38,.1);--accent:#1f55d6;--logo:#37352F}
+@media (prefers-color-scheme:dark){:root{--bg:#07152a;--card:#0f2140;--ink:#eaf0f8;--ink2:#aebbd0;--line:rgba(255,255,255,.1);--accent:#7aa2ff;--logo:#E6E6E3}}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);font-family:Geist,Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 main{width:min(100%,440px);padding:36px 32px;border-radius:24px;background:var(--card);box-shadow:0 0 0 1px var(--line),0 24px 60px -30px rgba(7,21,42,.35);text-align:center}
-.mark{display:inline-flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.16em;font-size:13px}.mark img{width:28px;height:28px}
+.mark{display:inline-flex;align-items:center;gap:6px;font-weight:700;letter-spacing:-.015em;font-size:18px;color:var(--logo)}.mark img{width:22px;height:22px}
 .code{margin:28px 0 0;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 h1{margin:8px 0 0;font-size:28px;line-height:1.15;letter-spacing:-.03em}p{margin:12px 0 0;font-size:15px;line-height:1.6;color:var(--ink2)}
 nav{margin-top:28px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}a{color:inherit}
 nav a{display:inline-flex;align-items:center;padding:11px 18px;border-radius:999px;font-weight:600;font-size:14px;text-decoration:none;box-shadow:inset 0 0 0 1px var(--line)}
 nav a:first-child{background:var(--accent);color:#fff;box-shadow:none}nav a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-</style></head><body><main><span class="mark"><img src="/favicon.svg" alt="" width="28" height="28">VANTAGE</span><p class="code">404</p><h1>Page not found</h1><p>This address does not match anything here. It may have moved, or the link may be incomplete.</p><nav><a href="/">Go to Vantage</a><a href="/login">Sign in</a></nav></main></body></html>`;
+</style></head><body><main><span class="mark"><img src="/favicon.svg" alt="" width="22" height="22">Vantage</span><p class="code">404</p><h1>Page not found</h1><p>This address does not match anything here. It may have moved, or the link may be incomplete.</p><nav><a href="/">Go to Vantage</a><a href="/login">Sign in</a></nav></main></body></html>`;
 const APP_ROBOTS = 'User-agent: *\nAllow: /login\nAllow: /register\nAllow: /reset\nAllow: /invite\nDisallow: /\n';
 
 /** The console address for an old /operator?tab= link or a /console path, on whichever host the console lives. */

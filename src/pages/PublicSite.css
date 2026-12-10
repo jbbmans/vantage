@@ -67,7 +67,7 @@
 
 .ps-nav-wrap { position: sticky; top: 0; z-index: 40; background: rgb(var(--ps-frame)); color: rgb(var(--ps-on-navy)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08); }
 .ps-nav { position: relative; display: flex; align-items: center; gap: 8px; min-height: 60px; }
-.ps-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; letter-spacing: 0.16em; font-size: 13px; color: #fff; }
+.ps-brand { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-weight: 700; letter-spacing: -0.015em; font-size: 18px; color: #E6E6E3; }
 .ps-nav-links { display: none; margin-left: auto; gap: 2px; }
 .ps-nav-links a { padding: 8px 10px; font-size: 14px; color: rgb(var(--ps-on-navy-2)); transition: color 0.2s var(--ps-ease); }
 .ps-nav-links a:hover { color: #fff; text-decoration: underline; text-underline-offset: 6px; text-decoration-color: rgb(var(--ps-marker)); }

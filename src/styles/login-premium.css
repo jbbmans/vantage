@@ -28,7 +28,7 @@
   background-image: url('/brand/mission-contours.webp'); background-size: 1100px auto; background-position: 30% 60%; background-repeat: no-repeat;
   opacity: 0.1; mix-blend-mode: screen;
 }
-.auth-panel-brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-size: 13px; font-weight: 700; letter-spacing: 0.16em; }
+.auth-panel-brand { display: inline-flex; align-items: center; text-decoration: none; }
 .auth-panel-eyebrow {
   display: inline-flex; margin: 0; padding: 5px 12px; border-radius: 999px;
   font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
@@ -58,8 +58,7 @@
   position: relative; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 18px;
   min-height: 72px; padding: 0 clamp(18px, 4vw, 48px);
 }
-.auth-top-brand { display: inline-flex; align-items: center; gap: 10px; color: rgb(var(--ink)); text-decoration: none; font-size: 14px; font-weight: 700; letter-spacing: 0.14em; }
-.auth-top-brand img { width: 28px; height: 28px; }
+.auth-top-brand { display: inline-flex; align-items: center; text-decoration: none; }
 @media (min-width: 1100px) { .auth-top-brand { visibility: hidden; } }
 .auth-top-actions { display: flex; align-items: center; gap: 10px; }
 .auth-overview-link { display: inline-flex; align-items: center; gap: 7px; color: rgb(var(--ink-2)); text-decoration: none; font-size: 13px; font-weight: 600; transition: color 0.3s var(--auth-ease), transform 0.3s var(--auth-ease); }
@@ -79,7 +78,7 @@
 .auth-brand-lockup { display: grid; justify-items: center; margin-bottom: 24px; text-align: center; }
 .auth-brand-lockup-default { display: none; }
 .auth-mark-wrap { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: rgb(var(--surface)); box-shadow: var(--shadow-card); }
-.auth-mark-wrap img { width: 40px; height: 40px; }
+.auth-mark-wrap svg { width: 40px; height: 40px; }
 .auth-brand-lockup > p { margin: 14px 0 0; font-size: 20px; font-weight: 700; letter-spacing: 0.16em; color: rgb(var(--ink)); }
 .auth-brand-lockup > span { margin-top: 6px; color: rgb(var(--ink-3)); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 

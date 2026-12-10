@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { KeyRound, LogOut } from 'lucide-react';
+import { Mark } from '@/components/Logo';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { keys, queryClient, signOutEverywhere, useIdentity } from '@/lib/queries';
@@ -30,7 +31,7 @@ export default function ForcePasswordChange() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-3"><img src="/mark.svg" alt="" width={40} height={40} className="h-10 w-10" /><div><p className="text-[13px] font-bold tracking-[0.18em] text-ink">VANTAGE</p><p className="text-2xs text-ink-3">{identity ? `${identity.user.first_name} ${identity.user.last_name}` : ''}</p></div></div>
+        <div className="mb-6 flex items-center gap-3"><Mark size={40} /><div><p className="text-[17px] font-bold leading-tight tracking-[-0.015em]" style={{ color: 'rgb(var(--logo-ink))' }}>Vantage</p><p className="text-2xs text-ink-3">{identity ? `${identity.user.first_name} ${identity.user.last_name}` : ''}</p></div></div>
         <div className="card p-6 shadow-pop sm:p-8">
           <h1 className="display text-[28px] font-medium leading-tight text-ink">Choose your own password</h1>
           <p className="mt-1.5 text-sm text-ink-3">You signed in with a temporary password issued by a leader. Vantage stays locked until you replace it.</p>

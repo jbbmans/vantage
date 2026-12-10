@@ -10,17 +10,17 @@ Vantage should feel like a modern enterprise operating system: disciplined, clea
 
 ## Logo
 
-The primary mark is the flat geometric Vantage `V`. Its geometry and fills are defined once, in `shared/brand.ts`; the in-app logo, `public/mark.svg`, the reversed and monochrome files, the favicon, the app icons and the social card are all generated from that one definition.
+The mark is Inlay: a flat `V` with a diamond cut into its base, and a blue diamond, the sight, set in the cut. Its geometry and fills are defined once, in `shared/brand.ts`; the in-app logo, `public/mark.svg`, the reversed, monochrome and white files, the lockups, the favicon, the app icons and the social card are all generated from that one definition.
 
-- Deep Navy forms the structural V.
-- Summit Teal forms the upper forward chevron.
-- Cobalt Blue forms the central focal point.
-- White negative space separates the three parts.
+- Ink `#37352F` forms the V and Blue `#1F6FC5` the sight. On dark surfaces they become Light ink `#E6E6E3` and Sky `#5EA2E0`.
+- The name is Vantage, in normal case: Figtree Bold tracked -1.5%, at three quarters of the mark's box and half its cap height away from the mark. `public/brand/lockup.svg` and `lockup-reversed.svg` carry it as outlines and need no font; inside the product it is live text in the interface font, at the same proportions.
+- Keep one sight's height clear on every side of the mark. The smallest size is 16 px.
 - The mark must remain flat color. Do not apply gradients, bevels, chrome, glow, or 3D effects.
-- Use `public/brand/mark-reversed.svg` on Deep Navy and other dark surfaces.
-- Use `public/brand/mark-monochrome.svg` when only one ink color is available.
+- Use `public/brand/mark-reversed.svg` on navy and other dark surfaces, `mark-monochrome.svg` when only one ink is available, and `mark-white.svg` on blue or a photograph.
 
 ## Core palette
+
+These are the interface's colors. The logo keeps its own four, listed above, so it looks the same in every palette.
 
 | Token | Hex | Role |
 | --- | --- | --- |
@@ -62,4 +62,4 @@ When changing the mark, edit `shared/brand.ts` and regenerate every asset with:
 npm run icons
 ```
 
-This rewrites the mark SVGs, `favicon.svg` and `favicon.ico` (16, 32 and 48 px), the PWA icons, the Apple touch icon (full-bleed, since iOS rounds it and fills transparency with black), the maskable icon, the email mark and `og.png`. The favicon is the reversed mark on a navy tile, exactly as it sits in the site's navy header. The build stamps the icon set's content hash into every icon URL, so browsers pick up a new icon without a manual version bump.
+This rewrites the mark SVGs, the lockups, `favicon.svg` and `favicon.ico` (16, 32 and 48 px), the PWA icons (the mark on a paper tile), the Apple touch icon (full-bleed, since iOS rounds it and fills transparency with black), the maskable icon, the email mark and `og.png`. The favicon is the mark alone: ink on a light tab strip and light ink on a dark one. The build stamps the icon set's content hash into every icon URL, so browsers pick up a new icon without a manual version bump.
