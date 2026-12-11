@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-11',
+    title: 'Email in the new look',
+    items: [
+      'Password resets, invitations, sign-in details, team messages, the weekly digest and the other messages Vantage sends now look like the app: a white card on a quiet grey, warm grey text and a blue button.',
+      'They still load nothing when opened, read as well in a dark inbox as a light one, and say the same words as before.',
+    ],
+  },
+  {
     date: '2026-12-10',
     title: 'The app and both consoles in the new look',
     items: [

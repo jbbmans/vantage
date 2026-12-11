@@ -1,9 +1,9 @@
 /**
- * The one look every Vantage email shares: dress blues, as the app wears it (docs/design/DESIGN_SYSTEM.md, ADR-0048).
- * Mail clients are not browsers: Outlook lays out with Word, Gmail drops <style> in some views, Apple Mail and
+ * The one look every Vantage email shares: Paper, as the app wears it (docs/design/DESIGN_SYSTEM.md, ADR-0064,
+ * ADR-0065). Mail clients are not browsers: Outlook lays out with Word, Gmail drops <style> in some views, Apple Mail and
  * Outlook.com switch to dark on their own. So the structure is tables, every style that matters is inline, the button
  * survives without VML, every coloured element names its colour by a class the dark rules map, nothing is loaded from
- * anywhere (the wordmark is text), and a plain-text part says everything the HTML does.
+ * anywhere (the wordmark is text, in the reader's own sans), and a plain-text part says everything the HTML does.
  */
 
 export interface MailContent {
@@ -25,29 +25,28 @@ export interface MailContent {
   /** The deployment's public URL, for the footer link. */
   origin?: string;
   /**
-   * The handling line the deployment prints on its reports (runtime.reportMarking, ADR-0020), above the masthead and
+   * The handling line the deployment prints on its reports (runtime.reportMarking, ADR-0020), above the wordmark and
    * under the footer. Vantage never decides a marking itself; a message that carries none leaves it out.
    */
   marking?: string;
 }
 
 /**
- * The app's dress-blues tokens (src/styles/index.css), light and dark. The masthead stands on the coat's navy in both
- * schemes, as the app's frame does. Every text colour here is held to 4.5:1 on the grounds it sits on, in both schemes,
- * by tests/server/mailLook.test.ts.
+ * The app's Paper tokens (src/styles/index.css), light and dark: warm grey ink, a white card on the quiet grey the app's
+ * sidebar wears, one blue. Every text colour here is held to 4.5:1 on the grounds it sits on, in both schemes, by
+ * tests/server/mailLook.test.ts.
  */
 export const MAIL_PALETTE = {
   light: {
-    paper: '#F5F4F0', card: '#FFFFFF', panel: '#F1F0EB', line: '#E0DED6',
-    ink: '#0B162C', ink2: '#323D54', ink3: '#565F70',
-    accent: '#1C4EB2', accentInk: '#FFFFFF', good: '#156E4E', warn: '#8A4F05', bad: '#B2122A',
+    paper: '#F7F7F5', card: '#FFFFFF', panel: '#F7F7F5', line: '#E9E9E7',
+    ink: '#37352F', ink2: '#4A4945', ink3: '#6B6A66',
+    accent: '#1F6FC5', accentInk: '#FFFFFF', good: '#3B7556', warn: '#8A4F05', bad: '#B23A35',
   },
   dark: {
-    paper: '#0A101C', card: '#10192A', panel: '#162136', line: '#24324C',
-    ink: '#ECEFF5', ink2: '#B8C2D6', ink3: '#8E9AB2',
-    accent: '#8CACFF', accentInk: '#060C1A', good: '#6ECDA5', warn: '#E8BA66', bad: '#FF868C',
+    paper: '#191919', card: '#202020', panel: '#262626', line: '#2F2F2F',
+    ink: '#E6E6E3', ink2: '#C3C2BE', ink3: '#A3A29E',
+    accent: '#6FB0EE', accentInk: '#0D1A26', good: '#86D0A3', warn: '#E8C06F', bad: '#F5A19C',
   },
-  frame: { ground: '#0C1930', ink: '#FFFFFF', gold: '#DEB248', scarlet: '#BA0C2F' },
 } as const;
 
 type Scheme = { [K in keyof typeof MAIL_PALETTE.light]: string };
@@ -55,13 +54,13 @@ type Scheme = { [K in keyof typeof MAIL_PALETTE.light]: string };
 /**
  * What each class becomes in dark mode. A colour is a text rule and a ground is a background or border rule, because
  * Outlook.com marks the two apart ([data-ogsc] for text it recoloured, [data-ogsb] for grounds). Order matters: the
- * note's gold rule comes after the panel's border.
+ * note's blue rule comes after the panel's border.
  */
 const DARK_RULES: ReadonlyArray<{ cls: string; kind: 'text' | 'ground'; css: (d: Scheme) => string }> = [
   { cls: 'v-bg', kind: 'ground', css: (d) => `background-color:${d.paper}` },
   { cls: 'v-card', kind: 'ground', css: (d) => `background-color:${d.card};border-color:${d.line}` },
   { cls: 'v-panel', kind: 'ground', css: (d) => `background-color:${d.panel};border-color:${d.line}` },
-  { cls: 'v-note', kind: 'ground', css: () => `border-left-color:${MAIL_PALETTE.frame.gold}` },
+  { cls: 'v-note', kind: 'ground', css: (d) => `border-left-color:${d.accent}` },
   { cls: 'v-rule', kind: 'ground', css: (d) => `border-color:${d.line}` },
   { cls: 'v-btn-cell', kind: 'ground', css: (d) => `background-color:${d.accent}` },
   { cls: 'v-ink', kind: 'text', css: (d) => `color:${d.ink}` },
@@ -79,9 +78,8 @@ export const DARK_CLASSES: readonly string[] = DARK_RULES.map((r) => r.cls);
 /** Classes that only lay out (the phone width), with no colour to map. */
 export const LAYOUT_CLASSES: readonly string[] = ['v-shell', 'v-pad', 'v-title', 'v-stat', 'v-cta'];
 
+/** The reader's own sans: Figtree, the app's face, would have to be fetched, and nothing is. */
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif";
-/** The app's book serif, from what is already on the reader's machine: nothing is fetched. */
-const SERIF = "'Iowan Old Style',Charter,'Bitstream Charter','Sitka Text',Cambria,Georgia,'Times New Roman',serif";
 const MONO = "'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace";
 const DEFAULT_FOOTER = 'Sent by Vantage. Records stay on the deployment server.';
 
@@ -94,12 +92,6 @@ function paragraphs(text: string, style: string) {
 
 function hostOf(origin?: string) {
   try { return origin ? new URL(origin).host : null; } catch { return null; }
-}
-
-/** A rule a few pixels high that Outlook does not pad out to a line of text. */
-function bar(color: string, height: number, width?: number) {
-  const w = width ? ` width="${width}"` : '';
-  return `<td${w} height="${height}" bgcolor="${color}" style="${width ? `width:${width}px;` : ''}height:${height}px;line-height:${height}px;font-size:${height}px;mso-line-height-rule:exactly;background-color:${color}">&nbsp;</td>`;
 }
 
 function darkCss() {
@@ -133,38 +125,41 @@ function text(m: MailContent) {
 
 function html(m: MailContent) {
   const L = MAIL_PALETTE.light;
-  const F = MAIL_PALETTE.frame;
   const host = hostOf(m.origin);
   const preheader = (m.preheader || m.intro).replace(/\s+/g, ' ').trim().slice(0, 140);
   const toneColor = { good: L.good, warn: L.warn, bad: L.bad } as const;
   const marking = m.marking?.trim();
   const markingRow = (padding: string) => marking
-    ? `<tr><td class="v-ink3" align="center" style="padding:${padding};font-family:${SANS};font-size:11px;line-height:16px;font-weight:700;letter-spacing:1px;color:${L.ink3}">${escapeHtml(marking)}</td></tr>`
+    ? `<tr><td class="v-ink3" align="center" style="padding:${padding};font-family:${SANS};font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.5px;color:${L.ink3}">${escapeHtml(marking)}</td></tr>`
     : '';
 
-  const masthead = `<tr><td class="v-pad" bgcolor="${F.ground}" style="background-color:${F.ground};border-radius:6px 6px 0 0;padding:22px 40px 26px">
-      <p style="margin:0 0 22px;font-family:${SANS};font-size:13px;line-height:16px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:${F.ink}">Vantage</p>
-      ${m.eyebrow ? `<p style="margin:0 0 10px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:${F.gold}">${escapeHtml(m.eyebrow)}</p>` : ''}
-      <h1 class="v-title" style="margin:0;font-family:${SERIF};font-size:28px;line-height:34px;font-weight:400;letter-spacing:-0.2px;overflow-wrap:anywhere;word-break:break-word;color:${F.ink}">${escapeHtml(m.title)}</h1>
-    </td></tr>
-    <tr><td style="font-size:0;line-height:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-      <tr>${bar(F.gold, 2)}</tr><tr>${bar(F.ground, 2)}</tr><tr>${bar(F.scarlet, 3)}</tr>
-    </table></td></tr>`;
+  // The wordmark stands on the paper above the card, in line with the card's words: the logo's name as text, bold and
+  // set a little tight, as the logo sets it.
+  const wordmark = `<tr><td class="v-pad" style="padding:0 41px 14px">
+      <p class="v-ink" style="margin:0;font-family:${SANS};font-size:19px;line-height:24px;font-weight:700;letter-spacing:-0.3px;color:${L.ink}">Vantage</p>
+    </td></tr>`;
+
+  // What kind of message this is, quietly, and then the title at the sans's boldest, as a page's header is in the app.
+  const heading = `${m.eyebrow ? `<p class="v-ink3" style="margin:0 0 8px;font-family:${SANS};font-size:13px;line-height:18px;font-weight:600;color:${L.ink3}">${escapeHtml(m.eyebrow)}</p>` : ''}
+        <h1 class="v-ink v-title" style="margin:0 0 18px;font-family:${SANS};font-size:26px;line-height:32px;font-weight:700;letter-spacing:-0.5px;overflow-wrap:anywhere;word-break:break-word;color:${L.ink}">${escapeHtml(m.title)}</h1>`;
 
   const intro = paragraphs(m.intro, `margin:0 0 16px;font-family:${SANS};font-size:16px;line-height:26px;color:${L.ink2}`);
 
-  // A toned figure names its tone's class, not the ink's, so dark mode keeps the tone.
-  const stats = m.stats?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px"><tr>${m.stats.slice(0, 4).map((s, i) => `
-    <td class="v-stat" valign="top" width="${Math.floor(100 / Math.min(4, m.stats!.length))}%" style="padding:${i ? '0 0 0 8px' : '0'}">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="v-panel" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-radius:4px;padding:14px 16px">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${bar(F.gold, 2, 24)}</tr></table>
-        <p class="${s.tone ? `v-${s.tone}` : 'v-ink'}" style="margin:10px 0 0;font-family:${SANS};font-size:24px;line-height:30px;font-weight:700;color:${s.tone ? toneColor[s.tone] : L.ink}">${escapeHtml(s.value)}</p>
-        <p class="v-ink3" style="margin:2px 0 0;font-family:${SANS};font-size:12px;line-height:16px;color:${L.ink3}">${escapeHtml(s.label)}</p>
-      </td></tr></table>
-    </td>`).join('')}</tr></table>` : '';
+  // The figures share one panel, a hairline between each, as the app sets a row of them: cells of one row, so they are
+  // always the same height whatever wraps. A figure's label stands above it. A toned figure names its tone's class, not
+  // the ink's, so dark mode keeps the tone.
+  const shown = (m.stats || []).slice(0, 4);
+  const stats = shown.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px"><tr><td class="v-panel" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-radius:8px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${shown.map((s, i) => `
+      <td class="${i ? 'v-stat v-rule' : 'v-stat'}" valign="top" width="${Math.floor(100 / shown.length)}%" style="padding:14px 16px;${i ? `border-left:1px solid ${L.line}` : ''}">
+        <p class="v-ink3" style="margin:0;font-family:${SANS};font-size:13px;line-height:18px;color:${L.ink3}">${escapeHtml(s.label)}</p>
+        <p class="${s.tone ? `v-${s.tone}` : 'v-ink'}" style="margin:4px 0 0;font-family:${SANS};font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.3px;color:${s.tone ? toneColor[s.tone] : L.ink}">${escapeHtml(s.value)}</p>
+      </td>`).join('')}
+    </tr></table>
+  </td></tr></table>` : '';
 
   // The facts to keep are a table with a header on each row, so a screen reader says each label with its value.
-  const details = m.details?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px"><tr><td class="v-panel" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-radius:4px;padding:4px 20px">
+  const details = m.details?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px"><tr><td class="v-panel" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-radius:8px;padding:4px 20px">
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">${m.details.map((d, i) => `<tr>
       <th scope="row" class="v-ink3 v-rule" align="left" valign="top" width="34%" style="padding:12px 12px 12px 0;${i ? `border-top:1px solid ${L.line};` : ''}font-family:${SANS};font-size:13px;line-height:20px;font-weight:400;text-align:left;color:${L.ink3}">${escapeHtml(d.label)}</th>
       <td class="v-ink v-rule" valign="top" style="padding:12px 0;${i ? `border-top:1px solid ${L.line};` : ''}font-family:${d.mono ? MONO : SANS};font-size:${d.mono ? 15 : 14}px;line-height:20px;font-weight:600;color:${L.ink};${d.mono ? 'word-break:break-all' : 'overflow-wrap:anywhere;word-break:break-word'}">${escapeHtml(d.value)}</td>
@@ -172,20 +167,21 @@ function html(m: MailContent) {
   </td></tr></table>` : '';
 
   const sections = (m.sections || []).filter((s) => s.lines.length).map((s) => `
-    <h2 class="v-ink3" style="margin:26px 0 8px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:${L.ink3}">${escapeHtml(s.heading)}</h2>
-    <ul class="v-ink2" style="margin:0 0 0 22px;padding:0;list-style-type:square;color:${L.ink2}">${s.lines.map((l) => `
+    <h2 class="v-ink" style="margin:26px 0 8px;font-family:${SANS};font-size:15px;line-height:22px;font-weight:600;color:${L.ink}">${escapeHtml(s.heading)}</h2>
+    <ul class="v-ink2" style="margin:0 0 0 22px;padding:0;list-style-type:disc;color:${L.ink2}">${s.lines.map((l) => `
       <li class="v-ink2" style="margin:0 0 6px;padding:0 0 0 2px;font-family:${SANS};font-size:15px;line-height:23px;color:${L.ink2}">${escapeHtml(l)}</li>`).join('')}
     </ul>`).join('');
 
   const cta = m.cta ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="v-cta" style="margin:28px 0 12px"><tr>
-      <td class="v-btn-cell" align="center" bgcolor="${L.accent}" style="background-color:${L.accent};border-radius:4px;mso-padding-alt:14px 28px">
-        <a class="v-btn" href="${escapeHtml(m.cta.url)}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${SANS};font-size:16px;line-height:20px;font-weight:600;color:${L.accentInk};text-decoration:none;border-radius:4px;mso-padding-alt:0">${escapeHtml(m.cta.label)}<span aria-hidden="true">&nbsp;&rarr;</span></a>
+      <td class="v-btn-cell" align="center" bgcolor="${L.accent}" style="background-color:${L.accent};border-radius:8px;mso-padding-alt:13px 24px">
+        <a class="v-btn" href="${escapeHtml(m.cta.url)}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:600;color:${L.accentInk};text-decoration:none;border-radius:8px;mso-padding-alt:0">${escapeHtml(m.cta.label)}<span aria-hidden="true">&nbsp;&rarr;</span></a>
       </td></tr></table>
     <p class="v-ink3" style="margin:0 0 4px;font-family:${SANS};font-size:12px;line-height:18px;color:${L.ink3}">Or paste this into your browser:</p>
     <p style="margin:0;font-family:${MONO};font-size:12px;line-height:18px;word-break:break-all"><a class="v-link" href="${escapeHtml(m.cta.url)}" target="_blank" style="color:${L.accent};text-decoration:underline">${escapeHtml(m.cta.url)}</a></p>` : '';
 
+  // An aside: the panel's grey with a blue rule down its left, as the app marks a notice.
   const note = m.note ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0"><tr>
-      <td class="v-panel v-note v-ink2" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-left:3px solid ${F.gold};border-radius:4px;padding:14px 18px;font-family:${SANS};font-size:14px;line-height:22px;color:${L.ink2}"><span class="v-ink2" style="color:${L.ink2}">${escapeHtml(m.note).replace(/\r?\n/g, '<br>')}</span></td>
+      <td class="v-panel v-note v-ink2" bgcolor="${L.panel}" style="background-color:${L.panel};border:1px solid ${L.line};border-left:3px solid ${L.accent};border-radius:8px;padding:14px 18px;font-family:${SANS};font-size:14px;line-height:22px;color:${L.ink2}"><span class="v-ink2" style="color:${L.ink2}">${escapeHtml(m.note).replace(/\r?\n/g, '<br>')}</span></td>
     </tr></table>` : '';
 
   const footer = `<tr><td class="v-pad" align="center" style="padding:24px 40px 8px">
@@ -214,7 +210,7 @@ function html(m: MailContent) {
     .v-shell { width: 100% !important; }
     .v-pad { padding-left: 24px !important; padding-right: 24px !important; }
     .v-title { font-size: 24px !important; line-height: 30px !important; }
-    .v-stat { display: inline-block !important; width: 50% !important; box-sizing: border-box !important; padding: 0 4px 8px 0 !important; }
+    .v-stat { display: inline-block !important; width: 50% !important; box-sizing: border-box !important; padding: 12px 14px !important; border-left: 0 !important; }
     .v-cta { width: 100% !important; }
     .v-cta a { display: block !important; }
   }
@@ -228,10 +224,10 @@ ${darkCss()}
   <tr><td align="center" style="padding:32px 12px 40px">
     <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
     <table role="presentation" class="v-shell" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
-      ${markingRow('0 0 12px')}
-      ${masthead}
-      <tr><td class="v-card v-pad" bgcolor="${L.card}" style="background-color:${L.card};border:1px solid ${L.line};border-top:0;border-radius:0 0 6px 6px;padding:32px 40px 34px;overflow-wrap:anywhere;word-break:break-word">
-        ${intro}${stats}${details}${sections}${cta}${note}
+      ${markingRow('0 0 14px')}
+      ${wordmark}
+      <tr><td class="v-card v-pad" bgcolor="${L.card}" style="background-color:${L.card};border:1px solid ${L.line};border-radius:12px;padding:36px 40px 36px;overflow-wrap:anywhere;word-break:break-word">
+        ${heading}${intro}${stats}${details}${sections}${cta}${note}
       </td></tr>
       ${footer}
       ${markingRow('12px 0 0')}

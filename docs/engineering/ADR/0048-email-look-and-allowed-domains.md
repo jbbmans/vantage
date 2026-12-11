@@ -2,7 +2,7 @@
 
 **Status:** accepted · **Date:** 2026-11-24 · **Builds on:** [ADR-0040](0040-security-fixes-for-later-features.md)
 (TLS to the relay on MCEN), [ADR-0020](0020-reports-printable-output.md) (the handling marking), [ADR-0013](0013-security-audit-least-privilege.md)
-(the audit trail)
+(the audit trail) · **Amended by:** [ADR-0065](0065-email-paper.md) (§1's look: Paper, not dress blues)
 
 ## Context
 

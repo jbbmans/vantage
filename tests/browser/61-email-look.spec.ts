@@ -37,8 +37,8 @@ for (const kind of Object.keys(MAIL_SAMPLES)) {
       expect(await colorOf(page, 'body', 'background-color')).toBe(palette.paper.toUpperCase());
       expect(await colorOf(page, 'td.v-card', 'background-color')).toBe(palette.card.toUpperCase());
       expect(await colorOf(page, 'td.v-card p.v-ink2', 'color')).toBe(palette.ink2.toUpperCase());
-      // The masthead keeps the coat's navy in both schemes.
-      expect(await colorOf(page, 'h1', 'color')).toBe(MAIL_PALETTE.frame.ink.toUpperCase());
+      // The title takes the scheme's ink, as the rest of the card does.
+      expect(await colorOf(page, 'h1', 'color')).toBe(palette.ink.toUpperCase());
       if (await page.locator('a.v-btn').count()) {
         expect(await colorOf(page, 'td.v-btn-cell', 'background-color')).toBe(palette.accent.toUpperCase());
         expect(await colorOf(page, 'a.v-btn', 'color')).toBe(palette.accentInk.toUpperCase());
