@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, FileDown, Download, Copy, Sparkles, Printer, ShieldCheck } from 'lucide-react';
 import { Button, Select, Panel, Segmented, Skeleton, EmptyState, Stat } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { ConfirmDialog } from '@/components/ui/Dialog';
 import { AiAction, AiResult, ModelPicker } from '@/components/AiPanel';
 import { DateText, PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -99,9 +100,16 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   const pkgText = useMemo(() => (report ? packageToText(report.pkg, `${meta.inputName} · ${report.subject} · ${report.label}`) : ''), [report, meta.inputName]);
   const worksheet = report?.worksheet ?? null;
   const copy = async (text: string, what: string) => { if (await copyToClipboard(text)) toast.success(`${what} copied.`); else toast.error('Could not copy.'); };
-  const download = async (kind: 'pdf' | 'csv' | 'analysis') => {
-    try { const name = await api.downloadFile(kind === 'pdf' ? api.reportPdfUrl({ ...q, limit: 12, ...choicesToParams(choices) }) : kind === 'analysis' ? api.analysisPdfUrl({ ...q, limit: 12, ...choicesToParams(choices) }) : api.reportCsvUrl(q), kind === 'pdf' ? 'vantage-report.pdf' : kind === 'analysis' ? 'vantage-analysis.pdf' : 'vantage-activities.csv'); toast.success(`Downloaded ${name}.`); }
-    catch (e) { toast.error(api.errorText(e)); }
+  // A PDF of an edited narrative is refused when it states a figure the record does not give: the author is asked, by
+  // name of each figure, and their word that the figures are theirs goes with the second request.
+  const [figureAsk, setFigureAsk] = useState<{ kind: 'pdf' | 'analysis'; figures: string[] } | null>(null);
+  const download = async (kind: 'pdf' | 'csv' | 'analysis', own = false) => {
+    const params = { ...q, limit: 12, ...choicesToParams(choices), own_figures: own ? 1 : undefined };
+    try { const name = await api.downloadFile(kind === 'pdf' ? api.reportPdfUrl(params) : kind === 'analysis' ? api.analysisPdfUrl(params) : api.reportCsvUrl(q), kind === 'pdf' ? 'vantage-report.pdf' : kind === 'analysis' ? 'vantage-analysis.pdf' : 'vantage-activities.csv'); toast.success(`Downloaded ${name}.`); }
+    catch (e) {
+      if (kind !== 'csv' && e instanceof api.ApiError && e.code === 'unsupported_figures') setFigureAsk({ kind, figures: (e.extra.figures as string[]) || [] });
+      else toast.error(api.errorText(e));
+    }
   };
 
   return (
@@ -189,6 +197,12 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
           {view === 'delta' && <DeltaView delta={delta} deltaError={deltaError} refetchDelta={refetchDelta} meta={meta} copy={copy} />}
         </>
       )}
+      <ConfirmDialog
+        open={Boolean(figureAsk)} onOpenChange={(o) => { if (!o) setFigureAsk(null); }} danger={false}
+        title={figureAsk?.figures.length === 1 ? 'A figure is not in your record' : 'Figures are not in your record'}
+        body={<><p>Your edited text states {figureAsk?.figures.length === 1 ? 'a figure' : 'figures'} that no entry in the period gives:</p><p className="fig my-2 font-medium text-ink">{figureAsk?.figures.join(', ')}</p><p>Go back to correct the text, or print it as written if {figureAsk?.figures.length === 1 ? 'the figure is' : 'the figures are'} yours.</p></>}
+        confirmLabel="Print as written" onConfirm={() => { if (figureAsk) void download(figureAsk.kind, true); }}
+      />
     </PageShell>
   );
 }

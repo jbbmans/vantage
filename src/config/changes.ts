@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'Every figure in your evaluation input, checked against your record',
+    items: [
+      'The narrative studio lists each figure in your text with the entry it comes from, or the entries it adds up.',
+      'A figure you type that no entry gives is named. The PDF asks whether it is yours before it prints it.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'MARADMINs read for you',
     items: [
       'Where the MARADMIN feed is on, Vantage keeps each message’s text and reads it: what it is for in its own words, the deadlines and effective dates it sets, its references and its point of contact.',

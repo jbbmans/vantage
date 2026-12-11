@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { composeNarrative } from '../../shared/narrative.ts';
+import { figuresIn, ledgerOf } from '../../shared/writer/ledger.ts';
+import { seededRecord } from './rankingExamples.ts';
+
+// The ledger of figures: every figure a text states, traced to the entries it comes from. The record here is invented.
+const ENTRIES = [
+  { id: 'a', title: 'Reconciled 30 ULOs totaling $41,806.12 in SABRS', category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', quantity: 30, unit_label: 'ULOs', dollar_amount: 41806.12, dollar_type: 'reconciled', system: 'SABRS', result: 'cleared the aged backlog', date: '2026-11-03' },
+  { id: 'b', title: 'Reconciled 20 ULOs totaling $6,443.88 in SABRS', category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', quantity: 20, unit_label: 'ULOs', dollar_amount: 6443.88, dollar_type: 'reconciled', system: 'SABRS', result: null, date: '2026-11-10' },
+  { id: 'c', title: 'Researched 12 ULOs in DAI', category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', quantity: 12, unit_label: 'ULOs', system: 'DAI', result: 'found the missing receiving reports', date: '2026-11-12' },
+  { id: 'd', title: 'Briefed 14 Marines on the travel policy', category: 'Leadership', eval_area: 'Leadership', quantity: 14, unit_label: 'Marines', result: 'cut voucher rejects 40 percent', date: '2026-11-20' },
+];
+const CASEWORK = { researched: 39, verified: 99, resolved: 0, procedures: [] };
+const written = () => composeNarrative(ENTRIES as never, { limit: 1500, casework: CASEWORK });
+const ledger = (text: string) => { const n = written(); return ledgerOf(text, n.facts, [...n.sentences, ...n.left], CASEWORK); };
+const said = (text: string) => figuresIn(text).map((f) => [f.text, f.kind, f.value]);
+
+test('a text’s figures are its dollars, percentages and counts, and not its dates, years, times, codes or references', () => {
+  assert.deepEqual(
+    said('Reconciled 30 ULOs totaling $41,806.12 in SABRS on 11 DEC 26, saving $48.3K (15%) for FY26; MOS 3451 Marines briefed twelve analysts at 0800 in Bldg 601 under MCO 1610.7B, 2-Way UMT, 1,200 lines.'),
+    [['30', 'count', 30], ['$41,806.12', 'money', 41806.12], ['$48.3K', 'money', 48300], ['15%', 'percent', 15], ['twelve', 'count', 12], ['1,200', 'count', 1200]],
+  );
+  assert.deepEqual(said('From 1 Jun to 30 Nov 2026, between 08:30 and 1600, on the 3rd floor, S-4 and G-8 closed SYN-26-P-0047.'), []);
+  // A count before a colon is a count; a number in words is one only when it counts something.
+  assert.deepEqual(said('Closed 50 ULOs, including 30: one-on-one, two-way, and three audits.'), [['50', 'count', 50], ['30', 'count', 30], ['three', 'count', 3]]);
+  assert.deepEqual(said('Obligated $1.2M and returned $5 million; 12.5 percent under plan.'), [['$1.2M', 'money', 1_200_000], ['$5 million', 'money', 5_000_000], ['12.5 percent', 'percent', 12.5]]);
+});
+
+test('every figure the writer writes is in the ledger with where it came from: an entry, entries added up, or the case histories', () => {
+  const n = written();
+  const { lines, unsupported } = ledgerOf(n.text, n.facts, [...n.sentences, ...n.left], CASEWORK);
+  assert.deepEqual(unsupported, [], n.text);
+  const by = Object.fromEntries(lines.map((l) => [l.text, l]));
+  // Two entries of the same work are one total, credited to both.
+  assert.equal(by['50'].how, 'total');
+  assert.deepEqual(by['50'].sources.sort(), ['a', 'b']);
+  assert.equal(by['$48,250'].how, 'total');
+  assert.deepEqual([by['12'].how, by['12'].sources], ['entry', ['c']]);
+  assert.deepEqual([by['40 percent'].how, by['40 percent'].sources], ['entry', ['d']], 'a figure in an entry’s own words is the entry’s');
+  assert.equal(by['39'].how, 'casework');
+});
+
+test('across 240 texts from seeded records, in both formats and densities, the writer states no figure the ledger cannot trace', () => {
+  let figures = 0;
+  let onItsOwn = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    for (const n of [6, 18, 40]) {
+      for (const density of ['full', 'compact'] as const) {
+        for (const track of ['jepes', 'fitrep'] as const) {
+          const w = composeNarrative(seededRecord(n, seed) as never, { limit: track === 'fitrep' ? 1232 : 1000, density, track, seed });
+          const traced = ledgerOf(w.text, w.facts, [...w.sentences, ...w.left]);
+          assert.deepEqual(traced.unsupported.map((l) => l.text), [], w.text);
+          figures += traced.lines.length;
+          // Without the writer's word for what it added up: straight from the entries and their plain totals.
+          onItsOwn += traced.lines.length - ledgerOf(w.text, w.facts).unsupported.length;
+        }
+      }
+    }
+  }
+  assert.ok(figures > 4000, `${figures} figures checked`);
+  // The rest are totals of part of a group ("113 of them valued at $2.3M"), which only the sentence's own entries explain.
+  assert.ok(onItsOwn / figures > 0.99, `${onItsOwn} of ${figures} figures trace to the entries without the writer's sentences`);
+});
+
+test('a figure typed by hand that nothing in the record gives is named, and one the record gives is not', () => {
+  const edited = 'Reconciled 55 ULOs totaling $52,000 in SABRS and briefed 14 Marines, cutting voucher rejects 45 percent.';
+  assert.deepEqual(ledger(edited).unsupported.map((l) => l.text), ['55', '$52,000', '45 percent']);
+  // The same sentence with the record's own figures.
+  assert.deepEqual(ledger('Reconciled 50 ULOs totaling $48,250 in SABRS and briefed 14 Marines, cutting voucher rejects 40 percent.').unsupported, []);
+});
+
+test('a rounded figure is held to its own rounding, and entries of one kind may be added up by hand', () => {
+  // $41,806.12 may be written to the dollar or as $41.8K; $41.9K is another figure.
+  assert.deepEqual(ledger('Reconciled 30 ULOs totaling $41,806 in SABRS.').unsupported, []);
+  assert.deepEqual(ledger('Reconciled 30 ULOs totaling $41.8K in SABRS.').unsupported, []);
+  assert.deepEqual(ledger('Reconciled 30 ULOs totaling $41.9K in SABRS.').unsupported.map((l) => l.text), ['$41.9K']);
+  // Every ULO in the record, whatever was done to it: 30 + 20 + 12. The writer did not write this total; the record supports it.
+  const all = ledger('Worked 62 ULOs across SABRS and DAI.').lines[0];
+  assert.deepEqual([all.how, all.sources.sort(), all.of], ['total', ['a', 'b', 'c'], 'ULOs across 3 entries']);
+  assert.deepEqual(ledger('Worked 63 ULOs across SABRS and DAI.').unsupported.map((l) => l.text), ['63']);
+});

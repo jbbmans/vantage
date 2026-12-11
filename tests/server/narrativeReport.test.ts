@@ -85,6 +85,18 @@ test('the report writes the narrative with its sentences, sources, review and ca
   const pdf = await app.call('GET', `/api/reports/pdf?${range}&exclude=${encodeURIComponent(ids.mipr)}&narrative=${encodeURIComponent('MISSION: Reconciled 14 ULOs \u2014 all cleared.')}`, { token: avery.token, binary: true });
   assert.equal(pdf.status, 200);
   assert.equal(pdf.buffer!.subarray(0, 5).toString(), '%PDF-');
+
+  // A figure typed by hand that the record does not give is refused by name, on both PDFs; with its author's word that
+  // it is theirs, it prints.
+  const typed = encodeURIComponent('MISSION: Reconciled 41 ULOs worth $52,000, all cleared.');
+  const refused = await app.call('GET', `/api/reports/pdf?${range}&narrative=${typed}`, { token: avery.token });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'unsupported_figures');
+  assert.deepEqual(refused.body.figures, ['41', '$52,000']);
+  assert.equal((await app.call('GET', `/api/reports/analysis.pdf?${range}&narrative=${typed}`, { token: avery.token })).status, 409, 'the analysis PDF holds the same line');
+  const owned = await app.call('GET', `/api/reports/pdf?${range}&narrative=${typed}&own_figures=1`, { token: avery.token, binary: true });
+  assert.equal(owned.status, 200);
+  assert.equal(owned.buffer!.subarray(0, 5).toString(), '%PDF-');
 });
 
 test('a leader’s view of a Marine credits only the case work shared with the unit', async () => {

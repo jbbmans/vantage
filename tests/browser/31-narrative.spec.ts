@@ -107,3 +107,36 @@ test('the narrative studio writes JEPES input in the order’s form, explains ea
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   expect(await kept()).toBe('');
 });
+
+test('the studio lists every figure with the entry it comes from, names a typed figure the record does not give, and the PDF asks before printing it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('figures'));
+  const today = new Date().toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Reconciled 31 ULOs in DAI', quantity: 31, unit_label: 'ULOs', dollar_amount: 77000, dollar_type: 'reconciled', result: 'all cleared on the next report', eval_area: 'MOS / Mission Accomplishment' },
+    { title: 'Trained 4 junior Marines on requisitions', quantity: 4, unit_label: 'Marines', result: 'all four now reconcile unaided', eval_area: 'Leadership' },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, date: today, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const figures = page.getByRole('list', { name: 'Figures in the text' });
+  const figure = (text: string) => figures.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) });
+  // What the writer wrote: each figure with its entry, and none in question.
+  await expect(figure('31')).toContainText('From: Reconciled 31');
+  await expect(page.getByText('Every figure is in your record.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await page.getByRole('textbox', { name: 'Narrative text' }).fill('-Reconciled 45 ULOs in DAI and trained 4 Marines.');
+  await expect(page.getByRole('status').filter({ hasText: 'One figure is not in your record: 45' })).toBeVisible();
+  await expect(figure('45')).toContainText('No entry gives this figure.');
+  await expect(figure('4')).toContainText('From: Trained 4');
+
+  // The PDF asks first, naming the figure; with the author's word that it is theirs, it prints.
+  await page.getByRole('button', { name: 'Export analysis PDF' }).click();
+  const ask = page.getByRole('dialog', { name: 'A figure is not in your record' });
+  await expect(ask).toContainText('45');
+  const downloading = page.waitForEvent('download');
+  await ask.getByRole('button', { name: 'Print as written' }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/\.pdf$/);
+});

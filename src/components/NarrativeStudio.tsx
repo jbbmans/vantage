@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils';
 import { NARRATIVE_PREFIX } from '@/lib/drafts';
 import { hasSession } from '@/lib/api';
 import { LeftOutPanel } from './narrativeStudio/LeftOutPanel';
+import { FiguresPanel } from './narrativeStudio/FiguresPanel';
+import { ledgerOf } from '../../shared/writer/ledger';
 
 /**
  * How the Marine has shaped the narrative: kept per person, track, period and unit, in this browser only. A hand edit
@@ -278,6 +280,8 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
     () => (hasEdit ? reviewEdit(choices.edited!, narrative, { ...narrativeConfig(report.track), metrics: report.metricsConfig }) : narrative.review),
     [hasEdit, choices.edited, narrative, report.track, report.metricsConfig],
   );
+  // Every figure in what Copy and the PDF take, with the entries it comes from; a typed figure the record does not give is named.
+  const ledger = useMemo(() => ledgerOf(output, narrative.facts, [...narrative.sentences, ...narrative.left], report.casework), [output, narrative, report.casework]);
   // What changed in the record since the text was edited: the text stays as written, and the Marine is told.
   const edit = useMemo(() => editStateOf(choices, report.activities, report.casework), [choices, report.activities, report.casework]);
   const drift = edit.kind === 'changed' ? edit.drift : null;
@@ -401,6 +405,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
       </div>
       <div className="space-y-4">
         <ReviewPanel review={review} edited={hasEdit} />
+        <FiguresPanel ledger={ledger} facts={narrative.facts} edited={hasEdit} />
         {aside}
       </div>
     </div>
