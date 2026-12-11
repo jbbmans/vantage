@@ -165,15 +165,31 @@ export function auditRows(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery
  * masked to its last four digits, and the address, the account ids and the seals are not carried at all.
  */
 export function activityFeed(ctx: AppContext, trail: AuditTrail, limit = ACTIVITY_FEED_SIZE): ActivityItem[] {
-  const rows = auditRows(ctx, { where: trail.where, params: trail.params, hideCacUsernames: true, columns: "u.first_name || ' ' || u.last_name AS actor_name" }, {}, limit);
+  // Entries that repeat one after another are one line with a count: a prune that ends forty idle sessions writes forty
+  // entries, which would otherwise be the whole feed and push off the job run that caused them. Enough of the trail is
+  // read to fill the feed with lines that differ.
+  const read = limit * ACTIVITY_READ_AHEAD;
+  const rows = auditRows(ctx, { where: trail.where, params: trail.params, hideCacUsernames: true, columns: "u.first_name || ' ' || u.last_name AS actor_name" }, {}, read);
   const masked = (text: unknown) => (typeof text === 'string' && text.trim() ? text.replace(EDIPI_IN_WORDS, (d) => maskEdipi(d)) : null);
-  return rows.map((r) => ({
-    seq: r.seq, at: String(r.at), action: r.action, category: r.category,
-    actor: masked(r.actor_name) ?? masked(r.actor_username),
-    entity: typeof r.entity === 'string' ? r.entity : null,
-    detail: masked(r.detail)?.slice(0, 200) ?? null,
-  }));
+  const items: ActivityItem[] = [];
+  for (const [i, r] of rows.entries()) {
+    const actor = masked(r.actor_name) ?? masked(r.actor_username);
+    const detail = masked(r.detail)?.slice(0, 200) ?? null;
+    const last = items.at(-1);
+    if (last && last.action === r.action && last.actor === actor && last.detail === detail) {
+      last.times += 1;
+      // The read ended inside this run: there may be more of it further back.
+      if (i === rows.length - 1 && rows.length === read) last.times_more = true;
+      continue;
+    }
+    if (items.length === limit) break;
+    items.push({ seq: r.seq, at: String(r.at), action: r.action, category: r.category, actor, entity: typeof r.entity === 'string' ? r.entity : null, detail, times: 1, times_more: false });
+  }
+  return items;
 }
+
+/** How many entries the feed reads for each line it shows, so runs of one repeated entry still leave a full feed. */
+const ACTIVITY_READ_AHEAD = 25;
 
 /**
  * How many entries a filter matches, counting no further than `cap`: enough for an export to refuse a file too large

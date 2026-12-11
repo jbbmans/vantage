@@ -138,6 +138,27 @@ test('an outage longer than any queue loses no audit record: the table is the qu
   } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
 });
 
+test('a record written while the forwarder waits to reconnect is sent when the wait ends, with nothing written after it', async () => {
+  const first = await restartable();
+  const port = first.port;
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${port}` });
+  let siem = first;
+  try {
+    audit(app.ctx, { action: 'before_drop', category: 'enterprise' });
+    // Confirmed, so the connection that ends next leaves nothing owed and no retry of its own.
+    await until(() => siem.actions().includes('before_drop') && auditForwardingStatus(app.ctx).syslog!.queued === 0, 5_000);
+    await siem.close();
+    // The forwarder has seen its connection end, and owed nothing then, so it set no retry of its own.
+    await until(() => !auditForwardingStatus(app.ctx).syslog!.connected, 5_000);
+    assert.equal(auditForwardingStatus(app.ctx).syslog!.connected, false);
+    siem = await restartable(port);
+    // Written inside the wait after the drop, and the last record written: only the wait's own end can send it.
+    audit(app.ctx, { action: 'during_wait', category: 'enterprise' });
+    await until(() => siem.actions().includes('during_wait'), 12_000);
+    assert.ok(siem.actions().includes('during_wait'), 'the record written during the wait arrived once it ended');
+  } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
+});
+
 test('records written before a restart are sent after it, and a write the connection never confirmed is sent again', async () => {
   const first = await restartable();
   const port = first.port;

@@ -195,14 +195,19 @@ class SyslogSink {
     this.persistTimer.unref();
   }
 
-  private retryLater() {
+  private retryLater(ms = 5_000) {
     if (this.retryTimer || this.closed) return;
-    this.retryTimer = setTimeout(() => { this.retryTimer = null; this.pump(); }, 5_000);
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; this.pump(); }, ms);
     this.retryTimer.unref();
   }
 
   private open() {
-    if (this.connecting || Date.now() < this.retryAt) return;
+    if (this.connecting) return;
+    // Asked during the wait after a connection ended: the attempt is set for when the wait is over. Returning with none
+    // set left what waits unsent until the next record was written, and a timer that fires a moment early by the wall
+    // clock lands here too.
+    const wait = this.retryAt - Date.now();
+    if (wait > 0) { this.retryLater(wait); return; }
     this.connecting = true;
     const onReady = () => { this.connecting = false; this.lastError = null; this.pump(); };
     const socket = this.transport === 'tls'

@@ -105,7 +105,7 @@ export function ActivityTile({ queryKey, read, link }: { queryKey: readonly unkn
         <ul className="divide-y divide-line" aria-label="Recent activity">
           {feed.data.items.map((i) => (
             <li key={i.seq} className="py-1.5 text-sm first:pt-0 last:pb-0">
-              <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium text-ink">{humanize(i.action)}</span><time className="fig text-xs text-ink-3" dateTime={i.at} title={i.at}>{timeAgo(i.at)}</time></p>
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium text-ink">{humanize(i.action)}{i.times > 1 && <span className="fig font-normal text-ink-3"> · {i.times}{i.times_more ? ' or more' : ''} times</span>}</span><time className="fig text-xs text-ink-3" dateTime={i.at} title={i.at}>{timeAgo(i.at)}</time></p>
               <p className="text-xs text-ink-2">{i.actor ?? 'The service'}{i.detail ? <span className="text-ink-3"> · {i.detail}</span> : null}</p>
             </li>
           ))}

@@ -345,7 +345,7 @@ test("the service's feed is its trail's newest entries, for the staff who read t
       assert.ok(res.body.items.length > 0 && res.body.items.length <= ACTIVITY_FEED_SIZE);
       assert.ok(!res.text.includes(EDIPI), res.text);
       assert.ok(!res.text.includes('10.1.2.3'));
-      for (const item of res.body.items) assert.deepEqual(Object.keys(item).sort(), ['action', 'actor', 'at', 'category', 'detail', 'entity', 'seq']);
+      for (const item of res.body.items) assert.deepEqual(Object.keys(item).sort(), ['action', 'actor', 'at', 'category', 'detail', 'entity', 'seq', 'times', 'times_more']);
       const newest = res.body.items[0];
       assert.deepEqual([newest.action, newest.actor, newest.detail], ['job_run', 'Jobsauditor Marine ••••••7890', 'Asked about ••••••7890 by phone']);
       const seqs = res.body.items.map((i: { seq: number }) => i.seq);
@@ -354,6 +354,21 @@ test("the service's feed is its trail's newest entries, for the staff who read t
     }
     assert.equal((await get(staff.support!.token, '/api/platform/activity')).status, 403);
   } finally { app.ctx.db.prepare("UPDATE users SET last_name = 'Marine' WHERE id = ?").run(staff.auditor!.id); }
+});
+
+test('entries that repeat one after another are one line of the feed with a count, so a burst pushes nothing off it', async () => {
+  // A prune started by hand, then the forty idle sessions it ended: each is an entry of its own in the trail.
+  audit(app.ctx, { actor_id: staff.admin!.id, action: 'job_run', entity: 'job', entity_id: 'sessions', detail: 'Session prune' });
+  app.ctx.db.transaction(() => { for (let i = 0; i < 40; i += 1) audit(app.ctx, { action: 'session_expired', entity: 'session', detail: 'idle' }); })();
+  const feed = (await get(staff.owner!.token, '/api/platform/activity')).body.items as Array<{ action: string; times: number; times_more: boolean; seq: number }>;
+  assert.deepEqual([feed[0].action, feed[0].times, feed[0].times_more], ['session_expired', 40, false]);
+  assert.deepEqual([feed[1].action, feed[1].times], ['job_run', 1], 'the job that ended them is still on the feed, next');
+  assert.ok(feed.length <= ACTIVITY_FEED_SIZE);
+  assert.equal(feed[0].seq, count('SELECT MAX(seq) AS n FROM audit_log WHERE org_id IS NULL AND unit_id IS NULL'), 'a line carries its newest entry');
+  // A run longer than the feed reads back says its count is not the whole of it.
+  app.ctx.db.transaction(() => { for (let i = 0; i < ACTIVITY_FEED_SIZE * 25 + 5; i += 1) audit(app.ctx, { action: 'session_expired', entity: 'session', detail: 'absolute' }); })();
+  const long = (await get(staff.owner!.token, '/api/platform/activity')).body.items as Array<{ action: string; times: number; times_more: boolean }>;
+  assert.deepEqual([long.length, long[0].times, long[0].times_more], [1, ACTIVITY_FEED_SIZE * 25, true]);
 });
 
 test("a Unit Instance's feed is its own trail's newest entries, for the roles that read it", async () => {
