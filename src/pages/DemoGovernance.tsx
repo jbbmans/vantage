@@ -11,6 +11,8 @@ export default function DemoGovernance() {
   const { data } = useQuery({ queryKey: ['demo-governance'], queryFn: api.demoGovernance });
   // Who holds each control: the Unit Manager console's own, or the service-wide ones Vantage staff run (ADR-0010).
   const controls: Array<[string, string, 'Unit Managers' | 'Vantage staff']> = [
+    // Said here, where governance is explained, and no longer at the foot of every page (ADR-0066).
+    ['Kept apart', 'Each command runs its own Unit Instance. Its units, people, records and audit trail are kept apart from every other command’s, and Vantage staff open its records only through an approved, read-only, audited access.', 'Vantage staff'],
     ['Retention and legal holds', 'Each record type keeps a schedule with the authority it is kept under. A legal hold stops every path that could delete what it covers, and every run leaves disposition evidence.', 'Unit Managers'],
     ['Integrity', 'Every case history and the audit log are hash-chained and signed, and can be sent off the host to a SIEM as they are written, so a rewrite shows. The Unit Manager console shows the Unit Instance’s own trail.', 'Vantage staff'],
     ['Accounts and sign-in', 'Passkeys, authenticator codes and CAC. Accounts lock after repeated failures, sessions end after 15 idle minutes, and the DoD notice can be required before sign-in.', 'Vantage staff'],
