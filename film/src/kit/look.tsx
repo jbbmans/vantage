@@ -24,7 +24,8 @@ const LEAVE = 24;
 
 export const useLook = (): Look => {
   const id = (getInputProps() as { look?: string }).look;
-  return LOOKS[id as Look['id']] ?? LOOKS.blues;
+  // Paper is the application's look, so it is every film's unless a draft asks for another (--look=).
+  return LOOKS[id as Look['id']] ?? LOOKS.paper;
 };
 
 export function Ground() {
@@ -32,7 +33,7 @@ export function Ground() {
   const f = useCurrentFrame();
   const x = 50 + Math.sin(f / 300) * 9;
   const y = -14 + Math.cos(f / 380) * 5;
-  const dots = L.id === 'paper' ? 'rgba(12,25,48,0.06)' : 'rgba(255,255,255,0.045)';
+  const dots = L.id === 'paper' ? 'rgba(55,53,47,0.06)' : 'rgba(255,255,255,0.045)';
   return (
     <AbsoluteFill style={{ background: L.ground }}>
       <AbsoluteFill style={{ background: `radial-gradient(1500px 820px at ${x}% ${y}%, ${L.light}, transparent 72%)` }} />
@@ -45,7 +46,7 @@ export function Ground() {
   );
 }
 
-/** The gold rule over the scarlet stripe, drawn out from the left. */
+/** The accent rule over the look's own line, drawn out from the left: cobalt over a hairline grey in Paper. */
 export function Piping({ width, at = 0, style }: { width: number; at?: number; style?: CSSProperties }) {
   const L = useLook();
   const f = useCurrentFrame();
@@ -246,7 +247,7 @@ export function Headlines({ shots, kicker }: { shots: TScene[]; kicker: (s: TSce
   const swap = p(now, card.from - 2, card.from + 6, easeOut);
   const cardOut = card.to >= end ? 0 : p(now, card.to - 6, card.to, easeIn);
   const kickIn = p(now, scene.from - 2, scene.from + 10, easeOut);
-  const shade = L.id === 'paper' ? 'rgba(246,244,238,0.94)' : 'rgba(3,8,18,0.9)';
+  const shade = L.id === 'paper' ? 'rgba(247,247,245,0.94)' : 'rgba(3,8,18,0.9)';
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', opacity: on }}>
       <AbsoluteFill style={{ background: `linear-gradient(180deg, transparent 52%, ${shade} 88%)` }} />
@@ -304,7 +305,7 @@ function TrackerBar({ shots, steps, label, from, leaveAt }: { shots: TScene[]; s
           {steps.map((s, i) => {
             const fill = p(now, s.from, s.from + 12, easeOut);
             return (
-              <span key={s.id} style={{ position: 'relative', width: 26, height: 4, borderRadius: 2, background: L.id === 'paper' ? 'rgba(12,25,48,0.14)' : 'rgba(255,255,255,0.16)', overflow: 'hidden' }}>
+              <span key={s.id} style={{ position: 'relative', width: 26, height: 4, borderRadius: 2, background: L.id === 'paper' ? 'rgba(55,53,47,0.14)' : 'rgba(255,255,255,0.16)', overflow: 'hidden' }}>
                 <span style={{ position: 'absolute', inset: 0, width: `${(i < done ? fill : 0) * 100}%`, background: L.accent }} />
               </span>
             );

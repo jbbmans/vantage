@@ -1,71 +1,71 @@
 {
   "trailer": {
-    "src": "/videos/films/trailer.mp4?v=edb549faaa",
+    "src": "/videos/films/trailer.mp4?v=04987997dd",
     "integrated": -15.97,
     "truePeak": -1.96
   },
   "quick-log": {
-    "src": "/videos/films/quick-log.mp4?v=7e07618de8",
+    "src": "/videos/films/quick-log.mp4?v=4565b14668",
     "integrated": -15.91,
     "truePeak": -3.02
   },
   "queue": {
-    "src": "/videos/films/queue.mp4?v=3fa8c3c94c",
+    "src": "/videos/films/queue.mp4?v=e2925251d8",
     "integrated": -16.03,
     "truePeak": -3.64
   },
   "reading-a-balance": {
-    "src": "/videos/films/reading-a-balance.mp4?v=e7ff3b1081",
+    "src": "/videos/films/reading-a-balance.mp4?v=fc198232bd",
     "integrated": -15.76,
-    "truePeak": -1.97
+    "truePeak": -1.95
   },
   "record": {
-    "src": "/videos/films/record.mp4?v=43c4bd11e4",
+    "src": "/videos/films/record.mp4?v=7292ada832",
     "integrated": -16.03,
     "truePeak": -3.59
   },
   "report-studio": {
-    "src": "/videos/films/report-studio.mp4?v=7831209ce0",
+    "src": "/videos/films/report-studio.mp4?v=5b702651b1",
     "integrated": -15.88,
     "truePeak": -1.91
   },
   "unit-dashboard": {
-    "src": "/videos/films/unit-dashboard.mp4?v=05512f4f69",
+    "src": "/videos/films/unit-dashboard.mp4?v=55e49c6889",
     "integrated": -16.03,
     "truePeak": -3.03
   },
   "first-week": {
-    "src": "/videos/films/first-week.mp4?v=ebc552c7f1",
+    "src": "/videos/films/first-week.mp4?v=e45f5f9684",
     "integrated": -15.95,
     "truePeak": -2
   },
   "visibility": {
-    "src": "/videos/films/visibility.mp4?v=ac79e15061",
+    "src": "/videos/films/visibility.mp4?v=bd1f784a06",
     "integrated": -16.02,
     "truePeak": -2.81
   },
   "import": {
-    "src": "/videos/films/import.mp4?v=4db8047ba8",
+    "src": "/videos/films/import.mp4?v=008b66abfb",
     "integrated": -16.03,
     "truePeak": -2.79
   },
   "analysis": {
-    "src": "/videos/films/analysis.mp4?v=803f75b207",
+    "src": "/videos/films/analysis.mp4?v=6af9d8c07a",
     "integrated": -16.02,
     "truePeak": -2.77
   },
   "counseling": {
-    "src": "/videos/films/counseling.mp4?v=42073410f5",
+    "src": "/videos/films/counseling.mp4?v=8d5a12f035",
     "integrated": -16.02,
-    "truePeak": -3.52
+    "truePeak": -3.46
   },
   "setup": {
-    "src": "/videos/films/setup.mp4?v=5991c35716",
+    "src": "/videos/films/setup.mp4?v=ccb6a2a1a2",
     "integrated": -16.02,
     "truePeak": -3.02
   },
   "governance": {
-    "src": "/videos/films/governance.mp4?v=d68c4671df",
+    "src": "/videos/films/governance.mp4?v=887e2a0b6b",
     "integrated": -16.02,
     "truePeak": -2.87
   }

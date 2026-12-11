@@ -24,6 +24,7 @@ export const CHANGES: Change[] = [
       'Text across the app and both consoles is a size larger: 14px for reading, 13px in tables and forms.',
       'Pages say where you are once, in the bar at the top, and open with one sentence instead of a paragraph. A page with nothing on it yet starts with what to do, not a row of zeros.',
       'Training, Awards and Counseling each show their own figures, not one another’s.',
+      'The trailer and the thirteen Field guide films are recorded again, in the look the application has now.',
       'Activities names its Strength column, and an entry with no evaluation area offers the one its words read like: press it to tag the entry.',
       'Help opens with search, the way to each page and the tutorials, then one line per topic. A topic opens on its own page.',
       'Records lists five pages instead of eight: Timeline, Drafts and Contributions are now tabs of Records, Overview.',

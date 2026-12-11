@@ -37,6 +37,8 @@ export async function openDemo(browser, base, { persona = 'marine', theme = 'lig
     try { localStorage.setItem('vantage.theme', theme); } catch { /* private mode */ }
     const add = () => { const s = document.createElement('style'); s.dataset.film = '1'; s.textContent = css; document.documentElement.appendChild(s); };
     if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+    // The browser's spelling marks are its own, not the application's: a field takes focus with them off.
+    document.addEventListener('focusin', (e) => { if (e.target instanceof HTMLElement) e.target.spellcheck = false; }, true);
   }, { css: FILM_CSS, theme });
   const page = await context.newPage();
   await page.goto('/', { waitUntil: 'networkidle' });
@@ -55,6 +57,8 @@ export async function openInstance(browser, base, login = null) {
     try { localStorage.setItem('vantage.theme', 'light'); } catch { /* private mode */ }
     const add = () => { const s = document.createElement('style'); s.dataset.film = '1'; s.textContent = css; document.documentElement.appendChild(s); };
     if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+    // The browser's spelling marks are its own, not the application's: a field takes focus with them off.
+    document.addEventListener('focusin', (e) => { if (e.target instanceof HTMLElement) e.target.spellcheck = false; }, true);
   }, { css: FILM_CSS });
   const page = await context.newPage();
   if (login) {

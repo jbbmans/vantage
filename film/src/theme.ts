@@ -6,9 +6,21 @@ export const H = 1080;
 export const FPS = 30;
 
 /**
- * Dress blues (docs/design/DESIGN_SYSTEM.md, since 2026-11-17): the application's own frame, for every film. The coat's
- * navy, gold for the marker and the eyebrow, scarlet kept to the piping, and the book serif of every page title.
+ * Paper (docs/design/DESIGN_SYSTEM.md, ADR-0064, since 2026-12-10): the application's own look, and so every film's. A
+ * warm white ground, warm grey ink, cobalt for the marker and the rule, and the sans of every page title. The values are
+ * the application's light tokens (src/styles/index.css).
  */
+export const PAPER = {
+  ground: '#f7f7f5',
+  deep: '#eeede9',
+  ink: '#37352f',
+  inkRgb: '55,53,47',
+  soft: '#6b6a66',
+  line: '#dddcd8',
+  cobalt: '#1f6fc5',
+} as const;
+
+/** Dress blues, the look before Paper (2026-11-17 to 2026-12-09): kept as `blues`, for comparison only. */
 export const DB = {
   navy: '#0c1930',
   deep: '#060e1e',
@@ -24,7 +36,7 @@ export const SERIF = "'Charis SIL', 'Iowan Old Style', 'Charter', 'Bitstream Cha
 
 /**
  * The three looks a film can be made in. The structure, camera and edit are the same in each; only the ground, the
- * ink and the accent change. `blues` is the application's own dress blues.
+ * ink and the accent change. `paper` is the application's own look, and the one every published film is made in.
  */
 export interface Look {
   id: 'blues' | 'paper' | 'night';
@@ -62,13 +74,13 @@ export const LOOKS: Record<Look['id'], Look> = {
   },
   paper: {
     id: 'paper',
-    ground: 'linear-gradient(180deg, #f6f4ee 0%, #e9e6dc 100%)',
+    ground: `linear-gradient(180deg, ${PAPER.ground} 0%, ${PAPER.deep} 100%)`,
     light: 'rgba(255,255,255,0.95)',
-    ink: DB.navy, soft: '#4b5871', accent: '#9a7417', rule: DB.scarlet,
-    panel: 'rgba(255,255,255,0.92)', panelLine: 'rgba(12,25,48,0.12)',
-    ring: 'rgba(12,25,48,0.12)', dim: 'rgba(12,25,48,0.34)',
-    shadow: '0 60px 120px -40px rgba(12,25,48,0.45), 0 22px 50px -24px rgba(12,25,48,0.35)',
-    title: SERIF, titleWeight: 400,
+    ink: PAPER.ink, soft: PAPER.soft, accent: PAPER.cobalt, rule: PAPER.line,
+    panel: 'rgba(255,255,255,0.94)', panelLine: `rgba(${PAPER.inkRgb},0.12)`,
+    ring: `rgba(${PAPER.inkRgb},0.12)`, dim: `rgba(${PAPER.inkRgb},0.30)`,
+    shadow: '0 60px 120px -40px rgba(15,15,15,0.30), 0 22px 50px -24px rgba(15,15,15,0.22)',
+    title: FONT, titleWeight: 700,
   },
   night: {
     id: 'night',

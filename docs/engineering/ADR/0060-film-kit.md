@@ -32,6 +32,13 @@ different rules:
 (Amended 2026-12-05 by [ADR-0061](0061-films-as-tutorials.md): the plate and masthead gave way to a stage the camera
 moves, a tracker and a caption panel; the chapters open on the steps they cover.)
 
+(Amended 2026-12-11: the look is Paper, as the application's has been since 2026-12-10
+([ADR-0064](0064-app-paper.md)): a warm white ground, warm grey ink, cobalt for the marker and the rule, and the sans
+for titles, from the application's own light tokens (`film/src/theme.ts` `PAPER`). Dress blues stays as `blues`, for a
+draft to compare against. All fourteen films were recorded again in it, from the application as it is after
+[ADR-0066](0066-reading-size-and-quieter-pages.md) and [ADR-0067](0067-tabs-and-a-profile.md). The capture also turns
+off the browser's own spelling marks, which are not the application's.)
+
 `film/src/kit/look.tsx` holds the look every film uses: the navy ground, the gold piping, the application in one plate
 with a gold hairline and no browser chrome, the masthead (the scene's eyebrow, one mark per step, the count, and
 "Demo data" while the application is on screen), the card's words above the plate, the title card and the end card.
