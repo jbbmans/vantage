@@ -25,7 +25,7 @@ import { rowsToCsv, ACTIVITY_CSV_COLUMNS, activityToCsvRow } from '../../shared/
 import { hydrate } from '../services/records.ts';
 import { periodClause } from '../services/timeframes.ts';
 import { runAiWorkflow, aiStatus, AiError, assertAiInputStillAllowed } from '../services/ai.ts';
-import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
+import { listMaradmins, maradminDetail, syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
 import { audit, auditListedRecords } from '../services/audit.ts';
 import { notifyStaff } from '../services/notifications.ts';
 import { now } from '../lib/ids.ts';
@@ -37,12 +37,11 @@ import { COURSE_CODE_MAX, cleanCourseCode, type CourseLookup } from '../../share
 import type { Comparison } from '../../shared/delta.ts';
 import type { MarineStatistics } from '../../shared/marineStatistics.ts';
 import type {
-  AiAssistResult, AiStatus, AnalysisReport, IngestResult, Maradmin, MaradminList, MaradminMark, MetricContributorList, MetricsReport, Report,
+  AiAssistResult, AiStatus, AnalysisReport, IngestResult, MaradminDetail, MaradminList, MaradminMark, MetricContributorList, MetricsReport, Report,
   ReportDraft, ReportDraftPage, ReportDraftView, RevisionRead, SavedRevision, SearchResult, SearchResults,
 } from '../../shared/api/misc.ts';
 
 /** A MARADMIN as stored, its tags and audience JSON text. */
-type MaradminRow = Omit<Maradmin, 'tags' | 'audience'> & { tags: string; audience: string };
 
 export const miscRouter = Router();
 miscRouter.use(requireAuth);
@@ -410,9 +409,15 @@ miscRouter.get('/maradmins', wrap(async (req, res) => {
     if (!cached || req.query.wait === '1') { try { await syncMaradmins(ctx); } catch (e) { syncError = (e as Error).message; } }
     else syncMaradmins(ctx).catch(() => {});
   }
-  const rows = (ctx.db.prepare(`SELECT m.*, s.read_at, s.saved_at FROM maradmins m LEFT JOIN maradmin_user_state s ON s.maradmin_id = m.id AND s.user_id = ? ORDER BY m.published_at DESC LIMIT 250`).all(req.user.id) as MaradminRow[])
-    .map((r) => ({ ...r, tags: JSON.parse(String(r.tags || '[]')) as string[], audience: JSON.parse(String(r.audience || '[]')) as string[] }));
+  const rows = listMaradmins(ctx, req.user);
   res.json({ rows, sync: { ...maradminSyncState(ctx), error: syncError } } satisfies MaradminList);
+}));
+
+// One message with its text and what was read from it (ADR-0068). Public text, the same for every reader but its last line: whether it names them.
+miscRouter.get('/maradmins/:id', wrap((req, res) => {
+  const detail = maradminDetail(req.ctx, req.user, String(req.params.id));
+  if (!detail) throw notFound('No such MARADMIN.');
+  res.json(detail satisfies MaradminDetail);
 }));
 
 miscRouter.put('/maradmins/:id/state', wrap((req, res) => {

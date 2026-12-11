@@ -9,7 +9,7 @@ import { entryHref, type MovedEntry } from '@/components/MoveRecordDialog';
 import { useParam } from '@/components/common';
 import { failureOf } from '@/components/QueryFailure';
 import { usePagedRows } from '@/components/PagedList';
-import { can, keys, useDeleteRecord, useRecordListSummary, useRecordPages, useRestoreRecord, useIdentity, usePrefs } from '@/lib/queries';
+import { can, keys, useDeleteRecord, useRecordPages, useRestoreRecord, useIdentity, usePrefs } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatNumber } from '../../../shared/metrics';
 import { PERMISSIONS } from '../../../shared/permissions';
@@ -36,8 +36,8 @@ export function useCareerPage(section: CareerSection) {
   const prefs = usePrefs();
   const tab = section;
   const [openId, setOpenId] = useParam('open');
-  // Only the open section's list is read, a page at a time (ADR-0032 §1); the plan reads none. The tiles are what each
-  // list adds up on the server, of every record the reader may read: the open list's comes with its first page.
+  // Only the open section's list is read, a page at a time (ADR-0032 §1); the plan reads none. Its figures are what the
+  // list adds up on the server, of every record the reader may read, and come with its first page.
   const table = TABLE_OF[tab] ?? null;
   const trainingList = useRecordPages('trainings', ALL, tab === 'training');
   const awardList = useRecordPages('awards', ALL, tab === 'awards');
@@ -47,23 +47,10 @@ export function useCareerPage(section: CareerSection) {
   const counselingPages = usePagedRows(counselingList, rowFocus);
   const trainings = trainingPages.rows;
   const counselings = counselingPages.rows;
-  const trainingSummary = useRecordListSummary('trainings', ALL, Boolean(table) && tab !== 'training');
-  const awardSummary = useRecordListSummary('awards', ALL, Boolean(table) && tab !== 'awards');
-  const counselingSummary = useRecordListSummary('counselings', ALL, Boolean(table) && tab !== 'counseling');
-  // Each tile reads the open list's first page or its summary alone, and while the one it reads loads it keeps the other's
-  // figures when a visit to another section left them, rather than going blank on every move between sections.
-  const trainingTotals = tab === 'training' ? trainingPages.first?.summary ?? trainingSummary.data : trainingSummary.data ?? trainingPages.first?.summary;
-  const awardTotals = tab === 'awards' ? awardPages.first?.summary ?? awardSummary.data : awardSummary.data ?? awardPages.first?.summary;
-  const counselingTotals = tab === 'counseling' ? counselingPages.first?.summary ?? counselingSummary.data : counselingSummary.data ?? counselingPages.first?.summary;
-  // A tile whose read failed says so rather than loading for good: the open list's failure is said by the list, and a
-  // summary's under the tiles, each with a way to try again.
-  const unread = (q: { isError: boolean; data?: unknown }) => q.isError && !q.data;
-  const trainingFailed = unread(tab === 'training' ? trainingList : trainingSummary);
-  const awardFailed = unread(tab === 'awards' ? awardList : awardSummary);
-  const counselingFailed = unread(tab === 'counseling' ? counselingList : counselingSummary);
-  const failedSummaries = [
-    tab !== 'training' && trainingFailed ? trainingSummary : null, tab !== 'awards' && awardFailed ? awardSummary : null, tab !== 'counseling' && counselingFailed ? counselingSummary : null,
-  ].filter((q) => q !== null);
+  // A page's figures are its own list's, which come with the list's first page: no page asks for another's (ADR-0066).
+  const trainingTotals = trainingPages.first?.summary;
+  const awardTotals = awardPages.first?.summary;
+  const counselingTotals = counselingPages.first?.summary;
   const delTraining = useDeleteRecord('trainings'); const delAward = useDeleteRecord('awards'); const delCounseling = useDeleteRecord('counselings');
   const undoTraining = useRestoreRecord('trainings'); const undoAward = useRestoreRecord('awards'); const undoCounseling = useRestoreRecord('counselings');
   const [training, setTraining] = useState<TrainingDraft | null>(null);
@@ -148,7 +135,7 @@ export function useCareerPage(section: CareerSection) {
 
   return {
     place, toast, identity, tab, setOpenId, trainingList, awardList, counselingList, trainingPages, awardPages, counselingPages, trainings, counselings,
-    trainingTotals, awardTotals, counselingTotals, trainingFailed, awardFailed, counselingFailed, failedSummaries, delTraining, delAward, delCounseling, undoTraining,
+    trainingTotals, awardTotals, counselingTotals, delTraining, delAward, delCounseling, undoTraining,
     undoAward, undoCounseling, training, setTraining, award, setAward, counseling, setCounseling, amending, setAmending, counselingPane, setCounselingPane, view,
     setView, confirm, setConfirm, moving, setMoving, citationOut, setCitationOut, importing, setImporting, me, vis, unit, awardRows, restoreTraining, restoreAward,
     resumeTraining, resumeAward, settling, openFailed, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,

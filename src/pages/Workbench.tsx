@@ -89,7 +89,6 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       </>}
     >
 
-      {!list.isPending && <p className="mb-3 text-xs text-ink-3">The queue refreshes every 30 seconds while this page is visible. Each change checks the case version again.</p>}
 
       {/* One row that scrolls sideways on a phone, rather than two rows of pills before the first case. */}
       <WhoseWork query={query} setQuery={setQuery} />

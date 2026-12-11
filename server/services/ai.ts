@@ -180,9 +180,11 @@ function buildPayload(ctx: AppContext, user: SessionUser, workflow: string, inpu
       return { from, to, track, character_limit: int(safe.character_limit, track === 'fitrep' ? 1232 : 1000, 300, 5000), activities: ownActivities(ctx, user.id, from, safe.to ? to : queryEnd, 200) };
     }
     case 'maradmin_summary': {
-      const row = ctx.db.prepare('SELECT number, title, summary, published_at, tags, audience FROM maradmins WHERE id = ?').get(str(safe.id, 100)) as Record<string, string> | undefined;
+      const row = ctx.db.prepare('SELECT number, title, summary, published_at, tags, audience, body FROM maradmins WHERE id = ?').get(str(safe.id, 100)) as Record<string, string | null> | undefined;
       if (!row) throw new AiError('No such MARADMIN.', 404, 'not_found');
-      return { ...row, tags: JSON.parse(row.tags || '[]'), audience: JSON.parse(row.audience || '[]') };
+      // The message's own text when it is held (ADR-0068), so the summary is of what it says and not of its title.
+      const { body, ...rest } = row;
+      return { ...rest, tags: JSON.parse(row.tags || '[]'), audience: JSON.parse(row.audience || '[]'), ...(body ? { message_text: body.slice(0, 24_000) } : {}) };
     }
     case 'case_brief': {
       const item = readableItem(ctx, user, scope, str(safe.item_id, 64));

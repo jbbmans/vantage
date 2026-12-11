@@ -21,6 +21,8 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
 import type { RecordDraft, RecordSummary } from '../../shared/api/record';
+import RecordTabs from './records/RecordTabs';
+import { Figures } from '@/components/ui/Figures';
 
 const recordSeed = windowSeed(RECORD_WINDOW);
 
@@ -50,6 +52,8 @@ export default function RecordHub({ section }: { section: RecordSection }) {
       <PageHeader eyebrow={place.group} title={HEADINGS[section][0]} lede={HEADINGS[section][1]}>
         <Button variant="primary" className="xl:hidden" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
       </PageHeader>
+      {/* A window the person chose goes with them to the Timeline; the standing one does not, so the tab opens the whole timeline, as the menu did. */}
+      <RecordTabs query={{ '/record': kept, '/record/contributions': kept, '/record/timeline': kept ? onTimeline : '' }} />
       {section !== 'drafts' && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-3">{formatRange(params.from, params.to)}</p>
@@ -106,7 +110,6 @@ function Practiced() {
 }
 
 function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSummary | undefined; loading: boolean; /** The window, as the links from here carry it. */ kept: string; /** The window's days, for the Timeline. */ onTimeline: string }) {
-  const navigate = useNavigate();
   const assigned = useAssignedWork();
   if (loading || !summary) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
   const c = summary.contributions;
@@ -137,23 +140,12 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
 
         <Panel title="What you recorded yourself" subtitle={`Work that did not start as a tasker. Courses, PME and qualifications have their own records in ${placeName('/career/training')}, and awards in ${placeName('/career/awards')}.`}
           action={<Link to={`/record/timeline${onTimeline}`} className="text-xs text-accent hover:underline">Your timeline</Link>}>
-          <ul className="grid grid-cols-3 gap-3 text-sm">
-            <li>
-              <button type="button" onClick={() => navigate('/record/activities')} className="block w-full rounded-md border border-line px-3 py-2 text-left hover:border-line-strong">
-                <span className="block text-xs text-ink-3">Activities</span><span className="fig mt-0.5 block text-lg font-semibold text-ink">{summary.personal.activities}</span>
-              </button>
-            </li>
-            <li>
-              <Link to="/career/training" className="block rounded-md border border-line px-3 py-2 hover:border-line-strong">
-                <span className="block text-xs text-ink-3">Training</span><span className="fig mt-0.5 block text-lg font-semibold text-ink">{summary.personal.trainings}</span>
-              </Link>
-            </li>
-            <li>
-              <button type="button" onClick={() => navigate('/record/drafts')} className="block w-full rounded-md border border-line px-3 py-2 text-left hover:border-line-strong">
-                <span className="block text-xs text-ink-3">Open drafts</span><span className="fig mt-0.5 block text-lg font-semibold text-ink">{summary.personal.open_drafts}</span>
-              </button>
-            </li>
-          </ul>
+          {/* On the panel itself: a bordered card for each would be a box in a box (ADR-0066). */}
+          <Figures items={[
+            { label: 'Activities', value: summary.personal.activities, to: '/record/activities' },
+            { label: 'Training', value: summary.personal.trainings, to: '/career/training' },
+            { label: 'Open drafts', value: summary.personal.open_drafts, to: '/record/drafts' },
+          ]} />
           <div className="mt-4 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
             <Button size="sm" variant="ghost" asChild><Link to="/reports"><FileText className="h-4 w-4" />Build JEPES or FITREP input</Link></Button>
@@ -253,7 +245,7 @@ function Drafts() {
   if (!data.total && !open) return (
     <div>
       {privacy}
-      <div className="card"><EmptyState icon={PenLine} title="No drafts" description="Save draft on a new goal, award, training entry, task or billet change keeps it here until you finish it. Counselings you have not finalized, report packages, correspondence you have not sent, and entries drawn from a case you worked (“Prepare a private draft from my work”) show here too."
+      <div className="card"><EmptyState icon={PenLine} title="No drafts" description="Anything you save as a draft waits here until you finish it."
         action={<Button variant="primary" onClick={() => navigate('/work/queue?claimed=me')}>Open my work<ArrowRight className="h-4 w-4" /></Button>} /></div>
     </div>
   );

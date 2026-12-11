@@ -71,7 +71,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
       embedded={embedded}
       eyebrow="Work"
       title="Correspondence"
-      lede="The emails behind the work, linked to the work they are about. A reply is not an answer, and an answer is not a closed matter, so each is recorded on its own."
+      lede="The emails behind the work, linked to what they are about."
       actions={<>
         <Button variant="ghost" onClick={() => setContactOpen(true)}><UserRound className="h-4 w-4" />New contact</Button>
         <Button variant="primary" onClick={() => setComposing(true)}><MailPlus className="h-4 w-4" />New thread</Button>

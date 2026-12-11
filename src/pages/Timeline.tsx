@@ -7,7 +7,8 @@ import { TimeframeText } from '@/components/Timeframe';
 import { QueryFailure } from '@/components/QueryFailure';
 import { useRecordTimeline } from '@/lib/queries';
 import { formatDate } from '../../shared/metrics';
-import { RECORD_KINDS, type TimelineItem, type TimelineResponse } from '../../shared/recordKinds';
+import type { TimelineItem, TimelineResponse } from '../../shared/recordKinds';
+import { RECORD_KINDS } from '../../shared/recordKindTable';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty';
 import { cn, humanize } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -15,6 +16,7 @@ import { periodDays, writePeriod } from '@/lib/periodParams';
 import { usePeriodParam } from '@/lib/usePeriodParam';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
+import RecordTabs from './records/RecordTabs';
 
 interface Kind { key: string; one: string; many: string; icon: LucideIcon }
 
@@ -76,9 +78,10 @@ export default function Timeline() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow={place.group} title="Timeline" lede="Your activities, training, awards, counselings, duty and goals reached, newest first. Each is read from its own record when you open this page, not copied here: open one to change it.">
+      <PageHeader eyebrow={place.group} title="Timeline" lede="Everything on your record, newest first. Open an entry to change it.">
         <Button variant="primary" className="xl:hidden" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
       </PageHeader>
+      <RecordTabs />
       {timeline.isError ? <QueryFailure error={timeline.error} what="Your timeline" onRetry={() => timeline.refetch()} /> : (
         <>
           <Kinds data={timeline.data} kind={kind} onKind={setKind} />

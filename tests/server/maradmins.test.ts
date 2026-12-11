@@ -1,0 +1,148 @@
+import { test, after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { startApp, type TestApp } from './helpers.ts';
+import { fillMessageText, readMaradminFeed, upsertMaradmins, type MaradminRecord } from '../../server/services/maradmins.ts';
+import { composeDigest } from '../../server/services/digest.ts';
+
+// Messages written for these tests in the form MARADMINs take; every office, number and address in them is invented.
+const message = (number: string, subject: string, remarks: string) =>
+  `R 101530Z DEC 26 MARADMIN ${number} MSGID/GENADMIN/CMC WASHINGTON DC MRA MM//SUBJ/${subject}//POC/EXAMPLE BRANCH/TEL: 703-555-0100//GENTEXT/REMARKS/${remarks} 9. Release authorized by BGen Example, Director, Example Division.//`;
+const LATERAL = message('612/26', 'FY27 LATERAL MOVE INTO PMOS 3451',
+  '1. Purpose. This MARADMIN solicits Corporals and Sergeants to lateral move into PMOS 3451. It supersedes MARADMIN 128/25. 2. Applications must be submitted no later than 15 February 2027.');
+const item = (o: { title: string; link: string; description: string; date?: string }) =>
+  `<item><title><![CDATA[${o.title}]]></title><link>${o.link}</link><description><![CDATA[${o.description}]]></description><pubDate>${o.date ?? 'Thu, 10 Dec 2026 15:30:00 GMT'}</pubDate></item>`;
+const FEED = `<rss><channel>
+  ${item({ title: 'FY27 LATERAL MOVE INTO PMOS 3451', link: 'https://www.marines.mil/m/612', description: `<p>${LATERAL}</p>` })}
+  ${item({ title: 'FY26 LATERAL MOVE GUIDANCE', link: 'https://www.marines.mil/m/128', description: 'MARADMIN 128/25', date: 'Tue, 11 Mar 2025 12:00:00 GMT' })}
+  ${item({ title: 'CANCELLATION OF MARADMIN 128/25', link: 'https://www.marines.mil/m/c26', description: 'MARADMIN CANCELLATION 026/26', date: 'Fri, 11 Dec 2026 12:00:00 GMT' })}
+</channel></rss>`;
+const titleOnly = (number: string, title: string, url = `https://www.marines.mil/m/${number.slice(0, 3)}`): MaradminRecord =>
+  ({ id: `maradmin-${number.replace('/', '-')}`, number, title, summary: 's', url, tags: ['General'], audience: ['All Marines'], published_at: '2026-12-01T00:00:00.000Z', source_hash: 'h' });
+
+let app: TestApp;
+let op: { token: string; id: string; unitId: string };
+before(async () => { app = await startApp(); op = await app.setupOperator(); });
+after(async () => { await app.close(); });
+
+const stored = (number: string) => app.ctx.db.prepare('SELECT * FROM maradmins WHERE number = ?').get(number) as Record<string, string | null> | undefined;
+
+test('the feed’s messages keep their text and say what they are for in their own words; a cancellation notice is not kept as a message', () => {
+  const { records, notices } = readMaradminFeed(FEED);
+  assert.deepEqual(records.map((r) => r.number), ['612/26', '128/25']);
+  assert.ok(records[0].body?.startsWith('R 101530Z DEC 26 MARADMIN 612/26'));
+  assert.equal(records[0].summary, 'This MARADMIN solicits Corporals and Sergeants to lateral move into PMOS 3451. It supersedes MARADMIN 128/25.');
+  assert.equal(records[1].body, null, 'a description that only names the message holds no text');
+  assert.deepEqual(notices.map((n) => [n.number, n.cancels]), [['026/26', ['128/25']]], 'a notice is numbered in its own series: it takes no message’s place');
+});
+
+test('a message a later one cancels is marked with what cancelled it, and whoever saved it is told once', async () => {
+  upsertMaradmins(app.ctx, [titleOnly('128/25', 'FY26 LATERAL MOVE GUIDANCE'), titleOnly('300/26', 'UNRELATED MESSAGE')]);
+  assert.equal((await app.call('PUT', '/api/maradmins/maradmin-128-25/state', { token: op.token, body: { saved: true } })).status, 200);
+  const { records, notices } = readMaradminFeed(FEED);
+  upsertMaradmins(app.ctx, records, notices);
+  // The message that supersedes it is read first, so it is the one named; the notice finds it already marked.
+  assert.equal(stored('128/25')?.cancelled_by, 'MARADMIN 612/26');
+  assert.equal(stored('300/26')?.cancelled_by, null);
+  assert.equal(stored('026/26'), undefined, 'the notice is not a message');
+  upsertMaradmins(app.ctx, records, notices);
+  const told = app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND dedupe_key = 'maradmin-cancelled:128/25'").all(op.id) as Array<{ title: string; message: string }>;
+  assert.deepEqual(told, [{ title: 'MARADMIN 128/25, which you saved, is cancelled', message: 'Cancelled by MARADMIN 612/26.' }]);
+});
+
+test('text once held is kept when a later feed carries only the title', () => {
+  const before = stored('612/26');
+  assert.ok(before?.body);
+  upsertMaradmins(app.ctx, [{ ...titleOnly('612/26', 'FY27 LATERAL MOVE INTO PMOS 3451'), summary: 'made from the title' }]);
+  const after = stored('612/26');
+  assert.equal(after?.body, before?.body);
+  assert.equal(after?.body_source, 'feed');
+  assert.equal(after?.summary, before?.summary, 'and so is what was read from it');
+  assert.deepEqual(JSON.parse(after?.facts || '{}').mos, ['3451']);
+});
+
+test('the list marks a message that names the reader’s pay grade or MOS, without its text; the message opens with its text and what was read from it', async () => {
+  const list = await app.call('GET', '/api/maradmins', { token: op.token });
+  assert.equal(list.status, 200);
+  const row = list.body.rows.find((r: { number: string }) => r.number === '612/26');
+  assert.deepEqual(row.for_you, ['grade', 'mos'], 'a Corporal in 3451 is named twice');
+  assert.equal(row.has_text, true);
+  assert.equal('body' in row, false, 'the list carries no message text');
+  assert.deepEqual(row.facts.dates, [{ kind: 'deadline', date: '2027-02-15' }]);
+  assert.equal(list.body.rows.find((r: { number: string }) => r.number === '128/25').cancelled_by, 'MARADMIN 612/26');
+  assert.deepEqual(list.body.rows.find((r: { number: string }) => r.number === '300/26').for_you, []);
+
+  const other = await app.register('reader', { rank_id: 'LCpl', mos: '0111' });
+  const theirs = await app.call('GET', '/api/maradmins', { token: other.token });
+  assert.deepEqual(theirs.body.rows.find((r: { number: string }) => r.number === '612/26').for_you, [], 'a Lance Corporal in 0111 is not');
+
+  const opened = await app.call('GET', '/api/maradmins/maradmin-612-26', { token: op.token });
+  assert.equal(opened.status, 200);
+  assert.ok(opened.body.body.startsWith('R 101530Z DEC 26'));
+  assert.deepEqual(opened.body.reading.paragraphs.map((p: { n: number }) => p.n), [1, 2]);
+  assert.deepEqual(opened.body.reading.poc, ['EXAMPLE BRANCH · TEL: 703-555-0100']);
+  assert.equal(opened.body.reading.dates[0].text, 'Applications must be submitted no later than 15 February 2027.');
+  const bare = await app.call('GET', '/api/maradmins/maradmin-300-26', { token: op.token });
+  assert.equal(bare.body.body, null);
+  assert.deepEqual(bare.body.reading.paragraphs, []);
+  assert.equal((await app.call('GET', '/api/maradmins/maradmin-999-99', { token: op.token })).status, 404);
+  assert.equal((await app.call('GET', '/api/maradmins/maradmin-612-26')).status, 401, 'signed in only');
+});
+
+test('a message’s page is read for its text only where the deployment allows it, only on the feed’s host, and a page that holds none is not asked again for a week', async () => {
+  const asked: string[] = [];
+  const page = (async (url: string | URL | Request) => {
+    asked.push(String(url));
+    const html = String(url).endsWith('/m/700') ? `<html><body><nav>Home News</nav><div>${message('700/26', 'ANNUAL TRAINING', '1. Purpose. This MARADMIN announces annual training for all Marines. 2. Training is effective 1 March 2027.')}</div><footer>Contact Us</footer></body></html>` : '<html><body>No message here.</body></html>';
+    return new Response(html, { status: 200 });
+  }) as typeof fetch;
+
+  assert.equal(await fillMessageText(app.ctx, page), 0, 'off unless the deployment turns it on');
+  assert.deepEqual(asked, []);
+
+  const allowed = await startApp({ VANTAGE_MARADMIN_FETCH_PAGES: 'true', VANTAGE_MARADMIN_SOURCE: 'https://www.marines.mil/feed' });
+  try {
+    await allowed.setupOperator();
+    upsertMaradmins(allowed.ctx, [
+      titleOnly('700/26', 'ANNUAL TRAINING'), titleOnly('701/26', 'A PAGE WITH NO MESSAGE'),
+      titleOnly('702/26', 'A LINK ELSEWHERE', 'https://elsewhere.example.com/m/702'), titleOnly('703/26', 'NOT OVER TLS', 'http://www.marines.mil/m/703'),
+    ]);
+    assert.equal(await fillMessageText(allowed.ctx, page), 1);
+    assert.deepEqual(asked.sort(), ['https://www.marines.mil/m/700', 'https://www.marines.mil/m/701'], 'a link in the feed sends Vantage to no other host, and never over plain http');
+    const got = (n: string) => allowed.ctx.db.prepare('SELECT body, body_source, summary, facts, text_checked_at FROM maradmins WHERE number = ?').get(n) as Record<string, string | null>;
+    assert.ok(got('700/26').body?.startsWith('R 101530Z DEC 26 MARADMIN 700/26'));
+    assert.ok(got('700/26').body?.endsWith('Release authorized by BGen Example, Director, Example Division.//'), 'the page around the message is not kept');
+    assert.equal(got('700/26').body_source, 'page');
+    assert.equal(got('700/26').summary, 'This MARADMIN announces annual training for all Marines.');
+    assert.deepEqual(JSON.parse(got('700/26').facts || '{}').dates, [{ kind: 'effective', date: '2027-03-01' }]);
+    for (const n of ['701/26', '702/26', '703/26']) { assert.equal(got(n).body, null); assert.ok(got(n).text_checked_at, `${n} is marked as looked at`); }
+    asked.length = 0;
+    assert.equal(await fillMessageText(allowed.ctx, page), 0);
+    assert.deepEqual(asked, [], 'nothing is asked again within the week');
+  } finally { await allowed.close(); }
+});
+
+test('the weekly digest sets apart the week’s messages that name the reader, leaves out a cancelled one, and gives the dates ahead in a message they saved', async () => {
+  upsertMaradmins(app.ctx,
+    [{ ...titleOnly('650/26', 'INTERIM TRAVEL GUIDANCE'), published_at: '2026-12-02T00:00:00.000Z' }, { ...titleOnly('651/26', 'TRAVEL GUIDANCE'), published_at: '2026-12-03T00:00:00.000Z' }],
+    [{ number: '027/26', cancels: ['650/26'], url: 'https://www.marines.mil/m/c27', published_at: '2026-12-04T00:00:00.000Z' }]);
+  const reader = app.ctx.db.prepare('SELECT id, email, first_name, last_name, prefs, digest_last_sent_at, timezone FROM users WHERE id = ?').get(op.id) as Parameters<typeof composeDigest>[1];
+
+  // The lateral move message, last seen in a feed dated 1 December, is four days old on the 5th.
+  const week = composeDigest(app.ctx, reader, new Date('2026-12-05T12:00:00Z')).text;
+  // The plain-text message writes a section's heading in capitals.
+  const [NAMED, OTHER, DATES] = ['MARADMINS THAT NAME YOU', 'OTHER NEW MARADMINS', 'DATES IN MARADMINS YOU SAVED'];
+  assert.ok(week.includes(NAMED));
+  assert.ok(week.includes('612/26: FY27 LATERAL MOVE INTO PMOS 3451 (names your grade and MOS)'));
+  assert.ok(week.includes(OTHER));
+  assert.ok(week.includes('651/26: TRAVEL GUIDANCE'));
+  assert.ok(!week.includes('650/26'), 'a cancelled message is not the week’s news');
+  assert.ok(!week.includes(DATES), 'its deadline is two months off');
+
+  // Saved, its deadline is in the digest once it is within two weeks, and not after the day has passed.
+  assert.equal((await app.call('PUT', '/api/maradmins/maradmin-612-26/state', { token: op.token, body: { saved: true } })).status, 200);
+  const near = composeDigest(app.ctx, reader, new Date('2027-02-05T12:00:00Z')).text;
+  assert.ok(near.includes(DATES));
+  assert.ok(near.includes('Due 2027-02-15: 612/26 FY27 LATERAL MOVE INTO PMOS 3451'));
+  assert.ok(!near.includes(NAMED), 'by then it is not the week’s news');
+  assert.ok(!composeDigest(app.ctx, reader, new Date('2027-02-20T12:00:00Z')).text.includes(DATES));
+});

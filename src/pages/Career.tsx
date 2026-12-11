@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId } from 'react';
 import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, Paperclip, ArrowRightLeft, Upload, Printer } from 'lucide-react';
-import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Stat, Segmented } from '@/components/ui/primitives';
+import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Segmented } from '@/components/ui/primitives';
+import { Figures, type Figure } from '@/components/ui/Figures';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import RecordDialog, { missing } from '@/components/RecordDialog';
 import { DraftStrip } from '@/components/FormDrafts';
@@ -115,10 +116,6 @@ const HEADINGS: Record<CareerSection, [string, string]> = {
   counseling: ['Counseling', 'Counselings you received and gave. Acknowledging one confirms you read it, not that you agree.'],
 };
 
-const pendingValue = <><span aria-hidden>–</span><span className="sr-only">Loading</span></>;
-/** A figure whose read failed: the page says so where it offers to try again. */
-const failedValue = <><span aria-hidden>–</span><span className="sr-only">Could not load</span></>;
-
 /**
  * One of the pages under /career: the career plan at /career, and the rest at /career/<section>. They keep their
  * addresses across groups (ADR-0016): training and the plan are Training & Development, awards and counseling Records.
@@ -126,12 +123,23 @@ const failedValue = <><span aria-hidden>–</span><span className="sr-only">Coul
 export default function Career({ section }: { section: CareerSection }) {
   const {
     place, toast, identity, tab, setOpenId, trainingList, awardList, counselingList, trainingPages, awardPages, counselingPages, trainings, counselings,
-    trainingTotals, awardTotals, counselingTotals, trainingFailed, awardFailed, counselingFailed, failedSummaries, delTraining, delAward, delCounseling, undoTraining,
+    trainingTotals, awardTotals, counselingTotals, delTraining, delAward, delCounseling, undoTraining,
     undoAward, undoCounseling, training, setTraining, award, setAward, counseling, setCounseling, amending, setAmending, counselingPane, setCounselingPane, view,
     setView, confirm, setConfirm, moving, setMoving, citationOut, setCitationOut, importing, setImporting, me, vis, unit, awardRows, restoreTraining, restoreAward,
     resumeTraining, resumeAward, settling, openFailed, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
     entries,
   } = useCareerPage(section);
+  // A page's own figures, from its own list, once there is something to count (ADR-0066): an empty list says it itself.
+  const figures: Figure[] = tab === 'training' && trainingTotals?.count
+    ? [{ label: 'Training hours', value: formatNumber(trainingTotals.hours), hint: `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` }]
+    : tab === 'awards' && awardTotals && awardTotals.in_progress + awardTotals.presented > 0
+      ? [{ label: 'Awards in progress', value: formatNumber(awardTotals.in_progress) }, { label: 'Presented', value: formatNumber(awardTotals.presented) }]
+      : tab === 'counseling' && counselingTotals?.count
+        ? [{
+          label: 'Counselings', value: formatNumber(counselingTotals.count), tone: awaitingMe ? 'warn' : undefined,
+          hint: awaitingMe ? `${awaitingMe === 1 ? 'one awaits' : `${awaitingMe} await`} your acknowledgement` : myDrafts ? `${myDrafts} you wrote ${myDrafts === 1 ? 'is' : 'are'} not final yet` : 'up to date',
+        }]
+        : [];
 
   return (
     <div className="page">
@@ -142,12 +150,7 @@ export default function Career({ section }: { section: CareerSection }) {
         {SECTION[tab] && <><Button onClick={() => setImporting(true)}><Upload className="h-4 w-4" />Import</Button><DownloadMenu label="Export" choices={categoryDownloads(SECTION[tab]!)} data-tutorial="export-category" /></>}
       </PageHeader>
       {tab === 'plan' && <Suspense fallback={<Skeleton className="h-64" />}><CareerPlan /></Suspense>}
-      {['training', 'awards', 'counseling'].includes(tab) && <div className="mb-4 grid grid-cols-3 gap-3">
-        <Stat label="Training hours" value={trainingTotals ? formatNumber(trainingTotals.hours) : trainingFailed ? failedValue : pendingValue} hint={trainingTotals ? `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` : undefined} to={tab === 'training' ? undefined : '/career/training'} />
-        <Stat label="Awards in progress" value={awardTotals ? formatNumber(awardTotals.in_progress) : awardFailed ? failedValue : pendingValue} hint={awardTotals ? `${formatNumber(awardTotals.presented)} presented` : undefined} to={tab === 'awards' ? undefined : '/career/awards'} />
-        <Stat label="Counselings" value={counselingTotals ? formatNumber(counselingTotals.count) : counselingFailed ? failedValue : pendingValue} hint={!counselingTotals ? undefined : awaitingMe ? `${awaitingMe === 1 ? 'one awaits' : `${awaitingMe} await`} your acknowledgement` : myDrafts ? `${myDrafts} you wrote ${myDrafts === 1 ? 'is' : 'are'} not final yet` : 'up to date'} tone={awaitingMe ? 'warn' : undefined} to={tab === 'counseling' ? undefined : '/career/counseling'} />
-      </div>}
-      {failedSummaries.length > 0 && <QueryFailure className="card mb-4" error={failedSummaries[0].error} what="Your career totals" onRetry={() => { for (const q of failedSummaries) q.refetch(); }} />}
+      {figures.length > 0 && <Figures className="mb-5" items={figures} />}
 
       {tab === 'training' && <DraftStrip kind="training" onContinue={resumeTraining.open} />}
       {tab === 'awards' && <DraftStrip kind="award" everyone onContinue={resumeAward.open} />}
@@ -180,7 +183,7 @@ export default function Career({ section }: { section: CareerSection }) {
         <PagedFooter list={awardList} shown={awardRows.length} order="newest first" more="More awards" onMore={awardPages.showMore} className="card mt-3" /></>
       ))}
 
-      {tab === 'counseling' && (counselingList.isPending ? <Skeleton className="h-48" /> : counselingList.isError && !counselingList.data ? <QueryFailure error={counselingList.error} what="Your counselings" onRetry={() => counselingList.refetch()} /> : counselings.length === 0 && !counselingList.hasNextPage ? <div className="card" data-tutorial="counseling-list"><EmptyState icon={MessageSquare} title="No counselings recorded" description="Keep your own notes of a counseling you received here. To counsel one of your Marines, choose New counseling on their page; a counseling a leader writes for you asks for your acknowledgement." action={<Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}>New counseling</Button>} /></div> : (
+      {tab === 'counseling' && (counselingList.isPending ? <Skeleton className="h-48" /> : counselingList.isError && !counselingList.data ? <QueryFailure error={counselingList.error} what="Your counselings" onRetry={() => counselingList.refetch()} /> : counselings.length === 0 && !counselingList.hasNextPage ? <div className="card" data-tutorial="counseling-list"><EmptyState icon={MessageSquare} title="No counselings recorded" description="Notes of counselings you received. To counsel a Marine, open their page." action={<Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}>New counseling</Button>} /></div> : (
         <div className="card" style={{ overflow: 'hidden' }} data-tutorial="counseling-list"><RefreshFailed list={counselingList} className="border-b border-line px-5 py-2" /><Table label="Counselings" head={<><th className="w-24">Date</th><th>Counseling</th><th className="w-28">Type</th><th className="w-32">Follow-up</th><th className="w-32">Status</th><th className="w-28"></th></>}>
           {counselings.map((c) => (
             <tr key={c.id}><td className="text-xs"><DateText value={c.date} fallback="No date" /></td><td><button type="button" id={rowFocus(c.id)} className="text-left font-medium text-ink hover:underline" onClick={() => { setCounselingPane('record'); setView({ kind: 'counseling', row: c }); }}>{c.summary.length > 90 ? `${c.summary.slice(0, 90)}…` : c.summary}</button><span className="block text-xs text-ink-3">{c.counselor_name ? `by ${c.counselor_name}` : ''}{c.user_id !== me && c.subject_name ? ` · for ${c.subject_name}` : ''}</span></td><td className="text-xs">{humanize(c.type)}</td><td className="text-xs"><DateText value={c.follow_up_date} fallback="" /></td><td><CounselingStatus row={c} me={me} /></td>

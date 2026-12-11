@@ -1,5 +1,5 @@
 import type { NavigateFunction } from 'react-router-dom';
-import { KeyRound, Keyboard, LifeBuoy, LogOut, Moon, RefreshCw, Settings2, ShieldCheck, Sparkles, Sun } from 'lucide-react';
+import { IdCard, KeyRound, Keyboard, LifeBuoy, LogOut, Moon, RefreshCw, Settings2, ShieldCheck, Sparkles, Sun } from 'lucide-react';
 import { initials } from '@/lib/utils';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
 import type { useWhatsNew } from '@/components/WhatsNewDialog';
@@ -26,6 +26,7 @@ export function AccountMenu({ trigger, identity, user, who, view, demo, theme, n
             <span className="block truncate text-xs text-ink-3">{view ? `${roleLine(identity, view)} · ${viewLabel(view)}` : 'No unit yet'}</span>
           </span>
         </div>
+        <MenuItem icon={IdCard} onSelect={() => navigate('/profile')}>Your profile</MenuItem>
         <MenuItem icon={Settings2} onSelect={() => navigate('/settings')}>Settings</MenuItem>
         {!demo && identity?.orgs?.some((o) => o.status === 'active' && o.permissions.includes('org.view')) ? <MenuItem icon={ShieldCheck} onSelect={() => navigate('/console')}>Unit Manager console</MenuItem> : null}
         {!demo && identity?.platform?.roles.length ? <MenuItem icon={KeyRound} onSelect={() => navigate('/admin')}>Vantage Administrator console</MenuItem> : null}

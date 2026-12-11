@@ -12,6 +12,7 @@ import { periodClause } from './timeframes.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { waitingOnYou } from './comments.ts';
 import { unreadCount } from './notifications.ts';
+import { maradminDigest } from './maradmins.ts';
 
 interface DigestUser { id: string; email: string | null; first_name: string; last_name: string; prefs: string; digest_last_sent_at: string | null; timezone?: string | null }
 
@@ -46,7 +47,8 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
   const overdueCount = (db.prepare(`SELECT COUNT(*) AS n ${openTasks} AND due_date < ?`).get(user.id, user.id, todayIso) as { n: number }).n;
   const dueSoonCount = (db.prepare(`SELECT COUNT(*) AS n ${openTasks} AND due_date >= ? AND due_date <= ?`).get(user.id, user.id, todayIso, soon) as { n: number }).n;
   const goals = withGoalProgress(ctx, db.prepare(`SELECT * FROM goals WHERE (user_id = ? OR assignee_id = ?) AND status = 'active' AND deleted_at IS NULL AND period_end >= ? AND period_end <= ? ORDER BY period_end LIMIT 5`).all(user.id, user.id, todayIso, soon) as Array<{ title: string; period_end: string; current_value: number; target_value: number | null; metric: string; user_id: string }>);
-  const maradmins = db.prepare(`SELECT number, title FROM maradmins WHERE published_at >= ? ORDER BY published_at DESC LIMIT 6`).all(new Date(at.getTime() - 7 * 86_400_000).toISOString()) as Array<{ number: string; title: string }>;
+  // MARADMINs as they bear on this reader (ADR-0068): the dates ahead in the ones they saved, and the week's, those that name them apart.
+  const maradmins = maradminDigest(ctx, user.id, { since: new Date(at.getTime() - 7 * 86_400_000).toISOString(), today: todayIso, soon });
   const followUps = db.prepare(`SELECT c.follow_up_date, u.first_name, u.last_name FROM counselings c JOIN users u ON u.id = c.user_id WHERE c.counselor_id = ? AND c.deleted_at IS NULL AND c.stage = 'final' AND c.follow_up_date >= ? AND c.follow_up_date <= ? ORDER BY c.follow_up_date LIMIT 5`).all(user.id, todayIso, soon) as Array<{ follow_up_date: string; first_name: string; last_name: string }>;
 
   // What waits on them in Vantage, counted the way the app counts it: requests they can still answer, notices about what
@@ -71,7 +73,9 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
   if (overdue.length || dueSoon.length) sections.push({ heading: 'Tasks', lines: [...overdue.map((t) => `Overdue: ${t.title} (due ${t.due_date})`), ...dueSoon.map((t) => `Due ${t.due_date}: ${t.title}`)] });
   if (goals.length) sections.push({ heading: 'Goals closing soon', lines: goals.map((g) => `${g.title} closes ${g.period_end}${g.target_value ? ` (${g.current_value} of ${g.target_value})` : ''}`) });
   if (followUps.length) sections.push({ heading: 'Counseling follow-ups', lines: followUps.map((f) => `${f.first_name} ${f.last_name} on ${f.follow_up_date}`) });
-  if (maradmins.length) sections.push({ heading: 'New MARADMINs', lines: maradmins.map((m) => `${m.number}: ${m.title}`) });
+  if (maradmins.dates.length) sections.push({ heading: 'Dates in MARADMINs you saved', lines: maradmins.dates });
+  if (maradmins.named.length) sections.push({ heading: 'MARADMINs that name you', lines: maradmins.named });
+  if (maradmins.rest.length) sections.push({ heading: maradmins.named.length ? 'Other new MARADMINs' : 'New MARADMINs', lines: maradmins.rest });
 
   const content = digestMessage({
     firstName: user.first_name, logged: acts.length, impact: dollars ? formatDollars(dollars) : null, overdue: overdueCount, dueSoon: dueSoonCount,

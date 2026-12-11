@@ -6,10 +6,11 @@ import type { ActivityDraft } from '@/components/ActivityForm';
 import { useParam } from '@/components/common';
 import { usePeriodParam } from '@/lib/usePeriodParam';
 import { periodDays, periodQuery } from '@/lib/periodParams';
-import { can, useRecordPages, useDeleteRecord, useIdentity, usePrefs, useRestoreRecord, useSavePrefs, useTrack, useOrg, useMetrics } from '@/lib/queries';
+import { can, useRecordPages, useDeleteRecord, useIdentity, usePrefs, useRestoreRecord, useSavePrefs, useTrack, useOrg, useMetrics, useUpdateRecord } from '@/lib/queries';
 import { PERMISSIONS } from '../../../shared/permissions';
 import * as api from '@/lib/api';
-import { trackMeta } from '../../../shared/evaluationTracks';
+import { mapAreaToTrack, trackMeta } from '../../../shared/evaluationTracks';
+import { suggestEvalArea } from '../../../shared/constants';
 import { DEFAULT_PERIOD, formatNumber } from '../../../shared/metrics';
 import { strength } from '../../../shared/bullets';
 import type { MovableTable, MoveCandidate } from '../../../shared/recordKinds';
@@ -33,6 +34,7 @@ export function useRecordsPage() {
   const track = useTrack();
   const remove = useDeleteRecord('activities');
   const restore = useRestoreRecord('activities');
+  const update = useUpdateRecord('activities');
   const [q, setQ] = useState('');
   // The search is the server's, asked once typing pauses; the list shown stays until the new one is in.
   const [searched, setSearched] = useState('');
@@ -117,6 +119,14 @@ export function useRecordsPage() {
   };
   const canEditRow = (a: ListedActivity) => !a.deleted_at && (a.user_id === identity?.user.id ? !a.frozen_at : can(identity, PERMISSIONS.MANAGE_RECORDS, a.unit_id));
   const restoreRow = async (a: ListedActivity) => { try { await restore.mutateAsync(a.id); toast.success('Entry restored.'); } catch (e) { toast.error(api.errorText(e)); } };
+  // An untagged entry offers the area its words read like, in the reader's track, to take with one press; none when they say nothing.
+  const areaFor = (a: ListedActivity) => {
+    const area = mapAreaToTrack(suggestEvalArea(`${a.title} ${a.result || ''}`, a.category || ''), track);
+    return area === 'Unassigned' ? null : area;
+  };
+  const tagArea = async (a: ListedActivity, area: string) => {
+    try { await update.mutateAsync({ id: a.id, patch: { eval_area: area, version: a.version } }); toast.success(`Tagged ${area}.`); } catch (e) { toast.error(api.errorText(e)); }
+  };
 
   const qualityOptions = [
     { value: 'all', label: 'All entries' }, { value: 'needs-detail', label: 'Missing an outcome' }, { value: 'untagged', label: `No ${trackMeta(track).areaLabel}` },
@@ -133,6 +143,6 @@ export function useRecordsPage() {
     place, cfg, identity, org, prefs, savePrefs, track, q, setQ, range, category, setCategory, area, setArea, quality, setQuality, bin, owner, setOwner,
     sort, setSort, activeFilters, clearFilters, showFilters, setShowFilters, view, setView, editing, setEditing, coaching, setCoaching, confirm, setConfirm,
     importOpen, setImportOpen, moving, setMoving, list, rows, showMore, summary, busy, failed, refusal, openMove, strengthOf, hasShared, del, exportCsv,
-    canEditRow, restoreRow, qualityOptions, shownText, anyEntries,
+    canEditRow, restoreRow, qualityOptions, shownText, anyEntries, areaFor, tagArea, tagging: update.isPending ? update.variables?.id : undefined,
   };
 }

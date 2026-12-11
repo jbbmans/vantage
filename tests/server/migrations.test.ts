@@ -1451,3 +1451,27 @@ test('049 rounds every stored dollar figure to the cent and leaves whole cents a
     db.close();
   } finally { cleanup(); }
 });
+
+test('050 adds a MARADMIN’s text and what cancelled it, and removes the cancellation notices kept as messages, with who read them', () => {
+  const added = ['body', 'body_source', 'facts', 'cancelled_by', 'cancelled_at', 'text_checked_at'];
+  const { path, cleanup } = atVersion(49, (db) => {
+    db.pragma('foreign_keys = OFF');
+    for (const column of added) db.exec(`ALTER TABLE maradmins DROP COLUMN ${column}`);
+    const put = db.prepare("INSERT INTO maradmins (id, number, title, summary, url, published_at, fetched_at) VALUES (?, ?, ?, 's', 'https://x', '2026-12-01T00:00:00Z', 'x')");
+    put.run('maradmin-612-26', '612/26', 'FY27 LATERAL MOVE');
+    // A notice numbered 026/26 had taken the number of the MARADMIN 026/26 of January.
+    put.run('maradmin-026-26', '026/26', 'CANCELLATION OF MARADMIN 431/25');
+    put.run('maradmin-015-15', '015/15', 'CANCELLATION IS ISSUED TO CANCEL MARADMIN 219/15');
+    for (const id of ['maradmin-612-26', 'maradmin-026-26']) db.prepare("INSERT INTO maradmin_user_state (user_id, maradmin_id, read_at) VALUES ('u1', ?, 'x')").run(id);
+  });
+  try {
+    const db = openDatabase(path);
+    assert.ok(migrationHistory(db).some((m) => m.id === 50 && m.name === '050_maradmin_text'));
+    const columns = new Set((db.prepare('PRAGMA table_info(maradmins)').all() as Array<{ name: string }>).map((c) => c.name));
+    for (const column of added) assert.ok(columns.has(column), column);
+    assert.deepEqual((db.prepare('SELECT number, body, cancelled_by FROM maradmins ORDER BY number').all()), [{ number: '612/26', body: null, cancelled_by: null }]);
+    assert.deepEqual((db.prepare('SELECT maradmin_id FROM maradmin_user_state').all()), [{ maradmin_id: 'maradmin-612-26' }]);
+    assert.throws(() => db.prepare("UPDATE maradmins SET body_source = 'elsewhere'").run(), /CHECK/, 'the text’s source is the feed or the page');
+    db.close();
+  } finally { cleanup(); }
+});

@@ -75,7 +75,11 @@ export interface AppConfig {
      */
     relayTestCa: string;
   };
-  maradmins: { enabled: boolean; refreshMinutes: number; source: string };
+  /**
+   * The MARADMIN feed. `fetchPages` lets a sync also read a message's own page on the feed's host for its text when the
+   * feed carried none, a second kind of outbound request, off unless a deployment turns it on (ADR-0068).
+   */
+  maradmins: { enabled: boolean; refreshMinutes: number; source: string; fetchPages: boolean; pagesPerSync: number };
   /** How the public page presents itself to search engines. */
   search: {
     /** Tokens for the meta tags Google Search Console and Bing Webmaster Tools use to confirm ownership. */
@@ -657,6 +661,8 @@ export function loadConfig(env = process.env): AppConfig {
       enabled: envBool(env, 'VANTAGE_MARADMIN_ENABLED', false),
       refreshMinutes: envInt(env, 'VANTAGE_MARADMIN_REFRESH_MINUTES', 30, 1, 7 * 24 * 60),
       source: env.VANTAGE_MARADMIN_SOURCE || 'https://www.marines.mil/DesktopModules/ArticleCS/RSS.ashx?ContentType=6&Site=481&category=14336&max=50',
+      fetchPages: envBool(env, 'VANTAGE_MARADMIN_FETCH_PAGES', false),
+      pagesPerSync: envInt(env, 'VANTAGE_MARADMIN_PAGES_PER_SYNC', 12, 1, 50),
     },
     m365: readM365Config(env, production, test, app),
     // A demo visitor is handed a synthetic person; nobody registers.

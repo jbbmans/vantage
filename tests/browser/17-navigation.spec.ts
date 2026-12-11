@@ -47,13 +47,27 @@ test('the sidebar is the specification’s structure: each group lists its pages
   // Awards are a record: the page keeps its address and sits under Records.
   await page.goto('/career/awards');
   const records = rail.getByRole('list', { name: 'Records pages' });
-  await listed(records).toEqual(['Overview', 'Timeline', 'Activities', 'Awards', 'Counseling', 'Duty', 'Drafts', 'Contributions']);
+  // Your record's Timeline, Drafts and Contributions are tabs of its Overview, which stands for them here (ADR-0067).
+  await listed(records).toEqual(['Overview', 'Activities', 'Awards', 'Counseling', 'Duty']);
   await expect(records.getByRole('link', { name: 'Awards' })).toHaveAttribute('aria-current', 'page');
   await expect(rail.getByRole('list', { name: 'Training & Development pages' })).toHaveCount(0);
   await expect(page).toHaveTitle('Awards · Records · Vantage');
   // A trailing slash is the same address: /record/ marks Records → Overview, as /record does.
   await page.goto('/record/');
   await expect(records.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  // A tab keeps its own address and title, and the Overview that stands for it in the menu is the one marked.
+  const tabs = page.getByRole('navigation', { name: 'Your record' });
+  await expect(tabs.getByRole('link')).toHaveText(['Overview', 'Timeline', /^Drafts/, 'Contributions']);
+  // The Timeline tab opens the whole timeline, as the menu did; a window the person chose goes with them (ADR-0039).
+  await expect(tabs.getByRole('link', { name: 'Timeline' })).toHaveAttribute('href', '/record/timeline');
+  await page.goto('/record?window=30');
+  await expect(tabs.getByRole('link', { name: 'Timeline' })).toHaveAttribute('href', /^\/record\/timeline\?period=custom&from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
+  await expect(tabs.getByRole('link', { name: 'Contributions' })).toHaveAttribute('href', '/record/contributions?window=30');
+  await tabs.getByRole('link', { name: 'Contributions' }).click();
+  await expect(page).toHaveURL(/\/record\/contributions/);
+  await expect(page).toHaveTitle('Contributions · Records · Vantage');
+  await expect(records.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link', { name: 'Contributions' })).toHaveAttribute('aria-current', 'page');
 
   await rail.getByRole('button', { name: 'Show the Training & Development pages' }).click();
   const development = rail.getByRole('list', { name: 'Training & Development pages' });

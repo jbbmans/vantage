@@ -74,6 +74,11 @@ letters outside its subset. No remote fonts. Page titles are the sans at its bol
 (`.fig`, `.stat-value`). Headlines are tight (negative tracking), sentence case, semibold or bold. Eyebrows and labels
 are small and in sentence case, never tracked capitals. JetBrains Mono appears only in code and identifiers that need it.
 
+Sizes (ADR-0066): body text is 14px (`text-base`), the text of a row or a form 13px (`text-sm`), a caption 12px
+(`text-xs`), and the smallest tag 11px (`text-2xs`); nothing in the application is set smaller. A panel's title is 16px,
+a page's title 28–32px. The public page keeps its own sizes, and inputs on a phone stay at 16px so the browser does not
+zoom into them.
+
 ## Shape and motion
 
 Corners are soft: 4 / 6 / 6 / 8 / 10 / 12 / 14px (`rounded-sm` … `rounded-3xl`); a card is 10px, a control 6px, a tag
@@ -111,7 +116,9 @@ on the root is its height, so toasts and the footer sit above it.
 `src/components/ui/primitives.tsx`: Button (one primary per screen), Input, NumberInput, Textarea,
 Field (label, hint and error wired to the control), Select (Radix), Badge, Panel, EmptyState, Stat,
 Segmented, Tabs, Progress, PageHeader, Switch, Tooltip. `Dialog`/`ConfirmDialog`, `toast` and `Menu`
-are restyled on the same tokens.
+are restyled on the same tokens. `Figures` (`src/components/ui/Figures.tsx`) sets figures on the page or
+on a panel with no box of their own: a page's own totals over its list, and any figures inside a panel,
+where a `Stat` card for each would be a box in a box.
 
 What every one of them keeps (ADR-0032, `tests/browser/56-keyboard.spec.ts`):
 - **Focus** is a 2 px accent outline (`:root :focus-visible`), never a shadow, so no component's own shadow hides it.

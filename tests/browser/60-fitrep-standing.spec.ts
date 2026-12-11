@@ -148,7 +148,9 @@ test('a Staff Sergeant adds their reports, sees where each stands and what the c
   await okafor.getByRole('button', { name: 'Share the report of 2026-06-01 to 2026-10-31' }).click();
   await okafor.getByRole('button', { name: 'Stop sharing the report of 2026-06-01 to 2026-10-31' }).click({ timeout: 2000 });
   await expect(page.getByText('No longer shared.')).toBeVisible();
-  await page.unroute(theList);
+  // A read of the list can still be held here. Taking the route away lets it go, and the handler that wakes after it
+  // would continue it a second time: that is the route's own business, not this test's error.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await expect(okafor.getByRole('button', { name: 'Share the report of 2026-06-01 to 2026-10-31' })).toBeVisible();
   await expect(okafor).not.toContainText('Shared');
 

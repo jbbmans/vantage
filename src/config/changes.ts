@@ -8,6 +8,30 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'MARADMINs read for you',
+    items: [
+      'Where the MARADMIN feed is on, Vantage keeps each message’s text and reads it: what it is for in its own words, the deadlines and effective dates it sets, its references and its point of contact.',
+      'A message that names your pay grade or your MOS is marked For you, and the list can show only those. Add your rank and MOS in Settings, Profile.',
+      'A message that a later one cancels shows as cancelled, with what cancelled it. If you saved it, you are told.',
+      'The weekly digest lists the week’s messages that name you apart from the rest, and the dates coming up in the messages you saved.',
+      'The message on marines.mil is still the one that counts, and every message links to it.',
+    ],
+  },
+  {
+    date: '2026-12-11',
+    title: 'Easier to read, and less to read',
+    items: [
+      'Text across the app and both consoles is a size larger: 14px for reading, 13px in tables and forms.',
+      'Pages say where you are once, in the bar at the top, and open with one sentence instead of a paragraph. A page with nothing on it yet starts with what to do, not a row of zeros.',
+      'Training, Awards and Counseling each show their own figures, not one another’s.',
+      'Activities names its Strength column, and an entry with no evaluation area offers the one its words read like: press it to tag the entry.',
+      'Help opens with search, the way to each page and the tutorials, then one line per topic. A topic opens on its own page.',
+      'Records lists five pages instead of eight: Timeline, Drafts and Contributions are now tabs of Records, Overview.',
+      'Your profile, from the menu under your name: your rank, unit and billet, the months to your EAS, what your readiness stands on, your next career steps and what you recorded last.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Email in the new look',
     items: [
       'Password resets, invitations, sign-in details, team messages, the weekly digest and the other messages Vantage sends now look like the app: a white card on a quiet grey, warm grey text and a blue button.',

@@ -39,7 +39,7 @@ export default function Goals() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow={place.group} title="Goals" lede="A goal names what it measures, which way is better, and where it started. Automatic goals read the same work the rest of Vantage does.">
+      <PageHeader eyebrow={place.group} title="Goals" lede="What you are aiming for, measured from where you started.">
         <Segmented value={filter} onChange={setFilter} options={[{ value: 'active', label: 'Active' }, { value: 'all', label: 'All' }]} label="Filter" />
         <Button variant="primary" onClick={newGoal}><Plus className="h-4 w-4" />New goal</Button>
       </PageHeader>

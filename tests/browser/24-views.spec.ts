@@ -50,8 +50,8 @@ test('a new Marine gets a first-week list that ticks itself off and can be put a
 test('every Field guide walkthrough is recorded, and none is missing words it needs', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  await page.goto('/help');
-  await expect(page.getByText(/^All \d+ recorded\.$/)).toBeVisible();
+  await page.goto('/help?topic=walkthroughs');
+  await expect(page.getByText(/^All \d+ recorded\./)).toBeVisible();
   await expect(page.getByText('Not recorded yet')).toHaveCount(0);
   expect(await page.locator('video').count()).toBeGreaterThanOrEqual(14);
   // Every film carries an English caption track, served from the site, written from what the film says.
@@ -66,6 +66,7 @@ test('every Field guide walkthrough is recorded, and none is missing words it ne
   }
 
   // The trailer leads Starting out, recorded in the current look, with every line it writes listed beside it (ADR-0036).
+  await page.goto('/help?topic=start');
   const trailer = page.locator('#start #video-trailer');
   await expect(trailer.getByRole('heading', { name: 'Vantage, the trailer' })).toBeVisible();
   await expect(trailer).not.toContainText('before the current look');

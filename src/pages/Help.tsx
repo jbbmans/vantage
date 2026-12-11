@@ -1,41 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LifeBuoy, Search, X } from 'lucide-react';
+import { ArrowLeft, LifeBuoy, Search, X } from 'lucide-react';
 import FindYourWay from '@/components/FindYourWay';
 import TutorialList, { searchTutorials } from '@/components/TutorialList';
 import { useTutorials } from '@/lib/tutorialContext';
-import { useNav } from '@/lib/useNav';
-import { PageHeader, Panel, Kbd, Input, Button, EmptyState } from '@/components/ui/primitives';
-import { dollarSumRule } from '../../shared/constants';
-import { useIdentity, useMetrics } from '@/lib/queries';
+import { PageHeader, Panel, Input, Button, EmptyState } from '@/components/ui/primitives';
+import { useIdentity } from '@/lib/queries';
 import { VERSION } from '@/lib/version';
-import { HELP, searchHelp, type Answer } from '@/config/help';
-import { TOPIC_LABELS, VIDEOS, videosByTopic, type VideoSlot } from '@/config/videos';
-import VideoSlotCard from '@/components/VideoSlot';
+import { searchHelp } from '@/config/help';
 import { useParam } from '@/components/common';
-import { cn } from '@/lib/utils';
-import { ReferencesPanel } from './help/ReferencesPanel';
+import { QA, TopicGrid, TopicView, topicOf } from './help/Topics';
 
-
-function QA({ entry, highlight }: { entry: Answer; highlight?: boolean }) {
-  return (
-    <details id={`q-${entry.id}`} className={cn('group border-b border-line last:border-0', highlight && 'bg-accent-soft/40')}>
-      <summary className="tap flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-md font-medium text-ink hover:bg-surface-2">
-        {entry.q}
-        <span aria-hidden className="shrink-0 text-ink-3 transition-transform group-open:rotate-45">+</span>
-      </summary>
-      <div className="space-y-2 px-4 pb-4 text-sm leading-relaxed text-ink-2">
-        {entry.a.map((p) => <p key={p}>{p}</p>)}
-      </div>
-    </details>
-  );
-}
-
+/**
+ * The field guide: a search, the way to each page, the tutorials, then one line for each topic. A topic opens on its own
+ * (?topic=), so the guide is read a topic at a time rather than as one long page.
+ */
 export default function Help() {
-  const cfg = useMetrics();
   const demo = Boolean(useIdentity().data?.demo);
   const navigate = useNavigate();
   const [q, setQ] = useParam('q');
+  const [topicParam] = useParam('topic');
   const [query, setQuery] = useState(q);
   const searchRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => searchHelp(query), [query]);
@@ -47,6 +31,7 @@ export default function Help() {
 
   // Sent to the list of tutorials while a search is showing (a tutorial's Other tutorials): the search gives way to it.
   const { hash, key } = useLocation();
+  const topic = topicOf(topicParam, hash);
   useEffect(() => { if (hash === '#tutorials') setQuery(''); }, [hash, key]);
   // The search goes into the address a moment after typing stops, when the address does not already say it, by
   // replacing the current history entry (which drops any #). The router lands a navigation in a transition, so a write
@@ -63,6 +48,7 @@ export default function Help() {
     return () => clearTimeout(t);
   }, [query, q, setQ, key]);
 
+  // An answer named in the address opens where it stands, in its topic.
   useEffect(() => {
     const id = window.location.hash.slice(1);
     if (!id) return;
@@ -71,31 +57,15 @@ export default function Help() {
     el?.scrollIntoView({ block: 'start' });
   }, []);
 
-  const unrecorded = VIDEOS.filter((v) => !v.src).length;
-  // The G keys this person has, read from the menu they see, so the line never names a page they cannot open.
-  const { groups, visibleNav } = useNav();
-  const letters = [...new Set([...visibleNav.filter((p) => p.key).map((p) => p.key!), ...groups.map((g) => g.key)])].map((k) => k.toUpperCase());
-  const shortcuts: Array<[string, string]> = [
-    ['N', 'Log activity, from anywhere'],
-    ['⌘K or /', 'Search and jump'],
-    ['G then a letter', `Go to a page. Yours are ${letters.join(', ')}; ? says where each goes`],
-    ['?', 'The shortcut list'],
-    ['⌘↵', 'Save the open form'],
-    ['Esc', 'Close a dialog'],
-  ];
-
   return (
     <div className="page page-narrow">
-      <PageHeader
-        eyebrow="Help"
-        title="Field guide"
-        lede="How Vantage works, and where everything is. Every question people ask, answered against how this build actually behaves."
-      >
-        <Button variant="ghost" onClick={() => searchRef.current?.focus()}><Search className="h-4 w-4" />Search</Button>
+      <PageHeader eyebrow={topic ? 'Field guide' : 'Help'} title={topic ? topic.title : 'Field guide'} lede={topic ? topic.lede : 'How Vantage works, and where everything is.'}>
+        {topic && <Button variant="ghost" asChild><Link to="/help"><ArrowLeft className="h-4 w-4" />All topics</Link></Button>}
+        {!topic && <Button variant="ghost" onClick={() => searchRef.current?.focus()}><Search className="h-4 w-4" />Search</Button>}
         {!demo && <Button variant="ghost" onClick={() => navigate('/support')}><LifeBuoy className="h-4 w-4" />Ask a person</Button>}
       </PageHeader>
 
-      <div className="card mb-4 p-3">
+      <div className="card mb-6 p-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
           <Input
@@ -124,72 +94,16 @@ export default function Help() {
               : <div>{results.map((entry) => <QA key={entry.id} entry={entry} highlight />)}</div>}
           </Panel>
         </div>
+      ) : topic ? (
+        <TopicView topic={topic} />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <FindYourWay />
           <TutorialList />
-
-          <Panel title="The idea">
-            <div className="prose-tight space-y-2 text-sm leading-relaxed text-ink-2">
-              <p>Every evaluation you will ever get is written from whatever is in front of the writer at the time. Vantage keeps the evidence: dated, quantified accomplishments with an outcome. When a JEPES or FITREP comes due, <Link to="/reports" className="link">Reports</Link> turns them into a narrative and a bullet package, and a PDF you can hand over.</p>
-              <p>Write entries the way you would say them out loud: <em>“Reconciled 30 ULOs totaling $1,118.38 in DAI yesterday.”</em> Press <Kbd>N</Kbd> anywhere and Vantage pulls out the date, the quantity, the dollars, and a likely evaluation area. You confirm and save. On a phone with no signal, entries queue and sync later.</p>
-              <p><strong className="text-ink">{cfg.currency_label}, typed.</strong> {dollarSumRule(cfg)}</p>
-            </div>
-          </Panel>
-
-          {HELP.map((section) => {
-            const videos = videosByTopic(section.topic);
-            return (
-              <div key={section.id} id={section.id}>
-                <Panel title={section.title} subtitle={section.lede} bodyClassName="p-0">
-                  <div>{section.answers.map((entry) => <QA key={entry.id} entry={entry} />)}</div>
-                </Panel>
-                {videos.length > 0 && (
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    {videos.map((slot: VideoSlot) => <VideoSlotCard key={slot.id} slot={slot} />)}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          <Panel title="Keyboard" subtitle="Everything here works from any screen.">
-            <dl className="grid gap-2 sm:grid-cols-2">
-              {shortcuts.map(([key, what]) => (
-                <div key={key} className="flex items-baseline gap-3">
-                  <dt className="shrink-0"><Kbd>{key}</Kbd></dt>
-                  <dd className="text-sm text-ink-2">{what}</dd>
-                </div>
-              ))}
-            </dl>
-          </Panel>
-
-          <Panel
-            title="Walkthroughs"
-            subtitle={unrecorded === VIDEOS.length
-              ? `${VIDEOS.length} walkthroughs are planned and none are recorded yet. The slots below say what each one will cover.`
-              : unrecorded === 0 ? `All ${VIDEOS.length} recorded.` : `${VIDEOS.length - unrecorded} of ${VIDEOS.length} recorded.`}
-          >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {VIDEOS.map((slot) => <VideoSlotCard key={slot.id} slot={slot} />)}
-            </div>
-            <p className="mt-4 text-xs leading-relaxed text-ink-3">
-              Grouped as {Object.values(TOPIC_LABELS).join(', ').toLowerCase()}. Each film is recorded on the real
-              application with invented data: the synthetic demo, or a fresh instance for first launch and administration.
-              There is no narration: everything a film says is on screen.
-              <code className="mx-1 rounded bg-surface-2 px-1 py-0.5">npm run film</code> records and scores them, and
-              publishes them here and on the public page.
-            </p>
-          </Panel>
-
-          <ReferencesPanel />
-
+          <TopicGrid />
           {!demo && (
-            <Panel title="Still stuck?" subtitle="The guide does not cover everything.">
-              <p className="text-sm text-ink-2"><Link className="link font-medium" to="/support">Ask a person</Link>. A request goes to the people who run Vantage here, and you see every answer in one place.</p>
-            </Panel>
+            <p className="px-1 text-sm text-ink-2">Still stuck? <Link className="link font-medium" to="/support">Ask a person</Link>, and see every answer in one place.</p>
           )}
-
           <p className="px-1 text-xs text-ink-3">Build {VERSION}</p>
         </div>
       )}

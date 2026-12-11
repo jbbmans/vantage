@@ -28,7 +28,7 @@ SQLite (better-sqlite3, WAL) on a local volume · attachments and source files a
 - `procedures.ts`: the 2-Way UMT procedure, progress derivation, the candidate calculation
 - `money.ts`: exact cents
 - `record.ts`: definitions and limits; career schemas
-- `recordKinds.ts`: the registry of record kinds (store, writer, corrector, system of record), the
+- `recordKindTable.ts`: the registry of record kinds (store, writer, corrector, system of record); `recordKinds.ts`: the
   classifier that reads an activity as an award or training, and what an entry becomes when it moves
 - the quick-log parser, metrics, bullet and narrative composition, period comparison, duplicate screening, CSV mapping,
   JEPES and FITREP coaching, and permissions
@@ -105,7 +105,7 @@ permissions, never role names, and no one at either upper tier can widen their o
 
 ## Records
 
-Each kind of record keeps its own store, named in `shared/recordKinds.ts` with who writes it, who may correct it and
+Each kind of record keeps its own store, named in `shared/recordKindTable.ts` with who writes it, who may correct it and
 which outside system holds the official copy. An Activity is work a person did, and never stands in for an award, a
 course, a counseling or a duty. An entry already in Activities that reads like an award, training or duty stays there
 until its owner moves it. `activities.kind_confirmed_at` records when its owner said such an entry is work they did.

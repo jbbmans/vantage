@@ -24,6 +24,7 @@ import { resolveTheme, storedTheme } from '@/lib/theme';
 import WhatsNewDialog, { useWhatsNew } from '@/components/WhatsNewDialog';
 import { useBuildWatch } from '@/lib/build';
 import { placeOf, plainClick, surfaceOf } from '@/components/shell/helpers';
+import { TopBarGroup } from '@/components/shell/topBarGroup';
 import { useOnline, useOpenGroups, useOutboxCount, useOutboxFlush, useShellActions, useShellNav } from '@/components/shell/hooks';
 import { Rail, MenuDrawer } from '@/components/shell/Rail';
 import { DemoBar, Footer, TopBar, UpdateNotice } from '@/components/shell/Frame';
@@ -152,7 +153,8 @@ function Shell() {
   // The rail's links are plain Links: a NavLink sets aria-current by its own prefix match, which would mark Personnel
   // (/team) on Administration → Roles (/team/roles) and leave Records unmarked on Awards (/career/awards).
   const currentPage = pageFor(location.pathname);
-  const isCurrent = (page: NavPage) => currentPage?.to === page.to;
+  // A tab marks the page it belongs to, which stands for it in the menu (ADR-0067).
+  const isCurrent = (page: NavPage) => currentPage?.to === page.to || currentPage?.tab === page.to;
   // The strip scrolls to the page you are on by itself; scrollIntoView would also move where the first Tab starts.
   useEffect(() => { centerInStrip(document.querySelector('[data-strip] a[aria-current="page"]')); }, [location.pathname]);
 
@@ -192,7 +194,7 @@ function Shell() {
             {updateReady && <UpdateNotice />}
             {identity && <AnnouncementBanner variant="app" />}
             <SectionStrip {...nav} />
-            <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><Outlet /></div></ErrorBoundary>
+            <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
             {/* Room to scroll the foot of a page out from under an open tutorial (--tutorial is its height, TutorialPanel). */}
             <div aria-hidden className="no-print h-[var(--tutorial,0px)]" />
           </main>

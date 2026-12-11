@@ -10,13 +10,14 @@ names a place read it from there.
 | **Today** (D) | What do I need to do, what am I waiting on, what changed, what can I quickly record? | Leader: your section (unassigned, overdue, blocked, waiting; needs a decision; who holds what). Everyone: your work with next steps, and what is asked of you; waiting on someone else, and what you asked; open to claim; quick capture; since you last looked; record and development; outcomes you logged | `/` |
 | **Work** (W) | What work exists, what is mine, what can I claim, where does it stand? | Queue, Tasks, Projects, Correspondence, Reference (F) | `/work/…`, `/reference` |
 | Work item | What is this, what happened, what comes next? | Header with stage and holder; next step with help and a form for that step; candidate calculation; add any entry; history; procedure checklist; who worked this; source; correspondence | `/work/items/:id` |
-| **Records** (R) | What have I done, and what backs it up? | Overview, Timeline, Activities, Awards, Counseling, Drafts, Contributions | `/record/…`, `/career/awards`, `/career/counseling`, `/records/:id` |
+| **Records** (R) | What have I done, and what backs it up? | Overview (with its tabs Timeline, Drafts and Contributions, ADR-0067), Activities, Awards, Counseling, Duty | `/record/…`, `/career/awards`, `/career/counseling`, `/records/:id` |
 | **Personnel** (T, leaders) | Who is in my units, and what do they hold? | Overview, Roster, Workload; a member's page, on their personnel record | `/team`, `/team/roster`, `/team/workload`, `/team/:id` |
 | **Training & Development** (C) | Where am I headed, and what have I completed toward it? | Training, Career plan, Goals (G), Readiness, MARADMINs (M, when enabled) | `/career/…`, `/goals`, `/maradmins` |
 | **Reports & Analytics** (P) | What evaluation input do the records give, and what do they show? | Packages, Analysis, Unit dashboard (leaders) | `/reports`, `/reports/analysis`, `/team/dashboard` |
 | **Administration** (A) | Who may do what, and who opened what? | Invitations, Roles, Units, Access log, Unit Manager console (O), Vantage Administrator console | `/team/…`, `/console`, `/admin` |
 | Notifications (B, from the header's bell; not in the rail) | What changed on what I am part of, and what is asked of me? | Notices (unread or all, by group, each with its Unit Instance's name); Asked of you / You asked. The bell previews the newest and links here | `/notifications` |
 | Help (H, at the foot) | How does Vantage work, and who can I ask? | Field guide (opens with Find your way), Support | `/help`, `/support` |
+| Profile (from the account menu and ⌘K; not in the rail) | Who am I on my record? | Rank, billet, unit and MOS; EAS; readiness; open career steps; recent record (ADR-0067) | `/profile` |
 | Settings (S, at the foot) | My profile, security, appearance, notices and data | Profile, Security, Appearance, Notifications (with the weekly digest), Your data | `/settings` |
 
 A group appears only with a page the person may open; the server authorizes every page's data regardless.

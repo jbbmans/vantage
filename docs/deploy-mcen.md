@@ -107,7 +107,7 @@ These leave the enclave and need an approved connection before they are turned o
 | Connection | Setting | Question |
 |---|---|---|
 | AI through GenAI.mil | `VANTAGE_AI_ENABLED`, `VANTAGE_GENAI_API_KEY` | I-18 |
-| MARADMIN feed | `VANTAGE_MARADMIN_ENABLED`, `VANTAGE_MARADMIN_SOURCE` | I-19 |
+| MARADMIN feed | `VANTAGE_MARADMIN_ENABLED`, `VANTAGE_MARADMIN_SOURCE`, `VANTAGE_MARADMIN_FETCH_PAGES` (message pages on the feed's host, for their text) | I-19 |
 | Outlook mailbox connections | `VANTAGE_M365_CLIENT_ID`, `VANTAGE_M365_CLIENT_SECRET` | I-22 |
 
 The Vantage Administrator console's overview lists every outbound connection: where it goes, whether it is on, and how

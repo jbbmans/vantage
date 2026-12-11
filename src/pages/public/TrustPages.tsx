@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
-import { CHANGES, CHANGE_IDS, LATEST_CHANGE } from '@/config/changes';
+import type { Change } from '@/config/changes';
 import { VERSION } from '@/lib/version';
+
+/**
+ * The What's new entries (src/config/changes.ts), given by whoever loads them: the build before it renders a page
+ * (src/entry-prerender.tsx), the browser before it adopts /changes (src/public-main.tsx). No other public page shows
+ * them, so none carries them in its first load.
+ */
+let changelog: { changes: Change[]; ids: string[]; latest: string } | null = null;
+export function provideChangelog(entries: { CHANGES: Change[]; CHANGE_IDS: string[]; LATEST_CHANGE: string }) {
+  changelog = { changes: entries.CHANGES, ids: entries.CHANGE_IDS, latest: entries.LATEST_CHANGE };
+}
 
 /**
  * The public site's plain-language pages: how Vantage is secured, how accessible it is, what it keeps about a
@@ -238,12 +248,16 @@ const CHANGELOG: TrustPage = {
   eyebrow: 'What’s new',
   heading: 'What changed, and when.',
   lede: `Vantage ${VERSION}. The changes someone using it would notice, newest first.`,
-  updated: LATEST_CHANGE,
-  sections: CHANGES.map((change, i) => ({
-    id: CHANGE_IDS[i],
-    title: `${change.title}, ${longDate(change.date)}`,
-    body: <ul>{change.items.map((item) => <li key={item}>{item}</li>)}</ul>,
-  })),
+  // Read when the page is drawn, from the entries provided by then.
+  get updated() { return changelog?.latest ?? ''; },
+  get sections() {
+    const ids = changelog?.ids ?? [];
+    return (changelog?.changes ?? []).map((change, i) => ({
+      id: ids[i],
+      title: `${change.title}, ${longDate(change.date)}`,
+      body: <ul>{change.items.map((item) => <li key={item}>{item}</li>)}</ul>,
+    }));
+  },
 };
 
 export const TRUST_PAGES: Record<TrustPage['path'], TrustPage> = { '/security': SECURITY, '/accessibility': ACCESSIBILITY, '/privacy': PRIVACY, '/changes': CHANGELOG };
