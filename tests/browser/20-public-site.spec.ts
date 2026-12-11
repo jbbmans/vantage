@@ -76,9 +76,9 @@ test.describe('the public site', () => {
   test('the landing page’s film is the trailer, with what it says beside the player', async ({ page }) => {
     await page.goto('/display', { waitUntil: 'networkidle' });
     const watch = page.locator('#watch');
-    await expect(watch.getByText('The film', { exact: true })).toBeVisible();
+    await expect(watch.getByText('The video', { exact: true })).toBeVisible();
     await expect(watch.getByRole('heading', { name: 'Vantage, the trailer' })).toBeVisible();
-    await watch.getByText('What the film says', { exact: true }).click();
+    await watch.getByText('What the video says', { exact: true }).click();
     await expect(watch.getByRole('listitem').first()).toHaveText('The work gets done every day. Vantage keeps it on the record.');
     const track = watch.locator('video track[kind="captions"]');
     await expect(track).toHaveAttribute('srclang', 'en');

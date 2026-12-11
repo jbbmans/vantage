@@ -69,6 +69,6 @@ test('a supplied statement keeps its paragraphs, and only a mail or https contac
 test('the Accessibility page says the films carry captions, and still owns that they have no audio description', () => {
   const source = readFileSync(join(PROJECT_ROOT, 'src/pages/public/TrustPages.tsx'), 'utf8');
   assert.doesNotMatch(source, /no caption track yet/);
-  assert.match(source, /Every film also has English captions/);
+  assert.match(source, /Every video also has English captions/);
   assert.match(source, /no audio description/);
 });

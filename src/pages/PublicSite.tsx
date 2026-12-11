@@ -30,7 +30,7 @@ const TRUST_LABEL: Record<TrustPage['path'], string> = { '/security': 'Security'
 const NAV: Array<[string, string]> = [['/#screens', 'Screens'], ['/#about', 'Features'], ['/#how', 'How it works'], ['/#api', 'Integrations'], ['/#faq', 'Questions']];
 const PAGE_LINKS: Array<[string, string]> = [
   ['/#about', 'What it is'], ['/#who', 'Who uses it'], ['/#screens', 'Screens'], ['/#how', 'How it works'], ['/#api', 'Integrations and API'],
-  ...(videos.length ? [['/#watch', 'Films'] as [string, string]] : []),
+  ...(videos.length ? [['/#watch', 'Videos'] as [string, string]] : []),
   ['/#access', 'Getting access'], ['/#faq', 'Questions'],
 ];
 
@@ -253,9 +253,9 @@ function Films() {
   return (
     <section className="ps-section ps-container ps-watch" id="watch" aria-labelledby="ps-watch-title">
       <div className="ps-head">
-        <p className="ps-eyebrow">{video.id === 'trailer' ? 'The film' : 'Field guide'}</p>
+        <p className="ps-eyebrow">{video.id === 'trailer' ? 'The video' : 'Field guide'}</p>
         <h2 id="ps-watch-title" className="ps-film-title">{video.title}</h2>
-        <p className="ps-intro">Recorded on the real application with demo data. Every name and number on screen is made up. The films have music and no spoken words: what each one says is on screen, and written out under What the film says.</p>
+        <p className="ps-intro">Recorded on the real application with demo data. Every name and number on screen is made up. The videos have music and no spoken words: what each one says is on screen, and written out under What the video says.</p>
       </div>
       <div className="mission-video-layout ps-video">
         <div className="ps-player">
@@ -264,7 +264,7 @@ function Films() {
             {video.captions && <track kind="captions" src={video.captions} srcLang="en" label="English" default={video.voiced === false} />}
           </video>
         </div>
-        <div className="mission-video-list" aria-label="Choose a film">
+        <div className="mission-video-list" aria-label="Choose a video">
           {videos.map((item) => (
             <button type="button" key={item.id} aria-pressed={item.id === video.id} onClick={() => choose(item.id)}>
               {item.poster ? <img src={item.poster} alt="" loading="lazy" width="96" height="54" /> : <Play size={18} strokeWidth={1.75} aria-hidden />}
@@ -275,7 +275,7 @@ function Films() {
       </div>
       {video.transcript?.length ? (
         <details className="ps-transcript">
-          <summary>What the film says</summary>
+          <summary>What the video says</summary>
           <ol>{video.transcript.map((line, i) => <li key={i}>{line}</li>)}</ol>
         </details>
       ) : null}

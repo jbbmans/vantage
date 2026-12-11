@@ -16,7 +16,7 @@ export interface Topic { id: string; title: string; lede: string; answers?: numb
 export const TOPICS: Topic[] = [
   ...HELP.map((s) => ({ id: s.id, title: s.title, lede: s.lede, answers: s.answers.length })),
   { id: 'keyboard', title: 'Keyboard', lede: 'Shortcuts that work from any screen.' },
-  { id: 'walkthroughs', title: 'Walkthroughs', lede: 'Short films of Vantage at work, with invented data.' },
+  { id: 'walkthroughs', title: 'Walkthroughs', lede: 'Short videos of Vantage at work, with invented data.' },
   { id: 'references', title: 'References', lede: 'Where the evaluation rules come from.' },
 ];
 
@@ -116,7 +116,7 @@ function Films() {
     <div className="space-y-3">
       <p className="px-1 text-sm text-ink-2">
         {unrecorded === VIDEOS.length ? `${VIDEOS.length} walkthroughs are planned and none are recorded yet.` : unrecorded === 0 ? `All ${VIDEOS.length} recorded.` : `${VIDEOS.length - unrecorded} of ${VIDEOS.length} recorded.`}
-        {' '}There is no narration: everything a film says is on screen.
+        {' '}There is no narration: everything a video says is on screen.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {VIDEOS.map((slot) => <VideoSlotCard key={slot.id} slot={slot} />)}

@@ -44,7 +44,7 @@ export default function VideoSlotCard({ slot, className }: { slot: Slot; classNa
         )}
         {slot.src && slot.transcript?.length ? (
           <details className="mt-2 text-xs leading-relaxed text-ink-2">
-            <summary className="cursor-pointer font-medium text-ink">What the film says</summary>
+            <summary className="cursor-pointer font-medium text-ink">What the video says</summary>
             <ol className="mt-1.5 list-decimal space-y-1 pl-5">
               {slot.transcript.map((line, i) => <li key={i}>{line}</li>)}
             </ol>
