@@ -7,7 +7,7 @@ const PARTS = Object.keys(MARK_PATHS) as Array<keyof typeof MARK_PATHS>;
 /** On paper and on dark surfaces the mark follows the theme, through --logo-ink and --logo-sight in src/styles/index.css. */
 const THEMED: Record<keyof typeof MARK_PATHS, string> = { v: 'rgb(var(--logo-ink))', sight: 'rgb(var(--logo-sight))' };
 
-/** The mark from shared/brand.ts, the same geometry as the favicon and every generated icon. `reversed` is for the navy rail and other dark panels, whatever the theme. */
+/** The mark from shared/brand.ts, the same geometry as the favicon and every generated icon. `reversed` is for a dark panel that stays dark whatever the theme. */
 export function Mark({ size = 26, reversed = false, className }: { size?: number; reversed?: boolean; className?: string }) {
   const fills = reversed ? MARK_FILLS.reversed : THEMED;
   return (

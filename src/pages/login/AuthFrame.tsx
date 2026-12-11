@@ -7,9 +7,8 @@ import type { LoginState } from './useLoginState';
 export function BrandPanel({ status }: Pick<LoginState, 'status'>) {
   return (
     <aside className="auth-brand-panel" aria-label="About Vantage">
-      <div className="auth-brand-glow" aria-hidden />
       <a href={siteHref('/')} className="auth-panel-brand" aria-label="Vantage overview">
-        <Logo size={28} reversed />
+        <Logo size={28} />
       </a>
       <div className="auth-panel-copy">
         <p className="auth-panel-eyebrow">Performance and work management</p>

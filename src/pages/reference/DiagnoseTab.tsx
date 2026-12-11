@@ -11,7 +11,7 @@ export function DiagnoseTab() {
           {PROCEDURE_LIST.map((p) => (
             <div key={p.key} className="rounded-xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line">
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-md bg-surface px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-ink-2 ring-1 ring-inset ring-line">{p.short}</span>
+                <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-semibold text-ink-2 ring-1 ring-inset ring-line">{p.short}</span>
                 <span className="fig text-2xs text-ink-3">v{p.version} · {p.steps.length} steps</span>
               </div>
               <p className="mt-2.5 text-sm font-semibold leading-snug text-ink">{p.title}</p>

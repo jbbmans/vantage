@@ -21,7 +21,7 @@ export function AbnormalTab() {
         <ol className="mt-5 grid gap-3 md:grid-cols-4">
           {UMT_STAGES.map((st) => (
             <li key={st.stage} className="rounded-xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line">
-              <p className="fig text-2xs font-semibold uppercase tracking-wider text-accent">Stage {st.stage}</p>
+              <p className="fig text-xs font-semibold text-accent">Stage {st.stage}</p>
               <p className="mt-1 text-sm font-semibold text-ink">{st.title}</p>
               <p className="mt-1.5 text-xs leading-relaxed text-ink-2">{st.detail}</p>
             </li>

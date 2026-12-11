@@ -278,7 +278,7 @@ function Drafts() {
   const row = (d: DraftItem) => (
     <li key={d.key} className={cn('flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 px-4 py-3', (d.id === openId || d.id === readId) && 'bg-accent-soft/50')}>
       <span className="min-w-0 flex-1">
-        <span className="block text-2xs font-medium uppercase tracking-wider text-ink-3">{DRAFT_KIND_LABELS[d.kind].one}{d.place && d.place !== DRAFT_KIND_LABELS[d.kind].many ? ` · ${d.place}` : ''}</span>
+        <span className="block text-xs font-medium text-ink-3">{DRAFT_KIND_LABELS[d.kind].one}{d.place && d.place !== DRAFT_KIND_LABELS[d.kind].many ? ` · ${d.place}` : ''}</span>
         <DraftTitle d={d} onOpen={() => show('open', d.id)} onRead={() => show('read', d.id)} />
         {d.about && <span className="block text-xs text-ink-2">For {d.about}</span>}
         <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-3">{d.readers === 'Only you' ? <Lock className="h-3 w-3 shrink-0" aria-hidden /> : <Users className="h-3 w-3 shrink-0" aria-hidden />}{d.readers}</span>

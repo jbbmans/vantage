@@ -15,7 +15,7 @@ export function ConditionsTab() {
                 const ex = c.examples[pattern];
                 return (
                   <div key={pattern} className="rounded-xl bg-surface-2/60 p-4 ring-1 ring-inset ring-line">
-                    <p className="mb-3 flex items-center justify-between text-xs"><span className="font-semibold uppercase tracking-wider text-ink-2">{pattern} pattern</span><span className="text-ink-3">classroom example</span></p>
+                    <p className="mb-3 flex items-center justify-between text-xs"><span className="font-semibold text-ink-2">{pattern} pattern</span><span className="text-ink-3">classroom example</span></p>
                     <LifecycleBars compact travel={c.key === 'oto'} figures={{ commitment: ex.commitment == null ? null : ex.commitment * 100, obligation: ex.obligation == null ? null : ex.obligation * 100, delivered: ex.delivered == null ? null : ex.delivered * 100, paid: ex.paid == null ? null : ex.paid * 100 }} />
                     <p className="mt-3 text-xs text-ink-2">{ex.explanation}</p>
                   </div>

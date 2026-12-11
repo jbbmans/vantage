@@ -41,13 +41,13 @@ export default {
         'brand-teal': token('--brand-teal'),
       },
       fontFamily: {
-        sans: ['Geist', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'sans-serif'],
+        sans: ['Figtree', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
         // A book serif already on the machine: Iowan on a Mac, Charter on Linux, Sitka or Cambria on Windows, Georgia last.
         serif: ['"Iowan Old Style"', 'Charter', '"Bitstream Charter"', '"Sitka Text"', 'Cambria', 'Georgia', '"Times New Roman"', 'serif'],
       },
       fontSize: {
-        '2xs': ['10px', { lineHeight: '14px', letterSpacing: '0.04em' }],
+        '2xs': ['10px', { lineHeight: '14px', letterSpacing: '0.01em' }],
         xs: ['11px', { lineHeight: '16px' }],
         sm: ['12px', { lineHeight: '18px' }],
         base: ['13px', { lineHeight: '20px' }],
@@ -58,8 +58,8 @@ export default {
         '3xl': ['34px', { lineHeight: '38px', letterSpacing: '-0.028em' }],
         '4xl': ['43px', { lineHeight: '46px', letterSpacing: '-0.033em' }],
       },
-      // Square-cut, like a well-made document: a card is 6px, a control 4px, a chip 3px. Pills (full) stay for dots and avatars.
-      borderRadius: { DEFAULT: '4px', none: '0px', sm: '3px', md: '4px', lg: '5px', xl: '6px', '2xl': '8px', '3xl': '10px', full: '9999px' },
+      // Soft, as on a page in a notebook: a card is 10px, a control 6px, a chip 4px. Pills (full) stay for dots and avatars.
+      borderRadius: { DEFAULT: '6px', none: '0px', sm: '4px', md: '6px', lg: '8px', xl: '10px', '2xl': '12px', '3xl': '14px', full: '9999px' },
       boxShadow: {
         // Depth is tinted with the ink and defined per theme in index.css.
         hairline: 'var(--shadow-hairline)',

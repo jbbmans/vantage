@@ -1,4 +1,5 @@
-@font-face { font-family: 'Geist'; src: url('/fonts/geist-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Figtree'; src: url('/fonts/figtree-normal.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
+/* Figtree is subset to Latin; a letter outside it (a name with another script's letters) falls back to Inter. */
 @font-face { font-family: 'Inter'; src: url('/fonts/inter-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url('/fonts/jetbrains-normal.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
 
@@ -7,32 +8,32 @@
 @tailwind utilities;
 
 @layer base {
-  /* DRESS BLUES. Navy ink on a warm paper; the frame (rail, top bar, masthead, the phone's tab bar) in the coat's navy.
-     Gold is the marker and the rule under a key figure, never text on paper (2:1). Scarlet is attention (--bad) and the
-     one global action (--signal), and the piping under the masthead. Corners are square-cut: 3 to 6px. */
+  /* PAPER (ADR-0064). Warm grey ink on white, the sidebar (the rail) a quieter grey beside the page, one blue for action
+     and for the page you are on, and status in soft tones. No ground of its own for the top bar or a page's title: they
+     stand on the page. Corners are soft: 4 to 12px. The public page is set the same way (ADR-0063). */
   :root, [data-theme='light'] {
-    --canvas: 245 244 240;      /* Paper, a shade warm: every gap between cards */
-    --surface: 255 255 255;     /* cards */
-    --surface-2: 241 240 235;   /* quiet fills, table heads */
-    --surface-3: 232 231 225;   /* hover, pressed, tracks */
-    --line: 224 222 214;
-    --line-strong: 200 197 187;
-    --ink: 11 22 44;            /* Dress-blue navy, 18:1 on white */
-    --ink-2: 50 61 84;          /* 10.9:1 on white */
-    --ink-3: 86 95 112;         /* 6.4:1 on white, 5.6:1 on surface-2, 5.2:1 on surface-3 */
-    --good: 21 110 78;
+    --canvas: 255 255 255;      /* the page */
+    --surface: 255 255 255;     /* cards, edged by a hairline */
+    --surface-2: 247 247 245;   /* quiet fills, table heads, the sidebar */
+    --surface-3: 239 239 237;   /* hover, pressed, tracks */
+    --line: 233 233 231;
+    --line-strong: 221 220 216;
+    --ink: 55 53 47;            /* warm grey ink, 12.3:1 on white */
+    --ink-2: 74 73 69;          /* 9.0:1 on white */
+    --ink-3: 107 106 102;       /* 5.4:1 on white, 5.0:1 on surface-2, 4.7:1 on surface-3 */
+    --good: 59 117 86;
     --warn: 138 79 5;           /* 5.2:1 at least, as text and on a warn/10 badge, over every light palette's canvas, surface and surface-2 */
-    --bad: 178 18 42;           /* scarlet: 7:1 on white */
-    --info: 28 78 178;
-    --rail: 12 25 48;           /* the frame is the coat's navy in both themes */
-    --rail-ink: 196 205 222;
-    --rail-active: 30 48 82;    /* tooltips and the avatar: a navy that reads on paper */
-    --deep: 12 25 48;           /* a panel in the brand's deepest shade: tooltips, icon tiles, specimens */
-    --deep-2: 24 42 74;
+    --bad: 178 58 53;           /* 5.9:1 on white */
+    --info: 31 108 159;
+    --rail: 247 247 245;        /* the sidebar */
+    --rail-ink: 74 73 69;
+    --rail-active: 234 234 231; /* the page you are on, in the sidebar */
+    --deep: 47 47 47;           /* tooltips and the scrim behind a drawer: a near-black that reads under white text */
+    --deep-2: 63 63 63;
     --brand-teal: 20 184 166;
     --logo-ink: 55 53 47;       /* the logo's own ink and blue, the same in every palette: shared/brand.ts */
     --logo-sight: 31 111 197;
-    --shadow-rgb: 11 22 44;
+    --shadow-rgb: 15 15 15;
     --shadow-hairline: 0 0 0 1px rgb(var(--line));
     --shadow-card: 0 0 0 1px rgb(var(--line)), 0 1px 1px rgb(var(--shadow-rgb) / .035);
     --shadow-lift: 0 0 0 1px rgb(var(--line-strong)), 0 1px 1px rgb(var(--shadow-rgb) / .04), 0 10px 22px -14px rgb(var(--shadow-rgb) / .28);
@@ -41,25 +42,25 @@
     --highlight: inset 0 1px 0 rgb(255 255 255 / .7);
     color-scheme: light;
   }
-  [data-theme='dark'], .on-navy {
-    --canvas: 10 16 28;
-    --surface: 16 25 42;
-    --surface-2: 22 33 54;
-    --surface-3: 31 45 70;
-    --line: 36 50 76;
-    --line-strong: 54 72 104;
-    --ink: 236 239 245;         /* 15:1 on surface */
-    --ink-2: 184 194 214;       /* 9.8:1 */
-    --ink-3: 142 154 178;       /* 5.7:1 on surface-2 */
-    --good: 110 205 165;
-    --warn: 232 186 102;
-    --bad: 255 134 140;
-    --info: 140 172 255;
-    --rail: 7 13 25;
-    --rail-ink: 178 190 212;
-    --rail-active: 30 46 76;
-    --deep: 7 13 25;
-    --deep-2: 20 33 56;
+  [data-theme='dark'] {
+    --canvas: 25 25 25;
+    --surface: 32 32 32;
+    --surface-2: 38 38 38;
+    --surface-3: 47 47 47;
+    --line: 47 47 47;
+    --line-strong: 58 58 58;
+    --ink: 230 230 227;         /* 13:1 on surface */
+    --ink-2: 195 194 190;       /* 9.1:1 */
+    --ink-3: 163 162 158;       /* 5.9:1 on surface-2 */
+    --good: 134 208 163;
+    --warn: 232 192 111;
+    --bad: 245 161 156;
+    --info: 140 196 232;
+    --rail: 32 32 32;
+    --rail-ink: 195 194 190;
+    --rail-active: 44 44 44;
+    --deep: 15 15 15;
+    --deep-2: 38 38 38;
     --shadow-rgb: 0 0 0;
     --brand-teal: 45 212 191;
     --logo-ink: 230 230 227;
@@ -72,35 +73,34 @@
     --highlight: inset 0 1px 0 rgb(255 255 255 / .05);
     color-scheme: dark;
   }
-  /* The navy ground itself, read once at the root: what sits on it (.on-navy) swaps --rail for the dark theme's, and the
-     masthead and top bar must stay the rail's own colour. */
-  :root { --frame: var(--rail); }
+  /* The ground of the top bar and the phone's tab bar: the page's own, so they read as part of it. */
+  :root { --frame: var(--canvas); }
 
   /* palettes:begin (generated by scripts/palettes.mjs; edit that, not this) */
-  :root, [data-accent='cobalt'] { --accent: 28 78 178; --accent-ink: 255 255 255; --accent-soft: 234 239 249; --accent-2: 133 96 16; --marker: 222 178 72; --signal: 186 12 47; --signal-ink: 255 255 255; }
-  [data-theme='dark'][data-accent='cobalt'], [data-theme='dark']:not([data-accent]), .on-navy { --accent: 140 172 255; --accent-ink: 6 12 26; --accent-soft: 28 42 74; --accent-2: 226 190 110; --marker: 230 190 90; --signal: 190 28 56; --signal-ink: 255 255 255; }
-  [data-accent='ocean'] { --accent: 3 105 161; --accent-ink: 255 255 255; --accent-soft: 228 243 250; --accent-2: 15 118 110; --marker: 34 211 238; --signal: 3 105 161; --signal-ink: 255 255 255; --canvas: 236 246 250; --surface: 255 255 255; --surface-2: 230 243 247; --surface-3: 217 234 241; --line: 208 225 232; --line-strong: 180 201 209; --ink: 0 26 35; --ink-2: 34 66 77; --ink-3: 71 100 110; --rail: 0 30 39; --rail-ink: 179 211 222; --rail-active: 0 55 70; --deep: 0 29 39; --deep-2: 0 48 62; --shadow-rgb: 0 26 35; }
-  [data-theme='dark'][data-accent='ocean'], [data-accent='ocean'] .on-navy { --accent: 125 200 240; --accent-ink: 3 22 30; --accent-soft: 12 52 66; --accent-2: 79 209 192; --marker: 103 232 249; --signal: 125 200 240; --signal-ink: 3 22 30; --canvas: 9 18 21; --surface: 12 28 33; --surface-2: 22 36 40; --surface-3: 30 48 55; --line: 35 53 60; --line-strong: 51 76 85; --ink: 218 244 254; --ink-2: 153 203 221; --ink-3: 119 161 176; --rail: 0 16 23; --rail-ink: 154 197 213; --rail-active: 0 52 67; --deep: 0 16 23; --deep-2: 0 38 49; --shadow-rgb: 0 0 0; }
-  [data-accent='teal'] { --accent: 15 118 110; --accent-ink: 255 255 255; --accent-soft: 228 246 243; --accent-2: 30 90 200; --marker: 45 212 191; --signal: 15 118 110; --signal-ink: 255 255 255; --canvas: 237 246 245; --surface: 255 255 255; --surface-2: 231 243 241; --surface-3: 219 235 233; --line: 210 226 224; --line-strong: 182 202 200; --ink: 0 28 26; --ink-2: 37 68 65; --ink-3: 73 101 98; --rail: 0 31 29; --rail-ink: 181 212 208; --rail-active: 0 58 54; --deep: 0 31 29; --deep-2: 1 50 47; --shadow-rgb: 0 28 26; }
-  [data-theme='dark'][data-accent='teal'], [data-accent='teal'] .on-navy { --accent: 94 234 212; --accent-ink: 4 30 27; --accent-soft: 12 56 52; --accent-2: 147 197 253; --marker: 94 234 212; --signal: 94 234 212; --signal-ink: 4 30 27; --canvas: 9 18 17; --surface: 13 28 27; --surface-2: 23 36 35; --surface-3: 31 49 47; --line: 36 54 52; --line-strong: 53 77 75; --ink: 192 253 247; --ink-2: 157 205 200; --ink-3: 123 163 159; --rail: 0 17 16; --rail-ink: 158 199 195; --rail-active: 1 55 51; --deep: 0 17 16; --deep-2: 0 40 37; --shadow-rgb: 0 0 0; }
-  [data-accent='forest'] { --accent: 21 122 58; --accent-ink: 255 255 255; --accent-soft: 231 245 236; --accent-2: 15 108 110; --marker: 52 211 153; --signal: 21 122 58; --signal-ink: 255 255 255; --canvas: 239 246 241; --surface: 255 255 255; --surface-2: 234 243 236; --surface-3: 223 234 226; --line: 214 225 217; --line-strong: 187 201 191; --ink: 3 29 14; --ink-2: 46 67 53; --ink-3: 81 100 87; --rail: 0 33 14; --rail-ink: 189 211 196; --rail-active: 5 59 32; --deep: 0 33 13; --deep-2: 3 52 27; --shadow-rgb: 3 29 14; }
-  [data-theme='dark'][data-accent='forest'], [data-accent='forest'] .on-navy { --accent: 110 231 183; --accent-ink: 4 32 20; --accent-soft: 16 56 38; --accent-2: 94 234 212; --marker: 52 211 153; --signal: 110 231 183; --signal-ink: 4 32 20; --canvas: 12 18 14; --surface: 18 28 21; --surface-2: 27 36 30; --surface-3: 36 49 40; --line: 41 54 45; --line-strong: 60 77 65; --ink: 208 252 222; --ink-2: 170 203 180; --ink-3: 134 162 142; --rail: 0 18 5; --rail-ink: 169 198 178; --rail-active: 0 57 29; --deep: 0 18 5; --deep-2: 0 42 19; --shadow-rgb: 0 0 0; }
-  [data-accent='olive'] { --accent: 56 94 56; --accent-ink: 255 255 255; --accent-soft: 233 243 233; --accent-2: 146 91 4; --marker: 163 205 112; --signal: 56 94 56; --signal-ink: 255 255 255; --canvas: 242 245 240; --surface: 255 255 255; --surface-2: 238 241 234; --surface-3: 228 233 223; --line: 219 224 214; --line-strong: 194 199 188; --ink: 18 26 7; --ink-2: 57 64 48; --ink-3: 90 98 82; --rail: 19 30 2; --rail-ink: 200 208 191; --rail-active: 40 54 19; --deep: 19 29 4; --deep-2: 35 48 16; --shadow-rgb: 18 26 7; }
-  [data-theme='dark'][data-accent='olive'], [data-accent='olive'] .on-navy { --accent: 141 200 141; --accent-ink: 10 32 10; --accent-soft: 28 54 30; --accent-2: 225 182 110; --marker: 163 211 120; --signal: 141 200 141; --signal-ink: 10 32 10; --canvas: 15 17 12; --surface: 23 27 19; --surface-2: 31 35 28; --surface-3: 42 47 37; --line: 47 52 42; --line-strong: 68 75 61; --ink: 230 246 212; --ink-2: 186 199 172; --ink-3: 148 158 136; --rail: 7 17 0; --rail-ink: 183 194 171; --rail-active: 35 54 0; --deep: 7 17 0; --deep-2: 24 39 0; --shadow-rgb: 0 0 0; }
-  [data-accent='coyote'] { --accent: 133 88 40; --accent-ink: 255 255 255; --accent-soft: 247 239 229; --accent-2: 15 108 100; --marker: 214 178 128; --signal: 133 88 40; --signal-ink: 255 255 255; --canvas: 248 243 239; --surface: 255 255 255; --surface-2: 245 239 234; --surface-3: 237 229 222; --line: 228 220 214; --line-strong: 205 195 187; --ink: 34 19 6; --ink-2: 72 58 47; --ink-3: 105 92 81; --rail: 41 20 1; --rail-ink: 217 202 189; --rail-active: 69 42 16; --deep: 40 20 3; --deep-2: 61 36 12; --shadow-rgb: 34 19 6; }
-  [data-theme='dark'][data-accent='coyote'], [data-accent='coyote'] .on-navy { --accent: 226 190 142; --accent-ink: 40 24 8; --accent-soft: 60 44 26; --accent-2: 125 211 196; --marker: 214 178 128; --signal: 226 190 142; --signal-ink: 40 24 8; --canvas: 19 15 12; --surface: 30 24 18; --surface-2: 38 32 27; --surface-3: 52 43 36; --line: 57 48 41; --line-strong: 81 70 60; --ink: 254 235 220; --ink-2: 212 189 170; --ink-3: 169 150 134; --rail: 26 8 0; --rail-ink: 205 185 169; --rail-active: 71 37 0; --deep: 26 8 0; --deep-2: 52 26 0; --shadow-rgb: 0 0 0; }
-  [data-accent='desert'] { --accent: 128 92 10; --accent-ink: 255 255 255; --accent-soft: 249 242 222; --accent-2: 29 78 216; --marker: 232 200 125; --signal: 128 92 10; --signal-ink: 255 255 255; --canvas: 247 244 238; --surface: 255 255 255; --surface-2: 243 239 232; --surface-3: 235 230 221; --line: 226 221 212; --line-strong: 203 196 185; --ink: 31 21 3; --ink-2: 69 60 44; --ink-3: 102 94 79; --rail: 36 23 0; --rail-ink: 213 203 186; --rail-active: 64 45 5; --deep: 36 23 0; --deep-2: 56 40 4; --shadow-rgb: 31 21 3; }
-  [data-theme='dark'][data-accent='desert'], [data-accent='desert'] .on-navy { --accent: 234 205 138; --accent-ink: 42 30 4; --accent-soft: 62 50 22; --accent-2: 147 197 253; --marker: 240 210 140; --signal: 234 205 138; --signal-ink: 42 30 4; --canvas: 18 16 11; --surface: 29 25 17; --surface-2: 37 33 26; --surface-3: 50 44 35; --line: 55 49 40; --line-strong: 78 71 58; --ink: 255 237 205; --ink-2: 206 192 166; --ink-3: 165 152 130; --rail: 21 11 0; --rail-ink: 201 188 165; --rail-active: 62 43 0; --deep: 21 11 0; --deep-2: 46 30 0; --shadow-rgb: 0 0 0; }
-  [data-accent='ember'] { --accent: 175 72 12; --accent-ink: 255 255 255; --accent-soft: 253 238 228; --accent-2: 146 91 4; --marker: 251 160 60; --signal: 175 72 12; --signal-ink: 255 255 255; --canvas: 249 243 239; --surface: 255 255 255; --surface-2: 246 238 233; --surface-3: 239 228 222; --line: 230 220 213; --line-strong: 207 194 186; --ink: 36 17 4; --ink-2: 75 57 45; --ink-3: 108 91 80; --rail: 45 17 0; --rail-ink: 220 200 187; --rail-active: 74 38 10; --deep: 43 18 0; --deep-2: 66 33 8; --shadow-rgb: 36 17 4; }
-  [data-theme='dark'][data-accent='ember'], [data-accent='ember'] .on-navy { --accent: 255 162 106; --accent-ink: 44 16 2; --accent-soft: 66 34 18; --accent-2: 225 182 110; --marker: 251 170 80; --signal: 255 162 106; --signal-ink: 44 16 2; --canvas: 20 15 11; --surface: 32 23 17; --surface-2: 39 31 26; --surface-3: 53 43 35; --line: 59 48 40; --line-strong: 83 69 59; --ink: 255 235 222; --ink-2: 217 187 168; --ink-3: 173 148 132; --rail: 28 6 0; --rail-ink: 210 184 167; --rail-active: 74 34 0; --deep: 28 6 0; --deep-2: 55 23 0; --shadow-rgb: 0 0 0; }
-  [data-accent='scarlet'] { --accent: 182 26 26; --accent-ink: 255 255 255; --accent-soft: 253 235 234; --accent-2: 146 91 4; --marker: 245 196 60; --signal: 182 26 26; --signal-ink: 255 255 255; --canvas: 250 242 241; --surface: 255 255 255; --surface-2: 248 237 236; --surface-3: 242 227 226; --line: 233 218 217; --line-strong: 211 192 191; --ink: 40 14 13; --ink-2: 79 54 53; --ink-3: 112 88 87; --rail: 49 10 12; --rail-ink: 225 197 195; --rail-active: 80 31 31; --deep: 47 12 13; --deep-2: 71 27 27; --shadow-rgb: 40 14 13; }
-  [data-theme='dark'][data-accent='scarlet'], [data-accent='scarlet'] .on-navy { --accent: 255 138 138; --accent-ink: 46 8 8; --accent-soft: 62 27 27; --accent-2: 225 182 110; --marker: 250 204 72; --signal: 255 138 138; --signal-ink: 46 8 8; --canvas: 21 14 14; --surface: 34 22 21; --surface-2: 41 30 30; --surface-3: 56 41 40; --line: 61 46 45; --line-strong: 86 66 65; --ink: 255 233 232; --ink-2: 224 182 180; --ink-3: 179 144 142; --rail: 35 0 2; --rail-ink: 216 179 177; --rail-active: 86 18 22; --deep: 36 0 2; --deep-2: 67 5 11; --shadow-rgb: 0 0 0; }
-  [data-accent='rose'] { --accent: 190 24 93; --accent-ink: 255 255 255; --accent-soft: 253 234 243; --accent-2: 109 40 217; --marker: 251 113 133; --signal: 190 24 93; --signal-ink: 255 255 255; --canvas: 249 242 244; --surface: 255 255 255; --surface-2: 247 237 240; --surface-3: 240 227 231; --line: 231 218 222; --line-strong: 208 192 198; --ink: 37 14 24; --ink-2: 76 54 62; --ink-3: 109 88 96; --rail: 46 11 27; --rail-ink: 222 197 205; --rail-active: 75 32 51; --deep: 44 13 27; --deep-2: 67 27 44; --shadow-rgb: 37 14 24; }
-  [data-theme='dark'][data-accent='rose'], [data-accent='rose'] .on-navy { --accent: 249 168 212; --accent-ink: 48 6 26; --accent-soft: 70 22 44; --accent-2: 196 181 253; --marker: 251 113 133; --signal: 249 168 212; --signal-ink: 48 6 26; --canvas: 21 14 16; --surface: 32 22 26; --surface-2: 40 30 34; --surface-3: 54 41 46; --line: 60 46 51; --line-strong: 84 66 73; --ink: 255 232 240; --ink-2: 219 182 195; --ink-3: 175 144 155; --rail: 34 0 15; --rail-ink: 212 179 191; --rail-active: 80 20 49; --deep: 34 0 15; --deep-2: 63 8 35; --shadow-rgb: 0 0 0; }
-  [data-accent='violet'] { --accent: 109 40 217; --accent-ink: 255 255 255; --accent-soft: 241 236 254; --accent-2: 15 118 110; --marker: 167 139 250; --signal: 109 40 217; --signal-ink: 255 255 255; --canvas: 244 243 250; --surface: 255 255 255; --surface-2: 240 238 248; --surface-3: 231 229 242; --line: 222 220 233; --line-strong: 198 195 210; --ink: 25 18 41; --ink-2: 62 57 79; --ink-3: 96 91 112; --rail: 28 17 52; --rail-ink: 206 201 225; --rail-active: 52 39 83; --deep: 28 18 50; --deep-2: 46 34 74; --shadow-rgb: 25 18 41; }
-  [data-theme='dark'][data-accent='violet'], [data-accent='violet'] .on-navy { --accent: 196 181 253; --accent-ink: 26 10 56; --accent-soft: 44 32 82; --accent-2: 94 234 212; --marker: 167 139 250; --signal: 196 181 253; --signal-ink: 26 10 56; --canvas: 16 15 22; --surface: 26 23 34; --surface-2: 34 32 41; --surface-3: 46 43 56; --line: 51 48 61; --line-strong: 73 69 87; --ink: 240 236 254; --ink-2: 195 188 224; --ink-3: 155 149 179; --rail: 18 0 46; --rail-ink: 191 184 216; --rail-active: 52 31 92; --deep: 18 1 43; --deep-2: 38 18 73; --shadow-rgb: 0 0 0; }
-  [data-accent='steel'] { --accent: 60 78 102; --accent-ink: 255 255 255; --accent-soft: 236 240 246; --accent-2: 90 103 125; --marker: 148 163 184; --signal: 60 78 102; --signal-ink: 255 255 255; --canvas: 243 244 246; --surface: 255 255 255; --surface-2: 238 240 242; --surface-3: 228 231 234; --line: 220 222 225; --line-strong: 194 197 201; --ink: 19 23 28; --ink-2: 57 62 66; --ink-3: 91 95 100; --rail: 19 26 34; --rail-ink: 200 205 210; --rail-active: 41 50 59; --deep: 20 26 33; --deep-2: 35 44 52; --shadow-rgb: 19 23 28; }
-  [data-theme='dark'][data-accent='steel'], [data-accent='steel'] .on-navy { --accent: 165 187 214; --accent-ink: 14 26 42; --accent-soft: 36 52 72; --accent-2: 143 160 182; --marker: 180 195 215; --signal: 165 187 214; --signal-ink: 14 26 42; --canvas: 15 16 18; --surface: 23 25 28; --surface-2: 32 34 36; --surface-3: 43 45 48; --line: 48 50 53; --line-strong: 69 72 76; --ink: 231 240 250; --ink-2: 187 195 203; --ink-3: 148 154 161; --rail: 6 14 23; --rail-ink: 184 190 197; --rail-active: 36 48 60; --deep: 6 14 22; --deep-2: 24 34 46; --shadow-rgb: 0 0 0; }
+  :root, [data-accent='cobalt'] { --accent: 31 111 197; --accent-ink: 255 255 255; --accent-soft: 238 244 252; --accent-2: 137 99 42; --signal: 31 111 197; --signal-ink: 255 255 255; --marker: 31 111 197; }
+  [data-theme='dark'][data-accent='cobalt'], [data-theme='dark']:not([data-accent]) { --accent: 111 176 238; --accent-ink: 13 26 38; --accent-soft: 29 42 54; --accent-2: 232 192 111; --signal: 31 111 197; --signal-ink: 255 255 255; --marker: 111 176 238; }
+  [data-accent='ocean'] { --accent: 3 105 161; --accent-ink: 255 255 255; --accent-soft: 228 243 250; --accent-2: 15 118 110; --marker: 3 105 161; --signal: 3 105 161; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 237 250 254; --surface-3: 225 242 249; --line: 219 236 243; --line-strong: 203 224 232; --ink: 14 59 72; --ink-2: 46 78 90; --ink-3: 82 111 122; --rail: 237 250 254; --rail-ink: 50 78 88; --rail-active: 208 240 252; --deep: 24 51 61; --deep-2: 35 68 80; --shadow-rgb: 14 59 72; }
+  [data-theme='dark'][data-accent='ocean'] { --accent: 125 200 240; --accent-ink: 3 22 30; --accent-soft: 12 52 66; --accent-2: 79 209 192; --marker: 125 200 240; --signal: 125 200 240; --signal-ink: 3 22 30; --canvas: 17 27 30; --surface: 19 35 40; --surface-2: 27 40 45; --surface-3: 32 50 57; --line: 32 50 57; --line-strong: 38 62 71; --ink: 194 238 255; --ink-2: 154 203 221; --ink-3: 127 170 185; --rail: 11 36 44; --rail-ink: 159 202 218; --rail-active: 5 49 62; --deep: 0 18 26; --deep-2: 1 43 55; --shadow-rgb: 0 0 0; }
+  [data-accent='teal'] { --accent: 15 118 110; --accent-ink: 255 255 255; --accent-soft: 228 246 243; --accent-2: 30 90 200; --marker: 15 118 110; --signal: 15 118 110; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 238 250 248; --surface-3: 227 243 241; --line: 221 237 235; --line-strong: 205 225 223; --ink: 19 61 57; --ink-2: 49 80 77; --ink-3: 84 112 109; --rail: 231 252 250; --rail-ink: 52 79 76; --rail-active: 210 242 238; --deep: 26 53 50; --deep-2: 38 70 67; --shadow-rgb: 19 61 57; }
+  [data-theme='dark'][data-accent='teal'] { --accent: 94 234 212; --accent-ink: 4 30 27; --accent-soft: 12 56 52; --accent-2: 147 197 253; --marker: 94 234 212; --signal: 94 234 212; --signal-ink: 4 30 27; --canvas: 18 27 26; --surface: 20 35 34; --surface-2: 28 41 40; --surface-3: 33 51 49; --line: 33 51 49; --line-strong: 40 63 61; --ink: 183 244 238; --ink-2: 157 205 200; --ink-3: 131 172 167; --rail: 13 37 35; --rail-ink: 162 204 199; --rail-active: 10 51 48; --deep: 0 19 18; --deep-2: 0 45 42; --shadow-rgb: 0 0 0; }
+  [data-accent='forest'] { --accent: 21 122 58; --accent-ink: 255 255 255; --accent-soft: 231 245 236; --accent-2: 15 108 110; --marker: 21 122 58; --signal: 21 122 58; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 241 250 243; --surface-3: 231 243 234; --line: 225 237 228; --line-strong: 210 224 214; --ink: 34 60 43; --ink-2: 58 79 65; --ink-3: 92 112 98; --rail: 237 251 241; --rail-ink: 60 78 66; --rail-active: 218 241 225; --deep: 34 52 40; --deep-2: 47 69 55; --shadow-rgb: 34 60 43; }
+  [data-theme='dark'][data-accent='forest'] { --accent: 110 231 183; --accent-ink: 4 32 20; --accent-soft: 16 56 38; --accent-2: 94 234 212; --marker: 110 231 183; --signal: 110 231 183; --signal-ink: 4 32 20; --canvas: 21 27 23; --surface: 25 35 28; --surface-2: 32 41 34; --surface-3: 38 51 42; --line: 38 51 42; --line-strong: 46 63 52; --ink: 200 242 213; --ink-2: 170 204 181; --ink-3: 142 170 151; --rail: 21 36 26; --rail-ink: 173 203 182; --rail-active: 26 50 35; --deep: 0 20 7; --deep-2: 15 45 27; --shadow-rgb: 0 0 0; }
+  [data-accent='olive'] { --accent: 56 94 56; --accent-ink: 255 255 255; --accent-soft: 233 243 233; --accent-2: 146 91 4; --marker: 56 94 56; --signal: 56 94 56; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 245 248 241; --surface-3: 236 241 231; --line: 230 235 225; --line-strong: 217 222 211; --ink: 48 57 37; --ink-2: 68 76 60; --ink-3: 102 109 93; --rail: 244 249 237; --rail-ink: 69 76 61; --rail-active: 229 237 220; --deep: 43 50 36; --deep-2: 59 66 49; --shadow-rgb: 48 57 37; }
+  [data-theme='dark'][data-accent='olive'] { --accent: 141 200 141; --accent-ink: 10 32 10; --accent-soft: 28 54 30; --accent-2: 225 182 110; --marker: 141 200 141; --signal: 141 200 141; --signal-ink: 10 32 10; --canvas: 24 26 21; --surface: 30 34 25; --surface-2: 36 39 32; --surface-3: 44 49 39; --line: 44 49 39; --line-strong: 55 61 48; --ink: 221 237 203; --ink-2: 187 199 173; --ink-3: 156 167 144; --rail: 29 34 22; --rail-ink: 188 199 175; --rail-active: 39 47 29; --deep: 11 18 3; --deep-2: 32 42 20; --shadow-rgb: 0 0 0; }
+  [data-accent='coyote'] { --accent: 133 88 40; --accent-ink: 255 255 255; --accent-soft: 247 239 229; --accent-2: 15 108 100; --marker: 133 88 40; --signal: 133 88 40; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 252 246 241; --surface-3: 246 237 230; --line: 240 231 225; --line-strong: 228 218 210; --ink: 66 49 35; --ink-2: 84 70 58; --ink-3: 117 103 92; --rail: 254 245 238; --rail-ink: 83 70 60; --rail-active: 246 231 218; --deep: 56 45 35; --deep-2: 74 60 48; --shadow-rgb: 66 49 35; }
+  [data-theme='dark'][data-accent='coyote'] { --accent: 226 190 142; --accent-ink: 40 24 8; --accent-soft: 60 44 26; --accent-2: 125 211 196; --marker: 226 190 142; --signal: 226 190 142; --signal-ink: 40 24 8; --canvas: 28 24 21; --surface: 37 31 25; --surface-2: 43 37 32; --surface-3: 54 45 38; --line: 54 45 38; --line-strong: 67 56 47; --ink: 253 224 200; --ink-2: 212 189 170; --ink-3: 177 158 142; --rail: 40 30 21; --rail-ink: 210 190 173; --rail-active: 56 41 27; --deep: 25 11 2; --deep-2: 51 34 18; --shadow-rgb: 0 0 0; }
+  [data-accent='desert'] { --accent: 128 92 10; --accent-ink: 255 255 255; --accent-soft: 249 242 222; --accent-2: 29 78 216; --marker: 128 92 10; --signal: 128 92 10; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 250 246 239; --surface-3: 244 238 229; --line: 238 232 223; --line-strong: 226 219 208; --ink: 62 51 31; --ink-2: 81 72 55; --ink-3: 113 105 90; --rail: 253 246 234; --rail-ink: 80 72 58; --rail-active: 243 233 215; --deep: 54 46 32; --deep-2: 71 62 45; --shadow-rgb: 62 51 31; }
+  [data-theme='dark'][data-accent='desert'] { --accent: 234 205 138; --accent-ink: 42 30 4; --accent-soft: 62 50 22; --accent-2: 147 197 253; --marker: 234 205 138; --signal: 234 205 138; --signal-ink: 42 30 4; --canvas: 27 25 20; --surface: 36 31 23; --surface-2: 41 38 31; --surface-3: 52 46 37; --line: 52 46 37; --line-strong: 64 57 45; --ink: 246 228 194; --ink-2: 207 192 166; --ink-3: 173 160 138; --rail: 38 31 19; --rail-ink: 205 192 170; --rail-active: 53 42 24; --deep: 22 13 0; --deep-2: 48 36 13; --shadow-rgb: 0 0 0; }
+  [data-accent='ember'] { --accent: 175 72 12; --accent-ink: 255 255 255; --accent-soft: 253 238 228; --accent-2: 146 91 4; --marker: 175 72 12; --signal: 175 72 12; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 253 245 240; --surface-3: 248 237 230; --line: 242 231 224; --line-strong: 231 217 208; --ink: 69 48 33; --ink-2: 87 69 56; --ink-3: 120 102 91; --rail: 254 245 239; --rail-ink: 86 69 58; --rail-active: 250 229 216; --deep: 59 43 33; --deep-2: 77 59 46; --shadow-rgb: 69 48 33; }
+  [data-theme='dark'][data-accent='ember'] { --accent: 255 162 106; --accent-ink: 44 16 2; --accent-soft: 66 34 18; --accent-2: 225 182 110; --marker: 255 162 106; --signal: 255 162 106; --signal-ink: 44 16 2; --canvas: 29 24 20; --surface: 39 30 24; --surface-2: 44 36 31; --surface-3: 56 45 37; --line: 56 45 37; --line-strong: 69 55 45; --ink: 254 223 203; --ink-2: 217 187 168; --ink-3: 182 156 140; --rail: 42 29 20; --rail-ink: 215 188 171; --rail-active: 59 39 25; --deep: 27 10 1; --deep-2: 55 32 15; --shadow-rgb: 0 0 0; }
+  [data-accent='scarlet'] { --accent: 182 26 26; --accent-ink: 255 255 255; --accent-soft: 253 235 234; --accent-2: 146 91 4; --marker: 182 26 26; --signal: 182 26 26; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 254 244 244; --surface-3: 250 235 234; --line: 244 229 228; --line-strong: 234 215 214; --ink: 73 44 43; --ink-2: 91 66 64; --ink-3: 123 99 98; --rail: 254 244 244; --rail-ink: 89 66 65; --rail-active: 255 226 224; --deep: 62 41 40; --deep-2: 81 56 54; --shadow-rgb: 73 44 43; }
+  [data-theme='dark'][data-accent='scarlet'] { --accent: 255 138 138; --accent-ink: 46 8 8; --accent-soft: 62 27 27; --accent-2: 225 182 110; --marker: 255 138 138; --signal: 255 138 138; --signal-ink: 46 8 8; --canvas: 31 23 22; --surface: 41 28 28; --surface-2: 46 35 34; --surface-3: 58 43 42; --line: 58 43 42; --line-strong: 72 52 51; --ink: 254 221 219; --ink-2: 224 182 180; --ink-3: 187 152 150; --rail: 44 27 26; --rail-ink: 221 184 182; --rail-active: 63 35 34; --deep: 30 6 7; --deep-2: 59 28 27; --shadow-rgb: 0 0 0; }
+  [data-accent='rose'] { --accent: 190 24 93; --accent-ink: 255 255 255; --accent-soft: 253 234 243; --accent-2: 109 40 217; --marker: 190 24 93; --signal: 190 24 93; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 254 244 247; --surface-3: 249 235 239; --line: 242 229 233; --line-strong: 232 215 221; --ink: 70 44 54; --ink-2: 88 66 74; --ink-3: 121 99 107; --rail: 254 244 247; --rail-ink: 87 66 74; --rail-active: 252 226 235; --deep: 60 41 48; --deep-2: 78 56 64; --shadow-rgb: 70 44 54; }
+  [data-theme='dark'][data-accent='rose'] { --accent: 249 168 212; --accent-ink: 48 6 26; --accent-soft: 70 22 44; --accent-2: 196 181 253; --marker: 249 168 212; --signal: 249 168 212; --signal-ink: 48 6 26; --canvas: 30 23 25; --surface: 40 28 32; --surface-2: 45 35 38; --surface-3: 56 43 48; --line: 56 43 48; --line-strong: 70 52 59; --ink: 255 219 231; --ink-2: 219 182 195; --ink-3: 184 152 163; --rail: 43 27 33; --rail-ink: 217 184 195; --rail-active: 60 35 45; --deep: 28 7 16; --deep-2: 56 28 39; --shadow-rgb: 0 0 0; }
+  [data-accent='violet'] { --accent: 109 40 217; --accent-ink: 255 255 255; --accent-soft: 241 236 254; --accent-2: 15 118 110; --marker: 109 40 217; --signal: 109 40 217; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 247 246 254; --surface-3: 239 237 250; --line: 233 231 244; --line-strong: 221 218 234; --ink: 55 48 74; --ink-2: 74 69 91; --ink-3: 107 103 124; --rail: 247 246 254; --rail-ink: 74 70 89; --rail-active: 235 230 254; --deep: 48 44 62; --deep-2: 64 59 82; --shadow-rgb: 55 48 74; }
+  [data-theme='dark'][data-accent='violet'] { --accent: 196 181 253; --accent-ink: 26 10 56; --accent-soft: 44 32 82; --accent-2: 94 234 212; --marker: 196 181 253; --signal: 196 181 253; --signal-ink: 26 10 56; --canvas: 25 24 31; --surface: 33 30 41; --surface-2: 39 36 46; --surface-3: 48 45 58; --line: 48 45 58; --line-strong: 59 55 72; --ink: 231 225 255; --ink-2: 196 188 224; --ink-3: 164 157 188; --rail: 33 29 45; --rail-ink: 196 189 221; --rail-active: 46 39 64; --deep: 17 10 32; --deep-2: 40 32 61; --shadow-rgb: 0 0 0; }
+  [data-accent='steel'] { --accent: 60 78 102; --accent-ink: 255 255 255; --accent-soft: 236 240 246; --accent-2: 90 103 125; --marker: 60 78 102; --signal: 60 78 102; --signal-ink: 255 255 255; --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 245 247 249; --surface-3: 237 239 242; --line: 231 233 236; --line-strong: 217 220 224; --ink: 48 54 59; --ink-2: 69 74 78; --ink-3: 102 107 111; --rail: 244 247 251; --rail-ink: 69 73 78; --rail-active: 229 234 240; --deep: 44 48 52; --deep-2: 59 64 69; --shadow-rgb: 48 54 59; }
+  [data-theme='dark'][data-accent='steel'] { --accent: 165 187 214; --accent-ink: 14 26 42; --accent-soft: 36 52 72; --accent-2: 143 160 182; --marker: 165 187 214; --signal: 165 187 214; --signal-ink: 14 26 42; --canvas: 24 25 27; --surface: 30 32 35; --surface-2: 36 38 40; --surface-3: 45 47 50; --line: 45 47 50; --line-strong: 55 59 62; --ink: 222 231 241; --ink-2: 188 195 203; --ink-3: 157 163 170; --rail: 29 32 36; --rail-ink: 188 195 202; --rail-active: 40 45 50; --deep: 11 16 20; --deep-2: 33 39 45; --shadow-rgb: 0 0 0; }
   /* palettes:end */
 
   :root {
@@ -119,22 +119,21 @@
   @media print { html { scroll-padding-top: 0; } }
   body {
     @apply bg-canvas text-ink font-sans text-base antialiased;
-    font-feature-settings: 'ss01' 1, 'cv11' 1;
     text-rendering: optimizeLegibility;
     min-width: 320px;
     overscroll-behavior-y: none;
   }
 
   h1, h2, h3, h4 { @apply font-semibold text-ink; letter-spacing: -0.018em; text-wrap: balance; }
-  /* A page's title is set in a book serif, like the head of an official document; everything else is the sans. */
-  h1 { @apply font-serif font-normal; letter-spacing: -0.008em; }
+  /* A page's title is the sans at its boldest, as the heading of a page in a notebook. */
+  h1 { @apply font-bold; letter-spacing: -0.022em; }
   p { text-wrap: pretty; }
 
   .fig { font-variant-numeric: tabular-nums; letter-spacing: -0.012em; }
   .mono { @apply font-mono; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
-  /* A quiet label above a block. Tracked wide, as on a form's printed captions. */
-  .eyebrow { @apply text-2xs font-semibold uppercase text-ink-3; letter-spacing: 0.14em; }
+  /* A quiet label above a block, in the sentence's own case. */
+  .eyebrow { @apply text-sm font-semibold text-ink-3; letter-spacing: 0; }
   .display { @apply font-sans text-ink; font-weight: 620; letter-spacing: -0.038em; }
 
   /* Focus shows as an outline, never a shadow: a button's, a card's or the active tab's own shadow would replace a
@@ -142,7 +141,6 @@
      bar) sets it later at the same weight. The landmark focused by "Skip to content" shows none. */
   :root :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; }
   :root #main:focus-visible { outline: none; }
-  :root aside :focus-visible { outline-color: rgb(var(--marker)); }
   ::selection { background: rgb(var(--accent) / 0.16); }
   ::-webkit-scrollbar { width: 11px; height: 11px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -165,7 +163,7 @@
   .well { @apply rounded-xl bg-surface-2; box-shadow: inset 0 0 0 1px rgb(var(--line)); }
 
   .field {
-    @apply w-full min-w-0 rounded-[4px] border border-line-strong bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-3;
+    @apply w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-3;
     box-shadow: inset 0 1px 1px rgb(var(--shadow-rgb) / .04);
     transition: border-color var(--dur-fast) ease, box-shadow var(--dur-base) var(--ease-out), background-color var(--dur-fast) ease;
   }
@@ -185,31 +183,18 @@
   /* A reading or form page: narrower content, on the same left edge as every other page. */
   .page-narrow > * { max-width: 64rem; }
 
-  .page-title { @apply font-serif text-[30px] font-normal leading-[1.08] text-ink sm:text-[36px] lg:text-[42px]; letter-spacing: -0.012em; }
+  .page-title { @apply font-sans text-[28px] font-bold leading-[1.15] text-ink sm:text-[30px] lg:text-[32px]; letter-spacing: -0.022em; }
 
-  /* THE MASTHEAD. A page's title on the navy ground, as the coat is: the eyebrow in gold, the title in the book serif,
-     and along its foot the piping, a gold pinline over a scarlet stripe. It is the one place the stripe appears. What it
-     holds takes the dark tokens (.on-navy), so its text and controls keep their contrast whatever they are. Alone (the
-     consoles) it is a plate; in the app's main column it runs the column's full width (.app-main, below). */
-  .masthead {
-    --piping: linear-gradient(to bottom, transparent calc(100% - 7px), rgb(var(--marker)) calc(100% - 7px) calc(100% - 5px), transparent calc(100% - 5px) calc(100% - 3px), rgb(var(--signal)) calc(100% - 3px));
-    @apply relative mb-6 rounded-xl px-5 pb-6 pt-5 sm:px-6;
-    background: var(--piping), rgb(var(--frame));
-    color: rgb(var(--ink));
-  }
-  /* On the navy, a page's main button is white with navy letters, like a glove on the coat; the dark theme's accent
-     (a pale blue) looked borrowed there. Links and focus rings go white with it. */
-  .masthead.on-navy { --accent: var(--ink); --accent-ink: var(--frame); }
-  .masthead .eyebrow { color: rgb(var(--marker)); }
-  .masthead .page-lede { @apply mt-2.5 text-ink-2; }
-  /* The title changes with the page; the ground does not. */
+  /* THE PAGE HEADER. A page's title on the page itself, as in a notebook: a quiet eyebrow, the title in the sans at its
+     boldest, a line of context, and the page's own actions beside them. It has no ground of its own. */
+  .masthead { @apply relative mb-6; color: rgb(var(--ink)); }
+  .masthead .page-lede { @apply mt-2 text-ink-2; }
+  /* The title changes with the page; nothing around it moves. */
   .masthead > * { animation: fade-in 260ms ease both; }
 
-  /* A key figure: a short gold rule over it, the way a printed table marks its total. */
-  /* Any card a page builds around a figure gets it too. */
+  /* A key figure and its label. */
   .stat, .card:has(> .stat-value) { position: relative; }
-  .stat::before, .card:has(> .stat-value)::before { content: ''; position: absolute; left: 0; top: -1px; width: 28px; height: 2px; background: rgb(var(--marker)); border-top-left-radius: inherit; pointer-events: none; }
-  .stat-label { @apply text-[11px] font-semibold uppercase leading-snug text-ink-2; letter-spacing: 0.08em; }
+  .stat-label { @apply text-sm font-medium leading-snug text-ink-3; letter-spacing: 0; }
   /* A tab strip that scrolls fades on the side where more tabs are. */
   .tab-bar[data-more-right] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
   .tab-bar[data-more-left] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px); mask-image: linear-gradient(to right, transparent, #000 40px); }
@@ -219,28 +204,24 @@
   .stat-value { @apply fig text-[32px] leading-none text-ink; font-weight: 600; letter-spacing: -0.03em; }
 
   .nav-item {
-    @apply relative flex items-center gap-3 rounded-[4px] px-3 py-[7px] text-base font-medium text-rail-ink;
+    @apply relative flex items-center gap-2.5 rounded-md px-2.5 py-[6px] text-md font-medium text-rail-ink;
     transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
   }
-  .nav-item:hover { background-color: rgb(255 255 255 / .06); color: #fff; }
-  /* The page you are on; a collapsed rail's group icon (aria-current="true") and a one-page group's row look the same.
-     A gold bar at the rail's edge marks it, square-cut, without a glow. */
+  .nav-item:hover { background-color: rgb(var(--rail-active) / .7); color: rgb(var(--ink)); }
+  /* The page you are on; a collapsed rail's group icon (aria-current="true") and a one-page group's row look the same:
+     a soft grey pill, the label in the ink and set heavier. */
   .nav-item[aria-current], .nav-item:has(> a[aria-current='page']) {
-    color: #fff;
-    background: rgb(255 255 255 / .08);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06);
+    color: rgb(var(--ink));
+    font-weight: 600;
+    background: rgb(var(--rail-active));
   }
-  .nav-item[aria-current]::before, .nav-item:has(> a[aria-current='page'])::before {
-    content: ''; position: absolute; left: -12px; top: 6px; bottom: 6px; width: 3px;
-    background: rgb(var(--marker));
-  }
-  .nav-item svg { transition: transform var(--dur-base) var(--ease-spring); opacity: .85; }
+  .nav-item svg { transition: transform var(--dur-base) var(--ease-spring); opacity: .8; }
   .nav-item[aria-current] svg, .nav-item:has(> a[aria-current='page']) svg { opacity: 1; }
-  .nav-label { @apply px-3 pb-2 text-2xs font-semibold uppercase; color: rgb(var(--rail-ink) / .6); letter-spacing: 0.1em; }
+  .nav-label { @apply px-2.5 pb-1.5 text-sm font-semibold text-ink-3; letter-spacing: 0; }
   /* A page within a group: indented past the group's icon, which a thin line joins them to. */
   .nav-sub { @apply py-[5px] pl-[38px] text-sm; }
 
-  .kbd { @apply inline-flex h-5 min-w-5 items-center justify-center rounded-[3px] border border-line bg-surface-2 px-1.5 font-mono text-2xs text-ink-3; box-shadow: inset 0 -1px 0 rgb(var(--line)); }
+  .kbd { @apply inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-line bg-surface-2 px-1.5 font-mono text-2xs text-ink-3; box-shadow: inset 0 -1px 0 rgb(var(--line)); }
 
   .skeleton { @apply relative overflow-hidden rounded-lg bg-surface-3; }
   .skeleton::after {
@@ -287,40 +268,20 @@
   /* The hairline is a shadow, which would hide the focus ring: a focused tile draws its ring inside, past the clip. */
   .hairline-grid > :focus-visible { box-shadow: inset 0 0 0 2px rgb(var(--accent) / .6); }
 
-  /* DOCUMENT surfaces: set like something that will be printed and signed. */
-  .doc-body { @apply font-serif text-[15px] leading-[1.75] text-ink; }
-  .doc-title { @apply font-serif text-[34px] font-normal leading-[1.15] text-ink sm:text-[44px]; letter-spacing: -0.015em; }
+  /* DOCUMENT surfaces: set for long reading, with the page's own face. */
+  .doc-body { @apply font-sans text-[15px] leading-[1.75] text-ink; }
+  .doc-title { @apply font-sans text-[32px] font-bold leading-[1.15] text-ink sm:text-[40px]; letter-spacing: -0.022em; }
 
   /* A citation to the reference a piece of guidance came from. */
   .cite { @apply inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-2xs text-ink-3; letter-spacing: 0; }
 }
 
-/* THE APP'S MAIN COLUMN. The masthead runs the column's full width and meets the bar above it: its ground is painted
-   past its box (a border image's outset, which never widens the page) and the column clips it at its own edges. The
-   page's own top padding is --main-pt, which a masthead that opens the page takes back. */
+/* THE APP'S MAIN COLUMN. The page header stands on the page; the pages of a section, where the sidebar does not list
+   them, are a strip of tabs above it. */
 .app-main { overflow-x: clip; }
-.app-main .masthead {
-  @apply rounded-none px-0 pb-7 pt-6 sm:px-0 sm:pt-7 lg:pb-8 lg:pt-9;
-  margin-bottom: 1.75rem;
-  /* Its own box is navy too, not only the image past it: a contrast checker reads backgrounds, never border images. */
-  background: rgb(var(--frame));
-  border-image: linear-gradient(to bottom, rgb(var(--frame)) calc(100% - 7px), rgb(var(--marker)) calc(100% - 7px) calc(100% - 5px), rgb(var(--frame)) calc(100% - 5px) calc(100% - 3px), rgb(var(--signal)) calc(100% - 3px)) fill 0 / 0 / 0 100vmax;
-}
-.app-main > .animate-fade-up:first-child > .page > .masthead:first-child { margin-top: calc(var(--main-pt) * -1); }
-/* The pages of a section, where the rail does not list them, sit on the same ground, above the masthead. */
-.app-main > [data-strip] {
-  margin-top: calc(var(--main-pt) * -1); margin-bottom: 0; padding-top: .75rem; padding-bottom: .25rem;
-  background: rgb(var(--frame));
-  border-image: linear-gradient(rgb(var(--frame)) 0 0) fill 0 / 0 / 0 100vmax;
-}
-.app-main > [data-strip] + .animate-fade-up > .page > .masthead:first-child { margin-top: 0; padding-top: 1.25rem; }
-.app-main > [data-strip] + .animate-fade-up:not(:has(> .page > .masthead:first-child)) { margin-top: var(--main-pt); }
-@media (min-width: 1024px) {
-  .app-main > [data-strip].lg\:hidden + .animate-fade-up > .page > .masthead:first-child { margin-top: calc(var(--main-pt) * -1); padding-top: 2.25rem; }
-  .app-main > [data-strip].lg\:hidden + .animate-fade-up:not(:has(> .page > .masthead:first-child)) { margin-top: 0; }
-}
+.app-main .masthead { margin-bottom: 1.75rem; }
 
-/* A page's sections arrive one after another; the masthead's ground stays put (only its words fade, above). */
+/* A page's sections arrive one after another; the header's words fade in place (above). */
 #main .animate-fade-up > .page > :not(.masthead) { animation: section-in 520ms var(--ease-spring) both; }
 #main .animate-fade-up > .page > *:nth-child(2) { animation-delay: 40ms; }
 #main .animate-fade-up > .page > *:nth-child(3) { animation-delay: 80ms; }
@@ -344,7 +305,6 @@
 
 .view-badge { animation: view-swap 520ms var(--ease-spring) both; }
 .view-label { animation: rise-in 380ms var(--ease-spring) both; animation-delay: 40ms; }
-.nav-item[aria-current]::before, .nav-item:has(> a[aria-current='page'])::before { animation: marker-in 420ms var(--ease-spring) both; transform-origin: center; }
 .check-pop[data-done] { animation: check-pop 520ms var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 36ms + 120ms); }
 
 .tab-ink {
@@ -385,31 +345,31 @@ button:active:not(:disabled), a[role='button']:active { transform: scale(.98); }
 /* The phone's tab bar. --tabbar is its height while it is shown, so toasts and the footer clear it. */
 @media (max-width: 1023px) { html.has-tabbar { --tabbar: calc(4rem + env(safe-area-inset-bottom)); } }
 html.has-tabbar { scroll-padding-bottom: calc(var(--tabbar, 0px) + 12px); }
-/* On the navy ground, like the rail it stands for on a phone: the page you are on in white under a gold bar. */
+/* On the page's own ground, edged by a hairline: the page you are on in the ink under a short bar in the accent. */
 .tabbar {
   position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end;
   height: var(--tabbar, 4rem); padding: 0 .5rem env(safe-area-inset-bottom);
   background: rgb(var(--frame));
-  box-shadow: 0 -1px 0 rgb(255 255 255 / .06), 0 -12px 32px -24px rgb(0 0 0 / .45);
+  box-shadow: 0 -1px 0 rgb(var(--line)), 0 -12px 32px -24px rgb(var(--shadow-rgb) / .3);
   animation: tabbar-in 320ms var(--ease-spring) both;
 }
 .tabbar-item {
   position: relative; display: flex; height: 4rem; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  border-radius: 4px; font-size: 11px; font-weight: 500; color: rgb(var(--ink-2)); -webkit-tap-highlight-color: transparent;
+  border-radius: 6px; font-size: 11px; font-weight: 500; color: rgb(var(--ink-2)); -webkit-tap-highlight-color: transparent;
 }
 .tabbar-item svg { width: 21px; height: 21px; opacity: .8; transition: transform var(--dur-base) var(--ease-spring); }
 .tabbar-item.is-active { color: rgb(var(--ink)); font-weight: 600; }
 .tabbar-item.is-active svg { opacity: 1; transform: translateY(-1px); }
 .tabbar-item.is-active::before {
-  content: ''; position: absolute; top: 0; left: 50%; width: 26px; height: 3px; margin-left: -13px;
+  content: ''; position: absolute; top: 0; left: 50%; width: 26px; height: 3px; margin-left: -13px; border-radius: 0 0 3px 3px;
   background: rgb(var(--marker)); animation: marker-in 320ms var(--ease-spring) both;
 }
 .tabbar-item:focus-visible, .tabbar-log:focus-visible { outline: 2px solid rgb(var(--marker)); outline-offset: -4px; }
 .tabbar-log { display: flex; height: 4rem; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
 .tabbar-log > span {
-  display: flex; height: 46px; width: 46px; align-items: center; justify-content: center; margin-top: -1.25rem; border-radius: 6px;
+  display: flex; height: 46px; width: 46px; align-items: center; justify-content: center; margin-top: -1.25rem; border-radius: 14px;
   background: rgb(var(--signal)); color: rgb(var(--signal-ink));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 10px 22px -8px rgb(0 0 0 / .55), 0 0 0 4px rgb(var(--frame));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 8px 18px -8px rgb(var(--shadow-rgb) / .4), 0 0 0 4px rgb(var(--frame));
   transition: transform var(--dur-base) var(--ease-spring);
 }
 .tabbar-log svg { width: 22px; height: 22px; }
@@ -609,9 +569,8 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
 }
 @media print {
   :root { --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 255 255 255; --surface-3: 255 255 255; --line: 190 190 190; --line-strong: 140 140 140; --ink: 0 0 0; --ink-2: 40 40 40; --ink-3: 90 90 90; }
-  /* On paper the navy ground is not printed, so what stood on it goes back to ink: a title over a rule. */
-  .on-navy { --canvas: 255 255 255 !important; --surface: 255 255 255 !important; --surface-2: 255 255 255 !important; --surface-3: 255 255 255 !important; --line: 190 190 190 !important; --line-strong: 140 140 140 !important; --ink: 0 0 0 !important; --ink-2: 40 40 40 !important; --ink-3: 90 90 90 !important; --marker: 90 90 90 !important; --accent: 0 0 0 !important; --accent-ink: 255 255 255 !important; color-scheme: light; }
-  .masthead, .app-main .masthead { margin: 0 0 1rem !important; padding: 0 0 .5rem !important; background: none !important; border-image: none !important; border-bottom: 1pt solid #999; border-radius: 0; }
+  /* On paper a page's title sits over a rule. */
+  .masthead, .app-main .masthead { margin: 0 0 1rem !important; padding: 0 0 .5rem !important; border-bottom: 1pt solid #999; }
   .no-print { display: none !important; }
   body { background: #fff; font-size: 10.5pt; }
   .card { box-shadow: none !important; border-top: 1pt solid #999 !important; border-radius: 0 !important; break-inside: avoid; }

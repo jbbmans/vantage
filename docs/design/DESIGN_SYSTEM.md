@@ -7,19 +7,19 @@ their own root. The six overlapping stylesheets this replaced (`brand-2026.css`,
 `experience-motion.css`, `public-site.css`, `public-showcase.css`, `public-site-a11y.css`,
 `login-reference.css`) are gone. Brand rules are in `docs/brand-2026.md`.
 
-## Dress blues (2026-11-17)
+## Paper (2026-12-10)
 
-The look since 2026-11-17 is "dress blues": a formal, document-like frame. The rail, the top bar, each page's masthead
-and the phone's tab bar stand on the coat's navy (`--frame`, the root's `--rail`) over a warm paper canvas
-(`--canvas: 245 244 240`); navy ink on white cards (18:1). Gold (`--marker`) marks the page you are on, the eyebrow of a
-masthead and a short rule over key figures. Scarlet (`--signal`, Cobalt only; the accent in every other palette) is kept
-for action and attention: Log activity, the phone's centre button and unread badges. Every other palette keeps its own
-hue family. What stands on the navy takes the dark tokens (`.on-navy`), so its text and controls keep their contrast.
+The look since 2026-12-10 is "Paper" (ADR-0064), the public page's look (ADR-0063) carried into the application, both
+consoles and sign-in: warm grey ink on white, a quiet grey sidebar beside the page, one blue, and status in soft tones.
+It replaced "dress blues" (2026-11-17), a navy frame with gold markers, scarlet piping and serif titles.
 
-The **masthead** is a page's header (`PageHeader`) on the navy ground: the eyebrow in gold with a short rule, the title in
-the book serif, the lede and the page's actions, and along its foot the **piping**, a gold pinline over a scarlet stripe.
-The piping appears once per page and nowhere else. In the consoles the masthead is a plate inside the page. Print sends
-the navy back to ink on paper.
+The **sidebar** (`--rail`) is grey beside the white page, edged by a hairline; the page you are on is a soft grey pill
+(`--rail-active`) with its label set heavier. The **top bar** and the phone's **tab bar** stand on the page's own ground
+(`--frame`, the root's `--canvas`), edged by a hairline. A **page header** (`PageHeader`, the `.masthead` rule) has no
+ground of its own: a quiet eyebrow in sentence case, the title in the sans at its boldest, the lede and the page's
+actions. The pages of a section that the sidebar does not list are tabs along a hairline above it, the current one
+underlined in the ink. `--marker` (the tab bar's marker) and `--signal` (Log activity, the phone's centre button,
+unread badges) are the palette's accent. Print sets a page's title over a rule.
 
 A counseling's worksheet is paper, not the app, and keeps paper's colours and Arial/Courier in every theme (ADR-0033).
 
@@ -27,34 +27,33 @@ A counseling's worksheet is paper, not the app, and keeps paper's colours and Ar
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--canvas` | Warm paper `#F5F4F0` | `#0A101C` | Page background, gaps between cards |
-| `--surface` | White | `#10192A` | Cards and panels |
-| `--surface-2` / `--surface-3` | `#F1F0EB` / `#E8E7E1` | `#162136` / `#1F2D46` | Quiet fills, table heads; hover and tracks |
-| `--ink` | Dress-blue navy `#0B162C` (18:1) | `#ECEFF5` (15:1) | Primary text |
-| `--ink-2` / `--ink-3` | 10.9:1 / 6.4:1 on white | 9.8:1 / 5.7:1 | Secondary and muted text |
-| `--accent` | Cobalt `#1C4EB2` | lifted Cobalt `#8CACFF` | The one primary action, selection, data emphasis |
-| `--good` `--warn` `--bad` `--info` | semantic; `--info` is `#1D4ED8` so an info badge clears AA at 11px | same | Status only, never decoration |
-| `--rail` | The coat's navy `#0C1930` | `#070D19` | The navigation rail, the top bar, the masthead (`--frame`) |
-| `--deep` / `--deep-2` | `#0C1930` / `#182A4A` | the rail's shade | Tooltips, icon tiles, specimen blocks, modal scrims |
+| `--canvas` | White `#FFFFFF` | `#191919` | The page |
+| `--surface` | White, edged by a hairline | `#202020` | Cards and panels |
+| `--surface-2` / `--surface-3` | `#F7F7F5` / `#EFEFED` | `#262626` / `#2F2F2F` | Quiet fills, table heads; hover and tracks |
+| `--ink` | Warm grey `#37352F` (12.3:1 on white) | `#E6E6E3` (13:1) | Primary text |
+| `--ink-2` / `--ink-3` | 9.0:1 / 5.4:1 on white | 9.1:1 / 5.9:1 | Secondary and muted text |
+| `--accent` | Blue `#1F6FC5` (5.1:1 on white) | `#6FB0EE` | The one primary action, selection, data emphasis |
+| `--good` `--warn` `--bad` `--info` | semantic, each 5:1 or better on white | lifted tones | Status only, never decoration |
+| `--rail` / `--rail-active` | `#F7F7F5` / `#EAEAE7` | `#202020` / `#2C2C2C` | The sidebar, and the page you are on in it |
+| `--deep` / `--deep-2` | `#2F2F2F` / `#3F3F3F` | `#0F0F0F` / `#262626` | Tooltips and the scrim behind a drawer |
 | `--logo-ink` / `--logo-sight` | `#37352F` / `#1F6FC5` | `#E6E6E3` / `#5EA2E0` | The logo's mark and name, the same in every palette (`shared/brand.ts`) |
-| `--brand-teal` | `#14B8A6` | `#2DD4BF` | No longer part of the mark; unused, and goes with the interface redesign |
-| `--marker` | per palette | per palette | The rail's active marker, the masthead's eyebrow and the rule over key figures (gold on Cobalt) |
-| `--signal` / `--signal-ink` | Scarlet `186 12 47` on Cobalt; the accent elsewhere | `190 28 56` | The one global action (Log activity), the phone's centre button, unread badges |
-| `--frame` | the root's `--rail` | the root's `--rail` | The navy ground of the rail, top bar and masthead, read once at the root |
+| `--brand-teal` | `#14B8A6` | `#2DD4BF` | No longer part of the mark; unused |
+| `--marker` | the accent | the accent | The tab bar's marker and the palette previews |
+| `--signal` / `--signal-ink` | the accent and its ink | the same | The one global action (Log activity), the phone's centre button, unread badges |
+| `--frame` | the root's `--canvas` | the root's `--canvas` | The ground of the top bar and the tab bar, read once at the root |
 
-The colour setting (Settings → Appearance) picks a whole palette, not only the signal colour. There are
+The colour setting (Settings → Appearance) picks a whole palette, not only the accent. There are
 twelve: Cobalt (the brand, above), Ocean, Teal, Forest, Olive, Coyote, Desert, Ember, Scarlet & Gold,
-Rose, Violet and Steel. Each sets its own `--accent` family; `--marker`, the rail's active marker and
-its glows (gold on Cobalt and on Scarlet & Gold); and a family of neutrals in its hue (canvas,
-surfaces, lines, ink, rail, deep, and the shadow tint `--shadow-rgb`), in light and dark.
+Rose, Violet and Steel. Each sets its own `--accent` family (with `--marker` and `--signal` from it) and a
+family of neutrals in its hue (canvas, surfaces, lines, ink, rail, deep, and the shadow tint
+`--shadow-rgb`), in light and dark.
 
 The palettes are generated by `scripts/palettes.mjs` (`--write` rewrites the block in `index.css`). It
 carries Cobalt's neutrals to each hue in OKLCH, role for role, and refuses to write a palette that
-fails a contrast pair: ink on cards 14:1 or better, muted text 4.5:1 or better on every fill, the signal
-colour 4.5:1 as text and under its own ink, the marker 3:1 on the rail. Nothing in a component may name
-a colour: tooltips, icon tiles, scrims, the marker and the glows read these tokens, so a palette reaches
-every pixel of the app. A server test checks the setting's list and the stylesheet's palettes agree.
-The public site has a look of its own, Paper, in both themes (below).
+fails a contrast pair: ink on cards 11.5:1 or better, muted text 4.5:1 or better on every fill, the accent
+4.5:1 as text, on its soft fill and under its own ink, the page you are on in the sidebar 7:1. Nothing in a
+component may name a colour: tooltips, icon tiles, scrims and the marker read these tokens, so a palette
+reaches every pixel of the app. A server test checks the setting's list and the stylesheet's palettes agree.
 
 Every muted tone clears WCAG AA on the darkest surface it can land on. Axe checks both themes on every
 core page, the case page, the Reference and the public page (`tests/browser/06-a11y.spec.ts`,
@@ -63,25 +62,23 @@ core page, the case page, the Reference and the public page (`tests/browser/06-a
 
 ## Depth
 
-Shadows are tinted navy, never black, and come as tokens: `--shadow-hairline` (a 1px ring instead of a
-grey border), `--shadow-card`, `--shadow-lift`, `--shadow-pop` (menus, popovers) and `--shadow-modal`.
-All of them read `--shadow-rgb`, the palette's ink. Dark mode swaps them for deeper, black-based versions
-with a faint light ring. `--highlight` is the
-inset top light on raised controls.
+Shadows are tinted with the palette's ink, never pure black, and come as tokens: `--shadow-hairline` (a 1px ring
+instead of a grey border), `--shadow-card`, `--shadow-lift`, `--shadow-pop` (menus, popovers) and `--shadow-modal`.
+All of them read `--shadow-rgb`. Dark mode swaps them for deeper, black-based versions with a faint light ring.
+`--highlight` is the inset top light on raised controls.
 
 ## Type
 
-Geist (variable, served from `public/fonts`, OFL) for everything but page titles, with Inter as the fallback while it
-loads. Page titles (every `h1`) are set in a book serif already on the machine, at regular weight: Iowan Old Style on a
-Mac, Charter on Linux, Sitka or Cambria on Windows, Georgia last. No remote fonts. Figures use tabular numerals (`.fig`, `.stat-value`). Headlines are tight
-(negative tracking), sentence case, semibold. Eyebrows are small uppercase labels, preceded by a short
-accent rule in page headers. JetBrains Mono appears only in code and identifiers that need it.
+Figtree (variable, Latin, served from `public/fonts`, OFL) for everything, page titles included, with Inter behind it for
+letters outside its subset. No remote fonts. Page titles are the sans at its boldest. Figures use tabular numerals
+(`.fig`, `.stat-value`). Headlines are tight (negative tracking), sentence case, semibold or bold. Eyebrows and labels
+are small and in sentence case, never tracked capitals. JetBrains Mono appears only in code and identifiers that need it.
 
 ## Shape and motion
 
-Corners are square-cut, like a well-made form: 3 / 4 / 4 / 5 / 6 / 8 / 10px (`rounded-sm` … `rounded-3xl`); a card is
-6px, a control 4px, a chip 3px; `rounded-full` stays for dots and avatars. Cards have a hairline edge rather than a
-soft shadow, and buttons are flat with a darker underside. Inner elements use a smaller radius than their container.
+Corners are soft: 4 / 6 / 6 / 8 / 10 / 12 / 14px (`rounded-sm` … `rounded-3xl`); a card is 10px, a control 6px, a tag
+4px; `rounded-full` stays for dots and avatars. Cards have a hairline edge rather than a soft shadow, buttons are flat,
+and tags are flat fills in their tone with no outline. Inner elements use a smaller radius than their container.
 
 Motion uses one curve, `--ease-spring: cubic-bezier(.32,.72,0,1)`, and animates transform and opacity
 only. Pages rise in (`page-in`), sections stagger (`section-in`), menus pop (`pop-in`), drawers slide.
@@ -91,9 +88,9 @@ are inert and hidden from assistive technology, and it stops under `prefers-redu
 
 ## Shell
 
-A navy rail (collapsible with `[`) holding the workspace chip, grouped destinations with their `G`
-shortcuts shown on hover, and the account. A translucent sticky header with the search pill (⌘K opens
-the command palette, which also searches the Reference) and the "Log activity" pill. One demo banner in
+A grey sidebar (collapsible with `[`) holding the view switcher, grouped destinations with their `G`
+shortcuts shown on hover, and the account. A sticky header on the page's own ground with the search box (⌘K opens
+the command palette, which also searches the Reference) and the "Log activity" button. One demo banner in
 the synthetic demo, with a segmented persona switch. An update banner appears when a newer build is
 published (the service worker and `/api/health` both carry the build's hash).
 
@@ -216,7 +213,8 @@ The analytics kit (`src/components/analytics/`) draws every chart outside the FM
 
 ## Public page
 
-An official information page (ADR-0055) in the Paper look (ADR-0063), not a product page. Its tokens are set on
+An official information page (ADR-0055) in the Paper look (ADR-0063), the look the application took from it (ADR-0064),
+not a product page. Its tokens are set on
 `.public-site` in `src/pages/PublicSite.css`: white paper, warm grey ink (`#37352F`), one blue (`#1F6FC5`), soft tags in
 seven tones, ruled paper behind the hero and the access band, and two dark bands (`#191919`) for the tour of the
 screens and for security. The face is Figtree with JetBrains Mono for code, both served from `public/fonts`. It follows

@@ -9,7 +9,7 @@ import TutorialPrompt from '@/components/TutorialPrompt';
 // Square-cut and flat, like a well-made form: a solid fill or a hairline edge, a darker underside for weight, no glow.
 const VARIANTS = {
   primary: 'bg-accent text-accent-ink border-transparent shadow-[inset_0_-1px_0_rgb(0_0_0/.22),0_1px_1px_rgb(var(--shadow-rgb)/.12)] hover:brightness-[1.1]',
-  // The one global action (Log activity): scarlet by default, the accent in other palettes.
+  // The one global action (Log activity): the palette's signal colour, its accent unless the palette sets one of its own.
   signal: 'bg-signal text-signal-ink border-transparent shadow-[inset_0_-1px_0_rgb(0_0_0/.22),0_1px_1px_rgb(var(--shadow-rgb)/.12)] hover:brightness-[1.1]',
   default: 'bg-surface text-ink border-line-strong shadow-[0_1px_0_rgb(var(--shadow-rgb)/.04)] hover:border-ink-3/60 hover:bg-surface-2',
   soft: 'bg-surface-2 text-ink-2 border-transparent hover:bg-surface-3 hover:text-ink',
@@ -17,7 +17,7 @@ const VARIANTS = {
   danger: 'bg-surface border-line-strong text-bad hover:border-bad/50 hover:bg-bad/[.06]',
   outline: 'bg-transparent border-ink-3/40 text-ink hover:bg-surface-2',
 } as const;
-const SIZES = { xs: 'h-6 px-2 text-xs gap-1 rounded-sm', sm: 'h-7 px-2.5 text-xs gap-1.5 rounded-sm', md: 'h-9 px-3.5 text-base gap-2 rounded-[4px]', lg: 'h-11 px-5 text-md gap-2 rounded-[5px]', icon: 'h-9 w-9 justify-center rounded-[4px]', 'icon-sm': 'h-7 w-7 justify-center rounded-sm', 'icon-xs': 'h-6 w-6 justify-center rounded-sm' } as const;
+const SIZES = { xs: 'h-6 px-2 text-xs gap-1 rounded-sm', sm: 'h-7 px-2.5 text-xs gap-1.5 rounded-sm', md: 'h-9 px-3.5 text-base gap-2 rounded-md', lg: 'h-11 px-5 text-md gap-2 rounded-lg', icon: 'h-9 w-9 justify-center rounded-md', 'icon-sm': 'h-7 w-7 justify-center rounded-sm', 'icon-xs': 'h-6 w-6 justify-center rounded-sm' } as const;
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES; asChild?: boolean; loading?: boolean }
 /**
@@ -150,7 +150,8 @@ export function Select({ value, onValueChange, options, placeholder = 'Select…
   );
 }
 
-const TONES = { neutral: 'bg-surface-2 text-ink-2 ring-1 ring-inset ring-line', accent: 'bg-accent-soft text-accent ring-1 ring-inset ring-accent/15', good: 'bg-good/10 text-good ring-1 ring-inset ring-good/20', warn: 'bg-warn/10 text-warn ring-1 ring-inset ring-warn/20', bad: 'bg-bad/10 text-bad ring-1 ring-inset ring-bad/20', info: 'bg-info/10 text-info ring-1 ring-inset ring-info/20' } as const;
+// Flat tags, as on the public page: a soft fill in the tone, no outline.
+const TONES = { neutral: 'bg-surface-3 text-ink-2', accent: 'bg-accent-soft text-accent', good: 'bg-good/10 text-good', warn: 'bg-warn/10 text-warn', bad: 'bg-bad/10 text-bad', info: 'bg-info/10 text-info' } as const;
 export type Tone = keyof typeof TONES;
 export function Badge({ tone = 'neutral', className, children, ...props }: { tone?: Tone; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLSpanElement>) {
   return <span className={cn('chip', TONES[tone], className)} {...props}>{children}</span>;
@@ -169,7 +170,7 @@ export function Tooltip({ content, children, side = 'top' }: { content: React.Re
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content side={side} sideOffset={7} className="z-50 max-w-xs rounded-[4px] bg-deep px-2.5 py-1.5 text-xs leading-snug text-white shadow-pop ring-1 ring-white/10 animate-scale-in">{content}</TooltipPrimitive.Content>
+        <TooltipPrimitive.Content side={side} sideOffset={7} className="z-50 max-w-xs rounded-md bg-deep px-2.5 py-1.5 text-xs leading-snug text-white shadow-pop ring-1 ring-white/10 animate-scale-in">{content}</TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>
   );
@@ -197,7 +198,7 @@ export function Panel({ title, subtitle, action, children, className, bodyClassN
 export function EmptyState({ icon: Icon, title, description, action, className }: { icon?: React.ComponentType<{ className?: string }>; title: string; description?: React.ReactNode; action?: React.ReactNode; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-4 py-12 text-center', className)}>
-      {Icon && <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[5px] bg-surface-2 text-ink-3 shadow-[inset_0_0_0_1px_rgb(var(--line))]"><Icon className="h-[18px] w-[18px]" /></div>}
+      {Icon && <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-surface-2 text-ink-3 shadow-[inset_0_0_0_1px_rgb(var(--line))]"><Icon className="h-[18px] w-[18px]" /></div>}
       <p className="text-lg font-semibold tracking-[-0.015em] text-ink">{title}</p>
       {description && <p className="mt-1.5 max-w-sm text-base leading-relaxed text-ink-3">{description}</p>}
       {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
@@ -235,13 +236,13 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   // One tab is always the way in, even when the value matches none of them.
   const entry = options.some((o) => o.value === value) ? value : options[0]?.value;
   return (
-    <div role="tablist" aria-label={label} className={cn('inline-flex max-w-full shrink-0 rounded-[5px] bg-surface-2 p-[3px] shadow-[inset_0_0_0_1px_rgb(var(--line))] scroll-x scroll-x-quiet', disabled && 'opacity-60', className)}>
+    <div role="tablist" aria-label={label} className={cn('inline-flex max-w-full shrink-0 rounded-lg bg-surface-2 p-[3px] shadow-[inset_0_0_0_1px_rgb(var(--line))] scroll-x scroll-x-quiet', disabled && 'opacity-60', className)}>
       {options.map((o, i) => {
         const active = o.value === value;
         return (
           <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={o.id} data-tutorial={o['data-tutorial']} aria-controls={o.controls} aria-selected={active} aria-label={o.ariaLabel} tabIndex={o.value === entry ? 0 : -1} disabled={disabled}
             onClick={() => onChange(o.value)} onKeyDown={(e) => { if (move(i, e.key)) e.preventDefault(); }}
-            className={cn('shrink-0 whitespace-nowrap rounded-[3px] font-medium transition-[color,background-color,box-shadow] duration-200', size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-base', active ? 'bg-surface text-ink shadow-[0_0_0_1px_rgb(var(--line-strong)),0_1px_1px_rgb(var(--shadow-rgb)/.06)]' : 'text-ink-3 hover:text-ink', disabled && 'cursor-not-allowed hover:text-ink-3')}>
+            className={cn('shrink-0 whitespace-nowrap rounded-md font-medium transition-[color,background-color,box-shadow] duration-200', size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-base', active ? 'bg-surface text-ink shadow-[0_0_0_1px_rgb(var(--line-strong)),0_1px_1px_rgb(var(--shadow-rgb)/.06)]' : 'text-ink-3 hover:text-ink', disabled && 'cursor-not-allowed hover:text-ink-3')}>
             {o.label}
           </button>
         );
@@ -334,7 +335,7 @@ export function TabPanel({ id, value, className, children }: { id: string; value
 export function Progress({ value, max = 100, tone = 'accent', className, label = 'Progress' }: { value: number; max?: number; tone?: 'accent' | 'good' | 'warn' | 'bad'; className?: string; label?: string }) {
   const pct = max ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
-    <div className={cn('h-1.5 w-full overflow-hidden rounded-[1px] bg-surface-3', className)} role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-surface-3', className)} role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cn('h-full transition-[width] duration-700 [transition-timing-function:var(--ease-spring)]', tone === 'accent' && 'bg-accent', tone === 'good' && 'bg-good', tone === 'warn' && 'bg-warn', tone === 'bad' && 'bg-bad')} style={{ width: `${pct}%` }} />
     </div>
   );
@@ -346,13 +347,12 @@ export const Kbd = ({ children }: { children: React.ReactNode }) => <kbd classNa
 export function PageHeader({ eyebrow, title, lede, children }: { eyebrow?: string; title: React.ReactNode; lede?: React.ReactNode; children?: React.ReactNode }) {
   // An eyebrow that only repeats the title ("WORK" over "Work") is a line spent saying nothing; the breadcrumb already names the page.
   const showEyebrow = Boolean(eyebrow) && !(typeof title === 'string' && eyebrow!.trim().toLowerCase() === title.trim().toLowerCase());
-  // The masthead: the page's title on the navy ground, its foot piped in gold and scarlet (index.css). What it holds takes
-  // the dark tokens (on-navy), so a lede, a link or a button passed in keeps its contrast there.
+  // The page's header stands on the page itself (index.css): a quiet eyebrow, the title, a line of context, the page's actions.
   return (
-    <div className="masthead on-navy">
+    <div className="masthead">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-[22rem]">
-          {showEyebrow && <p className="eyebrow mb-3 flex items-center gap-2.5"><span className="h-px w-6 bg-marker" aria-hidden />{eyebrow}</p>}
+          {showEyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
           <h1 className="page-title">{title}</h1>
           {lede && <p className="page-lede">{lede}</p>}
           <TutorialPrompt />

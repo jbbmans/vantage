@@ -34,5 +34,5 @@ export function surfaceOf(pathname: string, search: string): string {
   return map[pathname.split('/')[1] || ''] || 'dashboard';
 }
 
-// The coat's navy, plain: no glow, no gradient. The top bar and the masthead stand on the same colour.
-export const railBackground = 'bg-frame';
+// The sidebar's quiet grey beside the white page, edged by a hairline.
+export const railBackground = 'bg-rail';

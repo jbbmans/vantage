@@ -28,7 +28,7 @@ export function ApplyProcedure({ itemId, current, onDone }: { itemId: string; cu
   return (
     <section className="card overflow-hidden" aria-label={current ? 'Confirm the issue type' : 'Put this under a procedure'}>
       <div className="flex flex-wrap items-start gap-4 p-5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-deep-2 to-deep text-white"><Wand2 className="h-4 w-4" /></span>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><Wand2 className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-md font-semibold text-ink">{current ? 'Confirm the issue type' : 'Work this under a procedure'}</h2>
           <p className="mt-0.5 text-sm text-ink-3">{current

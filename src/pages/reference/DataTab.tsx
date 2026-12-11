@@ -10,7 +10,7 @@ export function DataTab() {
       </Section>
       <Section title="Standard Line of Accounting" lede={SLOA.definition} cite={SLOA.cite}>
         <div className="flex flex-wrap gap-1.5">{SLOA.namedFields.map((f) => <span key={f} className="chip">{f}</span>)}</div>
-        <p className="mt-4 break-all rounded-xl bg-deep px-4 py-3 font-mono text-xs leading-relaxed text-white/75">{SLOA.specimen}</p>
+        <p className="mt-4 break-all rounded-lg bg-surface-2 px-4 py-3 font-mono text-xs leading-relaxed text-ink-2 ring-1 ring-inset ring-line">{SLOA.specimen}</p>
         <div className="mt-3 space-y-2"><Note tone="warn">{SLOA.limit}</Note><Note>{SLOA.translation}</Note></div>
       </Section>
       <Section title="Identifiers and what generates them" lede={JON} cite={{ chapter: '5.2', pages: '65-68, 78' }}>
