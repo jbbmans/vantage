@@ -54,7 +54,7 @@ fails a contrast pair: ink on cards 14:1 or better, muted text 4.5:1 or better o
 colour 4.5:1 as text and under its own ink, the marker 3:1 on the rail. Nothing in a component may name
 a colour: tooltips, icon tiles, scrims, the marker and the glows read these tokens, so a palette reaches
 every pixel of the app. A server test checks the setting's list and the stylesheet's palettes agree.
-The public site keeps dress blues in both themes (below).
+The public site has a look of its own, Paper, in both themes (below).
 
 Every muted tone clears WCAG AA on the darkest surface it can land on. Axe checks both themes on every
 core page, the case page, the Reference and the public page (`tests/browser/06-a11y.spec.ts`,
@@ -86,7 +86,8 @@ soft shadow, and buttons are flat with a darker underside. Inner elements use a 
 Motion uses one curve, `--ease-spring: cubic-bezier(.32,.72,0,1)`, and animates transform and opacity
 only. Pages rise in (`page-in`), sections stagger (`section-in`), menus pop (`pop-in`), drawers slide.
 `prefers-reduced-motion` turns all of it off. The public page has no reveal motion: everything is
-there at rest (asserted by `20-public-site.spec.ts`).
+there at rest (asserted by `20-public-site.spec.ts`). What moves there is decoration inside its sample screens, which
+are inert and hidden from assistive technology, and it stops under `prefers-reduced-motion` too (ADR-0063).
 
 ## Shell
 
@@ -215,13 +216,17 @@ The analytics kit (`src/components/analytics/`) draws every chart outside the FM
 
 ## Public page
 
-An official information page in dress blues (ADR-0055), not a product page. Its tokens are the app's dress-blues
-values, set on `.public-site` in `src/pages/PublicSite.css`, and it follows the device's light or dark setting
-(`prefers-color-scheme`), since a signed-out reader has no stored preference. A navy band carries the navigation and
-the heading, closed by the gold-over-scarlet piping once; sections below are ink on the paper canvas with a short gold
-rule over each heading; the footer is navy. The heading is the serif stack. Sections: what Vantage is, who uses it,
-how to get access through one's command, the films with their words written out, the security, privacy and
-accessibility pages, and questions. No sign-up, pricing, trial or approval wording (`tests/server/landingPage.test.ts`).
+An official information page (ADR-0055) in the Paper look (ADR-0063), not a product page. Its tokens are set on
+`.public-site` in `src/pages/PublicSite.css`: white paper, warm grey ink (`#37352F`), one blue (`#1F6FC5`), soft tags in
+seven tones, ruled paper behind the hero and the access band, and two dark bands (`#191919`) for the tour of the
+screens and for security. The face is Figtree with JetBrains Mono for code, both served from `public/fonts`. It follows
+the device's light or dark setting (`prefers-color-scheme`), since a signed-out reader has no stored preference. Each
+section is headed by its name as the `h2`, with a statement under it. Sections: who uses it, the screens, what Vantage
+is, how it works, compared with a spreadsheet, the films with their words written out, the security, privacy and
+accessibility pages, integrations and API, questions, and how to get access through one's command. The sample screens
+(`src/pages/public/SampleScreens.tsx`, `ScreensTour.tsx`, `FeatureArt.tsx`) are markup on made-up data, labelled as
+such, and the copy is in `src/pages/public/landingCopy.ts`. No sign-up, pricing, trial or approval wording
+(`tests/server/landingPage.test.ts`).
 An official statement and a contact show only when `OFFICIAL` in `src/config/site.ts` holds words supplied for them;
 until then the page shows nothing in their place. It is prerendered to static HTML at build time and must stay whole
 without JavaScript. The MCEN profile keeps signed-out `/` as sign-in.

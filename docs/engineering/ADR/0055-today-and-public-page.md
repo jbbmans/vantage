@@ -3,6 +3,7 @@
 **Status:** accepted · **Date:** 2026-11-30 · **Builds on:** [ADR-0016](0016-information-architecture.md) (Today, the
 action vocabulary), [ADR-0030](0030-drafts-in-context.md) (drafts waiting on their author),
 [ADR-0034](0034-task-based-tutorials.md) (tutorial anchors) · **Amends:** ADR-0016 §4, for where Log activity appears
+· **Amended by:** [ADR-0063](0063-public-page-paper.md) (§4's look: the public page in Paper, not dress blues)
 
 ## Context
 

@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-10',
+    title: 'A new mark, and new public pages',
+    items: [
+      'Vantage has a new mark: a V with a blue sight at its centre, on the sign-in page, in the app, on every PDF and as the browser icon.',
+      'The public home page and the Security, Privacy, Accessibility and What’s new pages have a new design. The home page shows the main screens on sample data you can click, and every page follows your device’s light or dark setting.',
+    ],
+  },
+  {
     date: '2026-12-09',
     title: 'The 2-Way UMT as validated, three new procedures, and a second person to resolve',
     items: [

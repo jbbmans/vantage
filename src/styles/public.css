@@ -1,9 +1,8 @@
-/* What the public page needs beneath its own PublicSite.css: the brand face, Tailwind's reset, and the
+/* What the public page needs beneath its own PublicSite.css (which declares the faces): Tailwind's reset, and the
    few base rules it inherits from the application's body (type size, heading weight, focus ring). The
    application's stylesheet is not loaded here, so a visitor to the landing page downloads none of it.
    All of it sits in a cascade layer, which unlayered rules always outrank, so it stays beneath the page's
    own styles whatever order the build emits the two files in. */
-@font-face { font-family: 'Geist'; src: url('/fonts/geist-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 @layer reset {
   @tailwind base;
@@ -12,20 +11,19 @@
   /* What takes focus or is linked to scrolls clear of the sticky bar along the top (WCAG 2.4.11). */
   html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
   body {
-    background: rgb(245 244 240); color: rgb(11 22 44);
-    font-family: Geist, Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    background: #FFFFFF; color: #37352F;
+    font-family: Figtree, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
     font-size: 13px; line-height: 20px;
     -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: 'ss01' 1, 'cv11' 1;
     text-rendering: optimizeLegibility;
     min-width: 320px;
     overscroll-behavior-y: none;
   }
   /* The page follows the device's setting, as PublicSite.css does. */
-  @media (prefers-color-scheme: dark) { body { background: rgb(10 16 28); color: rgb(236 239 245); } }
+  @media (prefers-color-scheme: dark) { body { background: #191919; color: #E6E6E3; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.018em; text-wrap: balance; }
   p { text-wrap: pretty; }
-  :focus-visible { outline: 2px solid rgb(28 78 178); outline-offset: 2px; }
-  ::selection { background: rgb(28 78 178 / 0.18); }
+  :focus-visible { outline: 2px solid #1F6FC5; outline-offset: 2px; }
+  ::selection { background: rgb(31 111 197 / 0.18); }
 }

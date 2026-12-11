@@ -35,7 +35,7 @@ Semantic success, warning, and error colors remain separate from the brand color
 
 ## Typography
 
-The application continues to use Geist for interface text and JetBrains Mono only where tabular or technical data benefits from fixed-width alignment.
+The application continues to use Geist for interface text and JetBrains Mono only where tabular or technical data benefits from fixed-width alignment. The public page sets its text in Figtree, the wordmark's face (ADR-0063).
 
 - Page titles: sentence case, bold, compact tracking.
 - Section labels: short, small uppercase eyebrow treatment.
@@ -54,7 +54,7 @@ The application continues to use Geist for interface text and JetBrains Mono onl
 
 ## Implementation
 
-The brand lives in the tokens of `src/styles/index.css`, the single stylesheet the product loads (the former `brand-2026.css` override layer was folded into it). The public page and the sign-in page keep their own scoped stylesheets for the navy brand surfaces. See `docs/design/DESIGN_SYSTEM.md` for the tokens, depth, type and motion rules.
+The brand lives in the tokens of `src/styles/index.css`, the single stylesheet the product loads (the former `brand-2026.css` override layer was folded into it). The public page and the sign-in page keep their own scoped stylesheets: the public page in the Paper look of ADR-0063, the sign-in page on the navy brand surfaces. See `docs/design/DESIGN_SYSTEM.md` for the tokens, depth, type and motion rules.
 
 When changing the mark, edit `shared/brand.ts` and regenerate every asset with:
 
