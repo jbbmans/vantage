@@ -543,7 +543,15 @@ CREATE TABLE IF NOT EXISTS maradmins (
   audience     TEXT NOT NULL DEFAULT '[]',
   published_at TEXT NOT NULL,
   source_hash  TEXT,
-  fetched_at   TEXT NOT NULL
+  fetched_at   TEXT NOT NULL,
+  -- The message text and what was read from it (ADR-0068): from the feed's description, or the message's own page.
+  body            TEXT,
+  body_source     TEXT CHECK (body_source IS NULL OR body_source IN ('feed', 'page')),
+  facts           TEXT,
+  -- What cancelled it ("MARADMIN 612/26", "cancellation notice 026/26"), and when.
+  cancelled_by    TEXT,
+  cancelled_at    TEXT,
+  text_checked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_maradmins_published ON maradmins(published_at DESC);
 

@@ -674,6 +674,31 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: 50,
+    name: '050_maradmin_text',
+    // A MARADMIN's text and what was read from it (ADR-0068), as schema.sql declares them. A cancellation notice is
+    // numbered in a series of its own, so one kept as a message took the place of the MARADMIN with its number; the
+    // notices kept so far are removed, with who read or saved them, and the next sync keeps each message and marks
+    // what each notice cancels. Rolled back by restoring the pre-upgrade copy with the previous build.
+    run: (db) => {
+      const have = columnsOf(db, 'maradmins');
+      for (const [column, definition] of MARADMIN_TEXT_COLUMNS) if (!have.has(column)) db.exec(`ALTER TABLE maradmins ADD COLUMN ${column} ${definition}`);
+      const notice = "(title LIKE 'CANCELLATION OF MARADMIN%' OR title LIKE 'CANCELATION OF MARADMIN%' OR title LIKE 'CANCELLATION IS ISSUED TO CANCEL MARADMIN%')";
+      db.exec(`DELETE FROM maradmin_user_state WHERE maradmin_id IN (SELECT id FROM maradmins WHERE ${notice})`);
+      db.exec(`DELETE FROM maradmins WHERE ${notice}`);
+    },
+  },
+];
+
+/** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */
+const MARADMIN_TEXT_COLUMNS: ReadonlyArray<readonly [string, string]> = [
+  ['body', 'TEXT'],
+  ['body_source', "TEXT CHECK (body_source IS NULL OR body_source IN ('feed', 'page'))"],
+  ['facts', 'TEXT'],
+  ['cancelled_by', 'TEXT'],
+  ['cancelled_at', 'TEXT'],
+  ['text_checked_at', 'TEXT'],
 ];
 
 /** The readiness columns migration 044 adds, as schema.sql declares them, so a new and an upgraded database match. */

@@ -67,7 +67,8 @@ export function outboundConnections(ctx: AppContext): OutboundConnection[] {
   const email = config.email.provider;
   return [
     { id: 'genai', purpose: 'AI drafting and analysis', destination: hostOf(config.ai.baseUrl), enabled: Boolean(runtime.aiEnabled && config.ai.apiKey), settings: ['VANTAGE_AI_ENABLED', 'VANTAGE_GENAI_API_KEY', 'VANTAGE_GENAI_BASE_URL'], mcen: 'approval' },
-    { id: 'maradmins', purpose: 'MARADMIN feed', destination: hostOf(config.maradmins.source), enabled: Boolean(runtime.maradminsEnabled), settings: ['VANTAGE_MARADMIN_ENABLED', 'VANTAGE_MARADMIN_SOURCE'], mcen: 'approval' },
+    // The feed, and with VANTAGE_MARADMIN_FETCH_PAGES each message's own page on the same host for its text (ADR-0068).
+    { id: 'maradmins', purpose: config.maradmins.fetchPages ? 'MARADMIN feed and message pages' : 'MARADMIN feed', destination: hostOf(config.maradmins.source), enabled: Boolean(runtime.maradminsEnabled), settings: ['VANTAGE_MARADMIN_ENABLED', 'VANTAGE_MARADMIN_SOURCE', 'VANTAGE_MARADMIN_FETCH_PAGES'], mcen: 'approval' },
     {
       id: 'email', purpose: 'Sign-in links, notices and digests',
       destination: email === 'smtp' ? hostOf(config.email.smtpUrl) : email === 'resend' ? hostOf(config.email.resendUrl) : email === 'direct' ? 'each recipient domain’s mail servers (MX), port 25' : 'none',

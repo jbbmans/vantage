@@ -1,6 +1,7 @@
 import type { Analysis } from '../analytics.ts';
 import type { MetricsConfig } from '../constants.ts';
 import type { Track } from '../evaluationTracks.ts';
+import type { MaradminDateKind, MaradminReading } from '../maradminText.ts';
 import type { CatalogEntry, MetricFigure, MetricPoint } from '../metricEngine.ts';
 import type { Metrics } from '../metrics.ts';
 import type { Narrative } from '../narrative.ts';
@@ -190,14 +191,33 @@ export interface AiAssistResult {
 
 // MARADMINs (server/services/maradmins.ts)
 
-/** A MARADMIN as listed, with whether the reader has read or saved it. */
+/**
+ * What is read from a MARADMIN's text and kept for its line in the list (ADR-0068): the pay grades, MOSs and components
+ * it names, whether it is addressed to every Marine, the days it sets, and the MARADMINs it cancels or changes.
+ */
+export interface MaradminFacts {
+  grades: string[]; mos: string[]; components: string[]; allMarines: boolean;
+  dates: Array<{ kind: MaradminDateKind; date: string }>; cancels: string[]; changes: string[];
+}
+
+/** A MARADMIN as listed, with whether the reader has read or saved it, and whether it names the reader. */
 export interface Maradmin {
   id: string; number: string; title: string; summary: string; url: string; tags: string[]; audience: string[];
   published_at: string; source_hash: string | null; fetched_at: string;
   read_at: string | null; saved_at: string | null;
+  /** Whether Vantage holds its text, and where it came from. */
+  has_text: boolean; body_source: 'feed' | 'page' | null;
+  /** What cancelled it ("MARADMIN 612/26", "cancellation notice 026/26"), and when; null while it stands. */
+  cancelled_by: string | null; cancelled_at: string | null;
+  facts: MaradminFacts | null;
+  /** It names the reader's pay grade, their MOS, or both. */
+  for_you: Array<'grade' | 'mos'>;
 }
 
-export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number }
+/** GET /api/maradmins/:id: one message, its text and everything read from it. */
+export type MaradminDetail = Maradmin & { body: string | null; reading: MaradminReading };
+
+export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number; withText: number }
 
 /** GET /api/maradmins: the newest MARADMINs and the feed's standing. */
 export interface MaradminList {

@@ -2,7 +2,7 @@ import type { CourseLookup } from '../../../shared/courses';
 import type { Comparison } from '../../../shared/delta';
 import type { MarineStatistics } from '../../../shared/marineStatistics';
 import type {
-  AiAssistResult, AiStatus, AnalysisReport, IngestResult, MaradminList, MaradminMark, MetricContributorList, MetricsReport, Report, ReportDraft,
+  AiAssistResult, AiStatus, AnalysisReport, IngestResult, MaradminDetail, MaradminList, MaradminMark, MetricContributorList, MetricsReport, Report, ReportDraft,
   ReportDraftPage, ReportDraftView, SavedRevision, SearchResults,
 } from '../../../shared/api/misc';
 import { api, qs, request } from './client.ts';
@@ -27,6 +27,7 @@ export const reportCsvUrl = (params: Record<string, string | number | undefined 
 export const aiStatus = () => api.get<AiStatus>('/ai/status');
 export const aiAssist = (workflow: string, input: unknown, model?: string) => api.post<AiAssistResult>('/ai/assist', { workflow, input, model });
 export const maradmins = (wait = false) => api.get<MaradminList>(`/maradmins${wait ? '?wait=1' : ''}`);
+export const maradmin = (id: string) => api.get<MaradminDetail>(`/maradmins/${encodeURIComponent(id)}`);
 export const maradminState = (id: string, payload: unknown) => api.put<MaradminMark>(`/maradmins/${encodeURIComponent(id)}/state`, payload);
 export const search = (q: string) => api.get<SearchResults>(`/search?q=${encodeURIComponent(q)}`);
 /** What a course code is listed as in the approved catalogs in use. Vantage fetches nothing to answer. */

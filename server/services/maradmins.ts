@@ -3,7 +3,8 @@ import type { AppContext } from '../context.ts';
 import { metaGet, metaSet } from '../db/index.ts';
 import { now } from '../lib/ids.ts';
 import { notify } from './notifications.ts';
-import type { MaradminSyncState } from '../../shared/api/misc.ts';
+import { messageTextIn, namesReader, readMaradmin, type MaradminReading } from '../../shared/maradminText.ts';
+import type { Maradmin, MaradminDetail, MaradminFacts, MaradminSyncState } from '../../shared/api/misc.ts';
 
 const TAG_RULES: Array<[string, RegExp]> = [
   ['Promotions', /promotion|selection board|selected for/i],
@@ -60,6 +61,7 @@ function audienceFor(title: string): string[] {
   return a.length ? [...new Set(a)] : ['All Marines'];
 }
 
+/** What a message is, said from its title alone: only for a message whose text Vantage does not hold (ADR-0068). */
 function summaryFor(title: string): string {
   if (/^cancellation of/i.test(title)) return 'Cancels or replaces previously issued Marine Corps guidance.';
   if (/results?/i.test(title)) return 'Publishes official results or selections for the subject identified in this message.';
@@ -71,10 +73,26 @@ function summaryFor(title: string): string {
   return 'Official Marine Corps administrative message. Open the source to review the complete requirements and points of contact.';
 }
 
-export interface MaradminRecord { id: string; number: string; title: string; summary: string; url: string; tags: string[]; audience: string[]; published_at: string; source_hash: string }
+/** What the list reads of a message without its text: whom it names, the days it sets, what it cancels or changes. */
+export function factsOf(reading: MaradminReading): MaradminFacts {
+  const { grades, mos, components, allMarines, dates, cancels, changes } = reading;
+  return { grades, mos, components, allMarines, dates: dates.map(({ kind, date }) => ({ kind, date })), cancels, changes };
+}
 
-export function parseMaradminFeed(xml: string): MaradminRecord[] {
+export interface MaradminRecord {
+  id: string; number: string; title: string; summary: string; url: string; tags: string[]; audience: string[]; published_at: string; source_hash: string;
+  /** The message text, when the feed carried it (ADR-0068). */
+  body?: string | null;
+}
+/** A cancellation notice: numbered in a series of its own, so it is not kept as a message but marks the ones it cancels. */
+export interface CancellationNotice { number: string; cancels: string[]; url: string; published_at: string }
+
+const NOTICE = /^\s*CANCEL+ATION (?:OF|IS ISSUED TO CANCEL) MARADMIN\b/i;
+
+/** The feed's messages and its cancellation notices. A message's text is kept when its description carries it. */
+export function readMaradminFeed(xml: string): { records: MaradminRecord[]; notices: CancellationNotice[] } {
   const records: MaradminRecord[] = [];
+  const notices: CancellationNotice[] = [];
   for (const match of String(xml).matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
     const item = match[1];
     const title = field(item, 'title');
@@ -83,13 +101,23 @@ export function parseMaradminFeed(xml: string): MaradminRecord[] {
     const number = description.match(/MARADMIN(?:\s+CANCELLATION)?\s+(\d{3}\/\d{2})/i)?.[1] || title.match(/\b(\d{3}\/\d{2})\b/)?.[1];
     const published = new Date(field(item, 'pubDate'));
     if (!number || !title || !/^https:\/\/[^\s"<>]+$/i.test(url) || Number.isNaN(published.getTime())) continue;
+    if (NOTICE.test(title) || /\bMARADMIN\s+CANCELLATION\s+\d{3}\/\d{2}/i.test(description)) {
+      const cancels = readMaradmin(title, null).cancels.filter((n) => n !== number);
+      if (cancels.length) notices.push({ number, cancels, url, published_at: published.toISOString() });
+      continue;
+    }
+    const body = messageTextIn(description);
     records.push({
-      id: `maradmin-${number.replace('/', '-')}`, number, title, summary: summaryFor(title), url, tags: tagsFor(title), audience: audienceFor(title),
-      published_at: published.toISOString(), source_hash: createHash('sha256').update([number, title, url, description].join('\0')).digest('hex'),
+      id: `maradmin-${number.replace('/', '-')}`, number, title, summary: (body && readMaradmin(title, body).purpose) || summaryFor(title), url, tags: tagsFor(title),
+      audience: audienceFor(title), published_at: published.toISOString(), body,
+      source_hash: createHash('sha256').update([number, title, url, description].join('\0')).digest('hex'),
     });
   }
-  return records;
+  return { records, notices };
 }
+
+/** The feed's messages, its cancellation notices left out (they mark what they cancel, readMaradminFeed). */
+export const parseMaradminFeed = (xml: string): MaradminRecord[] => readMaradminFeed(xml).records;
 
 let inFlight: Promise<{ updated: number; inserted: number; fetchedAt: string }> | null = null;
 
@@ -98,15 +126,45 @@ function isFresh(ctx: AppContext) {
   return Number.isFinite(last) && Date.now() - last < ctx.config.maradmins.refreshMinutes * 60_000;
 }
 
-export function upsertMaradmins(ctx: AppContext, records: MaradminRecord[]) {
+/**
+ * Marks each message a later one cancels, once, with what cancelled it; whoever saved a message hears it was cancelled,
+ * once the cache has been filled before (a first sync tells nobody about the past).
+ */
+function markCancelled(ctx: AppContext, cancels: Array<{ target: string; by: string; at: string }>, tell: boolean) {
+  const mark = ctx.db.prepare('UPDATE maradmins SET cancelled_by = ?, cancelled_at = ? WHERE number = ? AND cancelled_by IS NULL');
+  const savers = ctx.db.prepare('SELECT s.user_id, m.id FROM maradmin_user_state s JOIN maradmins m ON m.id = s.maradmin_id WHERE m.number = ? AND s.saved_at IS NOT NULL');
+  for (const c of cancels) {
+    if (!mark.run(c.by, c.at, c.target).changes || !tell) continue;
+    for (const s of savers.all(c.target) as Array<{ user_id: string; id: string }>) {
+      notify(ctx, s.user_id, { kind: 'maradmin', title: `MARADMIN ${c.target}, which you saved, is cancelled`, message: `Cancelled by ${c.by}.`, actionUrl: `/maradmins?open=${encodeURIComponent(c.target)}`, dedupeKey: `maradmin-cancelled:${c.target}` });
+    }
+  }
+}
+
+export function upsertMaradmins(ctx: AppContext, records: MaradminRecord[], notices: CancellationNotice[] = []) {
   const initialized = metaGet(ctx.db, 'maradmin_initialized') === '1';
   const known = new Set((ctx.db.prepare('SELECT number FROM maradmins').all() as Array<{ number: string }>).map((r) => r.number));
   const inserted = records.filter((r) => !known.has(r.number));
   const fetchedAt = now();
-  const upsert = ctx.db.prepare(`INSERT INTO maradmins (id, number, title, summary, url, tags, audience, published_at, source_hash, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(number) DO UPDATE SET title = excluded.title, summary = excluded.summary, url = excluded.url, tags = excluded.tags, audience = excluded.audience, published_at = excluded.published_at, source_hash = excluded.source_hash, fetched_at = excluded.fetched_at`);
+  // Text once held is kept when a later feed carries none, and so is the summary read from it.
+  const upsert = ctx.db.prepare(`INSERT INTO maradmins (id, number, title, summary, url, tags, audience, published_at, source_hash, fetched_at, body, body_source, facts)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(number) DO UPDATE SET title = excluded.title, url = excluded.url, tags = excluded.tags, audience = excluded.audience, published_at = excluded.published_at,
+      source_hash = excluded.source_hash, fetched_at = excluded.fetched_at,
+      summary = CASE WHEN excluded.body IS NULL AND maradmins.body IS NOT NULL THEN maradmins.summary ELSE excluded.summary END,
+      facts = CASE WHEN excluded.body IS NULL AND maradmins.body IS NOT NULL THEN maradmins.facts ELSE excluded.facts END,
+      body_source = CASE WHEN excluded.body IS NULL THEN maradmins.body_source ELSE excluded.body_source END,
+      body = COALESCE(excluded.body, maradmins.body)`);
   ctx.db.transaction(() => {
-    for (const r of records) upsert.run(r.id, r.number, r.title, r.summary, r.url, JSON.stringify(r.tags), JSON.stringify(r.audience), r.published_at, r.source_hash, fetchedAt);
+    const cancels: Array<{ target: string; by: string; at: string }> = [];
+    for (const r of records) {
+      const reading = readMaradmin(r.title, r.body ?? null);
+      upsert.run(r.id, r.number, r.title, r.summary, r.url, JSON.stringify(r.tags), JSON.stringify(r.audience), r.published_at, r.source_hash, fetchedAt,
+        r.body ?? null, r.body ? 'feed' : null, JSON.stringify(factsOf(reading)));
+      for (const target of reading.cancels) if (target !== r.number) cancels.push({ target, by: `MARADMIN ${r.number}`, at: r.published_at });
+    }
+    for (const n of notices) for (const target of n.cancels) cancels.push({ target, by: `cancellation notice ${n.number}`, at: n.published_at });
+    markCancelled(ctx, cancels, initialized);
     metaSet(ctx.db, 'maradmin_initialized', '1');
     metaSet(ctx.db, 'maradmin_last_success', fetchedAt);
     metaSet(ctx.db, 'maradmin_last_error', '');
@@ -118,12 +176,51 @@ export function upsertMaradmins(ctx: AppContext, records: MaradminRecord[]) {
   return { updated: records.length, inserted: inserted.length, fetchedAt };
 }
 
+/** A page is fetched for a message's text only on the feed's own host: a link in the feed can point Vantage nowhere else. */
+const onFeedHost = (ctx: AppContext, url: string) => {
+  try { return new URL(url).protocol === 'https:' && new URL(url).host === new URL(ctx.config.maradmins.source).host; } catch { return false; }
+};
+
+/**
+ * Where the feed carried no text, the newest messages' own pages are read for it, when the deployment allows that
+ * second kind of outbound request (VANTAGE_MARADMIN_FETCH_PAGES, ADR-0068). A page that holds no message is not asked
+ * again for a week. One page at a time, a few a sync.
+ */
+export async function fillMessageText(ctx: AppContext, fetcher: typeof fetch = fetch) {
+  const cfg = ctx.config.maradmins;
+  if (!cfg.fetchPages) return 0;
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const missing = ctx.db.prepare('SELECT id, number, title, url FROM maradmins WHERE body IS NULL AND (text_checked_at IS NULL OR text_checked_at < ?) ORDER BY published_at DESC LIMIT ?')
+    .all(weekAgo, cfg.pagesPerSync) as Array<{ id: string; number: string; title: string; url: string }>;
+  const save = ctx.db.prepare("UPDATE maradmins SET body = ?, body_source = 'page', summary = ?, facts = ?, text_checked_at = ? WHERE id = ? AND body IS NULL");
+  const checked = ctx.db.prepare('UPDATE maradmins SET text_checked_at = ? WHERE id = ?');
+  let filled = 0;
+  for (const m of missing) {
+    if (!onFeedHost(ctx, m.url)) { checked.run(now(), m.id); continue; }
+    try {
+      const response = await fetcher(m.url, { headers: { accept: 'text/html', 'user-agent': 'Vantage/5' }, redirect: 'error', signal: AbortSignal.timeout(12_000) });
+      const body = response.ok ? messageTextIn(decode((await response.text()).slice(0, 2_000_000))) : null;
+      if (!body) { checked.run(now(), m.id); continue; }
+      const reading = readMaradmin(m.title, body);
+      ctx.db.transaction(() => {
+        save.run(body, reading.purpose || summaryFor(m.title), JSON.stringify(factsOf(reading)), now(), m.id);
+        markCancelled(ctx, reading.cancels.filter((n) => n !== m.number).map((target) => ({ target, by: `MARADMIN ${m.number}`, at: now() })), true);
+      })();
+      filled += 1;
+    } catch { checked.run(now(), m.id); }
+  }
+  return filled;
+}
+
 async function refresh(ctx: AppContext) {
   const response = await fetch(ctx.config.maradmins.source, { headers: { accept: 'application/rss+xml, application/xml;q=0.9', 'user-agent': 'Vantage/5' }, signal: AbortSignal.timeout(12_000) });
   if (!response.ok) throw new Error(`Official feed returned ${response.status}.`);
-  const records = parseMaradminFeed(await response.text());
+  const { records, notices } = readMaradminFeed(await response.text());
   if (!records.length) throw new Error('Official feed contained no readable MARADMIN entries.');
-  return upsertMaradmins(ctx, records);
+  const result = upsertMaradmins(ctx, records, notices);
+  // The list is answered without waiting on pages; their text arrives for the next read.
+  fillMessageText(ctx).catch(() => {});
+  return result;
 }
 
 export async function syncMaradmins(ctx: AppContext, { force = false } = {}) {
@@ -137,9 +234,42 @@ export async function syncMaradmins(ctx: AppContext, { force = false } = {}) {
 }
 
 export function maradminSyncState(ctx: AppContext): MaradminSyncState {
+  const counts = ctx.db.prepare('SELECT COUNT(*) AS n, COUNT(body) AS text FROM maradmins').get() as { n: number; text: number };
   return {
     enabled: ctx.runtime.maradminsEnabled, source: 'Official Marines.mil RSS feed',
     lastSuccess: metaGet(ctx.db, 'maradmin_last_success'), lastError: metaGet(ctx.db, 'maradmin_last_error') || null,
-    count: (ctx.db.prepare('SELECT COUNT(*) AS n FROM maradmins').get() as { n: number }).n,
+    count: counts.n, withText: counts.text,
   };
+}
+
+type StoredMaradmin = Omit<Maradmin, 'tags' | 'audience' | 'facts' | 'has_text' | 'for_you'> & { tags: string; audience: string; facts: string | null; has_text: number; body?: string | null };
+const LISTED = `m.id, m.number, m.title, m.summary, m.url, m.tags, m.audience, m.published_at, m.source_hash, m.fetched_at, m.body IS NOT NULL AS has_text, m.body_source,
+  m.cancelled_by, m.cancelled_at, m.facts, s.read_at, s.saved_at`;
+
+/** The reader's pay grade and MOS, which a message is matched against; either may be unset. */
+function readerOf(ctx: AppContext, user: { rank_id: string | null; mos: string | null }) {
+  const grade = user.rank_id ? (ctx.db.prepare('SELECT grade FROM ranks WHERE id = ?').get(user.rank_id) as { grade: string } | undefined)?.grade ?? null : null;
+  return { grade, mos: user.mos };
+}
+
+function listed(row: StoredMaradmin, reader: { grade: string | null; mos: string | null }): Maradmin {
+  const { body: _body, ...rest } = row;
+  // A message kept before its text was read has no facts yet: its title still says what it cancels and whom it names.
+  const facts = row.facts ? JSON.parse(row.facts) as MaradminFacts : factsOf(readMaradmin(row.title, null));
+  return { ...rest, tags: JSON.parse(row.tags || '[]') as string[], audience: JSON.parse(row.audience || '[]') as string[], has_text: Boolean(row.has_text), facts, for_you: namesReader(facts, reader) };
+}
+
+/** The newest messages as the reader's list shows them, without their text. */
+export function listMaradmins(ctx: AppContext, user: { id: string; rank_id: string | null; mos: string | null }): Maradmin[] {
+  const reader = readerOf(ctx, user);
+  const rows = ctx.db.prepare(`SELECT ${LISTED} FROM maradmins m LEFT JOIN maradmin_user_state s ON s.maradmin_id = m.id AND s.user_id = ? ORDER BY m.published_at DESC LIMIT 250`).all(user.id) as StoredMaradmin[];
+  return rows.map((r) => listed(r, reader));
+}
+
+/** One message with its text and everything read from it, or null when there is none by that id. */
+export function maradminDetail(ctx: AppContext, user: { id: string; rank_id: string | null; mos: string | null }, id: string): MaradminDetail | null {
+  const row = ctx.db.prepare(`SELECT ${LISTED}, m.body FROM maradmins m LEFT JOIN maradmin_user_state s ON s.maradmin_id = m.id AND s.user_id = ? WHERE m.id = ?`).get(user.id, id) as StoredMaradmin | undefined;
+  if (!row) return null;
+  const body = row.body ?? null;
+  return { ...listed(row, readerOf(ctx, user)), body, reading: readMaradmin(row.title, body) };
 }

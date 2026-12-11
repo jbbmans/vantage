@@ -125,6 +125,7 @@ Everything is an environment variable. `.env.example` lists them with defaults. 
 | `VANTAGE_ACCESS_MODE` | `accounts` (default) or `demo` (synthetic, no sign-in; never in production) |
 | `VANTAGE_DEMO_TTL_HOURS`, `VANTAGE_DEMO_MAX_WORKSPACES` | How long a demo workspace lasts, and how many may exist at once |
 | `VANTAGE_MARADMIN_ENABLED` | The MARADMIN feed from marines.mil. Off by default: it is the only outbound request unless IndexNow is on |
+| `VANTAGE_MARADMIN_FETCH_PAGES` | With the feed on, also reads a message's own page on the feed's host for its text when the feed carried only the title (ADR-0068). Off by default |
 | `VANTAGE_INDEXNOW` | Tell Bing, Edge, DuckDuckGo, Yahoo and Yandex when a deploy changes the public page (off by default). See `docs/seo.md` |
 | `VANTAGE_GOOGLE_SITE_VERIFICATION`, `VANTAGE_BING_SITE_VERIFICATION` | Ownership tokens for Google Search Console and Bing Webmaster Tools |
 | `VANTAGE_M365_CLIENT_ID`, `VANTAGE_M365_CLIENT_SECRET`, `VANTAGE_M365_TENANT` | Microsoft Entra application for read-only mailbox sign-in (off until set). See `docs/deploy-render.md` |

@@ -60,6 +60,12 @@
       "migration": "049_money_to_the_cent",
       "recordedAt": "2026-12-08T19:59:43.309Z",
       "from": "build"
+    },
+    "50": {
+      "fingerprint": "7dd08f92f11d40ed9869002215c7e603362b735f1b68847f852178d24bd5db03",
+      "migration": "050_maradmin_text",
+      "recordedAt": "2026-12-11T15:11:00.554Z",
+      "from": "build"
     }
   }
 }

@@ -33,12 +33,29 @@ function startMockGenAi(): Promise<string> {
   return new Promise((resolve) => mock.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(mock.address() as { port: number }).port}/v1`)));
 }
 const aiBaseUrl = await startMockGenAi();
+
+/**
+ * A stand-in for the MARADMIN feed, for the one spec that turns the feed on (72-maradmins): a message that carries its
+ * text, one held by title alone that the first supersedes, and a cancellation notice. Every number, office and day in it
+ * is invented, and its dates of issue are long past, so no weekly digest lists them.
+ */
+function startMockFeed(): Promise<string> {
+  const text = 'R 031200Z MAR 25 MARADMIN 901/29 MSGID/GENADMIN/CMC WASHINGTON DC MRA MM//SUBJ/LATERAL MOVE INTO PMOS 3451//'
+    + 'NARR/REF A IS MARADMIN 902/29, EARLIER LATERAL MOVE GUIDANCE.//POC/EXAMPLE BRANCH/TEL: 703-555-0100//'
+    + 'GENTEXT/REMARKS/1. Purpose. This MARADMIN solicits Corporals and Sergeants to lateral move into PMOS 3451. It supersedes MARADMIN 902/29. '
+    + '2. Applications must be submitted no later than 15 February 2030. 3. Release authorized by BGen Example, Director, Example Division.//';
+  const item = (title: string, n: string, description: string) => `<item><title><![CDATA[${title}]]></title><link>https://www.marines.mil/m/${n}</link><description><![CDATA[${description}]]></description><pubDate>Mon, 03 Mar 2025 12:00:00 GMT</pubDate></item>`;
+  const feed = `<rss><channel>${item('LATERAL MOVE INTO PMOS 3451', '901', text)}${item('EARLIER LATERAL MOVE GUIDANCE', '902', 'MARADMIN 902/29')}${item('CANCELLATION OF MARADMIN 903/29', 'c10', 'MARADMIN CANCELLATION 010/29')}</channel></rss>`;
+  const mock = createServer((_req, res) => { res.setHeader('content-type', 'application/rss+xml'); res.end(feed); });
+  return new Promise((resolve) => mock.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(mock.address() as { port: number }).port}/feed`)));
+}
+const feedUrl = await startMockFeed();
 if (!existsSync(join(PROJECT_ROOT, 'dist', 'index.html'))) {
   console.error('dist/index.html is missing. Run `npm run build` before the browser tests.');
   process.exit(1);
 }
 const config = loadConfig({
-  ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: ':memory:', VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false',
+  ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: ':memory:', VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false', VANTAGE_MARADMIN_SOURCE: feedUrl,
   VANTAGE_SECRET: 'browser-test-secret-browser-test-secret-1234', VANTAGE_PUBLIC_URL: `http://localhost:${port}`, VANTAGE_OPERATOR: '', VANTAGE_SELF_REGISTRATION: 'true',
   // The specs sign in as the Lead Vantage Administrator with a password; the staff second-factor rule has its own server tests.
   VANTAGE_STAFF_SECOND_FACTOR: 'false',
