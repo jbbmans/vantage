@@ -122,6 +122,20 @@ const handoffCandidates: Scenario = {
   },
 };
 
+/** A battalion in one unit: the roster the Personnel page opens, every member in one answer (the page shows 100 at a time). */
+const battalionRoster: Scenario = {
+  name: 'battalion-roster',
+  what: 'Open the roster of a unit of 1,200 Marines',
+  async run({ runs }) {
+    const app = await startApp();
+    try {
+      const op = await app.setupOperator();
+      seatPeople(app.ctx.db, 'G8', 1200, 'bn');
+      return await measureMedian(app, runs, () => ok(app.call('GET', '/api/org/units/G8/overview?roster=1', { token: op.token })));
+    } finally { await app.close(); }
+  },
+};
+
 /** The same unit, a full bulk selection: who all of it can be handed to. */
 const bulkHandoffCandidates: Scenario = {
   name: 'bulk-handoff-candidates',
@@ -271,7 +285,7 @@ const passwordChange: Scenario = {
   },
 };
 
-export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, goalList, unitMetrics, unitExport, accountImport(500), passwordChange];
+export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, accountImport(500), passwordChange];
 
 /** A scenario's budget at the size it runs: a budget set for some rows moves its statements by the statements a row adds. */
 export function limitFor(budget: PerfBudget, scenario: Scenario): ScenarioBudget | undefined {

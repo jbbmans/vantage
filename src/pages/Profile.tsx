@@ -5,7 +5,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { useCareer, useIdentity, useRecordTimeline } from '@/lib/queries';
 import { fullName } from '@/lib/utils';
 import { formatDate, formatNumber } from '../../shared/metrics';
-import { RECORD_KINDS } from '../../shared/recordKinds';
+import { RECORD_KINDS } from '../../shared/recordKindTable';
 import type { CareerOverview } from '../../shared/api/record';
 
 const PME: Record<string, string> = { none: 'Not complete', distance: 'Complete, by distance', resident: 'Complete, resident' };

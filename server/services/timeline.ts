@@ -1,5 +1,6 @@
 import type { AppContext, SessionUser } from '../context.ts';
-import { RECORD_KINDS, type TimelineResponse } from '../../shared/recordKinds.ts';
+import type { TimelineResponse } from '../../shared/recordKinds.ts';
+import { RECORD_KINDS } from '../../shared/recordKindTable.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { OPEN_END } from '../../shared/timeframe.ts';
 

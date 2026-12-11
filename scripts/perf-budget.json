@@ -12,6 +12,12 @@
       "statements": 22,
       "stallMs": 60
     },
+    "battalion-roster": {
+      "scale": "a unit of 1,200 Marines, every member in one answer of about 160 KB (measured: 18 statements, 9 ms)",
+      "ms": 60,
+      "statements": 18,
+      "stallMs": 60
+    },
     "goal-list": {
       "scale": "60 goals over 9,000 entries (before: 471 statements, 347 ms)",
       "ms": 200,
@@ -45,11 +51,11 @@
   },
   "bundles": {
     "index": {
-      "js": 259072,
+      "js": 257024,
       "css": 25600
     },
     "public": {
-      "js": 120832,
+      "js": 106496,
       "css": 11264
     },
     "console": {

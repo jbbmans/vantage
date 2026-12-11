@@ -35,6 +35,13 @@ A review of the signed-in pages found that the pages also said more than they ne
    topics, one line each. A topic (`/help?topic=records`) opens with its answers and its films, and links written to
    the old page's sections and answers (`/help#records`, `/help#q-who-can-see`) open the topic that holds them.
 
+7. **First loads carry less** (ADR-0057's rule, that a first load holds only what it draws). The public pages carried
+   the whole list of changes, 15 KB gzipped and growing with each release, though only What's new shows it: now that
+   page alone loads the list, before React adopts its markup, and stays as the server sent it if the list cannot be
+   fetched. The registry of record kinds, prose a timeline reads ten labels from, moves out of the module Log activity
+   loads (`shared/recordKindTable.ts`). The public page's first load falls from 118.3 KB to 103.4 KB and the app's from
+   253.0 KB to 250.5 KB, and both budgets fall with them (`scripts/perf-budget.json`).
+
 ## Consequences
 
 - Rows and tables wrap a little sooner; the widths at which a table scrolls are unchanged.

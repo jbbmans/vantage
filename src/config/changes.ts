@@ -8,6 +8,16 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'MARADMINs read for you',
+    items: [
+      'Where the MARADMIN feed is on, Vantage keeps each message’s text and reads it: what it is for in its own words, the deadlines and effective dates it sets, its references and its point of contact.',
+      'A message that names your pay grade or your MOS is marked For you, and the list can show only those. Add your rank and MOS in Settings, Profile.',
+      'A message that a later one cancels shows as cancelled, with what cancelled it. If you saved it, you are told.',
+      'The message on marines.mil is still the one that counts, and every message links to it.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Easier to read, and less to read',
     items: [
       'Text across the app and both consoles is a size larger: 14px for reading, 13px in tables and forms.',
