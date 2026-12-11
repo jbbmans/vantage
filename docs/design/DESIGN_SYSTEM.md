@@ -116,7 +116,9 @@ on the root is its height, so toasts and the footer sit above it.
 `src/components/ui/primitives.tsx`: Button (one primary per screen), Input, NumberInput, Textarea,
 Field (label, hint and error wired to the control), Select (Radix), Badge, Panel, EmptyState, Stat,
 Segmented, Tabs, Progress, PageHeader, Switch, Tooltip. `Dialog`/`ConfirmDialog`, `toast` and `Menu`
-are restyled on the same tokens.
+are restyled on the same tokens. `Figures` (`src/components/ui/Figures.tsx`) sets figures on the page or
+on a panel with no box of their own: a page's own totals over its list, and any figures inside a panel,
+where a `Stat` card for each would be a box in a box.
 
 What every one of them keeps (ADR-0032, `tests/browser/56-keyboard.spec.ts`):
 - **Focus** is a 2 px accent outline (`:root :focus-visible`), never a shadow, so no component's own shadow hides it.

@@ -22,6 +22,7 @@ import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
 import type { RecordDraft, RecordSummary } from '../../shared/api/record';
 import RecordTabs from './records/RecordTabs';
+import { Figures } from '@/components/ui/Figures';
 
 const recordSeed = windowSeed(RECORD_WINDOW);
 
@@ -109,7 +110,6 @@ function Practiced() {
 }
 
 function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSummary | undefined; loading: boolean; /** The window, as the links from here carry it. */ kept: string; /** The window's days, for the Timeline. */ onTimeline: string }) {
-  const navigate = useNavigate();
   const assigned = useAssignedWork();
   if (loading || !summary) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
   const c = summary.contributions;
@@ -140,23 +140,12 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
 
         <Panel title="What you recorded yourself" subtitle={`Work that did not start as a tasker. Courses, PME and qualifications have their own records in ${placeName('/career/training')}, and awards in ${placeName('/career/awards')}.`}
           action={<Link to={`/record/timeline${onTimeline}`} className="text-xs text-accent hover:underline">Your timeline</Link>}>
-          <ul className="grid grid-cols-3 gap-3 text-sm">
-            <li>
-              <button type="button" onClick={() => navigate('/record/activities')} className="block w-full rounded-md border border-line px-3 py-2 text-left hover:border-line-strong">
-                <span className="block text-xs text-ink-3">Activities</span><span className="fig mt-0.5 block text-lg font-semibold text-ink">{summary.personal.activities}</span>
-              </button>
-            </li>
-            <li>
-              <Link to="/career/training" className="block rounded-md border border-line px-3 py-2 hover:border-line-strong">
-                <span className="block text-xs text-ink-3">Training</span><span className="fig mt-0.5 block text-lg font-semibold text-ink">{summary.personal.trainings}</span>
-              </Link>
-            </li>
-            <li>
-              <button type="button" onClick={() => navigate('/record/drafts')} className="block w-full rounded-md border border-line px-3 py-2 text-left hover:border-line-strong">
-                <span className="block text-xs text-ink-3">Open drafts</span><span className="fig mt-0.5 block text-lg font-semibold text-ink">{summary.personal.open_drafts}</span>
-              </button>
-            </li>
-          </ul>
+          {/* On the panel itself: a bordered card for each would be a box in a box (ADR-0066). */}
+          <Figures items={[
+            { label: 'Activities', value: summary.personal.activities, to: '/record/activities' },
+            { label: 'Training', value: summary.personal.trainings, to: '/career/training' },
+            { label: 'Open drafts', value: summary.personal.open_drafts, to: '/record/drafts' },
+          ]} />
           <div className="mt-4 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
             <Button size="sm" variant="ghost" asChild><Link to="/reports"><FileText className="h-4 w-4" />Build JEPES or FITREP input</Link></Button>

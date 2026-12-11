@@ -26,7 +26,9 @@ A review of the signed-in pages found that the pages also said more than they ne
    shown only on a phone, where the bar has room for the title alone (`TopBarGroup`, from the shell to `PageHeader`).
 3. **Figures when there is something to count.** Duty's figures, and the training, awards and counseling figures, wait
    until there is an entry; until then the page's empty state leads. A figure sits a set distance under its label, so a
-   row of figures lines up whatever their hints.
+   row of figures lines up whatever their hints. Training, Awards and Counseling each show their own figures, set on
+   the page with no box each (`Figures`), where each had led with three cards, two of them about the other pages and
+   read by two more requests; the three bordered cards inside the record overview's panel are figures on the panel.
 4. **One sentence of intro.** A page's intro says what the page is for in one sentence; how it works is in Help. Notes
    about the system, not the work, are gone.
 5. **Every column named.** Activities' strength has a heading. An untagged entry offers the area its words read like
