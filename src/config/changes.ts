@@ -24,6 +24,7 @@ export const CHANGES: Change[] = [
       'Text across the app and both consoles is a size larger: 14px for reading, 13px in tables and forms.',
       'Pages say where you are once, in the bar at the top, and open with one sentence instead of a paragraph. A page with nothing on it yet starts with what to do, not a row of zeros.',
       'Training, Awards and Counseling each show their own figures, not one another’s.',
+      'The trailer and the thirteen Field guide videos are recorded again, in the look the application has now.',
       'Activities names its Strength column, and an entry with no evaluation area offers the one its words read like: press it to tag the entry.',
       'Help opens with search, the way to each page and the tutorials, then one line per topic. A topic opens on its own page.',
       'Records lists five pages instead of eight: Timeline, Drafts and Contributions are now tabs of Records, Overview.',
@@ -76,18 +77,18 @@ export const CHANGES: Change[] = [
   },
   {
     date: '2026-12-06',
-    title: 'Every Field guide film made again',
+    title: 'Every Field guide video made again',
     items: [
-      'The thirteen Field guide films are recorded again on today’s screens, as step-by-step tutorials that name each step and move in on what to look at.',
+      'The thirteen Field guide videos are recorded again on today’s screens, as step-by-step tutorials that name each step and move in on what to look at.',
       'Setting up Vantage, Retention and privacy and Your first week now show the Unit Manager console. The trailer is cut in the same style.',
     ],
   },
   {
     date: '2026-12-05',
-    title: 'A new trailer, and captions on every film',
+    title: 'A new trailer, and captions on every video',
     items: [
       'The trailer shows today’s screens, over a new orchestral score.',
-      'Every film has English captions (turn them on in the player) and plays at one loudness.',
+      'Every video has English captions (turn them on in the player) and plays at one loudness.',
     ],
   },
   {
@@ -98,7 +99,7 @@ export const CHANGES: Change[] = [
       'Duty returned to you for a correction, a goal closing, a career step falling due and a request of yours nobody can answer any more are on the same list, each linked to where you deal with it.',
       'Log activity is at the top of every page and in the bar at the foot of a phone, so Today no longer repeats it.',
       'The public page says what Vantage is, who uses it and how a person gets access through their command, with the security, privacy and accessibility pages and answers to common questions. It follows your device’s light or dark setting.',
-      'The Accessibility page now says the films have no caption track yet; their words are written on screen and listed beside each player.',
+      'The Accessibility page now says the videos have no caption track yet; their words are written on screen and listed beside each player.',
     ],
   },
   {
@@ -239,8 +240,8 @@ export const CHANGES: Change[] = [
     title: 'A trailer of the finished product',
     items: [
       'Help → Field guide, under Starting out, now opens with a trailer: under two minutes on the Marine dashboard, Personnel, Records, Duty, Training, financial workflows, error analysis, case guidance, Reports and Analytics, recorded in the current look on synthetic demo data.',
-      'It has no narration. Everything it says is on screen, and What the film says, under the player, lists each line in order. Every other Field guide film now lists its lines the same way.',
-      'The one-minute film and the tour are gone: they showed an earlier look and an earlier Vantage. The other Field guide films stay as they were.',
+      'It has no narration. Everything it says is on screen, and What the video says, under the player, lists each line in order. Every other Field guide video now lists its lines the same way.',
+      'The one-minute video and the tour are gone: they showed an earlier look and an earlier Vantage. The other Field guide videos stay as they were.',
       'The synthetic demo now has duty to score: the section has the standard duty types and a published scoring policy.',
     ],
   },

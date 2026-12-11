@@ -1492,14 +1492,14 @@ async function trailer(browser) {
 
   // 11. The close: each Unit Instance kept apart; Unit Managers govern it, Vantage Administrators run the service.
   await go('/governance');
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await settle(page, 200);
   {
     const c = cue(F, 't-close');
     const tk = take(page, F, 't-close');
     await tk.start();
     tk.until(0.4);
-    await tk.focus(page.getByText(/records are kept apart from every other/).first(), { zoom: 2.0, ease: 1.0, pad: 24 });
+    // The page's own statement of it, the first of its controls.
+    await tk.focus(page.getByText(/kept apart from every other/).first().locator('xpath=ancestor::section[1]'), { zoom: 1.7, ease: 1.0, pad: 16 });
     tk.until(c.card(1) - 0.4);
     tk.cut();
     await page.evaluate(() => window.scrollTo(0, 0));

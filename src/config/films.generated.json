@@ -1,10 +1,10 @@
 {
   "trailer": {
-    "src": "/videos/films/trailer.mp4?v=edb549faaa",
-    "poster": "/videos/films/trailer.jpg?v=1214b268bc",
+    "src": "/videos/films/trailer.mp4?v=04987997dd",
+    "poster": "/videos/films/trailer.jpg?v=e4250cc5a1",
     "captions": "/videos/films/trailer.vtt?v=a91572c623",
     "seconds": 103,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "The work gets done every day. Vantage keeps it on the record.",
@@ -26,11 +26,11 @@
     ]
   },
   "quick-log": {
-    "src": "/videos/films/quick-log.mp4?v=7e07618de8",
-    "poster": "/videos/films/quick-log.jpg?v=f79abca734",
+    "src": "/videos/films/quick-log.mp4?v=4565b14668",
+    "poster": "/videos/films/quick-log.jpg?v=50166ad629",
     "captions": "/videos/films/quick-log.vtt?v=f20a9b5816",
     "seconds": 45,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Open Quick Log. Type what you did. Check what it read. Save it. Log without a connection.",
@@ -42,11 +42,11 @@
     ]
   },
   "queue": {
-    "src": "/videos/films/queue.mp4?v=3fa8c3c94c",
-    "poster": "/videos/films/queue.jpg?v=9a8db8b58e",
+    "src": "/videos/films/queue.mp4?v=e2925251d8",
+    "poster": "/videos/films/queue.jpg?v=abc560bb58",
     "captions": "/videos/films/queue.vtt?v=de1894a0fb",
     "seconds": 65,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Find your section’s work. Claim a case. Follow the procedure. Let Vantage do the math. Record the decision. Read the case history.",
@@ -61,11 +61,11 @@
     ]
   },
   "reading-a-balance": {
-    "src": "/videos/films/reading-a-balance.mp4?v=e7ff3b1081",
-    "poster": "/videos/films/reading-a-balance.jpg?v=c3796e835a",
+    "src": "/videos/films/reading-a-balance.mp4?v=fc198232bd",
+    "poster": "/videos/films/reading-a-balance.jpg?v=329bf54bc2",
     "captions": "/videos/films/reading-a-balance.vtt?v=5b037315e8",
     "seconds": 48,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Open the desk reference. Enter the amounts. Read what’s still open. Mark what isn’t shown. Open a case.",
@@ -77,11 +77,11 @@
     ]
   },
   "record": {
-    "src": "/videos/films/record.mp4?v=43c4bd11e4",
-    "poster": "/videos/films/record.jpg?v=ad7b0bb2f1",
+    "src": "/videos/films/record.mp4?v=7292ada832",
+    "poster": "/videos/films/record.jpg?v=86d19a13fe",
     "captions": "/videos/films/record.vtt?v=a4714aaa9f",
     "seconds": 45,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Know the three parts. Count each document once. Draft from a case. Keep it on your record.",
@@ -95,11 +95,11 @@
     ]
   },
   "report-studio": {
-    "src": "/videos/films/report-studio.mp4?v=7831209ce0",
-    "poster": "/videos/films/report-studio.jpg?v=22b6f645e2",
+    "src": "/videos/films/report-studio.mp4?v=5b702651b1",
+    "poster": "/videos/films/report-studio.jpg?v=2a7241c12a",
     "captions": "/videos/films/report-studio.vtt?v=da7080978d",
     "seconds": 41,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Open Report Studio. Pick the period. Check each entry. Save a version.",
@@ -111,11 +111,11 @@
     ]
   },
   "unit-dashboard": {
-    "src": "/videos/films/unit-dashboard.mp4?v=05512f4f69",
-    "poster": "/videos/films/unit-dashboard.jpg?v=2d11507a4a",
+    "src": "/videos/films/unit-dashboard.mp4?v=55e49c6889",
+    "poster": "/videos/films/unit-dashboard.jpg?v=54babbf1d3",
     "captions": "/videos/films/unit-dashboard.vtt?v=8f5f583f26",
     "seconds": 37,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Start on Today. Read the counts. See the workload. Know what counts miss.",
@@ -127,11 +127,11 @@
     ]
   },
   "first-week": {
-    "src": "/videos/films/first-week.mp4?v=ebc552c7f1",
-    "poster": "/videos/films/first-week.jpg?v=093dc801e9",
+    "src": "/videos/films/first-week.mp4?v=e45f5f9684",
+    "poster": "/videos/films/first-week.jpg?v=d18c2dc09c",
     "captions": "/videos/films/first-week.vtt?v=cb64a0a0f5",
     "seconds": 56,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Set your password. Follow the checklist. Secure your account. Check your profile. Log your first activity. Meet your team.",
@@ -144,11 +144,11 @@
     ]
   },
   "visibility": {
-    "src": "/videos/films/visibility.mp4?v=ac79e15061",
-    "poster": "/videos/films/visibility.jpg?v=b2bc4b0f9b",
+    "src": "/videos/films/visibility.mp4?v=bd1f784a06",
+    "poster": "/videos/films/visibility.jpg?v=899c8e4ad2",
     "captions": "/videos/films/visibility.vtt?v=0772b2ef5a",
     "seconds": 50,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Choose who can see it. Only me. Share with unit. See who can see it. What stays private.",
@@ -161,11 +161,11 @@
     ]
   },
   "import": {
-    "src": "/videos/films/import.mp4?v=4db8047ba8",
-    "poster": "/videos/films/import.jpg?v=d9f72a8531",
+    "src": "/videos/films/import.mp4?v=008b66abfb",
+    "poster": "/videos/films/import.jpg?v=604e4af3a9",
     "captions": "/videos/films/import.vtt?v=a27381f2eb",
     "seconds": 47,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Bring the spreadsheet. Match the columns. Preview every row. Run the import. Import again safely.",
@@ -177,11 +177,11 @@
     ]
   },
   "analysis": {
-    "src": "/videos/films/analysis.mp4?v=803f75b207",
-    "poster": "/videos/films/analysis.jpg?v=f20b1ac0a4",
+    "src": "/videos/films/analysis.mp4?v=6af9d8c07a",
+    "poster": "/videos/films/analysis.jpg?v=3604dea22a",
     "captions": "/videos/films/analysis.vtt?v=88d62c62da",
     "seconds": 44,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Open Analysis. Keep units apart. Read the summary. Fix missing details. Open the entries behind a number.",
@@ -193,11 +193,11 @@
     ]
   },
   "counseling": {
-    "src": "/videos/films/counseling.mp4?v=42073410f5",
-    "poster": "/videos/films/counseling.jpg?v=94c2d5ab4e",
+    "src": "/videos/films/counseling.mp4?v=8d5a12f035",
+    "poster": "/videos/films/counseling.jpg?v=176a35db4f",
     "captions": "/videos/films/counseling.vtt?v=471470fcbb",
     "seconds": 44,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Record a counseling. Finalize it. The Marine acknowledges. Both see one record.",
@@ -209,11 +209,11 @@
     ]
   },
   "setup": {
-    "src": "/videos/films/setup.mp4?v=5991c35716",
-    "poster": "/videos/films/setup.jpg?v=fdb7ee36d9",
+    "src": "/videos/films/setup.mp4?v=ccb6a2a1a2",
+    "poster": "/videos/films/setup.jpg?v=2b03e2b431",
     "captions": "/videos/films/setup.vtt?v=bc77e4ebfd",
     "seconds": 60,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Create the first account. Open the console. Decide who may look inside. Build your chain of command. Add people.",
@@ -225,11 +225,11 @@
     ]
   },
   "governance": {
-    "src": "/videos/films/governance.mp4?v=d68c4671df",
-    "poster": "/videos/films/governance.jpg?v=5b88e30c3f",
+    "src": "/videos/films/governance.mp4?v=887e2a0b6b",
+    "poster": "/videos/films/governance.jpg?v=10b082ee79",
     "captions": "/videos/films/governance.vtt?v=889abcd248",
     "seconds": 50,
-    "published": "2026-12-06",
+    "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Turn on retention. Preview deletions. Place a legal hold. Read the privacy inventory. Export it.",

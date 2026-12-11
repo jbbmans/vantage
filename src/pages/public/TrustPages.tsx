@@ -153,7 +153,7 @@ const ACCESSIBILITY: TrustPage = {
     {
       id: 'display', title: 'Seeing it your way',
       body: <>
-        <p>Light and dark themes follow your device unless you choose one. Twelve colour palettes are available under Settings, each checked for contrast. Motion is turned off when your device asks for reduced motion, and every page is laid out for a phone as well as a desk. The films have no spoken words: what each one says is written on screen, and the same words are listed beside the player under “What the film says”. Every film also has English captions, turned on from the player.</p>
+        <p>Light and dark themes follow your device unless you choose one. Twelve colour palettes are available under Settings, each checked for contrast. Motion is turned off when your device asks for reduced motion, and every page is laid out for a phone as well as a desk. The videos have no spoken words: what each one says is written on screen, and the same words are listed beside the player under “What the video says”. Every video also has English captions, turned on from the player.</p>
       </>,
     },
     {
@@ -161,7 +161,7 @@ const ACCESSIBILITY: TrustPage = {
       body: <>
         <ul>
           <li>Some dense tables (the queue, workload by person, and the comparison on the home page) scroll sideways on a narrow screen rather than reflowing.</li>
-          <li>The films have no audio description yet. Their words are on screen, in the captions and beside each player.</li>
+          <li>The videos have no audio description yet. Their words are on screen, in the captions and beside each player.</li>
         </ul>
       </>,
     },

@@ -57,10 +57,10 @@ export const TOPIC_LABELS: Record<VideoSlot['topic'], string> = {
 };
 
 /**
- * The day the current look arrived (Dress blues, docs/design/DESIGN_SYSTEM.md). A film published before it shows the
- * screens as they were, so the Field guide says so beside it; the tutorials always follow the build (ADR-0034).
+ * The day the current look arrived (Paper, ADR-0064, docs/design/DESIGN_SYSTEM.md). A film published before it shows
+ * the screens as they were, so the Field guide says so beside it; the tutorials always follow the build (ADR-0034).
  */
-export const LOOK_SINCE = '2026-11-17';
+export const LOOK_SINCE = '2026-12-10';
 export const olderThanLook = (slot: VideoSlot) => Boolean(slot.src && slot.published && slot.published < LOOK_SINCE);
 
 export const publishedVideos = () => VIDEOS.filter((v): v is VideoSlot & { src: string } => Boolean(v.src));

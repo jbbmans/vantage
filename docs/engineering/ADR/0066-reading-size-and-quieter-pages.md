@@ -49,5 +49,8 @@ A review of the signed-in pages found that the pages also said more than they ne
 - Rows and tables wrap a little sooner; the widths at which a table scrolls are unchanged.
 - The tutorial step that points at Duty's figures finds them only once there is duty (it already says so when a
   control is not on the page), and the tutorial test counts it among the steps that need records.
-- The walkthrough films were recorded before Paper and show the old look; they are recorded again once these pages
-  settle.
+- The sentence at the foot of every page, that a Unit Instance's records are kept apart from every other's, is said
+  where governance is explained: the first of the controls on the demo's Unit Manager console page ("Kept apart"), as
+  the Unit Manager console already says it. The trailer's closing scene films it there.
+- The walkthrough films were recorded before Paper and showed the old look; all fourteen are recorded again from these
+  pages, in Paper (ADR-0060, amended).

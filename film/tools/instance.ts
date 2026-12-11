@@ -9,6 +9,9 @@ const config = loadConfig({
   VANTAGE_EMAIL_FROM: 'Vantage <no-reply@vantageusmc.com>',
   VANTAGE_MARADMIN_ENABLED: 'false', VANTAGE_AI_ENABLED: 'false', VANTAGE_OPERATOR: '', VANTAGE_SECRET: 'film-instance-secret-film-instance-secret-1234',
   VANTAGE_PUBLIC_URL: `http://localhost:${port}`,
+  // The films sign the first owner in with a password, off screen, as the browser specs do; the staff second-factor
+  // rule (VANTAGE-SEC-002) has its own server tests, and no screen a film shows depends on it.
+  VANTAGE_STAFF_SECOND_FACTOR: 'false',
 } as NodeJS.ProcessEnv);
 const ctx = createContext(config);
 // Mail stays in memory here, but the consoles name the provider a real deployment uses.
