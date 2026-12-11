@@ -294,7 +294,7 @@ async function shows(locator: Locator, ms = 3000) {
  */
 const NEEDS_RECORDS = new Set([
   'error-reports-series', 'error-reports-compare', 'error-reports-figure', 'diagnoser-open-case',
-  'duty-view', 'duty-suggestion-record', 'duty-approve', 'member-training-open', 'counseling-acknowledge', 'counseling-share',
+  'duty-totals', 'duty-view', 'duty-suggestion-record', 'duty-approve', 'member-training-open', 'counseling-acknowledge', 'counseling-share',
   'package-cite', 'package-section', 'package-save', 'report-print', 'figure-records', 'figure-table', 'personnel-change',
 ]);
 

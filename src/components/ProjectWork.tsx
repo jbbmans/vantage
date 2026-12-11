@@ -55,7 +55,7 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
         : !items.length ? (
           <EmptyState
             title="Nothing filed under this project yet"
-            description="Work typed in here lands in this list. Imported sheet rows can be filed under a project through the API; the control for doing it from the workbench is not built yet."
+            description="Work typed in here lands in this list."
           />
         ) : (
           <ul className="hairline-grid border border-line">

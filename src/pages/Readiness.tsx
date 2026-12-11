@@ -70,7 +70,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
         embedded={embedded}
         eyebrow={place.group}
         title="FITREP readiness"
-        lede="Your rank reports on a fitness report. The record is your Master Brief Sheet: here each report you received is worked the published way, with what the coming one needs and the evidence behind every attribute your Reporting Senior marks."
+        lede="Your fitness reports, worked from your Master Brief Sheet, with what the next one needs."
         actions={<Button variant="primary" onClick={submit} loading={save.isPending} disabled={!dirty}><Save className="h-4 w-4" />Save</Button>}
       >
         {cut}
@@ -129,7 +129,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
       embedded={embedded}
       eyebrow={place.group}
       title="JEPES readiness"
-      lede="Your JEPES estimate from the order’s published tables, the reason for each part, and where the points are. Your score of record is the one on MOL."
+      lede="Your JEPES estimate from the order’s tables, part by part. Your score of record is the one on MOL."
       actions={<Button variant="primary" onClick={submit} loading={save.isPending} disabled={!dirty}><Save className="h-4 w-4" />Save</Button>}
     >
       {cut}

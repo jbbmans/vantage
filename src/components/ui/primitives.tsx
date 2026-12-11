@@ -1,10 +1,11 @@
-import React, { forwardRef, useId } from 'react';
+import React, { forwardRef, useContext, useId } from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { Check, ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import TutorialPrompt from '@/components/TutorialPrompt';
+import { TopBarGroup } from '@/components/shell/topBarGroup';
 
 // Square-cut and flat, like a well-made form: a solid fill or a hairline edge, a darker underside for weight, no glow.
 const VARIANTS = {
@@ -184,7 +185,7 @@ export function Panel({ title, subtitle, action, children, className, bodyClassN
         // pushes the page wider than a phone (WCAG 1.4.10). The title keeps at least 8rem beside them before that happens.
         <header className="panel-head flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5">
           <div className="min-w-0 flex-1 basis-32">
-            {title && <h2 className="truncate text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>}
+            {title && <h2 className="truncate text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{subtitle}</p>}
           </div>
           {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div>}
@@ -207,14 +208,16 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 }
 
 export function Stat({ label, value, hint, tone, to, icon: Icon }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: 'accent' | 'good' | 'warn' | 'bad'; to?: string; icon?: React.ComponentType<{ className?: string }> }) {
+  // The figure sits a set distance under its label, never pushed to the foot of a card stretched by a neighbour's hint, so
+  // the figures in a row line up.
   const body = (
-    <div className="card card-hover stat flex h-full min-w-0 flex-col justify-between p-4 sm:p-5">
+    <div className="card card-hover stat flex h-full min-w-0 flex-col p-4 sm:p-5">
       <div className="flex items-start justify-between gap-2">
         {/* Two lines before an ellipsis: three cards across a phone leave a label about ten characters. */}
         <p className="stat-label line-clamp-2">{label}</p>
         {Icon && <span className="flex h-7 w-7 items-center justify-center rounded-sm bg-surface-2 text-ink-3"><Icon className="h-3.5 w-3.5 shrink-0" /></span>}
       </div>
-      <p className={cn('stat-value mt-5', tone === 'accent' && 'text-accent', tone === 'good' && 'text-good', tone === 'warn' && 'text-warn', tone === 'bad' && 'text-bad')}>{value}</p>
+      <p className={cn('stat-value mt-4', tone === 'accent' && 'text-accent', tone === 'good' && 'text-good', tone === 'warn' && 'text-warn', tone === 'bad' && 'text-bad')}>{value}</p>
       {hint && <p className="mt-1.5 line-clamp-2 text-xs text-ink-3">{hint}</p>}
     </div>
   );
@@ -346,13 +349,16 @@ export const Kbd = ({ children }: { children: React.ReactNode }) => <kbd classNa
 
 export function PageHeader({ eyebrow, title, lede, children }: { eyebrow?: string; title: React.ReactNode; lede?: React.ReactNode; children?: React.ReactNode }) {
   // An eyebrow that only repeats the title ("WORK" over "Work") is a line spent saying nothing; the breadcrumb already names the page.
-  const showEyebrow = Boolean(eyebrow) && !(typeof title === 'string' && eyebrow!.trim().toLowerCase() === title.trim().toLowerCase());
+  const same = (a?: string, b?: React.ReactNode) => typeof b === 'string' && Boolean(a) && a!.trim().toLowerCase() === b.trim().toLowerCase();
+  const showEyebrow = Boolean(eyebrow) && !same(eyebrow, title);
+  // Nor one the top bar already says beside the title ("Records / Duty"): there it is for phones, whose bar shows the title alone.
+  const phoneOnly = same(eyebrow, useContext(TopBarGroup));
   // The page's header stands on the page itself (index.css): a quiet eyebrow, the title, a line of context, the page's actions.
   return (
     <div className="masthead">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-[22rem]">
-          {showEyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
+          {showEyebrow && <p className={cn('eyebrow mb-1.5', phoneOnly && 'sm:hidden')}>{eyebrow}</p>}
           <h1 className="page-title">{title}</h1>
           {lede && <p className="page-lede">{lede}</p>}
           <TutorialPrompt />

@@ -146,7 +146,7 @@ export default function ReportLibrary() {
   const print = () => { window.open(`/reports/print?${new URLSearchParams({ ...ran!, autoprint: '1' })}`, '_blank', 'noopener'); };
 
   return (
-    <PageShell eyebrow={place.group} title="Report library" lede="Every report Vantage prints and files: yours, a Marine’s you lead, or a unit’s. Choose one, whom it is about and its filters, then print it or take it as a file.">
+    <PageShell eyebrow={place.group} title="Report library" lede="Every report Vantage prints: yours, a Marine’s you lead, or a unit’s.">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[17rem_1fr]">
         <ReportNav type={type} choose={choose} definitions={definitions} open={open} remove={remove} />
 

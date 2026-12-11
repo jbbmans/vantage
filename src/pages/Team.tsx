@@ -82,7 +82,7 @@ export default function Team({ section }: { section: TeamSection }) {
   const printWindow = shown === 'dashboard' && dashboardShow !== 'personnel' ? windowLink(readWindow(params, DASHBOARD_WINDOW))
     : shown === 'workload' ? windowLink(readWindow(params, WORKLOAD_WINDOW)) : null;
   // Somebody with no unit who follows a link here is told so, under the name of the page they asked for.
-  if (!views.length) return <div className="page"><PageHeader eyebrow={groupFor(SECTION_PATHS[section])?.label} title={section === 'overview' ? 'Personnel' : SECTION_LABELS[section]} /><div className="card"><EmptyState icon={Users} title="No unit visibility yet" description="These pages show the Marines, figures and administration of the units you belong to. Join one with an invitation or a join code: enter a code in Settings, under Join with a code." /></div></div>;
+  if (!views.length) return <div className="page"><PageHeader eyebrow={groupFor(SECTION_PATHS[section])?.label} title={section === 'overview' ? 'Personnel' : SECTION_LABELS[section]} /><div className="card"><EmptyState icon={Users} title="No unit visibility yet" description="Join a unit with an invitation, or with a join code in Settings." /></div></div>;
   // The overview is headed by the unit it shows; every other section by its own name, with the group and the unit above it.
   // A section this view does not offer keeps the name it was asked for, as the menu and the address do, and says so.
   const missing = shown !== section;

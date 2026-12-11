@@ -8,6 +8,16 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'Easier to read, and less to read',
+    items: [
+      'Text across the app and both consoles is a size larger: 14px for reading, 13px in tables and forms.',
+      'Pages say where you are once, in the bar at the top, and open with one sentence instead of a paragraph. A page with nothing on it yet starts with what to do, not a row of zeros.',
+      'Activities names its Strength column, and an entry with no evaluation area offers the one its words read like: press it to tag the entry.',
+      'Help opens with search, the way to each page and the tutorials, then one line per topic. A topic opens on its own page.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Email in the new look',
     items: [
       'Password resets, invitations, sign-in details, team messages, the weekly digest and the other messages Vantage sends now look like the app: a white card on a quiet grey, warm grey text and a blue button.',

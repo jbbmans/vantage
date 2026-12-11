@@ -253,7 +253,7 @@ function Drafts() {
   if (!data.total && !open) return (
     <div>
       {privacy}
-      <div className="card"><EmptyState icon={PenLine} title="No drafts" description="Save draft on a new goal, award, training entry, task or billet change keeps it here until you finish it. Counselings you have not finalized, report packages, correspondence you have not sent, and entries drawn from a case you worked (“Prepare a private draft from my work”) show here too."
+      <div className="card"><EmptyState icon={PenLine} title="No drafts" description="Anything you save as a draft waits here until you finish it."
         action={<Button variant="primary" onClick={() => navigate('/work/queue?claimed=me')}>Open my work<ArrowRight className="h-4 w-4" /></Button>} /></div>
     </div>
   );

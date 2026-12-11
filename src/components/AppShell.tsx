@@ -24,6 +24,7 @@ import { resolveTheme, storedTheme } from '@/lib/theme';
 import WhatsNewDialog, { useWhatsNew } from '@/components/WhatsNewDialog';
 import { useBuildWatch } from '@/lib/build';
 import { placeOf, plainClick, surfaceOf } from '@/components/shell/helpers';
+import { TopBarGroup } from '@/components/shell/topBarGroup';
 import { useOnline, useOpenGroups, useOutboxCount, useOutboxFlush, useShellActions, useShellNav } from '@/components/shell/hooks';
 import { Rail, MenuDrawer } from '@/components/shell/Rail';
 import { DemoBar, Footer, TopBar, UpdateNotice } from '@/components/shell/Frame';
@@ -192,7 +193,7 @@ function Shell() {
             {updateReady && <UpdateNotice />}
             {identity && <AnnouncementBanner variant="app" />}
             <SectionStrip {...nav} />
-            <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><Outlet /></div></ErrorBoundary>
+            <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
             {/* Room to scroll the foot of a page out from under an open tutorial (--tutorial is its height, TutorialPanel). */}
             <div aria-hidden className="no-print h-[var(--tutorial,0px)]" />
           </main>

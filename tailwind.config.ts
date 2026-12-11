@@ -46,13 +46,15 @@ export default {
         // A book serif already on the machine: Iowan on a Mac, Charter on Linux, Sitka or Cambria on Windows, Georgia last.
         serif: ['"Iowan Old Style"', 'Charter', '"Bitstream Charter"', '"Sitka Text"', 'Cambria', 'Georgia', '"Times New Roman"', 'serif'],
       },
+      // Body text is 14px (ADR-0066): read at arm's length on a desk monitor and on a phone, a step up from the 13px the
+      // application began with. Each smaller step is a pixel under the one above; a caption never goes below 11px.
       fontSize: {
-        '2xs': ['10px', { lineHeight: '14px', letterSpacing: '0.01em' }],
-        xs: ['11px', { lineHeight: '16px' }],
-        sm: ['12px', { lineHeight: '18px' }],
-        base: ['13px', { lineHeight: '20px' }],
-        md: ['14px', { lineHeight: '21px' }],
-        lg: ['16px', { lineHeight: '24px' }],
+        '2xs': ['11px', { lineHeight: '15px', letterSpacing: '0.01em' }],
+        xs: ['12px', { lineHeight: '17px' }],
+        sm: ['13px', { lineHeight: '19px' }],
+        base: ['14px', { lineHeight: '21px' }],
+        md: ['15px', { lineHeight: '23px' }],
+        lg: ['17px', { lineHeight: '25px' }],
         xl: ['20px', { lineHeight: '26px', letterSpacing: '-0.015em' }],
         '2xl': ['25px', { lineHeight: '31px', letterSpacing: '-0.022em' }],
         '3xl': ['34px', { lineHeight: '38px', letterSpacing: '-0.028em' }],

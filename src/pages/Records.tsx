@@ -22,7 +22,7 @@ import { areaOptions, mapAreaToTrack, trackMeta } from '../../shared/evaluationT
 import { formatDollars, formatNumber } from '../../shared/metrics';
 import { STRENGTH_MAX, STRENGTH_TOOLTIP } from '../../shared/bullets';
 import { MOVABLE_LABELS, type MoveCandidate } from '../../shared/recordKinds';
-import type { ActivitySort } from '../../shared/recordLists';
+import type { ActivitySort, ListedActivity } from '../../shared/recordLists';
 import { cn } from '@/lib/utils';
 import { SORTS, rowTitleId } from './records/common';
 import { useRecordsPage } from './records/useRecordsPage';
@@ -34,7 +34,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
     place, cfg, identity, org, prefs, savePrefs, track, q, setQ, range, category, setCategory, area, setArea, quality, setQuality, bin, owner, setOwner, sort,
     setSort, activeFilters, clearFilters, showFilters, setShowFilters, view, setView, editing, setEditing, coaching, setCoaching, confirm, setConfirm, importOpen,
     setImportOpen, moving, setMoving, list, rows, showMore, summary, busy, failed, refusal, openMove, strengthOf, hasShared, del, exportCsv, canEditRow, restoreRow,
-    qualityOptions, shownText, anyEntries,
+    qualityOptions, shownText, anyEntries, areaFor, tagArea, tagging,
   } = useRecordsPage();
 
   const pager = (className: string) => (
@@ -107,7 +107,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
       ) : view === 'list' ? (
         <div className={cn('card transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>
           {stale}
-          <Table label="Activities" minWidth={880} head={<><th className="w-24">Date</th><th className="min-w-[18rem]">Entry</th><th className="w-40">{trackMeta(track).areaLabel}</th><th className="w-28 text-right">Qty</th><th className="w-28 text-right">Value</th><th className="w-20">Share</th><th className="w-24"></th></>}>
+          <Table label="Activities" minWidth={880} head={<><th className="w-24">Date</th><th className="min-w-[18rem]">Entry</th><th className="w-40">{trackMeta(track).areaLabel}</th><th className="w-28 text-right">Qty</th><th className="w-28 text-right">Value</th><th className="w-20">Share</th><th className="w-20 text-right"><Tooltip content={STRENGTH_TOOLTIP}><span>Strength</span></Tooltip></th><th className="w-24"><span className="sr-only">Actions</span></th></>}>
             {rows.map((a) => {
               const s = strengthOf(a);
               return (
@@ -116,11 +116,12 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
                   <td className="min-w-0">
                     <Link id={rowTitleId(a.id)} to={`/records/${a.id}`} className="flex items-start gap-2"><CategoryDot category={a.category} /><span className="min-w-0"><span className="block font-medium text-ink hover:underline">{a.title}</span>{a.result ? <span className="block truncate text-xs text-ink-3">{a.result}</span> : <span className="block text-xs text-warn">No outcome recorded</span>}</span></Link>
                   </td>
-                  <td className="text-xs text-ink-2">{mapAreaToTrack(a.eval_area, track) === 'Unassigned' ? <span className="text-warn">Untagged</span> : mapAreaToTrack(a.eval_area, track)}</td>
+                  <td className="text-xs text-ink-2"><AreaCell a={a} area={mapAreaToTrack(a.eval_area, track)} suggested={!a.deleted_at && canEditRow(a) ? areaFor(a) : null} busy={tagging === a.id} onTag={(area) => void tagArea(a, area)} /></td>
                   <td className="fig text-right text-xs">{a.quantity != null ? `${formatNumber(a.quantity)} ${a.unit_label || ''}` : ''}</td>
                   <td className="fig text-right text-xs">{a.dollar_amount != null ? formatDollars(a.dollar_amount) : ''}</td>
                   <td><Tooltip content={a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you'}><span className="inline-flex text-ink-3">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}</span></Tooltip></td>
-                  <td className="text-right"><span className="inline-flex items-center gap-1"><Tooltip content={`Strength ${s} of ${STRENGTH_MAX}. ${STRENGTH_TOOLTIP}`}><span className={cn('fig text-2xs', s >= STRENGTH_MAX ? 'text-good' : s >= 3 ? 'text-ink-3' : 'text-warn')}>{s}/{STRENGTH_MAX}</span></Tooltip>{a.deleted_at ? <Button size="xs" variant="soft" onClick={() => restoreRow(a)}><RotateCcw className="h-3 w-3" />Restore</Button> : canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => setEditing(toActivityDraft(a))} data-tutorial="activity-edit">Edit</Button><Button size="xs" variant="ghost" className="text-ink-3 hover:text-bad" onClick={() => setConfirm(a)} aria-label={`Delete ${a.title}`}><Trash2 className="h-3.5 w-3.5" /></Button></>}</span></td>
+                  <td className="text-right"><Tooltip content={`Strength ${s} of ${STRENGTH_MAX}. ${STRENGTH_TOOLTIP}`}><span className={cn('fig text-xs', s >= STRENGTH_MAX ? 'text-good' : s >= 3 ? 'text-ink-3' : 'text-warn')}>{s}/{STRENGTH_MAX}</span></Tooltip></td>
+                  <td className="text-right"><span className="inline-flex items-center gap-1">{a.deleted_at ? <Button size="xs" variant="soft" onClick={() => restoreRow(a)}><RotateCcw className="h-3 w-3" />Restore</Button> : canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => setEditing(toActivityDraft(a))} data-tutorial="activity-edit">Edit</Button><Button size="xs" variant="ghost" className="text-ink-3 hover:text-bad" onClick={() => setConfirm(a)} aria-label={`Delete ${a.title}`}><Trash2 className="h-3.5 w-3.5" /></Button></>}</span></td>
                 </tr>
               );
             })}
@@ -160,6 +161,23 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
   );
 }
 
+/**
+ * The area an entry counts toward. An untagged one offers the area its words read like, taken with one press; one whose
+ * words say nothing is left quietly untagged, for its Edit (or the "No area" filter) to settle.
+ */
+function AreaCell({ a, area, suggested, busy, onTag }: { a: ListedActivity; area: string; suggested: string | null; busy: boolean; onTag: (area: string) => void }) {
+  if (area !== 'Unassigned') return <>{area}</>;
+  if (!suggested) return <span className="text-ink-3">Untagged</span>;
+  return (
+    <Tooltip content={`Reads like ${suggested}. Press to tag it, or Edit to choose another.`}>
+      <button type="button" disabled={busy} onClick={() => onTag(suggested)} aria-label={`Tag “${a.title}” as ${suggested}`}
+        className="inline-flex items-center gap-1 rounded-sm border border-dashed border-line-strong px-1.5 py-0.5 text-left text-ink-2 transition-colors hover:border-accent hover:text-accent disabled:opacity-60">
+        <Plus className="h-3 w-3 shrink-0" aria-hidden />{suggested}
+      </button>
+    </Tooltip>
+  );
+}
+
 const collapsedKey = (userId: string) => `vantage.move-suggestions-collapsed.${userId}`;
 
 /**
@@ -192,7 +210,7 @@ function MoveSuggestions({ userId, onMove }: { userId: string; onMove: (c: MoveC
       <div className="flex items-start justify-between gap-3 px-5 py-3.5">
         <div className="min-w-0">
           <h2 id="move-suggestions" className="text-md font-semibold text-ink">{total === 1 ? `One of your activities reads like ${kinds}` : `${total} of your activities read like ${kinds}`}</h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-3">Awards and training have records of their own. Move the ones that really are, and keep the rest here. Nothing moves unless you choose it, and a move can be undone.</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-3">Awards and training have records of their own. Nothing moves unless you choose it, and a move can be undone.</p>
         </div>
         <Button size="xs" variant="ghost" onClick={toggle} aria-expanded={!collapsed} aria-controls="move-suggestions-list">{collapsed ? <><ChevronDown className="h-3.5 w-3.5" />Show suggestions</> : <><ChevronUp className="h-3.5 w-3.5" />Hide suggestions</>}</Button>
       </div>

@@ -49,13 +49,13 @@ export default function Duty() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow={place.group} title="Duty" lede="The duty you stood: its type, its times and the points your Unit Instance's scoring gives it. Duty is submitted for review and counts, at its approved points, once a reviewer approves it.">
+      <PageHeader eyebrow={place.group} title="Duty" lede="Duty you stood, scored by your unit and counted once a reviewer approves it.">
         <Button variant="primary" onClick={() => setForm({ kind: 'new' })} data-tutorial="duty-record"><Plus className="h-4 w-4" />Record duty</Button>
         <Button onClick={() => setImporting(true)}><Upload className="h-4 w-4" />Import</Button>
         <DownloadMenu label="Export" choices={categoryDownloads('duty')} data-tutorial="export-category" />
       </PageHeader>
 
-      {summary.isError && !summary.data ? <QueryFailure className="card mb-4" error={summary.error} what="Your duty totals" onRetry={() => summary.refetch()} /> : (
+      {summary.isError && !summary.data ? <QueryFailure className="card mb-4" error={summary.error} what="Your duty totals" onRetry={() => summary.refetch()} /> : own && !own.duties && !own.pending && !own.returned ? null : (
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-tutorial="duty-totals">
           <Stat label="Duty stood" value={own ? formatNumber(own.duties) : pendingValue} hint={own ? (own.duties === 1 ? 'one entry' : `${formatNumber(own.duties)} entries`) : undefined} />
           <Stat label="Hours" value={own ? rounded(own.hours) : pendingValue} />
@@ -147,7 +147,7 @@ export default function Duty() {
             action={<Button onClick={clearFilters}>Show all</Button>} />
         ) : (
           <EmptyState icon={ShieldCheck} title="No duty recorded"
-            description="Record each duty once you have stood it: the duty type, when it began and when it ended. The points come from your Unit Instance’s scoring, and a reviewer approves them."
+            description="Record a duty once you have stood it. A reviewer approves its points."
             action={<Button variant="primary" onClick={() => setForm({ kind: 'new' })}>Record duty</Button>} />
         )}</div>
       ) : (
