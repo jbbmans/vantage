@@ -21,6 +21,8 @@ import { rangeOfDays } from '../../shared/dateRange.ts';
 import { checkRange, periodField, rangeDay, rangeFields } from '../lib/dateRange.ts';
 import { areasFor } from '../../shared/evaluationTracks.ts';
 import { printable } from '../../shared/writer/realize.ts';
+import { ledgerOf } from '../../shared/writer/ledger.ts';
+import type { CaseWork, WrittenNarrative } from '../../shared/writer/compose.ts';
 import { rowsToCsv, ACTIVITY_CSV_COLUMNS, activityToCsvRow } from '../../shared/csv.ts';
 import { hydrate } from '../services/records.ts';
 import { periodClause } from '../services/timeframes.ts';
@@ -61,6 +63,8 @@ const reportQuery = z.object({
   seed: z.coerce.number().int().min(0).max(1_000_000).optional(), density: z.enum(['auto', 'full', 'compact']).optional(),
   exclude: z.string().max(4000).optional(), pin: z.string().max(4000).optional(), chars: z.coerce.number().int().min(200).max(5000).optional(),
   narrative: z.string().max(5000).optional(), format: z.enum(['paragraph', 'bullets']).optional(), spell: z.enum(['0', '1']).optional(),
+  // The author's word that the figures in an edit which the record does not give are their own (figuresHold).
+  own_figures: z.enum(['0', '1']).optional(),
 });
 
 const keys = (v?: string) => (v ? v.split(',').map((k) => k.trim()).filter(Boolean).slice(0, 200) : undefined);
@@ -73,6 +77,19 @@ const withEdits = <T extends { text: string; length: number; limit: number; fits
   // What the written version left out says nothing about text written by hand.
   return { ...n, text, length: text.length, fits: text.length <= n.limit, omitted: 0 };
 };
+
+/**
+ * An edited narrative prints only figures the record gives, unless its author says the others are theirs
+ * (docs/product/REDESIGN_PLAN.md, part 3). The refusal names each figure, so the studio can ask. The writer's own text
+ * needs no check: every figure in it is traced to its entries (tests/server/ledger.test.ts).
+ */
+function figuresHold(n: Pick<WrittenNarrative, 'facts' | 'sentences' | 'left'>, edited: string | undefined, casework: CaseWork | null | undefined, own: boolean) {
+  const text = edited ? printable(edited) : '';
+  if (!text || own) return;
+  const figures = ledgerOf(text, n.facts, [...n.sentences, ...n.left], casework).unsupported.map((l) => l.text);
+  if (!figures.length) return;
+  throw conflict(`${figures.length === 1 ? 'One figure in the edited text is' : `${figures.length} figures in the edited text are`} not in the record: ${figures.join(', ')}.`, 'unsupported_figures', { figures });
+}
 
 /**
  * Whom a report is about and which units it reads. A read of another Marine is written to each unit's access log
@@ -317,6 +334,7 @@ miscRouter.get('/reports/analysis.pdf', wrap(async (req, res) => {
       stillReportable(req.ctx, turn, userId, unitIds);
       const report = buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track });
       const base = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
+      figuresHold(base.narrative, q.narrative, base.casework, q.own_figures === '1');
       // Its handling line is the one every report carries (ADR-0020).
       await spool.write(await renderAnalysisPdf({ report, narrative: withEdits(base.narrative, q.narrative), pkg: base.pkg, classification: req.ctx.runtime.reportMarking }));
       return {
@@ -336,6 +354,7 @@ miscRouter.get('/reports/pdf', wrap(async (req, res) => {
       stillReportable(req.ctx, turn, userId, unitIds);
       const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
       const title = `${report.track === 'fitrep' ? 'FITREP' : 'JEPES'} input`;
+      figuresHold(report.narrative, q.narrative, report.casework, q.own_figures === '1');
       await spool.write(await renderReportPdf({
         title, subject: report.subject, unitLine: report.units.map((u) => u.short_name || u.name).join(', '), period: report.label, track: report.track,
         generatedAt: report.generatedAt, narrative: withEdits(report.narrative, q.narrative), pkg: report.pkg, metrics: report.metrics, counts: report.counts, awards: report.awards, trainings: report.trainings, worksheet: report.worksheet,

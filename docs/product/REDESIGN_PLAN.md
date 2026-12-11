@@ -114,7 +114,8 @@ never the reporting chain's marks or Section I, and that stays.
    member entries and the reason. Nothing is merged until the person accepts it.
 3. Statements written from a theme's facts with action, scope and measured effect, with opening verbs varied across
    the text and adjectives kept to what an entry supports.
-4. The ledger and its check, run on every edit and before every export.
+4. The ledger and its check, run on every edit and before every export. **Landed first** (`shared/writer/ledger.ts`,
+   `docs/product/NARRATIVE_WRITER.md`): every later step, and any draft from AI, is held to it.
 5. The review screen: sources, proposed groups, statements with alternatives, the ledger, and export.
 6. Where a deployment has AI on, the gateway may draft alternatives from the facts alone. The same ledger check runs
    on what it returns, and a draft with an unsupported figure or claim is not offered. With AI off the writer is whole.

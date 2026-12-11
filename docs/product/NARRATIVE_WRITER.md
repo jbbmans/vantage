@@ -82,6 +82,29 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
    every other line is read as a sentence, end mark or not. Density, Format, Length and Spell out acronyms wait while
    an edit stands, since they rewrite the text it is read against.
 
+## The ledger of figures
+
+`shared/writer/ledger.ts` reads a text, the writer's own or one edited by hand, and lists every figure it states with
+the entries the figure comes from (`ledgerOf`). The studio shows the list beside the text.
+
+- **A figure** is a dollar amount, a percentage or a count, in digits or in words up to ninety-nine. Dates, years,
+  times of day, codes ("MOS 3451", "FY26", "S-4", a document number) and references are not figures.
+- **It is supported** when an entry states it (its quantity, its dollars, its people, or a figure in its own words);
+  when the writer wrote it in a sentence of its own, which names the entries it added up; when entries of one kind add
+  up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one of
+  the case-history counts.
+- **Rounding.** A figure is held to its own rounding and no looser: $41,806.12 may be written "$41,806" or "$41.8K",
+  and "$41.9K" is another figure. A figure the writer rounded may not be written out as if it were exact.
+- **The PDF.** A hand edit that states a figure nothing supports is refused by both PDFs (409, `unsupported_figures`,
+  with each figure named) until the request carries the author's word that the figures are theirs (`own_figures=1`).
+  The studio asks, naming them. The writer's own text is never refused: every figure in it is traced.
+- **What it does not check:** that the thing counted is the same thing (a typed "5 Marines" passes on an entry's
+  "5 courses", which is why the list shows the entry), numbers in words from one hundred up, and a total of part of a
+  group typed by hand, which is named so the author can confirm it.
+- **Tests:** `tests/server/ledger.test.ts`, with 240 texts from seeded records in both formats and densities in which
+  the writer states no figure the ledger cannot trace, and over 99 in 100 trace to the entries without the writer's
+  own word for what it added up.
+
 ## Where it is used
 
 - `shared/narrative.ts` (`composeNarrative`) is the entry point for every caller.

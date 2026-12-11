@@ -1,0 +1,148 @@
+import type { CaseWork, Sentence } from './compose.ts';
+import { unitIdentity, type Fact } from './facts.ts';
+
+/**
+ * The ledger of figures (docs/product/REDESIGN_PLAN.md, part 3): every figure a text states, each with the entries it
+ * comes from, or marked as one nothing in the record supports. It reads the text as written, so it serves the writer's
+ * own text, a hand edit and a draft from anywhere else alike. Pure: no clock, no database.
+ *
+ * A figure is supported when an entry states it (its quantity, its dollars, its people, or a figure in its own words);
+ * when the writer wrote it in a sentence of its own, which says which entries it added up; when entries of one kind
+ * add up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one
+ * of the case-history counts. A figure the text rounds ("$48.3K") is held to its own rounding and no looser.
+ */
+export type FigureKind = 'money' | 'percent' | 'count';
+
+/** A figure as a text states it. `slack` is how far a source may stand from it: what the text's own rounding hides. */
+export interface Figure { text: string; at: number; kind: FigureKind; value: number; slack: number }
+
+export interface LedgerLine extends Figure {
+  how: 'entry' | 'total' | 'casework' | 'none';
+  /** The entries it comes from; none for a case-history count or a figure nothing supports. */
+  sources: string[];
+  /** For a total, what adds up to it: "ULOs across 3 entries". */
+  of?: string;
+}
+
+export interface Ledger { lines: LedgerLine[]; unsupported: LedgerLine[] }
+
+const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, billion: 1e9 };
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const INTEGER = '(\\d{1,3}(?:,\\d{3})+|\\d+)';
+const MONEY = new RegExp(`\\$\\s?${INTEGER}(\\.\\d+)?(?:\\s?(k|mm|m|b|thousand|million|billion)\\b)?`, 'gi');
+const PERCENT = new RegExp(`(?<![\\w$.,/:-])${INTEGER}(\\.\\d+)?\\s?(?:%|percent\\b)`, 'gi');
+// A colon shuts a number out only inside a time ("08:30"): "including 30: cleared the backlog" states a count.
+const NUMBER = new RegExp(`(?<![\\w$.,/-])(?<!\\d:)${INTEGER}(\\.\\d+)?(?![\\w/-]|:\\d|,\\d|\\.\\d|\\s?%|\\s?percent\\b)`, 'g');
+const ONES: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+const TEENS: Record<string, number> = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+// A number in words counts something only when a word follows it: "thirty ULOs", not "one-on-one" or "two-way".
+const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object.keys(ONES).join('|')}))?|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
+/** A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count. */
+const NAMED = new RegExp(`(?:\\b(?:fy|cy|mos|pmos|bmos|nmos|fmos|bldg|building|room|rm|section|para|paragraph|phase|class|series|group|order|mco|navmc|secnavinst|form|appendix|chapter|enclosure|encl|annex|tab|line|lot|number|page|step|item|version|maradmin|almar|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
+const DATE_AFTER = new RegExp(`^\\s*${MONTH}\\b`, 'i');
+const CLOCK = /^(?:[01]\d|2[0-3])[0-5]\d$/;
+const TIME_BEFORE = /(?:\b(?:at|by|from|until|till|before|after|between|through|thru)\s+|\b\d{1,2}:?\d{2}\s+(?:and|to)\s+)$/i;
+
+const numberOf = (int: string, frac?: string) => Number(int.replace(/,/g, '') + (frac || ''));
+const half = (frac?: string) => 0.5 * 10 ** -(frac ? frac.length - 1 : 0);
+
+/** Every figure a text states: dollars, percentages and counts. Dates, years, times, codes and references are not figures. */
+export function figuresIn(text: string): Figure[] {
+  const out: Figure[] = [];
+  const taken: Array<[number, number]> = [];
+  for (const m of text.matchAll(MONEY)) {
+    const scale = m[3] ? SCALE[m[3].toLowerCase()] : 1;
+    // Whole dollars may stand for cents rounded away; a scaled figure for everything under its last place.
+    out.push({ text: m[0], at: m.index, kind: 'money', value: numberOf(m[1], m[2]) * scale, slack: half(m[2]) * scale });
+    taken.push([m.index, m.index + m[0].length]);
+  }
+  for (const m of text.matchAll(PERCENT)) {
+    out.push({ text: m[0], at: m.index, kind: 'percent', value: numberOf(m[1], m[2]), slack: half(m[2]) });
+    taken.push([m.index, m.index + m[0].length]);
+  }
+  for (const m of text.matchAll(NUMBER)) {
+    const at = m.index;
+    const end = at + m[0].length;
+    if (taken.some(([a, b]) => at < b && end > a)) continue;
+    // A time or a code ("0800"), a year, a name ("MOS 3451", "FY 26", "Dec 11") or a day before its month ("11 DEC").
+    if (m[1].length > 1 && m[1].startsWith('0')) continue;
+    if (!m[2] && /^(?:19|20)\d\d$/.test(m[1])) continue;
+    const before = text.slice(Math.max(0, at - 24), at);
+    if (NAMED.test(before) || DATE_AFTER.test(text.slice(end, end + 12))) continue;
+    // A time of day written as four digits: "by 1600", "0800 to 1600".
+    if (!m[2] && CLOCK.test(m[1]) && TIME_BEFORE.test(before)) continue;
+    out.push({ text: m[0], at, kind: 'count', value: numberOf(m[1], m[2]), slack: m[2] ? half(m[2]) : 0 });
+  }
+  for (const m of text.matchAll(WORDS)) {
+    const value = m[1] ? TENS[m[1].toLowerCase()] + (m[2] ? ONES[m[2].toLowerCase()] : 0) : (ONES[m[3].toLowerCase()] ?? TEENS[m[3].toLowerCase()]);
+    out.push({ text: m[0], at: m.index, kind: 'count', value, slack: 0 });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/** A figure the record states, and under what it may be added to others of its kind. */
+interface Stated { kind: FigureKind; value: number; sources: string[]; area: string; verb: string | null; sum?: string; label?: string }
+
+function statedBy(f: Fact): Stated[] {
+  const base = { sources: f.sources, area: f.area, verb: f.verb?.lemma ?? null };
+  const out: Stated[] = [];
+  if (f.quantity) {
+    const percent = /^%|^percent/i.test(f.quantity.unit);
+    out.push({ ...base, kind: percent ? 'percent' : 'count', value: f.quantity.n, ...(percent ? {} : { sum: `unit:${unitIdentity(f.quantity.unit)}`, label: f.quantity.unit }) });
+  }
+  if (f.money) out.push({ ...base, kind: 'money', value: f.money.amount, ...(f.money.summable && f.money.type ? { sum: `money:${f.money.type}`, label: 'dollars' } : {}) });
+  if (f.people) out.push({ ...base, kind: 'count', value: f.people });
+  // What the entry says in its own words: "cut processing time 40 percent", "briefed 14 Marines".
+  for (const words of [f.rest, f.result, f.purpose]) for (const g of figuresIn(words || '')) out.push({ ...base, kind: g.kind, value: g.value });
+  return out;
+}
+
+interface Total { kind: FigureKind; value: number; sources: string[]; of: string }
+
+/** The totals the record supports: like figures across every entry, across one area, and across one verb. */
+function totalsOf(stated: Stated[]): Total[] {
+  const sets = new Map<string, Stated[]>();
+  for (const s of stated) {
+    if (!s.sum) continue;
+    for (const key of [s.sum, `${s.sum}|area:${s.area}`, ...(s.verb ? [`${s.sum}|verb:${s.verb}`] : [])]) sets.set(key, [...(sets.get(key) || []), s]);
+  }
+  const out: Total[] = [];
+  for (const members of sets.values()) {
+    if (members.length < 2) continue;
+    const value = Math.round(members.reduce((n, m) => n + m.value, 0) * 100) / 100;
+    out.push({ kind: members[0].kind, value, sources: [...new Set(members.flatMap((m) => m.sources))], of: `${members[0].label} across ${members.length} entries` });
+  }
+  // The narrowest first, so a figure is credited to the fewest entries that add up to it.
+  return out.sort((a, b) => a.sources.length - b.sources.length);
+}
+
+/** What the writer itself wrote: a figure in one of its sentences comes from that sentence's entries. */
+type Written = Pick<Sentence, 'text' | 'sources' | 'covers' | 'kind'>;
+
+/**
+ * The ledger of a text against the record it was written from. `written` is the writer's own sentences, those it used
+ * and those it left out, so a total the writer added up is credited to the entries it added.
+ */
+export function ledgerOf(text: string, facts: readonly Fact[], written: readonly Written[] = [], casework?: CaseWork | null): Ledger {
+  const stated = facts.flatMap(statedBy);
+  const totals = totalsOf(stated);
+  const wrote = written.flatMap((s) => figuresIn(s.text).map((f) => ({ ...f, sentence: s })));
+  const near = (f: Figure, value: number) => Math.abs(f.value - value) <= f.slack + 1e-9;
+  const cases = casework ? [casework.researched, casework.verified, casework.resolved].filter((n) => n > 0) : [];
+  const lines = figuresIn(text).map((f): LedgerLine => {
+    const own = stated.filter((s) => s.kind === f.kind && near(f, s.value));
+    if (own.length) return { ...f, how: 'entry', sources: [...new Set(own.flatMap((s) => s.sources))] };
+    // The writer's own figure, as rounded as the writer wrote it or more: "$48,300" does not pass for its "$48.3K".
+    const mine = wrote.find((w) => w.kind === f.kind && near(f, w.value) && f.slack >= w.slack - 1e-9);
+    if (mine?.sentence.kind === 'casework') return { ...f, how: 'casework', sources: [] };
+    if (mine) return mine.sentence.covers.length > 1
+      ? { ...f, how: 'total', sources: mine.sentence.sources, of: `${mine.sentence.covers.length} entries the writer added up` }
+      : { ...f, how: 'entry', sources: mine.sentence.sources };
+    const total = totals.find((t) => t.kind === f.kind && near(f, t.value));
+    if (total) return { ...f, how: 'total', sources: total.sources, of: total.of };
+    if (f.kind === 'count' && cases.some((n) => near(f, n))) return { ...f, how: 'casework', sources: [] };
+    return { ...f, how: 'none', sources: [] };
+  });
+  return { lines, unsupported: lines.filter((l) => l.how === 'none') };
+}
