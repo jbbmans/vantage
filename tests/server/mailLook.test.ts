@@ -5,7 +5,7 @@ import { MAIL_SAMPLES, SAMPLE_MARKING } from './mailSamples.ts';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { MAIL_KINDS } from '../../server/services/email.ts';
 
-// The one look every message wears (ADR-0048): dress blues, nothing fetched when it opens, and as readable in a dark
+// The one look every message wears (ADR-0048, ADR-0065): Paper, nothing fetched when it opens, and as readable in a dark
 // inbox as in a light one.
 
 type Rgb = [number, number, number];
@@ -26,8 +26,6 @@ test('the seven messages are the seven kinds the mailer knows', () => {
   assert.equal(KINDS.length, 7);
 });
 
-/** The masthead, which stands on the frame's navy in both schemes: everything from its cell to the end of the piping. */
-const MASTHEAD = /<tr><td class="v-pad" bgcolor="#0C1930"[\s\S]*?<\/table><\/td><\/tr>/;
 /** The rules inside the dark-mode media query, and none after it. */
 const mediaBlock = (html: string) => html.match(/@media \(prefers-color-scheme: dark\) \{\n([\s\S]*?)\n {2}\}\n/)?.[1] ?? '';
 
@@ -68,16 +66,10 @@ for (const kind of KINDS) {
     const textClasses = new Set(['v-ink', 'v-ink2', 'v-ink3', 'v-good', 'v-warn', 'v-bad', 'v-link', 'v-btn']);
     const groundClasses = new Set(['v-bg', 'v-card', 'v-panel', 'v-btn-cell']);
     const borderClasses = new Set(['v-card', 'v-panel', 'v-rule', 'v-note']);
-    // What stands on the masthead keeps the frame's colours in both schemes, as the app's frame does; it is checked
-    // apart, and everything else must name its colour by a class.
-    const masthead = body(html).match(MASTHEAD)?.[0] ?? '';
-    assert.ok(masthead.includes('<h1'), `${kind}: the masthead holds the title`);
-    const frame = new Set(Object.values(MAIL_PALETTE.frame).map((c) => c.toLowerCase()));
-    for (const t of tags(masthead)) {
-      const style = t.attrs.match(/\bstyle="([^"]*)"/)?.[1] || '';
-      for (const m of style.matchAll(/(?:^|;)(?:color|background-color):(#[0-9a-f]{6})/gi)) assert.ok(frame.has(m[1].toLowerCase()), `${kind}: the masthead uses ${m[1]}, not a frame colour`);
-    }
-    for (const t of tags(body(html).replace(MASTHEAD, ''))) {
+    // There is no frame that keeps its colours in both schemes: the wordmark and the title included, every element
+    // names its colour by a class.
+    assert.match(body(html), /<td class="v-card v-pad"[^>]*>\s*(?:<p class="v-ink3"[^>]*>[^<]*<\/p>\s*)?<h1 class="v-ink v-title"/, `${kind}: the card opens with the title`);
+    for (const t of tags(body(html))) {
       const classes = classesOf(t.attrs);
       for (const c of classes) assert.ok(known.has(c), `${kind}: ${c} has no rule`);
       const style = t.attrs.match(/\bstyle="([^"]*)"/)?.[1] || '';
@@ -85,12 +77,12 @@ for (const kind of KINDS) {
       const color = style.match(/(?:^|;)color:(#[0-9a-f]{6})/i)?.[1];
       if (color) assert.ok(classes.some((c) => textClasses.has(c)), `${kind}: <${t.name}> sets color ${color} with no class for dark mode`);
       const ground = style.match(/background-color:(#[0-9a-f]{6})/i)?.[1];
-      // The short gold rule over a figure is the frame's gold in both schemes, as the piping is.
-      if (ground && ground.toLowerCase() !== MAIL_PALETTE.frame.gold.toLowerCase()) assert.ok(classes.some((c) => groundClasses.has(c)), `${kind}: <${t.name}> sets background ${ground} with no class for dark mode`);
+      if (ground) assert.ok(classes.some((c) => groundClasses.has(c)), `${kind}: <${t.name}> sets background ${ground} with no class for dark mode`);
       const border = style.match(/border(?:-(?:top|right|bottom|left))?:\d+px solid (#[0-9a-f]{6})/i)?.[1];
-      // The note's gold rule is the frame's gold in both schemes, and v-note says so.
       if (border) assert.ok(classes.some((c) => borderClasses.has(c)), `${kind}: <${t.name}> sets border ${border} with no class for dark mode`);
     }
+    // Nothing of the old dress blues is left: no navy, gold or scarlet, and no serif.
+    assert.doesNotMatch(html, /#0C1930|#DEB248|#BA0C2F|Iowan|Georgia/i, `${kind} still wears dress blues`);
     // Each rule is in the media query and again for Outlook.com's dark mode.
     const media = mediaBlock(html);
     assert.ok(media, `${kind} has the dark media query`);
@@ -127,9 +119,10 @@ test('every colour pair reads at 4.5:1 or better, light and dark', () => {
       assert.ok(ratio >= 4.5, `${scheme}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
     }
   }
-  const F = MAIL_PALETTE.frame;
-  for (const [name, color] of [['white', F.ink], ['gold', F.gold]] as const) {
-    assert.ok(contrast(color, F.ground) >= 4.5, `${name} on the masthead navy is ${contrast(color, F.ground).toFixed(2)}:1`);
+  // The note's rule and the card's edge only need to be seen, at 3:1 for the rule against the card it marks.
+  for (const scheme of ['light', 'dark'] as const) {
+    const s = MAIL_PALETTE[scheme];
+    assert.ok(contrast(s.accent, s.panel) >= 3, `${scheme}: the note's rule is ${contrast(s.accent, s.panel).toFixed(2)}:1`);
   }
 });
 
@@ -172,7 +165,8 @@ function inTheLook(kind: string) {
   const mail = [...app.ctx.mailer.outbox].reverse().find((m) => m.kind === kind);
   assert.ok(mail, `a ${kind} message was sent`);
   assert.match(mail.html, /aria-roledescription="email"/, `${kind} wears the layout`);
-  assert.match(mail.html, /#0C1930/, `${kind} has the navy masthead`);
+  assert.match(mail.html, new RegExp(`<body class="v-bg" style="[^"]*background-color:${MAIL_PALETTE.light.paper}"`), `${kind} is on the Paper ground`);
+  assert.match(mail.html, /<h1 class="v-ink v-title"/, `${kind} has the title in the card`);
   assert.doesNotMatch(mail.html, /<img\b|url\(|<link\b/i, `${kind} fetches nothing`);
   assert.match(mail.text, /\n-- \n/);
   return mail;

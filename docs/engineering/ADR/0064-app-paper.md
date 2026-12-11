@@ -42,6 +42,6 @@ without a change of style.
   `theme-color` and the install manifest are white (`#191919` in the dark theme), and the documents preload Figtree in
   place of Geist. Geist stays only in `scripts/icons.mjs`, which draws the icons and the link-preview card.
 - Printed reports and the counseling worksheet are unchanged: they keep paper's own colours (ADR-0033).
-- Email (ADR-0048) and the published films (ADR-0061) still wear dress blues until they are redone; the films show the
-  application's earlier look until they are recorded again.
+- Email (ADR-0048) took the same look the next day ([ADR-0065](0065-email-paper.md)). The published films (ADR-0061)
+  still show the application's earlier look until they are recorded again.
 - `docs/design/DESIGN_SYSTEM.md` and `docs/brand-2026.md` describe the look as it now is.
