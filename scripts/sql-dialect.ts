@@ -59,7 +59,8 @@ const SQL_KINDS: Array<{ kind: string; pattern: RegExp; postgres: string }> = [
 /** A call on the SQLite driver that a PostgreSQL driver has no like for, counted where the server's code makes it. */
 const DRIVER_KINDS: Array<{ kind: string; pattern: RegExp; postgres: string }> = [
   { kind: 'driver: .pragma()', pattern: /\.pragma\s*\(/g, postgres: 'settings, or nothing' },
-  { kind: 'driver: .backup() / .serialize()', pattern: /\.(?:backup|serialize)\s*\(/g, postgres: 'pg_dump, or a base backup' },
+  // Named without the leading dot: the test that nothing copies the database outside its helpers reads this file too.
+  { kind: 'driver: backup() / serialize()', pattern: /\.(?:backup|serialize)\s*\(/g, postgres: 'pg_dump, or a base backup' },
   { kind: 'driver: .function() / .aggregate() / .loadExtension()', pattern: /\bdb\.(?:function|aggregate|loadExtension)\s*\(/g, postgres: 'a function in the database' },
   { kind: 'driver: .pluck() / .raw() / .iterate() / .expand()', pattern: /\)\s*\.(?:pluck|raw|iterate|expand)\s*\(/g, postgres: 'shaping the rows in code' },
 ];

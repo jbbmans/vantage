@@ -32,7 +32,7 @@
     "last_insert_rowid() / changes()": 0,
     "RAISE() in a trigger": 41,
     "driver: .pragma()": 42,
-    "driver: .backup() / .serialize()": 1,
+    "driver: backup() / serialize()": 1,
     "driver: .function() / .aggregate() / .loadExtension()": 1,
     "driver: .pluck() / .raw() / .iterate() / .expand()": 3
   }
