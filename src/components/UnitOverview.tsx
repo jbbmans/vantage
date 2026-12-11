@@ -130,7 +130,7 @@ export function UnitOverviewPanel({ unitId }: { unitId: string }) {
           <div className="divide-y divide-line">
             {byTeam.map(([team, people]) => (
               <div key={team}>
-                {whole && <p className="bg-surface-2/60 px-4 py-1.5 text-2xs font-semibold uppercase tracking-[0.12em] text-ink-3">{team} · {people.length}</p>}
+                {whole && <p className="bg-surface-2/60 px-4 py-1.5 text-xs font-semibold text-ink-3">{team} · {people.length}</p>}
                 <ul className="stagger grid grid-cols-1 sm:grid-cols-2">
                   {people.map((p, i) => (
                     <li key={p.id} className="flex items-center gap-2.5 px-4 py-2" style={{ '--i': i } as React.CSSProperties}>

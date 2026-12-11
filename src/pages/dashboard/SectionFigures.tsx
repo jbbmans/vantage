@@ -87,7 +87,7 @@ function ProcedureLedger({ rows }: { rows: Array<{ key: string; short: string; t
         {rows.map((r) => (
           <li key={r.key}>
             <Link to={`/work?procedure=${encodeURIComponent(r.key)}`} title={r.title} className="group block h-full px-4 py-3 transition-colors hover:bg-surface-2">
-              <span className="block truncate text-xs font-semibold uppercase tracking-wider text-ink-3 group-hover:text-accent">{r.short}</span>
+              <span className="block truncate text-xs font-semibold text-ink-3 group-hover:text-accent">{r.short}</span>
               <span className="stat-value mt-1 block text-[26px]"><CountUp value={r.open} /></span>
               <span className="mt-0.5 block text-2xs leading-snug text-ink-3">
                 {[r.unassigned && `${r.unassigned} unclaimed`, r.blocked && `${r.blocked} blocked`, r.overdue && `${r.overdue} overdue`].filter(Boolean).join(' · ') || 'all in hand'}

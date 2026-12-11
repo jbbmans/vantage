@@ -8,8 +8,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F5F8FC",
-  "theme_color": "#0B2D5B",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "categories": ["business", "productivity"],
   "icons": [
     { "src": "/favicon.svg?v=__ICONS__", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },

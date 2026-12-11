@@ -58,7 +58,7 @@ export function EvidencePanel({ events }: { events: CaseEvent[] }) {
           const seen = examined(g.field);
           return (
             <li key={g.key}>
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-3">
+              <p className="flex items-center gap-2 text-xs font-semibold text-ink-3">
                 {seen.length ? <CheckCircle2 className="h-3.5 w-3.5 text-good" aria-hidden /> : <CircleDashed className="h-3.5 w-3.5" aria-hidden />}{g.label}
               </p>
               <ul className="mt-1.5 space-y-1 pl-5">{m.ksd[g.key].map((doc) => <li key={doc} className="text-sm text-ink-2">{doc}</li>)}</ul>

@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-10',
+    title: 'The app and both consoles in the new look',
+    items: [
+      'The app, the Unit Manager console, the Vantage Administrator console and the sign-in page now look like the new public pages: white pages, a quiet grey sidebar, one blue for what you can do, and the same typeface throughout.',
+      'Light and dark, density and every colour choice under Settings, Appearance work as before. Printed reports and the counseling worksheet are unchanged.',
+    ],
+  },
+  {
+    date: '2026-12-10',
     title: 'A new mark, and new public pages',
     items: [
       'Vantage has a new mark: a V with a blue sight at its centre, on the sign-in page, in the app, on every PDF and as the browser icon.',

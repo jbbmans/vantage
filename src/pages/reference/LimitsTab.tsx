@@ -9,12 +9,11 @@ export function LimitsTab() {
   return (
     <div className="space-y-5">
       <section className="card overflow-hidden">
-        <div className="relative bg-deep px-6 py-7 text-white">
-          <div className="pointer-events-none absolute inset-0 [background:radial-gradient(80%_120%_at_100%_0%,rgb(var(--accent)/.35),transparent_60%)]" aria-hidden />
-          <p className="relative text-2xs font-semibold uppercase tracking-[0.14em] text-white/60">Source</p>
-          <h2 className="relative mt-2 text-2xl font-semibold tracking-[-0.025em]">{FMRAC_SOURCE.title}</h2>
-          <p className="relative mt-1 text-sm text-white/70">{FMRAC_SOURCE.subtitle}. {FMRAC_SOURCE.basis} {FMRAC_SOURCE.edition}.</p>
-          <p className="relative mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs text-white/80 ring-1 ring-white/15">{FMRAC_SOURCE.marking}</p>
+        <div className="border-b border-line bg-surface-2 px-6 py-6">
+          <p className="text-xs font-semibold text-ink-3">Source</p>
+          <h2 className="mt-1.5 text-2xl font-bold tracking-[-0.025em] text-ink">{FMRAC_SOURCE.title}</h2>
+          <p className="mt-1 text-sm text-ink-2">{FMRAC_SOURCE.subtitle}. {FMRAC_SOURCE.basis} {FMRAC_SOURCE.edition}.</p>
+          <p className="mt-3 inline-flex rounded-md bg-surface px-2.5 py-1 text-xs font-medium text-ink-2 ring-1 ring-inset ring-line">{FMRAC_SOURCE.marking}</p>
         </div>
         <div className="p-6">
           <p className="text-sm leading-relaxed text-ink-2">{FMRAC_SOURCE.scope}</p>

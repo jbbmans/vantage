@@ -20,7 +20,7 @@ export function AccountMenu({ trigger, identity, user, who, view, demo, theme, n
       <MenuTrigger asChild>{trigger}</MenuTrigger>
       <MenuContent>
         <div className="mb-1 flex items-center gap-2.5 border-b border-line px-2.5 pb-2.5 pt-1.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] bg-rail-active text-xs font-semibold text-white">{initials(user?.first_name, user?.last_name)}</span>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-ink">{initials(user?.first_name, user?.last_name)}</span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold text-ink">{who}</span>
             <span className="block truncate text-xs text-ink-3">{view ? `${roleLine(identity, view)} · ${viewLabel(view)}` : 'No unit yet'}</span>

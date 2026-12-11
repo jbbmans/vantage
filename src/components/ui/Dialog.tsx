@@ -17,7 +17,8 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-deep/55 backdrop-blur-[3px] data-[state=open]:animate-fade-in" />
         <DialogPrimitive.Content aria-labelledby={titleId} aria-describedby={description ? undefined : ''} className={cn(
-          'fixed z-50 flex flex-col overflow-hidden bg-surface shadow-modal focus:outline-none',
+          // Clipped, never scrolled itself: only the body scrolls, and what is below its fold still counts as on the page.
+          'fixed z-50 flex flex-col overflow-clip bg-surface shadow-modal focus:outline-none',
           drawer
             ? 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl data-[state=open]:animate-slide-up sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[min(46vw,600px)] sm:rounded-none sm:rounded-l-2xl sm:data-[state=open]:animate-slide-in-right'
             : cn('inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl data-[state=open]:animate-slide-up sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[88vh] sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:data-[state=open]:animate-modal-in', widths[size]),

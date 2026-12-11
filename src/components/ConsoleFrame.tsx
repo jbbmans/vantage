@@ -132,7 +132,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
   const who = [identity.user.rank?.abbr, identity.user.first_name, identity.user.last_name].filter(Boolean).join(' ');
   const to = (s: ConsoleSection) => `${prefix}/${s.path}`.replace(/\/$/, '') || '/';
   const link = (s: ConsoleSection, rail: boolean) => (
-    <NavLink key={s.path} to={to(s)} end className={({ isActive }) => cn(rail ? 'nav-item' : 'shrink-0 rounded-full px-3 py-1.5 text-sm text-ink-2 ring-1 ring-line', !rail && isActive && 'bg-accent text-accent-ink ring-accent')}>
+    <NavLink key={s.path} to={to(s)} end className={({ isActive }) => cn(rail ? 'nav-item' : 'relative shrink-0 whitespace-nowrap pb-2.5 pt-1 text-sm font-medium text-ink-3 transition-colors hover:text-ink', !rail && isActive && 'text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink')}>
       {rail && <s.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />}
       <span className="truncate">{s.label}</span>
     </NavLink>
@@ -141,33 +141,33 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
   return (
     <div className="flex min-h-[100dvh] bg-canvas">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
-      <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-r border-white/[.06] bg-rail lg:flex" aria-label={railLabel}>
+      <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-r border-line bg-rail lg:flex" aria-label={railLabel}>
         <div className="flex h-[60px] shrink-0 items-center gap-2 px-5">
-          <Logo size={24} reversed />
-          <span className="whitespace-nowrap rounded-sm bg-white/10 px-1.5 py-1 text-[10px] font-semibold uppercase leading-none tracking-wider text-white/80">{badge}</span>
+          <Logo size={24} />
+          <span className="whitespace-nowrap rounded-md bg-rail-active px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-ink-2">{badge}</span>
         </div>
-        {context && <div className="px-3 pb-3">{context}</div>}
-        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2" aria-label="Sections">{shown.map((s) => link(s, true))}</nav>
-        <div className="border-t border-white/[.06] p-3">
-          <p className="truncate px-2.5 text-sm font-medium text-white">{who}</p>
-          <p className="truncate px-2.5 pb-2 text-xs text-white/50">{identity.user.username}</p>
+        {context && <div className="px-2 pb-2">{context}</div>}
+        <nav className="flex flex-1 flex-col gap-px overflow-y-auto px-2 py-2" aria-label="Sections">{shown.map((s) => link(s, true))}</nav>
+        <div className="border-t border-line p-2">
+          <p className="truncate px-2.5 pt-1 text-sm font-semibold text-ink">{who}</p>
+          <p className="truncate px-2.5 pb-2 text-xs text-ink-3">{identity.user.username}</p>
           <a href={appHref('/')} className="nav-item"><ArrowUpRight className="h-[18px] w-[18px]" strokeWidth={1.6} /><span>Open the app</span></a>
           <button type="button" onClick={() => signOutOfConsole()} className="nav-item w-full"><LogOut className="h-[18px] w-[18px]" strokeWidth={1.6} /><span>Sign out</span></button>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-[60px] items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur lg:px-8">
-          <span className="flex items-center gap-2 lg:hidden"><Logo size={22} /><span className="text-xs font-semibold uppercase tracking-wider text-ink-3">{badge}</span></span>
+        <header className="sticky top-0 z-10 flex h-[60px] items-center gap-3 border-b border-line bg-frame px-4 lg:px-8">
+          <span className="flex items-center gap-2 lg:hidden"><Logo size={22} /><span className="text-xs font-semibold text-ink-3">{badge}</span></span>
           <span className="hidden min-w-0 truncate text-sm text-ink-3 lg:inline">{headerLabel}</span>
           <div className="ml-auto flex items-center gap-1.5">
-            <button type="button" onClick={toggleTheme} className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}>{theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
-            <a href={appHref('/')} className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink lg:hidden" aria-label="Open the app"><ArrowUpRight className="h-4 w-4" /></a>
-            <button type="button" onClick={() => signOutOfConsole()} className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink lg:hidden" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
+            <button type="button" onClick={toggleTheme} className="rounded-md p-2 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}>{theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
+            <a href={appHref('/')} className="rounded-md p-2 text-ink-3 hover:bg-surface-2 hover:text-ink lg:hidden" aria-label="Open the app"><ArrowUpRight className="h-4 w-4" /></a>
+            <button type="button" onClick={() => signOutOfConsole()} className="rounded-md p-2 text-ink-3 hover:bg-surface-2 hover:text-ink lg:hidden" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
           </div>
         </header>
-        {context && <div className="border-b border-line bg-surface px-4 py-2 lg:hidden">{context}</div>}
-        <nav data-strip className="flex gap-2 overflow-x-auto border-b border-line bg-surface px-4 py-2 lg:hidden" aria-label="Sections">{shown.map((s) => link(s, false))}</nav>
+        {context && <div className="border-b border-line bg-canvas px-4 py-2 lg:hidden">{context}</div>}
+        <nav data-strip className="flex gap-5 overflow-x-auto border-b border-line bg-canvas px-4 pt-2 [scrollbar-width:none] lg:hidden" aria-label="Sections">{shown.map((s) => link(s, false))}</nav>
         {banner}
 
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-16 pt-7 outline-none sm:px-6 lg:px-10 lg:pt-10"><div className="page">

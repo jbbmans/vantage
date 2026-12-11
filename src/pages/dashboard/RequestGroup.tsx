@@ -12,7 +12,7 @@ const REQUESTS_SHOWN = 5;
 const howMany = (n: number) => (n >= REQUESTS_LISTED ? `${REQUESTS_LISTED} or more` : String(n));
 
 export function SubHead({ id, children }: { id?: string; children: React.ReactNode }) {
-  return <h3 id={id} className="px-4 pb-1 pt-3 text-2xs font-semibold uppercase tracking-[0.12em] text-ink-3">{children}</h3>;
+  return <h3 id={id} className="px-4 pb-1 pt-3 text-xs font-semibold text-ink-3">{children}</h3>;
 }
 
 /** The questions and review requests the person asked that can still be answered: they wait on someone else. */

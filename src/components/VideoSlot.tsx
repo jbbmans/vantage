@@ -26,7 +26,7 @@ export default function VideoSlotCard({ slot, className }: { slot: Slot; classNa
             <span className="flex h-11 w-11 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-3">
               <VideoIcon className="h-5 w-5" aria-hidden />
             </span>
-            <span className="text-xs font-medium uppercase tracking-[0.12em] text-ink-3">Not recorded yet</span>
+            <span className="text-xs font-medium text-ink-3">Not recorded yet</span>
           </div>
         )}
       </div>

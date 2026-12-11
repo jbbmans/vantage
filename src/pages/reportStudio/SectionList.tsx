@@ -18,7 +18,7 @@ export function SectionList({ identity, clock, sections, setSections, chosen, ci
                 aria-label={`Section ${index + 1} heading`}
                 value={section.heading}
                 onChange={(e) => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, heading: e.target.value } : s)))}
-                className="w-full bg-transparent font-serif text-xl text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="w-full bg-transparent text-xl font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
             </span>
           }

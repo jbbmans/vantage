@@ -103,7 +103,7 @@ export function NotificationBell() {
           return (
             <li key={n.id}>
               <Link to={noticeHref(n)} onClick={(e) => follow(e, n)}
-                className={cn('flex w-full items-start gap-3 rounded-[4px] px-2.5 py-2.5 text-left transition-colors hover:bg-surface-2', !n.read_at && 'bg-accent-soft/50')}>
+                className={cn('flex w-full items-start gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors hover:bg-surface-2', !n.read_at && 'bg-accent-soft/50')}>
                 <span className={cn('mt-1.5 badge-dot shrink-0', n.read_at ? 'bg-line-strong' : 'bg-accent')} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-start gap-2">
@@ -131,10 +131,10 @@ export function NotificationBell() {
       <Popover.Root open={open} onOpenChange={(o) => { setOpen(o); if (o) refetch(); }}>
         <Popover.Trigger asChild>
           {/* 36px to the eye; its hit area reaches 44px, for a thumb. */}
-          <button type="button" className="relative flex h-9 w-9 items-center justify-center rounded-[4px] text-ink-2 transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-white/[.07] hover:text-ink" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} data-tutorial="notifications-bell">
+          <button type="button" className="relative flex h-9 w-9 items-center justify-center rounded-md text-ink-2 transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-surface-2 hover:text-ink" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} data-tutorial="notifications-bell">
             <Bell className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden />
-            {/* Attention, so scarlet: the signal colour, ringed in the bar's navy. */}
-            {unread > 0 && <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-[3px] bg-signal px-1 text-[10px] font-semibold text-signal-ink ring-2 ring-frame" aria-hidden>{unread > 9 ? '9+' : unread}</span>}
+            {/* Attention: the signal colour, ringed in the bar's own ground so it stands clear of the bell. */}
+            {unread > 0 && <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 text-[10px] font-semibold text-signal-ink ring-2 ring-frame" aria-hidden>{unread > 9 ? '9+' : unread}</span>}
           </button>
         </Popover.Trigger>
         <Popover.Portal>

@@ -359,7 +359,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
                 return narrative.format === 'bullets' ? (
                   <section key={a.area}>
                     {cfg.headings ? <h3 className="font-semibold">{cfg.headers[a.area] || a.area}</h3>
-                      : <p className="select-none font-sans text-2xs uppercase tracking-wide text-ink-3">{guide ? `Section ${guide.section} · ${guide.title}` : a.area}</p>}
+                      : <p className="select-none font-sans text-xs font-medium text-ink-3">{guide ? `Section ${guide.section} · ${guide.title}` : a.area}</p>}
                     <div className="mt-0.5 space-y-0.5">{a.sentences.map((s) => sentence(s, true))}</div>
                   </section>
                 ) : (

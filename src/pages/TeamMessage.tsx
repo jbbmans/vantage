@@ -34,7 +34,7 @@ export default function TeamMessage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow={`Message to ${m.unitLabel}`} title={m.subject} lede={`From ${m.senderName} to ${m.unitName} and every team beneath it, ${formatStamp(m.sentAt)}.`} />
-      <p className="text-2xs font-semibold uppercase tracking-wide text-ink-3">{m.marking}</p>
+      <p className="text-xs font-semibold text-ink-3">{m.marking}</p>
       <Panel title="Message">
         <div className="whitespace-pre-wrap text-base leading-relaxed text-ink [overflow-wrap:anywhere]">{m.body}</div>
       </Panel>

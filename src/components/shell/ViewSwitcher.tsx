@@ -34,31 +34,31 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
   const badge = (viewLabel(view) || identity?.instance.organizationName || 'V').replace(/^the\s+/i, '').slice(0, 3).toUpperCase();
   if (!views.length) {
     return (
-      <div className="mx-3 mb-3 mt-1 rounded-[5px] bg-white/[.03] p-1 ring-1 ring-white/[.08]">
-        <button type="button" onClick={() => navigate('/settings')} className="flex w-full items-center gap-2.5 rounded-[4px] bg-white/[.04] px-2.5 py-2 text-left hover:bg-white/[.08]">
-          <span className="min-w-0 flex-1"><span className="block truncate text-[11px] leading-tight text-white/55">{identity?.instance.organizationName || 'Workspace'}</span><span className="block truncate text-sm font-medium leading-tight text-white">No unit yet</span></span>
+      <div className="mx-2 mb-2">
+        <button type="button" onClick={() => navigate('/settings')} className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active">
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold leading-tight text-ink">No unit yet</span><span className="block truncate text-xs leading-tight text-ink-3">{identity?.instance.organizationName || 'Workspace'}</span></span>
         </button>
       </div>
     );
   }
   return (
-    <div className="mx-3 mb-3 mt-1 rounded-[5px] bg-white/[.03] p-1 ring-1 ring-white/[.08]">
+    <div className="mx-2 mb-2">
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger asChild>
           <button ref={trigger} type="button" aria-label={`Viewing ${viewLabel(view)}. Switch view`} aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
-            className="group flex w-full items-center gap-2.5 rounded-[4px] bg-white/[.04] px-2.5 py-2 text-left transition-colors hover:bg-white/[.08]">
-            <span key={view?.id} className="view-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-rail-active text-2xs font-semibold tracking-[0.06em] text-white ring-1 ring-inset ring-marker/45">{badge}</span>
+            className="group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active data-[state=open]:bg-rail-active">
+            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong">{badge}</span>
             <span key={`${view?.id}-label`} className="view-label min-w-0 flex-1">
-              <span className="block truncate text-[11px] leading-tight text-white/55">{caption}</span>
-              <span className="block truncate text-sm font-medium leading-tight text-white">{viewLabel(view)}</span>
+              <span className="block truncate text-sm font-semibold leading-tight text-ink">{viewLabel(view)}</span>
+              <span className="block truncate text-xs leading-tight text-ink-3">{caption}</span>
             </span>
-            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-white/40 transition-transform duration-300 group-hover:scale-110" aria-hidden />
+            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-ink-3 transition-transform duration-300 group-hover:scale-110" aria-hidden />
           </button>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content side={mobile ? 'bottom' : 'right'} align="start" sideOffset={mobile ? 6 : 14} collisionPadding={12} onOpenAutoFocus={(e) => { e.preventDefault(); list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus(); }}
             className="z-50 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-scale-in focus:outline-none">
-            <p className="px-2.5 pb-1.5 pt-1 text-2xs font-semibold uppercase tracking-[0.14em] text-ink-3">Views</p>
+            <p className="px-2.5 pb-1.5 pt-1 text-xs font-semibold text-ink-3">Views</p>
             <ul ref={list} onKeyDown={step} className="stagger max-h-[60vh] space-y-0.5 overflow-y-auto p-0.5" role="listbox" aria-label="Views">
               {views.map((v, i) => {
                 const kids = childCount(v.id);
@@ -68,7 +68,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
                     <button type="button" role="option" aria-selected={selected} onClick={() => { setView(v.id); setOpen(false); track('view.switched', { depth: Math.min(v.depth, 3), whole: kids > 0 }); }}
                       className={cn('flex w-full items-center gap-2.5 rounded-sm py-2 pr-2.5 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', selected && 'bg-accent-soft')}
                       style={{ paddingLeft: `${10 + v.depth * 18}px` }}>
-                      <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-sm', kids ? 'bg-deep text-white' : 'bg-surface-3 text-ink-2')}>
+                      <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md', kids ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-ink-2')}>
                         {kids ? <Building2 className="h-3.5 w-3.5" aria-hidden /> : <Users className="h-3.5 w-3.5" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">
