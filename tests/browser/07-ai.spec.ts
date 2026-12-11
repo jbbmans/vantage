@@ -51,12 +51,15 @@ test('the owner console shows the gateway key, discovers models, and can switch 
   await expect(page.getByRole('button', { name: 'Review my record' })).toBeVisible();
 });
 
-test('the reach check calls the gateway from the browser and reports the outcome', async ({ page }) => {
+test('the owner console offers only models that read the drafting rules', async ({ page }) => {
   await page.goto('/operator?tab=ai');
-  await page.getByLabel('GenAI.mil key for the reach check').fill('wrong-key');
-  await page.getByRole('button', { name: 'Test from this browser' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /rejected that key \(401\)/ })).toBeVisible();
-  await page.getByLabel('GenAI.mil key for the reach check').fill('browser-test-genai-key');
-  await page.getByRole('button', { name: 'Test from this browser' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /Reachable from this browser · 4 models/ })).toBeVisible();
+  await expect(page.getByLabel('GenAI.mil key for the reach check')).toHaveCount(0);
+  await page.getByLabel('Model id').fill('gemini-4-argon');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText(/gemini-4-argon is on the gateway's assist lane/)).toBeVisible();
+  await page.getByRole('button', { name: 'Discover' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('button', { name: '+ gemini-4-argon-withtools' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ gemini-4-argon', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Left out: gemini-4-argon, gemini-embedding-2.')).toBeVisible();
 });

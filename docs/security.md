@@ -529,7 +529,7 @@ An account is the person for a whole career; Unit Instances hold memberships to 
 ## Transport and browser
 
 - The Unit Manager console and the Vantage Administrator console can each have a host of their own (`VANTAGE_CONSOLE_URL`, `VANTAGE_ADMIN_URL`). On the console's host only people who hold an organization role can sign in, and on the Vantage Administrator console's only Vantage staff; each session cookie is its own host's, and each API answers on its own host alone, so a session stolen from the app can never reach either.
-- HTTPS only in production (every configured address must be `https://`), HSTS with preload, a strict CSP with hashed inline bootstrap and `connect-src` limited to this server and the GenAI.mil gateway (the Vantage Administrator console checks from the browser whether the gateway is reachable), `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`.
+- HTTPS only in production (every configured address must be `https://`), HSTS with preload, a strict CSP with hashed inline bootstrap and `connect-src` limited to this server (GenAI.mil takes no calls from a page; only the server reaches it), `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`.
 - CSRF: state-changing requests must carry `x-vantage-client`; cookies are `SameSite=Lax`.
 - Rate limits per IP and per account on sign-in, registration, reset, MFA, and mutations. Behind Cloudflare, set `VANTAGE_CLIENT_IP=cloudflare`: the visitor's address is then taken from `CF-Connecting-IP`, but only when the request's peer is inside Cloudflare's published ranges, so each visitor has their own limit instead of sharing one with everyone on the same edge, and a request that reaches the origin another way cannot choose its address.
 - A name with no account "locks" exactly as a real one does (same count, answer and duration), so the lockout cannot be used to learn which usernames exist. A password reset link clears a lock, since it proves the mailbox.
@@ -548,6 +548,7 @@ An account is the person for a whole career; Unit Instances hold memberships to 
 ## AI
 
 - Only through GenAI.mil, with the key server-side. Each workflow sends a bounded payload of the caller's own data (or exact-unit aggregates for command briefs); inputs are labeled untrusted in the system prompt.
+- Only on the gateway's standard lane (`shared/aiModels.ts`). Its assist lane discards the system message, and with it every drafting rule, so a model on it is refused when the list is saved and never drafted with. Each answer is asked for in a strict JSON schema.
 - Per-user daily token limits and an instance budget. A key lock from the gateway pauses AI and notifies owners.
 - Nothing is written from an AI result without the user pressing save.
 - The case brief is given the rule diagnosis (ADR-0022) and told to keep each statement's label and source and to call anything it adds inference. The diagnosis itself never uses AI.

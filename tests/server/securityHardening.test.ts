@@ -159,11 +159,11 @@ test('a help request goes only to a unit the requester belongs to', async () => 
   assert.equal((await app.call('POST', '/api/support/tickets', { token, body: { subject: 'Hi', body: 'Help' } })).status, 201);
 });
 
-test('pages may talk only to this server; the AI gateway is reachable from the Vantage Administrator console alone', async () => {
+test('the browser may talk only to this server, every console included: the AI gateway takes no calls from a page', async () => {
   const connectOf = (r: { headers: Headers }) => /connect-src ([^;]*);/.exec(r.headers.get('content-security-policy') || '')?.[1].trim().split(/\s+/);
   assert.deepEqual(connectOf(await app.call('GET', '/api/health')), ["'self'"]);
   const admin = await fetch(`${app.base}/admin`, { redirect: 'manual' });
-  if (admin.status === 200) assert.deepEqual(connectOf(admin), ["'self'", new URL(app.ctx.config.ai.baseUrl).origin]);
+  if (admin.status === 200) assert.deepEqual(connectOf(admin), ["'self'"], 'the Vantage Administrator console too');
 });
 
 test('the public health address says only that the service answers, and which client to load', async () => {

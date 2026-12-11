@@ -18,15 +18,12 @@ const AI_ANSWERS: Record<string, unknown> = {
 };
 function startMockGenAi(): Promise<string> {
   const mock = createServer((req, res) => {
-    res.setHeader('access-control-allow-origin', '*');
-    res.setHeader('access-control-allow-headers', 'authorization, content-type');
-    if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
     let data = '';
     req.on('data', (c) => { data += c; });
     req.on('end', () => {
       res.setHeader('content-type', 'application/json');
       if (req.headers.authorization !== 'Bearer browser-test-genai-key') { res.statusCode = 401; res.end(JSON.stringify({ error: { message: 'bad key' } })); return; }
-      if (req.url?.startsWith('/v1/models')) { res.end(JSON.stringify({ data: [{ id: 'model-fast' }, { id: 'model-pro' }, { id: 'model-alt' }, { id: 'model-large' }] })); return; }
+      if (req.url?.startsWith('/v1/models')) { res.end(JSON.stringify({ data: [{ id: 'model-fast' }, { id: 'model-pro' }, { id: 'model-alt' }, { id: 'model-large' }, { id: 'gemini-4-argon' }, { id: 'gemini-4-argon-withtools' }, { id: 'gemini-embedding-2' }] })); return; }
       const body = data ? JSON.parse(data) : {};
       const workflow = String(JSON.parse(body.messages?.[1]?.content || '{}').workflow || '');
       const answer = AI_ANSWERS[workflow] || { summary: `mock answer for ${workflow}`, cautions: [] };

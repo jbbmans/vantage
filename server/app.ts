@@ -327,13 +327,10 @@ export function createApp(ctx: AppContext) {
   app.set('etag', false);
   app.use(attachContext(ctx));
 
-  let aiOrigin = '';
-  try { aiOrigin = new URL(config.ai.baseUrl).origin; } catch {}
-  // Pages talk to this server only. The Vantage Administrator console alone may also reach the AI gateway, where its
-  // probe checks from the administrator's own network whether GenAI.mil answers there (VANTAGE-SEC-013).
-  const cspFor = (connect: string) => `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'${connect ? ` ${connect}` : ''}; frame-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'${config.production ? '; upgrade-insecure-requests' : ''}`;
+  // Pages talk to this server only, every console included: GenAI.mil takes no calls from a page (it refuses the CORS
+  // preflight), so the server asks it and the gateway never appears in connect-src.
   app.use((req, res, next) => {
-    res.setHeader('Content-Security-Policy', cspFor(''));
+    res.setHeader('Content-Security-Policy', `default-src 'self'; script-src ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'${config.production ? '; upgrade-insecure-requests' : ''}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -538,7 +535,6 @@ export function createApp(ctx: AppContext) {
       if (faces.has('admin') && (hosts.adminBase === '' || adminPath) && config.accessMode === 'accounts') {
         if (hosts.adminBase === '' && adminPath) return res.redirect(301, adminTarget(hosts, path, query));
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-        if (adminDocument && aiOrigin) res.setHeader('Content-Security-Policy', cspFor(aiOrigin));
         return adminDocument ? page(adminDocument) : notFound(res);
       }
       if (adminPath && config.accessMode === 'accounts') return res.redirect(301, adminTarget(hosts, path, query));
