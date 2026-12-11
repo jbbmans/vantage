@@ -14,6 +14,8 @@ export const CHANGES: Change[] = [
       'Pages say where you are once, in the bar at the top, and open with one sentence instead of a paragraph. A page with nothing on it yet starts with what to do, not a row of zeros.',
       'Activities names its Strength column, and an entry with no evaluation area offers the one its words read like: press it to tag the entry.',
       'Help opens with search, the way to each page and the tutorials, then one line per topic. A topic opens on its own page.',
+      'Records lists five pages instead of eight: Timeline, Drafts and Contributions are now tabs of Records, Overview.',
+      'Your profile, from the menu under your name: your rank, unit and billet, the months to your EAS, what your readiness stands on, your next career steps and what you recorded last.',
     ],
   },
   {

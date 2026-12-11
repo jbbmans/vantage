@@ -21,6 +21,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
 import type { RecordDraft, RecordSummary } from '../../shared/api/record';
+import RecordTabs from './records/RecordTabs';
 
 const recordSeed = windowSeed(RECORD_WINDOW);
 
@@ -50,6 +51,7 @@ export default function RecordHub({ section }: { section: RecordSection }) {
       <PageHeader eyebrow={place.group} title={HEADINGS[section][0]} lede={HEADINGS[section][1]}>
         <Button variant="primary" className="xl:hidden" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
       </PageHeader>
+      <RecordTabs query={{ '/record': kept, '/record/contributions': kept, '/record/timeline': onTimeline }} />
       {section !== 'drafts' && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-3">{formatRange(params.from, params.to)}</p>

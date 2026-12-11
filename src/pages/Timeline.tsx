@@ -15,6 +15,7 @@ import { periodDays, writePeriod } from '@/lib/periodParams';
 import { usePeriodParam } from '@/lib/usePeriodParam';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
+import RecordTabs from './records/RecordTabs';
 
 interface Kind { key: string; one: string; many: string; icon: LucideIcon }
 
@@ -79,6 +80,7 @@ export default function Timeline() {
       <PageHeader eyebrow={place.group} title="Timeline" lede="Everything on your record, newest first. Open an entry to change it.">
         <Button variant="primary" className="xl:hidden" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
       </PageHeader>
+      <RecordTabs />
       {timeline.isError ? <QueryFailure error={timeline.error} what="Your timeline" onRetry={() => timeline.refetch()} /> : (
         <>
           <Kinds data={timeline.data} kind={kind} onKind={setKind} />

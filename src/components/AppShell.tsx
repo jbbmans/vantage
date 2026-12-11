@@ -153,7 +153,8 @@ function Shell() {
   // The rail's links are plain Links: a NavLink sets aria-current by its own prefix match, which would mark Personnel
   // (/team) on Administration → Roles (/team/roles) and leave Records unmarked on Awards (/career/awards).
   const currentPage = pageFor(location.pathname);
-  const isCurrent = (page: NavPage) => currentPage?.to === page.to;
+  // A tab marks the page it belongs to, which stands for it in the menu (ADR-0067).
+  const isCurrent = (page: NavPage) => currentPage?.to === page.to || currentPage?.tab === page.to;
   // The strip scrolls to the page you are on by itself; scrollIntoView would also move where the first Tab starts.
   useEffect(() => { centerInStrip(document.querySelector('[data-strip] a[aria-current="page"]')); }, [location.pathname]);
 

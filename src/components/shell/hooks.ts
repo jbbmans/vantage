@@ -64,7 +64,9 @@ export function useOutboxFlush(userId: string | undefined, online: boolean, qc: 
 export function useShellNav(identity: Identity | undefined, location: Location) {
   // What this person may open, and so what the sidebar, the palette and the shortcuts offer.
   const { view } = useView(identity);
-  const { groups, footer, visibleNav, teams } = useNav();
+  const { groups: all, footer, visibleNav, teams } = useNav();
+  // The menu lists each group's pages but their tabs, which the page they belong to stands for (ADR-0067).
+  const groups = useMemo(() => all.map((g) => ({ ...g, pages: g.pages.filter((p) => !p.tab) })), [all]);
   const activeGroup = groupFor(location.pathname);
   const goKeys = useMemo(() => [
     ...visibleNav.filter((p) => p.key).map((p) => ({ key: p.key!, to: p.to })),

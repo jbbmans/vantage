@@ -1,6 +1,6 @@
 import {
   Award, BarChart3, Bell, ChartColumn, BookOpen, BookOpenCheck, Briefcase, Building2, CalendarRange, ClipboardList, Compass, FileClock, FilePen, FileText, FileWarning, FolderKanban,
-  Gauge, GraduationCap, HeartPulse, History, Inbox, KeyRound, LayoutDashboard, Library, LifeBuoy, ListChecks, Mail, MessagesSquare,
+  Gauge, GraduationCap, HeartPulse, History, IdCard, Inbox, KeyRound, LayoutDashboard, Library, LifeBuoy, ListChecks, Mail, MessagesSquare,
   NotebookPen, ScrollText, Settings2, ShieldCheck, Target, Timer, UserPlus, Users, UsersRound, Workflow,
   type LucideIcon,
 } from 'lucide-react';
@@ -42,6 +42,11 @@ export interface NavPage {
   away?: boolean;
   /** Other words people search the command palette with for this page ("bell", "mentions"). */
   keywords?: string;
+  /**
+   * A tab of the page at this address (ADR-0067): reached from that page's tabs, by ⌘K and by its own address, and not
+   * listed in the menu, where the page it belongs to stands for it and is marked while it is open.
+   */
+  tab?: string;
 }
 
 export interface NavGroup {
@@ -79,13 +84,13 @@ export const GROUPS: NavGroup[] = [
   {
     id: 'records', label: 'Records', icon: BookOpenCheck, key: 'r', hint: 'What you did, and what backs it up', also: ['/records'], pages: [
       { to: '/record', end: true, label: 'Overview', icon: LayoutDashboard, hint: 'Your record at a glance' },
-      { to: '/record/timeline', label: 'Timeline', icon: CalendarRange, hint: 'Everything you recorded, newest first' },
+      { to: '/record/timeline', label: 'Timeline', icon: CalendarRange, hint: 'Everything you recorded, newest first', tab: '/record' },
       { to: '/record/activities', label: 'Activities', icon: NotebookPen, hint: 'Every activity you logged' },
       { to: '/career/awards', label: 'Awards', icon: Award, hint: 'Recommendations and what came of them' },
       { to: '/career/counseling', label: 'Counseling', icon: MessagesSquare, hint: 'Counselings given and received' },
       { to: '/record/duty', label: 'Duty', icon: Timer, hint: 'Duty you stood, its hours and its points' },
-      { to: '/record/drafts', label: 'Drafts', icon: FilePen, hint: 'Everything you started and have not finished', count: 'drafts' },
-      { to: '/record/contributions', label: 'Contributions', icon: Workflow, hint: 'What you did on each case you worked' },
+      { to: '/record/drafts', label: 'Drafts', icon: FilePen, hint: 'Everything you started and have not finished', count: 'drafts', tab: '/record' },
+      { to: '/record/contributions', label: 'Contributions', icon: Workflow, hint: 'What you did on each case you worked', tab: '/record' },
     ],
   },
   {
@@ -143,6 +148,7 @@ export const FOOTER: NavPage[] = [
  * as Today and Settings do. G then B, for the bell: N logs an activity and V switches the view, so neither can follow G.
  */
 export const HEADER_PAGES: NavPage[] = [
+  { to: '/profile', label: 'Profile', icon: IdCard, hint: 'Your rank, unit, readiness and recent record', keywords: 'me my profile rank billet eas readiness pme' },
   { to: '/notifications', label: 'Notifications', icon: Bell, key: 'b', hint: 'What happened on your records, and what you were asked', keywords: 'notices bell alerts unread mentions comments asked of you you asked questions reviews' },
 ];
 
