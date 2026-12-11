@@ -75,8 +75,11 @@ it back with this build's `restore.ts`, which does not upgrade what it puts in p
 
 ## Engine migration (SQLite → PostgreSQL)
 
-Stages, per ADR-0003. None has started.
+Stages, per ADR-0003. The work is measured and held by `scripts/sql-dialect.ts` (ADR-0069): 443 SQLite-only constructs
+of 21 kinds behind 1,545 prepared statements on 2026-12-11, a count `npm run lint` lets only fall. No statement has
+moved yet.
 
+- [x] 0. The inventory and its budget (ADR-0069).
 - [ ] 1. Data-access port with a SQLite adapter; move cases, record and demo onto it.
 - [ ] 2. Portable SQL across the remaining services.
 - [ ] 3. PostgreSQL adapter and migration set, including the append-only triggers.
