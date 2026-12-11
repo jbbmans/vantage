@@ -2,6 +2,7 @@ import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type TestApp } from './helpers.ts';
 import { fillMessageText, readMaradminFeed, upsertMaradmins, type MaradminRecord } from '../../server/services/maradmins.ts';
+import { composeDigest } from '../../server/services/digest.ts';
 
 // Messages written for these tests in the form MARADMINs take; every office, number and address in them is invented.
 const message = (number: string, subject: string, remarks: string) =>
@@ -118,4 +119,30 @@ test('a message’s page is read for its text only where the deployment allows i
     assert.equal(await fillMessageText(allowed.ctx, page), 0);
     assert.deepEqual(asked, [], 'nothing is asked again within the week');
   } finally { await allowed.close(); }
+});
+
+test('the weekly digest sets apart the week’s messages that name the reader, leaves out a cancelled one, and gives the dates ahead in a message they saved', async () => {
+  upsertMaradmins(app.ctx,
+    [{ ...titleOnly('650/26', 'INTERIM TRAVEL GUIDANCE'), published_at: '2026-12-02T00:00:00.000Z' }, { ...titleOnly('651/26', 'TRAVEL GUIDANCE'), published_at: '2026-12-03T00:00:00.000Z' }],
+    [{ number: '027/26', cancels: ['650/26'], url: 'https://www.marines.mil/m/c27', published_at: '2026-12-04T00:00:00.000Z' }]);
+  const reader = app.ctx.db.prepare('SELECT id, email, first_name, last_name, prefs, digest_last_sent_at, timezone FROM users WHERE id = ?').get(op.id) as Parameters<typeof composeDigest>[1];
+
+  // The lateral move message, last seen in a feed dated 1 December, is four days old on the 5th.
+  const week = composeDigest(app.ctx, reader, new Date('2026-12-05T12:00:00Z')).text;
+  // The plain-text message writes a section's heading in capitals.
+  const [NAMED, OTHER, DATES] = ['MARADMINS THAT NAME YOU', 'OTHER NEW MARADMINS', 'DATES IN MARADMINS YOU SAVED'];
+  assert.ok(week.includes(NAMED));
+  assert.ok(week.includes('612/26: FY27 LATERAL MOVE INTO PMOS 3451 (names your grade and MOS)'));
+  assert.ok(week.includes(OTHER));
+  assert.ok(week.includes('651/26: TRAVEL GUIDANCE'));
+  assert.ok(!week.includes('650/26'), 'a cancelled message is not the week’s news');
+  assert.ok(!week.includes(DATES), 'its deadline is two months off');
+
+  // Saved, its deadline is in the digest once it is within two weeks, and not after the day has passed.
+  assert.equal((await app.call('PUT', '/api/maradmins/maradmin-612-26/state', { token: op.token, body: { saved: true } })).status, 200);
+  const near = composeDigest(app.ctx, reader, new Date('2027-02-05T12:00:00Z')).text;
+  assert.ok(near.includes(DATES));
+  assert.ok(near.includes('Due 2027-02-15: 612/26 FY27 LATERAL MOVE INTO PMOS 3451'));
+  assert.ok(!near.includes(NAMED), 'by then it is not the week’s news');
+  assert.ok(!composeDigest(app.ctx, reader, new Date('2027-02-20T12:00:00Z')).text.includes(DATES));
 });

@@ -577,12 +577,14 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     },
   },
   maradmins: {
-    purpose: 'Public MARADMIN messages fetched from marines.mil, for reference.',
-    authority: 'Public information; not about any person.',
+    purpose: 'Public MARADMIN messages from marines.mil, kept with their text where the feed or the message’s own page gave it, and what was read from the text: its dates, the grades and MOSs it names, and what it cancels (ADR-0068).',
+    authority: 'Public information, as the Marine Corps published it. A message can name its points of contact, with a phone number and an address, in their official capacity; nothing here is about a person who uses Vantage.',
     access: 'Everyone signed in.',
     columns: {
       id: 'technical', number: 'none', title: 'none', summary: 'none', url: 'none', tags: 'none', audience: 'none',
       published_at: 'none', source_hash: 'technical', fetched_at: 'technical',
+      // The text is kept as published, points of contact included; what is read from it names no one.
+      body: 'contact', body_source: 'technical', facts: 'none', cancelled_by: 'none', cancelled_at: 'none', text_checked_at: 'technical',
     },
   },
   maradmin_user_state: {

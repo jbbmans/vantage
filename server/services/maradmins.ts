@@ -273,3 +273,27 @@ export function maradminDetail(ctx: AppContext, user: { id: string; rank_id: str
   const body = row.body ?? null;
   return { ...listed(row, readerOf(ctx, user)), body, reading: readMaradmin(row.title, body) };
 }
+
+const DATE_SAYS = { deadline: 'Due', effective: 'Takes effect', ends: 'Ends' } as const;
+const DIGEST_LINES = 6;
+
+/**
+ * What the weekly digest says of MARADMINs (ADR-0068): the dates still ahead in the messages the reader saved, then the
+ * week's messages, those that name the reader's grade or MOS apart from the rest. A cancelled message is in none of them.
+ * `since` is an instant; `today` and `soon` are the reader's days.
+ */
+export function maradminDigest(ctx: AppContext, userId: string, window: { since: string; today: string; soon: string }) {
+  const user = ctx.db.prepare('SELECT id, rank_id, mos FROM users WHERE id = ?').get(userId) as { id: string; rank_id: string | null; mos: string | null } | undefined;
+  if (!user) return { dates: [], named: [], rest: [] };
+  const standing = listMaradmins(ctx, user).filter((m) => !m.cancelled_at);
+  const dates = standing.filter((m) => m.saved_at)
+    .flatMap((m) => (m.facts?.dates ?? []).filter((d) => d.date >= window.today && d.date <= window.soon).map((d) => ({ date: d.date, line: `${DATE_SAYS[d.kind]} ${d.date}: ${m.number} ${m.title}` })))
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, DIGEST_LINES).map((d) => d.line);
+  const week = standing.filter((m) => m.published_at >= window.since);
+  const why = (m: Maradmin) => m.for_you.map((w) => (w === 'mos' ? 'MOS' : 'grade')).join(' and ');
+  return {
+    dates,
+    named: week.filter((m) => m.for_you.length).slice(0, DIGEST_LINES).map((m) => `${m.number}: ${m.title} (names your ${why(m)})`),
+    rest: week.filter((m) => !m.for_you.length).slice(0, DIGEST_LINES).map((m) => `${m.number}: ${m.title}`),
+  };
+}

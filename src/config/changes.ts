@@ -13,6 +13,7 @@ export const CHANGES: Change[] = [
       'Where the MARADMIN feed is on, Vantage keeps each message’s text and reads it: what it is for in its own words, the deadlines and effective dates it sets, its references and its point of contact.',
       'A message that names your pay grade or your MOS is marked For you, and the list can show only those. Add your rank and MOS in Settings, Profile.',
       'A message that a later one cancels shows as cancelled, with what cancelled it. If you saved it, you are told.',
+      'The weekly digest lists the week’s messages that name you apart from the rest, and the dates coming up in the messages you saved.',
       'The message on marines.mil is still the one that counts, and every message links to it.',
     ],
   },

@@ -22,7 +22,8 @@ test('a message is marked for the Marine it names, shows its deadline and its te
   await feed(page, true);
   try {
     await page.goto('/maradmins');
-    const row = (number: string) => page.getByRole('listitem').filter({ hasText: `MARADMIN ${number}` });
+    // By the row's own number: a row's summary can name another message ("It supersedes MARADMIN 902/29").
+    const row = (number: string) => page.getByRole('listitem').filter({ has: page.getByText(`MARADMIN ${number}`, { exact: true }) });
     // The operator is a Corporal in 3451: the message names both.
     await expect(row('901/29')).toContainText('For you');
     await expect(row('901/29')).toContainText('Due 15 Feb 30');
@@ -31,7 +32,7 @@ test('a message is marked for the Marine it names, shows its deadline and its te
     await expect(row('010/29'), 'a cancellation notice is not a message').toHaveCount(0);
     expect(serious((await new AxeBuilder({ page }).analyze()).violations)).toEqual([]);
 
-    await page.getByRole('radio', { name: /^For you \(1\)$/ }).click();
+    await page.getByRole('tab', { name: /^For you \(1\)$/ }).click();
     await expect(row('901/29')).toBeVisible();
     await expect(row('902/29')).toHaveCount(0);
 

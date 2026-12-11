@@ -32,6 +32,9 @@ MARADMIN 431/25), so a notice took the number, and with it the title and link, o
    have a reader set a standing message aside. Whoever saved a message is told when it is cancelled. A notice is no
    longer kept as a message; migration 050 removes the ones that were.
 5. **The message on marines.mil is the one that counts.** Every view says so and links to it.
+6. **The weekly digest reads them the same way.** It sets the week's messages that name the reader apart from the rest,
+   leaves out one that has been cancelled, and lists the dates within two weeks in the messages the reader saved
+   (`maradminDigest`). It was the newest six titles, the same for everyone.
 
 ## Consequences
 
