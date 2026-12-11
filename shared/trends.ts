@@ -61,6 +61,12 @@ export interface ActivityItem {
   entity: string | null;
   /** The entry's words, cut short, with every EDIPI masked to its last four digits. */
   detail: string | null;
+  /**
+   * How many entries in a row this line stands for: the same action by the same actor in the same words, such as the
+   * sessions one prune ended. `seq` and `at` are the newest of them. `times_more` says the count stopped at the read's end.
+   */
+  times: number;
+  times_more: boolean;
 }
 /** A console's Recent activity tile: the trail's newest entries. */
 export interface ActivityFeed { items: ActivityItem[] }
