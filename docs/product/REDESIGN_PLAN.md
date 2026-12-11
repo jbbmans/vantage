@@ -1,0 +1,185 @@
+# Platform redesign: audit and plan
+
+_Written 2026-12-11 against the owner's specification "Major Platform Redesign, Administration & Intelligence
+Enhancement". It is the review the specification asks for before any change: what Vantage already has for each part,
+what is missing, and the order the work lands in. Nothing in it is built yet._
+
+## Decisions already taken
+
+| Question | Decision |
+|---|---|
+| The walkthrough videos | Kept, recorded again in the current look, and called videos wherever a person reads the word. |
+| The role the specification calls "Unit Owner" | Stays **Unit Manager**, the name on every screen, test and document. |
+| What is built first | JEPES and FITREP writing. |
+
+## The application today
+
+- **Shape.** One Node 22 process: an Express 5 API over SQLite (100 tables, 50 migrations, a ledger test that fails on
+  an unrecorded schema change), and a React 19 client built by Vite. PostgreSQL is at stage 0: what stands in the way is
+  counted and held by lint (ADR-0069).
+- **Tenancy.** A command is a **Unit Instance** (`organizations`), with its units, teams, billets and roles. Vantage
+  staff hold platform roles and read no operational records except through an approved, read-only, audited access.
+  Isolation between Unit Instances is tested by id manipulation in path, query and body (`unitIsolation.test.ts`).
+- **Two consoles.** The Unit Manager console has 18 sections (people, units and teams, billets, unit roles, duty,
+  training, error reports, case guidance, announcements, work and reports, imports and exports, personnel feed,
+  retention, Vantage access, privacy, audit trail, operations, settings). The Vantage Administrator console has 26
+  (overview, operations, jobs, database, instance operations, Unit Instances, accounts, Vantage access, staff, sign-in
+  health, feature flags, settings, announcements, limits, metrics, official guidance, course sources, AI, email, usage,
+  privacy, audit trail, separation of duties, legal holds, maintenance, backup and restore).
+- **Configuration.** Platform and Unit Instance settings are kept in the database with every change recorded whole:
+  before, after, who and when (`setting_changes`, ADR-0053). Feature flags are switched in the console. A Unit
+  Instance's configuration exports to a file and imports through a plan that shows what would change first.
+- **Demo.** A deployment mode (`VANTAGE_ACCESS_MODE=demo`) on its own database. Each visitor gets a workspace of
+  invented data that expires, as a Marine or as the section lead. It refuses to start on a database that holds real
+  accounts. It shows the Unit Manager console as a summary, with only the privacy inventory live, and no Vantage
+  Administrator console at all.
+- **Writing.** `shared/writer/` (about 3,300 lines, deterministic, no AI) reads each entry into facts, holds back
+  duplicates and required annual training with the reason, compiles the same work into one total, ranks by measured
+  outcome, and writes JEPES input, a FITREP Section C draft (1,232 characters) and a résumé form. The studio lets a
+  person pin or leave out an entry, ask for another wording of the whole text, edit it, and draw the PDF
+  (`docs/product/NARRATIVE_WRITER.md`).
+- **Diagnosis.** `shared/caseDiagnosis.ts` (ADR-0022, deterministic, no AI) reads a case as a whole and answers in ten
+  fixed sections, from issue type to resolution criteria. Every statement carries one of five labels (known fact,
+  derived value, recommendation, unknown, human decision required) and every recommendation names its source and that
+  source's rank: official policy, official system guidance, approved local SOP, validated workflow, historical case,
+  and inference last. Both consoles manage the guidance on file.
+- **AI.** Optional, through the GenAI.mil gateway, off by default, with budgets and models set in the console.
+- **Help.** Topics with search, task-based tutorials that follow the build, and fourteen videos.
+- **Checks.** 1,954 server tests, 355 browser tests, first-load and query budgets, a wording check, a readiness gate
+  last run on 2026-11-19.
+
+## Part by part
+
+### 1. The two administrative consoles
+
+**Have:** users, units, roles, feature flags, announcements at both levels, health, jobs, audit trails, guidance and
+SOP management, settings with a full change history, configuration export and import with a plan.
+
+**Missing:**
+- A registry that gives every setting its purpose, description, who may change it and its validation, and draws its
+  page from that. Today each section is written by hand.
+- Draft, preview and publish. A change takes effect as it is saved.
+- Restore from history. The history is kept, but putting an earlier value back is manual.
+- Branding and theme at the platform and Unit Instance level (a person can choose a palette for themselves today).
+- Modules switched on and off for one Unit Instance; the order and visibility of the menu; a default dashboard layout.
+- A sign-in and welcome message.
+- Categories. Eighteen and twenty-six flat sections are hard to scan.
+
+**Plan:** keep every section's function and rebuild the frame around it, in the manner of a hosting control panel:
+categories on the left, one settings page each, a switch for each module, and a bar that holds unpublished changes
+with Preview, Publish and Discard. One typed registry of settings feeds both consoles and the server's validation.
+Restore is a new change that records what it restored. Branding is bounded: name, short name, an uploaded mark checked
+for type and size, and a palette from the twelve already checked for contrast. No free HTML, CSS or script, ever.
+Typography is a choice of text size and density, not of fonts, because the fonts are served from the site itself.
+
+### 2. The demonstration environment
+
+**Have:** an isolated demo on its own database, with invented data and expiry.
+
+**Missing:** accounts an administrator creates, expires, disables and resets; temporary credentials; working consoles
+inside the demo; a view of demo activity.
+
+**Plan:** keep the separate database, which is what makes "no cross-environment query" true by construction, and add:
+- Demonstration accounts with a name, an expiry and a temporary password, created and disabled by a Vantage
+  Administrator, and a reset that restores the invented data.
+- Inside the demo, the account holds the Unit Manager role over an invented Unit Instance, and a staff role over an
+  invented service of several Unit Instances. It is real authority over nothing real.
+- Activity counts for the demo, with no operational data beside them.
+- Tests that try to leave the demo by address, by API and by id.
+
+**Open:** whether the demo database is served by the same process as the service (simpler to run, and the console can
+manage it directly) or by a second deployment. This depends on the hosting answer for MCEN.
+
+### 3. JEPES and FITREP writing (first)
+
+**Have:** the reading of entries into facts, the holds, compiled totals for the same work, ranking, sourced limits,
+pin and leave out, another wording, editing, PDFs, and fixed examples under test. It writes the Marine's input only,
+never the reporting chain's marks or Section I, and that stays.
+
+**Missing, against the specification:**
+- Consolidation across different kinds of work that served one result. Today only the same verb on the same unit is
+  compiled: thirty reconciliations become one total, but the research, corrections and reconciliations behind one
+  cleared backlog stay three sentences.
+- Groupings a person approves, splits or merges.
+- Another version of one statement, and versions side by side. Today the whole text changes together.
+- A ledger a person can read: each figure in a statement with the entries it came from, and a block on export when an
+  edited figure no longer matches.
+- JEPES and FITREP as two structures. Today the form changes the wording only.
+- Leadership scope taken from the billet and the record, never assumed.
+
+**Plan:**
+1. Two format models as data, each with its structure, limits and source: JEPES billet accomplishments, and the FITREP
+   Section C draft.
+2. Themes: a second pass that proposes groups by shared result, case, project, system and period, each shown with its
+   member entries and the reason. Nothing is merged until the person accepts it.
+3. Statements written from a theme's facts with action, scope and measured effect, with opening verbs varied across
+   the text and adjectives kept to what an entry supports.
+4. The ledger and its check, run on every edit and before every export.
+5. The review screen: sources, proposed groups, statements with alternatives, the ledger, and export.
+6. Where a deployment has AI on, the gateway may draft alternatives from the facts alone. The same ledger check runs
+   on what it returns, and a draft with an unsupported figure or claim is not offered. With AI off the writer is whole.
+7. Tests with fixed records for both formats, covering consolidation, limits, repeated verbs, unsupported claims and
+   figures.
+
+### 4. Transaction diagnosis
+
+**Have:** most of the specification's shape already: issue identification from the import and the record, probable
+cause, missing information, research, calculations, corrective action, approvals, verification, and a source
+hierarchy that never lets inference pass as policy.
+
+**Missing:** a stated confidence for each finding; the supporting documents a correction needs; downstream financial
+effects; the action named as one of a fixed set (research, reconciliation, requisition amendment, award modification,
+document correction, more documentation, coordination, escalation); and whether the recommendation was accepted,
+rejected or corrected.
+
+**Plan:** extend the diagnoser, not replace it. Confidence comes from the rank of the source and how complete the
+evidence is, and is shown with its reasons. Feedback is recorded per recommendation and counts as a historical case,
+the lowest rank above inference, until a Unit Manager validates it. It never becomes policy by repetition. Any AI
+reading is labelled a hypothesis and ranks with inference.
+
+### 5. Features and words to remove
+
+Candidates to examine, with usage counts from the console's own usage figures and a list of what depends on each:
+the pages under Administration that repeat console sections (roles, units, invitations, access log); Analysis,
+Statistics and the unit dashboard, which overlap; Goals beside the career plan's steps; Correspondence; the résumé
+form. Nothing is removed until its list is approved. User-facing words are reviewed in the same pass.
+
+### 6. The manual
+
+**Plan:** one manual, written in the repository, shown in the application under Help and drawn as a PDF by the
+server. Its screenshots are taken from the demo by a script, so they follow the build. Eighteen chapters as the
+specification lists them; each workflow with purpose, when to use it, what is needed, steps, expected result, common
+mistakes, troubleshooting and permissions. It is written last for each part, from what was built.
+
+### 7. Quality
+
+Each part lands as its own pull requests, each with server tests for permissions and isolation, browser tests for the
+flow, and the full suites run before it is offered. The close-out adds the security assessment, the permissions
+document, the list of what was removed, the limitations, the deployment notes, and a new readiness gate.
+
+## Order
+
+1. JEPES and FITREP writing.
+2. Transaction diagnosis.
+3. The settings registry, publish and restore, then the consoles' new frame, branding, modules and messages.
+4. The demonstration environment.
+5. The feature audit and removals.
+6. The manual.
+7. Close-out.
+
+This is several weeks of work, not one sitting. Each step is usable when it merges.
+
+## Risks
+
+- **Scope.** The consoles hold 44 working sections. The new frame moves them without rewriting what they do.
+- **Publish and restore** touch every setting. The registry lands first, with tests, before any page is redrawn.
+- **AI on MCEN.** Whether the gateway may be used for evaluation text is a policy answer this plan does not assume.
+- **Demo isolation** rests on a separate database. Any design that puts demo rows beside real ones is refused.
+- **Branding** is bounded so that no administrator can break contrast or inject markup.
+
+## Still to decide
+
+1. Where the demonstration database runs (part 2).
+2. Whether AI may draft evaluation text where a deployment has it on (part 3).
+3. The list of features to remove, once the audit is done (part 5).
+4. Whether the manual is also wanted as a Word file.
