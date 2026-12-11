@@ -148,7 +148,7 @@ test('the command’s SOP and official policy reach the diagnosis, ranked above 
   await page.goto(`/work/items/${id}`);
   const panel = page.locator('#diagnosis');
   const research = panel.getByRole('list', { name: 'Research needed' });
-  await expect(research.getByRole('listitem').filter({ hasText: sop.text })).toContainText(`Approved command SOP, rank 3 · ${sop.citation} · Binds this command only.`);
+  await expect(research.getByRole('listitem').filter({ hasText: sop.text })).toContainText(`Approved command SOP, rank 3 · ${sop.citation} · approved by Comptroller, G-8 · Binds this command only.`);
   await panel.getByText('Verification', { exact: true }).click();
   await expect(panel.getByRole('list', { name: 'Verification' }).getByRole('listitem').filter({ hasText: policy.text })).toContainText(`Official policy, rank 1 · ${policy.citation}`);
   await panel.getByText('Sources weighed, in order').click();
