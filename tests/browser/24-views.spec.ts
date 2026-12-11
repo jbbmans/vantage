@@ -66,6 +66,7 @@ test('every Field guide walkthrough is recorded, and none is missing words it ne
   }
 
   // The trailer leads Starting out, recorded in the current look, with every line it writes listed beside it (ADR-0036).
+  await page.goto('/help?topic=start');
   const trailer = page.locator('#start #video-trailer');
   await expect(trailer.getByRole('heading', { name: 'Vantage, the trailer' })).toBeVisible();
   await expect(trailer).not.toContainText('before the current look');

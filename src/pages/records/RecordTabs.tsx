@@ -20,7 +20,7 @@ export default function RecordTabs({ query = {} }: { query?: Partial<Record<stri
           <Link key={p.to} to={`${p.to}${query[p.to] ?? ''}`} aria-current={current ? 'page' : undefined}
             className={cn('relative flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-sm font-medium transition-colors', current ? 'text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink' : 'text-ink-3 hover:text-ink')}>
             {p.label}
-            {p.count === 'drafts' && drafts ? <span className="rounded-sm bg-surface-2 px-1.5 text-[11px] tabular-nums text-ink-2">{drafts}</span> : null}
+            {p.tab && p.count === 'drafts' && drafts ? <span className="rounded-sm bg-surface-2 px-1.5 text-[11px] tabular-nums text-ink-2">{drafts}</span> : null}
           </Link>
         );
       })}

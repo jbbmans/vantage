@@ -83,7 +83,8 @@ export const GROUPS: NavGroup[] = [
   },
   {
     id: 'records', label: 'Records', icon: BookOpenCheck, key: 'r', hint: 'What you did, and what backs it up', also: ['/records'], pages: [
-      { to: '/record', end: true, label: 'Overview', icon: LayoutDashboard, hint: 'Your record at a glance' },
+      // The Overview stands for its tabs in the menu, so it carries the count of drafts waiting under it (ADR-0067).
+      { to: '/record', end: true, label: 'Overview', icon: LayoutDashboard, hint: 'Your record at a glance', count: 'drafts' },
       { to: '/record/timeline', label: 'Timeline', icon: CalendarRange, hint: 'Everything you recorded, newest first', tab: '/record' },
       { to: '/record/activities', label: 'Activities', icon: NotebookPen, hint: 'Every activity you logged' },
       { to: '/career/awards', label: 'Awards', icon: Award, hint: 'Recommendations and what came of them' },

@@ -132,7 +132,8 @@ export function TopicView({ topic }: { topic: Topic }) {
   return (
     <div className="space-y-6">
       {section && (
-        <div className="space-y-4">
+        // The section keeps the id it had on the one long page, so a link or a test that names it still finds it.
+        <div id={section.id} className="space-y-4">
           {section.id === 'start' && <TheIdea />}
           <div className="card">{section.answers.map((entry) => <QA key={entry.id} entry={entry} />)}</div>
           {videos.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{videos.map((slot: VideoSlot) => <VideoSlotCard key={slot.id} slot={slot} />)}</div>}

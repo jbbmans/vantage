@@ -51,7 +51,8 @@ export default function RecordHub({ section }: { section: RecordSection }) {
       <PageHeader eyebrow={place.group} title={HEADINGS[section][0]} lede={HEADINGS[section][1]}>
         <Button variant="primary" className="xl:hidden" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}><Plus className="h-4 w-4" />Log activity</Button>
       </PageHeader>
-      <RecordTabs query={{ '/record': kept, '/record/contributions': kept, '/record/timeline': onTimeline }} />
+      {/* A window the person chose goes with them to the Timeline; the standing one does not, so the tab opens the whole timeline, as the menu did. */}
+      <RecordTabs query={{ '/record': kept, '/record/contributions': kept, '/record/timeline': kept ? onTimeline : '' }} />
       {section !== 'drafts' && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-3">{formatRange(params.from, params.to)}</p>
