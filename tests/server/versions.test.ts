@@ -55,6 +55,32 @@ test('a statement whose outcome is one thing the Marine did has four versions: f
   assert.ok(write(ENTRIES, { limit: 120 }).left.every((s) => s.versions === undefined));
 });
 
+test('each version is listed as it would read in its place: an acronym is spelled out where the text first uses it', () => {
+  const spelled = (wording: string[] = []) => composeNarrative(ENTRIES as never, { limit: 1500, spellOut: true, wording });
+  const SABRS = 'the Standard Accounting, Budgeting and Reporting System (SABRS)';
+  const w = spelled();
+  // The version written reads in the list as it reads in the text.
+  for (const s of w.sentences) for (const v of s.versions || []) if (v.current) assert.equal(v.text, s.text);
+  assert.ok(w.sentences.filter((s) => s.versions).length >= 4);
+  // The reconciliation comes before the correction, so SABRS is spelled out there, in each version that names it.
+  const keys = w.sentences.map((s) => s.key);
+  assert.ok(keys.indexOf('a') < keys.indexOf('d'), keys.join());
+  assert.deepEqual(versionsOf(w, 'a'), {
+    full: `Reconciled 30 unliquidated obligations (ULOs) totaling $41,806 in ${SABRS}, clearing the aged backlog.`,
+    compact: 'Reconciled 30 unliquidated obligations (ULOs) totaling $41.8K, clearing the aged backlog.',
+    outcome: `Cleared the aged backlog by reconciling 30 unliquidated obligations (ULOs) totaling $41,806 in ${SABRS}.`,
+    'outcome-compact': 'Cleared the aged backlog by reconciling 30 unliquidated obligations (ULOs) totaling $41.8K.',
+  });
+  assert.deepEqual(versionsOf(w, 'd'), { full: 'Corrected 9 rejects in SABRS.', compact: 'Corrected 9 rejects.' });
+  // Choose the compact reconciliation, which does not name the system: the correction is now its first use, in the
+  // text and in the list alike.
+  const chosen = spelled(['a~compact']);
+  assert.equal(said(chosen, 'd')!.text, `Corrected 9 rejects in ${SABRS}.`);
+  assert.deepEqual(versionsOf(chosen, 'd'), { full: `Corrected 9 rejects in ${SABRS}.`, compact: 'Corrected 9 rejects.' });
+  // A length shown beside a version is the length of these words.
+  assert.equal(versionsOf(chosen, 'a').compact.length, said(chosen, 'a')!.text.length);
+});
+
 test('the outcome leads only where it is the one thing done and the work is how: every other statement keeps its usual form', () => {
   const leads = (w: Written) => versionsOf(w, 'x').outcome;
   // It leads: a figure with a comma in it, two verbs on one object, a two-word verb, verbs with a past of their own, and
