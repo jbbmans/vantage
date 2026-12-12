@@ -8,7 +8,7 @@ import { personnelRoster } from '../personnelRecords.ts';
 import { formatDTG } from '../../../shared/metrics.ts';
 import { STAGE_LABEL, type Stage } from '../../../shared/caseModel.ts';
 import { PERSONNEL_STATUSES, type ReportColumn, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
-import { SCAN_READ, scanned, cutNote, DAY_MS, words, personName, day, table, namesOf } from './helpers.ts';
+import { SCAN_READ, scanned, cutNote, DAY_MS, words, personName, table, namesOf } from './helpers.ts';
 import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sourceNote, SPAN_NOTE } from './target.ts';
 
 /**
@@ -225,7 +225,9 @@ export function buildWorkload(ctx: AppContext, user: SessionUser, scope: Scope, 
         { key: 'verified', label: 'Verified', kind: 'number', width: 7 }, { key: 'resolved', label: 'Resolved', kind: 'number', width: 7 }, { key: 'last', label: 'Last recorded', kind: 'date', width: 9 },
       ], w.members.map((m) => ({
         name: memberLabel(m), team: m.team, assigned: m.assigned, overdue: m.overdue, blocked: m.blocked,
-        researched: m.documents_researched, submitted: m.submitted_actions, verified: m.verified_outcomes, resolved: m.resolved_work, last: day(m.last_recorded_at),
+        researched: m.documents_researched, submitted: m.submitted_actions, verified: m.verified_outcomes, resolved: m.resolved_work,
+        // The day it was where the reader is; the instant's own first ten characters are the UTC date.
+        last: m.last_recorded_at ? zonedDay(tz, 0, new Date(m.last_recorded_at)) : null,
       })), 'No Marines in the unit.')],
     });
   }

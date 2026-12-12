@@ -1,4 +1,5 @@
 import type { AppContext } from '../../context.ts';
+import { zonedDateOf, zonedDayBounds, zonedDayStart } from '../../lib/clock.ts';
 import { stageOf } from '../cases.ts';
 import { PROCEDURES } from '../../../shared/procedures.ts';
 import type { ReportQuery } from '../../../shared/reportCatalog.ts';
@@ -49,22 +50,53 @@ export interface CaseOptions {
   overdueOn?: string;
 }
 
-function caseQuery(t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period: Pick<Period, 'from' | 'to'> | null | undefined, opts: CaseOptions) {
+/**
+ * The days a read of cases is cut to, and whose calendar they are days of: the reader's where the caller knows the
+ * reader (zoneOf), otherwise the instance's.
+ */
+export type CasePeriod = Pick<Period, 'from' | 'to'> & { timezone?: string };
+
+/** The days already read from instants (caseDay), by calendar and instant; emptied when it holds this many. */
+const daysRead = new Map<string, string>();
+const DAYS_KEPT = 20_000;
+
+/**
+ * The calendar day a case was opened, closed or resolved, on that calendar. Its times are stored as UTC instants, and
+ * the UTC date is already tomorrow every evening in the United States (from 2 pm in Hawaii), so the first ten
+ * characters of the instant are not the day it happened on.
+ */
+export function caseDay(timezone: string, instant: string | null | undefined): string | null {
+  if (!instant) return null;
+  // Read once for each instant on each calendar. The cases one import files share an instant, so a read of fifty
+  // thousand of them asks about a handful, and reading a day from an instant is the slow part (about five microseconds).
+  const key = `${timezone} ${instant}`;
+  let day = daysRead.get(key);
+  if (!day) {
+    if (daysRead.size >= DAYS_KEPT) daysRead.clear();
+    daysRead.set(key, day = zonedDateOf(timezone, instant));
+  }
+  return day;
+}
+
+function caseQuery(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period: CasePeriod | null | undefined, opts: CaseOptions) {
   const where = [`t.unit_id IN (SELECT value FROM json_each(?))`, `t.visibility = 'unit'`, 't.deleted_at IS NULL'];
   const params: unknown[] = [JSON.stringify(t.unitIds)];
   if (q.procedure) { if (q.procedure === 'none') where.push('t.procedure_key IS NULL'); else { where.push('t.procedure_key = ?'); params.push(q.procedure); } }
   if (opts.state) where.push(opts.state === 'open' ? `NOT (${CLOSED_CASE_SQL})` : CLOSED_CASE_SQL);
   if (opts.overdueOn) { where.push(`NOT (${CLOSED_CASE_SQL})`, `COALESCE(t.due_date, '') <> ''`, 't.due_date < ?'); params.push(opts.overdueOn); }
   // Open on any day of the period: opened by its end and not closed, resolved or found not to apply, before its start.
-  if (period?.to) { where.push('substr(t.created_at, 1, 10) <= ?'); params.push(period.to); }
-  const closedBefore = period?.from ? ' WHERE c.closed_at IS NULL OR substr(c.closed_at, 1, 10) >= ?' : '';
-  if (period?.from) params.push(period.from);
+  // Each end of the period is the instant its day begins or ends on the period's calendar, compared with the stored
+  // instant (both ISO in UTC, so they compare as text): a case opened at 9 pm Eastern was opened that day.
+  const zone = period?.timezone || ctx.config.timezone;
+  if (period?.to) { where.push('t.created_at <= ?'); params.push(zonedDayBounds(zone, period.to, period.to)[1]); }
+  const closedBefore = period?.from ? ' WHERE c.closed_at IS NULL OR c.closed_at >= ?' : '';
+  if (period?.from) params.push(zonedDayStart(zone, period.from).toISOString());
   return { sql: `SELECT * FROM (SELECT ${CASE_COLUMNS}, ${CLOSED_AT} AS closed_at FROM work_items t WHERE ${where.join(' AND ')}) c${closedBefore}`, params };
 }
 
 /** The cases a report reads, soonest due first, and whether the read stopped at SCAN_LIMIT with more to go. */
-export function readCases(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period?: Pick<Period, 'from' | 'to'> | null, opts: CaseOptions = {}): { rows: CaseRow[]; cut: boolean } {
-  const { sql, params } = caseQuery(t, q, period, opts);
+export function readCases(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period?: CasePeriod | null, opts: CaseOptions = {}): { rows: CaseRow[]; cut: boolean } {
+  const { sql, params } = caseQuery(ctx, t, q, period, opts);
   return scanned(ctx.db.prepare(`${sql} ORDER BY c.due_date IS NULL, c.due_date, c.created_at LIMIT ${SCAN_READ}`).all(...params) as CaseRow[]);
 }
 
@@ -72,8 +104,8 @@ export function readCases(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: 
  * The totals of every case the same read would hold, for a report whose read was cut: how many, their amounts, how many
  * are overdue on `today` (open, and due before it) and how many nobody holds.
  */
-export function caseTotals(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, today: string, opts: CaseOptions = {}, period: Pick<Period, 'from' | 'to'> | null = null) {
-  const { sql, params } = caseQuery(t, q, period, opts);
+export function caseTotals(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, today: string, opts: CaseOptions = {}, period: CasePeriod | null = null) {
+  const { sql, params } = caseQuery(ctx, t, q, period, opts);
   const closed = CLOSED_CASE_SQL.replace(/\bt\./g, 'c.');
   return ctx.db.prepare(`SELECT COUNT(*) AS count, ${sqlSumMoney('c.amount')} AS amount,
       COUNT(CASE WHEN NOT (${closed}) AND COALESCE(c.due_date, '') <> '' AND c.due_date < ? THEN 1 END) AS overdue,
@@ -81,7 +113,7 @@ export function caseTotals(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q:
     FROM (${sql}) c`).get(today, ...params) as { count: number; amount: number; overdue: number; unassigned: number };
 }
 
-export const casesOf = (ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period?: Pick<Period, 'from' | 'to'> | null, opts: CaseOptions = {}): CaseRow[] =>
+export const casesOf = (ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period?: CasePeriod | null, opts: CaseOptions = {}): CaseRow[] =>
   readCases(ctx, t, q, period, opts).rows;
 export const isClosed = (c: CaseRow) => ['resolved', 'not_applicable'].includes(stageOf(c as never));
 export const procedureOfCase = (c: CaseRow) => (c.procedure_key ? PROCEDURES[c.procedure_key] : null);

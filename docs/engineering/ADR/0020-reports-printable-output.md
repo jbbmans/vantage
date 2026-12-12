@@ -70,6 +70,12 @@ never say different things.
 - **Financial cases.** A case is in a period when it was open on any day of it. It closes when it is resolved or found
   not to apply (that closure records no resolution time, so its stage change dates it). Open now, the amount open, overdue,
   unassigned and age are as of today; opened, resolved, the resolution rate and days to resolve are for the period.
+  A day is a day where the reader is. A case's times are stored as UTC instants, so each end of the period is turned
+  into an instant on the reader's calendar before it is compared, and a case is listed under the day it was there
+  (`caseDay`, `server/services/reportCenter/caseReads.ts`); the custom report, which is built without a reader, uses
+  the instance's calendar. Until December 2026 the UTC date of the instant was compared, which filed a case opened
+  or resolved in the evening (from 2 pm in Hawaii) under the next day: out of a period ending that day, and into the
+  next month at a month's end. The casework figures of [ADR-0028](0028-unified-analytics.md) read cases the same way.
   The error report lists each case by its error type (its procedure), reference, stage, amount, holder, due date and
   age, open by default, with state, procedure and overdue filters. Amounts are added as each case records them; a
   case does not say what kind of amount it holds, and the report says so.
