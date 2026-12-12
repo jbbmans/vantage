@@ -4,7 +4,7 @@ import { composeNarrative } from '../../shared/narrative.ts';
 import { ledgerOf } from '../../shared/writer/ledger.ts';
 import { regroup } from '../../src/lib/groupings.ts';
 import { seededRecord } from './rankingExamples.ts';
-import { startApp } from './helpers.ts';
+import { pdfLayout, startApp } from './helpers.ts';
 
 // Themes: different work that served one result, said as one statement once the Marine says so. Every record is invented.
 const M = 'MOS / Mission Accomplishment';
@@ -248,10 +248,18 @@ test('the report and its PDFs write the groups the request names', async () => {
     const taken = await app.call('GET', `/api/reports?${range}&${asked}`, { token: op.token });
     assert.ok(taken.body.narrative.sentences.some((s: { kind: string }) => s.kind === 'theme'));
     assert.equal(taken.body.narrative.themes[0].accepted, true);
+    // Each PDF's narrative prints the group as one statement when the request names it, and not otherwise. Acronyms as
+    // typed, so the words are the ones above; a PDF's text is read a line at a time, so the lines are joined. (The
+    // list of bullets a PDF also prints is the record's own and takes none of the studio's choices.)
+    const one = 'corrected 9 in SABRS and reconciled 50 totaling $48,250 in SABRS, clearing the aged backlog.';
+    const printedBy = async (address: string) => {
+      const pdf = await app.call('GET', address, { token: op.token, binary: true });
+      assert.equal(pdf.status, 200, address);
+      return pdfLayout(pdf.buffer!).flatMap((page) => page.runs.map((run) => run.text)).join(' ').replace(/\s+/g, ' ');
+    };
     for (const path of ['/api/reports/pdf', '/api/reports/analysis.pdf']) {
-      const pdf = await app.call('GET', `${path}?${range}&${asked}`, { token: op.token, binary: true });
-      assert.equal(pdf.status, 200, path);
-      assert.equal(pdf.buffer!.subarray(0, 5).toString(), '%PDF-');
+      assert.ok((await printedBy(`${path}?${range}&spell=0&${asked}`)).includes(one), `${path} prints the group`);
+      assert.ok(!(await printedBy(`${path}?${range}&spell=0`)).includes(one), `${path} without the group does not`);
     }
   } finally { await app.close(); }
 });
