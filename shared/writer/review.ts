@@ -129,7 +129,8 @@ export function readingOf(s: Sentence, facts: ReadonlyMap<string, Fact>): Readin
 export function reviewWriting(n: Written, ctx: ReviewContext): Review {
   const jepes = ctx.track === 'jepes';
   const findings: Finding[] = [];
-  const claims = n.sentences.filter((s) => s.kind === 'entry' || s.kind === 'group' || s.kind === 'casework');
+  // Every sentence that states work: an entry's, a total's, a grouping's, the case histories'. The rest-of-area summary only counts.
+  const claims = n.sentences.filter((s) => s.kind !== 'summary');
   const expected = expectedAreas(ctx.areas, n.facts);
   const covered = expected.filter((a) => n.sentences.some((s) => s.area === a));
   const byKey = new Map(n.facts.map((f) => [f.key, f]));
