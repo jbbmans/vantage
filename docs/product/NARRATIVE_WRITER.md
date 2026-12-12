@@ -160,6 +160,29 @@ statement's versions, and the studio shows them side by side on the statement's 
   the report and both PDFs. `tests/browser/31-narrative.spec.ts` chooses a version, exports, reloads and gives the
   statement back in the studio, with the list side by side on a wide screen and one under another on a phone.
 
+## Sources
+
+The studio lists every entry of the period and where it went, so nothing is decided out of sight. `writeNarrative`
+returns the list as `entries` (`entriesOf` in `shared/writer/compose.ts`), in the order the entries were given.
+
+- **One answer for each entry.** In a sentence: on its own, in a compiled total, or in a group, with the sentence and
+  how many entries it speaks for. Counted in its area's summary. Left: for want of room, or because it says too little
+  to stand as a sentence (the writer never uses such a line as filler). Left out by the Marine: on its own, or with a
+  total or a group that was left out. Held by a rule, with the rule in its own words and its source: required annual
+  training, an award for an earlier period, the same work logged twice, or a block of its own on the MRO worksheet.
+- **What can be done from the list.** Leave an entry out; put one back (the list names the key that does it, so an
+  entry that went with its total comes back with it); keep one the writer left or a rule holds, which is the Marine's
+  word that it belongs. An entry in the text opens its sentence, as a sentence's card lists its entries: the sentence
+  is selected and takes the focus, which brings it into view from the end of a long list.
+- **Leaving out one entry of a total inside a group** hands the statement's name in the group to another entry of the
+  same total (`leaveOut` in `src/lib/groupings.ts`), so the rest of the total stays where the Marine put it.
+- **Shown** by area in the order of the text, newest first, twelve at a time, with a filter for what is in the text and
+  what is not. It takes the place of the list of the first eight sentences that did not fit.
+- **Tests:** `tests/server/sources.test.ts`: each answer above; seeded records in both formats at three lengths in
+  which every entry is listed exactly once and its answer agrees with the text. `tests/browser/31-narrative.spec.ts`
+  leaves an entry out, puts it back, keeps one a rule holds and one that says too little, and opens a sentence from
+  its entry.
+
 ## The ledger of figures
 
 `shared/writer/ledger.ts` reads a text, the writer's own or one edited by hand, and lists every figure it states with

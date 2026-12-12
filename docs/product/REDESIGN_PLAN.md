@@ -129,7 +129,11 @@ never the reporting chain's marks or Section I, and that stays.
    writer adds nothing an entry does not say, so that is a draft, and it waits on step 6 and its decision.
 4. The ledger and its check, run on every edit and before every export. **Landed first** (`shared/writer/ledger.ts`,
    `docs/product/NARRATIVE_WRITER.md`): every later step, and any draft from AI, is held to it.
-5. The review screen: sources, proposed groups, statements with alternatives, the ledger, and export.
+5. The review screen: sources, proposed groups, statements with alternatives, the ledger, and export. **Sources
+   landed** ("Sources" in `docs/product/NARRATIVE_WRITER.md`): the studio lists every entry of the period with where it
+   went and lets the Marine leave one out, put one back or keep one. With groups, versions and the ledger already
+   there, the studio now holds each part of this screen. **Left:** nothing is planned as a separate screen unless use
+   shows the one page is too long; that is a question for the people who use it.
 6. Where a deployment has AI on, the gateway may draft alternatives from the facts alone. The same ledger check runs
    on what it returns, and a draft with an unsupported figure or claim is not offered. With AI off the writer is whole.
 7. Tests with fixed records for both formats, covering consolidation, limits, repeated verbs, unsupported claims and

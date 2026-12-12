@@ -1,7 +1,7 @@
 import { DEFAULT_METRICS, valueType, type MetricsConfig } from '../constants.ts';
 import { unitFor } from './units.ts';
 import { formatNumber } from '../metrics.ts';
-import { readEntry, unitIdentity, type AreaNames, type EntryInput, type Fact } from './facts.ts';
+import { clauseOf, readEntry, unitIdentity, type AreaNames, type EntryInput, type Fact } from './facts.ts';
 import { BAND, BAND_SPAN, byRank, weigh, type Tier, type Weighed } from './score.ts';
 import { markRepeats } from './repeats.ts';
 import { VERB_FORMS } from './lexicon.ts';
@@ -53,6 +53,37 @@ export interface WriterOptions {
 /** An entry a rule keeps out of the input, and the rule. */
 export interface Held { key: string; area: string; text: string; reason: string; basis: 'order' | 'guidance' | 'style' | 'data'; cite?: string; sources: string[]; route?: 'pme' | 'other' }
 
+/** Why an entry the writer may use is not in the text. */
+export const NO_ROOM = 'Did not fit';
+export const TOO_LITTLE = 'Says too little to stand as a sentence';
+
+/**
+ * Where one entry of the period went, for the studio's list of sources: in a sentence, counted in its area's summary,
+ * left out for room or for saying too little, left out by the Marine, or held by a rule.
+ */
+export interface SourceEntry {
+  key: string;
+  /** The entry's id, to link to it; null for one that has none. */
+  id: string | null;
+  area: string;
+  date: string | null;
+  /** The entry as the writer reads it: "Reconciled 30 ULOs". */
+  text: string;
+  status: 'written' | 'summed' | 'left' | 'excluded' | 'held';
+  /** The sentence that speaks for it (written, summed), or the one that would (left). */
+  sentence?: string;
+  kind?: SentenceKind;
+  /** How many entries that sentence speaks for. */
+  of?: number;
+  /** Why it is not written, where the writer decided: no room, too little to say, or the rule that holds it. */
+  reason?: string;
+  basis?: Held['basis'];
+  cite?: string;
+  route?: Held['route'];
+  /** Left out by the Marine: the key that puts it back, its own or that of the total or group left out with it. */
+  via?: string;
+}
+
 export type SentenceKind = 'entry' | 'group' | 'theme' | 'summary' | 'casework';
 
 /**
@@ -67,8 +98,11 @@ export interface ThemeOffer {
   area: string;
   reason: string;
   text: string;
-  /** The statements it stands in place of, in the order the work began; `id` is the entry that names each in `spec`. */
-  parts: Array<{ key: string; id: string; text: string }>;
+  /**
+   * The statements it stands in place of, in the order the work began. `id` is the entry that names each in `spec`,
+   * and `covers` every entry the statement speaks for (a total's entries), so another of them can name it instead.
+   */
+  parts: Array<{ key: string; id: string; text: string; covers: string[] }>;
   /** Outcomes its statements give that the one statement does not say. */
   unsaid: string[];
   sources: string[];
@@ -120,6 +154,8 @@ export interface WrittenNarrative {
   themes: ThemeOffer[];
   /** The statements in no grouping that one could take. */
   groupable: Groupable[];
+  /** Every entry of the period, in the order given, and where it went. */
+  entries: SourceEntry[];
   facts: Fact[];
   review: Review;
   held: Held[];
@@ -411,8 +447,11 @@ const toSentence = (c: Candidate, compact: boolean, pinned: boolean, text?: stri
   verb: c.verb, verbStrength: c.verbStrength, ...(c.worded ? { worded: true } : {}),
 });
 
-/** What every output starts from: the entries read, the same work logged twice held once, the rules' holds, and each weight. */
-export interface Prepared { read: Fact[]; facts: Fact[]; held: Held[]; weights: Map<string, Weighed> }
+/**
+ * What every output starts from: the entries read, the same work logged twice held once, the rules' holds, and each
+ * weight. `every` is each entry given, in the order given, those the Marine left out among them.
+ */
+export interface Prepared { read: Fact[]; facts: Fact[]; held: Held[]; weights: Map<string, Weighed>; every: Fact[] }
 
 /**
  * Reads the entries the one way every output uses (the narrative, the package, the record's bullet and badge): each is
@@ -427,13 +466,14 @@ export function prepareEntries(entries: EntryInput[], o: { names: AreaNames; are
   // An entry with no id is known by its title; two such entries with the same title are told apart by their order,
   // so neither takes the other's place (weights, areas and what is covered are all kept by key).
   const used = new Set<string>();
-  const read = entries.map((e) => {
+  const every = entries.map((e) => {
     const f = readEntry(e, { names: o.names, areas: o.areas, metrics, track });
     let key = f.key;
     if (!e.id) for (let n = 2; used.has(key); n += 1) key = `${f.key}#${n}`;
     used.add(key);
     return key === f.key ? f : { ...f, key };
-  }).filter((f) => !exclude.has(f.key));
+  });
+  const read = every.filter((f) => !exclude.has(f.key));
   markRepeats(read, pins);
   // What a rule keeps out (required annual training) is set aside with the rule, never written and never lost.
   const held: Held[] = read.filter((f) => f.held && !pins.has(f.key)).map((f) => ({ key: f.key, area: f.area, text: sentenceFor(f, 'full', o.seed ?? 0, track), reason: f.held!.reason, basis: f.held!.basis, cite: f.held!.cite, sources: f.sources, route: f.held!.route }));
@@ -441,7 +481,7 @@ export function prepareEntries(entries: EntryInput[], o: { names: AreaNames; are
   const peakByUnit = new Map<string, number>();
   for (const f of facts) if (f.quantity?.kind === 'item') peakByUnit.set(f.quantity.unit.toLowerCase(), Math.max(peakByUnit.get(f.quantity.unit.toLowerCase()) || 0, f.quantity.n));
   const weights = new Map(facts.map((f) => [f.key, weigh(f, { peakByUnit, recentFrom: o.recentFrom })]));
-  return { read, facts, held, weights };
+  return { read, facts, held, weights, every };
 }
 
 /**
@@ -481,6 +521,42 @@ function takeThemes(specs: readonly string[], parts: ThemePart[]): Theme[] {
   return out;
 }
 
+/** What the list of sources is read from: the text as written, what was left, the holds, and what the Marine left out. */
+interface Went {
+  written: Sentence[]; left: Sentence[]; held: Held[];
+  /** The entries each summary written speaks for, by entry key. */
+  summed: ReadonlyMap<string, string>;
+  /** The keys the Marine left out, and the entries that went with a total or a group left out, each with that key. */
+  excluded: ReadonlySet<string>; leftWith: ReadonlyMap<string, string>;
+}
+
+/**
+ * Where every entry went, in the order the entries were given. One entry has one answer: left out by the Marine first,
+ * then a rule's hold, then the sentence that speaks for it, then the summary that counts it, then what was left.
+ */
+function entriesOf(every: Fact[], w: Went): SourceEntry[] {
+  const said = new Map<string, Sentence>();
+  for (const s of w.written) if (s.kind !== 'summary') for (const k of s.covers) said.set(k, s);
+  const waiting = new Map<string, Sentence>();
+  for (const s of w.left) for (const k of s.covers) if (!waiting.has(k)) waiting.set(k, s);
+  const heldBy = new Map(w.held.map((h) => [h.key, h]));
+  return every.map((f): SourceEntry => {
+    const base = { key: f.key, id: f.sources[0] ?? null, area: f.area, date: f.date ?? null, text: clauseOf(f) };
+    if (w.excluded.has(f.key)) return { ...base, status: 'excluded', via: f.key };
+    const withIt = w.leftWith.get(f.key);
+    if (withIt) return { ...base, status: 'excluded', via: withIt };
+    const h = heldBy.get(f.key);
+    if (h) return { ...base, status: 'held', reason: h.reason, basis: h.basis, ...(h.cite ? { cite: h.cite } : {}), ...(h.route ? { route: h.route } : {}) };
+    const s = said.get(f.key);
+    if (s) return { ...base, status: 'written', sentence: s.key, kind: s.kind, of: s.covers.length };
+    const sum = w.summed.get(f.key);
+    if (sum) return { ...base, status: 'summed', sentence: sum, kind: 'summary' };
+    const next = waiting.get(f.key);
+    // A sentence the writer would not use as filler is one that says too little; the rest had no room.
+    return { ...base, status: 'left', ...(next ? { sentence: next.key, kind: next.kind, of: next.covers.length } : {}), reason: next && next.score < 1 ? TOO_LITTLE : NO_ROOM };
+  });
+}
+
 /** The candidates an area offers, compiled: a total for each kind of work done more than once, a sentence for the rest. */
 export function candidatesOf(facts: Fact[], weights: Map<string, Weighed>, groups: Group[], seed: number, track: Track): Candidate[] {
   const grouped = new Set(groups.flatMap((g) => g.members.map((m) => m.key)));
@@ -507,6 +583,8 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
   // Leaving a total out leaves its work out; keeping one of its entries keeps the total.
   let groups = compileGroups(facts, seed, track);
   const dropped = new Set(groups.filter((g) => exclude.has(g.key)).flatMap((g) => g.members.map((m) => m.key)));
+  // Each entry that went with a total or a group left out, and the key that would put it back (the list of sources).
+  const leftWith = new Map(groups.filter((g) => exclude.has(g.key)).flatMap((g) => g.members.map((m): [string, string] => [m.key, g.key])));
   if (dropped.size) { facts = facts.filter((f) => !dropped.has(f.key)); groups = groups.filter((g) => !exclude.has(g.key)); }
   const pin = new Set(opts.pin || []);
   for (const g of groups) if (g.members.some((m) => pin.has(m.key))) pin.add(g.key);
@@ -520,6 +598,7 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
   let parts = partsOf(facts, groups);
   const kept = takeThemes(opts.themes || [], parts);
   const gone = new Set(kept.filter((t) => exclude.has(t.key)).flatMap((t) => t.members.map((m) => m.key)));
+  for (const t of kept) if (exclude.has(t.key)) for (const m of t.members) leftWith.set(m.key, t.key);
   if (gone.size) {
     facts = facts.filter((f) => !gone.has(f.key));
     groups = groups.filter((g) => !g.members.some((m) => gone.has(m.key)));
@@ -599,15 +678,25 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
   const inOrder = (a: Theme, b: Theme) => areas.indexOf(a.area) - areas.indexOf(b.area) || began(a).localeCompare(began(b)) || a.key.localeCompare(b.key);
   const offer = (t: Theme, taken: boolean): ThemeOffer => ({
     key: t.key, spec: t.spec, area: t.area, reason: t.reason, text: sentenceForTheme(t, 'full', seed, track),
-    parts: t.parts.map((p) => ({ key: p.key, id: t.named.get(p.key)!, text: partSentence(p, seed, track) })),
+    parts: t.parts.map((p) => ({ key: p.key, id: t.named.get(p.key)!, text: partSentence(p, seed, track), covers: p.members.map((m) => m.key) })),
     unsaid: t.unsaid, sources: [...new Set(t.members.flatMap((m) => m.sources))], covers: t.members.map((m) => m.key), accepted: taken,
   });
   const themes = [...[...accepted].sort(inOrder).map((t) => offer(t, true)), ...proposeThemes(free).sort(inOrder).map((t) => offer(t, false))];
   const groupable: Groupable[] = free.map((p) => ({ key: p.key, id: p.members[0].key, area: p.members[0].area, text: partSentence(p, seed, track) }));
 
+  // Where every entry went. A summary speaks for the entries its figures add up: fewer of them in its short form.
+  const summed = new Map<string, string>();
+  for (const x of ordered) {
+    if (x.c.kind !== 'summary') continue;
+    const short = x.compact ? x.c.compactSources : undefined;
+    const keys = short ? facts.filter((f) => f.area === x.c.area && f.sources.some((id) => short.includes(id))).map((f) => f.key) : x.c.speaks || [];
+    for (const k of keys) summed.set(k, x.c.key);
+  }
+  const entriesWent = entriesOf(prepared.every, { written: sentences, left, held, summed, excluded: exclude, leftWith });
+
   const written = {
     text, length: text.length, limit: opts.limit, fits: text.length <= opts.limit, periodLabel: opts.periodLabel, used: sentences.length, omitted,
-    areas: areaRows, sentences, left, themes, groupable, facts, held, seed, density: opts.density ?? 'auto', format, spellOut: Boolean(opts.spellOut),
+    areas: areaRows, sentences, left, themes, groupable, entries: entriesWent, facts, held, seed, density: opts.density ?? 'auto', format, spellOut: Boolean(opts.spellOut),
   };
   return { ...written, review: reviewWriting(written, { areas: opts.areas, labels: opts.labels, names: opts.names, track: opts.track ?? 'jepes', facts: read }) };
 }
