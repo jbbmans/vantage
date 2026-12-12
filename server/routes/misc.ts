@@ -62,13 +62,17 @@ const reportQuery = z.object({
   // or the text itself when it was edited by hand.
   seed: z.coerce.number().int().min(0).max(1_000_000).optional(), density: z.enum(['auto', 'full', 'compact']).optional(),
   exclude: z.string().max(4000).optional(), pin: z.string().max(4000).optional(), chars: z.coerce.number().int().min(200).max(5000).optional(),
+  // The groupings the Marine keeps in the studio: each names its statements by one entry apiece, joined with "~" (shared/writer/themes.ts).
+  themes: z.string().max(4000).optional(),
+  // The version chosen for a statement: its key, "~" and the version (shared/writer/versions.ts).
+  wording: z.string().max(4000).optional(),
   narrative: z.string().max(5000).optional(), format: z.enum(['paragraph', 'bullets']).optional(), spell: z.enum(['0', '1']).optional(),
   // The author's word that the figures in an edit which the record does not give are their own (figuresHold).
   own_figures: z.enum(['0', '1']).optional(),
 });
 
 const keys = (v?: string) => (v ? v.split(',').map((k) => k.trim()).filter(Boolean).slice(0, 200) : undefined);
-const narrativeChoices = (q: z.infer<typeof reportQuery>) => ({ seed: q.seed, density: q.density, exclude: keys(q.exclude), pin: keys(q.pin), chars: q.chars, format: q.format, spell: q.spell === undefined ? undefined : q.spell === '1' });
+const narrativeChoices = (q: z.infer<typeof reportQuery>) => ({ seed: q.seed, density: q.density, exclude: keys(q.exclude), pin: keys(q.pin), themes: keys(q.themes), wording: keys(q.wording), chars: q.chars, format: q.format, spell: q.spell === undefined ? undefined : q.spell === '1' });
 /** The narrative as the Marine left it: edited text replaces the written text, plain characters only. */
 const withEdits = <T extends { text: string; length: number; limit: number; fits: boolean }>(n: T, edited?: string): T => {
   const text = edited ? printable(edited) : '';

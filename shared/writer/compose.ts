@@ -7,6 +7,8 @@ import { markRepeats } from './repeats.ts';
 import { VERB_FORMS } from './lexicon.ts';
 import { connectorFor, dollars, restSentence, sentenceFor, sentenceForGroup, spellOut, finish, type Density, type Format, type Group, type Track } from './realize.ts';
 import { reviewWriting, type Review } from './review.ts';
+import { BY_HAND, partSentence, partsOf, proposeThemes, sentenceForTheme, themeOf, type Theme, type ThemePart } from './themes.ts';
+import { versionsFrom, wordingOf, type VersionId, type Wording } from './versions.ts';
 
 /** Credit from the case histories: what the Marine researched, verified and resolved in the period. */
 export interface CaseWork { researched: number; verified: number; resolved: number; procedures: string[] }
@@ -23,6 +25,17 @@ export interface WriterOptions {
   seed?: number;
   exclude?: readonly string[];
   pin?: readonly string[];
+  /**
+   * The groupings the Marine keeps (themes.ts): each names its statements by one entry apiece, joined with "~". Each is
+   * written as one statement in place of its parts; an entry is in the first grouping that names it and no other.
+   */
+  themes?: readonly string[];
+  /**
+   * The versions the Marine chose (versions.ts): each a statement's key, "~" and the version. The statement is written
+   * in those words and stays in the text, as one the Marine keeps does. A version the statement no longer has is
+   * passed over, and the writer writes it as it would.
+   */
+  wording?: readonly string[];
   casework?: CaseWork | null;
   /** Entries on or after this day count as recent. */
   recentFrom?: string | null;
@@ -40,7 +53,32 @@ export interface WriterOptions {
 /** An entry a rule keeps out of the input, and the rule. */
 export interface Held { key: string; area: string; text: string; reason: string; basis: 'order' | 'guidance' | 'style' | 'data'; cite?: string; sources: string[]; route?: 'pme' | 'other' }
 
-export type SentenceKind = 'entry' | 'group' | 'summary' | 'casework';
+export type SentenceKind = 'entry' | 'group' | 'theme' | 'summary' | 'casework';
+
+/**
+ * A theme (themes.ts), offered by the record or kept by the Marine: what it reads, the statements it stands in place
+ * of, and the outcomes among them it leaves out.
+ */
+export interface ThemeOffer {
+  /** Its sentence's key once taken. */
+  key: string;
+  /** Its statements, each named by one of its entries: what the choices keep to take it. */
+  spec: string;
+  area: string;
+  reason: string;
+  text: string;
+  /** The statements it stands in place of, in the order the work began; `id` is the entry that names each in `spec`. */
+  parts: Array<{ key: string; id: string; text: string }>;
+  /** Outcomes its statements give that the one statement does not say. */
+  unsaid: string[];
+  sources: string[];
+  /** Every entry it speaks for. */
+  covers: string[];
+  accepted: boolean;
+}
+
+/** A statement a theme can take that is in none: a total, or an entry that opens with what was done. `id` names it in a grouping. */
+export interface Groupable { key: string; id: string; area: string; text: string }
 
 export interface Sentence {
   key: string;
@@ -61,6 +99,13 @@ export interface Sentence {
   measured: boolean;
   verb: string | null;
   verbStrength: number | null;
+  /**
+   * Its versions when it has more than one (versions.ts), each as it would read in this place, acronyms spelled out as
+   * the text spells them. `current` is the one written.
+   */
+  versions?: Array<{ id: VersionId; label: string; text: string; current: boolean }>;
+  /** Whether the version written is one the Marine chose, which also keeps the statement in the text. */
+  worded?: boolean;
 }
 
 export interface WrittenNarrative {
@@ -71,6 +116,10 @@ export interface WrittenNarrative {
   sentences: Sentence[];
   /** What was considered and left out, best first, so it can be swapped in. */
   left: Sentence[];
+  /** Different work that served one result as one statement: the groupings the Marine keeps, then what the record offers. */
+  themes: ThemeOffer[];
+  /** The statements in no grouping that one could take. */
+  groupable: Groupable[];
   facts: Fact[];
   review: Review;
   held: Held[];
@@ -89,6 +138,10 @@ export interface Candidate {
   compactSources?: string[];
   /** The entries a summary's figures include, by key, so an entry with no id is known by it too. */
   speaks?: string[];
+  /** Every way it can be written (versions.ts), the full one first. A summary and the case histories have one. */
+  versions?: Wording[];
+  /** The version the Marine chose, once it is applied: `full` and `compact` are then both its words. */
+  worded?: VersionId;
 }
 
 const tokens = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2));
@@ -115,13 +168,18 @@ const countable = (f: Fact, seed: number, track: Track) => {
 };
 export const countedOf = (f: Fact, seed: number, track: Track) => (countable(f, seed, track) ? `${f.verb!.past}|${unitIdentity(f.quantity!.unit)}` : null);
 
+/** The two the planner chooses between: the full version, and the compact one where the statement has one. */
+const twoOf = (versions: Wording[]) => ({ full: versions[0].text, compact: versions.find((v) => v.id === 'compact')?.text ?? versions[0].text });
+
 function entryCandidate(f: Fact, w: Weighed, seed: number, track: Track): Candidate {
+  // A billet named instead of the work opens as weakly as "Helped" does.
+  const opens = { verb: f.verb?.lemma ?? null, verbStrength: f.issues.some((i) => i.code === 'billet') ? 1 : f.verb?.strength ?? null };
+  // Work with no outcome has none to lead with.
+  const versions = versionsFrom((density, form) => sentenceFor(f, density, seed, track, form), opens, f.result ? undefined : ['action']);
   return {
-    key: f.key, area: f.area, kind: 'entry', covers: [f.key], sources: f.sources, weighed: w,
-    full: sentenceFor(f, 'full', seed, track), compact: sentenceFor(f, 'compact', seed, track), attribute: f.attribute,
+    key: f.key, area: f.area, kind: 'entry', covers: [f.key], sources: f.sources, weighed: w, ...twoOf(versions), attribute: f.attribute,
     hasResult: Boolean(f.result), measured: !f.issues.some((i) => i.code === 'unmeasured' || i.code === 'vague'),
-    // A billet named instead of the work opens as weakly as "Helped" does.
-    verb: f.verb?.lemma ?? null, verbStrength: f.issues.some((i) => i.code === 'billet') ? 1 : f.verb?.strength ?? null, counted: countedOf(f, seed, track),
+    ...opens, counted: countedOf(f, seed, track), versions,
   };
 }
 
@@ -165,12 +223,13 @@ function groupCandidate(g: Group, weights: Map<string, Weighed>, seed: number, t
   const best = [...members].sort(byRank)[0];
   const score = Math.round(Math.min(best.score + 0.5 * (members.length - 1), BAND[best.tier] + BAND_SPAN) * 10) / 10;
   const first = g.members[0];
+  const opens = { verb: first.verb?.lemma ?? null, verbStrength: first.verb?.strength ?? null };
+  const versions = versionsFrom((density, form) => sentenceForGroup(g, density, seed, track, form), opens, g.members.some((m) => m.result) ? undefined : ['action']);
   return {
     key: g.key, area: first.area, kind: 'group', covers: g.members.map((m) => m.key), sources: g.members.flatMap((m) => m.sources),
     weighed: { score, tier: best.tier, reasons: [`${g.members.length} entries of the same work, compiled`, ...new Set(members.flatMap((w) => w.reasons).filter((r) => /outcome/.test(r) && r !== 'no outcome'))] },
-    full: sentenceForGroup(g, 'full', seed, track), compact: sentenceForGroup(g, 'compact', seed, track), attribute: first.attribute,
-    hasResult: g.members.some((m) => m.result), measured: true, verb: first.verb?.lemma ?? null, verbStrength: first.verb?.strength ?? null,
-    counted: countedOf(first, seed, track),
+    ...twoOf(versions), attribute: first.attribute, hasResult: g.members.some((m) => m.result), measured: true, ...opens,
+    counted: countedOf(first, seed, track), versions,
   };
 }
 
@@ -304,7 +363,8 @@ function select(cands: Candidate[], opts: WriterOptions, layout: Layout, strateg
   const overlaps = (c: Candidate) => c.covers.some((k) => covered.has(k)) || chosen.some((x) => x.c.key === c.key || (c.kind !== 'summary' && similar(x.c.full, c.full)));
   const tryAdd = (c: Candidate, pinned = false): boolean => {
     if (overlaps(c)) return false;
-    const forms: boolean[] = density === 'compact' ? [true] : density === 'full' && !pinned ? [false] : [false, true];
+    // A version the Marine chose is the one form the statement has; the text-wide density does not change it.
+    const forms: boolean[] = c.worded ? [false] : density === 'compact' ? [true] : density === 'full' && !pinned ? [false] : [false, true];
     for (const compact of forms) {
       chosen.push({ c, compact, pinned });
       if (length() <= opts.limit || pinned) { for (const k of c.covers) covered.add(k); return true; }
@@ -313,7 +373,8 @@ function select(cands: Candidate[], opts: WriterOptions, layout: Layout, strateg
     return false;
   };
 
-  for (const c of cands) if (pin.has(c.key)) tryAdd(c, true);
+  // What the Marine keeps goes in first, whatever the room: a pinned statement, and one whose version they chose.
+  for (const c of cands) if (pin.has(c.key) || c.worded) tryAdd(c, true);
   // Every area with work in it gets its best sentence before any area gets a second.
   for (const area of opts.areas) {
     const best = cands.filter((c) => c.area === area && c.kind !== 'summary').sort((a, b) => byRank(a.weighed, b.weighed));
@@ -347,7 +408,7 @@ function select(cands: Candidate[], opts: WriterOptions, layout: Layout, strateg
 const toSentence = (c: Candidate, compact: boolean, pinned: boolean, text?: string): Sentence => ({
   key: c.key, area: c.area, kind: c.kind, text: text ?? (compact ? c.compact : c.full), sources: [...new Set(compact && c.compactSources ? c.compactSources : c.sources)], covers: c.covers,
   score: c.weighed.score, tier: c.weighed.tier, reasons: c.weighed.reasons, attribute: c.attribute, compact, pinned, hasResult: c.hasResult, measured: c.measured,
-  verb: c.verb, verbStrength: c.verbStrength,
+  verb: c.verb, verbStrength: c.verbStrength, ...(c.worded ? { worded: true } : {}),
 });
 
 /** What every output starts from: the entries read, the same work logged twice held once, the rules' holds, and each weight. */
@@ -381,6 +442,43 @@ export function prepareEntries(entries: EntryInput[], o: { names: AreaNames; are
   for (const f of facts) if (f.quantity?.kind === 'item') peakByUnit.set(f.quantity.unit.toLowerCase(), Math.max(peakByUnit.get(f.quantity.unit.toLowerCase()) || 0, f.quantity.n));
   const weights = new Map(facts.map((f) => [f.key, weigh(f, { peakByUnit, recentFrom: o.recentFrom })]));
   return { read, facts, held, weights };
+}
+
+/**
+ * A grouping the Marine keeps as a candidate: weighed as a compiled total is, by its best member and a little for each
+ * more, never above that member's band. It speaks for every entry in it, so none of them is written again.
+ */
+function themeCandidate(t: Theme, weights: Map<string, Weighed>, seed: number, track: Track): Candidate {
+  const members = t.members.map((m) => weights.get(m.key)!);
+  const best = [...members].sort(byRank)[0];
+  const score = Math.round(Math.min(best.score + 0.5 * (members.length - 1), BAND[best.tier] + BAND_SPAN) * 10) / 10;
+  const first = t.members[0];
+  const opens = { verb: first.verb?.lemma ?? null, verbStrength: first.verb?.strength ?? null };
+  // A group is its parts in the order the work began, the outcome with the part that gives it: full or compact, no more.
+  const versions = versionsFrom((density) => sentenceForTheme(t, density, seed, track), opens, ['action']);
+  return {
+    key: t.key, area: t.area, kind: 'theme', covers: t.members.map((m) => m.key), sources: t.members.flatMap((m) => m.sources),
+    weighed: { score, tier: best.tier, reasons: [`${t.parts.length} statements grouped by you${t.reason === BY_HAND ? '' : `: ${t.reason.charAt(0).toLowerCase()}${t.reason.slice(1)}`}`] },
+    ...twoOf(versions), attribute: first.attribute, hasResult: Boolean(t.closing), measured: t.members.some((m) => Boolean(m.quantity || m.money)), ...opens, versions,
+  };
+}
+
+/**
+ * The groupings the Marine keeps, read against the record as it is: a statement is in the first that names it and no
+ * other, and one that still holds two statements is a theme. One the record would offer keeps the record's reason.
+ */
+function takeThemes(specs: readonly string[], parts: ThemePart[]): Theme[] {
+  const offers = specs.length ? proposeThemes(parts) : [];
+  const free = new Set(parts);
+  const out: Theme[] = [];
+  for (const spec of specs) {
+    const t = themeOf(spec, parts.filter((p) => free.has(p)));
+    if (!t) continue;
+    for (const p of t.parts) free.delete(p);
+    const offered = offers.find((o) => o.parts.length === t.parts.length && o.parts.every((p) => t.parts.includes(p)));
+    out.push(offered ? { ...t, reason: offered.reason } : t);
+  }
+  return out;
 }
 
 /** The candidates an area offers, compiled: a total for each kind of work done more than once, a sentence for the rest. */
@@ -417,9 +515,33 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
   const o: WriterOptions = { ...opts, areas, pin: [...pin] };
   const layout: Layout = { areas, labels: opts.labels, headers: opts.headers || {}, headings: opts.headings ?? true, format, spell: Boolean(opts.spellOut) };
 
-  const cands = candidatesOf(facts, weights, groups, seed, track);
+  // Themes: different work that served one result. A grouping the Marine keeps is written as one statement in place
+  // of its parts. Leaving one out leaves its work out, as with a total; keeping one of its entries keeps it.
+  let parts = partsOf(facts, groups);
+  const kept = takeThemes(opts.themes || [], parts);
+  const gone = new Set(kept.filter((t) => exclude.has(t.key)).flatMap((t) => t.members.map((m) => m.key)));
+  if (gone.size) {
+    facts = facts.filter((f) => !gone.has(f.key));
+    groups = groups.filter((g) => !g.members.some((m) => gone.has(m.key)));
+    parts = parts.filter((p) => !p.members.some((m) => gone.has(m.key)));
+  }
+  const accepted = kept.filter((t) => !exclude.has(t.key));
+  const themed = new Set(accepted.flatMap((t) => t.members.map((m) => m.key)));
+  for (const t of accepted) if (t.members.some((m) => pin.has(m.key)) || t.parts.some((p) => pin.has(p.key))) pin.add(t.key);
+  o.pin = [...pin];
+  const cands = [
+    ...candidatesOf(facts, weights, groups, seed, track).filter((c) => !c.covers.every((k) => themed.has(k))),
+    ...accepted.map((t) => themeCandidate(t, weights, seed, track)),
+  ];
   const casework = opts.casework ? caseworkCandidate(opts.casework, opts.names.mission) : null;
   if (casework && !exclude.has(casework.key)) cands.push(casework);
+  // The versions the Marine chose. Such a statement has the one form, in those words, and opens with that form's verb.
+  // A statement with one version has nothing to choose, so a choice left from when it had more is passed over.
+  const chose = wordingOf(opts.wording);
+  for (const c of cands) {
+    const v = c.versions && c.versions.length > 1 ? c.versions.find((x) => x.id === chose.get(c.key)) : undefined;
+    if (v) Object.assign(c, { full: v.text, compact: v.text, verb: v.verb, verbStrength: v.verbStrength, worded: v.id });
+  }
 
   // Two plans, kept by what they say: each entry's weight counts once if a sentence speaks for it. Picked by what says
   // the most for its space, or by what says the most outright.
@@ -440,7 +562,16 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
   const chosen = plans.reduce((a, b) => (value(b) > value(a) + 1e-9 ? b : a));
 
   const { text, ordered, texts } = assemble(chosen, layout);
-  const sentences = ordered.map((x) => toSentence(x.c, x.compact, x.pinned, texts.get(x.c.key)));
+  // Each statement's versions as they would read in its place: an acronym spelled out where the text first uses it,
+  // which the sentences before it decide.
+  const base = ordered.map((x) => (x.compact ? x.c.compact : x.c.full));
+  const inPlace = (i: number, words: string) => (layout.spell ? spellOut([...base.slice(0, i), words])[i] : words);
+  const sentences = ordered.map((x, i): Sentence => {
+    // "Always keep" is the pin's alone; a chosen version holds its statement too and is marked as its own (`worded`).
+    const s = toSentence(x.c, x.compact, pin.has(x.c.key), texts.get(x.c.key));
+    const versions = x.c.versions && x.c.versions.length > 1 ? x.c.versions : null;
+    return versions ? { ...s, versions: versions.map((v) => ({ id: v.id, label: v.label, text: inPlace(i, v.text), current: v.text === base[i] })) } : s;
+  });
   const coveredKeys = new Set(sentences.flatMap((s) => s.covers));
   // What was considered and did not fit, best first. A total's entries are never offered on their own: the work is said once.
   const left = cands
@@ -461,9 +592,22 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
     })
     .filter((a) => a.count || sentences.some((s) => s.area === a.area));
 
+  // The groupings kept, then what the record offers among the statements in none, each with what it stands in place
+  // of. Both in the order of the areas, then of the work.
+  const free = parts.filter((p) => !themed.has(p.members[0].key));
+  const began = (t: Theme) => t.members.map((m) => m.date || '').sort()[0] || '';
+  const inOrder = (a: Theme, b: Theme) => areas.indexOf(a.area) - areas.indexOf(b.area) || began(a).localeCompare(began(b)) || a.key.localeCompare(b.key);
+  const offer = (t: Theme, taken: boolean): ThemeOffer => ({
+    key: t.key, spec: t.spec, area: t.area, reason: t.reason, text: sentenceForTheme(t, 'full', seed, track),
+    parts: t.parts.map((p) => ({ key: p.key, id: t.named.get(p.key)!, text: partSentence(p, seed, track) })),
+    unsaid: t.unsaid, sources: [...new Set(t.members.flatMap((m) => m.sources))], covers: t.members.map((m) => m.key), accepted: taken,
+  });
+  const themes = [...[...accepted].sort(inOrder).map((t) => offer(t, true)), ...proposeThemes(free).sort(inOrder).map((t) => offer(t, false))];
+  const groupable: Groupable[] = free.map((p) => ({ key: p.key, id: p.members[0].key, area: p.members[0].area, text: partSentence(p, seed, track) }));
+
   const written = {
     text, length: text.length, limit: opts.limit, fits: text.length <= opts.limit, periodLabel: opts.periodLabel, used: sentences.length, omitted,
-    areas: areaRows, sentences, left, facts, held, seed, density: opts.density ?? 'auto', format, spellOut: Boolean(opts.spellOut),
+    areas: areaRows, sentences, left, themes, groupable, facts, held, seed, density: opts.density ?? 'auto', format, spellOut: Boolean(opts.spellOut),
   };
   return { ...written, review: reviewWriting(written, { areas: opts.areas, labels: opts.labels, names: opts.names, track: opts.track ?? 'jepes', facts: read }) };
 }

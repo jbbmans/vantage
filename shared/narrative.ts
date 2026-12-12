@@ -47,6 +47,10 @@ export interface NarrativeOptions {
   /** Which named area is which kind of work; derived from the area names when not given. */
   names?: AreaNames;
   seed?: number; density?: Density | 'auto'; exclude?: readonly string[]; pin?: readonly string[];
+  /** The groupings the Marine keeps: each names its statements by one entry apiece, joined with "~" (shared/writer/themes.ts). */
+  themes?: readonly string[];
+  /** The versions the Marine chose: each a statement's key, "~" and the version (shared/writer/versions.ts). */
+  wording?: readonly string[];
   casework?: CaseWork | null; recentFrom?: string | null;
   format?: Format; headers?: Record<string, string>; headings?: boolean; spellOut?: boolean; track?: 'jepes' | 'fitrep';
 }
@@ -61,7 +65,7 @@ export function composeNarrative(activities: BulletSource[] = [], opts: Narrativ
   const { limit = DEFAULT_LIMIT, periodLabel = '', areas = JEPES_CORE, labels = AREA_LABEL, fallbackArea = 'MOS / Mission Accomplishment', metrics = DEFAULT_METRICS } = opts;
   return writeNarrative(activities as EntryInput[], {
     areas, labels, limit, periodLabel, metrics, names: opts.names ?? areaNamesFor(areas, fallbackArea),
-    seed: opts.seed, density: opts.density, exclude: opts.exclude, pin: opts.pin, casework: opts.casework, recentFrom: opts.recentFrom,
+    seed: opts.seed, density: opts.density, exclude: opts.exclude, pin: opts.pin, themes: opts.themes, wording: opts.wording, casework: opts.casework, recentFrom: opts.recentFrom,
     format: opts.format, headers: opts.headers, headings: opts.headings, spellOut: opts.spellOut, track: opts.track,
   });
 }

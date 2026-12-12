@@ -8,6 +8,25 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'One statement, more than one way to say it',
+    items: [
+      'Select a sentence in the narrative studio to see its versions side by side: full or compact, and with the outcome first where that reads right ("Cleared the aged backlog by reconciling 30 ULOs" for "Reconciled 30 ULOs, clearing the aged backlog").',
+      'Every version says the same work and the same figures. Choose one and the statement stays in your text in those words, and the PDFs print it.',
+      'Writer’s choice gives the statement back. Leading one statement with its outcome also breaks up a run of sentences that open with the same verb.',
+    ],
+  },
+  {
+    date: '2026-12-11',
+    title: 'Different work behind one result, written as one statement',
+    items: [
+      'The narrative studio now offers groups: the research, corrections and reconciliations on the same ULOs read as one statement that closes on what came of them.',
+      'Nothing is grouped until you say so. Each offer shows the statements it would stand in place of and any outcome it would leave out.',
+      'Take a statement out of a group, add one, group any two statements from a sentence’s card, or put a group back apart. The PDFs print what you see.',
+      'A group keeps every figure its statements give, and each one still traces to its entry.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Every figure in your evaluation input, checked against your record',
     items: [
       'The narrative studio lists each figure in your text with the entry it comes from, or the entries it adds up.',

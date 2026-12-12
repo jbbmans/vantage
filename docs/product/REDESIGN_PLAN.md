@@ -111,9 +111,22 @@ never the reporting chain's marks or Section I, and that stays.
 1. Two format models as data, each with its structure, limits and source: JEPES billet accomplishments, and the FITREP
    Section C draft.
 2. Themes: a second pass that proposes groups by shared result, case, project, system and period, each shown with its
-   member entries and the reason. Nothing is merged until the person accepts it.
+   member entries and the reason. Nothing is merged until the person accepts it. **Landed** (`shared/writer/themes.ts`,
+   "Groups" in `docs/product/NARRATIVE_WRITER.md`): the record offers different work on the same kind of thing and
+   different work with the same outcome; the Marine takes an offer, takes a statement out, adds one, groups any two
+   statements of an area by hand, and puts a group back apart. **Left:** an offer for entries filed under one project,
+   which needs the report to read an entry's project and a rule for a project the reader may not see. Work in one
+   system or one period was weighed and is not offered: most of an analyst's entries share a system, so the offer
+   would be nearly the whole record. Cases are credited from the case histories, which are not entries.
 3. Statements written from a theme's facts with action, scope and measured effect, with opening verbs varied across
-   the text and adjectives kept to what an entry supports.
+   the text and adjectives kept to what an entry supports. **Landed with step 2** for a group: each part keeps its own
+   clause and figures, and the statement closes on the outcome of the last work that states one. **Versions landed**
+   (`shared/writer/versions.ts`, "Versions" in `docs/product/NARRATIVE_WRITER.md`): a statement's card lists its
+   versions side by side, full or compact, with what was done first or what came of it first, each saying the same
+   figures. The one the Marine chooses is written word for word and stays in the text until they give the statement
+   back to the writer. Leading a statement with its outcome is also how a run of the same opening verb is answered;
+   the writer never changes the verb an entry was logged with. **Left:** writing a statement again in new words. The
+   writer adds nothing an entry does not say, so that is a draft, and it waits on step 6 and its decision.
 4. The ledger and its check, run on every edit and before every export. **Landed first** (`shared/writer/ledger.ts`,
    `docs/product/NARRATIVE_WRITER.md`): every later step, and any draft from AI, is held to it.
 5. The review screen: sources, proposed groups, statements with alternatives, the ledger, and export.

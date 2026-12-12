@@ -82,6 +82,84 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
    every other line is read as a sentence, end mark or not. Density, Format, Length and Spell out acronyms wait while
    an edit stands, since they rewrite the text it is read against.
 
+## Groups
+
+The writer compiles only the same work (the same verb on the same unit). Different work that served one result stays
+apart until the Marine says otherwise. `shared/writer/themes.ts` writes such work as one statement, a theme; the
+studio calls it a group.
+
+- **What the record offers** (`proposeThemes`). Two or more statements of one area that are different work: work on the
+  same kind of thing ("Different work on ULOs": researched, corrected, reconciled), or statements that give the same
+  outcome. A statement is a compiled total or an entry that opens with what was done. The same work is one total
+  already and is never an offer, and hours and measures name no thing.
+- **Nothing is grouped unasked.** An offer shows what it would read, the statements it would stand in place of and the
+  outcomes it would leave out. The Marine takes it, takes a statement out of a group, adds any statement of the same
+  area to one (from another group, which it then leaves), groups two statements from a sentence's card, or puts a
+  group back apart.
+- **The statement** (`sentenceForTheme`). Each part keeps its own clause, with its count, dollars and system, in the
+  order the work began (a total by its first entry). A unit the part before it counted in the same words is said once
+  and carried: "Researched 12 ULOs in DAI, corrected 9 in SABRS and reconciled 50 totaling $48,250 in SABRS, clearing
+  the aged backlog." Parts are set off with commas, or with semicolons once a part carries a comma of its own.
+- **The outcome.** The statement closes on the outcome of the last part that states one, and that outcome stays with
+  its part, so it is never said of work that began after it: "Reconciled 50 ULOs totaling $48,250 in SABRS, clearing the
+  aged backlog, and briefed the comptroller on the reconciliation." An earlier outcome is left out and named as left
+  out, unless it carries a figure; then it stays with its part, as a participle or in parentheses ("validated 12
+  (zero returned for correction)"). An outcome two parts give is said once, with the last of them. No figure a
+  statement gives is lost, and the ledger traces every figure in a group.
+- **How it is kept.** The choices hold each group as the entries that name its statements, one apiece, joined with
+  "~" (`themes`). One entry of a total brings the total whole. The writer reads a group against the record each time:
+  an entry no longer there is passed over, a statement is in the first group that names it, and fewer than two
+  statements is no group. Its sentence's key is named for the first entry put in it (`theme:<entry>`), so Always keep
+  holds when a statement is added. Leaving a group out leaves its work out, as with a total.
+- **Weight and grade.** A group is weighed as a total is: its best entry and a little for each more, never above that
+  entry's band. The reviewer reads it as one sentence that states work.
+- **What it does not do yet:** offer a group for entries filed under one project, which the plan names next
+  (`docs/product/REDESIGN_PLAN.md`, part 3). Work in one system or one week is too loose a tie to offer, since most
+  of an analyst's work shares a system; a group by hand covers it.
+- **Tests:** `tests/server/themes.test.ts`, with seeded records in both formats in which every offer is taken, and in
+  which each area's statements are grouped by hand in threes: no entry is said twice and no figure is one the ledger
+  cannot trace. `tests/browser/31-narrative.spec.ts` groups, adds, takes out, exports and ungroups in the studio.
+
+## Versions
+
+One statement can be written more than one way without saying anything else. `shared/writer/versions.ts` lists a
+statement's versions, and the studio shows them side by side on the statement's card.
+
+- **What differs.** How much of the setting the statement carries, full or compact (the two the writer already
+  chooses between to fit the length), and which comes first: what was done ("Reconciled 30 ULOs totaling $41,806 in
+  SABRS, clearing the aged backlog.") or what came of it ("Cleared the aged backlog by reconciling 30 ULOs totaling
+  $41,806 in SABRS."). That is up to four versions. The word that joins a figure ("totaling", "worth") is not a
+  version: one set of those serves the whole text, and Another wording changes it everywhere.
+- **When the outcome can lead** (`outcomeFirst` in `realize.ts`). Only where the usual form joins the outcome as the
+  one thing the Marine did, and the work is how it came about. Not for a measure or a grade ("100% paid within 5
+  days", "a 92 average"), an outcome with a subject of its own, two things done ("identified 4 errors and replaced
+  the pages"), an outcome or work that says "by" already, an outcome with a break in it or a word that points back at
+  the work ("cleared all of them"), work with two verbs ("Led and trained"), or work that ends on an "-ing" phrase of
+  its own (", saving $18,250"), which after "by" would read as the outcome's. Such a statement keeps its usual form.
+  A compiled total leads with an outcome only when every entry gives it. A group is written full or compact and no
+  other way: its outcome stays with the part that gives it.
+- **Every version says the same figures.** The outcome first moves words; it adds none and drops none. Compact
+  shortens as it always has.
+- **Choosing one.** The card lists the versions under "Writer's choice", which is where every statement starts. Each
+  is shown as it would read in that place (an acronym spelled out where the text first uses it), with its length. A
+  version chosen is written word for word, and the statement stays in the text as one the Marine keeps does: short of
+  room, the writer shortens or leaves out the rest first. The text-wide density does not change it. "Writer's choice"
+  gives the statement back. A statement with one version says so.
+- **How it is kept.** The choices hold `<statement key>~<version>` (`wording`), one for a statement, and the report
+  and both PDFs take the same list. The writer reads a choice against the record each time: a version the statement
+  no longer has (its outcome was removed, it has one version now, or the statement is gone) is passed over, and the
+  statement is written as the writer would write it.
+- **The review.** A statement led by its outcome opens with the outcome's verb, which is what the review of repeated
+  openings and the order of sentences read. Three statements that open with the same verb are a finding; leading one
+  with its outcome answers it.
+- **What it does not do:** write a statement again in new words. The writer is bound by rules and adds nothing an
+  entry does not say, so a statement's versions are the ones above and no more. A draft from a language model, held
+  to the ledger, is a later step of the plan and still to be decided (`docs/product/REDESIGN_PLAN.md`, part 3).
+- **Tests:** `tests/server/versions.test.ts`: each rule above; seeded records in both formats in which every version
+  is chosen, is written word for word, says the figures its usual form says and states none the ledger cannot trace;
+  the report and both PDFs. `tests/browser/31-narrative.spec.ts` chooses a version, exports, reloads and gives the
+  statement back in the studio, with the list side by side on a wide screen and one under another on a phone.
+
 ## The ledger of figures
 
 `shared/writer/ledger.ts` reads a text, the writer's own or one edited by hand, and lists every figure it states with
@@ -111,7 +189,7 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
 - The package (`shared/writer/package.ts`, `writePackage`, through `buildPackage`) is the same reading: compiled, ranked by tier, capped per area, with what the cap leaves out said once after the bullets and held entries listed with their reason.
 - The record's bullet, Quick Log's preview and the coach use `bulletFor` and `coachEntry` (`coach.ts`); the résumé (`resumeFor`) is the JEPES sentence spelled out. The strength badge (`strength.ts`) counts five points from the same reading: opens with what you did, a number, an outcome, a measured outcome, an area.
 - `server/services/reports.ts` writes the report and adds case-work credit (`caseworkFor` in `server/services/record.ts`).
-- The PDFs (`/api/reports/pdf`, `/api/reports/analysis.pdf`) take the studio's choices (`seed`, `density`, `format`, `spell`, `chars`, `exclude`, `pin`), or the text as edited (`narrative`).
+- The PDFs (`/api/reports/pdf`, `/api/reports/analysis.pdf`) take the studio's choices (`seed`, `density`, `format`, `spell`, `chars`, `exclude`, `pin`, `themes`, `wording`), or the text as edited (`narrative`).
 - `src/components/NarrativeStudio.tsx` is the studio. Choices are kept per person, track, period and unit in the tab's session storage until it closes or the Marine signs out; a rolling period by its name. A hand edit keeps the hashes of the entries it was written from (`basis.ts`), and the studio says when the record changed under it, or that it cannot tell for an edit kept from before; the other report views say so too, since the PDFs use the edit.
 - The optional AI draft (`report_narrative` in `server/services/ai.ts`) is instructed to follow the same rules.
 
