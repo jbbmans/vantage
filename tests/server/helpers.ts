@@ -20,6 +20,13 @@ export interface TestApp {
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 
+/**
+ * A whole EDIPI in a text: ten digits standing on their own. A build id and a record's id are hex, and either may
+ * hold ten digits in a row by chance ("1a1b414543096812"). A run inside one is not an EDIPI, and a check that reads it
+ * as one fails on whichever build or id happens to hold it.
+ */
+export const WHOLE_EDIPI = /(?<![0-9a-z])\d{10}(?![0-9a-z])/i;
+
 /** Today in the test instance's timezone, as a Marine there would date an entry. The UTC date is tomorrow every evening. */
 export const today = () => zonedDay(process.env.VANTAGE_TIMEZONE || 'America/New_York');
 

@@ -28,7 +28,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
   // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed. A
   // load that failed is tried again each time Log activity opens, and the dialog says so while it is missing.
   const [coachFailed, setCoachFailed] = useState(false);
-  const coaching = useAfterPage(loadCoach, open, () => setCoachFailed(true));
+  const coaching = useAfterPage(loadCoach, 'coachEntry', open, () => setCoachFailed(true));
   // A failure is this opening's: closed, the dialog forgets it, and opening tries again before saying anything.
   useEffect(() => { if (!open) setCoachFailed(false); }, [open]);
   const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);

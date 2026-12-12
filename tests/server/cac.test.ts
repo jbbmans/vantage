@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { startApp, PASSWORD } from './helpers.ts';
+import { startApp, PASSWORD, WHOLE_EDIPI } from './helpers.ts';
 import { identityFromPem } from '../../server/auth/cac.ts';
 import type { CacError } from '../../server/auth/cac.ts';
 import type { CacConfig } from '../../server/config.ts';
@@ -201,6 +201,12 @@ test('certificate sign-in is absent unless the instance turns it on', async () =
   } finally { await app.close(); }
 });
 
+test('the check for a whole EDIPI finds ten digits on their own, and not a run inside a build id or a record’s id', () => {
+  for (const text of ['1234567890', 'edipi=1234567890', 'card 9876543210 noted', 'CN AVERY.JORDAN.Q.1234567890', '1234567890@mil']) assert.match(text, WHOLE_EDIPI);
+  // The build id is the one main's server tests failed on; the record id is of the same shape as any other.
+  for (const text of ['5.0.0 build 1a1b414543096812', 'user 3f2a9c1e-7b4d-4e2a-9c1b-1234567890ab', '12345678901', 'edipi=••••••7890']) assert.doesNotMatch(text, WHOLE_EDIPI);
+});
+
 test('every certificate decision is on the audit trail', async () => {
   const app = await startApp(proxyEnv);
   try {
@@ -214,7 +220,12 @@ test('every certificate decision is on the audit trail', async () => {
     const verified = actions.find((a) => a.action === 'cac_verified');
     assert.ok(verified, 'an acceptance is recorded');
     assert.match(verified!.detail || '', /edipi=••••••7890/, 'the card is named as the screens show it');
-    for (const a of actions) assert.doesNotMatch(a.detail || '', /\d{10}/, `no whole EDIPI in ${a.action}`);
+    // Nothing in the trail reads as an EDIPI, and neither card's number is written out. A release's build id is hex
+    // and may hold ten digits in a row; that is not one.
+    for (const a of actions) {
+      assert.doesNotMatch(a.detail || '', WHOLE_EDIPI, `no whole EDIPI in ${a.action}`);
+      for (const edipi of ['1234567890', '9998887770']) assert.ok(!(a.detail || '').includes(edipi), `neither card's EDIPI in ${a.action}`);
+    }
     assert.match(verified!.detail || '', /serial=/, 'the certificate serial is kept so a card can be traced');
   } finally { await app.close(); }
 });
