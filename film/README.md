@@ -51,6 +51,10 @@ the measurement for a film published before the kit, without changing the film.
 
 - **Node.js** 22.18 or later, and the film's packages at exact versions: Remotion 4.0.543 and React 19.3.0
   (`npm --prefix film ci`). Remotion brings its own FFmpeg (n7.1), which renders and measures.
+- **ws**, which Remotion's renderer speaks to the browser over, is held at 8.23.0 (`overrides` in `package.json`).
+  Remotion 4.0.543 asks for 8.21.0, which GHSA-37g9-w4hg-h9qr covers (8.0.0 to 8.22.2), and CI refuses a high finding
+  in these packages. Holding `ws` leaves Remotion where the published films were made. Drop the override when
+  Remotion next moves; 4.0.549 and later ask for a fixed `ws` themselves.
 - **FluidSynth 2.3** and the **MuseScore General soundfont** 0.2.1, checked by its SHA-256:
   `apt-get install fluidsynth musescore-general-soundfont`. Set `FILM_SOUNDFONT` to use a copy elsewhere.
 - **Chromium** for the capture and **Chromium's headless shell** for Remotion. They are found in `/opt/pw-browsers/`

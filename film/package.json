@@ -18,6 +18,9 @@
     "react-dom": "19.3.0",
     "remotion": "4.0.543"
   },
+  "overrides": {
+    "ws": "8.23.0"
+  },
   "engines": {
     "node": ">=22.18"
   }
