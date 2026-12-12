@@ -12,7 +12,7 @@ import { personnelRoster } from './personnelRecords.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { stageOf } from './cases.ts';
 import {
-  CASE_AGE_BANDS, ageOf, casesOf, isClosed, namesOf, personName, procedureLabel, requirementStandings, words, type CaseRow, type ReportTarget,
+  CASE_AGE_BANDS, ageOf, caseDay, casesOf, isClosed, namesOf, personName, procedureLabel, requirementStandings, words, type CaseRow, type ReportTarget,
 } from './reportCenter.ts';
 import { STAGES, STAGE_LABEL, CLOSED_STAGES } from '../../shared/caseModel.ts';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty.ts';
@@ -55,6 +55,8 @@ interface Reading {
   detail: boolean;
   from: string; to: string;
   today: string;
+  /** Whose calendar the window's days and "today" are days of: the reader's (zoneOf). */
+  zone: string;
   at: number;
   unitName: (id: string | null) => string | null;
 }
@@ -81,7 +83,8 @@ function reading(ctx: AppContext, user: SessionUser, scope: Scope, unitId: strin
     }
     return names.get(id) ?? null;
   };
-  return { ctx, user, scope, unitId, units, detailIn, detail: detailIn.has(unitId), from: w.from, to: w.to, today: zonedDay(zoneOf(ctx, user)), at: Date.now(), unitName };
+  const zone = zoneOf(ctx, user);
+  return { ctx, user, scope, unitId, units, detailIn, detail: detailIn.has(unitId), from: w.from, to: w.to, today: zonedDay(zone), zone, at: Date.now(), unitName };
 }
 
 const sourceNote = (r: Reading) => {
@@ -97,8 +100,9 @@ const OPEN_STAGES = STAGES.filter((s) => !CLOSED_STAGES.has(s));
 function buildWork(r: Reading): Built {
   const months = monthKeys(r.from, r.to);
   const target = { unitIds: r.units };
-  // Open on any day of the window, and open now: the two reads the financial report makes (ADR-0020).
-  const live = casesOf(r.ctx, target, {}, { from: r.from, to: r.to });
+  // Open on any day of the window, and open now: the two reads the financial report makes (ADR-0020). The window's
+  // days are days where the reader is, so a case opened this evening is in a window that ends today.
+  const live = casesOf(r.ctx, target, {}, { from: r.from, to: r.to, timezone: r.zone });
   const open = casesOf(r.ctx, target, {}, null, { state: 'open' }).filter((c) => !isClosed(c));
   const openIds = new Set(open.map((c) => c.id));
   const liveIds = new Set(live.map((c) => c.id));
@@ -143,9 +147,9 @@ function buildWork(r: Reading): Built {
   const sources: Array<SourceRecord<Source>> = [];
   for (const c of every.values()) {
     const amount = Number(c.amount) || 0;
-    const created = day(c.created_at);
-    const closed = isClosed(c) ? day(c.closed_at) : null;
-    const resolvedAt = day(c.resolved_at);
+    const created = caseDay(r.zone, c.created_at);
+    const closed = isClosed(c) ? caseDay(r.zone, c.closed_at) : null;
+    const resolvedAt = caseDay(r.zone, c.resolved_at);
     const resolvedIn = liveIds.has(c.id) && stageOf(c as never) === 'resolved' && Boolean(resolvedAt) && resolvedAt! <= r.to;
     const m: Membership[] = [];
     if (openIds.has(c.id)) {

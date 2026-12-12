@@ -92,6 +92,16 @@ not be one; it is then written table by table with turns between, its format mar
   opened, under the placeholder `ConsoleFrame` already shows. A load that fails is tried once more; if it fails again
   the page says so (that it could not load offline, when the browser was offline as it first failed), and every other
   page still opens.
+
+  (Amended 2026-12-11: the second try names the code by its address with a mark after it, `…/sections-1a2b.js?again=1`.
+  A browser may remember an import that failed for as long as the page is open and refuse the same address without
+  asking the network again: Chrome 151, which the browser tests run on in CI, does, and Chrome 158 does not. Importing
+  the same address twice therefore did nothing there, and the same held for the bullet preview's later tries. The
+  address is the one the browser's error names, taken only on this origin; where the error names none, the second try
+  is the same import again. A module that other code imports too is built into a file that exports it under a short
+  name, so the loader says which export it needs and the module that has it is the one used (`loadTwice` in
+  `src/lib/later.ts`). A page that statically imports code whose own load failed still needs a reload. The fix is about
+  250 bytes in each first load; the Unit Manager console's budget moved from 203.5 KB to 204.0 KB for it.)
 - The guidance pages read the diagnoser's sections, issue types and authorities from `shared/diagnosisTerms.ts`, so the
   diagnoser loads only where a case is diagnosed.
 - The tracks, their areas and the day count move to `shared/evaluationTracks.ts`, so no first load pulls in the writer.
