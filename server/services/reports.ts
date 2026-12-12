@@ -43,7 +43,7 @@ export function periodBounds(period: string, from?: string | null, to?: string |
 }
 
 /** How the narrative is written: the wording seed, what is pinned or left out, compact or full, and its length. */
-export interface NarrativeChoices { seed?: number; density?: Density | 'auto'; exclude?: string[]; pin?: string[]; themes?: string[]; chars?: number; format?: Format; spell?: boolean }
+export interface NarrativeChoices { seed?: number; density?: Density | 'auto'; exclude?: string[]; pin?: string[]; themes?: string[]; wording?: string[]; chars?: number; format?: Format; spell?: boolean }
 
 const personOf = (ctx: AppContext, userId: string) =>
   ctx.db.prepare('SELECT u.first_name, u.last_name, u.mos, r.abbr AS rank_abbr, r.grade AS rank_grade FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id = ?').get(userId) as ReportPerson | undefined;
@@ -86,7 +86,7 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
   const n = opts.narrative || {};
   const narrative = composeNarrative(onTrack as never, {
     ...cfg, limit: n.chars ?? cfg.limit, periodLabel: label, metrics: metricsConfig, casework, recentFrom,
-    seed: n.seed, density: n.density, exclude: n.exclude, pin: n.pin, themes: n.themes,
+    seed: n.seed, density: n.density, exclude: n.exclude, pin: n.pin, themes: n.themes, wording: n.wording,
     // Appendix E's bullets, acronyms spelled out once: the form the order shows, unless the Marine chose otherwise.
     format: n.format ?? 'bullets', spellOut: n.spell ?? true,
   });

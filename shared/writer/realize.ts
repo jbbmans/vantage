@@ -111,7 +111,7 @@ const objectStart = (w: string | undefined) => Boolean(w) && (/^\$?\d/.test(w!) 
  * clause; so does a second verb later ("identified 4 errors and replaced the pages") and a clause with a subject of
  * its own ("trained Marines ran the desk", "corrected 12 errors and the battalion passed").
  */
-function participle(result: string): string | null {
+function participleOf(result: string): { text: string; later: boolean } | null {
   const words = result.split(' ');
   const lead0 = gerundOfPast(bare(words[0]));
   if (!lead0 || words.length < 2 || words[0] !== words[0].toLowerCase() || /[,;:.]$/.test(words[0])) return null;
@@ -130,6 +130,8 @@ function participle(result: string): string | null {
   // "cleared 2 weeks early" says when, not what: no object to carry.
   if (/^\d/.test(next) && /^(?:hours?|days?|weeks?|months?)$/i.test(bare(words[k + 1] || '')) && TIMING.has(bare(words[k + 2] || ''))) return null;
   const out = [...words];
+  // Whether a later verb on its own object was turned too ("…and replacing the pages"): two things done, not one.
+  let later = false;
   for (let i = from; i < words.length; i += 1) {
     const w = bare(words[i]);
     if (/^(?:now|still|also|then)$/.test(w) && words[i + 1] && VERB_FORMS.has(bare(words[i + 1]))) return null;
@@ -138,6 +140,7 @@ function participle(result: string): string | null {
     const then = bare(words[i + 1] || '');
     if (w === 'and' && !/,$/.test(words[i - 1] || '') && looksPast(then) && objectStart(words[i + 2]) && gerundOfPast(then)) {
       out[i + 1] = gerundOfPast(then)!;
+      later = true;
       i += 1;
       continue;
     }
@@ -148,8 +151,9 @@ function participle(result: string): string | null {
     // An "-ing" phrase of its own after a comma would stack two: "sorting the delivery, saving 3 hours".
     if (/,$/.test(words[i]) && /^[a-z]{2,}ing$/.test(then)) return null;
   }
-  return [...lead, ...out.slice(from)].join(' ');
+  return { text: [...lead, ...out.slice(from)].join(' '), later };
 }
+const participle = (result: string) => participleOf(result)?.text ?? null;
 
 /** An outcome that is already an "-ing" phrase: "covering $2,875 in purchases", "saving the command 40 hours". */
 const NOT_GERUND = new Set(['during', 'nothing', 'something', 'anything', 'everything', 'morning', 'evening', 'pending', 'outstanding', 'remaining']);
@@ -595,8 +599,39 @@ function shortResult(result: string): string {
   return cut >= 0 ? result.slice(0, 25 + cut) : result;
 }
 
-/** One entry as a sentence. Full keeps the system and who it was for; compact keeps the claim, the count and the outcome. */
-export function sentenceFor(f: Fact, density: Density, seed: number, track: Track = 'jepes'): string {
+/**
+ * The two forms a statement with an outcome can take: what was done and then what came of it ("Reconciled 30 ULOs
+ * totaling $41,806 in SABRS, clearing the aged backlog"), or the outcome first with the work as how it came about
+ * ("Cleared the aged backlog by reconciling 30 ULOs totaling $41,806 in SABRS").
+ */
+export type Form = 'action' | 'outcome';
+
+/** Words in an outcome that point back at the work ("cleared all of them"): first, they would come before what they point at. */
+const POINTS_BACK = /\b(?:it|its|them|their|theirs|they|these|those|this|that|each|all|both|same|such)\b/i;
+
+/**
+ * The outcome first. Only where the usual form joins the outcome as the one thing the Marine did (", clearing the aged
+ * backlog"): one verb and what it acted on, with no "by" of its own, no break, and no word that points back at the
+ * work. The work is one verb too (not "Led and trained", not "Reconciled 30 ULOs and briefed the comptroller"), says no
+ * "by" of its own, and ends on no "-ing" phrase (", saving $18,250"), which after "by ..." would read as the outcome's.
+ * Null otherwise, and the statement keeps its usual form. Every word and figure of the usual form is in it.
+ */
+function outcomeFirst(clause: string, result: string, opener: string, trailing: boolean): string | null {
+  const doing = opener && !trailing && clause.startsWith(`${opener} `) ? gerundOfPast(opener.toLowerCase()) : null;
+  // A break in the outcome: a comma that is not inside a figure ("$9,400"), a semicolon, a colon, a parenthesis.
+  if (!doing || /,(?!\d)|[;:()]/.test(result) || /\bby\b/i.test(`${result} ${clause}`) || POINTS_BACK.test(result)) return null;
+  const said = participleOf(result);
+  if (!said || said.later) return null;
+  const words = clause.split(' ');
+  if (words.some((w, i) => i > 0 && (CONJUNCTIONS.has(bare(w)) || /,$/.test(w)) && looksPast(bare(words[i + 1] || '')))) return null;
+  return `${result.charAt(0).toUpperCase()}${result.slice(1)} by ${doing}${clause.slice(opener.length)}`;
+}
+
+/**
+ * One entry as a sentence. Full keeps the system and who it was for; compact keeps the claim, the count and the
+ * outcome. In the "outcome" form the outcome leads where it can (outcomeFirst); where it cannot, the form is the usual one.
+ */
+export function sentenceFor(f: Fact, density: Density, seed: number, track: Track = 'jepes', form: Form = 'action'): string {
   const result = f.result ? (density === 'compact' ? shortResult(f.result) : f.result) : null;
   const typed = clauseOf(f);
   let clause = withCount(typed, f, result);
@@ -610,7 +645,7 @@ export function sentenceFor(f: Fact, density: Density, seed: number, track: Trac
   // FITREP's "supporting" is an "-ing" phrase too, so after a trailing figure (", saving $18.3K") it reads "in support of".
   if (f.purpose) clause += track === 'fitrep' && !money.tail ? `, supporting ${f.purpose}` : `, in support of ${f.purpose}`;
   const trailing = Boolean(money.tail || (f.purpose && track === 'fitrep'));
-  const text = result ? joinResult(clause, result, track, trailing) : clause;
+  const text = result ? (form === 'outcome' && outcomeFirst(clause, result, f.opener, trailing)) || joinResult(clause, result, track, trailing) : clause;
   return finish(track === 'fitrep' ? shortDollars(text) : text);
 }
 
@@ -703,9 +738,10 @@ export function groupOutcome(g: Group): { result: string; of: Fact | null } | nu
  * it supported. An outcome every member states is said once; otherwise the strongest one is said with the entries it is
  * true for: "..., including 14 in DAI: all cleared on the next report".
  */
-export function sentenceForGroup(g: Group, density: Density, seed: number, track: Track = 'jepes'): string {
+export function sentenceForGroup(g: Group, density: Density, seed: number, track: Track = 'jepes', form: Form = 'action'): string {
   const { phrase, after } = sharedPhrase(g);
-  let clause = `${g.verbPast.charAt(0).toUpperCase()}${g.verbPast.slice(1)} ${formatNumber(g.n)} ${phrase}`;
+  const opener = `${g.verbPast.charAt(0).toUpperCase()}${g.verbPast.slice(1)}`;
+  let clause = `${opener} ${formatNumber(g.n)} ${phrase}`;
   const shorten = (r: string) => (density === 'compact' ? shortResult(r) : r);
   const own = groupOutcome(g);
   const oneOutcome = Boolean(own && !own.of);
@@ -735,7 +771,8 @@ export function sentenceForGroup(g: Group, density: Density, seed: number, track
   if (purpose) clause += track === 'fitrep' && !c?.tail ? `, supporting ${purpose}` : `, in support of ${purpose}`;
   const trailing = Boolean((c?.tail && part == null) || (part != null && !aside && !together) || (purpose && track === 'fitrep'));
   let text = clause;
-  if (oneOutcome) text = joinResult(clause, outcome!, track, trailing);
+  // The outcome first only when every entry gives it: one that only some give is said with those ("including 14: ...").
+  if (oneOutcome) text = (form === 'outcome' && outcomeFirst(clause, outcome!, opener, trailing)) || joinResult(clause, outcome!, track, trailing);
   else if (best) {
     // The outcome is true only of the entries that state it, so it is said with them: "including 14 in DAI: ...". When
     // the dollars are another part's, these are said to be the rest: "(14 of them totaling $48,250), including 10 of the rest".

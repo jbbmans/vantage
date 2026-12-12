@@ -8,6 +8,15 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'One statement, more than one way to say it',
+    items: [
+      'Select a sentence in the narrative studio to see its versions side by side: full or compact, and with the outcome first where that reads right ("Cleared the aged backlog by reconciling 30 ULOs" for "Reconciled 30 ULOs, clearing the aged backlog").',
+      'Every version says the same work and the same figures. Choose one and the statement stays in your text in those words, and the PDFs print it.',
+      'Writer’s choice gives the statement back. Leading one statement with its outcome also breaks up a run of sentences that open with the same verb.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Different work behind one result, written as one statement',
     items: [
       'The narrative studio now offers groups: the research, corrections and reconciliations on the same ULOs read as one statement that closes on what came of them.',
