@@ -5,7 +5,11 @@ import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
  * Code a page loads after it draws (ADR-0057): a console page whose code would not load is tried once more, says so when
  * the browser is offline, and leaves every other page working; Log activity's bullet preview that would not load says so
  * and is tried again each time Log activity opens. The service worker is kept out so each request reaches the network.
+ *
+ * A second try names the code by its address with a mark after it ("…/sections-1a2b.js?again=1"), since a browser may
+ * refuse an address that failed without asking the network again (src/lib/later.ts). Each pattern here takes both.
  */
+const code = (name: string) => new RegExp(`/assets/${name}-[^/?]+\\.js(\\?again=\\d+)?$`);
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
@@ -17,12 +21,12 @@ test('a console page whose code would not load is tried once more, says so offli
   await expect(page.getByRole('heading', { name: 'This Unit Instance', level: 2 })).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'Sections' });
 
-  // One dropped request: the page opens on its second try.
-  let asked = 0;
-  await page.route(/\/assets\/sections-[^/]+\.js$/, (route) => (asked++ === 0 ? route.abort() : route.continue()));
+  // One dropped request: the page opens on its second try, which reaches the network in every browser.
+  const asked: string[] = [];
+  await page.route(code('sections'), (route) => { asked.push(new URL(route.request().url()).search); return asked.length === 1 ? route.abort() : route.continue(); });
   await rail.getByRole('link', { name: 'People', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
-  expect(asked, 'its code was asked for twice').toBe(2);
+  expect(asked, 'its code was asked for twice: as it is named, then by its marked address').toEqual(['', '?again=1']);
 
   // Offline, a page whose code was never fetched says so, not that Vantage was updated, and is caught once.
   const caught: string[] = [];
@@ -55,7 +59,7 @@ test('a console page whose code would not load online is described as updated, e
   const offline = page.getByRole('heading', { name: 'This page could not load offline' });
 
   // Online, its code is gone (a newer version was published): both tries fail and the page says Vantage was updated.
-  await page.route(/\/assets\/configuration-[^/]+\.js$/, (route) => route.abort());
+  await page.route(code('configuration'), (route) => route.abort());
   await units.click();
   await expect(updated).toBeVisible();
 
@@ -78,10 +82,10 @@ test('a console page whose code would not load online is described as updated, e
 test('a bullet preview that would not load says so, and is tried again each time Log activity opens or the browser is back online', async ({ page, context }) => {
   let blocked = true;
   let asked = 0;
-  await page.route(/\/assets\/coach-[^/]+\.js$/, (route) => { asked += 1; return blocked ? route.abort() : route.continue(); });
+  await page.route(code('coach'), (route) => { asked += 1; return blocked ? route.abort() : route.continue(); });
   await loginAs(page, OPERATOR.username);
-  // It is asked for once the page has drawn.
-  await expect.poll(() => asked).toBeGreaterThan(0);
+  // It is asked for once the page has drawn, and once more when that fails.
+  await expect.poll(() => asked).toBe(2);
   const before = asked;
 
   const log = page.getByRole('dialog', { name: 'Log activity' });
