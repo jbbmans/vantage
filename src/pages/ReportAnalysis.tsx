@@ -83,7 +83,9 @@ export default function ReportAnalysis({ q, areaLabel, onDownload }: { q: Q; are
   return (
     <div className="space-y-4" data-testid="analysis">
       <Panel title="Executive summary" subtitle={`${a.period.label} against ${a.prior.label}`} action={<Button size="sm" variant="primary" onClick={onDownload}><FileDown className="h-4 w-4" />Export analysis PDF</Button>}>
-        <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink">{a.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        <ol className="space-y-1.5 text-sm leading-relaxed text-ink-2" aria-label="Key takeaways">
+          {a.takeaways.map((t, i) => <li key={i} className="flex gap-3"><span className="fig w-4 shrink-0 font-semibold text-accent" aria-hidden>{i + 1}</span><span><strong className="font-semibold text-ink">{t.lead}</strong> {t.text}</span></li>)}
+        </ol>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           {a.kpis.map((k) => (
             <div key={k.key} className="rounded-lg border border-line p-3">

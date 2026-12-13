@@ -7,6 +7,16 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-12',
+    title: 'Report PDFs, redesigned',
+    items: [
+      'Every report PDF has a new design: the analysis, the Report library’s reports and the JEPES and FITREP input. Key figures up top, clean tables with totals, charts with the figure on each bar, and the handling line and page number on every page.',
+      'The analysis opens on a cover with its contents, then an executive summary: the key figures, how each moved against the period before, and numbered takeaways. Each section is headed by a sentence that says what its figures show.',
+      'Every term the analysis uses is explained once, in plain words, at its back. The Report analysis page lists the same takeaways as the PDF.',
+      'They print as clearly in black and white: each part of a chart is its own shade of grey or a hatch, with its share printed above it, lines print solid, and nothing sits too near the edge of the page for an office printer.',
+    ],
+  },
+  {
     date: '2026-12-11',
     title: 'Every entry, and where it went',
     items: [

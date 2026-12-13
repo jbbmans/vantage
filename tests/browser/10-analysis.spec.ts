@@ -12,7 +12,10 @@ test('the full analysis view reads the record like an analyst and exports its PD
   await page.goto('/reports/analysis');
   await page.getByRole('tab', { name: 'Full analysis' }).click();
   await expect(page.getByRole('heading', { name: 'Executive summary' })).toBeVisible();
-  await expect(page.getByText(/entries in /).first()).toBeVisible();
+  // The takeaways, the same as the PDF's: what the work produced first, and the count of entries among them.
+  const takeaways = page.getByRole('list', { name: 'Key takeaways' });
+  await expect(takeaways.getByRole('listitem').first()).toBeVisible();
+  await expect(takeaways.getByText(/^\d[\d,]* (entry|entries) logged\.$/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Logging cadence' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Coverage' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Entry ledger' })).toBeVisible();

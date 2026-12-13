@@ -54,7 +54,10 @@ test('the analysis compares the period with the prior one and breaks the record 
   assert.equal(a.consistency.activeDays, 4);
   assert.equal(a.goals.items[0].current, 30);
   assert.equal(a.career.hoursByType[0].type, 'course');
-  assert.ok(a.summary.length >= 3 && a.summary[0].includes('4 entries'));
+  // What the work produced leads the summary; the count of entries is said after it (tests/server/invariants.test.ts).
+  assert.ok(a.summary.length >= 3 && a.summary.some((s: string) => s.includes('4 entries')));
+  // The page and the PDF lead with the same takeaways; the summary is each read as one line (ADR-0070).
+  assert.deepEqual(a.summary, a.takeaways.map((t: { lead: string; text: string }) => `${t.lead} ${t.text}`));
   assert.equal(a.appendix.length, 4);
   assert.ok(a.appendix.every((e: { strength: number }) => e.strength >= 1 && e.strength <= 5));
 
