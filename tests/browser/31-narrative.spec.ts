@@ -228,3 +228,104 @@ test('the studio offers different work on the same thing as one statement; the M
   await page.getByRole('button', { name: 'Start over' }).click();
   await expect(kept).toHaveCount(0);
 });
+
+test('the studio lists a statement’s versions side by side; the Marine chooses one, it stays in the text in those words, and the writer takes it back', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('versions'));
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Reconciled 30 ULOs', quantity: 30, unit_label: 'ULOs', dollar_amount: 41806, dollar_type: 'reconciled', system: 'SABRS', result: 'cleared the aged backlog', date: day(3) },
+    { title: 'Validated 12 MIPRs', quantity: 12, unit_label: 'MIPRs', result: 'zero returned for correction', date: day(6) },
+    { title: 'Corrected 9 rejects', quantity: 9, unit_label: 'rejects', system: 'SABRS', date: day(8) },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, eval_area: 'MOS / Mission Accomplishment', visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  await expect(narrative).toBeVisible();
+  // Acronyms as typed, so a version reads in the list as it does in the text.
+  await page.getByRole('checkbox', { name: 'Spell out acronyms' }).uncheck();
+  const FULL = 'Reconciled 30 ULOs totaling $41,806 in SABRS, clearing the aged backlog.';
+  const LED = 'Cleared the aged backlog by reconciling 30 ULOs totaling $41,806 in SABRS.';
+  await expect(narrative).toContainText(`-${FULL}`);
+
+  // The statement's card lists its four versions and the writer's choice, which is where it starts. Each version is
+  // named with its length, and the one in the text is marked.
+  await narrative.getByRole('button', { name: /Reconciled 30 ULOs/ }).click();
+  const versions = page.getByRole('group', { name: 'Versions' });
+  const option = (name: RegExp) => versions.getByRole('radio', { name });
+  await expect(versions.getByRole('radio')).toHaveCount(5);
+  await expect(option(/^Writer’s choice/)).toBeChecked();
+  await expect(option(new RegExp(`^Full, ${FULL.length} characters In the text now Reconciled 30 ULOs totaling \\$41,806 in SABRS, clearing the aged backlog\\.$`))).toBeVisible();
+  await expect(option(/^Compact, \d+ characters Reconciled 30 ULOs totaling \$41\.8K, clearing the aged backlog\.$/)).toBeVisible();
+  await expect(option(new RegExp(`^Outcome first, ${LED.length} characters Cleared the aged backlog by reconciling 30 ULOs totaling \\$41,806 in SABRS\\.$`))).toBeVisible();
+  await expect(option(/^Outcome first, compact, \d+ characters Cleared the aged backlog by reconciling 30 ULOs totaling \$41\.8K\.$/)).toBeVisible();
+  await expect(versions.getByText('In the text now')).toHaveCount(1);
+
+  // Side by side on a wide screen, full beside compact. One under another on a phone, where nothing scrolls sideways.
+  // (Both are measured at one moment, so a page still settling after the click moves neither against the other.)
+  const fullAndCompact = () => versions.locator('label').evaluateAll((labels) => labels.slice(1, 3).map((label) => { const r = label.getBoundingClientRect(); return { x: r.left, y: r.top, right: r.right, bottom: r.bottom }; }));
+  const wide = await fullAndCompact();
+  expect(wide[1].y).toBeCloseTo(wide[0].y, 0);
+  expect(wide[1].x).toBeGreaterThan(wide[0].right - 1);
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await fullAndCompact();
+  expect(narrow[1].x).toBeCloseTo(narrow[0].x, 0);
+  expect(narrow[1].y).toBeGreaterThan(narrow[0].bottom - 1);
+  const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(scroll, 'the studio with the versions open scrolls sideways on a phone').toBeLessThanOrEqual(width + 1);
+
+  // Chosen on the phone: the outcome leads in the text, the card says whose version it is, and every figure still traces.
+  await option(/^Outcome first, \d/).check();
+  await expect(narrative).toContainText(`-${LED}`);
+  await expect(narrative).not.toContainText(FULL);
+  await expect(option(/^Outcome first, \d/)).toBeChecked();
+  await expect(page.getByText('Your version', { exact: true })).toBeVisible();
+  await expect(versions.getByText('In the text now')).toHaveCount(0);
+  await page.setViewportSize(desktop);
+  await expect(page.getByText('Every figure is in your record.')).toBeVisible();
+  // The list, with a version chosen, passes WCAG 2.2 AA (target size included).
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).include('fieldset[data-versions]').analyze();
+  expect(scan.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`)).toEqual([]);
+  // The scan read the list: its colours and its targets were among what passed.
+  expect(scan.passes.map((p) => p.id)).toEqual(expect.arrayContaining(['color-contrast', 'target-size']));
+
+  // Another wording for the whole text changes the word it changes everywhere; the statement still leads with its outcome.
+  await page.getByRole('button', { name: 'Another wording' }).click();
+  await expect(narrative).toContainText('-Cleared the aged backlog by reconciling 30 ULOs worth $41,806 in SABRS.');
+
+  // The PDF is asked for the same version, and the choice is kept for this tab.
+  const asked = page.waitForRequest((r) => r.url().includes('/api/reports/analysis.pdf') && /[?&]wording=[^&]+/.test(r.url()));
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export analysis PDF' }).click();
+  await asked;
+  expect((await downloading).suggestedFilename()).toMatch(/\.pdf$/);
+  await page.reload();
+  await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Narrative' }).click();
+  await expect(narrative).toContainText('-Cleared the aged backlog by reconciling 30 ULOs worth $41,806 in SABRS.');
+
+  // Given back: the writer writes it as it would.
+  await narrative.getByRole('button', { name: /Cleared the aged backlog by reconciling/ }).click();
+  await expect(option(/^Outcome first, \d/)).toBeChecked();
+  await option(/^Writer’s choice/).check();
+  await expect(narrative).toContainText('-Reconciled 30 ULOs worth $41,806 in SABRS, clearing the aged backlog.');
+  await expect(page.getByText('Your version', { exact: true })).toHaveCount(0);
+  await expect(versions.getByText('In the text now')).toHaveCount(1);
+
+  // A statement with nothing to shorten or lead with says it has one version; work with no outcome is full or compact.
+  await narrative.getByRole('button', { name: /Validated 12 MIPRs/ }).click();
+  await expect(page.getByText('This statement has one version.')).toBeVisible();
+  await expect(versions).toHaveCount(0);
+  await narrative.getByRole('button', { name: /Corrected 9 rejects/ }).click();
+  await expect(versions.getByRole('radio')).toHaveCount(3);
+  await option(/^Compact, \d/).check();
+  await expect(narrative).toContainText('-Corrected 9 rejects.');
+
+  // Start over clears the choice with the rest (the acronyms are spelled out again, so they are turned off once more).
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await page.getByRole('checkbox', { name: 'Spell out acronyms' }).uncheck();
+  await expect(narrative).toContainText('-Corrected 9 rejects in SABRS.');
+  await expect(narrative).toContainText(`-${FULL}`);
+});

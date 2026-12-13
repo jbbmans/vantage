@@ -18,6 +18,7 @@ import { hasSession } from '@/lib/api';
 import { LeftOutPanel } from './narrativeStudio/LeftOutPanel';
 import { FiguresPanel } from './narrativeStudio/FiguresPanel';
 import { GroupWith, ThemesPanel } from './narrativeStudio/ThemesPanel';
+import { Versions } from './narrativeStudio/Versions';
 import { ledgerOf } from '../../shared/writer/ledger';
 
 /**
@@ -30,8 +31,10 @@ export interface NarrativeChoices {
   format: 'bullets' | 'paragraph'; spell: boolean; basis: Basis | null;
   /** The groupings kept: different work written as one statement, each named by its entries (shared/writer/themes.ts). */
   themes: string[];
+  /** The version chosen for a statement: its key, "~" and the version (shared/writer/versions.ts). */
+  wording: string[];
 }
-const EMPTY: NarrativeChoices = { seed: 0, density: 'auto', chars: null, exclude: [], pin: [], edited: null, format: 'bullets', spell: true, basis: null, themes: [] };
+const EMPTY: NarrativeChoices = { seed: 0, density: 'auto', chars: null, exclude: [], pin: [], edited: null, format: 'bullets', spell: true, basis: null, themes: [], wording: [] };
 /** The most a hand edit may hold: what the PDF accepts. */
 const EDIT_MAX = 5000;
 
@@ -62,7 +65,7 @@ function choicesFrom(raw: string | null): NarrativeChoices {
     format: saved.format === 'paragraph' ? 'paragraph' : 'bullets',
     spell: typeof saved.spell === 'boolean' ? saved.spell : true,
     basis: basisFrom(saved.basis),
-    themes: strings(saved.themes),
+    themes: strings(saved.themes), wording: strings(saved.wording),
   };
 }
 
@@ -149,7 +152,7 @@ export function choicesToParams(c: NarrativeChoices): Record<string, string | nu
   return {
     seed: c.seed || undefined, density: c.density === 'auto' ? undefined : c.density, chars: c.chars ?? undefined,
     exclude: c.exclude.length ? c.exclude.join(',') : undefined, pin: c.pin.length ? c.pin.join(',') : undefined,
-    themes: c.themes.length ? c.themes.join(',') : undefined,
+    themes: c.themes.length ? c.themes.join(',') : undefined, wording: c.wording.length ? c.wording.join(',') : undefined,
     // An emptied box is no edit: the PDF prints the written version, as the studio says under the box.
     narrative: c.edited != null && printable(c.edited) ? c.edited : undefined, format: c.format, spell: c.spell ? '1' : '0',
   };
@@ -232,6 +235,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep, more }:
         <Badge tone="accent">Score {sentence.score}</Badge>
         {fitrep && sentence.attribute && <Badge title="The FITREP attribute this gives your reporting senior evidence for">{sentence.attribute}</Badge>}
         {sentence.compact && <Badge>Shortened to fit</Badge>}
+        {sentence.worded && <Badge title="You chose this version, so the statement stays in the text in these words">Your version</Badge>}
         <span className="ml-auto flex gap-1">
           <Button size="xs" variant="ghost" onClick={onPin}>{pinned ? <><PinOff className="h-3.5 w-3.5" />Unpin</> : <><Pin className="h-3.5 w-3.5" />Always keep</>}</Button>
           {sentence.kind !== 'summary' && <Button size="xs" variant="ghost" onClick={onExclude}><EyeOff className="h-3.5 w-3.5" />Leave out</Button>}
@@ -261,7 +265,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep, more }:
 
 /**
  * The narrative, written in the browser by the same writer the PDF uses, so every choice shows at once: another
- * wording, full or compact, a length, what to keep and what to leave out.
+ * wording, full or compact, a length, what to keep and what to leave out, a group, the version of one statement.
  */
 export default function NarrativeStudio({ report, title, choices, setChoices, onCopy, aside }: {
   report: ReportShape; title: string; choices: NarrativeChoices; setChoices: (c: Partial<NarrativeChoices>) => void; onCopy: (text: string) => void; aside?: React.ReactNode;
@@ -271,9 +275,9 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
     const onTrack = report.activities.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area as string | null, cfg.areas) }));
     return composeNarrative(onTrack as never, {
       ...cfg, limit: choices.chars ?? cfg.limit, metrics: report.metricsConfig, casework: report.casework, recentFrom: report.recentFrom,
-      seed: choices.seed, density: choices.density, exclude: choices.exclude, pin: choices.pin, themes: choices.themes, format: choices.format, spellOut: choices.spell,
+      seed: choices.seed, density: choices.density, exclude: choices.exclude, pin: choices.pin, themes: choices.themes, wording: choices.wording, format: choices.format, spellOut: choices.spell,
     });
-  }, [report, cfg, choices.chars, choices.seed, choices.density, choices.exclude, choices.pin, choices.themes, choices.format, choices.spell]);
+  }, [report, cfg, choices.chars, choices.seed, choices.density, choices.exclude, choices.pin, choices.themes, choices.wording, choices.format, choices.spell]);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const chosen = narrative.sentences.find((s) => s.key === selected) || null;
@@ -310,7 +314,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
   const lengths = report.track === 'fitrep'
     ? [{ value: '', label: `Section C (${cfg.limit.toLocaleString()})` }, { value: '2000', label: 'Long (2,000)' }, { value: '600', label: 'Short (600)' }]
     : [{ value: '', label: `Standard (${cfg.limit.toLocaleString()})` }, { value: '500', label: 'Short (500)' }, { value: '300', label: 'Brief (300)' }];
-  const shaped = choices.seed || choices.density !== 'auto' || choices.chars || choices.exclude.length || choices.pin.length || choices.themes.length || choices.edited != null || choices.format !== 'bullets' || !choices.spell;
+  const shaped = choices.seed || choices.density !== 'auto' || choices.chars || choices.exclude.length || choices.pin.length || choices.themes.length || choices.wording.length || choices.edited != null || choices.format !== 'bullets' || !choices.spell;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -361,7 +365,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
               {byArea.map((a) => {
                 const sentence = (s: Sentence, bullet: boolean) => (
                   <button key={s.key} type="button" aria-pressed={selected === s.key} onClick={() => setSelected(selected === s.key ? null : s.key)}
-                    className={cn('rounded px-0.5 text-left transition-colors hover:bg-accent/10', bullet ? 'block min-h-6 w-full py-0.5' : 'mr-1', selected === s.key && 'bg-accent/15 ring-1 ring-accent/40', s.pinned && 'underline decoration-accent decoration-2 underline-offset-4')}>
+                    className={cn('rounded px-0.5 text-left transition-colors hover:bg-accent/10', bullet ? 'block min-h-6 w-full py-0.5' : 'mr-1', selected === s.key && 'bg-accent/15 ring-1 ring-accent/40', (s.pinned || s.worded) && 'underline decoration-accent decoration-2 underline-offset-4')}>
                     {bullet ? `-${s.text}` : s.text}
                   </button>
                 );
@@ -387,9 +391,9 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
             <SourceCard fitrep={report.track === 'fitrep'} sentence={chosen} facts={narrative.facts} pinned={choices.pin.includes(chosen.key)}
               onPin={() => setChoices({ pin: toggle(choices.pin, chosen.key) })}
               onExclude={() => { setChoices({ exclude: [...choices.exclude, chosen.key], pin: choices.pin.filter((k) => k !== chosen.key) }); setSelected(null); }}
-              more={<GroupWith sentenceKey={chosen.key} narrative={narrative} choices={choices} setChoices={setChoices} onDone={() => setSelected(null)} />} />
+              more={<><Versions sentence={chosen} choices={choices} setChoices={setChoices} /><GroupWith sentenceKey={chosen.key} narrative={narrative} choices={choices} setChoices={setChoices} onDone={() => setSelected(null)} /></>} />
           )}
-          {!chosen && narrative.text && choices.edited == null && <p className="mt-3 text-xs text-ink-3">Select a sentence to see where it came from and why it made the cut.{!cfg.headings && narrative.format === 'bullets' && ' The section labels are a guide for you; Copy and the PDF leave them out, as Section C has none.'}</p>}
+          {!chosen && narrative.text && choices.edited == null && <p className="mt-3 text-xs text-ink-3">Select a sentence to see where it came from, why it made the cut, and the other ways it can be written.{!cfg.headings && narrative.format === 'bullets' && ' The section labels are a guide for you; Copy and the PDF leave them out, as Section C has none.'}</p>}
           <details className="mt-4 rounded-lg border border-line px-3 py-2 text-xs leading-relaxed text-ink-2">
             <summary className="cursor-pointer font-medium text-ink">How this is written</summary>
             {report.track === 'fitrep' ? (

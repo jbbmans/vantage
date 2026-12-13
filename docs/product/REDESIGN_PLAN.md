@@ -120,8 +120,13 @@ never the reporting chain's marks or Section I, and that stays.
    would be nearly the whole record. Cases are credited from the case histories, which are not entries.
 3. Statements written from a theme's facts with action, scope and measured effect, with opening verbs varied across
    the text and adjectives kept to what an entry supports. **Landed with step 2** for a group: each part keeps its own
-   clause and figures, and the statement closes on the outcome of the last work that states one. **Left:** another
-   version of one statement, and versions side by side.
+   clause and figures, and the statement closes on the outcome of the last work that states one. **Versions landed**
+   (`shared/writer/versions.ts`, "Versions" in `docs/product/NARRATIVE_WRITER.md`): a statement's card lists its
+   versions side by side, full or compact, with what was done first or what came of it first, each saying the same
+   figures. The one the Marine chooses is written word for word and stays in the text until they give the statement
+   back to the writer. Leading a statement with its outcome is also how a run of the same opening verb is answered;
+   the writer never changes the verb an entry was logged with. **Left:** writing a statement again in new words. The
+   writer adds nothing an entry does not say, so that is a draft, and it waits on step 6 and its decision.
 4. The ledger and its check, run on every edit and before every export. **Landed first** (`shared/writer/ledger.ts`,
    `docs/product/NARRATIVE_WRITER.md`): every later step, and any draft from AI, is held to it.
 5. The review screen: sources, proposed groups, statements with alternatives, the ledger, and export.
