@@ -9,6 +9,7 @@ import { renderReportPdf } from '../../server/services/pdf.ts';
 import { renderCounselingPdf } from '../../server/lib/pdfCounseling.ts';
 import type { CounselingDocument } from '../../shared/counseling.ts';
 import { pdfText } from '../../server/lib/winAnsi.ts';
+import { takeawaysOf } from '../../shared/analysisStory.ts';
 import { TAGGED_TABLE_ROWS } from '../../server/lib/pdfDocument.ts';
 import { LANDSCAPE_COLUMNS, REPORT_FORMAT, type ReportDocument } from '../../shared/reportCatalog.ts';
 
@@ -37,9 +38,10 @@ const report: ReportDocument = {
   filters: [], marking: 'CUI//PRVCY', currency: '$', summary: [], sections: [], notes: [], primary: 'all',
 };
 
-test('a long filter value wraps inside the FILTERS box: the box holds every line, and nothing is printed over', async () => {
+test('a long filter value wraps in its own column of the scope: every line printed, and nothing printed over', async () => {
   // register: report-filters-overflow. A row of the box was one line tall whatever it held, so a value that wrapped ran
-  // under the next filter and out through the bottom of the box.
+  // under the next filter and out through the bottom of the box. In the scope (ADR-0070) a row is as tall as its
+  // tallest pair, and each pair keeps to its half of the page.
   const filters = [
     { label: 'Units', value: 'G-8 Comptroller, Fiscal Section, Budget Section, Accounting Section, Resource Evaluation and Analysis, Travel, Disbursing' },
     { label: 'Area', value: 'Every area' },
@@ -48,28 +50,24 @@ test('a long filter value wraps inside the FILTERS box: the box holds every line
     { label: 'Tags', value: 'ulo, umt, tri-annual review, year-end close, dormant account review, obligation validation, unmatched disbursements' },
   ];
   const page = pdfLayout(await renderReportDocumentPdf({ ...report, filters }))[0];
-  const heading = page.runs.find((r) => r.text === 'FILTERS')!;
-  const box = page.rects.find((r) => r.top < heading.top && heading.top < r.top + r.h)!;
-  assert.ok(box, 'the filters stand in a box');
-  const printed = page.runs.filter((r) => r.size === 8 && r.top > heading.top && r.top < 700);
+  const heading = page.runs.find((r) => r.text === 'SCOPE')!;
+  assert.ok(heading, 'the scope has its heading');
+  // Its labels are set at 7.8 points and its values at 8.2.
+  const printed = page.runs.filter((r) => (r.size === 7.8 || r.size === 8.2) && r.top > heading.top && r.top < 700);
   assert.ok(printed.length >= 10, `the filters were printed (${printed.length} lines)`);
 
-  // Inside the box, top to bottom and side to side.
-  for (const r of printed) {
-    assert.ok(r.top > box.top && r.top <= box.top + box.h - 2, `"${r.text}" at ${r.top.toFixed(1)} is inside the box (${box.top.toFixed(1)} to ${(box.top + box.h).toFixed(1)})`);
-    assert.ok(r.x + widthOf(r) <= box.x + box.w - 6, `"${r.text}" ends inside the box`);
-  }
-  // The left pair never runs into the right pair.
-  const middle = box.x + box.w / 2;
+  // Every line ends inside the text, and the left pair never runs into the right pair.
+  const left = 54; const width = page.width - 108; const middle = left + (width - 18) / 2;
+  for (const r of printed) assert.ok(r.x + widthOf(r) <= left + width + 0.5, `"${r.text}" ends inside the text`);
   for (const r of printed.filter((p) => p.x < middle)) assert.ok(r.x + widthOf(r) <= middle, `"${r.text}" stays in the left half`);
 
   // Every value is printed whole, in order, in its own column.
   const xs = [...new Set(printed.map((r) => Math.round(r.x * 10) / 10))].sort((a, b) => a - b);
   assert.equal(xs.length, 4, `a label and a value column on each side (${xs.join(', ')})`);
   const text = (x: number) => squeeze(columnAt(printed, x).map((r) => r.text).join(' '));
-  assert.equal(text(xs[0]), 'Units: Category: Tags:');
+  assert.equal(text(xs[0]), 'Units Category Tags');
   assert.equal(text(xs[1]), squeeze([filters[0].value, filters[2].value, filters[4].value].join(' ')));
-  assert.equal(text(xs[2]), squeeze(['Area:', 'Recorded by anyone in the section or attached to it:'].join(' ')));
+  assert.equal(text(xs[2]), squeeze(['Area', 'Recorded by anyone in the section or attached to it'].join(' ')));
   assert.equal(text(xs[3]), 'Every area Yes');
 
   // No line is printed over another: lines of one column are a line apart, and a row starts under the whole row above.
@@ -78,16 +76,16 @@ test('a long filter value wraps inside the FILTERS box: the box holds every line
     for (let i = 1; i < col.length; i += 1) assert.ok(col[i].top - col[i - 1].top >= 9, `"${col[i].text}" is a line under "${col[i - 1].text}"`);
   }
   const startOf = (label: string) => printed.find((r) => r.text.startsWith(label))!.top;
-  const lastLineOfRow1 = Math.max(...printed.filter((r) => r.top < startOf('Category:')).map((r) => r.top));
-  assert.ok(startOf('Category:') - lastLineOfRow1 >= 9, 'the second row starts under the last line of the first');
-  assert.equal(startOf('Category:'), startOf('Recorded by anyone'), 'and its two filters start level');
+  const lastLineOfRow1 = Math.max(...printed.filter((r) => r.top < startOf('Category') - 1).map((r) => r.top));
+  assert.ok(startOf('Category') - lastLineOfRow1 >= 9, 'the second row starts under the last line of the first');
+  assert.equal(startOf('Category'), startOf('Recorded by anyone'), 'and its two filters start level');
 
-  // Filters that fit on a line each are laid out as they were: a row 13 points under the one before.
+  // Filters that fit on a line each are a row of one line apiece, the rows evenly spaced.
   const short = pdfLayout(await renderReportDocumentPdf({ ...report, filters: [{ label: 'Period', value: '01 JUL 26 to 30 SEP 26' }, { label: 'Area', value: 'Every area' }, { label: 'Category', value: 'Fiscal & Financial' }] }))[0];
-  const lines = short.runs.filter((r) => r.size === 8 && r.top > short.runs.find((x) => x.text === 'FILTERS')!.top && r.top < 700);
-  const tops = [...new Set(lines.map((r) => Math.round(r.top * 10) / 10))];
-  assert.equal(tops.length, 2);
-  assert.ok(Math.abs(tops[1] - tops[0] - 13) < 0.05, `rows are 13 points apart (${tops.join(', ')})`);
+  const labels = short.runs.filter((r) => r.size === 7.8 && r.top > short.runs.find((x) => x.text === 'SCOPE')!.top && r.top < 700);
+  const tops = [...new Set(labels.map((r) => Math.round(r.top * 10) / 10))];
+  assert.equal(tops.length, 2, 'two rows');
+  assert.ok(tops[1] - tops[0] >= 14 && tops[1] - tops[0] <= 22, `a line and its padding apart (${tops.join(', ')})`);
 });
 
 test('a wide table never breaks a date, a number or a header word across lines', async () => {
@@ -109,11 +107,11 @@ test('a wide table never breaks a date, a number or a header word across lines',
   const runs = allRuns(pages);
   const whole = (s: string) => runs.filter((r) => r.text.trim() === s).length;
 
-  // Every header is printed as whole words: no run is part of one.
-  const headerRuns = runs.filter((r) => r.font === 'F2' && r.size === 7 && /^[A-Z ]+$/.test(r.text.trim()) && r.text.trim() !== 'CUI');
+  // Every header is printed as whole words: no run is part of one. A wide table's header is bold at 6.6 points.
+  const headerRuns = runs.filter((r) => r.font === 'F2' && r.size === 6.6);
   const headerWords = headerRuns.flatMap((r) => r.text.trim().split(/\s+/));
-  for (const c of columns) for (const word of c.label.toUpperCase().split(' ')) assert.ok(headerWords.includes(word), `the header word ${word} is printed whole (${[...new Set(headerWords)].join(' ')})`);
-  assert.ok(headerWords.every((w) => columns.some((c) => c.label.toUpperCase().split(' ').includes(w))), `no header run is a piece of a word: ${[...new Set(headerWords)].join(' ')}`);
+  for (const c of columns) for (const word of c.label.split(' ')) assert.ok(headerWords.includes(word), `the header word ${word} is printed whole (${[...new Set(headerWords)].join(' ')})`);
+  assert.ok(headerWords.every((w) => columns.some((c) => c.label.split(' ').includes(w))), `no header run is a piece of a word: ${[...new Set(headerWords)].join(' ')}`);
 
   // Every date, amount and number is one run.
   assert.equal(whole('2026-10-01'), rows.length, 'each Updated date is whole');
@@ -129,7 +127,7 @@ test('a wide table never breaks a date, a number or a header word across lines',
   // A table that already had room is laid out as it was: by its weights.
   const narrow = pdfLayout(await renderReportDocumentPdf({ ...report, sections: [{ id: 'n', heading: 'Narrow', tables: [{ id: 'n', title: 'Three columns', columns: [{ key: 'a', label: 'Date', kind: 'date', width: 10 }, { key: 'b', label: 'Activity', width: 40 }, { key: 'c', label: 'Dollars', kind: 'money', width: 10 }], rows: [{ a: '2026-10-01', b: 'Reconciled the ledger', c: 12 }], total: 1, empty: 'None.' }] }] }))[0];
   const at = (s: string) => narrow.runs.find((r) => r.text.trim() === s)!.x;
-  const tableWidth = narrow.width - 100;
+  const tableWidth = narrow.width - 108;
   assert.ok(Math.abs(at('Reconciled the ledger') - at('2026-10-01') - tableWidth * (10 / 60)) < 0.05, 'the second column starts a sixth of the way across');
 });
 
@@ -297,18 +295,18 @@ test('every PDF is tagged: a screen reader is given its headings, tables and rea
   // The report: its headings by level, and one table however many pages it runs.
   const r = pdfStructure(files.report);
   assert.equal(of(r, 'H1')[0].text, 'Activity');
-  assert.deepEqual(of(r, 'H2').map((p) => p.text), ['FILTERS', 'SUMMARY', 'What was logged', 'About these figures']);
+  assert.deepEqual(of(r, 'H2').map((p) => p.text), ['SCOPE', 'SUMMARY', 'What was logged', 'NOTES']);
   assert.deepEqual(of(r, 'H3').map((p) => p.text), ['Entries by month', 'Entries']);
   assert.ok(pdfLayout(files.report).length >= 3, 'the table runs over several pages');
   const tables = of(r, 'Table');
   assert.equal(tables.length, 1, 'one table, not one a page');
   const [head, ...data] = tables[0].kids;
   assert.deepEqual(tables[0].kids.map((k) => k.type), Array(rows.length + 1).fill('TR'), 'a row a record, under one header row');
-  assert.deepEqual(head.kids.map((k) => [k.type, k.scope, k.text]), [['TH', 'Column', 'DATE'], ['TH', 'Column', 'ENTRY'], ['TH', 'Column', 'AMOUNT']], 'header cells, each naming its column');
+  assert.deepEqual(head.kids.map((k) => [k.type, k.scope, k.text]), [['TH', 'Column', 'Date'], ['TH', 'Column', 'Entry'], ['TH', 'Column', 'Amount']], 'header cells, each naming its column');
   assert.deepEqual(data[0].kids.map((k) => [k.type, k.text]), [['TD', '2026-07-01'], ['TD', 'Reconciled batch 1 of ULOs in DAI'], ['TD', '$1,000.00']]);
   assert.deepEqual(data[119].kids.map((k) => k.text), ['2026-07-08', 'Reconciled batch 120 of ULOs in DAI', '$1,119.00']);
   assert.equal(of(r, 'TH').length, columns.length, 'the header drawn again on each later page is furniture, read once');
-  assert.ok(pdfLayout(files.report).slice(1).every((p) => p.runs.some((x) => x.tag === 'Artifact' && x.text === 'ENTRY')), 'and it is still printed on each');
+  assert.ok(pdfLayout(files.report).slice(1).every((p) => p.runs.some((x) => x.tag === 'Artifact' && x.text === 'Entry')), 'and it is still printed on each');
   // The order read is the order on the page: top to bottom, and across a row.
   const firstPage = pdfLayout(files.report)[0];
   const printed = firstPage.runs.filter((x) => x.tag !== 'Artifact');
@@ -322,7 +320,7 @@ test('every PDF is tagged: a screen reader is given its headings, tables and rea
   assert.equal(of(lt, 'Table').length + of(lt, 'TR').length + of(lt, 'TD').length, 0, 'no part a cell');
   const lines = of(lt, 'Sect')[0].kids;
   assert.deepEqual([lines.length, ...new Set(lines.map((k) => k.type))], [many.length + 1, 'P'], 'a line a row, after the line of headers');
-  assert.equal(lines[0].text, 'DATE ENTRY AMOUNT');
+  assert.equal(lines[0].text, 'Date Entry Amount');
   assert.equal(lines[1].text, '2026-07-01 Reconciled batch 1 of ULOs in DAI $1,000.00');
   assert.equal(lines[many.length].text, '2026-07-21 Reconciled batch 21 of ULOs in DAI $1,020.00', 'down to the last row');
   assert.deepEqual(allRuns(pdfLayout(longTable)).filter((x) => x.tag === null), [], 'and still nothing outside the structure');
@@ -331,18 +329,32 @@ test('every PDF is tagged: a screen reader is given its headings, tables and rea
   // The analysis: a numbered section reads as one heading, and each table has its header row.
   const a = pdfStructure(files.analysis);
   assert.equal(of(a, 'H1')[0].text, analysis.report.subject);
-  assert.equal(of(a, 'H2')[0].text, '1 Executive summary');
+  assert.equal(of(a, 'H2')[0].text, '01 EXECUTIVE SUMMARY');
   assert.ok(of(a, 'H3').length >= 3);
-  const kpis = of(a, 'Table')[0];
-  assert.deepEqual(kpis.kids[0].kids.map((k) => [k.type, k.text]), [['TH', 'METRIC'], ['TH', 'CURRENT'], ['TH', 'PRIOR PERIOD'], ['TH', 'CHANGE']]);
-  assert.equal(kpis.kids.length, analysis.report.kpis.length + 1);
-  assert.equal(kpis.kids[1].kids[0].text, analysis.report.kpis[0].label);
+  // Each key figure is one paragraph: what it counts, the figure, and how it moved.
+  const entries = of(a, 'P').find((p) => p.text.startsWith('ENTRIES LOGGED '));
+  assert.ok(entries, 'the key figures are read a figure at a time');
+  assert.match(entries!.text, new RegExp(`^ENTRIES LOGGED ${analysis.report.kpis[0].value} .*vs prior`));
+  // The takeaways are one list, an item each, read as the page prints them.
+  const said = takeawaysOf(analysis.report, analysis.report.metricsConfig);
+  assert.deepEqual(of(a, 'L')[0].kids.map((k) => [k.type, k.kids[0]?.text]), said.map((t) => ['LI', `${t.lead} ${t.text}`]));
+  const months = of(a, 'Table')[0];
+  assert.deepEqual(months.kids[0].kids.map((k) => [k.type, k.text]), [['TH', 'Month'], ['TH', 'Entries'], ['TH', 'Headline dollars'], ['TH', 'Actions'], ['TH', 'With an outcome']]);
+  assert.equal(months.kids.length, analysis.report.monthly.length + 2, 'a row a month, under its header, and the total');
   for (const t of of(a, 'Table')) for (const row of t.kids) assert.equal(row.kids.length, t.kids[0].kids.length, 'every row has a cell for every column');
+  // The contents on the cover are read where they stand, before the first section: an entry a section with its page.
+  const toc = of(a, 'TOC');
+  assert.equal(toc.length, 1);
+  assert.ok(a.parts.indexOf(toc[0]) < a.parts.findIndex((p) => p.type === 'H2'), 'the contents come before the first section');
+  assert.equal(toc[0].kids[0].text, '01 Executive summary 2');
+  assert.ok(toc[0].kids.every((k) => k.type === 'TOCI' && /^\S+ .+ \d+$/.test(k.text)), toc[0].kids.map((k) => k.text).join(' | '));
+  // Each chart is one figure.
+  assert.ok(of(a, 'Figure').length >= 3, `the charts are figures (${of(a, 'Figure').length})`);
 
   // The input: the title, its sections, and each area under them.
   const i = pdfStructure(files.input);
   assert.equal(of(i, 'H1')[0].text, input.title);
-  assert.deepEqual(of(i, 'H2').map((p) => p.text).slice(0, 2), ['SUMMARY', 'BILLET ACCOMPLISHMENTS (MCO 1616.1, APPENDIX E)']);
+  assert.deepEqual(of(i, 'H2').map((p) => p.text).slice(0, 2), ['SUMMARY', 'Billet accomplishments (MCO 1616.1, Appendix E)']);
   assert.ok(of(i, 'H3').some((p) => p.text.startsWith('MOS / Mission Accomplishment')));
 
   // The worksheet: each box is read as its label and then its value, and a blank box as its label and then its field.
@@ -371,5 +383,40 @@ test('every PDF is tagged: a screen reader is given its headings, tables and rea
   assert.equal(of(l, 'H2').filter((p) => p.text.startsWith('C. MAJOR ACCOMPLISHMENTS')).length, 1, 'so the section has one heading');
   const run = l.parts[l.parts.findIndex((p) => p.text.startsWith('C. MAJOR ACCOMPLISHMENTS')) + 1];
   assert.ok(run.type === 'P' && run.text.startsWith('Line 1 of what was done') && run.text.includes('Line 140 of what was done'), 'and one run of text, across the page break');
+});
+
+test('no page ends on a heading, and the cover’s contents name the page each section starts on', async () => {
+  // ADR-0070: a heading is kept on a page with what it heads. Each report here runs to several pages.
+  const analysis = fixture<AnalysisPdf>('analysis');
+  const input = fixture<InputPdf>('input');
+  const template = input.pkg.find((g) => g.bullets.length)!.bullets[0];
+  const pkg = input.pkg.map((g) => ({ ...g, count: 30, bullets: Array.from({ length: 30 }, (_, i) => ({ ...template, key: `${g.area}:${i}`, text: `Bullet ${i + 1} for ${g.area}.` })) }));
+  const appendix = Array.from({ length: 90 }, (_, i) => ({ ...analysis.report.appendix[i % analysis.report.appendix.length], title: `Entry ${i + 1}` }));
+  const sections = Array.from({ length: 6 }, (_, s) => ({
+    id: `s${s}`, heading: `Section ${s + 1}`, lede: 'A section of the report.',
+    tables: [{ id: `t${s}`, title: `Table ${s + 1}`, columns: [{ key: 'a', label: 'Entry' }], rows: Array.from({ length: 7 + s * 5 }, (_, i) => ({ a: `Row ${i + 1}` })), total: 7 + s * 5, empty: 'None.' }],
+  }));
+  const files = {
+    analysis: await renderAnalysisPdf({ ...analysis, report: { ...analysis.report, appendix } }),
+    input: await renderReportPdf({ ...input, pkg }),
+    report: await renderReportDocumentPdf({ ...report, filters: [{ label: 'Area', value: 'Every area' }], summary: [{ label: 'Entries', value: 3, kind: 'number' }], sections }),
+  };
+  for (const [name, file] of Object.entries(files)) {
+    const pages = pdfLayout(file);
+    assert.ok(pages.length >= 3, `${name} runs to several pages (${pages.length})`);
+    pages.forEach((page, i) => {
+      const last = page.runs.filter((r) => r.tag !== 'Artifact').sort((a, b) => a.top - b.top).at(-1);
+      if (last) assert.ok(!/^H\d$/.test(last.tag ?? ''), `${name}, page ${i + 1}: ends on the heading "${last.text}"`);
+    });
+  }
+  // Each entry of the contents names the page its section's heading is printed on.
+  const pages = pdfLayout(files.analysis);
+  const toc = pdfStructure(files.analysis).parts.filter((p) => p.type === 'TOCI').map((p) => p.text);
+  assert.ok(toc.length >= 9, toc.join(' | '));
+  for (const entry of toc) {
+    const [, number, name, page] = /^(\S+) (.+) (\d+)$/.exec(entry)!;
+    const at = pages.findIndex((p) => p.runs.some((r) => r.tag === 'H2' && squeeze(r.text) === `${number} ${name.toUpperCase()}`));
+    assert.equal(at + 1, Number(page), `"${name}" is on page ${page}`);
+  }
 });
 

@@ -1,25 +1,13 @@
 import PDFDocument from 'pdfkit';
-import { MARK_FILLS, MARK_PATHS } from '../../shared/brand.ts';
 import { pdfText } from './winAnsi.ts';
 
 /**
- * What the four PDF builders share (ADR-0020): the palette, the document and its properties, its bytes, the page
- * furniture and the mark. What differs between them (margins, covers, tables, charts, footers) stays in each builder.
+ * What the four PDF builders share (ADR-0020): the document and its properties, its structure for a screen reader, its
+ * bytes and the page furniture. The look the three reports share (palette, type, frame, tables, charts) is in
+ * pdfDesign.ts, pdfTable.ts and pdfCharts.ts (ADR-0070); the counseling worksheet keeps the form's own.
  * Every font, colour and line width call writes an operator into the page, so a helper here makes no call its caller
  * does not need; tests/server/pdfParity.test.ts holds every PDF to its digest.
  */
-
-/** The report palette: the analysis PDF's, which the report center's took over. The counseling worksheet keeps its own. */
-export const INK = '#111827';
-export const INK2 = '#4b5563';
-export const MUTED = '#6b7280';
-export const RULE = '#d1d5db';
-export const SOFT = '#f3f4f6';
-export const ACCENT = '#9f1d22';
-/** Every other row of a table. */
-export const ZEBRA = '#fafafa';
-/** The line under each row of a report table. */
-export const HAIRLINE = '#eceff3';
 
 interface PdfSetup {
   margins: { top: number; bottom: number; left: number; right: number };
@@ -130,6 +118,43 @@ export function formField(doc: PDFKit.PDFDocument, draw: (parent: PDFKit.PDFStru
 }
 
 /**
+ * A chart: one figure to a screen reader, read by its alternative text, with every bar, label and figure drawn inside it
+ * passed over. The table the chart is drawn from holds the same figures in full.
+ */
+export function figure<T>(doc: PDFKit.PDFDocument, alt: string, draw: () => T): T {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) return draw();
+  let out!: T;
+  parentOf(t).add(doc.struct('Figure', { alt }, () => { t.quiet++; try { out = draw(); } finally { t.quiet--; } }));
+  return out;
+}
+
+/**
+ * A part drawn after the pages that follow it: the contents on a cover, whose page numbers are known only once every
+ * section is laid out. It takes its place in the reading order where it is opened. `fill` is called once, with the page
+ * it belongs on current; each `item` it draws is one entry of the contents.
+ */
+export function laterPart(doc: PDFKit.PDFDocument): { fill: (draw: (item: (d: () => void) => void) => void) => void } {
+  const t = TAGS.get(doc);
+  if (!t || t.quiet) return { fill: (draw) => draw((d) => d()) };
+  const el = doc.struct('TOC');
+  parentOf(t).add(el);
+  return {
+    // Text drawn outside an item (the contents' own label) is the contents' own.
+    fill: (draw) => {
+      const leaf = t.leaf; t.leaf = el;
+      const item = (d: () => void) => {
+        const entry = doc.struct('TOCI');
+        el.add(entry);
+        const was = t.leaf; t.leaf = entry;
+        try { d(); } finally { t.leaf = was; entry.end(); }
+      };
+      try { draw(item); } finally { t.leaf = leaf; el.end(); }
+    },
+  };
+}
+
+/**
  * Drawing that is not the document's content, and that a screen reader passes over: a rule, a band behind a row, the
  * mark (`Layout`); and what repeats on every page, the handling line, the page's number and a table's header drawn
  * again after a page break (`Pagination`).
@@ -216,13 +241,6 @@ export async function pdfBytes(doc: PDFKit.PDFDocument, draw: () => void | Promi
 export const textWidth = (doc: PDFKit.PDFDocument) => doc.page.width - doc.page.margins.left - doc.page.margins.right;
 export const pageBottom = (doc: PDFKit.PDFDocument) => doc.page.height - doc.page.margins.bottom;
 export const ensureRoom = (doc: PDFKit.PDFDocument, height: number) => { if (doc.y + height > pageBottom(doc)) doc.addPage(); };
-
-/** A rule across the text, with room above and below it in lines. */
-export function hrule(doc: PDFKit.PDFDocument, x: number, width: number, space: { before: number; after: number }) {
-  doc.moveDown(space.before);
-  artifact(doc, () => doc.strokeColor(RULE).lineWidth(0.6).moveTo(x, doc.y).lineTo(x + width, doc.y).stroke());
-  doc.moveDown(space.after);
-}
 
 /**
  * Columns across a width in proportion to their weights; a column with none weighs `fallback`. With `floors`, no column
@@ -311,19 +329,4 @@ export function fitText(text: string, w: number, width: (s: string) => number): 
     if (width(`${text.slice(0, mid)}…`) <= w) lo = mid; else hi = mid - 1;
   }
   return `${text.slice(0, Math.max(1, lo)).trimEnd()}…`;
-}
-
-/** Vantage's mark, `size` points square, its top left corner at x, y. */
-export function drawMark(doc: PDFKit.PDFDocument, x: number, y: number, size: number) {
-  const s = size / 120;
-  const path = (points: string, color: string) => {
-    const translated = points.replace(/([ML])\s*([0-9.]+)\s+([0-9.]+)/g, (_m, cmd, px, py) => `${cmd} ${x + Number(px) * s} ${y + Number(py) * s}`);
-    doc.path(translated).fill(color);
-  };
-
-  artifact(doc, () => {
-    doc.save();
-    for (const part of Object.keys(MARK_PATHS) as Array<keyof typeof MARK_PATHS>) path(MARK_PATHS[part], MARK_FILLS.primary[part]);
-    doc.restore();
-  });
 }

@@ -662,7 +662,7 @@
         },
         {
           "file": "tests/server/pdfLayout.test.ts",
-          "test": "a long filter value wraps inside the FILTERS box: the box holds every line, and nothing is printed over"
+          "test": "a long filter value wraps in its own column of the scope: every line printed, and nothing printed over"
         },
         {
           "file": "tests/server/pdfLayout.test.ts",
@@ -2012,7 +2012,7 @@
       "evidence": [
         {
           "file": "tests/server/pdfLayout.test.ts",
-          "test": "a long filter value wraps inside the FILTERS box: the box holds every line, and nothing is printed over"
+          "test": "a long filter value wraps in its own column of the scope: every line printed, and nothing printed over"
         }
       ],
       "note": "Verified, then fixed."

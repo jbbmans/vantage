@@ -1,4 +1,5 @@
-import { aggregateMetrics, formatDollars, formatNumber, toDate, dayKey, type MetricSource } from './metrics.ts';
+import { aggregateMetrics, toDate, dayKey, type MetricSource } from './metrics.ts';
+import { takeawaysOf, type Takeaway } from './analysisStory.ts';
 import { movement, type Movement } from './delta.ts';
 import { strength } from './bullets.ts';
 import { DEFAULT_METRICS, isSummable, categoryNames, valueType, type MetricsConfig } from './constants.ts';
@@ -44,6 +45,9 @@ export interface Analysis {
     counselings: { count: number; lastDate: string | null; avgIntervalDays: number | null; unacknowledged: number; byType: Array<{ type: string; count: number }> };
   };
   quality: HealthIssue[];
+  /** What the figures say in words, most telling first (analysisStory.ts). */
+  takeaways: Takeaway[];
+  /** Each takeaway as one line. */
   summary: string[];
   appendix: LedgerRow[];
 }
@@ -222,20 +226,16 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     counselings: { count: counselings.length, lastDate: counselings.at(-1)?.date || null, avgIntervalDays: intervals.length ? Math.round(intervals.reduce((n, x) => n + x, 0) / intervals.length) : null, unacknowledged: counselings.filter((c) => !c.acknowledged_at).length, byType: [...cTypes.entries()].map(([type, count]) => ({ type, count })) },
   };
 
-  const summary: string[] = [];
-  const dir = (mv: Movement, noun: string) => (mv.isNew ? `${noun} started from zero` : mv.pct == null ? `${noun} unchanged` : `${noun} ${mv.direction === 'up' ? 'up' : mv.direction === 'down' ? 'down' : 'flat'} ${mv.pct === 0 ? '' : `${Math.abs(mv.pct)}% `}on the prior period`);
-  summary.push(`${formatNumber(current.length)} entries in ${period.label}${previous.length ? ` against ${formatNumber(previous.length)} in the prior period (${dir(movement(current.length, previous.length), 'volume')})` : ''}, averaging ${runRate.entriesPerWeek} per week.`);
-  if (m.totalDollars) summary.push(`Headline ${label.toLowerCase()} of ${formatDollars(m.totalDollars)}${m.reviewedDollars ? ` with a further ${formatDollars(m.reviewedDollars)} tracked separately` : ''}; ${dir(kpis[1].movement, 'value')}.${concentration.top3ValueShare >= 60 ? ` The top three entries carry ${concentration.top3ValueShare}% of that value, so the headline rests on a few actions.` : ''}`);
-  const lead = byArea[0];
-  if (lead && lead.entries) summary.push(`${lead.name} leads with ${lead.share}% of entries${coverage.emptyAreas.length ? `; nothing yet under ${coverage.emptyAreas.join(' or ')}` : '; every area has evidence'}.`);
-  summary.push(`${outcomeRate}% of entries state an outcome${coverage.avgStrength == null ? '' : ` and the average entry scores ${coverage.avgStrength} of 5 for strength`}${quality.length ? `; ${quality.slice(0, 2).map((q) => `${q.count} ${q.label}`).join(', ')}` : ''}.`);
-  if (consistency.longestGapDays >= 21 && current.length) summary.push(`Longest gap without an entry: ${consistency.longestGapDays} days, with ${consistency.zeroWeeks} of ${consistency.weeks} weeks empty.`);
-  if (runRate.projectedEntries != null) summary.push(`At the current pace (${Math.round((runRate.elapsedFraction || 0) * 100)}% of the period elapsed) the period closes near ${formatNumber(runRate.projectedEntries)} entries${runRate.projectedValue ? ` and ${formatDollars(runRate.projectedValue)}` : ''}.`);
-  if (trainingHours || awards.length) summary.push(`${formatNumber(trainingHours)} training hours and ${awards.length} award${awards.length === 1 ? '' : 's'} in the period${goals.length ? `; ${goalSummary.achieved} of ${goals.length} goals achieved` : ''}.`);
+  // What it says in words, the same on the page and in the PDF (analysisStory.ts): each takeaway a short statement and
+  // the sentence that supports it; the summary is each read as one line.
+  const story = {
+    period, prior, counts: { current: current.length, prior: previous.length }, kpis, runRate, monthly, byCategory, byArea, byValueType, bySystem, byOrganization, byUnitLabel,
+    concentration, consistency, coverage, goals: goalSummary, career, quality,
+  };
+  const takeaways = takeawaysOf(story, cfg);
 
   return {
-    period, prior, counts: { current: current.length, prior: previous.length }, kpis, runRate, monthly, byCategory, byArea, byValueType, bySystem, byOrganization, byUnitLabel,
-    concentration, consistency, coverage, goals: goalSummary, career, quality, summary,
+    ...story, takeaways, summary: takeaways.map((t) => `${t.lead} ${t.text}`),
     appendix: current.map((a) => ({ ...ledgerRow(a, cfg, strengthOf), month: monthKey(counted(a) ?? ''), summable: isSummable(a.dollar_type, cfg) && a.dollar_amount != null })),
   };
 }

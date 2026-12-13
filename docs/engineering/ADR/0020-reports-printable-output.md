@@ -126,13 +126,14 @@ the unit for a unit's. A refusal writes only the usual `access_denied`. A unit r
 `GET /api/report-center/run` answers the document (`purpose=print` for the print page); `GET /api/report-center/export`
 draws a file:
 
-- **PDF**, by PDFKit (`server/lib/pdfReport.ts`): a cover block with the title, whom it is about, unit, period and
-  generated line; a filters box; the summary grid; bars with their labels and figures; tables whose cells wrap, never
-  cut, with the header again after each page break and "(continued)"; the handling line at the top and foot of every
-  page; "Page n of m". Landscape when a table is wider than eight columns (`LANDSCAPE_COLUMNS`). A cell over 600
-  characters, or taller than half a page, is shortened in print so a row never splits, and the PDF says so.
-  - **The filters box is as tall as its text.** A long value (a list of names, a search) wraps under its own label and
-    the box grows to hold every line; a value over 240 characters is shortened and says so. Before, the box was drawn
+- **PDF**, by PDFKit (`server/lib/pdfReport.ts`), in the design every report shares since ADR-0070: a title block with
+  the title, whom it is about, unit, period and who prepared it; the scope (every filter); the key figures; charts with
+  their labels and figures; tables whose cells wrap, never cut, with the header again after each page break and
+  "(continued)"; the handling line at the top and foot of every page; "Page n of m". Landscape when a table is wider
+  than eight columns (`LANDSCAPE_COLUMNS`). A cell over 600 characters, or taller than half a page, is shortened in
+  print so a row never splits, and the PDF says so.
+  - **The scope is as tall as its text.** A long value (a list of names, a search) wraps in its own column and its row
+    grows to hold every line; a value over 240 characters is shortened and says so. Before, the filters box was drawn
     for one line a filter and a second line was printed over the next filter.
   - **A column is never narrower than what must stay whole in it** (`columnFloors`, `server/lib/pdfDocument.ts`): the
     longest word of its header, and its widest date or figure. The room left over is shared by weight as before. So a
@@ -160,15 +161,16 @@ in the one place they share (`newPdf`, `server/lib/pdfDocument.ts`):
   file's name. A file past PDF 1.3 also carries XMP metadata, which repeats the Info dictionary and nothing more.
 - **Every text is part of the structure.** `newPdf` puts each text a builder draws under the Document: as the content
   of the heading or cell being drawn (`block`), or as a paragraph of its own. A builder cannot draw text outside it.
-- **Headings.** The title is the first heading; a section's, and a box's such as FILTERS, the second; a table's, a
-  chart's or an area's the third. On the worksheet the bars A to G are second headings.
+- **Headings.** The title is the first heading; a section's, and a part's such as SCOPE, the second; a table's, a
+  chart's or an area's the third. On the worksheet the bars A to G are second headings. A chart is a figure, read by its
+  alternative text, and the analysis's contents a table of contents (ADR-0070).
 - **Tables** (`tableParts`): a row of header cells, each naming its column, then a row a record and a cell a value. A
   table is one table however many pages it runs: the header drawn again after a page break is that page's furniture.
   **A table of more than 500 rows is read a line a row** under a line of its headers. A part of the file for every
   cell made a report of 5,000 rows and eleven columns 7.4 MB where it had been under 1; read a line a row it is 1.4 MB.
   The CSV and the workbook hold the same rows as a table.
-- **Passed over** (`artifact`): rules, bands, bars and the mark as layout; the handling line, the page's number, the
-  running foot and a repeated header as pagination. A screen reader reads none of them.
+- **Passed over** (`artifact`): rules, bands, a takeaway's number and the lockup as layout; the handling line, the
+  page's number, the running head and foot and a repeated header as pagination. A screen reader reads none of them.
 - **The worksheet's boxes** are read a box at a time, a label and then its value (`openBlock`), though the form draws a
   row's labels and then its values. A blank box is its label and then its field (`formField`): each field has its place
   in the structure, is named by its tooltip, and is reached by Tab in reading order. A section that runs on to a
