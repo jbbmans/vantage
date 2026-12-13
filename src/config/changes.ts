@@ -16,6 +16,14 @@ export const CHANGES: Change[] = [
   },
   {
     date: '2026-12-11',
+    title: 'A case counts on the day it happened where you are',
+    items: [
+      'The financial report and the casework figures filed a case opened or resolved in the evening under the next day: it was missing from a period ending that day, and at a month’s end it fell into the next month.',
+      'They now count each case on the day it was on your calendar, in your time zone if you have set one. The screen and the printed report agree.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'MARADMINs read for you',
     items: [
       'Where the MARADMIN feed is on, Vantage keeps each message’s text and reads it: what it is for in its own words, the deadlines and effective dates it sets, its references and its point of contact.',
