@@ -1,11 +1,12 @@
 import { artifact, block, ensureRoom, figure, pageBottom, textWidth } from './pdfDocument.ts';
-import { BLUE, FONT, INK, INK2, LINE, MUTED, RAMP, TINT, TYPE, heightOf, subhead, write } from './pdfDesign.ts';
+import { BLUE, FONT, HAIR, INK, INK2, LINE, MUTED, RAMP, TYPE, hatch, heightOf, subhead, write } from './pdfDesign.ts';
 
 /**
  * The charts a report draws (ADR-0070), in the manner of a printed financial report: bars in the one blue, a figure on
- * each bar instead of gridlines, a baseline and nothing else. Each is one figure to a screen reader, read by its
- * alternative text; the table the chart is drawn from holds the same figures in full, and the line under the chart
- * says where they come from.
+ * each bar instead of gridlines, a baseline and nothing else. Each reads in black and white: a single series is one grey,
+ * the parts of a whole are four distinct greys and a hatch with their shares printed over them, and a meter's track is
+ * an outline, not a tint a printer drops. Each is one figure to a screen reader, read by its alternative text; the
+ * table the chart is drawn from holds the same figures in full, and the line under the chart says where they come from.
  */
 
 export interface Bar { label: string; value: number }
@@ -104,7 +105,7 @@ export function barChart(doc: PDFKit.PDFDocument, c: ChartSpec) {
       const w = b.value ? Math.max(0.8, (Math.abs(b.value) / max) * barW) : 0;
       if (w) doc.rect(left + labelW, mid - 3.6, w, 7.2).fill(BLUE);
       doc.font(FONT.regular).fontSize(7.6).fillColor(INK).text(c.format(b.value), left + labelW + barW + 8, mid - 3.4, { width: valueW + 8, align: 'right', lineBreak: false });
-      if (i < n - 1) doc.strokeColor(LINE).lineWidth(0.3).moveTo(left, y + h).lineTo(left + width, y + h).stroke();
+      if (i < n - 1) doc.strokeColor(LINE).lineWidth(HAIR).moveTo(left, y + h).lineTo(left + width, y + h).stroke();
       y += h;
     });
   });
@@ -113,43 +114,57 @@ export function barChart(doc: PDFKit.PDFDocument, c: ChartSpec) {
   doc.moveDown(0.7);
 }
 
+/** A part's fill: its grey of the four, or the hatch past them. */
+const fillPart = (doc: PDFKit.PDFDocument, i: number, x: number, y: number, w: number, h: number) => {
+  if (i < RAMP.length) doc.rect(x, y, w, h).fill(RAMP[i]);
+  else hatch(doc, x, y, w, h);
+};
+
 /**
- * Shares of a whole, as one bar split in the order given, under it a key of each part with its share. A part too small
- * to see still has its line in the key. At most seven parts are named; any more are summed as the last, "Other".
+ * Shares of a whole, as one bar split in the order given, its share printed over each part wide enough to hold it, and
+ * under it a key of each part with its figure and share. Four greys and a hatch tell five parts apart in black and white,
+ * and the bar's outline gives the lightest its edge; any more parts are summed as the fifth, "Other". A part too small to
+ * see still has its line in the key.
  */
 export function shareBar(doc: PDFKit.PDFDocument, c: { title: string; note?: string; parts: Bar[]; format: (v: number) => string; source?: string }) {
   const named = c.parts.filter((p) => p.value > 0);
   if (!named.length) return;
-  const parts = named.length <= RAMP.length ? named : [...named.slice(0, RAMP.length - 1), { label: 'Other', value: named.slice(RAMP.length - 1).reduce((s, p) => s + p.value, 0) }];
+  const most = RAMP.length + 1;
+  const parts = named.length <= most ? named : [...named.slice(0, most - 1), { label: 'Other', value: named.slice(most - 1).reduce((s, p) => s + p.value, 0) }];
   const left = doc.page.margins.left; const width = textWidth(doc);
   const total = parts.reduce((s, p) => s + p.value, 0);
   const share = (v: number) => Math.round((v / total) * 100);
   const keyRows = Math.ceil(parts.length / 2);
-  subhead(doc, c.title, { note: c.note, keep: 22 + keyRows * 13 + sourceHeight(doc, c.source) });
-  const top = doc.y;
+  const over = 11; const barH = 12;
+  subhead(doc, c.title, { note: c.note, keep: over + barH + 10 + keyRows * 13 + sourceHeight(doc, c.source) });
+  const top = doc.y + over;
   figure(doc, altOf('Share bar', c.title, parts, (v) => `${c.format(v)}, ${share(v)}%`), () => {
     let x = left;
     parts.forEach((p, i) => {
-      const w = (p.value / total) * width;
-      doc.rect(x, top, Math.max(0, w - (i < parts.length - 1 ? 1 : 0)), 12).fill(RAMP[i]);
+      const w = (p.value / total) * width; const drawn = Math.max(0, w - (i < parts.length - 1 ? 1.2 : 0));
+      fillPart(doc, i, x, top, drawn, barH);
+      if (drawn >= 26) doc.font(FONT.bold).fontSize(7).fillColor(INK).text(`${share(p.value)}%`, x, top - 9.5, { width: drawn, align: 'center', lineBreak: false });
       x += w;
     });
+    doc.rect(left, top, width, barH).lineWidth(0.5).strokeColor(INK).stroke();
     const colW = width / 2;
     parts.forEach((p, i) => {
-      const kx = left + (i % 2) * colW; const ky = top + 21 + Math.floor(i / 2) * 13;
-      doc.rect(kx, ky + 0.8, 7, 7).fill(RAMP[i]);
+      const kx = left + (i % 2) * colW; const ky = top + barH + 10 + Math.floor(i / 2) * 13;
+      fillPart(doc, i, kx, ky + 0.8, 7, 7);
+      doc.rect(kx, ky + 0.8, 7, 7).lineWidth(0.4).strokeColor(INK).stroke();
       doc.font(FONT.regular).fontSize(7.6).fillColor(INK2).text(p.label, kx + 11, ky, { width: colW - 70, lineBreak: false });
       doc.font(FONT.bold).fontSize(7.6).fillColor(INK).text(`${c.format(p.value)}  ·  ${share(p.value)}%`, kx + colW - 64, ky, { width: 56, align: 'right', lineBreak: false });
     });
   });
-  doc.x = left; doc.y = top + 21 + keyRows * 13 + 4;
+  doc.x = left; doc.y = top + barH + 10 + keyRows * 13 + 4;
   sourceLine(doc, c.source);
   doc.moveDown(0.7);
 }
 
 /**
- * How full something is, a row each: a name, a track filled to its share, and the figure. The name and the figure are
- * read as one paragraph a row; the track is drawing.
+ * How full something is, a row each: a name, a track filled to its share, and the figure. The track is outlined in the
+ * ink, so its whole length shows in black and white. The name and the figure are read as one paragraph a row; the track
+ * is drawing.
  */
 export function meters(doc: PDFKit.PDFDocument, rows: Array<{ label: string; pct: number; value: string }>) {
   const left = doc.page.margins.left; const width = textWidth(doc);
@@ -163,10 +178,10 @@ export function meters(doc: PDFKit.PDFDocument, rows: Array<{ label: string; pct
       doc.font(FONT.regular).fontSize(8).fillColor(INK2).text(r.value, left + labelW + trackW + 16, mid - 3.6, { width: valueW, align: 'right', lineBreak: false });
     });
     artifact(doc, () => {
-      doc.rect(left + labelW, mid - 2.5, trackW, 5).fill(TINT);
       const fill = Math.max(0, Math.min(1, r.pct / 100)) * trackW;
       if (fill) doc.rect(left + labelW, mid - 2.5, fill, 5).fill(BLUE);
-      doc.strokeColor(LINE).lineWidth(0.3).moveTo(left, y + h).lineTo(left + width, y + h).stroke();
+      doc.rect(left + labelW, mid - 2.5, trackW, 5).lineWidth(0.4).strokeColor(INK).stroke();
+      doc.strokeColor(LINE).lineWidth(HAIR).moveTo(left, y + h).lineTo(left + width, y + h).stroke();
     });
     doc.x = left; doc.y = y + h;
   }

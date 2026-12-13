@@ -24,9 +24,9 @@ look investment banking worthy".
   built from. **`server/lib/pdfTable.ts`**: the table. **`server/lib/pdfCharts.ts`**: the charts. The three report
   builders use them and draw nothing of their own. The counseling worksheet is a form and keeps its own look
   (`server/lib/pdfCounseling.ts`); its three digests did not change.
-- **Palette** from the app's own: warm ink `#37352F` for text and figures, `#55534E` and `#6B6A66` (5.4 to 1) for what
-  is quieter, the brand blue `#1F6FC5` as the one accent, and the brand hairline. A chart's parts take a blue ramp and
-  then greys, so a page printed in grey still tells them apart. No red, no gold, no gradients.
+- **Palette** from the app's own: warm ink `#37352F` for text, figures and rules, `#55534E` and `#5C5B56` (6.8 to 1) for
+  what is quieter, and the brand blue `#1F6FC5` as the one accent. A chart's parts take four steps of the blue and then a
+  hatch (§8). No red, no gold, no gradients, and no fill behind text.
 - **Type**: the standard Helvetica, whose figures are all one width, so a column of numbers lines up. No font is
   embedded: the standard fonts keep files small, the WinAnsi handling of names (ADR-0020) stays as it is, and the tests
   read what a page prints through the standard fonts' encoding (`pdfLayout`). Sizes are fixed (`TYPE`): 30 for a cover's
@@ -38,6 +38,8 @@ On every page: the handling line, centred, at the top and the foot (ADR-0020 §6
 drawn from the outlines in `shared/brand.ts` so no font is needed, the report's name and whom and when it is about, over
 a hairline; above the foot a hairline, a line saying when it was prepared and that every figure is drawn from the
 records it names, and "Page n of m". A cover has no running header. All of it is furniture a screen reader passes over.
+The handling lines sit 26 points from the top and 36 from the foot, so nothing is printed within a third of an inch of
+the edge (§8).
 
 ### 3. The parts
 
@@ -71,7 +73,9 @@ row under it.
 ### 5. Charts
 
 Columns for a figure over time, bars across for a figure by name, one bar split into shares, and meters for how full
-something is. Bars in the blue, the figure on each bar instead of gridlines, a baseline and nothing else. Each chart is
+something is. Bars in the blue, the figure on each bar instead of gridlines, a baseline and nothing else. The bar of
+shares names at most five parts and sums the rest as "Other", prints each part's share above it, and is outlined, as is
+each swatch of its key and each meter's track. Each chart is
 one `Figure` to a screen reader, read by alternative text that names every figure (up to thirty); the line under it names
 the table and column it draws (ADR-0028). **A heading is kept with its whole chart, measured** (`chartHeight`), or as
 much as a page holds; the fixed reserve it replaced stranded a heading at a page's foot for some lengths of what came
@@ -98,6 +102,26 @@ each type counts toward the headline in words, and systems, organizations and un
 bullet package when asked for; A Entry ledger; B How to read this report, where the terms the analysis uses are defined
 once, the concentration index among them, in plain words. Nothing the analysis showed was taken out.
 
+### 8. Printed in black and white
+
+Most units print on a black-and-white laser, so a report has to read there as it does on screen. A first design, tried
+through a printer driver's grey conversion and a cheap laser's dithering, failed in three places: the brand hairline, a
+light grey, printed as a row of dots; the light track behind a meter disappeared; and of the seven parts a chart could
+take, several printed as the same grey. So:
+
+- **Rules are the ink, a quarter of a point wide** (`HAIR`): on screen a thin line reads light, and in print it stays a
+  line.
+- **Text is no lighter than `#5C5B56`**, so seven-point notes print solid rather than as dots.
+- **A chart's parts are four blues chosen to print as four greys** (about 100, 141, 190 and 227 of 255, each at least 30
+  from the next) **and a fifth hatched in the ink** (`hatch`), told apart by texture; the bar of shares sums any more into
+  "Other". Its outline, and the outline of each swatch and meter track, give the lightest part an edge, and each part's
+  share is printed above it, so no figure rests on telling shades apart.
+- **Nothing is printed within a third of an inch (24 points) of the edge**, where many office printers stop. The margins
+  at the foot (72 points, 68 landscape) leave the frame room inside that.
+
+`tests/server/pdfPrint.test.ts` holds the palette to these greys and contrasts, and checks every word and box of the
+analysis, a portrait and a landscape report and the input against the edge.
+
 ## Consequences
 
 - The digests of the nine report cases in `tests/fixtures/pdf/digests.json` changed; the counseling worksheet's three
@@ -106,7 +130,7 @@ once, the concentration index among them, in plain words. Nothing the analysis s
   tokens in wide tables, cut cells, names outside WinAnsi, the input's handling line, tagging). New tests: no page of
   any report ends on a heading; every entry of the contents names the page its section's heading is on; the analysis's
   key figures, takeaways, contents and charts are each read as what they are; the takeaways and headlines word for word
-  (`tests/server/analysisStory.test.ts`).
+  (`tests/server/analysisStory.test.ts`); the black-and-white checks of §8 (`tests/server/pdfPrint.test.ts`).
 - The analysis fixture prints on eight pages where it took four, and its file is 83 KB where it was 60.
 - **Not done here**: the report center's sections are still headed by the names their builders give, not by sentences
   drawn from their figures; and the print page (`/reports/print`, ADR-0020 §7) keeps its own stylesheet, so the report

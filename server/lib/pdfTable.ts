@@ -1,9 +1,10 @@
 import { artifact, columnFloors, columnWidths, ensureRoom, pageBottom, tableParts, textWidth } from './pdfDocument.ts';
-import { FONT, INK, LINE, MUTED, hairline, paragraph, subhead, write } from './pdfDesign.ts';
+import { FONT, INK, MUTED, hairline, paragraph, subhead, write } from './pdfDesign.ts';
 
 /**
  * A report table set as a printed financial table is (ADR-0070): a heavy rule over the header, a light one under it,
- * hairlines between rows, a bold total under a light rule, and a heavy rule to close it. No fills. Figures are
+ * hairlines between rows, a bold total under a light rule, and a heavy rule to close it. No fills, and every rule in the
+ * ink, so it prints the same in black and white. Figures are
  * right-aligned in Helvetica's equal-width figures, so they line up. Every cell is printed whole, wrapped in its
  * column, and no column is narrower than its header's words, its dates and figures and its longest ordinary word
  * (columnFloors). The header is drawn again on every page the table reaches. One table to a screen reader however
@@ -120,7 +121,7 @@ export async function table(doc: PDFKit.PDFDocument, spec: TableSpec): Promise<{
         });
       });
       if (n === all.length - 1) rule(y + h, 0.9);
-      else if (!(spec.total && n === all.length - 2)) hairline(doc, left, y + h, width, LINE, 0.4);
+      else if (!(spec.total && n === all.length - 2)) hairline(doc, left, y + h, width);
       doc.x = left; doc.y = y + h;
     }
   });

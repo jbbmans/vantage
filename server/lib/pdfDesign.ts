@@ -9,25 +9,34 @@ import { artifact, block, eachPage, ensureRoom, handlingLine, laterPart, pageBot
  * pdfTable.ts and charts in pdfCharts.ts. The counseling worksheet is a form and keeps its own look (pdfCounseling.ts).
  */
 
+/**
+ * Every colour is chosen to print in black and white as well as it shows on screen: text dark enough that a laser does
+ * not break it into dots, rules drawn in the ink (thin, they look light on screen and print solid, where a light grey
+ * line prints as a dotted one), and each part of a chart its own grey (tests/server/pdfPrint.test.ts holds these).
+ */
 export const INK = BRAND.ink;
 export const INK2 = '#55534E';
-/** Labels, sources and notes: 5.4 to 1 on white. */
-export const MUTED = '#6B6A66';
-/** The one accent: section labels, the rule under a title, the bars of a chart. */
+/** Labels, sources and notes: 6.8 to 1 on white, and dark enough to print solid at seven points. */
+export const MUTED = '#5C5B56';
+/** The one accent: section labels, the rule under a title, the bars of a chart. A mid-dark grey in black and white. */
 export const BLUE = BRAND.blue;
-export const LINE = BRAND.hairline;
-/** The track behind a meter. */
-export const TINT = '#F1F0ED';
-/** The parts of a chart in order: the blue, lighter blues, then greys, so a page printed in grey still tells them apart. */
-export const RAMP = ['#1F6FC5', '#5C96D7', '#99BEE7', '#CADDF2', '#8C8A84', '#BDBBB5', '#DEDDD8'] as const;
+/** A rule between rows, under the running header, over the footer: the ink, a quarter of a point wide (HAIR). */
+export const LINE = INK;
+export const HAIR = 0.25;
+/**
+ * The parts of a chart in order: four steps of the blue, each its own grey in black and white (about 100, 140, 190 and
+ * 227 of 255), then hatching (`hatch`). A chart names at most five parts.
+ */
+export const RAMP = ['#1F6FC5', '#5F93D3', '#A2C2E8', '#D7E5F5'] as const;
 
 export const FONT = { regular: 'Helvetica', bold: 'Helvetica-Bold', italic: 'Helvetica-Oblique' } as const;
 /** Sizes in points. */
 export const TYPE = { display: 30, title: 15.5, heading: 13, h3: 9.5, body: 9, small: 7.6, tiny: 6.8, kicker: 7.5 } as const;
 
+/** The text's margins. The frame sits between them and the page's edge, and nothing comes nearer the edge than 24 points. */
 export const MARGINS = {
-  portrait: { top: 76, bottom: 66, left: 54, right: 54 },
-  landscape: { top: 72, bottom: 62, left: 42, right: 42 },
+  portrait: { top: 76, bottom: 72, left: 54, right: 54 },
+  landscape: { top: 72, bottom: 68, left: 42, right: 42 },
 } as const;
 
 type TextOptions = PDFKit.Mixins.TextOptions & { x?: number };
@@ -56,9 +65,22 @@ export function kicker(doc: PDFKit.PDFDocument, text: string, color: string = BL
   write(doc, text.toUpperCase(), FONT.bold, TYPE.kicker, color, { characterSpacing: 1.3, ...opts });
 }
 
-/** A rule across a width. Drawing, not content. */
-export function hairline(doc: PDFKit.PDFDocument, x: number, y: number, width: number, color: string = LINE, weight = 0.5) {
+/** A rule across a width, the hairline unless told otherwise. Drawing, not content. */
+export function hairline(doc: PDFKit.PDFDocument, x: number, y: number, width: number, color: string = LINE, weight = HAIR) {
   artifact(doc, () => doc.strokeColor(color).lineWidth(weight).moveTo(x, y).lineTo(x + width, y).stroke());
+}
+
+/**
+ * Diagonal lines in the ink across a box: a part of a chart past the four greys, told from them in black and white by
+ * its texture rather than its shade. Drawn by the caller inside its figure or artifact.
+ */
+export function hatch(doc: PDFKit.PDFDocument, x: number, y: number, w: number, h: number) {
+  if (w <= 0 || h <= 0) return;
+  doc.save();
+  doc.rect(x, y, w, h).clip();
+  doc.lineWidth(0.45).strokeColor(INK);
+  for (let d = -h; d < w; d += 2.6) doc.moveTo(x + d, y + h).lineTo(x + d + h, y).stroke();
+  doc.restore();
 }
 
 /**
@@ -93,28 +115,29 @@ export interface Frame {
 }
 
 /**
- * The page frame: the handling line centred at the top and the foot of every page; under the top one, the lockup, the
- * report's name and whom it is about, over a hairline; above the foot, a hairline, the source line and which page of
- * how many. All of it is furniture a screen reader passes over.
+ * The page frame: the handling line centred at the top and the foot of every page, each a third of an inch or more from
+ * the edge, inside what an office printer prints; under the top one, the lockup, the report's name and whom it is about,
+ * over a hairline; above the foot, a hairline, the source line and which page of how many. All of it is furniture a
+ * screen reader passes over.
  */
 export function frame(doc: PDFKit.PDFDocument, f: Frame) {
   eachPage(doc, (n, count) => {
     const left = doc.page.margins.left; const width = textWidth(doc); const height = doc.page.height;
-    handlingLine(doc, f.marking, { x: left, y: 20, width, size: 7.5, color: INK });
+    handlingLine(doc, f.marking, { x: left, y: 26, width, size: 7.5, color: INK });
     if (!(f.cover && n === 1)) {
       const brand = lockupWidth(9);
-      lockup(doc, left, 37.5, 9);
-      artifact(doc, () => doc.rect(left + brand + 9, 37, 0.6, 10).fill(LINE));
+      lockup(doc, left, 42.5, 9);
+      artifact(doc, () => doc.strokeColor(LINE).lineWidth(HAIR).moveTo(left + brand + 9, 42).lineTo(left + brand + 9, 52).stroke());
       const room = width - brand - 18;
-      doc.font(FONT.bold).fontSize(7.5).fillColor(INK2).text(f.title, left + brand + 18, 38.6, { width: room * 0.42, lineBreak: false });
-      doc.font(FONT.regular).fontSize(7.5).fillColor(MUTED).text(f.context, left + brand + 18 + room * 0.42, 38.6, { width: room * 0.58, align: 'right', lineBreak: false });
-      artifact(doc, () => doc.strokeColor(LINE).lineWidth(0.6).moveTo(left, 54).lineTo(left + width, 54).stroke());
+      doc.font(FONT.bold).fontSize(7.5).fillColor(INK2).text(f.title, left + brand + 18, 43.6, { width: room * 0.42, lineBreak: false });
+      doc.font(FONT.regular).fontSize(7.5).fillColor(MUTED).text(f.context, left + brand + 18 + room * 0.42, 43.6, { width: room * 0.58, align: 'right', lineBreak: false });
+      hairline(doc, left, 58, width);
     }
-    const foot = height - 54;
-    artifact(doc, () => doc.strokeColor(LINE).lineWidth(0.6).moveTo(left, foot).lineTo(left + width, foot).stroke());
-    doc.font(FONT.regular).fontSize(6.6).fillColor(MUTED).text(f.source, left, foot + 7, { width: width * 0.8, lineBreak: false });
-    doc.font(FONT.regular).fontSize(7).fillColor(INK2).text(pageOf(n, count), left + width * 0.8, foot + 6.6, { width: width * 0.2, align: 'right', lineBreak: false });
-    handlingLine(doc, f.marking, { x: left, y: height - 26, width, size: 7.5, color: INK });
+    const foot = height - 60;
+    hairline(doc, left, foot, width);
+    doc.font(FONT.regular).fontSize(6.8).fillColor(MUTED).text(f.source, left, foot + 6.5, { width: width * 0.8, lineBreak: false });
+    doc.font(FONT.regular).fontSize(7).fillColor(INK2).text(pageOf(n, count), left + width * 0.8, foot + 6.3, { width: width * 0.2, align: 'right', lineBreak: false });
+    handlingLine(doc, f.marking, { x: left, y: height - 36, width, size: 7.5, color: INK });
   });
 }
 
