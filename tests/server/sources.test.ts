@@ -56,6 +56,10 @@ test('short of room, what did not fit says so, and what the area’s summary cou
   assert.deepEqual(statuses(tight), { a: 'left', b: 'written', c: 'written', d: 'written', p1: 'written', p2: 'written', t: 'held', h: 'left', x: 'left', y: 'held' });
   assert.equal(went(tight).a.reason, NO_ROOM);
   assert.equal(went(tight).h.reason, TOO_LITTLE);
+  // What was left carries the score of the sentence that waits: one that had no room scores as a sentence, one that says too little does not.
+  for (const key of ['a', 'h', 'x']) assert.equal(went(tight)[key].score, tight.left.find((s) => s.key === went(tight)[key].sentence)!.score);
+  assert.ok(went(tight).a.score! >= 1 && went(tight).h.score! < 1);
+  assert.ok(tight.entries.every((e) => (e.status === 'left') === (e.score !== undefined)));
   // Three long entries, two of which fit only as one line of counts.
   const long = [
     ENTRIES[0], ENTRIES[2],

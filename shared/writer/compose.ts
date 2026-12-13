@@ -75,6 +75,8 @@ export interface SourceEntry {
   kind?: SentenceKind;
   /** How many entries that sentence speaks for. */
   of?: number;
+  /** Left for want of room: the score of the sentence that waits, which says how near it came. */
+  score?: number;
   /** Why it is not written, where the writer decided: no room, too little to say, or the rule that holds it. */
   reason?: string;
   basis?: Held['basis'];
@@ -553,7 +555,7 @@ function entriesOf(every: Fact[], w: Went): SourceEntry[] {
     if (sum) return { ...base, status: 'summed', sentence: sum, kind: 'summary' };
     const next = waiting.get(f.key);
     // A sentence the writer would not use as filler is one that says too little; the rest had no room.
-    return { ...base, status: 'left', ...(next ? { sentence: next.key, kind: next.kind, of: next.covers.length } : {}), reason: next && next.score < 1 ? TOO_LITTLE : NO_ROOM };
+    return { ...base, status: 'left', ...(next ? { sentence: next.key, kind: next.kind, of: next.covers.length, score: next.score } : {}), reason: next && next.score < 1 ? TOO_LITTLE : NO_ROOM };
   });
 }
 

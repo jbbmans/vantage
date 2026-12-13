@@ -68,6 +68,7 @@ export function SourcesPanel({ narrative, choices, setChoices, onShow }: {
                 {e.sentence && inText(e)
                   ? <button type="button" className="link text-left" aria-label={`${wentOf(e)}. Show the sentence for ${e.text}`} onClick={() => onShow(e.sentence!)}>{wentOf(e)}</button>
                   : <span>{wentOf(e)}</span>}
+                {e.status === 'left' && e.score != null && <span className="fig whitespace-nowrap text-ink-3">Score {e.score}</span>}
                 {kept(e) && inText(e) && <Badge>Kept by you</Badge>}
               </p>
             </li>
