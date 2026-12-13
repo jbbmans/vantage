@@ -35,8 +35,9 @@ test('the narrative studio writes JEPES input in the order’s form, explains ea
   await mipr.click();
   await expect(mipr).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText(/Why it made the cut:/)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Processed 18 MIPRs for G-8' })).toBeVisible();
-  await page.getByRole('button', { name: 'Leave out' }).click();
+  // (The entry is also listed under Sources; this is the sentence's own card.)
+  await expect(page.getByTestId('sentence-card').getByRole('link', { name: 'Processed 18 MIPRs for G-8' })).toBeVisible();
+  await page.getByTestId('sentence-card').getByRole('button', { name: 'Leave out' }).click();
   await expect(narrative).not.toContainText('Processed 18');
   await expect(page.getByText('1 left out by you.')).toBeVisible();
   await page.getByRole('button', { name: 'Put them back' }).click();
@@ -328,4 +329,89 @@ test('the studio lists a statement’s versions side by side; the Marine chooses
   await page.getByRole('checkbox', { name: 'Spell out acronyms' }).uncheck();
   await expect(narrative).toContainText('-Corrected 9 rejects in SABRS.');
   await expect(narrative).toContainText(`-${FULL}`);
+});
+
+test('the studio lists every entry and where it went; the Marine leaves one out, puts it back, keeps what the writer left, and opens an entry’s sentence', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('sources'));
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  const M = 'MOS / Mission Accomplishment';
+  for (const data of [
+    { title: 'Reconciled 30 ULOs', quantity: 30, unit_label: 'ULOs', dollar_amount: 41806, dollar_type: 'reconciled', system: 'SABRS', result: 'cleared the aged backlog', date: day(3), eval_area: M },
+    { title: 'Processed 40 vouchers', quantity: 40, unit_label: 'vouchers', system: 'DTS', result: 'cut the backlog to zero', date: day(5), eval_area: M },
+    { title: 'Processed 25 vouchers', quantity: 25, unit_label: 'vouchers', system: 'DTS', result: 'cut the backlog to zero', date: day(6), eval_area: M },
+    { title: 'Completed annual Cyber Awareness training', date: day(7), eval_area: 'Individual Character' },
+    { title: 'Helped with the close out', date: day(8), eval_area: M },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  await expect(narrative).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Spell out acronyms' }).uncheck();
+  const sources = page.getByRole('list', { name: 'Sources' });
+  const row = (title: string) => sources.getByRole('listitem').filter({ hasText: title });
+  const show = page.getByRole('tablist', { name: 'Show' });
+
+  // Every entry of the period is listed, each with where it went: three in the text, one a rule holds, one that says too little.
+  await expect(sources.getByRole('listitem')).toHaveCount(5);
+  await expect(show.getByRole('tab', { name: 'All (5)' })).toHaveAttribute('aria-selected', 'true');
+  await expect(row('Reconciled 30 ULOs')).toContainText('In the text');
+  await expect(row('Processed 40 vouchers')).toContainText('In the text, in a total of 2 entries');
+  await expect(row('Processed 25 vouchers')).toContainText('In the text, in a total of 2 entries');
+  await expect(row('Completed annual Cyber Awareness training')).toContainText('Required annual training is not a billet accomplishment (MCO 1616.1, Appendix E).');
+  await expect(row('Helped with the close out')).toContainText('Says too little to stand as a sentence');
+  await show.getByRole('tab', { name: 'Not in the text (2)' }).click();
+  await expect(sources.getByRole('listitem')).toHaveCount(2);
+  await show.getByRole('tab', { name: 'In the text (3)' }).click();
+  await expect(sources.getByRole('listitem')).toHaveCount(3);
+  await show.getByRole('tab', { name: 'All (5)' }).click();
+
+  // An entry in the text opens its sentence, with its card: the sentence is selected and has the focus.
+  await row('Reconciled 30 ULOs').getByRole('button', { name: /^In the text\. Show the sentence for Reconciled 30 ULOs$/ }).click();
+  await expect(narrative.getByRole('button', { name: /Reconciled 30 ULOs/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(narrative.getByRole('button', { name: /Reconciled 30 ULOs/ })).toBeFocused();
+  await expect(page.getByText(/Why it made the cut:/)).toBeVisible();
+
+  // Leave out one entry of a total: the other is written on its own, and the one left out can be put back from its row.
+  await expect(narrative).toContainText('-Processed 65 vouchers in DTS, cutting the backlog to zero.');
+  await row('Processed 25 vouchers').getByRole('button', { name: 'Leave out: Processed 25 vouchers' }).click();
+  await expect(narrative).toContainText('-Processed 40 vouchers in DTS, cutting the backlog to zero.');
+  await expect(row('Processed 25 vouchers')).toContainText('Left out by you');
+  await expect(row('Processed 40 vouchers')).not.toContainText('in a total');
+  await expect(page.getByText('1 left out by you.')).toBeVisible();
+  await expect(show.getByRole('tab', { name: 'Not in the text (3)' })).toBeVisible();
+  await row('Processed 25 vouchers').getByRole('button', { name: 'Put back: Processed 25 vouchers' }).click();
+  await expect(narrative).toContainText('-Processed 65 vouchers in DTS, cutting the backlog to zero.');
+  await expect(page.getByText('1 left out by you.')).toHaveCount(0);
+
+  // Keep what a rule holds, on the Marine's word, and what says too little: both are in the text and marked as kept.
+  await row('Completed annual Cyber Awareness training').getByRole('button', { name: 'Keep anyway: Completed annual Cyber Awareness training' }).click();
+  await expect(narrative).toContainText('-Completed annual Cyber Awareness training.');
+  await expect(row('Completed annual Cyber Awareness training')).toContainText('Kept by you');
+  await row('Helped with the close out').getByRole('button', { name: 'Always keep: Helped with the close out' }).click();
+  await expect(narrative).toContainText('-Helped with the close out.');
+  await expect(show.getByRole('tab', { name: 'In the text (5)' })).toBeVisible();
+  await show.getByRole('tab', { name: 'Not in the text (0)' }).click();
+  await expect(page.getByText('Every entry is in the text.')).toBeVisible();
+  await show.getByRole('tab', { name: 'All (5)' }).click();
+
+  // The list passes WCAG 2.2 AA (target size included) and fits a phone's width.
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).include('ul[aria-label="Sources"]').analyze();
+  expect(scan.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`)).toEqual([]);
+  expect(scan.passes.map((p) => p.id)).toEqual(expect.arrayContaining(['color-contrast', 'target-size']));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(scroll, 'the studio with the sources listed scrolls sideways on a phone').toBeLessThanOrEqual(width + 1);
+
+  // On a short screen the text is out of sight from the list: opening an entry's sentence brings the sentence into view.
+  await page.setViewportSize({ width: 390, height: 480 });
+  const said = narrative.getByRole('button', { name: /Helped with the close out/ });
+  const open = row('Helped with the close out').getByRole('button', { name: /Show the sentence for Helped with the close out$/ });
+  await open.scrollIntoViewIfNeeded();
+  await expect(said).not.toBeInViewport();
+  await open.click();
+  await expect(said).toBeFocused();
+  await expect(said).toBeInViewport();
 });

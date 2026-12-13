@@ -15,7 +15,7 @@ import type { MetricsConfig } from '../../shared/constants';
 import { cn } from '@/lib/utils';
 import { NARRATIVE_PREFIX } from '@/lib/drafts';
 import { hasSession } from '@/lib/api';
-import { LeftOutPanel } from './narrativeStudio/LeftOutPanel';
+import { SourcesPanel } from './narrativeStudio/SourcesPanel';
 import { FiguresPanel } from './narrativeStudio/FiguresPanel';
 import { GroupWith, ThemesPanel } from './narrativeStudio/ThemesPanel';
 import { Versions } from './narrativeStudio/Versions';
@@ -230,7 +230,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep, more }:
     ? facts.filter((f) => !f.held && f.area === sentence.area && f.sources.some((s) => sentence.sources.includes(s)))
     : facts.filter((f) => sentence.covers.includes(f.key));
   return (
-    <div className="mt-4 rounded-xl border border-line bg-surface-2/60 p-4 text-sm" aria-live="polite">
+    <div className="mt-4 rounded-xl border border-line bg-surface-2/60 p-4 text-sm" aria-live="polite" data-testid="sentence-card">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="accent">Score {sentence.score}</Badge>
         {fitrep && sentence.attribute && <Badge title="The FITREP attribute this gives your reporting senior evidence for">{sentence.attribute}</Badge>}
@@ -261,6 +261,12 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep, more }:
       {more}
     </div>
   );
+}
+
+/** Gives the focus to a sentence of the text by its key, which also brings it into view. Keys hold spaces and colons, so they are compared, not selected. */
+function focusSentence(key: string) {
+  const sentences = document.getElementById('narrative-text')?.querySelectorAll<HTMLElement>('button[data-key]') ?? [];
+  [...sentences].find((b) => b.dataset.key === key)?.focus();
 }
 
 /**
@@ -310,6 +316,8 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
     return parts.join('; ');
   };
   const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+  // From the list of sources: the sentence is selected and takes the focus, so its card opens where the reader now is.
+  const showSentence = (key: string) => { setSelected(key); focusSentence(key); };
   const byArea = narrative.areas.map((a) => ({ ...a, sentences: narrative.sentences.filter((s) => s.area === a.area) })).filter((a) => a.sentences.length);
   const lengths = report.track === 'fitrep'
     ? [{ value: '', label: `Section C (${cfg.limit.toLocaleString()})` }, { value: '2000', label: 'Long (2,000)' }, { value: '600', label: 'Short (600)' }]
@@ -361,10 +369,10 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
               </p>
             </div>
           ) : narrative.text ? (
-            <div className="space-y-3 font-mono text-sm leading-relaxed text-ink" data-testid="narrative">
+            <div id="narrative-text" className="space-y-3 font-mono text-sm leading-relaxed text-ink" data-testid="narrative">
               {byArea.map((a) => {
                 const sentence = (s: Sentence, bullet: boolean) => (
-                  <button key={s.key} type="button" aria-pressed={selected === s.key} onClick={() => setSelected(selected === s.key ? null : s.key)}
+                  <button key={s.key} type="button" data-key={s.key} aria-pressed={selected === s.key} onClick={() => setSelected(selected === s.key ? null : s.key)}
                     className={cn('rounded px-0.5 text-left transition-colors hover:bg-accent/10', bullet ? 'block min-h-6 w-full py-0.5' : 'mr-1', selected === s.key && 'bg-accent/15 ring-1 ring-accent/40', (s.pinned || s.worded) && 'underline decoration-accent decoration-2 underline-offset-4')}>
                     {bullet ? `-${s.text}` : s.text}
                   </button>
@@ -412,9 +420,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
         </Panel>
 
         {choices.edited == null && narrative.themes.length > 0 && <ThemesPanel narrative={narrative} choices={choices} setChoices={setChoices} />}
-        {choices.edited == null && (narrative.left.length > 0 || choices.exclude.length > 0 || narrative.held.length > 0) && (
-          <LeftOutPanel narrative={narrative} choices={choices} setChoices={setChoices} />
-        )}
+        {choices.edited == null && narrative.entries.length > 0 && <SourcesPanel narrative={narrative} choices={choices} setChoices={setChoices} onShow={showSentence} />}
       </div>
       <div className="space-y-4">
         <ReviewPanel review={review} edited={hasEdit} />

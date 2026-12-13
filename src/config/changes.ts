@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-11',
+    title: 'Every entry, and where it went',
+    items: [
+      'The narrative studio lists every entry of the period under Sources: in the text and in which sentence, left for want of room, left out by you, or held by a rule, with the rule.',
+      'Leave an entry out, put one back, or keep one the writer left, from its row. An entry in the text opens its sentence.',
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'One statement, more than one way to say it',
     items: [
       'Select a sentence in the narrative studio to see its versions side by side: full or compact, and with the outcome first where that reads right ("Cleared the aged backlog by reconciling 30 ULOs" for "Reconciled 30 ULOs, clearing the aged backlog").',
