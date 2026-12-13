@@ -5,10 +5,10 @@ import { stageOf } from '../cases.ts';
 import { PROCEDURES } from '../../../shared/procedures.ts';
 import { STAGE_LABEL } from '../../../shared/caseModel.ts';
 import { CASE_STATES, type ReportQuery } from '../../../shared/reportCatalog.ts';
-import { LIMIT_WORDS, cutNote, r2, addTo, words, day, pct, table, namesOf, unitLabel } from './helpers.ts';
+import { LIMIT_WORDS, cutNote, r2, addTo, words, pct, table, namesOf, unitLabel } from './helpers.ts';
 import { type ReportTarget, type Period, type Built, sourceNote } from './target.ts';
 import {
-  type CaseRow, CASE_AGE_BANDS, type CaseOptions, readCases, caseTotals, isClosed, procedureOfCase, procedureLabel, ageOf, amountOf,
+  type CaseRow, CASE_AGE_BANDS, type CaseOptions, readCases, caseTotals, caseDay, isClosed, procedureOfCase, procedureLabel, ageOf, amountOf,
 } from './caseReads.ts';
 
 /**
@@ -22,13 +22,16 @@ export function buildFinancial(ctx: AppContext, user: SessionUser, t: ReportTarg
   const today = zonedDay(zoneOf(ctx, user));
   const from = period.from || '0000-01-01';
   const to = period.to || '9999-12-31';
-  const liveRead = readCases(ctx, t, q, period);
+  // The period's days are days on the reader's calendar, as "today" is: a case is opened, resolved and closed on the
+  // day it was where the reader is, not on the UTC date of the instant (caseDay).
+  const zone = zoneOf(ctx, user);
+  const liveRead = readCases(ctx, t, q, { from: period.from, to: period.to, timezone: zone });
   // Open now is read as open in SQL, so a long closed history never crowds an open case out of the read.
   const openRead = readCases(ctx, t, q, null, { state: 'open' });
   const live = liveRead.rows;
   const open = openRead.rows.filter((c) => !isClosed(c));
-  const opened = live.filter((c) => day(c.created_at)! >= from);
-  const resolvedIn = live.filter((c) => stageOf(c as never) === 'resolved' && c.resolved_at && day(c.resolved_at)! <= to);
+  const opened = live.filter((c) => caseDay(zone, c.created_at)! >= from);
+  const resolvedIn = live.filter((c) => stageOf(c as never) === 'resolved' && c.resolved_at && caseDay(zone, c.resolved_at)! <= to);
   const avg = (list: number[]) => (list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10 : null);
   const median = (list: number[]) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const overdue = (c: CaseRow) => Boolean(c.due_date && c.due_date < today);

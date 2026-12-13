@@ -96,8 +96,8 @@ export function useShellActions(
   };
 
   const tutorials = useTutorials();
-  const paletteCode = useAfterPage(loadPalette, palette, () => { setPalette(false); toast.error('Search could not load. Try again once you are online.'); });
-  const tutorialCode = useAfterPage(loadTutorialPanel, Boolean(tutorials?.active), () => { tutorials?.close(); toast.error('The tutorial could not load. Try again once you are online.'); });
+  const paletteCode = useAfterPage(loadPalette, 'default', palette, () => { setPalette(false); toast.error('Search could not load. Try again once you are online.'); });
+  const tutorialCode = useAfterPage(loadTutorialPanel, 'default', Boolean(tutorials?.active), () => { tutorials?.close(); toast.error('The tutorial could not load. Try again once you are online.'); });
   const CommandPalette = paletteCode?.default;
   const TutorialPanel = tutorialCode?.default;
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); savePrefs.mutate({ theme: next }); };

@@ -9,7 +9,7 @@ import { STAGE_LABEL } from '../../../shared/caseModel.ts';
 import { CUSTOM_DATASETS, type Cell, type ReportColumn, type ReportFigure, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { SCAN_READ, scanned, LIMIT_WORDS, r2, addTo, words, day, table, namesOf } from './helpers.ts';
 import { type ReportTarget, ownership, type Period, type Built, sourceNote } from './target.ts';
-import { readCases, caseTotals, procedureLabel, ageOf } from './caseReads.ts';
+import { readCases, caseTotals, caseDay, procedureLabel, ageOf } from './caseReads.ts';
 
 /**
  * Custom: a dataset, its columns, its grouping and its order.
@@ -53,7 +53,9 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
       whole: whole && { count: whole.count, measures: { amount: whole.amount } },
       rows: cases.map((c) => ({
         reference: c.reference, title: c.title, procedure: procedureLabel(c), stage: STAGE_LABEL[stageOf(c as never)] || null, amount: c.amount == null ? null : Number(c.amount),
-        holder: c.claimed_by ? names.get(c.claimed_by) || null : 'Unassigned', due_date: c.due_date, opened: day(c.created_at), age_days: ageOf(c, at), resolved_on: day(c.resolved_at),
+        // The day each happened on the instance's calendar, which is the calendar the period above was cut on.
+        holder: c.claimed_by ? names.get(c.claimed_by) || null : 'Unassigned', due_date: c.due_date, opened: caseDay(ctx.config.timezone, c.created_at), age_days: ageOf(c, at),
+        resolved_on: caseDay(ctx.config.timezone, c.resolved_at),
       })),
     };
   }

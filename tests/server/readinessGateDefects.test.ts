@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
-import { startApp, enroll, today, mockGenAi, PASSWORD, type TestApp } from './helpers.ts';
+import { startApp, enroll, today, mockGenAi, PASSWORD, WHOLE_EDIPI, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { SCHEMA_VERSION, backupDatabase, copyFilePrivate, metaGet, openDatabase } from '../../server/db/index.ts';
 import { decryptSecret, encryptSecret } from '../../server/lib/crypto.ts';
@@ -20,7 +20,6 @@ import { PRIVILEGED_ROUTES } from '../../server/authz/privilegedRoutes.ts';
 import { pruneSessions } from '../../server/auth/sessions.ts';
 
 const day = (n: number) => new Date(Date.parse(`${today()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const EDIPI_RUN = /(?<!\d)\d{10}(?!\d)/;
 
 // Reach inside one Unit Instance: a role that does not reach down (position 0) reads its own unit alone
 
@@ -328,7 +327,9 @@ test('the Unit Instance audit trail never shows, matches or exports an EDIPI, wh
     const rows = page.body.rows as Array<Record<string, unknown>>;
     const actions = new Set(rows.map((r) => r.action));
     for (const a of ['personnel_link', 'personnel_sync_update', 'personnel_separated']) assert.ok(actions.has(a), `the trail holds ${a}`);
-    assert.deepEqual(rows.filter((r) => EDIPI_RUN.test(String(r.entity_id ?? '')) || EDIPI_RUN.test(String(r.detail ?? ''))).map((r) => r.action), [], 'no entry shows an EDIPI');
+    // An entry's id is a record's id, hex that may hold ten digits in a row by chance: ten digits on their own is an EDIPI.
+    assert.deepEqual(rows.filter((r) => WHOLE_EDIPI.test(String(r.entity_id ?? '')) || WHOLE_EDIPI.test(String(r.detail ?? ''))).map((r) => r.action), [], 'no entry shows an EDIPI');
+    assert.ok(!/9876543210|5550001111/.test(JSON.stringify(rows)), 'and neither card’s number is anywhere in the page');
     assert.match(String(rows.find((r) => r.action === 'personnel_link')!.detail), /••••••3210/, 'a linked card shows as the screen masks it');
     assert.match(String(rows.find((r) => r.action === 'unit_settings_updated')!.detail), /card ••••••3210 noted/);
     // Nor is a whole EDIPI, or part of one, confirmed by which entries a search brings back.
