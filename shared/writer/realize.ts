@@ -686,6 +686,18 @@ function sharedPhrase(g: Group): { phrase: string; after: string } {
 const sameText = (values: Array<string | null>) => values.every((v) => v && v.toLowerCase() === values[0]!.toLowerCase());
 
 /**
+ * The outcome a total states: the one every entry gives, or else the strongest one, with the entry it is true of. A
+ * theme reads it too (themes.ts), so what a total says on its own and inside a theme is decided in one place.
+ */
+export function groupOutcome(g: Group): { result: string; of: Fact | null } | null {
+  const stated = g.members.filter((m) => m.result);
+  if (!stated.length) return null;
+  if (stated.length === g.members.length && sameText(stated.map((m) => m.result))) return { result: stated[0].result!, of: null };
+  const best = [...stated].sort((a, b) => Number(b.strongResult) - Number(a.strongResult) || b.quantity!.n - a.quantity!.n)[0];
+  return { result: best.result!, of: best };
+}
+
+/**
  * The same work as one total, said once (the Marine's record compiled, not listed action by action): "Cleared 100 OCMTs
  * totaling $1.2M in DAI." What every member shares stays: the words after the count, the system, the organization, what
  * it supported. An outcome every member states is said once; otherwise the strongest one is said with the entries it is
@@ -695,10 +707,10 @@ export function sentenceForGroup(g: Group, density: Density, seed: number, track
   const { phrase, after } = sharedPhrase(g);
   let clause = `${g.verbPast.charAt(0).toUpperCase()}${g.verbPast.slice(1)} ${formatNumber(g.n)} ${phrase}`;
   const shorten = (r: string) => (density === 'compact' ? shortResult(r) : r);
-  const stated = g.members.filter((m) => m.result);
-  const oneOutcome = stated.length > 0 && stated.length === g.members.length && sameText(stated.map((m) => m.result));
-  const best = stated.length && !oneOutcome ? [...stated].sort((a, b) => Number(b.strongResult) - Number(a.strongResult) || b.quantity!.n - a.quantity!.n)[0] : null;
-  const outcome = oneOutcome ? shorten(stated[0].result!) : best ? shorten(best.result!) : null;
+  const own = groupOutcome(g);
+  const oneOutcome = Boolean(own && !own.of);
+  const best = own?.of ?? null;
+  const outcome = own ? shorten(own.result) : null;
   // An outcome that already states the figure says it once: "including 14: cleared $48,250 in aged obligations".
   const c = g.money && !(outcome && statesAmount(outcome, g.money)) ? connectorFor(g.moneyType, true, seed, g.members[0]?.verb) : null;
   const money = c ? `${c.word} ${dollars(g.money, density, track)}` : '';

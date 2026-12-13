@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, registerAs, unique } from './fixtures';
 
 const H = { 'x-vantage-client': '1' };
@@ -139,4 +140,91 @@ test('the studio lists every figure with the entry it comes from, names a typed 
   const downloading = page.waitForEvent('download');
   await ask.getByRole('button', { name: 'Print as written' }).click();
   expect((await downloading).suggestedFilename()).toMatch(/\.pdf$/);
+});
+
+test('the studio offers different work on the same thing as one statement; the Marine groups it, adds to it, takes a statement out, and puts it back apart', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('groups'));
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Researched 12 ULOs in DAI', quantity: 12, unit_label: 'ULOs', result: 'found the missing receiving reports', date: day(9) },
+    { title: 'Corrected 9 ULOs in SABRS', quantity: 9, unit_label: 'ULOs', date: day(6) },
+    { title: 'Reconciled 30 ULOs in SABRS', quantity: 30, unit_label: 'ULOs', dollar_amount: 41806, dollar_type: 'reconciled', result: 'cleared the aged backlog', date: day(3) },
+    { title: 'Briefed the comptroller on the reconciliation', date: day(1) },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, eval_area: 'MOS / Mission Accomplishment', visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  await expect(narrative).toBeVisible();
+  // Acronyms as typed, so the statements read here as they do under Groups.
+  await page.getByRole('checkbox', { name: 'Spell out acronyms' }).uncheck();
+  const groups = page.getByRole('list', { name: 'Groups' });
+  const offered = groups.locator('li[data-group="offered"]');
+  const kept = groups.locator('li[data-group="kept"]');
+  const ONE = 'Researched 12 ULOs in DAI, corrected 9 in SABRS and reconciled 30 totaling $41,806 in SABRS, clearing the aged backlog.';
+
+  // Offered, with what it would stand in place of and the outcome it would leave out. Nothing is grouped yet.
+  await expect(offered).toContainText('Different work on ULOs');
+  await expect(offered).toContainText(ONE);
+  await expect(offered).toContainText('Researched 12 ULOs in DAI, finding the missing receiving reports.');
+  await expect(offered).toContainText('It would leave out: “found the missing receiving reports”.');
+  await expect(narrative).toContainText('-Corrected 9 ULOs in SABRS.');
+
+  await offered.getByRole('button', { name: 'Group them' }).click();
+  await expect(narrative).toContainText(`-${ONE}`);
+  await expect(narrative).not.toContainText('-Corrected 9 ULOs in SABRS.');
+  await expect(kept).toContainText('Different work on ULOs, grouped by you');
+  await expect(offered).toHaveCount(0);
+  await narrative.getByRole('button', { name: /Researched 12 ULOs in DAI, corrected 9/ }).click();
+  await expect(page.getByText(/One statement for 3 entries you grouped\./)).toBeVisible();
+  // Every figure of the group still traces to its entry.
+  await expect(page.getByText('Every figure is in your record.')).toBeVisible();
+
+  // Add a statement the record did not offer: the outcome stays with the work that gave it.
+  await kept.getByText('Add a statement').click();
+  // The group, with its list of statements open, passes WCAG 2.2 AA (target size included) and fits a phone's width.
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).include('ul[aria-label="Groups"]').analyze();
+  expect(scan.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`)).toEqual([]);
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(scroll, 'the studio with a group scrolls sideways on a phone').toBeLessThanOrEqual(width + 1);
+  await page.setViewportSize(desktop);
+  await kept.getByRole('button', { name: 'Add: Briefed the comptroller on the reconciliation.' }).click();
+  await expect(narrative).toContainText('-Researched 12 ULOs in DAI; corrected 9 in SABRS; reconciled 30 totaling $41,806 in SABRS, clearing the aged backlog; and briefed the comptroller on the reconciliation.');
+  await expect(kept).toContainText('Grouped by you');
+
+  // Take one out: it is written on its own again.
+  await kept.getByRole('button', { name: 'Take out: Corrected 9 ULOs in SABRS.' }).click();
+  const three = '-Researched 12 ULOs in DAI; reconciled 30 totaling $41,806 in SABRS, clearing the aged backlog; and briefed the comptroller on the reconciliation.';
+  await expect(narrative).toContainText(three);
+  await expect(narrative).toContainText('-Corrected 9 ULOs in SABRS.');
+
+  // The PDF is asked for the same groups, and they are kept for this tab.
+  const asked = page.waitForRequest((r) => r.url().includes('/api/reports/analysis.pdf') && /[?&]themes=[^&]+/.test(r.url()));
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export analysis PDF' }).click();
+  await asked;
+  expect((await downloading).suggestedFilename()).toMatch(/\.pdf$/);
+  await page.reload();
+  await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Narrative' }).click();
+  await expect(narrative).toContainText(three);
+
+  // Put back apart: the statements stand alone and the record offers its group again.
+  await kept.getByRole('button', { name: 'Ungroup' }).click();
+  await expect(kept).toHaveCount(0);
+  await expect(narrative).toContainText('-Briefed the comptroller on the reconciliation.');
+  await expect(offered).toContainText(ONE);
+
+  // From a sentence's card: group it with any other statement of its area.
+  await narrative.getByRole('button', { name: /Briefed the comptroller/ }).click();
+  await page.getByText('Group with another statement').click();
+  await page.getByRole('button', { name: 'Group: Reconciled 30 ULOs totaling $41,806 in SABRS, clearing the aged backlog.' }).click();
+  await expect(narrative).toContainText('-Reconciled 30 ULOs totaling $41,806 in SABRS, clearing the aged backlog, and briefed the comptroller on the reconciliation.');
+  await expect(kept).toContainText('Grouped by you');
+  await expect(offered).toContainText('Researched 12 ULOs in DAI, finding the missing receiving reports, and corrected 9 in SABRS.');
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await expect(kept).toHaveCount(0);
 });

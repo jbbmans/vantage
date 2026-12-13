@@ -17,6 +17,7 @@ import { NARRATIVE_PREFIX } from '@/lib/drafts';
 import { hasSession } from '@/lib/api';
 import { LeftOutPanel } from './narrativeStudio/LeftOutPanel';
 import { FiguresPanel } from './narrativeStudio/FiguresPanel';
+import { GroupWith, ThemesPanel } from './narrativeStudio/ThemesPanel';
 import { ledgerOf } from '../../shared/writer/ledger';
 
 /**
@@ -27,8 +28,10 @@ import { ledgerOf } from '../../shared/writer/ledger';
 export interface NarrativeChoices {
   seed: number; density: 'auto' | 'full' | 'compact'; chars: number | null; exclude: string[]; pin: string[]; edited: string | null;
   format: 'bullets' | 'paragraph'; spell: boolean; basis: Basis | null;
+  /** The groupings kept: different work written as one statement, each named by its entries (shared/writer/themes.ts). */
+  themes: string[];
 }
-const EMPTY: NarrativeChoices = { seed: 0, density: 'auto', chars: null, exclude: [], pin: [], edited: null, format: 'bullets', spell: true, basis: null };
+const EMPTY: NarrativeChoices = { seed: 0, density: 'auto', chars: null, exclude: [], pin: [], edited: null, format: 'bullets', spell: true, basis: null, themes: [] };
 /** The most a hand edit may hold: what the PDF accepts. */
 const EDIT_MAX = 5000;
 
@@ -59,6 +62,7 @@ function choicesFrom(raw: string | null): NarrativeChoices {
     format: saved.format === 'paragraph' ? 'paragraph' : 'bullets',
     spell: typeof saved.spell === 'boolean' ? saved.spell : true,
     basis: basisFrom(saved.basis),
+    themes: strings(saved.themes),
   };
 }
 
@@ -145,6 +149,7 @@ export function choicesToParams(c: NarrativeChoices): Record<string, string | nu
   return {
     seed: c.seed || undefined, density: c.density === 'auto' ? undefined : c.density, chars: c.chars ?? undefined,
     exclude: c.exclude.length ? c.exclude.join(',') : undefined, pin: c.pin.length ? c.pin.join(',') : undefined,
+    themes: c.themes.length ? c.themes.join(',') : undefined,
     // An emptied box is no edit: the PDF prints the written version, as the studio says under the box.
     narrative: c.edited != null && printable(c.edited) ? c.edited : undefined, format: c.format, spell: c.spell ? '1' : '0',
   };
@@ -216,7 +221,7 @@ function ReviewPanel({ review, edited }: { review: Review; edited: boolean }) {
   );
 }
 
-function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep }: { sentence: Sentence; facts: Narrative['facts']; onPin: () => void; onExclude: () => void; pinned: boolean; fitrep: boolean }) {
+function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep, more }: { sentence: Sentence; facts: Narrative['facts']; onPin: () => void; onExclude: () => void; pinned: boolean; fitrep: boolean; more?: React.ReactNode }) {
   // A summary speaks for the entries with no sentence of their own; it covers none of them, so they are found by source.
   const from = sentence.kind === 'summary'
     ? facts.filter((f) => !f.held && f.area === sentence.area && f.sources.some((s) => sentence.sources.includes(s)))
@@ -238,6 +243,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep }: { sen
       ) : (
         <ul className="mt-2 space-y-1">
           {sentence.kind === 'summary' && <li className="text-xs text-ink-2">Totals the entries in this area that have no sentence of their own. No figure here repeats another sentence.</li>}
+          {sentence.kind === 'theme' && <li className="text-xs text-ink-2">One statement for {from.length} entries you grouped. Change the group or put it back apart under Groups. Leave it out and the work is left out.</li>}
           {sentence.kind === 'group' && <li className="text-xs text-ink-2">One total for {from.length} entries of the same work, said once. Leave it out and the work is left out; keep one of them and the total is kept.</li>}
           {from.map((f) => (
             <li key={f.key} className="flex items-baseline justify-between gap-3 text-xs">
@@ -248,6 +254,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep }: { sen
           {from.some((f) => f.edits.length) && <li className="text-2xs text-ink-3">Tidied for the narrative: {[...new Set(from.flatMap((f) => f.edits))].join(', ')}. Your entries are unchanged.</li>}
         </ul>
       )}
+      {more}
     </div>
   );
 }
@@ -264,9 +271,9 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
     const onTrack = report.activities.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area as string | null, cfg.areas) }));
     return composeNarrative(onTrack as never, {
       ...cfg, limit: choices.chars ?? cfg.limit, metrics: report.metricsConfig, casework: report.casework, recentFrom: report.recentFrom,
-      seed: choices.seed, density: choices.density, exclude: choices.exclude, pin: choices.pin, format: choices.format, spellOut: choices.spell,
+      seed: choices.seed, density: choices.density, exclude: choices.exclude, pin: choices.pin, themes: choices.themes, format: choices.format, spellOut: choices.spell,
     });
-  }, [report, cfg, choices.chars, choices.seed, choices.density, choices.exclude, choices.pin, choices.format, choices.spell]);
+  }, [report, cfg, choices.chars, choices.seed, choices.density, choices.exclude, choices.pin, choices.themes, choices.format, choices.spell]);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const chosen = narrative.sentences.find((s) => s.key === selected) || null;
@@ -303,7 +310,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
   const lengths = report.track === 'fitrep'
     ? [{ value: '', label: `Section C (${cfg.limit.toLocaleString()})` }, { value: '2000', label: 'Long (2,000)' }, { value: '600', label: 'Short (600)' }]
     : [{ value: '', label: `Standard (${cfg.limit.toLocaleString()})` }, { value: '500', label: 'Short (500)' }, { value: '300', label: 'Brief (300)' }];
-  const shaped = choices.seed || choices.density !== 'auto' || choices.chars || choices.exclude.length || choices.pin.length || choices.edited != null || choices.format !== 'bullets' || !choices.spell;
+  const shaped = choices.seed || choices.density !== 'auto' || choices.chars || choices.exclude.length || choices.pin.length || choices.themes.length || choices.edited != null || choices.format !== 'bullets' || !choices.spell;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -379,7 +386,8 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
           {chosen && choices.edited == null && (
             <SourceCard fitrep={report.track === 'fitrep'} sentence={chosen} facts={narrative.facts} pinned={choices.pin.includes(chosen.key)}
               onPin={() => setChoices({ pin: toggle(choices.pin, chosen.key) })}
-              onExclude={() => { setChoices({ exclude: [...choices.exclude, chosen.key], pin: choices.pin.filter((k) => k !== chosen.key) }); setSelected(null); }} />
+              onExclude={() => { setChoices({ exclude: [...choices.exclude, chosen.key], pin: choices.pin.filter((k) => k !== chosen.key) }); setSelected(null); }}
+              more={<GroupWith sentenceKey={chosen.key} narrative={narrative} choices={choices} setChoices={setChoices} onDone={() => setSelected(null)} />} />
           )}
           {!chosen && narrative.text && choices.edited == null && <p className="mt-3 text-xs text-ink-3">Select a sentence to see where it came from and why it made the cut.{!cfg.headings && narrative.format === 'bullets' && ' The section labels are a guide for you; Copy and the PDF leave them out, as Section C has none.'}</p>}
           <details className="mt-4 rounded-lg border border-line px-3 py-2 text-xs leading-relaxed text-ink-2">
@@ -399,6 +407,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
           </details>
         </Panel>
 
+        {choices.edited == null && narrative.themes.length > 0 && <ThemesPanel narrative={narrative} choices={choices} setChoices={setChoices} />}
         {choices.edited == null && (narrative.left.length > 0 || choices.exclude.length > 0 || narrative.held.length > 0) && (
           <LeftOutPanel narrative={narrative} choices={choices} setChoices={setChoices} />
         )}

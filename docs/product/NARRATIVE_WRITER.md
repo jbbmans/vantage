@@ -82,6 +82,44 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
    every other line is read as a sentence, end mark or not. Density, Format, Length and Spell out acronyms wait while
    an edit stands, since they rewrite the text it is read against.
 
+## Groups
+
+The writer compiles only the same work (the same verb on the same unit). Different work that served one result stays
+apart until the Marine says otherwise. `shared/writer/themes.ts` writes such work as one statement, a theme; the
+studio calls it a group.
+
+- **What the record offers** (`proposeThemes`). Two or more statements of one area that are different work: work on the
+  same kind of thing ("Different work on ULOs": researched, corrected, reconciled), or statements that give the same
+  outcome. A statement is a compiled total or an entry that opens with what was done. The same work is one total
+  already and is never an offer, and hours and measures name no thing.
+- **Nothing is grouped unasked.** An offer shows what it would read, the statements it would stand in place of and the
+  outcomes it would leave out. The Marine takes it, takes a statement out of a group, adds any statement of the same
+  area to one (from another group, which it then leaves), groups two statements from a sentence's card, or puts a
+  group back apart.
+- **The statement** (`sentenceForTheme`). Each part keeps its own clause, with its count, dollars and system, in the
+  order the work began (a total by its first entry). A unit the part before it counted in the same words is said once
+  and carried: "Researched 12 ULOs in DAI, corrected 9 in SABRS and reconciled 50 totaling $48,250 in SABRS, clearing
+  the aged backlog." Parts are set off with commas, or with semicolons once a part carries a comma of its own.
+- **The outcome.** The statement closes on the outcome of the last part that states one, and that outcome stays with
+  its part, so it is never said of work that began after it: "Reconciled 50 ULOs totaling $48,250 in SABRS, clearing the
+  aged backlog, and briefed the comptroller on the reconciliation." An earlier outcome is left out and named as left
+  out, unless it carries a figure; then it stays with its part, as a participle or in parentheses ("validated 12
+  (zero returned for correction)"). An outcome two parts give is said once, with the last of them. No figure a
+  statement gives is lost, and the ledger traces every figure in a group.
+- **How it is kept.** The choices hold each group as the entries that name its statements, one apiece, joined with
+  "~" (`themes`). One entry of a total brings the total whole. The writer reads a group against the record each time:
+  an entry no longer there is passed over, a statement is in the first group that names it, and fewer than two
+  statements is no group. Its sentence's key is named for the first entry put in it (`theme:<entry>`), so Always keep
+  holds when a statement is added. Leaving a group out leaves its work out, as with a total.
+- **Weight and grade.** A group is weighed as a total is: its best entry and a little for each more, never above that
+  entry's band. The reviewer reads it as one sentence that states work.
+- **What it does not do yet:** offer a group for entries filed under one project, which the plan names next
+  (`docs/product/REDESIGN_PLAN.md`, part 3). Work in one system or one week is too loose a tie to offer, since most
+  of an analyst's work shares a system; a group by hand covers it.
+- **Tests:** `tests/server/themes.test.ts`, with seeded records in both formats in which every offer is taken, and in
+  which each area's statements are grouped by hand in threes: no entry is said twice and no figure is one the ledger
+  cannot trace. `tests/browser/31-narrative.spec.ts` groups, adds, takes out, exports and ungroups in the studio.
+
 ## The ledger of figures
 
 `shared/writer/ledger.ts` reads a text, the writer's own or one edited by hand, and lists every figure it states with
@@ -111,7 +149,7 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
 - The package (`shared/writer/package.ts`, `writePackage`, through `buildPackage`) is the same reading: compiled, ranked by tier, capped per area, with what the cap leaves out said once after the bullets and held entries listed with their reason.
 - The record's bullet, Quick Log's preview and the coach use `bulletFor` and `coachEntry` (`coach.ts`); the résumé (`resumeFor`) is the JEPES sentence spelled out. The strength badge (`strength.ts`) counts five points from the same reading: opens with what you did, a number, an outcome, a measured outcome, an area.
 - `server/services/reports.ts` writes the report and adds case-work credit (`caseworkFor` in `server/services/record.ts`).
-- The PDFs (`/api/reports/pdf`, `/api/reports/analysis.pdf`) take the studio's choices (`seed`, `density`, `format`, `spell`, `chars`, `exclude`, `pin`), or the text as edited (`narrative`).
+- The PDFs (`/api/reports/pdf`, `/api/reports/analysis.pdf`) take the studio's choices (`seed`, `density`, `format`, `spell`, `chars`, `exclude`, `pin`, `themes`), or the text as edited (`narrative`).
 - `src/components/NarrativeStudio.tsx` is the studio. Choices are kept per person, track, period and unit in the tab's session storage until it closes or the Marine signs out; a rolling period by its name. A hand edit keeps the hashes of the entries it was written from (`basis.ts`), and the studio says when the record changed under it, or that it cannot tell for an edit kept from before; the other report views say so too, since the PDFs use the edit.
 - The optional AI draft (`report_narrative` in `server/services/ai.ts`) is instructed to follow the same rules.
 
