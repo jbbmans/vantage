@@ -63,6 +63,8 @@ export const EXPORT_TABLES = [
   // Each setting's history, the announcements and the maintenance planned ahead (ADR-0053): a moved service keeps who
   // changed what, and still says what it was to say. The drafts not yet published move too (ADR-0075).
   'setting_changes', 'setting_drafts', 'announcements', 'scheduled_maintenance',
+  // Which Unit Instances are demonstrations, and who was added to each until when (ADR-0076).
+  'demo_instances', 'demo_people',
   'personnel_roster', 'personnel_sync_runs',
   // Holds and schedules decide what may be destroyed; a moved instance that forgot them would destroy what is held.
   'legal_holds', 'retention_schedules', 'disposition_runs',

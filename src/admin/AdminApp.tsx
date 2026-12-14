@@ -1,4 +1,4 @@
-import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Database, Fingerprint, Gauge, GraduationCap, HardDrive, HeartPulse, KeyRound, Layers, Mail, Megaphone, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
+import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Database, Fingerprint, Gauge, GraduationCap, HardDrive, HeartPulse, KeyRound, Layers, Mail, Megaphone, Presentation, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, type ConsoleSection } from '@/components/ConsoleFrame';
 import { lazyNamed } from '@/lib/later';
 import { LINKS } from '@/lib/links';
@@ -27,6 +27,7 @@ const CourseSources = lazyNamed(() => import('./courses'), 'CourseSources');
 const Limits = lazyNamed(() => import('./limits'), 'Limits');
 const Jobs = lazyNamed(() => import('./jobs'), 'Jobs');
 const DatabasePage = lazyNamed(() => import('./database'), 'DatabasePage');
+const Demonstration = lazyNamed(() => import('./demo'), 'Demonstration');
 const PrivacyConsole = lazyNamed(() => import('@/components/GovernanceConsole'), 'PrivacyConsole');
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { DraftBanner, platformDraftSource } from '@/components/SettingDraftBanner';
@@ -47,6 +48,7 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
     { path: 'database', label: 'Database', icon: HardDrive, title: 'Database', lede: 'The database in one place: its size and how it grew, backups and restore drills, upkeep, the database tasks, its schema and each upgrade. Nothing here restores it or takes SQL.', render: () => <DatabasePage />, hidden: !can('platform.view') },
     { path: 'instances', label: 'Instance operations', icon: Layers, title: 'Unit Instance operations', lede: 'Each Unit Instance’s version, schema, last upgrade and whether it kept its rows, health, backup freshness, restores and withheld features.', render: () => <InstanceOperationsPage />, hidden: !can('platform.view') },
     { path: 'orgs', label: 'Unit Instances', icon: Building2, title: 'Unit Instances', lede: 'Every command on Vantage, its Lead Unit Managers and its state. What is inside one is its own.', render: () => <Organizations />, hidden: !can('platform.view') },
+    { path: 'demo', label: 'Demonstration', icon: Presentation, title: 'Demonstration', lede: 'A Unit Instance of invented Marines, work and records, and the people you add to see it, each until a date.', render: () => <Demonstration />, hidden: !can('platform.orgs') },
     { path: 'accounts', label: 'Accounts', icon: Users, title: 'Accounts', lede: 'Sign-in help for anyone on Vantage: unlocks, temporary passwords, second factors and sign-in details.', render: () => <Accounts />, hidden: !can('platform.accounts') },
     { path: 'access', label: 'Vantage access', icon: KeyRound, title: 'Vantage access', lede: 'Read-only, time-limited looks inside a Unit Instance, each one approved by its Lead Unit Managers.', render: () => <Access />, hidden: !can('platform.view') },
     { path: 'staff', label: 'Staff', icon: UserCog, title: 'Vantage staff', lede: 'Who runs the service, and with which role.', render: () => <Staff />, hidden: !can('platform.view') },

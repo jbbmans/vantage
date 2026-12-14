@@ -548,6 +548,20 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       actor_id: 'identifier', approval_id: 'technical', approved_by: 'identifier', at: 'technical',
     },
   },
+  demo_instances: {
+    purpose: 'Which Unit Instances are demonstrations of invented people, work and records, who made each, and the fresh copy that took one’s place (ADR-0076).',
+    authority: 'Showing Vantage to people without any real record: the instance is marked so its people and its fresh copies are managed as a demonstration.',
+    access: 'Vantage Administrators who manage Unit Instances.',
+    columns: { org_id: 'technical', created_by: 'identifier', created_at: 'technical', replaced_by: 'technical', replaced_at: 'technical' },
+  },
+  demo_people: {
+    purpose: 'Who is in a demonstration instance: the invented people its data was made with, and the accounts added to see it, with the access each was given and until when (ADR-0076).',
+    authority: 'Time-limited access to invented records, ended on its date or when an administrator ends it.',
+    access: 'Vantage Administrators who manage Unit Instances.',
+    columns: {
+      org_id: 'technical', user_id: 'identifier', kind: 'none', role: 'none', leads: 'none', added_by: 'identifier', added_at: 'technical', until: 'technical', ended_at: 'technical',
+    },
+  },
   setting_drafts: {
     purpose: 'A change to a setting drafted in either console and not yet in force, with what the setting held when it was drafted and who drafted it (ADR-0075).',
     authority: 'Configuration changed together and on purpose: the drafts are published at once, through the same checks as a typed value, or discarded.',

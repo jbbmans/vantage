@@ -93,16 +93,17 @@ Save as draft to the switches and the pages with editors of their own.
 **Missing:** accounts an administrator creates, expires, disables and resets; temporary credentials; working consoles
 inside the demo; a view of demo activity.
 
-**Plan:** keep the separate database, which is what makes "no cross-environment query" true by construction, and add:
-- Demonstration accounts with a name, an expiry and a temporary password, created and disabled by a Vantage
-  Administrator, and a reset that restores the invented data.
-- Inside the demo, the account holds the Unit Manager role over an invented Unit Instance, and a staff role over an
-  invented service of several Unit Instances. It is real authority over nothing real.
-- Activity counts for the demo, with no operational data beside them.
-- Tests that try to leave the demo by address, by API and by id.
+**Decided** (product owner, 2026-12-14): a demonstration is a copy of what a normal Unit Instance is, related to no
+other, and the people who see it keep ordinary accounts that a Vantage Administrator adds under it, in one step.
 
-**Open:** whether the demo database is served by the same process as the service (simpler to run, and the console can
-manage it directly) or by a second deployment. This depends on the hosting answer for MCEN.
+**Landed** (ADR-0076): **demonstration instances**. The Vantage Administrator console's Demonstration page makes a Unit
+Instance of the public demo's invented people, work, records and duty (`demo_instances`, migration 053), walled off as
+every Unit Instance is; its invented people never sign in. **Add people** takes a name and an email each, the access
+(Lead Unit Manager and unit leader by default) and how many days: an account made with a temporary password shown
+once, or the account the email already has, in the same step. **End access** and the expiry sweep end it; **Fresh copy**
+starts again from the invented data with the same people and archives the old instance, deleting nothing; activity is
+counts. The public synthetic demo stays for anyone who only looks around. Next: the Vantage Administrator console's
+pages over invented data, for the specification's administrator demonstration.
 
 ### 3. JEPES and FITREP writing (first)
 
@@ -224,7 +225,7 @@ This is several weeks of work, not one sitting. Each step is usable when it merg
 
 ## Still to decide
 
-1. Where the demonstration database runs (part 2).
+1. ~~Where the demonstration database runs (part 2).~~ Decided: a demonstration instance on the service (ADR-0076).
 2. Whether AI may draft evaluation text where a deployment has it on (part 3).
 3. The list of features to remove, once the audit is done (part 5).
 4. Whether the manual is also wanted as a Word file.

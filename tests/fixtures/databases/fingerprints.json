@@ -78,6 +78,12 @@
       "migration": "052_setting_drafts",
       "recordedAt": "2026-12-14T15:02:29.723Z",
       "from": "build"
+    },
+    "53": {
+      "fingerprint": "84366c1c69e777a547cc9823a12ca0ce08ebeac8ed2b116c869e7ade22895f6a",
+      "migration": "053_demo_instances",
+      "recordedAt": "2026-12-14T16:06:01.732Z",
+      "from": "build"
     }
   }
 }

@@ -129,6 +129,8 @@ const ENTERPRISE = [
   // Unit Instance lifecycle and who runs each one.
   'create_organization', 'organization_created', 'unit_instance_provisioned', ...AUDIT_ACTION_FAMILIES.organization_status,
   'org_owner_named', 'platform_owner_named', 'platform_manager_assigned', 'platform_manager_removed', 'platform_owner_configured',
+  // Demonstration instances and the people added to them, until a date (ADR-0076).
+  'demo_instance_created', 'demo_instance_refreshed', 'demo_person_added', 'demo_access_ended', 'demo_access_expired',
   // Vantage staff and account support.
   'staff_role_granted', 'staff_role_revoked', 'temporary_password', 'reset_mfa', 'edipi_corrected', 'deactivate_account',
   'reactivate_account', 'vantage_account_support', 'credential_change_requested', 'credential_change_approved',

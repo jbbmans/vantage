@@ -114,36 +114,55 @@ export function createWorkspace(ctx: AppContext): WorkspaceRow {
   const unitId = `DEMO-${wsId.toUpperCase()}`;
   const at = now();
   const expires = new Date(Date.now() + ctx.config.demo.ttlHours * 3_600_000).toISOString();
-  const ids: Record<string, string> = {};
 
   ctx.db.transaction(() => {
-    const unusable = `demo-no-password$${createHash('sha256').update(randomBytes(16)).digest('hex')}`;
-    for (const p of PEOPLE) {
-      ids[p.key] = newId();
-      ctx.db.prepare(
-        `INSERT INTO users (id, username, email, password_hash, first_name, last_name, rank_id, mos, is_operator, demo_workspace_id, prefs, created_at, updated_at)
-         VALUES (?, ?, NULL, ?, ?, ?, ?, '3451', 0, ?, ?, ?, ?)`
-      ).run(ids[p.key], `demo-${wsId}-${p.key}`, unusable, p.first, p.last, p.rank, wsId, JSON.stringify({ onboardingDone: true }), at, at);
-    }
+    const ids = insertDemoPeople(ctx, `demo-${wsId}`, wsId);
     ctx.db.prepare('INSERT INTO units (id, code, name, short_name, echelon, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(unitId, unitId, DEMO_UNIT_NAME, DEMO_UNIT_SHORT, 'section', at);
     ctx.db.prepare('INSERT INTO demo_workspaces (id, unit_id, persona_user_id, leader_user_id, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(wsId, unitId, ids.marine, ids.leader, at, at, expires);
-    seedRoles(ctx, unitId);
-    ctx.db.prepare('UPDATE units SET owner_user_id = ? WHERE id = ?').run(ids.leader, unitId);
-    for (const p of PEOPLE) {
-      addMember(ctx, ids[p.key], unitId, { primary: true, billet: p.billet, reason: 'demo' });
-      const roleId = p.role === 'sncoic' ? ownerRoleId(unitId) : `${unitId}:${p.role}`;
-      if (p.role !== 'marine') ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(ids[p.key], roleId, unitId, ids.leader, at);
-    }
-    const workIds = seedWork(ctx, unitId, ids);
-    const balanceIds = seedOpenBalances(ctx, unitId, ids);
-    seedPersonalRecord(ctx, unitId, ids);
-    seedLeaderRecord(ctx, unitId, ids);
-    seedSharedRecord(ctx, unitId, ids);
-    seedDuty(ctx, unitId, ids);
-    sealBacklog(ctx, [...workIds, ...balanceIds]);
+    seedDemoSection(ctx, unitId, ids);
   })();
   return ctx.db.prepare('SELECT * FROM demo_workspaces WHERE id = ?').get(wsId) as WorkspaceRow;
+}
+
+/**
+ * The section's invented people, as accounts that never sign in (a password no one can type): their ids by persona key.
+ * A public demo workspace names itself on them; a demonstration instance (ADR-0076) keeps them in demo_people instead.
+ */
+export function insertDemoPeople(ctx: AppContext, usernamePrefix: string, workspaceId: string | null): Record<string, string> {
+  const at = now();
+  const ids: Record<string, string> = {};
+  const unusable = `demo-no-password$${createHash('sha256').update(randomBytes(16)).digest('hex')}`;
+  for (const p of PEOPLE) {
+    ids[p.key] = newId();
+    ctx.db.prepare(
+      `INSERT INTO users (id, username, email, password_hash, first_name, last_name, rank_id, mos, is_operator, demo_workspace_id, prefs, created_at, updated_at)
+       VALUES (?, ?, NULL, ?, ?, ?, ?, '3451', 0, ?, ?, ?, ?)`
+    ).run(ids[p.key], `${usernamePrefix}-${p.key}`, unusable, p.first, p.last, p.rank, workspaceId, JSON.stringify({ onboardingDone: true }), at, at);
+  }
+  return ids;
+}
+
+/**
+ * A section's roles, its lead, its invented people and the work and records the demo shows, in the unit given: a public
+ * demo workspace's own unit, or a demonstration instance's top unit (ADR-0076). Runs inside the caller's transaction.
+ */
+export function seedDemoSection(ctx: AppContext, unitId: string, ids: Record<string, string>): void {
+  const at = now();
+  seedRoles(ctx, unitId);
+  ctx.db.prepare('UPDATE units SET owner_user_id = ? WHERE id = ?').run(ids.leader, unitId);
+  for (const p of PEOPLE) {
+    addMember(ctx, ids[p.key], unitId, { primary: true, billet: p.billet, reason: 'demo' });
+    const roleId = p.role === 'sncoic' ? ownerRoleId(unitId) : `${unitId}:${p.role}`;
+    if (p.role !== 'marine') ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(ids[p.key], roleId, unitId, ids.leader, at);
+  }
+  const workIds = seedWork(ctx, unitId, ids);
+  const balanceIds = seedOpenBalances(ctx, unitId, ids);
+  seedPersonalRecord(ctx, unitId, ids);
+  seedLeaderRecord(ctx, unitId, ids);
+  seedSharedRecord(ctx, unitId, ids);
+  seedDuty(ctx, unitId, ids);
+  sealBacklog(ctx, [...workIds, ...balanceIds]);
 }
 
 interface SeedItem { n: number; open: number; umtCents: number; awardCents: number; invoices: number[]; due: string; createdAt: string }

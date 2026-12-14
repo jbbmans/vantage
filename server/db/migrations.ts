@@ -705,6 +705,13 @@ export const MIGRATIONS: Migration[] = [
     // the previous build.
     run: () => {},
   },
+  {
+    id: 53,
+    name: '053_demo_instances',
+    // Demonstration instances and the people in them (ADR-0076). The tables come from schema.sql. Nothing already
+    // written is read, moved or reshaped. Rolled back by restoring the pre-upgrade copy with the previous build.
+    run: () => {},
+  },
 ];
 
 /** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */

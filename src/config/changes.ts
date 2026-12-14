@@ -8,6 +8,15 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'A demonstration instance, and people added to it in one step',
+    items: [
+      'Vantage Administrators can now make a demonstration instance from the Demonstration page: a Unit Instance of invented Marines, work and records, walled off from every other.',
+      'Add people with a name and an email each, the access they get and how many days. Each gets an account and a temporary password, shown once with a Copy button, or keeps the account they already have.',
+      'End someone’s access at any time, and it ends by itself on its date. Fresh copy starts the demonstration again from its invented data with the same people, and keeps the old one archived.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Change several settings at once',
     items: [
       'In the Unit Manager console and the Vantage Administrator console, a setting you type can now be saved as a draft, beside Save. Nothing changes until the drafts are published.',

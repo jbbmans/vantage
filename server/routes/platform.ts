@@ -93,6 +93,8 @@ import type { RuntimeSettings, SettingDraft, SettingDrafts, SettingRestored, Set
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
 import { revokeTokens } from '../auth/tokens.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
+import { addDemoPeople, createDemoInstance, demoActivity, endDemoAccess, freshDemoCopy, listDemoInstances } from '../services/demoInstances.ts';
+import { DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoActivity, type DemoInstance, type DemoInstances, type DemoPeopleAdded } from '../../shared/demoInstances.ts';
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -561,6 +563,29 @@ platformRouter.post('/orgs/:orgId/owner', requirePlatform('platform.orgs'), wrap
   const body = parse(z.object({ user_id: z.string().max(64) }), req.body);
   res.json({ roles: nameFirstOwner(req.ctx, req.user, String(req.params.orgId), body.user_id, ip(req)) } satisfies OrgOwnerNamed);
 }));
+
+// Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records, and the ordinary accounts a
+// Vantage Administrator adds to it, each until a date. A fresh copy archives it and starts another with the same people.
+platformRouter.get('/demo-instances', requirePlatform('platform.orgs'), wrap((req, res) => res.json(listDemoInstances(req.ctx) satisfies DemoInstances)));
+platformRouter.post('/demo-instances', requirePlatform('platform.orgs'), wrap((req, res) => {
+  const body = parse(z.object({ name: z.string().max(120).nullish() }), req.body ?? {});
+  res.status(201).json(createDemoInstance(req.ctx, req.user, body, ip(req)) satisfies DemoInstance);
+}));
+const demoPeople = z.object({
+  people: z.array(z.object({ rank: z.string().max(20).nullish(), first_name: z.string().max(60), last_name: z.string().max(60), email: z.string().max(254) })).min(1).max(DEMO_MAX_PEOPLE),
+  access: z.enum(['manager_and_leader', 'manager', 'leader', 'member']),
+  days: z.number().int().min(1).max(DEMO_MAX_DAYS).nullish(),
+});
+platformRouter.post('/demo-instances/:orgId/people', requirePlatform('platform.orgs'), wrap(async (req, res) => {
+  res.status(201).json(await addDemoPeople(req.ctx, req.user, String(req.params.orgId), parse(demoPeople, req.body), ip(req)) satisfies DemoPeopleAdded);
+}));
+platformRouter.delete('/demo-instances/:orgId/people/:userId', requirePlatform('platform.orgs'), wrap((req, res) => {
+  res.json(endDemoAccess(req.ctx, req.user, String(req.params.orgId), String(req.params.userId), ip(req)) satisfies DemoInstance);
+}));
+platformRouter.post('/demo-instances/:orgId/fresh-copy', requirePlatform('platform.orgs'), wrap((req, res) => {
+  res.status(201).json(freshDemoCopy(req.ctx, req.user, String(req.params.orgId), ip(req)) satisfies DemoInstance);
+}));
+platformRouter.get('/demo-instances/:orgId/activity', requirePlatform('platform.orgs'), wrap((req, res) => res.json(demoActivity(req.ctx, String(req.params.orgId)) satisfies DemoActivity)));
 
 // Unit Manager assignment (ADR-0010 §5): any time, never yourself, members of the Unit Instance only.
 platformRouter.post('/orgs/:orgId/managers', requirePlatform('platform.managers'), wrap((req, res) => {
