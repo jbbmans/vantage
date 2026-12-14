@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'The consoles list their pages in categories',
+    items: [
+      'Both consoles now group their pages under a few named categories, such as Configuration and Oversight, instead of one long list.',
+      'On a phone, pick a category along the top, then the page under it.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'A demonstration instance, and people added to it in one step',
     items: [
       'Vantage Administrators can now make a demonstration instance from the Demonstration page: a Unit Instance of invented Marines, work and records, walled off from every other.',

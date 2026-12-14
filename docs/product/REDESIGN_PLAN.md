@@ -86,6 +86,13 @@ its registry permission; a security control is never drafted. Offered so far whe
 report handling line, and work and reports. Next: the pages drawn from the registry, with categories, which brings
 Save as draft to the switches and the pages with editors of their own.
 
+**Landed third: categories.** Both consoles list their pages under named categories in the rail (`group` on each
+section, `inCategory` in `ConsoleFrame`), the overview above them. The Vantage Administrator console: Unit Instances,
+People and sign-in, Configuration, Guidance, Running the service, Oversight. The Unit Manager console: People and
+units, Work, Configuration, Data, Oversight. On a narrower screen a strip of the categories sits above the pages of the
+one you are in. No page moved address, and none was added or removed. Next: the sign-in and welcome messages, then
+branding, then modules.
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.
