@@ -2,7 +2,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { pdfLayout, startApp, type TestApp } from './helpers.ts';
 import { requestZone, zoneOf } from '../../server/lib/zone.ts';
-import { zonedDay } from '../../server/lib/clock.ts';
+import { isoDay, zonedDay } from '../../server/lib/clock.ts';
+import { calendarNow, setCalendarZone } from '../../src/lib/calendar.ts';
 import type { ReportDocument } from '../../shared/reportCatalog.ts';
 import type { DrillResponse } from '../../shared/unitAnalytics.ts';
 
@@ -125,6 +126,20 @@ test('named periods are counted where the reader is: the report library, the ana
     const text = pdfLayout(pdf.buffer!).flatMap((p) => p.runs.map((r) => r.text)).join(' ');
     assert.ok(text.includes(`Prepared ${zonedDay(zone)}`), `${zone}: the file is prepared on the page's today`);
   }
+});
+
+test('the page counts a chosen zone’s today as the server does, and its own with none or an unknown one', () => {
+  try {
+    // A calendar day apart at every hour: each reads its own today, the day the server reads there.
+    for (const zone of ['Pacific/Kiritimati', 'Pacific/Honolulu', 'America/Chicago']) {
+      setCalendarZone(zone);
+      assert.equal(isoDay(calendarNow()), zonedDay(zone), zone);
+    }
+    for (const none of [null, '', 'Not/A_Zone']) {
+      setCalendarZone(none);
+      assert.equal(isoDay(calendarNow()), isoDay(new Date()), String(none));
+    }
+  } finally { setCalendarZone(null); }
 });
 
 test('the zone a page sends is never stored or sent back', async () => {

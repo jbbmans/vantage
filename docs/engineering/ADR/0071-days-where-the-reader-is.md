@@ -41,6 +41,9 @@ live in every US zone, and an instance has one.
   that emails keep the unit's zone.
 - A person on two devices in two zones, with no zone chosen, sees each device's today on that device. That is what
   each screen shows; choosing a zone makes it one.
+- The page's part costs about 140 bytes of gzipped script on the first load (the zone each request names, and a chosen
+  zone's day read without a formatter of its own, `src/lib/calendar.ts`). Main stood 75 bytes under the app's budget, so
+  that budget moves to the next kilobyte, 258,048, as ADR-0056 sets bundle budgets.
 - Tests: `tests/server/readerZone.test.ts`, with a case opened at 11:30 pm Central read from a page in Chicago, with
   and without a chosen zone, named periods a day apart in Kiritimati and Honolulu, the input PDF drawn after its wait,
   and `/api/me` never echoing the zone. They fail with the header ignored, and with the export lane dropping it.
