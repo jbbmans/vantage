@@ -199,13 +199,16 @@ export function HistoryDisclosure({ subject, showSetting = false, ...source }: H
   );
 }
 
-/** One setting read and changed in place. A refusal from the server stays beside the field. */
-export function InlineSetting({ label, hint, value, editable, onSave, multiline = false, maxLength, placeholder, lastChange, history, emptyLabel = 'Blank' }: {
-  label: string; hint?: string; value: string; editable: boolean; onSave: (value: string) => Promise<unknown>;
+/**
+ * One setting read and changed in place. A refusal from the server stays beside the field. With `onDraft`, the value may
+ * also be held as a draft until the drafts are published (ADR-0075); `note` sits under the value, a draft waiting for it.
+ */
+export function InlineSetting({ label, hint, value, editable, onSave, onDraft, note, multiline = false, maxLength, placeholder, lastChange, history, emptyLabel = 'Blank' }: {
+  label: string; hint?: string; value: string; editable: boolean; onSave: (value: string) => Promise<unknown>; onDraft?: (value: string) => Promise<unknown>; note?: React.ReactNode;
   multiline?: boolean; maxLength?: number; placeholder?: string; lastChange?: SettingChange | null; history: HistorySource; emptyLabel?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -213,12 +216,12 @@ export function InlineSetting({ label, hint, value, editable, onSave, multiline 
   // Back to the Edit button once the field closes, so the keyboard does not land at the top of the page.
   useEffect(() => { if (wasEditing.current && !editing) editButton.current?.focus(); wasEditing.current = editing; }, [editing]);
   const cancel = () => { setDraft(null); setError(null); };
-  const save = async () => {
+  const save = async (how: 'save' | 'draft' = 'save') => {
     if (draft === null) return;
-    setBusy(true); setError(null);
-    try { await onSave(draft.trim()); setDraft(null); }
+    setBusy(how); setError(null);
+    try { await (how === 'draft' && onDraft ? onDraft : onSave)(draft.trim()); setDraft(null); }
     catch (e) { setError(api.errorText(e)); }
-    finally { setBusy(false); }
+    finally { setBusy(null); }
   };
   return (
     <div className="py-3 first:pt-0 last:pb-0" data-setting={label}>
@@ -229,8 +232,9 @@ export function InlineSetting({ label, hint, value, editable, onSave, multiline 
               ? <Textarea autoFocus rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={maxLength} placeholder={placeholder} />
               : <Input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={maxLength} placeholder={placeholder} />}
           </Field>
-          <div className="mt-2 flex gap-2">
-            <Button type="submit" size="sm" variant="primary" loading={busy} disabled={draft.trim() === value}>Save</Button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="submit" size="sm" variant="primary" loading={busy === 'save'} disabled={draft.trim() === value || busy !== null}>Save</Button>
+            {onDraft && <Button type="button" size="sm" variant="default" loading={busy === 'draft'} disabled={draft.trim() === value || busy !== null} onClick={() => void save('draft')}>Save as draft</Button>}
             <Button type="button" size="sm" variant="ghost" onClick={cancel}>Cancel</Button>
           </div>
         </form>
@@ -240,6 +244,7 @@ export function InlineSetting({ label, hint, value, editable, onSave, multiline 
             <p className="text-sm font-medium text-ink">{label}</p>
             <p className="break-words text-sm text-ink-2">{value || <span className="text-ink-3">{emptyLabel}</span>}</p>
             {hint && <p className="text-xs text-ink-3">{hint}</p>}
+            {note}
           </div>
           {editable && <Button ref={editButton} size="sm" variant="ghost" onClick={() => setDraft(value)} aria-label={`Edit ${label.toLowerCase()}`}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</Button>}
         </div>

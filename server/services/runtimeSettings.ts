@@ -51,11 +51,14 @@ function describeChange(before: Record<string, unknown>, after: Record<string, u
   return { keys, detail: detail || 'no change' };
 }
 
+export type RuntimePatch = z.infer<typeof runtimeSchema>;
+
 /**
- * Checks the whole change, then puts it in force, saves it, writes each changed setting's history and the audit entry in
- * one transaction. A refused change leaves nothing in force; a failed save puts the settings in memory back.
+ * Checks a change to the service's settings as a typed one is checked, and answers it as it would be kept (trimmed, a
+ * number read as one). Nothing is put in force: a draft is checked here when it is made (ADR-0075), and again by
+ * updateRuntime when it is published.
  */
-export function updateRuntime(ctx: AppContext, actor: Pick<SessionUser, 'id'>, body: unknown, ip?: string | null): RuntimeSettings {
+export function checkRuntimePatch(ctx: AppContext, body: unknown): RuntimePatch {
   // Maintenance has its own controls, with a reason and its own permission (ADR-0011); announcements have a start and an
   // end, and limits their ceilings and approvals (ADR-0053).
   if (body && typeof body === 'object' && 'maintenance' in body) throw badRequest('Start and end maintenance from the Maintenance page.', { code: 'use_maintenance' });
@@ -66,10 +69,7 @@ export function updateRuntime(ctx: AppContext, actor: Pick<SessionUser, 'id'>, b
   // A model that would not read Vantage's drafting rules is never offered (shared/aiModels).
   const undraftable = (patch.aiModels || []).map(laneRefusal).find(Boolean);
   if (undraftable) throw badRequest(undraftable, { code: 'ai_model_lane' });
-  const before = structuredClone(ctx.runtime) as unknown as Record<string, unknown>;
-  const { metrics, ...rest } = patch;
-  // The whole change is checked before any of it is in force: a refused save changes nothing, so nothing is in force
-  // that is neither saved nor in the trail.
+  const { metrics } = patch;
   if (metrics) {
     const keys = metrics.value_types.map((t) => t.key);
     if (new Set(keys).size !== keys.length) throw badRequest('Value type keys must be unique.');
@@ -77,6 +77,19 @@ export function updateRuntime(ctx: AppContext, actor: Pick<SessionUser, 'id'>, b
     if (new Set(names).size !== names.length) throw badRequest('Category names must be unique.');
     if (!metrics.value_types.some((t) => t.summable)) throw badRequest('At least one value type must count toward the headline total.');
   }
+  return patch;
+}
+
+/**
+ * Checks the whole change, then puts it in force, saves it, writes each changed setting's history and the audit entry in
+ * one transaction. A refused change leaves nothing in force; a failed save puts the settings in memory back.
+ */
+export function updateRuntime(ctx: AppContext, actor: Pick<SessionUser, 'id'>, body: unknown, ip?: string | null): RuntimeSettings {
+  // The whole change is checked before any of it is in force: a refused save changes nothing, so nothing is in force
+  // that is neither saved nor in the trail.
+  const patch = checkRuntimePatch(ctx, body);
+  const before = structuredClone(ctx.runtime) as unknown as Record<string, unknown>;
+  const { metrics, ...rest } = patch;
   Object.assign(ctx.runtime, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
   if (metrics) ctx.runtime.metrics = normalizeMetrics(metrics);
   if (!ctx.runtime.aiModels.length) ctx.runtime.aiModels = [...ctx.config.ai.models];

@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { HistoryTable, InlineSetting, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
+import { DraftNote, useDraftSetting } from '@/components/DraftBar';
+import { platformDraftSource } from '@/components/SettingDraftBanner';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -57,8 +59,10 @@ export function RuntimeSettings() {
   const mayChange = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient();
   const refreshHistory = useHistoryRefresh();
+  const draft = useDraftSetting(platformDraftSource);
   if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
   const last = latest.data?.latest ?? {};
+  const note = (setting: string) => <DraftNote source={platformDraftSource} setting={setting} />;
   const save = (setting: (typeof IDENTITY_SETTINGS)[number], label: string) => async (value: string) => {
     await withSudo(() => api.platformRuntime({ [setting]: value }));
     void qc.invalidateQueries({ queryKey: keys.me }); void refetch(); refreshHistory();
@@ -66,11 +70,14 @@ export function RuntimeSettings() {
   };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel title="Identity" subtitle="Each change takes effect at once, and its history keeps what it replaced">
+      <Panel title="Identity" subtitle="Save puts a change in force at once; Save as draft holds it until the drafts are published. Its history keeps what it replaced">
         <div className="divide-y divide-line">
-          <InlineSetting label="Display name" hint="Shown on the sign-in page and in authenticator apps." value={data.runtime.displayName} maxLength={40} editable onSave={save('displayName', 'Display name')} lastChange={last.displayName} history={platformHistory({ setting: 'displayName' })} />
-          <InlineSetting label="Organization name" hint="Shown in the app’s side bar before a unit is chosen; blank shows Workspace." value={data.runtime.organizationName ?? ''} maxLength={120} editable onSave={save('organizationName', 'Organization name')} lastChange={last.organizationName} history={platformHistory({ setting: 'organizationName' })} />
-          <InlineSetting label="Report handling line" hint="Printed at the top and foot of every report page and on every report file; use the wording your command approves." value={data.runtime.reportMarking || DEFAULT_REPORT_MARKING} maxLength={120} editable onSave={save('reportMarking', 'Report handling line')} lastChange={last.reportMarking} history={platformHistory({ setting: 'reportMarking' })} />
+          <InlineSetting label="Display name" hint="Shown on the sign-in page and in authenticator apps." value={data.runtime.displayName} maxLength={40} editable onSave={save('displayName', 'Display name')}
+            onDraft={(v) => draft('displayName', v, 'Display name')} note={note('displayName')} lastChange={last.displayName} history={platformHistory({ setting: 'displayName' })} />
+          <InlineSetting label="Organization name" hint="Shown in the app’s side bar before a unit is chosen; blank shows Workspace." value={data.runtime.organizationName ?? ''} maxLength={120} editable onSave={save('organizationName', 'Organization name')}
+            onDraft={(v) => draft('organizationName', v, 'Organization name')} note={note('organizationName')} lastChange={last.organizationName} history={platformHistory({ setting: 'organizationName' })} />
+          <InlineSetting label="Report handling line" hint="Printed at the top and foot of every report page and on every report file; use the wording your command approves." value={data.runtime.reportMarking || DEFAULT_REPORT_MARKING} maxLength={120} editable onSave={save('reportMarking', 'Report handling line')}
+            onDraft={(v) => draft('reportMarking', v, 'Report handling line')} note={note('reportMarking')} lastChange={last.reportMarking} history={platformHistory({ setting: 'reportMarking' })} />
         </div>
       </Panel>
       <Panel title="Elsewhere">

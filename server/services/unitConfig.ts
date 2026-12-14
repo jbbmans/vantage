@@ -311,9 +311,11 @@ export type { UnitSettingsPatch };
  * Change the Unit Instance's work settings and report defaults. A value outside the enterprise limit is refused, not
  * clamped: a Unit Manager who asks for something Vantage does not allow is told so.
  */
-export function updateUnitSettings(ctx: AppContext, actor: Pick<SessionUser, 'id'>, orgId: string, patch: UnitSettingsPatch, ip?: string): UnitSettings {
-  const org = getOrg(ctx, orgId);
-  if (!org) throw notFound('No such Unit Instance.');
+/**
+ * Refuses a work or report setting a Unit Instance may not hold, as a typed one is refused. Nothing is written: a draft is
+ * checked here when it is made (ADR-0075), and again by updateUnitSettings when it is published.
+ */
+export function checkUnitSettingsPatch(patch: UnitSettingsPatch): void {
   const limit = UNIT_SETTING_LIMITS.claimExpiryHours;
   const hours = patch.work?.claimExpiryHours;
   if (hours !== undefined && (!Number.isInteger(hours) || hours < limit.min || hours > limit.max)) {
@@ -323,6 +325,15 @@ export function updateUnitSettings(ctx: AppContext, actor: Pick<SessionUser, 'id
   if (period !== undefined && !REPORT_PERIODS.includes(period)) throw badRequest('That is not a report period.', { fieldErrors: { defaultPeriod: 'Choose a period.' } });
   const second = patch.work?.resolveBySecondPerson;
   if (second !== undefined && typeof second !== 'boolean') throw badRequest('Say whether a second person resolves a case: yes or no.', { fieldErrors: { resolveBySecondPerson: 'Yes or no.' } });
+}
+
+export function updateUnitSettings(ctx: AppContext, actor: Pick<SessionUser, 'id'>, orgId: string, patch: UnitSettingsPatch, ip?: string): UnitSettings {
+  const org = getOrg(ctx, orgId);
+  if (!org) throw notFound('No such Unit Instance.');
+  checkUnitSettingsPatch(patch);
+  const hours = patch.work?.claimExpiryHours;
+  const period = patch.reports?.defaultPeriod;
+  const second = patch.work?.resolveBySecondPerson;
   const current = orgSettings(org);
   const before = normalizeUnitSettings(current);
   const after: UnitSettings = {

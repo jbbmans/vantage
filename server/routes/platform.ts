@@ -53,6 +53,7 @@ import { featureFlags } from '../services/featureFlags.ts';
 import { latestChanges, settingHistory } from '../services/settingHistory.ts';
 import { updateRuntime } from '../services/runtimeSettings.ts';
 import { restorePlatformSetting } from '../services/settingRestore.ts';
+import { discardDrafts, listDrafts, publishDrafts, putDraft } from '../services/settingDrafts.ts';
 import { cancelLimitApproval, decideLimitApproval, limitsView, requestLimitApproval, setLimit } from '../services/limits.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { cancelScheduledMaintenance, rescheduleMaintenance, scheduleMaintenance } from '../services/maintenanceSchedule.ts';
@@ -88,7 +89,7 @@ import type {
 } from '../../shared/api/platform.ts';
 import type { AiOperatorStatus } from '../../shared/api/misc.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
-import type { RuntimeSettings, SettingRestored } from '../../shared/settings.ts';
+import type { RuntimeSettings, SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } from '../../shared/settings.ts';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
 import { revokeTokens } from '../auth/tokens.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
@@ -408,6 +409,25 @@ platformRouter.get('/settings/latest', requirePlatform('platform.view'), wrap((r
 platformRouter.post('/settings/restore', requirePlatform('platform.settings'), wrap((req, res) => {
   const { change_id } = parse(z.object({ change_id: z.number().int().positive() }), req.body);
   res.json(restorePlatformSetting(req.ctx, req.user, change_id, (p) => (req.user.platformPermissions as readonly string[]).includes(p), ip(req)) satisfies SettingRestored);
+}));
+// Drafts (ADR-0075): the service's settings changed together when a Vantage Administrator publishes them. Every member
+// of Vantage staff reads them; a security control is never drafted, it is asked for with a second approval.
+const staffHolds = (req: Request) => (p: string) => (req.user.platformPermissions as readonly string[]).includes(p);
+platformRouter.get('/settings/drafts', requirePlatform('platform.view'), wrap((req, res) => {
+  res.json(listDrafts(req.ctx, 'platform', null, staffHolds(req)) satisfies SettingDrafts);
+}));
+platformRouter.put('/settings/drafts/:setting', requirePlatform('platform.settings'), wrap((req, res) => {
+  const { value } = parse(z.object({ value: z.unknown() }), req.body ?? {});
+  res.json(putDraft(req.ctx, req.user, 'platform', null, String(req.params.setting), value, staffHolds(req), ip(req)) satisfies SettingDraft);
+}));
+platformRouter.delete('/settings/drafts/:setting', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json(discardDrafts(req.ctx, req.user, 'platform', null, String(req.params.setting), staffHolds(req), ip(req)));
+}));
+platformRouter.delete('/settings/drafts', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json(discardDrafts(req.ctx, req.user, 'platform', null, null, staffHolds(req), ip(req)));
+}));
+platformRouter.post('/settings/drafts/publish', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json(publishDrafts(req.ctx, req.user, 'platform', null, staffHolds(req), ip(req)) satisfies SettingsPublished);
 }));
 
 // Operational limits (ADR-0053): lowered here, never past the deployment's value; the security-relevant ones with a

@@ -28,7 +28,8 @@ import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
 import { membershipHistory } from '../services/membership.ts';
 import { latestChanges, settingHistory } from '../services/settingHistory.ts';
 import { restoreOrgSetting } from '../services/settingRestore.ts';
-import type { SettingRestored } from '../../shared/settings.ts';
+import { discardDrafts, listDrafts, publishDrafts, putDraft } from '../services/settingDrafts.ts';
+import type { SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } from '../../shared/settings.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
 import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
@@ -154,6 +155,29 @@ orgsRouter.post('/:orgId/settings/restore', inOrg('org.settings', 'org.owners', 
   const scope = scopeFor(req.ctx, req.user, req);
   const org = orgOf(req);
   res.json(restoreOrgSetting(req.ctx, req.user, org.id, change_id, (p) => orgCan(scope, p as OrgPermission, org.id), ip(req)) satisfies SettingRestored);
+}));
+// Drafts (ADR-0075): a change kept out of force until someone whose role covers it publishes the drafts together. Every
+// member reads them; each setting takes its own permission to draft, publish or discard, as for putting a value back.
+const orgHolds = (req: Request) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  const org = orgOf(req);
+  return (p: string) => orgCan(scope, p as OrgPermission, org.id);
+};
+orgsRouter.get('/:orgId/settings/drafts', inOrg('org.view'), wrap((req, res) => {
+  res.json(listDrafts(req.ctx, 'org', orgOf(req).id, orgHolds(req)) satisfies SettingDrafts);
+}));
+orgsRouter.put('/:orgId/settings/drafts/:setting', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
+  const { value } = parse(z.object({ value: z.unknown() }), req.body ?? {});
+  res.json(putDraft(req.ctx, req.user, 'org', orgOf(req).id, String(req.params.setting), value, orgHolds(req), ip(req)) satisfies SettingDraft);
+}));
+orgsRouter.delete('/:orgId/settings/drafts/:setting', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
+  res.json(discardDrafts(req.ctx, req.user, 'org', orgOf(req).id, String(req.params.setting), orgHolds(req), ip(req)));
+}));
+orgsRouter.delete('/:orgId/settings/drafts', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
+  res.json(discardDrafts(req.ctx, req.user, 'org', orgOf(req).id, null, orgHolds(req), ip(req)));
+}));
+orgsRouter.post('/:orgId/settings/drafts/publish', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
+  res.json(publishDrafts(req.ctx, req.user, 'org', orgOf(req).id, orgHolds(req), ip(req)) satisfies SettingsPublished);
 }));
 
 // The Unit Instance's own announcements (ADR-0053): shown in the app to its members and in this console, from a start

@@ -14,7 +14,7 @@ import type { AiOperatorStatus } from '../../../shared/api/misc';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { CatalogEntries, CourseSourceRecord, CourseSources } from '../../../shared/courses';
 import type { UnitManagerRole } from '../../../shared/permissions';
-import type { RuntimeSettings, SettingHistoryPage, SettingRestored } from '../../../shared/settings';
+import type { RuntimeSettings, SettingDraft, SettingDrafts, SettingHistoryPage, SettingRestored, SettingsPublished } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
@@ -50,6 +50,11 @@ export const platformSettingHistory = (q: SettingHistoryFilter = {}) => api.get<
 export const platformLatestChanges = (settings: readonly string[]) => api.get<LatestChanges>(`/platform/settings/latest?${qs({ settings: settings.join(',') })}`);
 /** Puts a service setting back to what it held before this change in its history (ADR-0074). */
 export const platformRestoreSetting = (changeId: number) => api.post<SettingRestored>('/platform/settings/restore', { change_id: changeId });
+/** Drafts (ADR-0075): a change kept out of force until the drafts are published together. */
+export const platformSettingDrafts = () => api.get<SettingDrafts>('/platform/settings/drafts');
+export const platformDraftSetting = (setting: string, value: unknown) => api.put<SettingDraft>(`/platform/settings/drafts/${enc(setting)}`, { value });
+export const platformDiscardDrafts = (setting?: string) => api.del<{ discarded: number }>(setting ? `/platform/settings/drafts/${enc(setting)}` : '/platform/settings/drafts');
+export const platformPublishDrafts = () => api.post<SettingsPublished>('/platform/settings/drafts/publish');
 export const platformLimits = () => api.get<LimitsView>('/platform/limits');
 export const platformSetLimit = (key: string, value: number | null, approvalId?: string) => api.put<LimitChanged>(`/platform/limits/${enc(key)}`, { value, ...(approvalId ? { approvalId } : {}) });
 export const platformAskLimit = (key: string, value: number | null, reason: string) => api.post<LimitApprovalAnswer>(`/platform/limits/${enc(key)}/approvals`, { value, reason });

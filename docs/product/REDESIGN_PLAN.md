@@ -78,6 +78,14 @@ every history row the reader may undo, in both consoles, as a new change through
 kept in the history and the trail. A security control is asked for with a second approval, never put back alone. Next:
 draft, preview and publish (a table of their own, after migration 051), then the pages drawn from the registry.
 
+**Landed second** (ADR-0075): **draft, preview and publish**. Save as draft, beside Save, keeps a change out of force
+in `setting_drafts` (migration 052), checked as a typed value is. Both consoles show a bar while drafts wait, with
+Preview (each beside what its setting holds now), Publish (every draft in force together, through the same path as a
+typed value, or none) and Discard. A draft its setting moved past is refused until drafted again; each setting keeps
+its registry permission; a security control is never drafted. Offered so far where a value is typed: the names, the
+report handling line, and work and reports. Next: the pages drawn from the registry, with categories, which brings
+Save as draft to the switches and the pages with editors of their own.
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.

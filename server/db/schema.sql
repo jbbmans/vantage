@@ -2016,6 +2016,26 @@ CREATE INDEX IF NOT EXISTS idx_setting_changes_actor ON setting_changes(actor_id
 CREATE TRIGGER IF NOT EXISTS setting_changes_kept BEFORE UPDATE ON setting_changes FOR EACH ROW
 BEGIN SELECT RAISE(ABORT, 'a setting change is kept as it was made'); END;
 
+-- A change to a setting drafted in either console and not yet in force (ADR-0075): one per setting for each Unit
+-- Instance and one per setting for the service, with the value the setting held when it was drafted, so publishing
+-- refuses a draft the setting has moved past. Publishing puts the drafts in force through the same checks as a typed
+-- value, writes each one's history, and removes them; discarding removes them. Nothing here is in force.
+CREATE TABLE IF NOT EXISTS setting_drafts (
+  id          INTEGER PRIMARY KEY,
+  scope       TEXT NOT NULL CHECK (scope IN ('platform', 'org')),
+  org_id      TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+  setting     TEXT NOT NULL CHECK (length(setting) BETWEEN 1 AND 80),
+  -- JSON, as server/services/settingDrafts.ts writes it.
+  value       TEXT NOT NULL CHECK (length(value) <= 20000),
+  base_value  TEXT NOT NULL CHECK (length(base_value) <= 20000),
+  drafted_by  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  drafted_at  TEXT NOT NULL,
+  CHECK ((scope = 'platform') = (org_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_setting_drafts_org ON setting_drafts(org_id, setting) WHERE scope = 'org';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_setting_drafts_platform ON setting_drafts(setting) WHERE scope = 'platform';
+CREATE INDEX IF NOT EXISTS idx_setting_drafts_by ON setting_drafts(drafted_by);
+
 -- A request to change a security-relevant operational limit (ADR-0053), answered as ADR-0013 has a change to how somebody
 -- signs in answered: one Vantage Administrator asks with a reason, another approves or denies, and the one who asked
 -- saves exactly the value approved, once, within a day of asking.

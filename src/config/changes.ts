@@ -8,6 +8,15 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Change several settings at once',
+    items: [
+      'In the Unit Manager console and the Vantage Administrator console, a setting you type can now be saved as a draft, beside Save. Nothing changes until the drafts are published.',
+      'While drafts wait, a bar at the top of the console says how many. Preview shows each beside what the setting holds now; Publish puts them all in force together, each kept in its history and the audit trail; Discard drops them.',
+      'A draft is checked as soon as you make it, and if its setting changes before it is published, publishing waits until you draft it again or discard it.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Your today, wherever you are',
     items: [
       'With no time zone chosen in your profile, Vantage now counts your days where your device is, on every page and in every report and PDF. Work you log late in the evening no longer drops out of “this month” or the last 30 days because the unit’s clock had already turned to tomorrow.',

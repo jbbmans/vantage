@@ -29,6 +29,7 @@ const Jobs = lazyNamed(() => import('./jobs'), 'Jobs');
 const DatabasePage = lazyNamed(() => import('./database'), 'DatabasePage');
 const PrivacyConsole = lazyNamed(() => import('@/components/GovernanceConsole'), 'PrivacyConsole');
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
+import { DraftBanner, platformDraftSource } from '@/components/SettingDraftBanner';
 
 /**
  * The Vantage Administrator console (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear here as
@@ -88,7 +89,7 @@ export default function AdminApp() {
           eyebrow="Vantage Administrator"
           headerLabel={<>Vantage staff · {identity.platform.roles.map((r) => PLATFORM_ROLES[r]?.label ?? r).join(', ')}</>}
           sections={sectionsFor(identity.platform.permissions)}
-          banner={<><MaintenanceBanner /><AnnouncementBanner where={{ platform: true }} variant="console" /></>}
+          banner={<><MaintenanceBanner /><AnnouncementBanner where={{ platform: true }} variant="console" /><DraftBanner source={platformDraftSource} /></>}
         />
       )}
     </ConsoleFrame>

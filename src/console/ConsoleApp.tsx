@@ -30,6 +30,7 @@ const PersonnelConsole = lazyNamed(governance, 'PersonnelConsole');
 const PrivacyConsole = lazyNamed(governance, 'PrivacyConsole');
 const RetentionConsole = lazyNamed(governance, 'RetentionConsole');
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
+import { DraftBanner, orgDraftSource } from '@/components/SettingDraftBanner';
 
 /**
  * The Unit Manager console (ADR-0006, ADR-0010, ADR-0012): one Unit Instance at a time, for the people who hold its Unit Instance roles.
@@ -101,6 +102,8 @@ function OrgConsole({ identity }: { identity: Identity }) {
         {access && <p className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-ink lg:px-8">You hold Vantage access into a Unit Instance, ending {remaining(identity.vantageAccess[0].expiresAt)}. <a className="link" href={adminHref('/access')}>Manage it</a></p>}
         {/* The service's announcements and this Unit Instance's own (ADR-0053). */}
         <AnnouncementBanner where={{ org: current.id }} variant="console" />
+        {/* Its settings drafted and not yet published (ADR-0075). */}
+        <DraftBanner source={orgDraftSource(current.id)} />
       </>}
     />
   );

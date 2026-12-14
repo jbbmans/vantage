@@ -48,6 +48,9 @@ The product never shows them to users.
     recurs, and where it applies.
   - **Unit settings** (`organizations.settings`): how long a claim on its work holds and the period its
     reports open on.
+  - **Setting draft** (`setting_drafts`): a change to one of its settings, or to one of the service's, saved
+    as a draft and not in force, with what the setting held when it was drafted (ADR-0075). One per setting;
+    published with the others at once, or discarded.
 - **Duty scoring version** (`duty_scoring_policies`): the points each duty type earns from a day on, with
   multipliers and a reason. Published once and never changed (database triggers); a duty is scored under
   the version in force on its day (`shared/dutyScoring.ts`), so a later version never rescores earlier

@@ -18,7 +18,7 @@ import { latestChanges, recordChange } from './settingHistory.ts';
  * platform.settings, used once by the one who asked, for exactly the value approved, within a day of asking.
  */
 
-const CEILINGS: Record<LimitKey, (config: AppConfig) => number> = {
+const CEILING_OF: Record<LimitKey, (config: AppConfig) => number> = {
   attachmentMaxBytes: (c) => c.attachments.maxBytes,
   attachmentsPerRecord: (c) => c.attachments.maxPerRecord,
   intakeMaxBytes: (c) => c.intake.maxBytes,
@@ -38,10 +38,20 @@ const CEILINGS: Record<LimitKey, (config: AppConfig) => number> = {
   consoleReadsPer15Minutes: (c) => c.limits.consoleReadsPer15Minutes,
 };
 
+/**
+ * Read through a Map: a key that arrives in a request (a draft names its limit) reaches one of the functions above or
+ * nothing, never a function every object inherits, such as `constructor`.
+ */
+const CEILINGS = new Map(Object.entries(CEILING_OF) as [LimitKey, (config: AppConfig) => number][]);
+
 const specOf = (key: LimitKey) => limitSpec(key) as LimitSpec;
 
-/** The deployment's value: the most the console may set. */
-export const ceilingOf = (ctx: Pick<AppContext, 'config'>, key: LimitKey) => CEILINGS[key](ctx.config);
+/** The deployment's value: the most the console may set. A key that names no limit is refused. */
+export function ceilingOf(ctx: Pick<AppContext, 'config'>, key: LimitKey): number {
+  const ceiling = CEILINGS.get(key);
+  if (typeof ceiling === 'function') return ceiling(ctx.config);
+  throw badRequest('There is no such limit.');
+}
 
 /** The least the console may set; a deployment set below the floor holds its own value. */
 export const floorOf = (ctx: Pick<AppContext, 'config'>, key: LimitKey) => Math.min(specOf(key).floor, ceilingOf(ctx, key));
@@ -106,8 +116,8 @@ export function limitsView(ctx: AppContext, viewer: SessionUser): LimitsView {
   };
 }
 
-/** Refuses a value the console may not set, with the bound it crossed. */
-function checkValue(ctx: AppContext, key: LimitKey, value: number | null) {
+/** Refuses a value the console may not set, with the bound it crossed. A draft is checked here too (ADR-0075). */
+export function checkValue(ctx: AppContext, key: LimitKey, value: number | null) {
   if (value === null) return;
   const spec = specOf(key);
   const ceiling = ceilingOf(ctx, key);

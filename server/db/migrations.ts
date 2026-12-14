@@ -697,6 +697,14 @@ export const MIGRATIONS: Migration[] = [
     // guidance put on file from it in one Unit Instance. Nothing already written is read, moved or reshaped.
     run: (db) => instanceBoundaryTriggers(db),
   },
+  {
+    id: 52,
+    name: '052_setting_drafts',
+    // A setting's change drafted in a console and published later (ADR-0075). The table and its indexes come from
+    // schema.sql. Nothing already written is read, moved or reshaped. Rolled back by restoring the pre-upgrade copy with
+    // the previous build.
+    run: () => {},
+  },
 ];
 
 /** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */
