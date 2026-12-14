@@ -147,7 +147,7 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
   };
   return (
     <>
-      <Table label={label} minWidth={showSetting ? 720 : 600} head={<><th className="w-32">When</th><th className="w-40">Who</th>{showSetting && <th className="w-40">Setting</th>}<th>Before</th><th>After</th>{offers && <th className="w-28"><span className="sr-only">Put back</span></th>}</>}>
+      <Table label={label} minWidth={showSetting ? 720 : 600} head={<><th className="w-32">When</th><th className="w-40">Who</th>{showSetting && <th className="w-40">Setting</th>}<th>Before</th><th>After</th>{offers && <th className="relative w-28"><span className="sr-only">Put back</span></th>}</>}>
         {changes.map((c) => {
           const detail = c.setting === 'metrics' ? metricsChanges(c.before, c.after) : [];
           return (
@@ -158,7 +158,8 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
               <td className="break-words text-xs text-ink-2">{describeValue(c.setting, c.before)}</td>
               <td className="break-words text-xs text-ink">{describeValue(c.setting, c.after)}{detail.length > 0 && <span className="mt-0.5 block text-2xs text-ink-3">Changed: {detail.join('; ')}.</span>}</td>
               {offers && (
-                <td className="text-right">
+                // Relative, so the button's screen-reader words stay inside the table's scroller on a phone.
+                <td className="relative text-right">
                   {restorable(c) && (
                     // Named by its own words (WCAG 2.5.3), with what it puts back for a screen reader.
                     <Button size="xs" variant="ghost" onClick={() => setAsking(c)}>
