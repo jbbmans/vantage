@@ -134,6 +134,69 @@ test('a setting is put back from its history as a change of its own, in either c
   }
 });
 
+test('changes drafted on two pages wait in a bar, are previewed beside what holds now, and go in force together (ADR-0075)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const orgName = (await (await page.request.get('/api/orgs/G8/overview', { headers: H })).json()).organization.name as string;
+  const hoursBefore = (await (await page.request.get('/api/orgs/G8/configuration', { headers: H })).json()).settings.work.claimExpiryHours as number;
+  const hours = hoursBefore === 96 ? 120 : 96;
+  const name = unique('G-8 drafted ');
+  const bar = page.getByRole('region', { name: 'Unpublished changes' });
+  try {
+    await open(page, '/console/G8/work', 'Work and reports');
+    await page.getByLabel('A claim lapses after').fill(String(hours));
+    await page.getByRole('button', { name: 'Save as draft' }).first().click();
+    await toast(page, 'Drafted. Publish it from the bar at the top.');
+    await expect(bar).toContainText('One change not yet published.');
+    await expect(page.getByText(`Drafted: ${hours} hours, not yet published.`)).toBeVisible();
+
+    await open(page, '/console/G8/settings', 'Settings');
+    await page.getByRole('button', { name: 'Edit unit instance name' }).click();
+    await page.getByRole('textbox', { name: 'Unit Instance name' }).fill(name);
+    await page.getByRole('button', { name: 'Save as draft' }).click();
+    await toast(page, 'Name: drafted. Publish it from the bar at the top.');
+    await expect(bar).toContainText('2 changes not yet published.');
+    const field = page.locator('[data-setting="Unit Instance name"]');
+    await expect(field, 'the page shows what holds now').toContainText(orgName);
+    await expect(field).toContainText(`Drafted: ${name}, not yet published.`);
+
+    await bar.getByRole('button', { name: 'Preview' }).click();
+    const preview = page.getByRole('dialog', { name: 'Unpublished changes' });
+    const drafts = preview.getByRole('list', { name: 'Drafts' }).getByRole('listitem');
+    await expect(drafts).toHaveCount(2);
+    await expect(drafts.filter({ hasText: 'How long a claim holds' })).toContainText(`Now${hoursBefore} hours`);
+    await expect(drafts.filter({ hasText: name })).toContainText(`Now${orgName}`);
+    await axe(page, 'the preview of unpublished changes');
+    await preview.getByRole('button', { name: 'Publish 2 changes' }).click();
+    await page.getByRole('dialog', { name: 'Publish 2 changes?' }).getByRole('button', { name: 'Publish' }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Published 2 changes.');
+    await expect(bar).toHaveCount(0);
+    await expect(field).toContainText(name);
+    await expect(page.getByRole('table', { name: 'Unit Instance settings history' }).getByRole('row').filter({ hasText: name }).first()).toBeVisible();
+    expect((await (await page.request.get('/api/orgs/G8/configuration', { headers: H })).json()).settings.work.claimExpiryHours).toBe(hours);
+
+    // A draft discarded changes nothing, and the bar fits a phone.
+    await page.getByRole('button', { name: 'Edit short name' }).click();
+    await page.getByRole('textbox', { name: 'Short name' }).fill('DRAFTED');
+    await page.getByRole('button', { name: 'Save as draft' }).click();
+    await expect(bar).toContainText('One change not yet published.');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForLoadState('networkidle');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await page.getByRole('dialog', { name: 'Discard one change?' }).getByRole('button', { name: 'Discard' }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'One draft discarded.');
+    await expect(bar).toHaveCount(0);
+    await expect(page.locator('[data-setting="Short name"]')).not.toContainText('DRAFTED');
+  } finally {
+    await page.request.delete('/api/orgs/G8/settings/drafts', { headers: H }).catch(() => undefined);
+    await page.request.patch('/api/orgs/G8', { headers: H, data: { name: orgName } });
+    await page.request.patch('/api/orgs/G8/configuration/settings', { headers: H, data: { work: { claimExpiryHours: hoursBefore } } });
+  }
+});
+
 test('a limit above what the deployment allows is refused at its field, and a lower one applies', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const view = await (await page.request.get('/api/platform/limits', { headers: H })).json();

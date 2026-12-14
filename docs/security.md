@@ -685,6 +685,11 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   asked within 24 hours, used up in the transaction that saves it. The ceiling is checked again then. Lowering a session
   limit shortens open sessions at once. Approvers are told without the reason. On the Limits page only holders of
   `platform.settings` read it; it is kept in the audit trail, as a credential change's reason is.
+- **A draft is not in force** (ADR-0075). `setting_drafts` holds a value saved as a draft until it is published or
+  discarded. It is checked as a typed value is when it is made and again when it is published, where every draft goes
+  in force together or none does; one whose setting changed since is refused. Each setting keeps its registry
+  permission to draft, publish or discard it, and a security control is never drafted, so a draft never stands in for a
+  second Vantage Administrator's approval.
 - **Announcements carry no record.** A message, a start and an end. A Unit Instance's goes only to its members and the
   holders of a role there, never to the sign-in page or another Unit Instance. The read that shows them is a background
   read, so a page left open never keeps an idle session alive, and it stays open during maintenance.
