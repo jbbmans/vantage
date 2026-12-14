@@ -131,8 +131,8 @@ export function actionStepForm({ step, caseData, requiresMet, prerequisite, onJu
       <div className="flex flex-wrap justify-end gap-2">
         <Button loading={busy} onClick={() => submit([{ kind: 'action_prepared', reference: values.reference || null, text: values.text || null }], 'Recorded as prepared. Nothing is submitted yet.')}>Record as prepared</Button>
         {!prepareOnly && (
-          <Button variant="primary" loading={busy} disabled={blocked} onClick={() => submit([{ kind: 'action_submitted', reference: values.reference || null, text: values.text || null, control_acknowledgement: values.ack || null, then_wait: step.waitsOn && values.wait !== 'no' ? step.waitsOn : null }], 'Recorded as submitted. Submitted is not approved.')}>
-            <Send className="h-4 w-4" />Record as submitted
+          <Button variant="primary" loading={busy} disabled={blocked} onClick={() => submit([{ kind: 'action_submitted', reference: values.reference || null, text: values.text || null, control_acknowledgement: values.ack || null, then_wait: step.waitsOn && values.wait !== 'no' ? step.waitsOn : null }], 'External submission recorded. Approval is still pending.')}>
+            <Send className="h-4 w-4" />Record external submission
           </Button>
         )}
       </div>

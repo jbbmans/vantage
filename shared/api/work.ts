@@ -55,6 +55,7 @@ export interface PreviewReading { issue: string | null; short: string | null; ho
 
 /** POST /api/work/imports/preview: what an import would do, row by row, before anything is written. */
 export interface PreviewResult {
+  preview_token: string;
   headers: string[];
   sheet_name: string;
   total_rows: number;
@@ -92,10 +93,15 @@ export interface WorkQueueEntry extends WorkItemView {
 export interface WorkItemListEntry extends WorkQueueEntry { diagnosis: DiagnosisSummary }
 
 /** A page of the queue. GET /api/work/items sends each row with its reading; the search box reads them without one. */
+export const DESK_FILTERS = ['open', 'mine', 'overdue', 'review', 'blocked', 'unassigned', 'waiting'] as const;
+export type DeskFilter = (typeof DESK_FILTERS)[number];
+export interface DeskSummary { day: string; counts: Record<DeskFilter, number> }
+
 export interface WorkItemList<Entry extends WorkQueueEntry = WorkItemListEntry> {
   total: number;
   /** Of `total`, how many the reader holds. */
   held_by_me: number;
+  desk?: DeskSummary;
   limit: number; offset: number; items: Entry[];
 }
 

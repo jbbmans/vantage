@@ -50,10 +50,10 @@ export function DemoBar({ demo, who, switchPersona, startOver }: {
   return (
     <div role="region" aria-label="Synthetic demo" className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 text-sm text-ink sm:px-6 lg:px-8">
       {/* One row on a phone: what this is, whose eyes, and a way to start again. The sentence is for wider screens. */}
-      <span className="flex items-center gap-2 font-semibold"><span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent"><FlaskConical className="h-3.5 w-3.5" aria-hidden /></span><span className="sm:hidden">Demo</span><span className="hidden sm:inline">Synthetic demo</span></span>
+      <span className="flex items-center gap-2 font-semibold"><span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-soft text-accent"><FlaskConical className="h-3.5 w-3.5" aria-hidden /></span><span className="sm:hidden">Test · Fictional data only</span><span className="hidden sm:inline">Vantage Eval · Synthetic data only</span></span>
       <span className="hidden text-ink-2 sm:inline">
-        You are {who}, {demo.workspace?.persona === 'leader' ? 'the section lead' : 'a budget analyst'}.
-        <span className="hidden md:inline"> Everything here is invented; changes last {demo.ttl_hours} hours.</span>
+        {who} · {demo.workspace?.persona === 'leader' ? 'Section lead' : 'Budget analyst'}.
+        <span className="hidden md:inline"> No real data, PII or CUI. Resets within {demo.ttl_hours} hours.</span>
       </span>
       <span className="ml-auto flex items-center gap-1">
         <span className="flex rounded-md bg-surface-2 p-0.5 ring-1 ring-inset ring-line">

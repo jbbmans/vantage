@@ -396,6 +396,16 @@ export function createApp(ctx: AppContext) {
   // (ADR-0025) is one of them whatever type it is declared as, so a body declared as JSON is not read here first. A
   // message to a unit carries its files in JSON, read by the route's own parser once the sender is settled (ADR-0049).
   const RAW_BODY_PATHS = /^\/api\/(?:(?:admin|platform)\/import\/?$|work\/sources\/?$|correspondence\/messages\/import\/?$|me\/imports\/?$|records\/[^/]+\/[^/]+\/attachments\/?$|platform\/course-sources\/[^/]+\/import\/?$|org\/units\/[^/]+\/message\/?$)/i;
+  // The comparison host accepts only generated training sheets. Never persist an arbitrary binary upload there.
+  if (config.accessMode === 'demo' && process.env.VANTAGE_EVALUATION === '1') {
+    app.use((req, res, next) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      if (req.method === 'POST' && RAW_BODY_PATHS.test(req.path) && !/^\/api\/work\/sources\/?$/i.test(req.path))
+        return res.status(403).json({ error: 'File uploads are disabled on this synthetic evaluation server.', code: 'evaluation_file' });
+      next();
+    });
+  }
   app.use((req, res, next) => (RAW_BODY_PATHS.test(req.path) ? next() : json(req, res, next)));
   app.use(cookieParser());
 

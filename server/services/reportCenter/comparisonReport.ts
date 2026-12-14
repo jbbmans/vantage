@@ -29,10 +29,10 @@ function groupTable(id: string, title: string, label: string, lines: readonly Gr
     { key: 'label', label, width: 18 }, { key: 'open', label: 'Open', kind: 'number', width: 7 }, { key: 'value', label: 'Open value', kind: 'money', width: 11 },
     ...(compared ? [
       { key: 'new', label: 'New', kind: 'number' as const, width: 6 }, { key: 'reopened', label: 'Reopened', kind: 'number' as const, width: 7 },
-      { key: 'still_open', label: 'Still open', kind: 'number' as const, width: 7 }, { key: 'resolved', label: 'Resolved', kind: 'number' as const, width: 7 },
-      { key: 'resolved_value', label: 'Value resolved', kind: 'money' as const, width: 11 },
+      { key: 'still_open', label: 'Still open', kind: 'number' as const, width: 7 }, { key: 'missing', label: 'Missing', kind: 'number' as const, width: 7 }, { key: 'source_closed', label: 'Source closed', kind: 'number' as const, width: 7 },
+      { key: 'resolved_value', label: 'Prior value off list', kind: 'money' as const, width: 11 },
     ] : []),
-  ], lines.map((l) => ({ label: l.label, open: l.open, value: dollars(l.open_cents), new: l.new, reopened: l.reopened, still_open: l.still_open, resolved: l.resolved, resolved_value: dollars(l.resolved_cents) })), 'Nothing open on either report.');
+  ], lines.map((l) => ({ label: l.label, open: l.open, value: dollars(l.open_cents), new: l.new, reopened: l.reopened, still_open: l.still_open, missing: l.missing, source_closed: l.source_closed, resolved_value: dollars(l.resolved_cents) })), 'Nothing open on either report.');
 }
 
 export function buildComparisonReport(ctx: AppContext, scope: Scope, t: ReportTarget, q: ReportQuery): Built {
@@ -66,7 +66,7 @@ export function buildComparisonReport(ctx: AppContext, scope: Scope, t: ReportTa
   const STAND: Record<string, string> = Object.fromEntries(Object.entries(STANDING_LABELS).map(([k, v]) => [k, v.label]));
   const changes = c.changes.map((r) => ({
     identifier: r.identifier, reference: r.reference, description: r.description, category: r.category, unit: r.unit,
-    owner: t.detail ? r.marine ?? r.owner : r.owner, status: r.status, standing: r.standing ? STAND[r.standing] : 'Closed on both',
+    owner: t.detail ? r.marine ?? r.owner : r.owner, status: r.status, standing: r.exit ? (r.exit === 'missing' ? 'Missing from file' : 'Source marked closed') : r.standing ? STAND[r.standing] : 'Outside open list',
     changed: r.flags.map((f) => FLAG_LABELS[f].label).join(', ') || null, before: dollars(r.before_cents), after: dollars(r.after_cents), age: r.age_days,
   }));
   const groups = [

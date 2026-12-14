@@ -567,9 +567,12 @@ test('the report library prints and files the comparison, and its figures are th
   const page = await series(snco.token);
   const shown = (label: string) => doc.summary.find((f) => f.label === label)?.value;
   assert.equal(shown('Open'), page.summary.counts.open);
-  assert.equal(shown('Resolved'), page.summary.counts.resolved);
-  assert.equal(shown('Resolved, value'), 85.25);
-  assert.equal(shown('Resolution rate'), 50);
+  assert.equal(shown('Left open list'), page.summary.counts.resolved);
+  assert.equal(shown('Left open list, value'), 85.25);
+  assert.equal(shown('Share leaving open list'), 50);
+  assert.equal(shown('Missing from file'), page.summary.counts.missing);
+  assert.equal(shown('Source marked closed'), page.summary.counts.source_closed);
+  assert.equal(page.summary.counts.missing + page.summary.counts.source_closed, page.summary.counts.resolved);
   const changes = primaryTable(doc)!;
   assert.equal(changes.id, 'changes');
   assert.deepEqual(changes.rows.map((r) => r.identifier), ['D2', 'D1', 'D5', 'D3', 'D4'], 'reopened, still open, then resolved');

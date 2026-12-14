@@ -21,7 +21,7 @@ export interface DrillAsk { drill: Drill; group?: DrillGroup; value?: string; ti
 /** The rows behind a figure, read a page at a time. */
 const DRILL_PAGE = 100;
 
-const standingTone: Record<Standing, 'accent' | 'warn' | 'good' | 'neutral'> = { new: 'accent', reopened: 'warn', still_open: 'neutral', resolved: 'good' };
+const standingTone: Record<Standing, 'accent' | 'warn' | 'good' | 'neutral'> = { new: 'accent', reopened: 'warn', still_open: 'neutral', resolved: 'neutral' };
 
 /**
  * The rows behind a figure, as the file had them: its row number, every column, the earlier amount, and its case. They
@@ -43,7 +43,7 @@ export function DrillDialog({ ask, q, onClose }: { ask: DrillAsk; q: api.ErrorCo
   const d = pages[0];
   const list = useMemo(() => pages.flatMap((p) => p.rows), [pages]);
   const headers = useMemo(() => [...new Set(pages.flatMap((p) => p.headers))], [pages]);
-  const earlier = ask.drill === 'resolved' || ask.drill === 'before';
+  const earlier = ask.drill === 'resolved' || ask.drill === 'missing' || ask.drill === 'source_closed' || ask.drill === 'before';
   const body = useRef<HTMLDivElement>(null);
   const firstNew = useRef<number | null>(null);
   useEffect(() => {
@@ -91,7 +91,7 @@ function DrillLine({ row, headers, earlier }: { row: DrillRow; headers: string[]
       <RowHead>
         <span className="fig font-medium text-ink">{row.identifier}</span>
         <span className="mt-0.5 flex flex-wrap gap-1">
-          {row.standing ? <Badge tone={standingTone[row.standing]}>{STANDING_LABELS[row.standing].label}</Badge> : null}
+          {row.standing ? <Badge tone={standingTone[row.standing]}>{row.exit ? (row.exit === 'missing' ? 'Missing from file' : 'Source marked closed') : STANDING_LABELS[row.standing].label}</Badge> : null}
           {row.flags.map((fl: ChangeFlag) => <Badge key={fl} tone="neutral">{FLAG_LABELS[fl].label}</Badge>)}
         </span>
         <details className="mt-1 text-xs" onToggle={(e) => setOpen(e.currentTarget.open)}>

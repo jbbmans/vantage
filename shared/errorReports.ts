@@ -65,7 +65,7 @@ export const normalStatus = (s: string | null | undefined) => (s ?? '').trim().t
 
 /**
  * Statuses that close a row unless the uploader says otherwise. A report that lists only open errors needs none: a row
- * that is no longer on the report is resolved.
+ * that leaves the open list needs separate review. The wire key resolved is retained for older clients.
  */
 export const CLOSED_WORDS: readonly string[] = [
   'closed', 'resolved', 'cleared', 'complete', 'completed', 'corrected', 'done', 'fixed', 'cancelled', 'canceled',
@@ -109,7 +109,7 @@ export const STANDING_LABELS: Record<Standing, { label: string; hint: string }> 
   new: { label: 'New', hint: 'Open now, and on no report of this series up to the earlier one' },
   still_open: { label: 'Still open', hint: 'Open on both reports' },
   reopened: { label: 'Reopened', hint: 'Open now and not open on the earlier report, though it was on that report, closed, or on one before it' },
-  resolved: { label: 'Resolved', hint: 'Open on the earlier report; gone, or closed, now' },
+  resolved: { label: 'Left open list', hint: 'Missing or marked closed in the next file. Case verification is separate' },
 };
 export const FLAG_LABELS: Record<ChangeFlag, { label: string; hint: string }> = {
   amount_changed: { label: 'Amount changed', hint: 'On both reports, with an amount on both that differs' },
@@ -117,7 +117,7 @@ export const FLAG_LABELS: Record<ChangeFlag, { label: string; hint: string }> = 
   status_changed: { label: 'Status changed', hint: 'On both reports, with a different status' },
 };
 
-export interface ComparedRow { key: string; standing: Standing | null; flags: ChangeFlag[]; before: SnapshotRow | null; after: SnapshotRow | null }
+export interface ComparedRow { key: string; standing: Standing | null; exit?: 'missing' | 'source_closed'; flags: ChangeFlag[]; before: SnapshotRow | null; after: SnapshotRow | null }
 
 /**
  * Every identifier on either report, where it stands and what changed. `seen` holds every identifier on any report of the
@@ -183,7 +183,7 @@ export function daysToResolve(before: Pick<SnapshotRow, 'opened_on' | 'age_days'
  * The rows behind a figure. Each figure on the page and in the document names one, and the rows route answers it: the
  * open rows of the later report, the open rows of the earlier, a standing, a change, the persistent, the recurring.
  */
-export const DRILLS = ['open', 'before', ...STANDINGS, ...CHANGE_FLAGS, 'persistent', 'recurring'] as const;
+export const DRILLS = ['open', 'before', ...STANDINGS, ...CHANGE_FLAGS, 'persistent', 'recurring', 'missing', 'source_closed'] as const;
 export type Drill = (typeof DRILLS)[number];
 /** A group a drill may be narrowed to: the error type, the unit or office, or the Marine who holds it. */
 export const DRILL_GROUPS = ['category', 'unit', 'owner'] as const;
@@ -193,6 +193,7 @@ export const DRILL_LABELS: Record<Drill, string> = {
   open: 'Open on this report', before: 'Open on the earlier report',
   new: STANDING_LABELS.new.label, still_open: STANDING_LABELS.still_open.label, reopened: STANDING_LABELS.reopened.label, resolved: STANDING_LABELS.resolved.label,
   amount_changed: FLAG_LABELS.amount_changed.label, owner_changed: FLAG_LABELS.owner_changed.label, status_changed: FLAG_LABELS.status_changed.label,
+  missing: 'Missing from file', source_closed: 'Source marked closed',
   persistent: 'Persistent', recurring: 'Recurring',
 };
 
@@ -208,6 +209,8 @@ export function inDrill(row: ComparedRow, drill: Drill, series: { persistent: Re
   switch (drill) {
     case 'open': return Boolean(row.after && !row.after.closed);
     case 'before': return Boolean(row.before && !row.before.closed);
+    case 'missing': return row.standing === 'resolved' && !row.after;
+    case 'source_closed': return row.standing === 'resolved' && Boolean(row.after?.closed);
     case 'persistent': return Boolean(row.after && !row.after.closed) && series.persistent.has(row.key);
     case 'recurring': return Boolean(row.after && !row.after.closed) && series.recurring.has(row.key);
     case 'amount_changed': case 'owner_changed': case 'status_changed': return row.flags.includes(drill);
@@ -216,7 +219,7 @@ export function inDrill(row: ComparedRow, drill: Drill, series: { persistent: Re
 }
 
 /** The row a drill shows a compared row by: the earlier report's for what was open on it, the later's otherwise. */
-export const shownRow = (row: ComparedRow, drill: Drill): SnapshotRow => ((drill === 'resolved' || drill === 'before') ? row.before ?? row.after! : row.after ?? row.before!);
+export const shownRow = (row: ComparedRow, drill: Drill): SnapshotRow => ((drill === 'resolved' || drill === 'missing' || drill === 'source_closed' || drill === 'before') ? row.before ?? row.after! : row.after ?? row.before!);
 
 // Money
 
@@ -259,14 +262,14 @@ export interface GroupLine {
   label: string;
   open: number; open_cents: number;
   new: number; still_open: number; reopened: number;
-  resolved: number; resolved_cents: number;
+  resolved: number; resolved_cents: number; missing: number; source_closed: number;
 }
 
 export interface AgedRow { key: string; row: SnapshotRow; days: number; basis: AgeBasis }
 
 export interface ComparisonSummary {
   figures: ErrorFigure[];
-  counts: Record<Standing | ChangeFlag | 'open' | 'before' | 'persistent' | 'recurring', number>;
+  counts: Record<Drill, number>;
   ages: { average: number | null; oldest: number | null; basis: Partial<Record<AgeBasis, number>> };
   oldest: AgedRow[];
 }
@@ -304,7 +307,7 @@ export function summarize(compared: readonly ComparedRow[], at: { before: string
   for (const a of aged) basis[a.basis] = (basis[a.basis] ?? 0) + 1;
   const average = aged.length ? round1(aged.reduce((n, a) => n + a.days, 0) / aged.length) : null;
 
-  const open = (id: Drill, label: string, hint?: string): ErrorFigure => ({ id, label, kind: 'count', value: counts[id], cents: id === 'resolved' || id === 'before' ? before(sets[id]) : after(sets[id]), drill: id, ...(hint ? { hint } : {}) });
+  const open = (id: Drill, label: string, hint?: string): ErrorFigure => ({ id, label, kind: 'count', value: counts[id], cents: id === 'resolved' || id === 'missing' || id === 'source_closed' || id === 'before' ? before(sets[id]) : after(sets[id]), drill: id, ...(hint ? { hint } : {}) });
   const figures: ErrorFigure[] = [open('open', 'Open', 'Open on this report: its count and dollar value')];
   if (at.before) {
     const compared2 = at.before;
@@ -317,13 +320,15 @@ export function summarize(compared: readonly ComparedRow[], at: { before: string
       open('still_open', STANDING_LABELS.still_open.label, STANDING_LABELS.still_open.hint),
       open('reopened', STANDING_LABELS.reopened.label, STANDING_LABELS.reopened.hint),
       open('resolved', STANDING_LABELS.resolved.label, `${STANDING_LABELS.resolved.hint}. Valued as the earlier report had it`),
+      open('missing', 'Missing from file', 'Previously open, now absent. Check file scope and follow up.'),
+      open('source_closed', 'Source marked closed', 'The filing rules classified the new status as closed. Check case evidence separately.'),
       { id: 'amount_changed', label: FLAG_LABELS.amount_changed.label, kind: 'count', value: counts.amount_changed, cents: changedBy, drill: 'amount_changed', hint: 'The dollar figure is the net change, of amounts read on both reports' },
       { id: 'owner_changed', label: FLAG_LABELS.owner_changed.label, kind: 'count', value: counts.owner_changed, cents: after(sets.owner_changed), drill: 'owner_changed', hint: FLAG_LABELS.owner_changed.hint },
       { id: 'status_changed', label: FLAG_LABELS.status_changed.label, kind: 'count', value: counts.status_changed, cents: after(sets.status_changed), drill: 'status_changed', hint: FLAG_LABELS.status_changed.hint },
-      { id: 'resolution_rate', label: 'Resolution rate', kind: 'percent', value: counts.before ? round1((counts.resolved / counts.before) * 100) : null, drill: 'resolved', hint: 'Resolved, of those open on the earlier report' },
-      { id: 'value_resolved', label: 'Value resolved', kind: 'money', value: before(sets.resolved), drill: 'resolved', hint: 'The dollar value of the resolved, as the earlier report had it' },
-      { id: 'velocity', label: 'Resolved a week', kind: 'rate', value: days > 0 ? round1((counts.resolved * 7) / days) : null, drill: 'resolved', hint: `Resolved between the two reports, ${days} day${days === 1 ? '' : 's'} apart` },
-      { id: 'days_to_resolve', label: 'Days to resolve', kind: 'days', value: toResolve.length ? round1(toResolve.reduce((n, d) => n + d, 0) / toResolve.length) : null, drill: 'resolved', hint: 'Average, for those resolved, from when each was opened' },
+      { id: 'resolution_rate', label: 'Share leaving open list', kind: 'percent', value: counts.before ? round1((counts.resolved / counts.before) * 100) : null, drill: 'resolved', hint: 'Missing or marked closed as a share of previously open rows' },
+      { id: 'value_resolved', label: 'Prior value off list', kind: 'money', value: before(sets.resolved), drill: 'resolved', hint: 'Earlier value of missing and source-closed lines. No recovery is implied.' },
+      { id: 'velocity', label: 'Off list per week', kind: 'rate', value: days > 0 ? round1((counts.resolved * 7) / days) : null, drill: 'resolved', hint: `Left the open list between reports, ${days} day${days === 1 ? '' : 's'} apart` },
+      { id: 'days_to_resolve', label: 'Age at exit report', kind: 'days', value: toResolve.length ? round1(toResolve.reduce((n, d) => n + d, 0) / toResolve.length) : null, drill: 'resolved', hint: 'Average age at the first comparison date off the open list' },
     );
   }
   figures.push(
@@ -347,11 +352,11 @@ export function groupLines(compared: readonly ComparedRow[], group: DrillGroup, 
     const value = groupValue(row, group);
     let line = lines.get(value);
     if (!line) {
-      line = { value, label: labelOf(row, value), open: 0, open_cents: 0, new: 0, still_open: 0, reopened: 0, resolved: 0, resolved_cents: 0 };
+      line = { value, label: labelOf(row, value), open: 0, open_cents: 0, new: 0, still_open: 0, reopened: 0, resolved: 0, resolved_cents: 0, missing: 0, source_closed: 0 };
       lines.set(value, line);
     }
     if (isOpen(r.after)) { line.open += 1; line.open_cents += r.after.amount_cents ?? 0; }
-    if (r.standing === 'resolved') { line.resolved += 1; line.resolved_cents += r.before?.amount_cents ?? 0; }
+    if (r.standing === 'resolved') { line[r.after ? 'source_closed' : 'missing'] += 1; line.resolved += 1; line.resolved_cents += r.before?.amount_cents ?? 0; }
     else if (r.standing) line[r.standing] += 1;
   }
   return [...lines.values()].sort((a, b) => b.open - a.open || b.open_cents - a.open_cents || b.resolved - a.resolved || a.label.localeCompare(b.label));
@@ -449,7 +454,7 @@ export interface SeriesHistory {
 /** Every identifier open on either report, where it stands and what changed: the comparison's table, for the report center. */
 export interface ChangeLine {
   identifier: string; reference: string | null; description: string | null; category: string | null; unit: string | null;
-  owner: string | null; marine: string | null; status: string | null; standing: Standing | null; flags: ChangeFlag[];
+  owner: string | null; marine: string | null; status: string | null; standing: Standing | null; exit?: 'missing' | 'source_closed'; flags: ChangeFlag[];
   before_cents: number | null; after_cents: number | null; age_days: number | null;
 }
 
@@ -458,7 +463,7 @@ export interface DrillRow {
   key: string; identifier: string; filename: string; as_of: string; source_row: number;
   reference: string | null; description: string | null; category: string | null; unit: string | null; owner: string | null; marine: string | null;
   status: string | null; closed: boolean; amount_cents: number | null; before_amount_cents: number | null; opened_on: string | null;
-  age_days: number | null; age_basis: AgeBasis | null; standing: Standing | null; flags: ChangeFlag[]; data: Record<string, string>; case_id: string | null;
+  age_days: number | null; age_basis: AgeBasis | null; standing: Standing | null; exit?: 'missing' | 'source_closed'; flags: ChangeFlag[]; data: Record<string, string>; case_id: string | null;
 }
 
 /**

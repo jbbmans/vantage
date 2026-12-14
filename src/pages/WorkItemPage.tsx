@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, GitBranch, Info, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { personName } from '@/components/work';
@@ -26,6 +26,8 @@ import { StageDialog } from './workItem/StageDialog';
 const toCaseEvents = (events: CaseEventView[]): CaseEvent[] => events.map((e, i) => ({ id: e.id, kind: e.kind, actor_id: e.actor_id, occurred_at: e.occurred_at, supersedes_id: e.supersedes_id, seq: i, body: { ...e.body, step: e.step ?? undefined } }));
 
 export default function WorkItemPage() {
+  const fromDesk = useLocation().state?.fromDesk === true;
+  const goBack = useNavigate();
   const {
     id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run,
   } = useWorkItemPage();
@@ -65,7 +67,7 @@ export default function WorkItemPage() {
 
   return (
     <div className="page">
-      <Link to="/work" className="mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />Work</Link>
+      {fromDesk ? <button type="button" className="link mb-4 inline-flex items-center gap-1 text-sm" onClick={() => goBack(-1)}><ArrowLeft size={16} />Back to financial cases</button> : <Link to="/work" className="mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />Work</Link>}
 
       <CaseHeader project={project} item={item} procedure={procedure} c={c} id={id} closed={closed} holding={holding} holder={holder} busy={busy} run={run}
         setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} />

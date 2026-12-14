@@ -7,12 +7,12 @@ export const SITE = {
   name: 'Vantage',
   alternateName: 'VANTAGE USMC',
   /** Under 60 characters, so results show it whole. */
-  title: 'VANTAGE USMC | Marine Performance & JEPES/FITREP Input',
+  title: 'Vantage | Financial casework for Marines',
   /** Under 160 characters for the same reason. */
-  description: 'Vantage helps Marines and their leaders track work, performance records, readiness and goals, and build JEPES and FITREP input from traceable evidence.',
+  description: 'Review financial exceptions, assign cases, verify evidence and prepare section reports. Explore the workflow with synthetic data.',
   imageAlt: 'The Vantage mark beside the words Performance, Productivity, Readiness',
   /** The date the public page last changed in substance. The sitemap reports it; bump it when the page does. */
-  updated: '2026-12-10',
+  updated: '2026-12-14',
 } as const;
 
 export const FAQS: ReadonlyArray<readonly [string, string]> = [

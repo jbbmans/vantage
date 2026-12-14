@@ -28,7 +28,7 @@ export function useImportWizard() {
   const postable = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   const [unitId, setUnitId] = useState(postable.some((m) => m.unit_id === identity?.homeUnitId) ? identity!.homeUnitId! : '');
   const [procedure, setProcedure] = useState('none');
-  const [runKey] = useState(() => `import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const [runKey, setRunKey] = useState('');
   const openedAt = useRef(0);
   const stepRef = useRef<Step>('file');
   const finished = useRef(false);
@@ -106,6 +106,7 @@ export function useImportWizard() {
     setBusy(true);
     try {
       const result = await api.previewImport(plan());
+      setRunKey(crypto.randomUUID());
       setPreview(result);
       setStep('preview');
       track('import.previewed', {
@@ -122,11 +123,13 @@ export function useImportWizard() {
   const run = async () => {
     setBusy(true);
     try {
-      const result = await api.runImport(plan(), runKey);
+      if (!preview?.preview_token) { setStep('mapping'); return; }
+      const result = await api.runImport({ ...plan(), preview_token: preview.preview_token }, runKey);
       finished.current = true;
       setJob(result);
       setStep('done');
     } catch (e) {
+      if ((e as { status?: number }).status === 409) { setPreview(null); setStep('mapping'); }
       track('import.abandoned', { state: 'save_failed' }, { form_ms: Date.now() - openedAt.current });
       toast.error(api.errorText(e));
     }

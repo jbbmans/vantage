@@ -1,3 +1,4 @@
+import { EXCEPTION_SHEET } from '../../../shared/evaluationSamples';
 import { Upload } from 'lucide-react';
 import { Field, Select, Skeleton } from '@/components/ui/primitives';
 import type { useImportWizard } from './useImportWizard';
@@ -15,7 +16,7 @@ export function FileStep({ postable, unitId, setUnitId, fileInput, busy, pick, i
           />
         </Field>
       )}
-      <button
+      {!identity?.demo && <><button
         type="button"
         onClick={() => fileInput.current?.click()}
         className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface-2 px-6 py-10 text-center transition-colors hover:border-accent"
@@ -29,11 +30,18 @@ export function FileStep({ postable, unitId, setUnitId, fileInput, busy, pick, i
         ref={fileInput} type="file" className="sr-only" aria-label="Spreadsheet to import" tabIndex={-1} aria-hidden="true"
         accept=".xlsx,.xlsm,.csv,.tsv,.txt"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ''; }}
-      />
+      /></>}
       {identity?.demo && (
-        <p className="text-sm text-ink-2">
-          No spreadsheet to hand? <button type="button" className="link" disabled={busy} onClick={takeSample}>Use the synthetic sample sheet</button>: ten unmatched transactions, the way a tasker arrives.
-        </p>
+        <div className="space-y-3">
+          <p className="text-sm font-medium text-ink">Choose a synthetic file. Keep real financial and personal data off this server.</p>
+          <button type="button" className="block w-full rounded-lg border border-line p-4 text-left hover:border-accent" disabled={busy} onClick={takeSample}>
+            <strong className="block text-accent">Use the synthetic sample sheet</strong>Ten unmatched transactions for the work queue.
+          </button>
+          <button type="button" className="block w-full rounded-lg border border-line p-4 text-left hover:border-accent" disabled={busy}
+            onClick={() => pick(new File([EXCEPTION_SHEET], 'Synthetic-checks.csv', { type: 'text/csv' }))}>
+            <strong className="block text-accent">Test row validation</strong>Five rows with an invalid date, a fractional cent, a repeated key and a zero balance. Expect two accepted and three held on the first run.
+          </button>
+        </div>
       )}
       <p className="text-xs text-ink-3">
         Macros are never run. Formulas are read as the value the spreadsheet saved, never recalculated. Links to other files are not followed.

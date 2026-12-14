@@ -94,7 +94,8 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
       </Panel>
 
       <section aria-labelledby="figures-heading" className="space-y-2">
-        <h2 id="figures-heading" className="text-md font-semibold text-ink">{r.before ? `${day(r.after.as_of)} against ${day(r.before.as_of)}` : `The report of ${day(r.after.as_of)}`}</h2>
+        {r.before && <p className="rounded-md border border-line bg-surface-2 p-3 text-sm">Left open list = missing from file + source marked closed. Verify outcomes against evidence in the case record before reporting a closure.</p>}
+        <h2 id="figures-heading"  className="text-md font-semibold text-ink">{r.before ? `${day(r.after.as_of)} against ${day(r.before.as_of)}` : `The report of ${day(r.after.as_of)}`}</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
           {r.summary.figures.map((f) => (
             <FigureCard key={f.id} figure={f} disabled={!f.drill || f.value == null || count(f.drill) === 0}
@@ -109,7 +110,7 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
           {!lines.length ? <p className="px-4 py-6 text-sm text-ink-3">Nothing is open on either report.</p> : (
             <Table label="By error type, unit and Marine" minWidth={r.before ? 720 : 360} head={<>
               <th scope="col">{GROUPS.find((g) => g.value === group)?.label}</th><th scope="col" className="text-right">Open</th><th scope="col" className="text-right">Value open</th>
-              {r.before ? <><th scope="col" className="text-right">New</th><th scope="col" className="text-right">Still open</th><th scope="col" className="text-right">Reopened</th><th scope="col" className="text-right">Resolved</th><th scope="col" className="text-right">Value resolved</th></> : null}
+              {r.before ? <><th scope="col" className="text-right">New</th><th scope="col" className="text-right">Still open</th><th scope="col" className="text-right">Reopened</th><th scope="col" className="text-right">Missing</th><th scope="col" className="text-right">Source closed</th><th scope="col" className="text-right">Prior value off list</th></> : null}
             </>}>
               {lines.map((l) => {
                 const cell = (d: Drill, n: number) => (
@@ -122,7 +123,7 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
                     <RowHead className={cn(!l.value && 'text-ink-3')}>{l.label}</RowHead>
                     {cell('open', l.open)}
                     <td className="fig text-right">{formatCents(l.open_cents)}</td>
-                    {r.before ? <>{cell('new', l.new)}{cell('still_open', l.still_open)}{cell('reopened', l.reopened)}{cell('resolved', l.resolved)}<td className="fig text-right">{formatCents(l.resolved_cents)}</td></> : null}
+                    {r.before ? <>{cell('new', l.new)}{cell('still_open', l.still_open)}{cell('reopened', l.reopened)}{cell('missing', l.missing)}{cell('source_closed', l.source_closed)}<td className="fig text-right">{formatCents(l.resolved_cents)}</td></> : null}
                   </tr>
                 );
               })}

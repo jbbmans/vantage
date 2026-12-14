@@ -1,8 +1,10 @@
+import { DESK_FILTERS } from '../../shared/api/work.ts';
+import { zonedDay } from '../lib/clock.ts';
 import { Router } from 'express';
 import express from 'express';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { forbidden, notFound } from '../lib/errors.ts';
+import { forbidden, notFound, HttpError } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { audit } from '../services/audit.ts';
@@ -33,6 +35,8 @@ import { limitOf } from '../services/limits.ts';
 import type { BulkWorkResponse, HandoffCandidate } from '../../shared/bulkWork.ts';
 import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../shared/caseView.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
+import { sampleSheet } from '../services/demo.ts';
+import { EXCEPTION_SHEET } from '../../shared/evaluationSamples.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import type {
   CaseEntryResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
@@ -63,6 +67,10 @@ workRouter.post('/sources', uploadBody, wrap(async (req, res) => {
   const unitId = req.get('x-unit-id') ? String(req.get('x-unit-id')) : null;
   const visibility = req.get('x-visibility') === 'private' ? 'private' : 'unit';
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (req.ctx.config.accessMode === 'demo' && process.env.VANTAGE_EVALUATION === '1') {
+    const example = buffer.equals(Buffer.from(EXCEPTION_SHEET)) || buffer.equals(Buffer.from(sampleSheet()));
+    if (!example) throw new HttpError(403, 'Only the two built-in sample sheets are accepted here.', 'evaluation_file');
+  }
   const row = await uploadSource(req.ctx, req.user, scope, scannerFor({ clamd: req.ctx.config.intake.clamd, command: req.ctx.config.intake.scannerCommand }), {
     filename, contentType: String(req.get('content-type') || 'application/octet-stream'), buffer, unitId, visibility,
   }, req.sessionId);
@@ -114,7 +122,7 @@ workRouter.post('/imports', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const { plan, sourceId } = planFrom(req.body);
   const key = req.get('idempotency-key') ? String(req.get('idempotency-key')).slice(0, 120) : null;
-  const job = runImport(req.ctx, req.user, scope, plan, sourceId, key);
+  const job = runImport(req.ctx, req.user, scope, plan, sourceId, key, req.body.preview_token);
   audit(req.ctx, { actor_id: req.user.id, action: 'run_import', entity: 'import_jobs', entity_id: job.id, unit_id: job.unit_id, detail: `${job.inserted_rows} new, ${job.updated_rows} updated, ${job.unchanged_rows} unchanged, ${job.rejected_rows} rejected`, ip: clientIp(req) });
   res.status(201).json(job satisfies ImportJobResult);
 }));
@@ -135,6 +143,7 @@ const listSchema = z.object({
   state: z.enum(WORK_STATES).optional(),
   stage: z.enum(STAGES).optional(),
   active: z.enum(['1', 'true']).optional(),
+  desk: z.enum(DESK_FILTERS).optional(),
   claimed: z.enum(['me', 'anyone', 'nobody']).optional(),
   q: z.string().max(200).optional(),
   project_id: z.string().max(64).optional(),
@@ -151,8 +160,10 @@ workRouter.get('/items', wrap((req, res) => {
   const q = parse(listSchema, req.query);
   const scope = scopeFor(req.ctx, req.user, req);
   res.json(listItems(req.ctx, req.user, scope, {
-    unitId: q.unit_id ?? null, state: q.state ?? null, stage: q.stage ?? null, active: Boolean(q.active), claimed: q.claimed ?? null, q: q.q ?? null, projectId: q.project_id ?? null,
+    unitId: q.unit_id ?? null, state: q.state ?? null, stage: q.stage ?? null, active: Boolean(q.active || q.desk), claimed: q.claimed ?? null, q: q.q ?? null, projectId: q.project_id ?? null,
     procedure: q.procedure ?? null,
+    sharedOnly: Boolean(q.desk),
+    desk: q.desk ? { filter: q.desk, day: zonedDay(zoneOf(req.ctx, req.user)) } : undefined,
     dueBefore: q.due_before ?? null, sort: q.sort ?? null, direction: q.direction, limit: q.limit, offset: q.offset, diagnose: true,
   }) satisfies WorkItemList);
 }));

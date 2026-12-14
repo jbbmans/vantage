@@ -75,13 +75,13 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
                 <Field label={trackMeta(track).areaLabel}><Select value={mapAreaToTrack(record!.eval_area, track)} onValueChange={set('eval_area')} options={areaOptions(track)} /></Field>
                 <Field label="Result" hint="the so-what"><Input value={record!.result} onChange={setEvent('result')} placeholder="cleared the aged backlog" /></Field>
               </div>
-              <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-3 flex items-center gap-1 text-xs text-ink-3 hover:text-ink"><ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} />{expanded ? 'Fewer fields' : 'Organization, system, notes, visibility'}</button>
+                  <div className="mt-3"><VisibilityPicker value={record!.visibility} unitId={record!.unit_id} onChange={(v) => setOverrides((o) => ({ ...o, ...v }))} /></div>
+              <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-3 flex items-center gap-1 text-xs text-ink-3 hover:text-ink"><ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} />{expanded ? 'Fewer fields' : 'Organization, system, notes'}</button>
               {expanded && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Organization"><Input value={record!.organization} onChange={setEvent('organization')} placeholder="G-8" /></Field>
                   <Field label="System"><Input value={record!.system} onChange={setEvent('system')} placeholder="DAI" /></Field>
                   <div className="sm:col-span-2"><Field label="Notes"><Textarea rows={2} value={record!.notes} onChange={setEvent('notes')} /></Field></div>
-                  <div className="sm:col-span-2"><VisibilityPicker value={record!.visibility} unitId={record!.unit_id} onChange={(v) => setOverrides((o) => ({ ...o, ...v }))} /></div>
                 </div>
               )}
             </div>

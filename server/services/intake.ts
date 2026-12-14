@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { databaseRoom } from '../db/size.ts';
 import type { AppContext, SessionUser } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
@@ -28,7 +28,7 @@ import type {
   ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
 } from '../../shared/api/work.ts';
 import type { Rejection } from '../../shared/api/common.ts';
-import { roundMoney } from '../../shared/money.ts';
+import { parseSheetMoney } from '../../shared/money.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
@@ -383,11 +383,20 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
 
     const title = (fields.title || keyParts.join(' / ')).slice(0, 300);
     const state = fields.state ? (STATE_WORDS[fields.state.toLowerCase()] || (VALID_STATES.has(fields.state) ? fields.state : 'open')) : 'open';
-    const amount = fields.amount ? roundMoney(parseNumber(fields.amount)) : null;
-    if (fields.amount && amount == null) rejections.push({ source_row: sourceRow, value: fields.amount, reason: 'The amount on this row is not a number Vantage can read. It was imported without a value.' });
+    const parsed = fields.amount ? parseSheetMoney(fields.amount) : null;
+    const amount = parsed?.ok ? parsed.cents / 100 : null;
     const quantity = fields.quantity ? parseNumber(fields.quantity) : null;
     const dueDate = fields.due_date ? parseDate(fields.due_date) : null;
-    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, reason: 'The due date on this row is not a date Vantage can read. It was imported without one.' });
+    const issues: string[] = [];
+    if (parsed && !parsed.ok) issues.push(`Amount “${fields.amount!.slice(0, 72)}”. ${parsed.error}`);
+    if (parsed?.ok && (amount == null || Math.round(amount * 100) !== parsed.cents))
+      issues.push('Amount exceeds the precision of the case ledger.');
+    if (fields.due_date && !dueDate) issues.push(`Due date “${fields.due_date.slice(0, 72)}”. Enter a valid calendar date.`);
+    if (fields.quantity && quantity == null) issues.push('Quantity must be a number.');
+    if (issues.length) {
+      rejections.push({ source_row: sourceRow, value: keyParts.join(' / ').slice(0, 160), reason: issues.join(' ') });
+      continue;
+    }
 
     const normalized: Omit<NormalizedRow, 'row_hash'> = {
       source_row: sourceRow,
@@ -447,16 +456,18 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
   const raw = sheetRows(ctx, source, plan.sheet_name);
   const { rows, rejections, headers } = normalizeRows(raw, plan);
 
-  const existing = plan.visibility === 'private'
-    ? ctx.db.prepare(
-      `SELECT id, natural_key, row_hash, title, reference, due_date, amount, amount_type, quantity, unit_label, state, claimed_by, data
-         FROM work_items WHERE owner_id = ? AND visibility = 'private' AND unit_id IS ? AND deleted_at IS NULL`
-    ).all(user.id, plan.unit_id) as Array<Record<string, unknown>>
-    : ctx.db.prepare(
-      `SELECT id, natural_key, row_hash, title, reference, due_date, amount, amount_type, quantity, unit_label, state, claimed_by, data
-         FROM work_items WHERE unit_id IS ? AND visibility = 'unit' AND deleted_at IS NULL`
-    ).all(plan.unit_id) as Array<Record<string, unknown>>;
-  const byKey = new Map(existing.map((e) => [String(e.natural_key), e]));
+  // Read only this file's identifiers. Bound SQL variables and keep private and shared matches disjoint.
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (let start = 0; start < rows.length; start += 400) {
+    const keys = rows.slice(start, start + 400).map((r) => r.natural_key);
+    const own = plan.visibility === 'private';
+    const existing = ctx.db.prepare(
+      `SELECT id, natural_key, row_hash, title, reference, due_date, amount, amount_type, quantity, unit_label, state, claimed_by, data, version
+       FROM work_items WHERE unit_id IS ? AND visibility = ? AND deleted_at IS NULL ${own ? 'AND owner_id = ?' : ''}
+       AND natural_key IN (${keys.map(() => '?').join(',')})`
+    ).all(plan.unit_id, plan.visibility, ...(own ? [user.id] : []), ...keys) as Array<Record<string, unknown>>;
+    for (const e of existing) byKey.set(String(e.natural_key), e);
+  }
 
   const willInsert: NormalizedRow[] = [];
   const willUpdate: PreviewResult['will_update'] = [];
@@ -488,7 +499,14 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
   const readings = readRows(willInsert, plan, source.filename, zonedDay(zoneOf(ctx, user)));
 
   return {
-    headers, sheet_name: plan.sheet_name, total_rows: rows.length,
+    preview_token: createHmac('sha256', ctx.config.secret).update(JSON.stringify([
+      'intake-v2', user.id, sourceId, source.sha256, plan, procedures, readings, rejections,
+      rows.map((r) => {
+        const match = byKey.get(r.natural_key);
+        return [r.row_hash, match?.id, match?.version, match?.row_hash, match?.claimed_by];
+      }),
+    ])).digest('hex'),
+    headers, sheet_name: plan.sheet_name, total_rows: willInsert.length + willUpdate.length + unchanged + rejections.length,
     will_insert: willInsert, will_update: willUpdate, unchanged, rejections, readings,
     notes: JSON.parse(source.notes || '[]'),
     ...(plan.procedure ? { procedures } : {}),
@@ -502,13 +520,27 @@ export function runImport(
   requested: ImportPlan,
   sourceId: string,
   idempotencyKey: string | null,
+  token?: string,
 ): ImportJobResult {
   const plan = placed(requested);
   if (idempotencyKey) {
     const prior = ctx.db.prepare('SELECT * FROM import_jobs WHERE idempotency_key = ?').get(`${user.id}:${idempotencyKey}`) as ImportJobRow | undefined;
-    if (prior) return prior;
+    if (prior) {
+      if (prior.source_file_id !== sourceId || prior.visibility !== plan.visibility || prior.unit_id !== plan.unit_id ||
+          prior.sheet_name !== plan.sheet_name || prior.mapping !== JSON.stringify(plan.mapping) ||
+          prior.header_row !== plan.header_row || prior.key_columns !== JSON.stringify(plan.key_columns))
+        throw conflict('This receipt belongs to a different import. Start a new preview.', 'import_retry_mismatch');
+      if (prior.status !== 'completed') throw conflict('The earlier attempt did not finish. Preview again.', 'import_stale');
+      readableSource(ctx, user, scope, sourceId);
+      return prior;
+    }
   }
   const preview = previewImport(ctx, user, scope, plan, sourceId);
+  // Direct development clients can still exercise a single-step import. Hosted previews and MCEN require review.
+  if ((token !== undefined || ctx.config.deployment.profile === 'mcen' || ctx.config.accessMode === 'demo') &&
+      token !== preview.preview_token) {
+    throw conflict('The file, mapping or a case changed. Preview again before importing.', 'import_stale');
+  }
   const jobId = newId();
   const at = now();
 
@@ -518,7 +550,7 @@ export function runImport(
   ).run(
     jobId, sourceId, user.id, plan.unit_id, plan.visibility, plan.sheet_name, plan.header_row,
     JSON.stringify(plan.mapping), JSON.stringify(plan.key_columns),
-    preview.total_rows, JSON.stringify(preview.rejections.slice(0, 500)),
+    preview.total_rows, JSON.stringify(preview.rejections.map((r) => ({ ...r, value: r.value?.slice(0, 160) }))),
     idempotencyKey ? `${user.id}:${idempotencyKey}` : null, at, at, at,
   );
 
@@ -542,8 +574,9 @@ export function runImport(
     ctx.db.transaction(() => {
       for (const row of preview.will_insert) {
         const itemId = newId();
-        insert.run(itemId, plan.unit_id, user.id, plan.visibility, sourceId, jobId, row.natural_key, row.row_hash, row.source_row,
+        const added = insert.run(itemId, plan.unit_id, user.id, plan.visibility, sourceId, jobId, row.natural_key, row.row_hash, row.source_row,
           row.title, row.reference, row.due_date, row.amount, row.amount_type, row.quantity, row.unit_label, row.state, JSON.stringify(row.data), at, at);
+        if (added.changes !== 1) throw conflict('A case could not be inserted. Preview again.', 'import_stale');
         setStage.run(STATE_TO_STAGE[row.state] || 'not_started', itemId);
         appendEvent(ctx, { item: { id: itemId, unit_id: plan.unit_id }, actorId: user.id, kind: 'created', body: { origin: 'import', import_job_id: jobId, source_row: row.source_row } });
         // A row that comes in closed takes no procedure: it would have to be reopened first, and refusing it would refuse the import.
@@ -554,7 +587,8 @@ export function runImport(
         const changed = update.run(row.row_hash, row.source_row, row.title, row.reference, row.due_date, row.amount, row.amount_type,
           row.quantity, row.unit_label, JSON.stringify(row.data), jobId, sourceId, at, at, row.existing_id,
           plan.unit_id, plan.visibility, user.id).changes;
-        if (changed) reviseCase(ctx, user, row, plan, jobId);
+        if (changed !== 1) throw conflict('A target case changed. Preview again.', 'import_stale');
+        reviseCase(ctx, user, row, plan, jobId);
       }
       ctx.db.prepare(
         `UPDATE import_jobs SET status = 'completed', processed_rows = ?, inserted_rows = ?, updated_rows = ?, unchanged_rows = ?, rejected_rows = ?, finished_at = ?, updated_at = ? WHERE id = ?`

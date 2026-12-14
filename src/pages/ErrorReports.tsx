@@ -45,7 +45,7 @@ export default function ErrorReports() {
   const startFiling = (t = typeId) => setFiling({ unitId: filingUnits.some((u) => u.id === unitId) ? unitId : filingUnits[0]?.id ?? unitId, typeId: t });
   const canFile = Boolean(overview.data?.can.file || filingUnits.length);
 
-  const lede = 'The error reports your units are sent, each filed as it stood on its day and kept as filed, then compared report to report: what is new, still open, back or resolved, and every figure opens the rows behind it.';
+  const lede = 'The error reports your units are sent, each filed as it stood on its day and kept as filed, then compared report to report: what is new, still open, back or off the open list, and every figure opens the rows behind it.';
   if (!unitId) {
     return <PageShell eyebrow={place.group} title="Error reports" lede={lede}><div className="card"><EmptyState icon={FileWarning} title="No unit to show" description="Error reports are filed for a unit. Join one, or ask a leader to add you." /></div></PageShell>;
   }

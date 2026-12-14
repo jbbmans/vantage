@@ -30,9 +30,9 @@ export function PreviewStep({ preview, asOf, busy, closed, toggleClosed }: Pick<
         ) : <p className="text-sm text-ink-2">No report of this series stands on an earlier day, so this one starts it: the next is compared with it.</p>}
         <fieldset aria-busy={busy || undefined}>
           <legend className="mb-1 text-base font-medium text-ink">Which statuses mean closed</legend>
-          {!preview.statuses.length ? <p className="text-sm text-ink-3">No column holds a status, so every row is open. An error gone from the next report is resolved.</p> : (
+          {!preview.statuses.length ? <p className="text-sm text-ink-3">No column holds a status, so every row is open. Missing rows will need separate review.</p> : (
             <>
-              <p className="mb-2 text-xs text-ink-3">A row with a ticked status is closed: it is not counted open, and an error open before and closed now is resolved. The next report of the series starts with these.</p>
+              <p className="mb-2 text-xs text-ink-3">Selected statuses count as closed in the file only. Verify case outcomes separately. The next report starts with these settings.</p>
               <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                 {preview.statuses.map((s) => (
                   <li key={s.status}><label className="flex items-center gap-2 text-sm text-ink-2">

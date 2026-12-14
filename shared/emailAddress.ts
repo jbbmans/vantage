@@ -24,6 +24,13 @@ export function plainDomain(raw: string): string | null {
   if (!/\p{L}/u.test(labels.at(-1)!)) return null;
   let host: string;
   try { host = new URL(`http://${written}/`).hostname; } catch { return null; }
+  // Some runtimes fast-path an all-ASCII URL without validating ACE labels. A Unicode witness label
+  // forces IDNA processing of the same domain. Validate each label separately to respect DNS length limits.
+  for (const label of labels) if (label.startsWith('xn--')) {
+    try {
+      if (new URL('http://' + label + '.é/').hostname !== label + '.xn--9ca') return null;
+    } catch { return null; }
+  }
   if (ASCII.test(written)) return host === written ? host : null;
   // An international name: its ASCII form label for label, each within the wire limit.
   const ascii = host.split('.');

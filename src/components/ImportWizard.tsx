@@ -36,7 +36,7 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
         step === 'file' ? <Button variant="ghost" onClick={onClose}>Cancel</Button>
         : step === 'sheet' ? <><Button variant="ghost" onClick={() => setStep('file')}>Back</Button><Button variant="primary" disabled={!sheet} onClick={toMapping}>Next<ArrowRight className="h-4 w-4" /></Button></>
         : step === 'mapping' ? <><Button variant="ghost" onClick={() => setStep('sheet')}>Back</Button><Button variant="primary" loading={busy} disabled={!keyColumn} onClick={runPreview}>Preview<ArrowRight className="h-4 w-4" /></Button></>
-        : step === 'preview' ? <><Button variant="ghost" onClick={() => setStep('mapping')}>Back</Button><Button variant="primary" loading={busy} onClick={run}><Check className="h-4 w-4" />Import {formatNumber((preview?.will_insert.length || 0) + (preview?.will_update.length || 0))} rows</Button></>
+        : step === 'preview' ? <><Button variant="ghost" onClick={() => setStep('mapping')}>Back</Button><Button variant="primary" loading={busy} disabled={!preview || !(preview.will_insert.length + preview.will_update.length)} onClick={run}><Check className="h-4 w-4" />Import {formatNumber((preview?.will_insert.length || 0) + (preview?.will_update.length || 0))} rows</Button></>
         : <Button variant="primary" onClick={onImported}>Open the queue</Button>
       }
     >

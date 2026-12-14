@@ -44,6 +44,7 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
           )}
         </div>
       </div>
+      {procedure && <p className="mt-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink-2">Record evidence here. Submit financial actions in the source system. Vantage cannot post or approve a DAI transaction.</p>}
       <dl className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <div className="flex items-center gap-2"><dt className="sr-only">Stage</dt><dd className="flex flex-wrap items-center gap-2"><StageBadge stage={c.stage} waiting={c.waiting?.category} />{c.stage === 'resolved' && c.resolution?.self_resolved && <Badge tone="warn" title="Resolved by the person who verified its outcome. No second person checked it.">Self-resolved</Badge>}</dd></div>
         {c.waiting?.since && <div className="text-ink-3"><dt className="sr-only">Waiting</dt><dd>Waiting {elapsed(c.waiting.since)} (elapsed, not work)</dd></div>}

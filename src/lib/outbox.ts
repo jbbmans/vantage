@@ -56,7 +56,7 @@ export async function flushOutbox(send: (payload: Record<string, unknown>) => Pr
       catch (error) {
         const e = error as { status?: number; message?: string };
         if (e.status === 0 || e.status === 401) { failed += 1; break; }
-        if (e.status === 409) { await outbox.remove(item.id); sent += 1; continue; }
+        // Only a successful receipt may remove an entry. Conflicts need review.
         item.attempts += 1; item.lastError = e.message; await outbox.update(item); failed += 1;
       }
     }

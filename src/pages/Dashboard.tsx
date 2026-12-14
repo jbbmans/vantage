@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { FinanceDesk } from './dashboard/FinanceDesk';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { Button, PageHeader, Panel } from '@/components/ui/primitives';
 import { WorkRow } from '@/components/work';
@@ -37,6 +38,16 @@ const OWN_ACTIVE_GOALS: GoalListFilters = { mine: true, status: 'active' };
  * itself does not repeat it.
  */
 export default function Dashboard() {
+  const [params] = useSearchParams();
+  const { data: identity } = useIdentity();
+  const { view } = useView(identity);
+  if (identity && view && params.get('view') !== 'personal') {
+    return <FinanceDesk key={identity.user.id + view.id} identity={identity} view={view} />;
+  }
+  return <PersonalToday />;
+}
+
+function PersonalToday() {
   const navigate = useNavigate();
   const { data: identity } = useIdentity();
   const { view } = useView(identity);
@@ -105,6 +116,7 @@ export default function Dashboard() {
   return (
     <div className="page">
       <PageHeader eyebrow={`${greeting}, ${first ?? ''}`} title="Today" lede={lede}>
+        {view && <Link className="link" to="/">Financial cases</Link>}
         <Button onClick={() => navigate('/work/queue')}><Inbox className="h-4 w-4" />Find work</Button>
       </PageHeader>
 

@@ -127,7 +127,7 @@ const ACCESSIBILITY: TrustPage = {
   description: 'Vantage aims to meet WCAG 2.2 Level AA and Section 508. How it is tested, what works by keyboard, known limitations, and how to report a barrier.',
   eyebrow: 'Accessibility',
   heading: 'Usable by everyone who has to use it.',
-  lede: 'Vantage aims to conform to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, which is also the standard Section 508 points to.',
+  lede: 'Vantage aims to conform to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, a design target beyond the WCAG 2.0 Level A and AA criteria incorporated in the Revised Section 508 Standards.',
   updated: '2026-12-10',
   sections: [
     {

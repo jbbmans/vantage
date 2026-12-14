@@ -15,7 +15,7 @@ import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
-import type { WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
+import type { DeskSummary, DeskFilter, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
@@ -93,6 +93,9 @@ export interface ListOptions {
   offset?: number;
   /** Give each row a one-line reading from the case diagnoser (ADR-0022). */
   diagnose?: boolean;
+  /** Narrow a scoped query to shared cases only. */
+  sharedOnly?: boolean;
+  desk?: { filter: DeskFilter; day: string };
 }
 
 /**
@@ -123,6 +126,7 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
   where.push(`(${branches.join(' OR ')})`);
   params.push(user.id, user.id, ...readableUnits);
 
+  if (opts.sharedOnly) where.push("w.visibility = 'unit'");
   if (opts.unitId) { where.push('w.unit_id = ?'); params.push(opts.unitId); }
   if (opts.state) { where.push('w.state = ?'); params.push(opts.state); }
   if (opts.stage) { where.push('w.stage = ?'); params.push(opts.stage); }
@@ -138,6 +142,25 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     const needle = `%${opts.q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
     where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(w.natural_key) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\')");
     params.push(needle, needle, needle);
+  }
+
+  // Summary and list share authorization, scope, time zone, search and the exact same SQL predicates.
+  let desk: DeskSummary | undefined;
+  if (opts.desk) {
+    const { day, filter } = opts.desk;
+    const tests: Record<DeskFilter, [string, ...string[]]> = {
+      open: ['1'], mine: ['w.claimed_by = ?', user.id], overdue: ['w.due_date < ?', day],
+      review: ["w.stage = 'verification_required'"], blocked: ["w.stage = 'blocked'"],
+      unassigned: ['w.claimed_by IS NULL'], waiting: ["w.stage = 'waiting'"],
+    };
+    const columns = Object.entries(tests).map(([alias, [expression]]) =>
+      'COUNT(CASE WHEN ' + expression + ' THEN 1 END) AS "' + alias + '"');
+    const counts = ctx.db.prepare('SELECT ' + columns.join(', ') + ' FROM work_items w WHERE ' + where.join(' AND '))
+      .get(...Object.values(tests).flatMap(([, ...args]) => args), ...params) as DeskSummary['counts'];
+    desk = { day, counts };
+    const [condition, ...args] = tests[filter];
+    where.push(condition);
+    params.push(...args);
   }
 
   const column = SORTABLE[String(opts.sort || 'due_date')] || SORTABLE.due_date;
@@ -156,11 +179,11 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     `SELECT w.*, h.first_name || ' ' || h.last_name AS holder_name, hr.abbr AS holder_rank, p.name AS project_name
        FROM work_items w LEFT JOIN users h ON h.id = w.claimed_by LEFT JOIN ranks hr ON hr.id = h.rank_id
        LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND ${project.clause}
-      WHERE ${clause} ORDER BY (${column} IS NULL), ${column} ${direction}, w.natural_key ASC LIMIT ? OFFSET ?`
+      WHERE ${clause} ORDER BY (${column} IS NULL), ${column} ${direction}, w.natural_key ASC, w.id ASC LIMIT ? OFFSET ?`
   ).all(...project.params, ...params, limit, offset) as Array<WorkItemRow & Pick<WorkQueueEntry, 'holder_name' | 'holder_rank' | 'project_name'>>;
 
   const readings = opts.diagnose ? summariesFor(ctx, user, rows) : null;
-  return { total, held_by_me: counted.mine, limit, offset, items: rows.map((r) => (readings ? { ...hydrate(r), diagnosis: readings[r.id] ?? null } : hydrate(r))) };
+  return { total, held_by_me: counted.mine, limit, offset, ...(desk ? { desk } : {}), items: rows.map((r) => (readings ? { ...hydrate(r), diagnosis: readings[r.id] ?? null } : hydrate(r))) };
 }
 
 export function itemDetail(ctx: AppContext, user: SessionUser, scope: Scope, id: string): WorkItemDetail {

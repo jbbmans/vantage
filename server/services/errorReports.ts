@@ -585,7 +585,7 @@ export function comparisonWithChanges(ctx: AppContext, scope: Scope, q: Comparis
     return {
       identifier: identifierOf(r.key), reference: row.reference, description: row.description, category: row.category, unit: row.unit,
       owner: row.owner, marine: row.owner_user_id ? names.get(row.owner_user_id) ?? null : null, status: r.after?.status ?? r.before?.status ?? null,
-      standing: r.standing, flags: r.flags, before_cents: r.before?.amount_cents ?? null, after_cents: r.after?.amount_cents ?? null, age_days: age,
+      standing: r.standing, ...(r.standing === 'resolved' ? { exit: r.after ? 'source_closed' as const : 'missing' as const } : {}), flags: r.flags, before_cents: r.before?.amount_cents ?? null, after_cents: r.after?.amount_cents ?? null, age_days: age,
     };
   }).sort((a, b) => ORDER.indexOf(a.standing) - ORDER.indexOf(b.standing) || (b.age_days ?? -1) - (a.age_days ?? -1) || a.identifier.localeCompare(b.identifier));
   return { ...result, changes };
@@ -600,7 +600,7 @@ function comparisonOf(ctx: AppContext, c: Compared): ComparisonResult {
   const names = namesOf(ctx, c.all.flatMap((s) => [s.filed_by, s.withdrawn_by]));
   const kept = live(c.all);
   const notes = [
-    'A row is open unless its status is one the report was filed with as closed. A row on the earlier report and not on this one is resolved.',
+    'Missing and source-closed lines both leave the open list. These figures do not establish verified case closures or recovered funds.',
     'Ages run from the opened date where the report gives one, else from the age it states, else from the first report the row was open on.',
     ...(c.reader.detail ? [] : ['Figures by Marine are left out: they need opening member records in this unit.']),
   ];
@@ -684,7 +684,7 @@ export function drillRows(ctx: AppContext, user: SessionUser, scope: Scope, q: D
       reference: row.reference, description: row.description, category: row.category, unit: row.unit, owner: row.owner,
       marine: c.reader.detail && row.owner_user_id ? label(row, `user:${row.owner_user_id}`) : null,
       status: row.status, closed: row.closed, amount_cents: r.after?.amount_cents ?? null, before_amount_cents: r.before?.amount_cents ?? null,
-      opened_on: row.opened_on, age_days: age.days, age_basis: age.basis, standing: r.standing, flags: r.flags, data: {}, case_id: null,
+      opened_on: row.opened_on, age_days: age.days, age_basis: age.basis, standing: r.standing, ...(r.standing === 'resolved' ? { exit: r.after ? 'source_closed' as const : 'missing' as const } : {}), flags: r.flags, data: {}, case_id: null,
     };
     return { line, from: snapshot.id };
   }).sort(({ line: a }, { line: b }) => (b.age_days ?? -1) - (a.age_days ?? -1)
@@ -723,6 +723,6 @@ export function drillRows(ctx: AppContext, user: SessionUser, scope: Scope, q: D
     after: { id: c.after.id, as_of: c.after.as_of, filename: c.after.filename },
     before: c.before ? { id: c.before.id, as_of: c.before.as_of, filename: c.before.filename } : null,
     headers, rows: page, total: shown.length, offset, next_offset: next,
-    cents: centsOf(rows.map((r) => (q.drill === 'resolved' || q.drill === 'before' ? r.before : r.after) ?? { amount_cents: null })),
+    cents: centsOf(rows.map((r) => (q.drill === 'resolved' || q.drill === 'missing' || q.drill === 'source_closed' || q.drill === 'before' ? r.before : r.after) ?? { amount_cents: null })),
   };
 }
