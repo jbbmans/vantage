@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useReducer, useState } from 'react';
-import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import React, { Suspense, lazy, useEffect, useId, useReducer, useState } from 'react';
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, LogOut, Moon, ShieldCheck, Sun, type LucideIcon } from 'lucide-react';
 import Logo from '@/components/Logo';
@@ -23,7 +23,28 @@ const Login = lazy(() => import('@/pages/Login'));
  * The frame both consoles share: the Unit Manager console (the people who hold a Unit Instance's roles) and the
  * Vantage Administrator console (Vantage staff). Each is its own document with its own sign-in, and each admits only its audience.
  */
-export interface ConsoleSection { path: string; label: string; icon: LucideIcon; title: string; lede: string; render: () => React.ReactElement; hidden?: boolean }
+export interface ConsoleSection {
+  path: string; label: string; icon: LucideIcon; title: string; lede: string; render: () => React.ReactElement; hidden?: boolean;
+  /** The category it is listed under. The overview has none and heads the list. */
+  group?: string;
+}
+
+/** Sections listed together under one category in the rail. */
+export const inCategory = (group: string, sections: ConsoleSection[]): ConsoleSection[] => sections.map((s) => ({ ...s, group }));
+
+interface SectionGroup { label: string | null; sections: ConsoleSection[] }
+
+/** The sections in their categories, each category where its first section is; the overview, in none, comes first. */
+function grouped(sections: ConsoleSection[]): SectionGroup[] {
+  const groups: SectionGroup[] = [];
+  for (const s of sections) {
+    const label = s.group ?? null;
+    const into = groups.find((g) => g.label === label);
+    if (into) into.sections.push(s);
+    else groups.push({ label, sections: [s] });
+  }
+  return groups.sort((a, b) => Number(a.label !== null) - Number(b.label !== null));
+}
 
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
@@ -123,6 +144,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
     // On a phone the sections are a strip wider than the screen; keep the one you are on in view. The strip scrolls by
     // itself: scrollIntoView would also move where the first Tab starts, past the skip link.
     centerInStrip(document.querySelector('[data-strip] a[aria-current="page"]'));
+    centerInStrip(document.querySelector('[data-categories] a[aria-current="true"]'));
   }, [location.pathname]);
   // "Audit trail · Unit Manager console · Vantage": each section is its own place in history and in the browser's tabs.
   const titled = (name: string) => `${name} · ${/\bVantage\b/.test(railLabel) ? railLabel : `${railLabel} · Vantage`}`;
@@ -131,6 +153,10 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); applyTheme(next); savePrefs.mutate({ theme: next }); };
   const who = [identity.user.rank?.abbr, identity.user.first_name, identity.user.last_name].filter(Boolean).join(' ');
   const to = (s: ConsoleSection) => `${prefix}/${s.path}`.replace(/\/$/, '') || '/';
+  const groups = grouped(shown);
+  const here = location.pathname.replace(/\/$/, '') || '/';
+  // The category of the page you are on; on an address no section has, the overview's.
+  const current: SectionGroup | undefined = groups.find((g) => g.sections.some((s) => to(s) === here)) ?? groups[0];
   const link = (s: ConsoleSection, rail: boolean) => (
     <NavLink key={s.path} to={to(s)} end className={({ isActive }) => cn(rail ? 'nav-item' : 'relative shrink-0 whitespace-nowrap pb-2.5 pt-1 text-sm font-medium text-ink-3 transition-colors hover:text-ink', !rail && isActive && 'text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink')}>
       {rail && <s.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />}
@@ -147,7 +173,12 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
           <span className="whitespace-nowrap rounded-md bg-rail-active px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-ink-2">{badge}</span>
         </div>
         {context && <div className="px-2 pb-2">{context}</div>}
-        <nav className="flex flex-1 flex-col gap-px overflow-y-auto px-2 py-2" aria-label="Sections">{shown.map((s) => link(s, true))}</nav>
+        {/* Each category under its name, as a hosting control panel lists its pages; the overview, in none, heads them. */}
+        <nav className="flex flex-1 flex-col overflow-y-auto px-2 pb-2 pt-2" aria-label="Sections">
+          {groups.map((g) => (g.label === null
+            ? <div key="" className="flex flex-col gap-px">{g.sections.map((s) => link(s, true))}</div>
+            : <Category key={g.label} label={g.label}>{g.sections.map((s) => link(s, true))}</Category>))}
+        </nav>
         <div className="border-t border-line p-2">
           <p className="truncate px-2.5 pt-1 text-sm font-semibold text-ink">{who}</p>
           <p className="truncate px-2.5 pb-2 text-xs text-ink-3">{identity.user.username}</p>
@@ -167,7 +198,20 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
           </div>
         </header>
         {context && <div className="border-b border-line bg-canvas px-4 py-2 lg:hidden">{context}</div>}
-        <nav data-strip className="flex gap-5 overflow-x-auto border-b border-line bg-canvas px-4 pt-2 [scrollbar-width:none] lg:hidden" aria-label="Sections">{shown.map((s) => link(s, false))}</nav>
+        {/* On a narrower screen: the categories, then the pages of the one you are in. */}
+        {groups.length > 1 && (
+          <nav data-categories className="flex gap-1 overflow-x-auto border-b border-line bg-canvas px-3 py-2 [scrollbar-width:none] lg:hidden" aria-label="Categories">
+            {groups.map((g) => (
+              <Link key={g.label ?? ''} to={to(g.sections[0])} aria-current={g === current ? 'true' : undefined}
+                className={cn('shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-sm font-medium transition-colors', g === current ? 'bg-surface-2 font-semibold text-ink' : 'text-ink-3 hover:bg-surface-2 hover:text-ink')}>
+                {g.label ?? g.sections[0].label}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {current && current.sections.length > 1 && (
+          <nav data-strip className="flex gap-5 overflow-x-auto border-b border-line bg-canvas px-4 pt-2 [scrollbar-width:none] lg:hidden" aria-label="Sections">{current.sections.map((s) => link(s, false))}</nav>
+        )}
         {banner}
 
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-16 pt-7 outline-none sm:px-6 lg:px-10 lg:pt-10"><div className="page">
@@ -194,6 +238,17 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
       {/* Warn before an idle session ends (10 minutes for Vantage staff, 15 for everyone else). */}
       <IdleGuard onSignOut={() => { void signOutOfConsole(); }} />
       <SudoDialog open={Boolean(sudo)} onOpenChange={(o) => { if (!o) { sudo?.cancel(); setSudo(null); } }} onConfirmed={() => { const req = sudo; setSudo(null); req?.confirm(); }} />
+    </div>
+  );
+}
+
+/** A category in the rail: its name, then its pages, read out as a group of that name. */
+function Category({ label, children }: { label: string; children: React.ReactNode }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-px pt-4">
+      <p id={id} className="nav-label">{label}</p>
+      {children}
     </div>
   );
 }
