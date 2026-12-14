@@ -1,5 +1,5 @@
 import {
-  ANNUAL_TRAINING, AREA_FOR_KIND, CLICHE, FILLER, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
+  requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
   PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SPECULATIVE, SUPERLATIVE, VAGUE, VERB_FORMS,
   WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, type VerbEntry,
 } from './lexicon.ts';
@@ -401,8 +401,8 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
   if (edits.includes('first person') || FIRST_PERSON.test(String(entry.result || ''))) issues.push({ code: 'first_person', message: 'First person removed', advice: 'Evaluation writing leaves out “I” and “my”; the writer did it for you.' });
   if (!givenKind) issues.push({ code: 'area_inferred', message: `No area; placed under ${area} by what it says`, advice: 'Tag it yourself so it lands where you mean it to.' });
   const raw = `${entry.title ?? ''} ${entry.result ?? ''}`;
-  const annual = ANNUAL_TRAINING.exec(raw);
-  if (annual) issues.push({ code: 'annual_training', message: `Required annual training (“${annual[0]}”)`, advice: fitrep ? 'Required annual training is not a billet accomplishment. Held back from the input.' : 'MCO 1616.1 Appendix E: performing required annual training is not a billet accomplishment. Held back from the input.' });
+  const annual = requiredAnnualTraining(raw);
+  if (annual) issues.push({ code: 'annual_training', message: `Required annual training (“${annual}”)`, advice: fitrep ? 'Required annual training is not a billet accomplishment. Held back from the input.' : 'MCO 1616.1 Appendix E: performing required annual training is not a billet accomplishment. Held back from the input.' });
   const superlative = SUPERLATIVE.exec(raw);
   if (superlative) issues.push({ code: 'superlative', message: `“${superlative[1]}” rates the work instead of stating it`, advice: 'State the result and let the number carry it. FITREP Section C is to be void of superlatives.' });
   const cliche = CLICHE.exec(raw);
