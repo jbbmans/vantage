@@ -1,4 +1,5 @@
 import { isoDay } from '../../shared/metrics.ts';
+import { zonedNow } from '../../shared/wallClock.ts';
 
 // isoDay reads a date's local fields; pair it with zonedNow, whose local fields hold the instance's wall clock.
 export { isoDay };
@@ -10,21 +11,8 @@ export function zonedDay(timezone: string, offsetDays = 0, at = new Date()): str
   return isoDay(d);
 }
 
-// Building a formatter costs far more than using one, and the instance has one timezone.
-const formatters = new Map<string, Intl.DateTimeFormat>();
-const formatterFor = (timezone: string) => {
-  let f = formatters.get(timezone);
-  if (!f) formatters.set(timezone, f = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-  return f;
-};
-
-export function zonedNow(timezone: string, at = new Date()): Date {
-  try {
-    const parts = formatterFor(timezone).formatToParts(at);
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
-    return new Date(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
-  } catch { return at; }
-}
+// The page reads the same wall clock for the zone a person chose (src/lib/utils.ts).
+export { zonedNow };
 
 /**
  * The UTC instant a calendar day begins in the instance's timezone. Stored timestamps are UTC, so a window of local

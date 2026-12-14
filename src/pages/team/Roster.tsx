@@ -13,6 +13,7 @@ import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatDate } from '../../../shared/metrics';
 import { cn, isoDay, shortName, useMediaQuery } from '@/lib/utils';
+import { calendarNow } from '@/lib/calendar';
 import type { PersonnelRosterRow } from '../../../shared/types';
 import { MoveDialog, type MovePerson } from './MoveDialog';
 import { EnrollDialog } from './EnrollDialog';
@@ -62,7 +63,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   };
   const manage = canManage && Boolean(data?.canManage);
   const rollup = Boolean(data?.rows.some((r) => r.assignment.unit_id !== unit));
-  const soon = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 90); return isoDay(d); }, []);
+  const soon = useMemo(() => { const d = calendarNow(); d.setDate(d.getDate() + 90); return isoDay(d); }, []);
   const term = q.trim().toLowerCase();
   const matching = useMemo(() => (data?.rows || []).filter((r) => !term || [r.first_name, r.last_name, r.rank_abbr, r.mos, r.assignment.billet, r.team_label, r.supervisor?.last_name, ...r.responsibilities].filter(Boolean).join(' ').toLowerCase().includes(term)), [data, term]);
   const shown = useMemo(() => matching.filter((r) => ROSTER_FILTERS.find((f) => f.value === filter)!.test(r, soon)), [matching, filter, soon]);

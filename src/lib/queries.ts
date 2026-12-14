@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { DEFAULT_METRICS, type MetricsConfig } from '../../shared/constants';
 import { setCurrencySymbol } from '../../shared/metrics';
+import { setCalendarZone } from './calendar';
 import { QueryClient, keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import * as api from './api.ts';
 import type { Store } from './api.ts';
@@ -66,7 +67,7 @@ export const keys = {
 };
 
 export function useIdentity() {
-  return useQuery({ queryKey: keys.me, queryFn: async () => { const id = await api.me(); setCurrencySymbol(id.instance?.metrics?.currency_symbol || '$'); return id; }, staleTime: 60_000, enabled: api.hasSession(), retry: false });
+  return useQuery({ queryKey: keys.me, queryFn: async () => { const id = await api.me(); setCurrencySymbol(id.instance?.metrics?.currency_symbol || '$'); setCalendarZone(id.user?.timezone); return id; }, staleTime: 60_000, enabled: api.hasSession(), retry: false });
 }
 export function useMetrics(): MetricsConfig {
   const { data } = useIdentity();

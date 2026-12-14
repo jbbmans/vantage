@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-14',
+    title: 'Your today, wherever you are',
+    items: [
+      'With no time zone chosen in your profile, Vantage now counts your days where your device is, on every page and in every report and PDF. Work you log late in the evening no longer drops out of “this month” or the last 30 days because the unit’s clock had already turned to tomorrow.',
+      'A time zone you choose in your profile decides your days everywhere, even on a device in another zone. The weekly email still follows the unit’s zone unless you choose one.',
+    ],
+  },
+  {
     date: '2026-12-12',
     title: 'Report PDFs, redesigned',
     items: [

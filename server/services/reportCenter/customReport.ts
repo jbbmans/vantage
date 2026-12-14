@@ -43,19 +43,21 @@ function measureSql(m: string, summable: string): { sql: string; params: unknown
 function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: ReportQuery, period: Period | null): CustomRead {
   const cfg = ctx.runtime.metrics;
   if (dataset === 'work') {
-    const read = readCases(ctx, t, { ...q, procedure: undefined }, period);
+    // The period's days are the reader's (periodOf), so a case's instants are read on the same calendar.
+    const days = period && { ...period, timezone: t.zone };
+    const read = readCases(ctx, t, { ...q, procedure: undefined }, days);
     const cases = read.rows;
     const names = namesOf(ctx, cases.map((c) => c.claimed_by));
     const at = Date.now();
-    const whole = read.cut ? caseTotals(ctx, t, { ...q, procedure: undefined }, zonedDay(ctx.config.timezone), {}, period) : null;
+    const whole = read.cut ? caseTotals(ctx, t, { ...q, procedure: undefined }, zonedDay(t.zone), {}, days) : null;
     return {
       cut: read.cut, listedMeasures: false,
       whole: whole && { count: whole.count, measures: { amount: whole.amount } },
       rows: cases.map((c) => ({
         reference: c.reference, title: c.title, procedure: procedureLabel(c), stage: STAGE_LABEL[stageOf(c as never)] || null, amount: c.amount == null ? null : Number(c.amount),
-        // The day each happened on the instance's calendar, which is the calendar the period above was cut on.
-        holder: c.claimed_by ? names.get(c.claimed_by) || null : 'Unassigned', due_date: c.due_date, opened: caseDay(ctx.config.timezone, c.created_at), age_days: ageOf(c, at),
-        resolved_on: caseDay(ctx.config.timezone, c.resolved_at),
+        // The day each happened on the reader's calendar, which is the calendar the period above was cut on.
+        holder: c.claimed_by ? names.get(c.claimed_by) || null : 'Unassigned', due_date: c.due_date, opened: caseDay(t.zone, c.created_at), age_days: ageOf(c, at),
+        resolved_on: caseDay(t.zone, c.resolved_at),
       })),
     };
   }

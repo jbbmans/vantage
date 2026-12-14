@@ -1,4 +1,5 @@
 import { isoDay, todayIso } from '@/lib/utils';
+import { calendarNow } from '@/lib/calendar';
 import { PROCEDURE_LIST } from '../../../shared/procedures';
 
 export const STATES = [
@@ -33,7 +34,7 @@ export interface Query {
 export const DEFAULT_QUERY: Query = { state: '', active: true, claimed: '', q: '', sort: 'due_date', direction: 'asc', unit_id: '', procedure: '', limit: 200, offset: 0, overdue: false };
 
 /** The day before today on the viewer's calendar: due on or before it, and still open, is overdue. */
-export const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return isoDay(d); };
+export const yesterday = () => { const d = calendarNow(); d.setDate(d.getDate() - 1); return isoDay(d); };
 export const isClosedRow = (row: { state?: string }) => ['resolved', 'not_applicable'].includes(String(row.state));
 /** Where the cursor is now: on its case if that case is still listed, otherwise at the same place in the list. */
 export const cursorIndex = (at: { id: string | null; index: number }, rows: Array<{ id: string }>) => {

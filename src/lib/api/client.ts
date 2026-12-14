@@ -74,6 +74,12 @@ function sessionEnded(sentWith: string | null | undefined) {
   window.dispatchEvent(new CustomEvent('vantage:signed-out'));
 }
 
+/**
+ * The zone this device is in, sent with every request: for a person who has chosen no zone of their own, the server
+ * counts today and a period's days where they are, as this page does (server/lib/zone.ts).
+ */
+const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+
 export async function request<T = unknown>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   let res: Response;
   const sentWith = signedInMarker();
@@ -82,7 +88,7 @@ export async function request<T = unknown>(method: string, path: string, body?: 
       ...init,
       method,
       credentials: 'same-origin',
-      headers: { ...(body instanceof Blob || body instanceof ArrayBuffer ? {} : { 'content-type': 'application/json' }), ...(init.headers as Record<string, string> | undefined), 'x-vantage-client': '1', ...(consentAccepted ? { 'x-vantage-consent': '1' } : {}) },
+      headers: { ...(body instanceof Blob || body instanceof ArrayBuffer ? {} : { 'content-type': 'application/json' }), ...(init.headers as Record<string, string> | undefined), 'x-vantage-client': '1', ...(consentAccepted ? { 'x-vantage-consent': '1' } : {}), 'x-vantage-zone': DEVICE_ZONE },
       body: body === undefined ? undefined : body instanceof Blob || body instanceof ArrayBuffer ? (body as BodyInit) : JSON.stringify(body),
     });
   } catch (error) {
@@ -129,7 +135,8 @@ export const homeRead = <T>(path: string, background: boolean, signal?: AbortSig
 
 export async function downloadFile(url: string, fallbackName: string) {
   const sentWith = signedInMarker();
-  const res = await fetch(url, { credentials: 'same-origin' });
+  // A report drawn as a file counts its days where this page does, as the screen it was opened from.
+  const res = await fetch(url, { credentials: 'same-origin', headers: { 'x-vantage-zone': DEVICE_ZONE } });
   if (res.status === 401) { sessionEnded(sentWith); throw new ApiError('Your session has expired.', 401); }
   if (!res.ok) { let payload: Record<string, unknown> = {}; try { payload = await res.json(); } catch {} throw new ApiError((payload.error as string) || `Download failed (${res.status}).`, res.status, payload); }
   const blob = await res.blob();

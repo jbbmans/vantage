@@ -7,6 +7,7 @@ import { DEFAULT_PERIOD, rangeForPeriod, dayKey } from '../../../shared/metrics'
 import { quantityMetricId } from '../../../shared/metricEngine';
 import { PERMISSIONS } from '../../../shared/permissions';
 import { shortName, todayIso } from '@/lib/utils';
+import { calendarNow } from '@/lib/calendar';
 import { usePlace } from '@/lib/place';
 import { goalFocus, type GoalDraft } from './common';
 
@@ -32,7 +33,7 @@ export function useGoalsPage() {
   const canAssign = unitsWith(identity, PERMISSIONS.CREATE_SHARED_GOALS).length > 0;
   const nameOf = (id: string) => { const p = roster.find((r) => r.id === id); return p ? shortName(p) : 'a teammate'; };
 
-  const yearParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD); return { from: dayKey(r.start), to: dayKey(r.end), scope: 'me' }; }, []);
+  const yearParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD, calendarNow()); return { from: dayKey(r.start), to: dayKey(r.end), scope: 'me' }; }, []);
   const catalogQuery = useMetricsReport(yearParams);
   const metricOptions = useMemo(() => {
     const seen = new Map<string, string>();

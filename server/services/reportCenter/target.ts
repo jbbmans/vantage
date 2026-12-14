@@ -35,6 +35,8 @@ export interface ReportTarget {
   detailUnits: string[];
   /** The files the reader may take it away as. */
   files: ReportFileFormat[];
+  /** Whose calendar the report's days are days of: the reader's (zoneOf), as on their screen. */
+  zone: string;
 }
 
 /**
@@ -61,14 +63,15 @@ export function resolveTarget(ctx: AppContext, user: SessionUser, scope: Scope, 
     throw badRequest(`The ${spec.title} report is about ${about}.`, { fieldErrors: { subject: 'Not for this report.' } });
   }
   const all = [...REPORT_FILE_FORMATS];
-  if (subject === 'self') return { type: q.type, subject, userId: user.id, unitId: null, unitIds: [], detail: true, detailUnits: [], files: all };
+  const zone = zoneOf(ctx, user);
+  if (subject === 'self') return { type: q.type, subject, userId: user.id, unitId: null, unitIds: [], detail: true, detailUnits: [], files: all, zone };
 
   if (subject === 'member') {
     // As the analysis does (subjectUnits): every unit of one Unit Instance where the reader opens this Marine's record,
     // the unit asked for choosing the instance. A unit in another instance is refused rather than answered from it.
     const { unitId, unitIds } = subjectUnits(ctx, scope, other!, q.unit_id, 'You cannot build a report for that Marine.');
     // A spreadsheet or data file holds every unit read, so it leaves only with the export permission in each of them.
-    return { type: q.type, subject, userId: other, unitId, unitIds: [], detail: true, detailUnits: unitIds, files: unitIds.every((u) => can(scope, PERMISSIONS.EXPORT_DATA, u)) ? all : ['pdf'] };
+    return { type: q.type, subject, userId: other, unitId, unitIds: [], detail: true, detailUnits: unitIds, files: unitIds.every((u) => can(scope, PERMISSIONS.EXPORT_DATA, u)) ? all : ['pdf'], zone };
   }
 
   if (!q.unit_id) throw badRequest('Choose the unit the report is about.', { fieldErrors: { unit_id: 'Required.' } });
@@ -85,7 +88,7 @@ export function resolveTarget(ctx: AppContext, user: SessionUser, scope: Scope, 
   // authority at the top of a subtree does not carry a sub-unit read through another role out as a file.
   return {
     type: q.type, subject, userId: null, unitId: q.unit_id, unitIds,
-    detail: detailUnits.length === unitIds.length, detailUnits, files: unitIds.every((u) => can(scope, PERMISSIONS.EXPORT_DATA, u)) ? all : [],
+    detail: detailUnits.length === unitIds.length, detailUnits, files: unitIds.every((u) => can(scope, PERMISSIONS.EXPORT_DATA, u)) ? all : [], zone,
   };
 }
 
@@ -107,12 +110,13 @@ export function ownership(t: ReportTarget, table: string): { sql: string; params
 
 export interface Period { from: string | null; to: string | null; label: string }
 
-export function periodOf(ctx: AppContext, q: ReportQuery): Period | null {
+/** The report's period, its named ones ("This quarter") counted on the reader's calendar, as their screen counts them. */
+export function periodOf(q: ReportQuery, zone: string): Period | null {
   const fallback = REPORT_SPECS[q.type].period;
   if (!fallback) return null;
   const key = q.period || fallback;
   if (key === 'all' && !(q.from && q.to)) return { from: null, to: null, label: 'All time' };
-  const b = periodBounds(key, q.from, q.to, ctx.config.timezone);
+  const b = periodBounds(key, q.from, q.to, zone);
   return { from: b.from, to: b.to, label: b.label };
 }
 

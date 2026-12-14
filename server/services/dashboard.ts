@@ -72,7 +72,8 @@ function unitsById(ctx: AppContext, ids: string[]): Map<string, UnitName> {
  * units the reader may read. A Marine is listed, and their figures added up, only from units where the reader opens
  * member records, so a figure beside a name never counts a record the reader may not see by Marine.
  */
-export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach): UnitDashboard {
+/** `zone`: whose calendar decides what is overdue and when a counseling is due, the reader's (zoneOf). */
+export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach, zone = ctx.config.timezone): UnitDashboard {
   const db = ctx.db;
   const unitIds = reach.units;
   const units = JSON.stringify(unitIds);
@@ -121,7 +122,7 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   }
 
   // Only open tasks count, so only open tasks are read, and each is added to its holder once.
-  const todayIso = zonedDay(ctx.config.timezone);
+  const todayIso = zonedDay(zone);
   const tasks = db.prepare(`SELECT unit_id, due_date, assignee_id, user_id FROM tasks WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'completed'`).all(units) as Array<{ unit_id: string; due_date: string | null; assignee_id: string | null; user_id: string }>;
   let overdueTasks = 0;
   const heldBy = new Map<string, { open: number; overdue: number }>();
@@ -148,7 +149,7 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   const cfts = readiness.map((r) => r.cft_score).filter((n): n is number => n != null);
   const avg = (list: number[]) => (list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null);
 
-  const cutoff = zonedDay(ctx.config.timezone, -45);
+  const cutoff = zonedDay(zone, -45);
   const due = (last: string | null | undefined) => !last || last < cutoff;
   const memberRows = listed.map((m) => {
     const stats = byMember.get(m.id) || { entries: 0, dollars: 0, quantity: 0, complete: 0, lastDate: null };

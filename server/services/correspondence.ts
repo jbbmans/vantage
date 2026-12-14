@@ -5,7 +5,8 @@ import { assertSameInstance, can, isMember, PERMISSIONS } from '../authz/scope.t
 import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
-import { zonedDay } from '../lib/clock.ts';
+import { zonedDateOf, zonedDay } from '../lib/clock.ts';
+import { zoneOf } from '../lib/zone.ts';
 import { parseEml, looksLikeOutlookMsg, EmlError, type ParsedEmail } from '../lib/eml.ts';
 import { sanitizeEmailHtml, htmlToText } from '../lib/sanitizeHtml.ts';
 import { readable as readableWork, readableItem, type WorkItemRow } from './work.ts';
@@ -242,13 +243,13 @@ function countedThreads(ctx: AppContext, where: string[], params: unknown[]): { 
 /**
  * One page of the threads the reader may read, in THREAD_ORDER. `next` carries on from the last row and is null on the
  * last page. The first page also says how many threads the list holds with its filters, and how many of those have a
- * follow-up due today by the Unit Instance's clock (what the follow-up filter would show), each counted up to
+ * follow-up due today by the reader's clock (zoneOf; what the follow-up filter would show), each counted up to
  * THREADS_COUNTED. Every page says what day that is, so a thread's overdue mark goes by the same clock.
  */
 export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, filters: ThreadFilters = {}, page: { cursor?: string | null; limit?: number } = {}): ThreadPage {
   const after = page.cursor ? decodeThreadCursor(page.cursor) : null;
   const limit = page.limit ?? THREAD_PAGE;
-  const today = zonedDay(ctx.config.timezone);
+  const today = zonedDay(zoneOf(ctx, user));
   const base = threadListWhere(ctx, user, scope, filters);
   const listed = { where: [...base.where], params: [...base.params] };
   if (filters.dueOnly) { listed.where.push(FOLLOW_UP_DUE); listed.params.push(today); }
@@ -354,7 +355,9 @@ export function setThreadState(ctx: AppContext, user: SessionUser, scope: Scope,
     const sentAt = thread.last_message_at;
     record(ctx, 'correspondence.state_changed', {
       to: change.state,
-      days_since_sent: sentAt ? Math.max(0, (Date.parse(at.slice(0, 10)) - Date.parse(sentAt.slice(0, 10))) / 86_400_000) : 0,
+      // Calendar days on the instance's clock, as the usage figures count every day: a reply the same evening is the same
+      // day, though the UTC date has turned, and one the next morning is the next day, though it has not.
+      days_since_sent: sentAt ? Math.max(0, (Date.parse(zonedDateOf(ctx.config.timezone, at)) - Date.parse(zonedDateOf(ctx.config.timezone, sentAt))) / 86_400_000) : 0,
     }, { id: user.id });
     return getThread(ctx, id)!;
   })();

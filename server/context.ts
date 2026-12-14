@@ -18,7 +18,14 @@ export interface AppContext {
 
 export type { MaintenanceWindow, RuntimeSettings };
 
-export interface SessionUser extends SignedInAccount { prefs: string }
+export interface SessionUser extends SignedInAccount {
+  prefs: string;
+  /**
+   * The zone the page that sent this request is in (x-vantage-zone), for the days of a person who saved none (zoneOf).
+   * The device's, not the account's: it is never stored and never sent back.
+   */
+  deviceZone?: string;
+}
 
 /** A person as notices and histories name them: first and last name, or the username when both are blank. */
 export const whoActs = (user: Pick<SessionUser, 'first_name' | 'last_name' | 'username'>) => `${user.first_name} ${user.last_name}`.trim() || user.username;

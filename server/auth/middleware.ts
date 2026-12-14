@@ -7,6 +7,7 @@ import type { PlatformPermission } from '../../shared/permissions.ts';
 import { maintenanceNotice } from '../services/maintenance.ts';
 import { limitOf } from '../services/limits.ts';
 import { restsOnInstanceAuthority, type Scope } from '../authz/scope.ts';
+import { requestZone } from '../lib/zone.ts';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -42,6 +43,9 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     if (!allowed.includes(req.originalUrl.split('?')[0])) return next(new HttpError(503, maintenanceNotice(ctx), 'maintenance'));
   }
   req.user = resolved.user;
+  // Where the page is, for the days of a person who saved no zone of their own (zoneOf).
+  const zone = requestZone(req.get('x-vantage-zone'));
+  if (zone) req.user.deviceZone = zone;
   req.sessionId = resolved.session.id;
   req.sessionRow = resolved.session;
   // The client warns before an idle sign-out instead of losing what the person was typing.
