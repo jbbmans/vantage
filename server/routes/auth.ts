@@ -33,6 +33,7 @@ import type { ForgotPassword, InviteClaimed, InvitePayload, InviteStatus, MfaCha
 import type { Ok } from '../../shared/api/common.ts';
 import { maskEdipi } from '../../shared/counseling.ts';
 import { limitOf } from '../services/limits.ts';
+import { serviceBrand } from '../services/branding.ts';
 
 export const authRouter = Router();
 
@@ -157,6 +158,7 @@ authRouter.get('/setup', wrap((req, res) => {
     emailEnabled: ctx.mailer.enabled,
     displayName: ctx.runtime.displayName,
     signInMessage: ctx.runtime.signInMessage || null,
+    brand: serviceBrand(ctx),
     // The service's announcements and maintenance planned ahead, nothing of a Unit Instance's (ADR-0053).
     announcements: liveNotices(ctx, { userId: null }),
     maintenance: ctx.runtime.maintenance,

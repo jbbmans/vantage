@@ -2,6 +2,7 @@ import type {
   AccessGrant, AccountUnlocked, AnnouncementAnswer, AnnouncementsResponse, LatestChanges, LegalHold, PublicOrg, SignInResults,
 } from '../../../shared/api/orgs';
 import type { Ok, SessionsRevoked } from '../../../shared/api/common';
+import type { BrandResponse } from '../../../shared/api/orgs';
 import type { Inventory } from '../../../shared/privacyInventory';
 import type {
   AiModels, AnchorCheck, Anchored, CredentialApprovalAnswer, CredentialApprovals, DatabaseReport, EdipiCorrected, EmailCheck, EmailSetup, EmailTest, FlagReport,
@@ -27,6 +28,10 @@ export type { LimitApproval as LimitApprovalRow, LimitRow, LimitsView as LimitsR
 export const platformOverview = () => api.get<PlatformOverview>('/platform/overview');
 export const platformHome = (background = false, signal?: AbortSignal) => homeRead<PlatformHome>('/platform/home', background, signal);
 export const platformRuntime = (patch: unknown) => api.put<RuntimeSettings>('/platform/runtime', patch);
+/** The service's brand (ADR-0078): its palette, density and text size change through platformRuntime; its mark here. */
+export const platformBrand = () => api.get<BrandResponse>('/platform/brand');
+export const platformUploadMark = (file: Blob) => request<BrandResponse>('PUT', '/platform/brand/mark', file, { headers: { 'content-type': 'image/png' } });
+export const platformRemoveMark = () => api.del<BrandResponse>('/platform/brand/mark');
 /** Controlled maintenance (ADR-0011): starting takes a reason for the audit trail; ending may leave a note. */
 export type MaintenanceRequest = { enabled: true; reason: string; message?: string | null; until?: string | null } | { enabled: false; note?: string | null };
 export const platformMaintenance = (body: MaintenanceRequest) => api.post<MaintenanceReport>('/platform/maintenance', body);

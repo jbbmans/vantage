@@ -30,7 +30,7 @@ test('the Vantage Administrator console lists its pages under categories, and a 
   const listed: Array<[string, string[]]> = [
     ['Unit Instances', ['Unit Instances', 'Instance operations', 'Demonstration', 'Vantage access']],
     ['People and sign-in', ['Accounts', 'Staff', 'Sign-in health']],
-    ['Configuration', ['Settings', 'Feature flags', 'Limits', 'Announcements', 'AI', 'Metrics']],
+    ['Configuration', ['Settings', 'Feature flags', 'Limits', 'Announcements', 'Branding', 'AI', 'Metrics']],
     ['Guidance', ['Official guidance', 'Course sources']],
     ['Running the service', ['Operations', 'Jobs', 'Database', 'Backup and restore', 'Maintenance', 'Email', 'Usage']],
     ['Oversight', ['Audit trail', 'Separation of duties', 'Privacy', 'Legal holds']],
@@ -73,7 +73,7 @@ test('the Unit Manager console lists its pages under categories, and a phone sho
   const listed: Array<[string, string[]]> = [
     ['People and units', ['People', 'Units and teams', 'Billets', 'Unit roles']],
     ['Work', ['Work and reports', 'Duty', 'Training', 'Error reports', 'Case guidance']],
-    ['Configuration', ['Settings', 'Announcements']],
+    ['Configuration', ['Settings', 'Announcements', 'Branding']],
     ['Data', ['Imports and exports', 'Personnel feed', 'Retention']],
     ['Oversight', ['Audit trail', 'Vantage access', 'Privacy', 'Operations']],
   ];
@@ -91,7 +91,7 @@ test('the Unit Manager console lists its pages under categories, and a phone sho
   await expect(categories.getByRole('link', { name: 'People and units' })).toHaveAttribute('aria-current', 'true');
   await categories.getByRole('link', { name: 'Configuration' }).click();
   await expect(page).toHaveURL(/\/console\/G8\/settings$/);
-  await expect(sections.getByRole('link')).toHaveText(['Settings', 'Announcements']);
+  await expect(sections.getByRole('link')).toHaveText(['Settings', 'Announcements', 'Branding']);
   await sections.getByRole('link', { name: 'Announcements' }).click();
   await expect(page.getByRole('heading', { name: 'Announcements', level: 1 })).toBeVisible();
   await expect(categories.getByRole('link', { name: 'Configuration' })).toHaveAttribute('aria-current', 'true');

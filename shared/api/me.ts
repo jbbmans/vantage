@@ -10,9 +10,11 @@ import type { Prefs } from '../schemas.ts';
 import type { Rank } from '../types.ts';
 import type { DemoStatus } from './demo.ts';
 import type { OrgStatus } from './orgs.ts';
+import type { Brand } from '../branding.ts';
 
 /** A unit a person can switch to (ADR-0006): "full" reads its shared records, "overview" is what a member sees. */
-export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
+/** org_id: the Unit Instance the unit belongs to, so a page can show that Unit Instance's mark beside it (ADR-0078). */
+export interface UnitView { id: string; name: string; short_name: string | null; parent_id: string | null; org_id: string | null; depth: number; level: 'full' | 'overview'; member: boolean; teams: number }
 
 /** A Unit Instance the person belongs to or holds a role in, with what they may do in it (ADR-0006). */
 export interface OrgSummary {
@@ -47,7 +49,7 @@ export interface Identity {
   user: IdentityUser;
   prefs: Prefs;
   /** What the person's own Unit Instance sets where they have not chosen (ADR-0012). */
-  unitDefaults: { reportPeriod: PeriodKey | null };
+  unitDefaults: { reportPeriod: PeriodKey | null; brand: (Brand & { orgId: string }) | null };
   memberships: Array<{ unit_id: string; is_primary: number; billet: string | null; joined_at: string; unit_name: string; unit_short: string | null; unit_code: string; parent_id: string | null }>;
   primaryUnitId: string | null; homeUnitId: string | null; unitIds: string[]; readableUnitIds: string[]; ownedUnitIds: string[]; viewableUnitIds: string[];
   views: UnitView[]; defaultViewId: string | null;
@@ -65,6 +67,8 @@ export interface Identity {
   instance: {
     accessMode: 'accounts' | 'demo'; displayName: string; organizationName: string; reportMarking: string; emailEnabled: boolean;
     attachmentsEnabled: boolean; aiEnabled: boolean; maradminsEnabled: boolean; selfServiceUnits: boolean; metrics: MetricsConfig; timezone: string;
+    /** The service's brand (ADR-0078): what everyone sees where neither they nor their Unit Instance chose. */
+    brand: Brand;
   };
 }
 

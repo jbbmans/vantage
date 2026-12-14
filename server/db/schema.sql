@@ -2113,6 +2113,24 @@ CREATE TABLE IF NOT EXISTS welcome_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_welcome_messages_updated_by ON welcome_messages(updated_by);
 
+-- An uploaded mark (ADR-0078): the service's, or one Unit Instance's. A PNG, checked for type, size and shape before it
+-- is kept; served only as an image. A new one takes its place; each change is in the setting history as its version.
+CREATE TABLE IF NOT EXISTS brand_marks (
+  id         INTEGER PRIMARY KEY,
+  scope      TEXT NOT NULL CHECK (scope IN ('platform', 'org')),
+  org_id     TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+  image      BLOB NOT NULL CHECK (length(image) BETWEEN 1 AND 262144),
+  width      INTEGER NOT NULL CHECK (width BETWEEN 32 AND 1024),
+  height     INTEGER NOT NULL CHECK (height BETWEEN 32 AND 1024),
+  sha256     TEXT NOT NULL CHECK (length(sha256) = 64),
+  updated_by TEXT REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  CHECK ((scope = 'platform' AND org_id IS NULL) OR (scope = 'org' AND org_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_marks_platform ON brand_marks(scope) WHERE scope = 'platform';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_marks_org ON brand_marks(org_id) WHERE scope = 'org';
+CREATE INDEX IF NOT EXISTS idx_brand_marks_updated_by ON brand_marks(updated_by);
+
 -- Maintenance planned ahead (ADR-0053): everyone is told before it, at its start the service closes as a Vantage
 -- Administrator would close it (ADR-0011), in the trail as the service acting for whoever scheduled it, and at its planned
 -- end it opens again on its own. Its reason is for staff and the trail; its message is what everyone else reads.

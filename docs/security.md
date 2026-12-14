@@ -703,6 +703,13 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   shown as text, never as markup, with no control characters; the server tidies and bounds them as the consoles do. A
   welcome message is the Unit Instance's own: its members and its console read it, never Vantage staff with the Unit
   Instance's settings, and the trail names its change, not its words.
+- **Branding is bounded** (ADR-0078). A palette from the twelve checked for contrast, a density, a text size and a mark;
+  never CSS, a font, markup or script. A mark is a PNG of at most 256 KB, 32 to 1,024 pixels a side and no wider than
+  four times its height, judged by its own structure (signature, header and end), never by its name or stated type,
+  and scanned as any upload is; the uploader's authority is checked again after the scan. It is served only as
+  `image/png`, with `nosniff`, a sandboxing policy and a private cache. The service's mark is public, for the sign-in
+  page; a Unit Instance's is read only by its members, the holders of a role in it and Vantage staff, who see its name.
+  A person's own choices always come before their Unit Instance's and the service's.
 - **Maintenance planned ahead** shows everyone its message, never its reason. It closes the service at its start and
   opens it at its planned end, each in the trail as the service; maintenance a person started still ends only by hand.
 

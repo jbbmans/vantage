@@ -6,6 +6,7 @@ import { applyOrgSetting, applyPlatformSetting, currentOrgValue, currentPlatform
 import { checkUnitSettingsPatch } from './unitConfig.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { checkWelcomeMessage } from './welcomeMessages.ts';
+import { checkBrandValue } from './branding.ts';
 import { now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -38,7 +39,7 @@ function draftable(scope: SettingScope, setting: string, holds: Holds): SettingS
   const spec = settingSpec(scope, setting);
   if (!spec) throw notFound('There is no such setting.');
   if (spec.restore === 'item') {
-    throw conflict('An announcement or a scheduled window is posted where it is kept, not drafted.', 'not_draftable');
+    throw conflict('That is changed where it is kept, not drafted: an announcement or a window where it is posted, a mark where it is uploaded.', 'not_draftable');
   }
   if (!holds(spec.permission)) throw forbidden(`Your role does not cover changing ${spec.label.toLowerCase()}.`, scope === 'org' ? 'org_permission' : 'not_staff');
   if (spec.restore === 'approval') {
@@ -81,6 +82,7 @@ function checked(ctx: AppContext, scope: SettingScope, setting: string, value: u
     case 'resolveBySecondPerson': checkUnitSettingsPatch({ work: { resolveBySecondPerson: value as boolean } }); return value;
     case 'reportPeriod': checkUnitSettingsPatch({ reports: { defaultPeriod: value as PeriodKey } }); return value;
     case 'welcomeMessage': return checkWelcomeMessage(value);
+    case 'accent': case 'density': case 'textSize': return checkBrandValue(setting, value);
     default: throw conflict('That setting is not drafted.', 'not_draftable');
   }
 }

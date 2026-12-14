@@ -37,6 +37,7 @@
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
         var accent = localStorage.getItem('vantage.accent');
         if (accent) document.documentElement.setAttribute('data-accent', accent);
+        if (localStorage.getItem('vantage.textSize') === 'large') document.documentElement.setAttribute('data-text-size', 'large');
       } catch (e) {}
     </script>
   </head>

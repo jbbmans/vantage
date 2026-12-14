@@ -7,7 +7,8 @@ import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider, Skeleton, EmptyState, Button } from '@/components/ui/primitives';
 import { useIdentity, keys } from '@/lib/queries';
 import { hasSession, setupStatus, demoStart, errorText } from '@/lib/api';
-import { applyAccent, applyDensity, applyTheme, storedTheme } from '@/lib/theme';
+import { applyAccent, applyDensity, applyTextSize, applyTheme, storedTheme } from '@/lib/theme';
+import { effectiveBrand, type BrandChoices } from '../shared/branding';
 import AppLoader from '@/components/AppLoader';
 import type { TeamSection } from '@/lib/teamAccess';
 import { MOVED, movedTo } from '@/config/nav';
@@ -186,12 +187,15 @@ function AppRoutes() {
   }, [navigate, qc]);
 
   useEffect(() => {
-    const prefs = identity.data?.prefs;
-    if (!prefs) return;
-    if (prefs.theme) applyTheme(prefs.theme);
-    if (prefs.accent) applyAccent(prefs.accent);
-    applyDensity(prefs.density || 'comfortable');
-  }, [identity.data?.prefs]);
+    const data = identity.data;
+    if (!data?.prefs) return;
+    if (data.prefs.theme) applyTheme(data.prefs.theme);
+    // The person's own choice, else their Unit Instance's, else the service's, else Vantage's own (ADR-0078).
+    const brand = effectiveBrand(data.prefs as Partial<BrandChoices>, data.unitDefaults?.brand, data.instance?.brand);
+    applyAccent(brand.accent);
+    applyDensity(brand.density);
+    applyTextSize(brand.textSize);
+  }, [identity.data]);
 
   const signedOut = !hasSession() || (identity.isError && (identity.error as { status?: number })?.status === 401);
   const publicStandalone = isPublicRoute(location.pathname);
