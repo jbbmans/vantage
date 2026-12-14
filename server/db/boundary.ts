@@ -123,6 +123,20 @@ export function instanceBoundaryTriggers(db: Db) {
       WHEN NEW.unit_id IS NOT OLD.unit_id AND EXISTS (SELECT 1 FROM case_guidance g WHERE g.work_item_id = NEW.id)
       ${refuse('this case is cited as a validated example')}`);
   }
+  // Feedback on a diagnosis is the Unit Instance's of the case it was given on (ADR-0073), and so is the guidance a Unit
+  // Manager puts on file from it. A case feedback was given on never leaves its Unit Instance.
+  if (columnsOf(db, 'diagnosis_feedback').has('work_item_id')) {
+    db.exec(`CREATE TRIGGER IF NOT EXISTS diagnosis_feedback_same_org BEFORE INSERT ON diagnosis_feedback FOR EACH ROW
+      WHEN ${orgOf(caseUnit('NEW.work_item_id'))} IS NOT NEW.org_id OR ${orgOf('NEW.unit_id')} IS NOT NEW.org_id
+        OR (NEW.guidance_id IS NOT NULL AND (SELECT org_id FROM case_guidance WHERE id = NEW.guidance_id) IS NOT NEW.org_id)
+      ${refuse('feedback and the case it was given on belong to one Unit Instance')}`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS diagnosis_feedback_link_same_org BEFORE UPDATE OF guidance_id ON diagnosis_feedback FOR EACH ROW
+      WHEN NEW.guidance_id IS NOT NULL AND (SELECT org_id FROM case_guidance WHERE id = NEW.guidance_id) IS NOT NEW.org_id
+      ${refuse('feedback is put on file as its own Unit Instance’s guidance')}`);
+    db.exec(`CREATE TRIGGER IF NOT EXISTS work_items_feedback_same_org BEFORE UPDATE OF unit_id ON work_items FOR EACH ROW
+      WHEN ${orgOf('NEW.unit_id')} IS NOT ${orgOf('OLD.unit_id')} AND EXISTS (SELECT 1 FROM diagnosis_feedback f WHERE f.work_item_id = NEW.id)
+      ${refuse('feedback was given on this case in its Unit Instance')}`);
+  }
   // A duty is stood in a unit of the Unit Instance whose duty type it is and whose scoring version scored it (ADR-0023),
   // and a duty type never moves out from under the duty recorded against it. A version's instance never changes
   // (duty_scoring_policies_published).
@@ -217,6 +231,10 @@ export function instanceBoundaryViolations(db: Db): Record<string, number> {
       case_guidance: `SELECT COUNT(*) AS n FROM case_guidance g LEFT JOIN work_items w ON w.id = g.work_item_id LEFT JOIN case_guidance p ON p.id = g.supersedes_id
         WHERE (g.work_item_id IS NOT NULL AND (${orgOf('w.unit_id')} IS NOT g.org_id OR w.unit_id IS NOT g.unit_id))
           OR (g.supersedes_id IS NOT NULL AND p.org_id IS NOT g.org_id)`,
+    } : {}),
+    ...(columnsOf(db, 'diagnosis_feedback').has('work_item_id') ? {
+      diagnosis_feedback: `SELECT COUNT(*) AS n FROM diagnosis_feedback f LEFT JOIN work_items w ON w.id = f.work_item_id LEFT JOIN case_guidance g ON g.id = f.guidance_id
+        WHERE ${orgOf('w.unit_id')} IS NOT f.org_id OR ${orgOf('f.unit_id')} IS NOT f.org_id OR (f.guidance_id IS NOT NULL AND g.org_id IS NOT f.org_id)`,
     } : {}),
     ...(columnsOf(db, 'duties').has('duty_type_id') ? {
       duties: `SELECT COUNT(*) AS n FROM duties d LEFT JOIN duty_types t ON t.id = d.duty_type_id LEFT JOIN duty_scoring_policies p ON p.id = d.scoring_policy_id

@@ -4,6 +4,7 @@ import type { CandidateCalculation, CloseoutCalculation, LifecycleCalculation, P
 import type { CONTRIBUTION_DEFINITIONS } from './record.ts';
 import type { CaseDiagnosis } from './caseDiagnosis.ts';
 import type { ExampleState } from './caseGuidance.ts';
+import type { FeedbackState } from './diagnosisFeedback.ts';
 
 /**
  * The shape of GET /api/work/items/:id. The server's builders are annotated with these types, so a change on
@@ -115,6 +116,8 @@ export interface CaseView {
   diagnosis: CaseDiagnosis;
   /** Whether the case is a validated example, and whether this reader may mark or withdraw it. */
   example: ExampleState;
+  /** The reader's own word on each recommendation of the diagnosis, and whether they may give it (ADR-0073). */
+  feedback: FeedbackState;
 }
 
 export interface WorkItemView {

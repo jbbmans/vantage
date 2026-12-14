@@ -15,11 +15,13 @@ export const guidanceInputSchema = z.object({
   approved_by: optionalText(200),
   effective_on: isoDate.nullish().transform((v) => v || null),
   supersedes_id: z.string().max(64).nullish().transform((v) => v || null),
+  /** The correction people gave on a case that this entry puts on file (ADR-0073). */
+  from_feedback: z.string().max(64).nullish().transform((v) => v || null),
 });
 
 export type GuidanceInput = {
   authority: GuidanceAuthority; issue: IssueKey | 'any'; section: GuidanceSection; text: string; citation: string;
-  approved_by?: string | null; effective_on?: string | null; supersedes_id?: string | null;
+  approved_by?: string | null; effective_on?: string | null; supersedes_id?: string | null; from_feedback?: string | null;
 };
 
 export const retireSchema = z.object({ reason: requiredText(500, 'Say why.') });

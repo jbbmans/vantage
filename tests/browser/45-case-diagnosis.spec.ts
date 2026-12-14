@@ -1,6 +1,8 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { DIAGNOSIS_ENGINE, type CaseDiagnosis } from '../../shared/caseDiagnosis.ts';
+import { actionKind } from '../../shared/caseActions.ts';
 
 /**
  * The automatic financial case diagnoser (ADR-0022). An import says what the diagnoser reads in the new rows
@@ -67,7 +69,7 @@ test('an import is read before it is written, the queue says what a case reads a
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Balance on a GCSS-MC buy');
 
   const panel = page.locator('#diagnosis');
-  await expect(panel.getByText('Rules v1.0.0')).toBeVisible();
+  await expect(panel.getByText(`Rules v${DIAGNOSIS_ENGINE.version}`)).toBeVisible();
   await expect(panel).toContainText('Undelivered order, unpaid (UDOU).');
   await expect(panel).toContainText('No AI wrote it.');
   const legend = panel.getByRole('list', { name: 'How each statement is known' });
@@ -173,7 +175,7 @@ test('the command’s SOP and official policy reach the diagnosis, ranked above 
   await confirmSudoIfAsked(page);
   await toast(page, 'Retired. It is kept with your reason.');
   await page.goto(`/work/items/${id}`);
-  await expect(page.locator('#diagnosis')).toContainText('Rules v1.0.0');
+  await expect(page.locator('#diagnosis')).toContainText(`Rules v${DIAGNOSIS_ENGINE.version}`);
   await expect(page.locator('#diagnosis')).not.toContainText(sop.text);
   await expect(page.locator('#diagnosis')).not.toContainText(policy.text);
 });
@@ -200,7 +202,7 @@ test('a leader who did not resolve a verified case validates it as an example, t
   await ok(await page.request.post(`/api/work/items/${first}/entries`, { headers: H, data: { kind: 'verification', check: 'balance_validated', result: 'verified', reference: 'Vendor email', step: 'verify_valid' } }));
   await ok(await s.post(`/api/work/items/${first}/stage`, { headers: H, data: { stage: 'resolved', reason: 'Validated as a back-order.' } }));
   await snco.goto(`/work/items/${first}`);
-  await expect(snco.locator('#diagnosis')).toContainText('Rules v1.0.0');
+  await expect(snco.locator('#diagnosis')).toContainText(`Rules v${DIAGNOSIS_ENGINE.version}`);
   await expect(snco.getByRole('button', { name: 'Validate as an example' }), 'the person who resolved it does not hold it up').toHaveCount(0);
   await context.close();
 
@@ -272,4 +274,104 @@ test('a procedure an import chose from the words alone is a lead until a person 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await noSidewaysScroll(page, 'the confirmed case');
+});
+
+test('a recommendation is accepted, rejected or corrected, the next case sees the correction as a lead, and a Unit Manager puts it on file', async ({ page }) => {
+  test.setTimeout(180_000);
+  await loginAs(page, OPERATOR.username);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e.message)));
+  const tag = unique('FB').toUpperCase();
+  const first = await udouCase(page.request, `${tag}-1`);
+  const next = await udouCase(page.request, `${tag}-2`);
+  await ok(await page.request.post(`/api/work/items/${first}/claim`, { headers: H, data: {} }));
+  const d = (await ok(await page.request.get(`/api/work/items/${first}`, { headers: H }))).case.diagnosis as CaseDiagnosis;
+  const answerable = d.sections.find((s) => s.key === 'research')!.statements.filter((s) => s.label === 'recommendation' && s.key);
+  expect(answerable.length, 'research needed holds recommendations to answer').toBeGreaterThanOrEqual(2);
+  const [kept, ruledOut] = answerable;
+
+  // How far the reading goes, and why. The cause is not decided, so it is not high; what comes next is research.
+  await page.goto(`/work/items/${first}`);
+  const panel = page.locator('#diagnosis');
+  expect(d.confidence.level).not.toBe('high');
+  const confidence = panel.getByRole('region', { name: 'Confidence' });
+  await expect(confidence).toContainText(d.confidence.level === 'moderate' ? 'Moderate' : 'Low');
+  for (const reason of d.confidence.reasons) await expect(confidence.getByRole('list', { name: 'Why this confidence' })).toContainText(reason);
+  expect(d.next?.kinds).toContain('research');
+  await expect(panel.getByRole('region', { name: 'Next action' })).toContainText(actionKind('research').label);
+
+  // Accept, then think better of it and correct it: the latest word stands. Reject another with a reason.
+  const list = panel.getByRole('list', { name: 'Research needed' });
+  const row = (text: string) => list.getByRole('listitem').filter({ hasText: text }).first();
+  await row(kept.text).getByRole('button', { name: 'Accept this recommendation' }).click();
+  await toast(page, 'Feedback kept with the case.');
+  await expect(row(kept.text)).toContainText('You accepted this.');
+  await expect(row(kept.text).getByRole('button', { name: 'Accept this recommendation' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await axe(page), 'a case with feedback given').toEqual([]);
+
+  const note = `Get the vendor’s ship date in writing first (${tag}).`;
+  await row(kept.text).getByRole('button', { name: 'Correct this recommendation' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Correct this recommendation' });
+  await expect(dialog.getByRole('button', { name: 'Save' }), 'a correction says what it should be').toBeDisabled();
+  await dialog.getByLabel('What it should say').fill(note);
+  expect(await axeDialog(page), 'correcting a recommendation').toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(row(kept.text)).toContainText(`You corrected it to: “${note}”`);
+  await expect(row(kept.text).getByRole('button', { name: 'Accept this recommendation' })).toHaveAttribute('aria-pressed', 'false');
+  await row(ruledOut.text).getByRole('button', { name: 'Reject this recommendation' }).click();
+  dialog = page.getByRole('dialog', { name: 'Reject this recommendation' });
+  await dialog.getByLabel('Why it does not fit').fill('The order was cancelled');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(row(ruledOut.text)).toContainText('You rejected this: The order was cancelled');
+
+  // The next case like it: the correction is a lead just above inference, never policy, and the counts sit beside the recommendation.
+  await page.goto(`/work/items/${next}`);
+  const nextList = page.locator('#diagnosis').getByRole('list', { name: 'Research needed' });
+  const lead = nextList.getByRole('listitem').filter({ hasText: `a person corrected it to: “${note}”` });
+  await expect(lead).toContainText('Feedback on an earlier case, not validated, rank 8');
+  await expect(lead.getByRole('group', { name: 'Feedback on this recommendation' }), 'a lead from feedback is not itself answered').toHaveCount(0);
+  await expect(nextList.getByRole('listitem').filter({ hasText: kept.text }).filter({ hasNotText: 'a person corrected it to' })).toContainText(/On earlier cases like this one: .*\d+ corrected/);
+  await expect(nextList.getByRole('listitem').filter({ hasText: ruledOut.text }).first()).toContainText(/On earlier cases like this one: .*\d+ rejected/);
+  expect(await axe(page), 'a case with a lead from feedback').toEqual([]);
+  await lead.getByRole('link', { name: new RegExp(`^Feedback on case ${tag}-1`) }).click();
+  await expect(page).toHaveURL(new RegExp(`/work/items/${first}$`));
+
+  // A Unit Manager reads what people said and puts the correction on file as the command's SOP. The guidance then speaks instead.
+  await page.goto('/console/case-guidance');
+  await confirmSudoIfAsked(page);
+  const said = page.getByRole('list', { name: 'Feedback on recommendations' }).getByRole('listitem').filter({ hasText: kept.text }).first();
+  await expect(said).toContainText(`Corrected to: ${note}`);
+  expect(await axe(page), 'the console with feedback').toEqual([]);
+  await said.getByRole('button', { name: /^Put on file the correction “Get the vendor’s ship date/ }).click();
+  dialog = page.getByRole('dialog', { name: 'Put guidance on file' });
+  await expect(dialog.getByRole('combobox', { name: 'Kind of source' })).toHaveText('Approved command SOP (rank 3)');
+  await expect(dialog.getByLabel('What it says to do')).toHaveValue(note);
+  const citation = `G-8 SOP 7300.2 para 4.c (${tag})`;
+  await dialog.getByLabel('Citation').fill(citation);
+  await dialog.getByLabel('Approved by').fill('Comptroller, G-8');
+  await dialog.getByRole('button', { name: 'Put on file' }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, 'Guidance on file.');
+  await expect(page.getByRole('list', { name: 'Command guidance' })).toContainText(note);
+  await expect(page.getByRole('list', { name: 'What people wrote' }).getByRole('listitem').filter({ hasText: note })).toContainText('On file');
+
+  await page.goto(`/work/items/${next}`);
+  const now = page.locator('#diagnosis').getByRole('list', { name: 'Research needed' });
+  await expect(now.getByRole('listitem').filter({ hasText: note }).first()).toContainText('Approved command SOP, rank 3');
+  await expect(now).not.toContainText('a person corrected it to');
+
+  // Retired again, so the guidance on file is as the other tests found it.
+  await page.goto('/console/case-guidance');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: `Retire ${citation}` }).click();
+  const retire = page.getByRole('dialog', { name: 'Retire this guidance' });
+  await retire.getByLabel('Why').fill('Superseded');
+  await retire.getByRole('button', { name: 'Retire it' }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, 'Retired. It is kept with your reason.');
+
+  await page.goto(`/work/items/${first}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noSidewaysScroll(page, 'a case with feedback at 390px');
+  expect(errors).toEqual([]);
 });

@@ -6,8 +6,6 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
-import { normalizeMetrics } from '../../shared/constants.ts';
-import { setCurrencySymbol } from '../../shared/metrics.ts';
 import { PLATFORM_ROLE_KEYS, PLATFORM_ROLES, PLATFORM_PERMISSION_LIST, ORG_ROLES, ORG_PERMISSION_LIST, UNIT_MANAGER_ROLES, type PlatformRole } from '../../shared/permissions.ts';
 import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
@@ -19,7 +17,6 @@ import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, a
 import { sendExport } from '../services/exportLane.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
 import { aiStatus, discoverModels, unlockAi } from '../services/ai.ts';
-import { laneRefusal } from '../../shared/aiModels.ts';
 import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
 import { drawInstanceArchive, importInstance } from '../services/exports.ts';
 import { SCHEMA_VERSION, backupDatabase } from '../db/index.ts';
@@ -47,18 +44,19 @@ import { assignManager, createOrganization, getOrg, listOrganizations, nameFirst
 import { accessForPlatform, endAccess, requestAccess, ACCESS_DEFAULT_MINUTES, ACCESS_MAX_MINUTES } from '../services/access.ts';
 import { platformRolesOf, staffWith } from '../authz/platform.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
-import { assertRuntimePatchAllowed, deploymentPosture } from '../services/deployment.ts';
+import { deploymentPosture } from '../services/deployment.ts';
 import { JOB_EXCEPTIONS_DAYS, JOB_EXCEPTIONS_KEPT, JOB_RUNS_KEPT, backupStatus, healthReport, jobRuns, jobStatus, migrationStatus, runJobByHand, versionStatus, type SavedRun } from '../services/operations.ts';
 import { instanceTrend, serviceTrend, trendQuery } from '../services/dailyCounts.ts';
 import { lastUpkeep, upkeepDue, upkeepRunning } from '../services/databaseUpkeep.ts';
 import { MAINTENANCE_TASKS, endMaintenance, maintenanceState, runMaintenanceTask, startMaintenance } from '../services/maintenance.ts';
 import { featureFlags } from '../services/featureFlags.ts';
-import { latestChanges, recordChanges, settingHistory } from '../services/settingHistory.ts';
+import { latestChanges, settingHistory } from '../services/settingHistory.ts';
+import { updateRuntime } from '../services/runtimeSettings.ts';
+import { restorePlatformSetting } from '../services/settingRestore.ts';
 import { cancelLimitApproval, decideLimitApproval, limitsView, requestLimitApproval, setLimit } from '../services/limits.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { cancelScheduledMaintenance, rescheduleMaintenance, scheduleMaintenance } from '../services/maintenanceSchedule.ts';
 import { isLimitKey, type LimitKey } from '../../shared/limits.ts';
-import { RUNTIME_HISTORY_KEYS } from '../../shared/settings.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
 import { announcementEditSchema, announcementSchema, approvalNoteSchema, latestSettingsQuery, limitApprovalSchema, limitChangeSchema, scheduledMaintenanceEditSchema, scheduledMaintenanceSchema, settingHistoryQuery } from '../../shared/schemas.ts';
 import { addEnterpriseGuidance, enterpriseGuidance, retireEnterpriseGuidance } from '../services/caseGuidance.ts';
@@ -90,7 +88,7 @@ import type {
 } from '../../shared/api/platform.ts';
 import type { AiOperatorStatus } from '../../shared/api/misc.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
-import type { RuntimeSettings } from '../../shared/settings.ts';
+import type { RuntimeSettings, SettingRestored } from '../../shared/settings.ts';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend } from '../../shared/trends.ts';
 import { revokeTokens } from '../auth/tokens.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
@@ -352,86 +350,10 @@ platformRouter.put('/orgs/:orgId/features/:flag', requirePlatform('platform.sett
   res.json({ withheld: setInstanceFlag(req.ctx, req.user, String(req.params.orgId), flag, { withheld: body.withheld, reason: body.reason ?? null }, ip(req)) } satisfies WithheldFlags);
 }));
 
-// Platform settings
-
-const runtimeSchema = z.object({
-  displayName: z.string().trim().min(1).max(40).optional(),
-  organizationName: z.string().trim().max(120).optional(),
-  selfRegistration: z.boolean().optional(),
-  aiEnabled: z.boolean().optional(),
-  aiModels: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{1,99}$/)).max(30).optional(),
-  aiDefaultModel: z.string().max(100).optional(),
-  attachmentsEnabled: z.boolean().optional(),
-  maradminsEnabled: z.boolean().optional(),
-  selfServiceUnits: z.boolean().optional(),
-  selfServiceUnitLimit: z.coerce.number().int().min(0).max(100).optional(),
-  // The handling line on every report page and file (ADR-0020): one line, never blank, so no report goes out unmarked.
-  reportMarking: z.string().trim().min(1, 'Every report carries a handling line.').max(120).regex(/^[^\r\n]*$/, 'One line.').optional(),
-  metrics: z.object({
-    currency_label: z.string().trim().min(1).max(30),
-    currency_symbol: z.string().trim().max(4),
-    value_types: z.array(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,29}$/, 'Keys are lowercase letters, digits, dash, underscore.'), label: z.string().trim().min(1).max(40), verb: z.string().trim().max(40).optional(), summable: z.boolean(), definition: z.string().trim().max(200).optional() })).min(1).max(20),
-    categories: z.array(z.object({ name: z.string().trim().min(1).max(60), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })).min(1).max(40),
-    unit_suggestions: z.array(z.string().trim().min(1).max(30)).max(60),
-  }).optional(),
-});
-
-/**
- * A settings change as the audit trail keeps it: the settings whose value changed, whether sent or adjusted to fit (a
- * default model no longer offered), each switch, number or text before and after (text cut to 40 characters), and
- * lists by name. A save that changes nothing names nothing.
- */
-function describeChange(before: Record<string, unknown>, after: Record<string, unknown>): { keys: string[]; detail: string } {
-  const shown = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v.length > 40 ? `${v.slice(0, 40)}…` : v) : String(v));
-  const scalar = (v: unknown) => typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string';
-  const keys = Object.keys({ ...before, ...after }).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
-  const detail = keys.map((key) => (scalar(before[key]) && scalar(after[key]) ? `${key}: ${shown(before[key])} → ${shown(after[key])}` : key)).join(', ');
-  return { keys, detail: detail || 'no change' };
-}
+// Platform settings (server/services/runtimeSettings.ts: the same checks whether typed here or put back from history)
 
 platformRouter.put('/runtime', requirePlatform('platform.settings'), wrap((req, res) => {
-  const ctx = req.ctx;
-  // Maintenance has its own controls, with a reason and its own permission (ADR-0011); announcements have a start and an
-  // end, and limits their ceilings and approvals (ADR-0053).
-  if (req.body && typeof req.body === 'object' && 'maintenance' in req.body) throw badRequest('Start and end maintenance from the Maintenance page.', { code: 'use_maintenance' });
-  if (req.body && typeof req.body === 'object' && 'announcement' in req.body) throw badRequest('Post announcements from the Announcements page.', { code: 'use_announcements' });
-  if (req.body && typeof req.body === 'object' && 'limits' in req.body) throw badRequest('Change limits from the Limits page.', { code: 'use_limits' });
-  const patch = parse(runtimeSchema, req.body);
-  assertRuntimePatchAllowed(ctx.config, patch);
-  // A model that would not read Vantage's drafting rules is never offered (shared/aiModels).
-  const undraftable = (patch.aiModels || []).map(laneRefusal).find(Boolean);
-  if (undraftable) throw badRequest(undraftable, { code: 'ai_model_lane' });
-  const before = structuredClone(ctx.runtime) as unknown as Record<string, unknown>;
-  const { metrics, ...rest } = patch;
-  // The whole change is checked before any of it is in force: a refused save changes nothing, so nothing is in force
-  // that is neither saved nor in the trail.
-  if (metrics) {
-    const keys = metrics.value_types.map((t) => t.key);
-    if (new Set(keys).size !== keys.length) throw badRequest('Value type keys must be unique.');
-    const names = metrics.categories.map((c) => c.name.toLowerCase());
-    if (new Set(names).size !== names.length) throw badRequest('Category names must be unique.');
-    if (!metrics.value_types.some((t) => t.summable)) throw badRequest('At least one value type must count toward the headline total.');
-  }
-  Object.assign(ctx.runtime, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
-  if (metrics) ctx.runtime.metrics = normalizeMetrics(metrics);
-  if (!ctx.runtime.aiModels.length) ctx.runtime.aiModels = [...ctx.config.ai.models];
-  if (!ctx.runtime.aiModels.includes(ctx.runtime.aiDefaultModel)) ctx.runtime.aiDefaultModel = ctx.runtime.aiModels[0];
-  const after = ctx.runtime as unknown as Record<string, unknown>;
-  // entity_id names the settings that changed, runtime keys alone, so Feature flags can say who last changed each one.
-  const change = describeChange(before, after);
-  try {
-    // The settings, each changed one's history with its values whole (ADR-0053), and the trail commit together.
-    ctx.db.transaction(() => {
-      ctx.saveRuntime();
-      recordChanges(ctx, { scope: 'platform', actorId: req.user.id }, RUNTIME_HISTORY_KEYS, before, after);
-      audit(ctx, { actor_id: req.user.id, action: 'edit_configuration', entity: 'platform', entity_id: change.keys.join(',') || null, detail: change.detail, ip: ip(req) });
-    })();
-  } catch (error) {
-    Object.assign(ctx.runtime, before);
-    throw error;
-  }
-  setCurrencySymbol(ctx.runtime.metrics.currency_symbol);
-  res.json(ctx.runtime satisfies RuntimeSettings);
+  res.json(updateRuntime(req.ctx, req.user, req.body, ip(req)) satisfies RuntimeSettings);
 }));
 
 // Controlled maintenance (ADR-0011)
@@ -480,6 +402,12 @@ platformRouter.get('/settings/history', requirePlatform('platform.view'), wrap((
 platformRouter.get('/settings/latest', requirePlatform('platform.view'), wrap((req, res) => {
   const { settings } = parse(latestSettingsQuery, req.query);
   res.json({ latest: latestChanges(req.ctx, 'platform', null, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) } satisfies LatestChanges);
+}));
+// A setting put back to what it held before one change in its history (ADR-0074), through the same checks as a typed
+// value. A security control is asked for with a second Vantage Administrator's approval instead, never put back alone.
+platformRouter.post('/settings/restore', requirePlatform('platform.settings'), wrap((req, res) => {
+  const { change_id } = parse(z.object({ change_id: z.number().int().positive() }), req.body);
+  res.json(restorePlatformSetting(req.ctx, req.user, change_id, (p) => (req.user.platformPermissions as readonly string[]).includes(p), ip(req)) satisfies SettingRestored);
 }));
 
 // Operational limits (ADR-0053): lowered here, never past the deployment's value; the security-relevant ones with a

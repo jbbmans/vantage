@@ -89,6 +89,50 @@ test('a setting is changed in place, and its change shows who made it and the va
   }
 });
 
+const pattern = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+
+test('a setting is put back from its history as a change of its own, in either console (ADR-0074)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const orgName = (await (await page.request.get('/api/orgs/G8/overview', { headers: H })).json()).organization.name as string;
+  const renamed = unique('G-8 put back ');
+  const serviceName = (await (await page.request.get('/api/platform/overview', { headers: H })).json()).runtime.organizationName ?? '';
+  const service = unique('Service put back ');
+  try {
+    // The Unit Manager console: the name changed, then put back from Every change.
+    expect((await page.request.patch('/api/orgs/G8', { headers: H, data: { name: renamed } })).ok()).toBeTruthy();
+    await open(page, '/console/G8/settings', 'Settings');
+    const history = page.getByRole('table', { name: 'Unit Instance settings history' });
+    const change = history.getByRole('row').filter({ hasText: renamed }).first();
+    await change.getByRole('button', { name: pattern(`Put back name to ${orgName}`) }).click();
+    const dialog = page.getByRole('dialog', { name: 'Put back an earlier value' });
+    await expect(dialog).toContainText(orgName);
+    await expect(dialog).toContainText('It is a new change, made by you');
+    expect(serious((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations), 'putting a value back').toEqual([]);
+    await dialog.getByRole('button', { name: 'Put back', exact: true }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Name put back. The history keeps the change.');
+    await expect(page.locator('[data-setting="Unit Instance name"]')).toContainText(orgName);
+    const newest = history.getByRole('row').nth(1);
+    await expect(newest).toContainText(renamed);
+    await expect(newest).toContainText(`${OPERATOR.first_name} ${OPERATOR.last_name}`);
+    await axe(page, 'the Unit Manager console’s settings after a value was put back');
+
+    // The Vantage Administrator console: the service's organization name, the same way.
+    expect((await page.request.put('/api/platform/runtime', { headers: H, data: { organizationName: service } })).ok()).toBeTruthy();
+    await open(page, '/admin/settings', 'Platform settings');
+    const platform = page.getByRole('table', { name: 'Platform settings history' });
+    await platform.getByRole('row').filter({ hasText: service }).first().getByRole('button', { name: /^Put back organization name to / }).click();
+    await page.getByRole('dialog', { name: 'Put back an earlier value' }).getByRole('button', { name: 'Put back', exact: true }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Organization name put back. The history keeps the change.');
+    await expect(page.locator('[data-setting="Organization name"]')).not.toContainText(service);
+  } finally {
+    await page.request.patch('/api/orgs/G8', { headers: H, data: { name: orgName } });
+    await page.request.put('/api/platform/runtime', { headers: H, data: { organizationName: serviceName } });
+  }
+});
+
 test('a limit above what the deployment allows is refused at its field, and a lower one applies', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const view = await (await page.request.get('/api/platform/limits', { headers: H })).json();

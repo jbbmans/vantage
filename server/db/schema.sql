@@ -1798,6 +1798,47 @@ CREATE TRIGGER IF NOT EXISTS case_guidance_append_only_delete BEFORE DELETE ON c
 FOR EACH ROW WHEN COALESCE((SELECT value FROM meta WHERE key = 'demo_database'), '0') <> '1'
 BEGIN SELECT RAISE(ABORT, 'guidance on file is never removed: retire it'); END;
 
+-- What a person said about one recommendation of a case's diagnosis (ADR-0073, migration 051): accepted, rejected, or
+-- corrected with the wording they would have given. rec_key names the recommendation (the same recommendation on any
+-- case has the same key) and rec_text is how it read then. A person's latest word on a recommendation of a case stands;
+-- earlier words are kept. It is a lead for the next case of the same issue type in the Unit Instance, ranked just above
+-- inference and never raised by repetition. A Unit Manager who puts a correction on file as the command's guidance
+-- links it (guidance_id), and the guidance then speaks instead. Kept as given: only that link is ever set, once.
+CREATE TABLE IF NOT EXISTS diagnosis_feedback (
+  id             TEXT PRIMARY KEY,
+  org_id         TEXT NOT NULL REFERENCES organizations(id),
+  unit_id        TEXT NOT NULL REFERENCES units(id),
+  work_item_id   TEXT NOT NULL REFERENCES work_items(id),
+  issue          TEXT NOT NULL CHECK (issue IN ('umt', 'umt_2way', 'invoice_hold', 'feeder_reject', 'interface_error', 'ocmt', 'udou', 'dou', 'oto')),
+  section        TEXT NOT NULL CHECK (section IN ('probable_cause', 'missing_information', 'research', 'systems', 'calculations', 'corrective_action', 'documents', 'approvals', 'downstream', 'verification', 'resolution_criteria')),
+  rec_key        TEXT NOT NULL CHECK (length(rec_key) BETWEEN 1 AND 80),
+  rec_text       TEXT NOT NULL CHECK (length(rec_text) BETWEEN 1 AND 2000),
+  authority      TEXT NOT NULL CHECK (length(authority) BETWEEN 1 AND 40),
+  verdict        TEXT NOT NULL CHECK (verdict IN ('accepted', 'rejected', 'corrected')),
+  note           TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 1000),
+  engine_version TEXT NOT NULL,
+  recorded_by    TEXT NOT NULL REFERENCES users(id),
+  recorded_at    TEXT NOT NULL,
+  guidance_id    TEXT REFERENCES case_guidance(id),
+  CHECK (verdict <> 'corrected' OR note IS NOT NULL),
+  CHECK (verdict <> 'accepted' OR note IS NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_diagnosis_feedback_issue ON diagnosis_feedback(org_id, issue, rec_key);
+CREATE INDEX IF NOT EXISTS idx_diagnosis_feedback_case ON diagnosis_feedback(work_item_id, recorded_by);
+-- One person's latest word on one recommendation of one case is one row: each is recorded later than the one before.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_diagnosis_feedback_latest ON diagnosis_feedback(work_item_id, rec_key, recorded_by, recorded_at);
+-- Nothing given changes. The one thing set later is the guidance a Unit Manager put a correction on file as, and that once.
+CREATE TRIGGER IF NOT EXISTS diagnosis_feedback_kept BEFORE UPDATE ON diagnosis_feedback FOR EACH ROW
+WHEN NEW.id IS NOT OLD.id OR NEW.org_id IS NOT OLD.org_id OR NEW.unit_id IS NOT OLD.unit_id OR NEW.work_item_id IS NOT OLD.work_item_id
+  OR NEW.issue IS NOT OLD.issue OR NEW.section IS NOT OLD.section OR NEW.rec_key IS NOT OLD.rec_key OR NEW.rec_text IS NOT OLD.rec_text
+  OR NEW.authority IS NOT OLD.authority OR NEW.verdict IS NOT OLD.verdict OR NEW.note IS NOT OLD.note OR NEW.engine_version IS NOT OLD.engine_version
+  OR NEW.recorded_by IS NOT OLD.recorded_by OR NEW.recorded_at IS NOT OLD.recorded_at
+  OR (OLD.guidance_id IS NOT NULL AND NEW.guidance_id IS NOT OLD.guidance_id)
+BEGIN SELECT RAISE(ABORT, 'feedback is kept as it was given, and once put on file it stays linked: give it again to change it'); END;
+CREATE TRIGGER IF NOT EXISTS diagnosis_feedback_append_only_delete BEFORE DELETE ON diagnosis_feedback
+FOR EACH ROW WHEN COALESCE((SELECT value FROM meta WHERE key = 'demo_database'), '0') <> '1'
+BEGIN SELECT RAISE(ABORT, 'feedback is never removed'); END;
+
 -- Approved authoritative sources of course details (ADR-0029, migration 036). A Vantage Administrator registers
 -- one with the authorization that approves it for Vantage, and loads the catalog it publishes; Vantage fetches nothing
 -- and keeps no course list of its own. Service-wide: a course is the same course in every Unit Instance. Never edited or

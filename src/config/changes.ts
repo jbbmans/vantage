@@ -8,6 +8,24 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Put a setting back from its history',
+    items: [
+      'In the Unit Manager console and the Vantage Administrator console, a change in a setting’s history now offers Put back, to whoever may change that setting. It returns the setting to what it held before that change.',
+      'Putting a value back is a change of its own: checked as if you had typed it, kept in the history with your name, and noted in the audit trail. A security control still needs a second Vantage Administrator’s approval, and announcements are edited or withdrawn where they are kept.',
+    ],
+  },
+  {
+    date: '2026-12-14',
+    title: 'A case’s diagnosis says how sure it is, and hears what you say',
+    items: [
+      'Every case’s diagnosis states its confidence, high, moderate or low, and why, and the kind of action the evidence supports next: research, reconciliation, a requisition amendment, an award modification, a document correction, more documentation, coordination or escalation.',
+      'Two new parts: the supporting documents the correction needs, and what it reaches downstream in the ULO and commitment balances.',
+      'Accept, reject or correct any recommendation from its row. The next case like it shows what people said, and a correction as a lead to check, never as policy. A Unit Manager can put a correction on file as the command’s SOP from Case guidance in the console.',
+      'In the queue, the Stage column sorts in the order a case moves through, and “You hold” counts every case in the view, not only the page on screen.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Annual Training stays in your input',
     items: [
       'The JEPES and FITREP writer no longer holds back work done during or for the reserve’s Annual Training, or training you taught, ran or tracked for others, or a duty such as victim advocate or antiterrorism officer. Only completing a required course yourself, such as Cyber Awareness, is held back, as the order says.',

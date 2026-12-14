@@ -5,9 +5,11 @@ import { Button, Panel, Skeleton } from '@/components/ui/primitives';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
 import type { OrgSummary } from '@/lib/tenancy';
-import { UNIT_GUIDANCE_AUTHORITIES } from '../../shared/diagnosisTerms';
+import { GUIDANCE_SECTIONS, UNIT_GUIDANCE_AUTHORITIES, type GuidanceSection } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
+import type { FeedbackSummary } from '../../shared/diagnosisFeedback';
 import { Failed, useAct, useOrg } from './sections';
+import { FeedbackPanel } from './diagnosisFeedback';
 
 /**
  * The Unit Manager console's case guidance page (ADR-0022): the command's own approved SOPs and validated SME workflows,
@@ -24,7 +26,13 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id, 'case-guidance'] });
   if (q.isPending) return <Skeleton className="h-64" />;
   if (q.isError || !q.data) return <Failed error={q.error} retry={() => q.refetch()} />;
-  const { entries, examples, enterprise } = q.data;
+  const { entries, examples, enterprise, feedback } = q.data;
+  // A correction put on file starts as an SOP entry of its issue, in the section it spoke to where guidance may speak to it.
+  const putOnFile = (f: FeedbackSummary, note: FeedbackSummary['notes'][number]) => setDraft({
+    ...draftFor('approved_local_sop'), issue: f.issue,
+    section: (GUIDANCE_SECTIONS as readonly string[]).includes(f.section) ? (f.section as GuidanceSection) : 'corrective_action',
+    text: note.note, from_feedback: note.id,
+  });
   const save = async (d: GuidanceDraft) => {
     const r = await act(d.supersedes_id ? 'New wording on file. The old one is retired and kept.' : 'Guidance on file.', () => api.orgAddCaseGuidance(org.id, bodyOf(d)), refresh);
     if (r) setDraft(null);
@@ -45,6 +53,7 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
         <GuidanceList entries={examples} label="Validated examples" empty="None yet. A unit leader validates one from a resolved case, never one they resolved themselves."
           onRetire={can ? setRetiring : undefined} retireLabel="Withdraw" />
       </Panel>
+      <FeedbackPanel items={feedback} can={can} onPutOnFile={putOnFile} />
       <Panel title="Official guidance" subtitle="Official policy and official system guidance Vantage keeps for every Unit Instance. Vantage Administrators put it on file.">
         <GuidanceList entries={enterprise} label="Official guidance" empty="None on file. A diagnosis says so, rather than treating anything else as policy." />
       </Panel>

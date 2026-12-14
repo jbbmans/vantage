@@ -92,7 +92,12 @@ export interface WorkQueueEntry extends WorkItemView {
 export interface WorkItemListEntry extends WorkQueueEntry { diagnosis: DiagnosisSummary }
 
 /** A page of the queue. GET /api/work/items sends each row with its reading; the search box reads them without one. */
-export interface WorkItemList<Entry extends WorkQueueEntry = WorkItemListEntry> { total: number; limit: number; offset: number; items: Entry[] }
+export interface WorkItemList<Entry extends WorkQueueEntry = WorkItemListEntry> {
+  total: number;
+  /** Of `total`, how many the reader holds. */
+  held_by_me: number;
+  limit: number; offset: number; items: Entry[];
+}
 
 /** One thing someone recorded doing on a piece of work, kept beside the case's sealed history. */
 export interface WorkActionRow {

@@ -728,6 +728,16 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       recorded_at: 'technical', retired_at: 'technical', retired_by: 'identifier', retired_reason: 'performance',
     },
   },
+  diagnosis_feedback: {
+    purpose: 'What people said about a case diagnosis’s recommendations: accepted, rejected, or corrected with the wording they would have given. A lead for the next case of the same kind in the Unit Instance, never policy (ADR-0073).',
+    authority: 'Given by the people who may work the case; kept as given. A Unit Manager who puts a correction on file as the command’s guidance links it to that entry.',
+    access: 'The person who gave it, on its case. Its counts reach the same recommendation on the Unit Instance’s other cases of the same kind; a correction’s words reach only readers who may open its case. Unit Managers read it in their console.',
+    columns: {
+      id: 'technical', org_id: 'technical', unit_id: 'employment', work_item_id: 'technical', issue: 'none', section: 'none', rec_key: 'technical',
+      rec_text: 'performance', authority: 'none', verdict: 'performance', note: 'performance', engine_version: 'technical', recorded_by: 'identifier',
+      recorded_at: 'technical', guidance_id: 'technical',
+    },
+  },
   course_sources: {
     purpose: 'The authoritative sources whose published course catalogs verify course values on trainings, with the authorization that approves each for Vantage.',
     authority: 'Registered by Vantage Administrators who hold Platform settings, naming the approving document and who approved it. Never changed or removed, withdrawn with a reason; every change audited (ADR-0029).',

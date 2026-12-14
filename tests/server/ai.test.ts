@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, enroll, mockGenAi, type TestApp, type GenAiAnswer, today } from './helpers.ts';
 import { resetAiState } from '../../server/services/ai.ts';
 import { zonedDay } from '../../server/lib/clock.ts';
+import { SECTIONS } from '../../shared/diagnosisTerms.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -162,7 +163,9 @@ test('a case brief reads only what stands on a case the person can open, under t
   assert.ok(evidence.observed.some((o: any) => o.field === 'obligation_amount' && o.not_shown), 'not shown is sent as its own fact');
   assert.match(sent.messages[0].content, /Never present a classroom example as a confirmed live balance/);
   assert.match(sent.messages[0].content, /possible_causes/);
-  assert.equal(evidence.rule_diagnosis.sections.length, 10, 'the rule diagnosis goes with the facts, every section of it');
+  assert.equal(evidence.rule_diagnosis.sections.length, SECTIONS.length, 'the rule diagnosis goes with the facts, every section of it');
+  assert.ok(['high', 'moderate', 'low'].includes(evidence.rule_diagnosis.confidence.level), 'with how far the reading goes');
+  assert.ok(evidence.rule_diagnosis.confidence.reasons.length > 0, 'and why');
   assert.match(evidence.rule_diagnosis.issue, /OCMT/);
   assert.ok(!JSON.stringify(evidence.rule_diagnosis).includes('99,999.00'), 'and it too reads only what stands');
   assert.match(sent.messages[0].content, /rule_diagnosis/);

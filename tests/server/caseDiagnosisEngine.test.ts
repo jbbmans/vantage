@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SECTIONS } from '../../shared/diagnosisTerms.ts';
 import {
-  DIAGNOSIS_ENGINE, STATEMENT_LABELS, diagnoseCase, diagnosisForBrief, issueReading, orderStatements, summarize,
-  type CaseDiagnosis, type DiagnosisInput, type GuidanceEntry, type Statement,
+  DIAGNOSIS_ENGINE, STATEMENT_LABELS, diagnoseCase, diagnosisForBrief, issueReading, orderStatements, recommendationKey, summarize,
+  type CaseDiagnosis, type DiagnosisInput, type FeedbackSignal, type GuidanceEntry, type Statement,
 } from '../../shared/caseDiagnosis.ts';
+import { ACTION_KIND_KEYS, STEP_ACTION } from '../../shared/caseActions.ts';
 import { FORMULAS, PROCEDURES, PROCEDURE_VERSIONS } from '../../shared/procedures.ts';
 import { PROVENANCE, provenanceOf } from '../../shared/procedureTypes.ts';
 
@@ -40,7 +41,7 @@ const udouSheet: DiagnosisInput = {
 test('it answers in the specification’s order, every statement carries one of the five labels, and every recommendation its source and rank', () => {
   const d = diagnoseCase({ ...udouSheet, guidance: [sop(), policy()] });
   assert.deepEqual(d.sections.map((s) => s.key), SECTIONS.map((s) => s.key));
-  assert.deepEqual(d.sections.map((s) => s.title), ['Issue type', 'Probable cause', 'Missing information', 'Research needed', 'Systems to inspect', 'Calculations', 'Corrective action', 'Approvals', 'Verification', 'Resolution criteria']);
+  assert.deepEqual(d.sections.map((s) => s.title), ['Issue type', 'Probable cause', 'Missing information', 'Research needed', 'Systems to inspect', 'Calculations', 'Corrective action', 'Supporting documents', 'Approvals', 'Downstream effects', 'Verification', 'Resolution criteria']);
   for (const s of all(d)) {
     assert.ok((STATEMENT_LABELS as readonly string[]).includes(s.label), s.text);
     if (s.label === 'recommendation') {
@@ -76,10 +77,10 @@ test('within a section, facts come first, then derived values, then recommendati
 });
 
 test('the provenance ladder is the specification’s six tiers, with the training reference and an unvalidated walkthrough between them', () => {
-  assert.deepEqual(PROVENANCE.map((p) => p.authority), ['official_policy', 'official_system_guidance', 'approved_local_sop', 'validated_sme_workflow', 'training_reference', 'historical_case', 'sme_walkthrough', 'vantage_inference', 'ai_inference']);
-  assert.deepEqual(PROVENANCE.map((p) => p.tier), [1, 2, 3, 4, null, 5, null, 6, 6]);
+  assert.deepEqual(PROVENANCE.map((p) => p.authority), ['official_policy', 'official_system_guidance', 'approved_local_sop', 'validated_sme_workflow', 'training_reference', 'historical_case', 'sme_walkthrough', 'case_feedback', 'vantage_inference', 'ai_inference']);
+  assert.deepEqual(PROVENANCE.map((p) => p.tier), [1, 2, 3, 4, null, 5, null, null, 6, 6]);
   const d = diagnoseCase({ ...udouSheet, guidance: [sop(), policy()] });
-  assert.deepEqual(d.sources.map((s) => s.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(d.sources.map((s) => s.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   const by = Object.fromEntries(d.sources.map((s) => [s.authority, s]));
   assert.equal(by.official_policy.on_file, 1);
   assert.equal(by.official_system_guidance.on_file, 0, 'a tier with nothing on file says so');
@@ -107,7 +108,7 @@ test('figures and an error label read as derived values; words alone read as inf
   assert.equal(words.issue.how, 'words');
   const lead = section(words, 'issue_type').find((s) => s.label === 'recommendation')!;
   assert.equal(lead.basis!.authority, 'vantage_inference');
-  assert.equal(lead.basis!.rank, 8);
+  assert.equal(lead.basis!.rank, 9);
   assert.ok(!all(words).some((s) => /^Possible cause:|^If /.test(s.text)), 'no cause or correction is built on a reading from words');
   assert.ok(!texts(all(words)).includes('OTO SOP step.'), 'the issue’s own guidance waits until a person confirms the issue');
   assert.ok(texts(all(words)).includes('Any-issue policy.'), 'guidance for any issue still applies');
@@ -409,4 +410,136 @@ test('error text the import brought in is on the case, not missing, until someon
 
   const dash = diagnoseCase({ ...input, sheet: [{ field: 'error_text', column: 'Error', value: '\u2014' }], item: { ...input.item, title: 'Unmatched transaction: no matching record' } });
   assert.ok(section(dash, 'missing_information').some((s) => /^Exact error description from the report: not recorded/.test(s.text)), 'a dash is not the error text');
+});
+
+// \u2500\u2500 Diagnosis 1.1 (ADR-0073): confidence, the next action, action kinds, documents, downstream effects and feedback \u2500\u2500
+
+const UDOU_CAUSE = PROCEDURES.udou_research.steps.find((s) => s.key === 'cause')!.decision!.key;
+/** The UDOU case under its procedure, applied by a person, with the sheet's figures and purchase method. */
+const udouWorked = (more: Array<ReturnType<typeof ev>> = [], stage = 'researching'): DiagnosisInput => ({
+  ...udouSheet, item: { ...udouSheet.item, stage }, procedure: PROCEDURES.udou_research, people: { u1: 'Sgt Avery' },
+  events: [ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }), ...more],
+});
+const decided = (choice: string) => ev('decision', { decision: UDOU_CAUSE, choice, rationale: 'On the evidence.' });
+
+test('every action step of every procedure version names its kind of action, from the fixed set', () => {
+  const steps = Object.values(PROCEDURE_VERSIONS).flatMap((versions) => Object.values(versions)).flatMap((p) => p.steps.filter((s) => s.kind === 'action'));
+  for (const s of steps) assert.ok(STEP_ACTION[s.key], `${s.key} has a kind of action`);
+  for (const [key, a] of Object.entries(STEP_ACTION)) {
+    assert.ok(ACTION_KIND_KEYS.includes(a.kind), `${key}: ${a.kind} is in the fixed set`);
+    assert.ok(steps.some((s) => s.key === key), `${key} is a step a procedure has`);
+  }
+});
+
+test('confidence says how far the reading goes and why, and the next action is research until a person decides the cause', () => {
+  const nothing = diagnoseCase({ item: item({ title: 'Staff a birthday card' }), events: [], procedure: null, today: '2026-11-02' });
+  assert.equal(nothing.confidence.level, 'low');
+  assert.match(nothing.confidence.reasons[0], /Nothing on the case names the issue/);
+  assert.deepEqual(nothing.next!.kinds, ['research']);
+
+  const words = diagnoseCase({ item: item({ title: 'Outstanding travel order for TAD to Quantico' }), events: [], procedure: null, today: '2026-11-02' });
+  assert.equal(words.confidence.level, 'low', 'a lead from words is never more than low');
+  assert.match(words.confidence.reasons[0], /a lead, not a reading/);
+
+  const figures = diagnoseCase(udouSheet);
+  assert.equal(figures.confidence.level, 'moderate');
+  assert.match(figures.confidence.reasons.join(' '), /lifecycle figures show the condition/);
+  assert.match(figures.confidence.reasons.join(' '), /causes remain possible|one possible cause/);
+  assert.match(figures.confidence.reasons.join(' '), /training reference \(fmrac\) \(rank 5\)/i, 'the strongest source is named with its rank');
+  assert.deepEqual(figures.next!.kinds, ['research']);
+  assert.match(figures.next!.why, /cause decides the correction/);
+
+  const referred = diagnoseCase(udouWorked([decided('refer_for_review')]));
+  assert.deepEqual(referred.next!.kinds, ['escalation']);
+  assert.match(referred.confidence.reasons.join(' '), /referred for review/);
+
+  const award = diagnoseCase(udouWorked([decided('final_price_lower')]));
+  assert.deepEqual(award.next!.kinds, ['award_modification'], 'once the cause is decided, the correction names its kind');
+  assert.match(award.next!.why, /^Next: adjust the award and requisition to the final cost\.$/);
+  assert.match(award.confidence.reasons.join(' '), /A person put the case under its procedure\. The cause is decided: lower final price\./);
+  assert.notEqual(award.confidence.level, 'high', 'the training reference alone never makes it high');
+
+  const valid = diagnoseCase(udouWorked([decided('valid_back_order')]));
+  assert.deepEqual(valid.next!.kinds, [], 'a valid open balance has nothing to correct');
+  assert.match(valid.next!.why, /valid open balance/);
+
+  assert.equal(diagnoseCase(udouWorked([], 'resolved')).next, null, 'a closed case asks for no action');
+});
+
+test('a high confidence needs a person behind the issue, a decided cause, nothing unknown and the command\u2019s or higher guidance', () => {
+  const base = udouWorked([decided('final_price_lower')]);
+  const d = diagnoseCase({ ...base, guidance: [sop({ section: 'corrective_action' })] });
+  // Whatever stays unknown keeps it moderate, and says so.
+  if (d.counts.unknown) {
+    assert.equal(d.confidence.level, 'moderate');
+    assert.match(d.confidence.reasons.join(' '), /still unknown/);
+  } else {
+    assert.equal(d.confidence.level, 'high');
+  }
+  assert.match(d.confidence.reasons.join(' '), /approved command sop \(rank 3\)/i);
+});
+
+test('each correction names its kind of action, and the documents and effects follow the decided cause, all from cited sources', () => {
+  const open = diagnoseCase(udouWorked());
+  const options = section(open, 'corrective_action').filter((s) => /^If /.test(s.text));
+  assert.ok(options.length >= 2, texts(section(open, 'corrective_action')));
+  assert.ok(options.some((s) => /^If lower final price:/.test(s.text) && s.action === 'award_modification'), 'a possible correction carries the kind of its step');
+  assert.ok(options.some((s) => /^If receipt not recorded:/.test(s.text) && s.action === 'document_correction'));
+  assert.ok(options.some((s) => /^If valid back-order:/.test(s.text) && s.action === undefined), 'a valid balance asks for no action');
+  assert.deepEqual(section(open, 'documents').map((s) => s.label), ['unknown'], 'before the cause, the documents are unknown, not guessed');
+
+  const award = diagnoseCase(udouWorked([decided('final_price_lower')]));
+  const step = section(award, 'corrective_action').find((s) => /^Adjust the award and requisition to the final cost/.test(s.text))!;
+  assert.equal(step.action, 'award_modification');
+  const docs = section(award, 'documents');
+  assert.ok(docs.some((s) => /^For the commitment or the obligation: the approved request/.test(s.text) && s.action === 'award_modification'), texts(docs));
+  assert.ok(docs.some((s) => /^GCSS-MC: GCSS-MC approved-status print screen\.$/.test(s.text)), 'the method\u2019s own key supporting documents');
+  assert.ok(docs.some((s) => s.text === 'Retain the correction and the verification record.'));
+  for (const s of docs) assert.equal(s.basis?.authority, 'training_reference', `${s.text} cites the training reference`);
+
+  const effects = section(award, 'downstream');
+  assert.ok(effects.some((s) => s.label === 'derived_value' && /\$50\.00 is open as UDOU, an unliquidated obligation \(ULO\)/.test(s.text) && /FMRAC 8\.2/.test(String(s.basis?.citation))), texts(effects));
+  assert.ok(effects.some((s) => s.label === 'unknown' && /What else the correction reaches/.test(s.text)), 'what the case cannot show is said, not assumed');
+  assert.deepEqual(section(diagnoseCase(udouWorked([decided('valid_back_order')])), 'documents').filter((s) => s.label === 'recommendation'), [], 'no correction, no documents asked for');
+});
+
+test('an unmatched transaction\u2019s effects are the reference\u2019s, and a reading from words alone gives none', () => {
+  const umt = diagnoseCase({ item: item({ title: 'Unmatched transaction: no matching record' }), events: [], procedure: null, today: '2026-11-02' });
+  const effects = section(umt, 'downstream');
+  assert.ok(effects.some((s) => /^While it stands: payment occurred but has not been properly applied or accounted for\./.test(s.text)), texts(effects));
+  assert.ok(effects.some((s) => /actual execution uncaptured/.test(s.text) && /FMRAC 10\.1/.test(String(s.basis?.citation))));
+  const words = diagnoseCase({ item: item({ title: 'Outstanding travel order for TAD to Quantico' }), events: [], procedure: null, today: '2026-11-02' });
+  assert.deepEqual(section(words, 'downstream'), []);
+  assert.deepEqual(section(words, 'documents'), []);
+});
+
+test('feedback from earlier cases sits beside the same recommendation, a correction ranks just above inference, and repetition never raises it', () => {
+  const first = diagnoseCase(udouWorked());
+  const target = section(first, 'research').find((s) => s.label === 'recommendation' && s.basis?.authority === 'training_reference')!;
+  assert.ok(target.key, 'every recommendation has a key');
+  const second = diagnoseCase({ ...udouWorked(), item: { ...udouSheet.item, title: 'Another undelivered order', reference: 'OB-9' } });
+  assert.equal(section(second, 'research').find((s) => s.text === target.text)!.key, target.key, 'the same recommendation has the same key on another case');
+  assert.equal(recommendationKey('research', target), target.key);
+
+  const signal: FeedbackSignal = {
+    key: target.key!, accepted: 3, rejected: 1, corrected: 50,
+    corrections: [1, 2, 3].map((i) => ({ text: `Call the supply chief first (${i}).`, citation: `Case OB-${i}, 2026-11-0${i}`, case_id: `w${i}` })),
+  };
+  const withFeedback = diagnoseCase({ ...udouWorked(), feedback: [signal] });
+  const research = section(withFeedback, 'research');
+  const same = research.find((s) => s.text === target.text)!;
+  assert.deepEqual(same.feedback, { accepted: 3, rejected: 1, corrected: 50 });
+  assert.equal(same.basis!.rank, target.basis!.rank, 'feedback never changes the recommendation\u2019s own rank');
+  const offered = research.filter((s) => s.basis?.authority === 'case_feedback');
+  assert.equal(offered.length, 2, 'two corrections at most, however many were written');
+  for (const s of offered) {
+    assert.equal(s.label, 'recommendation');
+    assert.equal(s.basis!.rank, provenanceOf('case_feedback').rank);
+    assert.ok(s.basis!.rank > provenanceOf('sme_walkthrough').rank && s.basis!.rank < provenanceOf('vantage_inference').rank, 'just above inference');
+    assert.match(s.text, /^On an earlier case like this one, a person corrected it to: \u201cCall the supply chief first/);
+    assert.match(String(s.detail), /^What it corrected:/);
+    assert.equal(s.key, undefined, 'feedback on feedback is not asked for');
+  }
+  assert.ok(research.indexOf(offered[0]) > research.indexOf(same), 'it sorts below every better-ranked recommendation');
+  assert.equal(diagnoseCase({ ...udouWorked(), feedback: [{ ...signal, key: 'research:nothing' }] }).sections.flatMap((s) => s.statements).some((s) => s.basis?.authority === 'case_feedback'), false, 'a key no recommendation has reaches nothing');
 });

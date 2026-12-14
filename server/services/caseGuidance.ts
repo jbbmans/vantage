@@ -23,6 +23,7 @@ import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { getItem, readable, type WorkItemRow } from './work.ts';
+import { feedbackForInstance, feedbackToPutOnFile, linkFeedback } from './diagnosisFeedback.ts';
 import { caseEventsOf, eventsFor, procedureOf, stageOf } from './cases.ts';
 import { decisionOf, resolutionMet, standing, type CaseEvent } from '../../shared/procedures.ts';
 import type { GuidanceEntry } from '../../shared/caseDiagnosis.ts';
@@ -127,12 +128,23 @@ export function orgGuidance(ctx: AppContext, user: SessionUser, scope: Scope, or
     entries: present(ctx, own.filter((r) => r.authority !== 'historical_case'), visible),
     examples: present(ctx, own.filter((r) => r.authority === 'historical_case'), visible),
     enterprise: present(ctx, service, visible),
+    feedback: feedbackForInstance(ctx, user, scope, orgId),
   };
 }
 
+/**
+ * A Unit Manager puts an SOP or workflow on file. Put on file from a correction people gave on a case (ADR-0073), it is
+ * linked to that correction, which from then on is not offered as feedback: the guidance speaks instead, at its own rank.
+ */
 export function addOrgGuidance(ctx: AppContext, actor: SessionUser, orgId: string, input: GuidanceInput, ip?: string): GuidanceRecord {
-  const row = insert(ctx, actor, orgId, input, UNIT_GUIDANCE_AUTHORITIES);
-  audit(ctx, { actor_id: actor.id, action: 'case_guidance_added', entity: 'case_guidance', entity_id: row.id, org_id: orgId, detail: `${describe(row)}${row.supersedes_id ? ' (replaces an earlier wording)' : ''}`, ip });
+  const row = ctx.db.transaction(() => {
+    const from = input.from_feedback ? feedbackToPutOnFile(ctx, orgId, input.from_feedback) : null;
+    const added = insert(ctx, actor, orgId, input, UNIT_GUIDANCE_AUTHORITIES);
+    if (from) linkFeedback(ctx, from.id, added.id);
+    return added;
+  })();
+  const how = `${row.supersedes_id ? ' (replaces an earlier wording)' : ''}${input.from_feedback ? ' (from a correction given on a case)' : ''}`;
+  audit(ctx, { actor_id: actor.id, action: 'case_guidance_added', entity: 'case_guidance', entity_id: row.id, org_id: orgId, detail: `${describe(row)}${how}`, ip });
   return present(ctx, [row], () => false)[0];
 }
 
