@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Arrange Today',
+    items: [
+      'Choose Arrange on Today to hide the panels you do not use and move the rest within their column, such as putting Your record and development first. Your arrangement follows you to every device.',
+      'Unit Managers can set the layout for everyone in the Unit Instance on the new Today page in the console, and Vantage Administrators can set one for the whole service. Yours comes first, and Arrange can go back to theirs at any time.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Your Unit Instance chooses which parts of Vantage it uses',
     items: [
       'Unit Managers can now turn parts of Vantage on or off for everyone in the Unit Instance on the new Modules page in the console: Correspondence, Projects, Error reports, Reference, Awards, Counseling, Duty, Training, Career plan, Goals and Readiness.',

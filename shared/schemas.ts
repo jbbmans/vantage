@@ -13,6 +13,7 @@ import { CEUS_MAX, COURSE_CODE_MAX, cleanCourseCode, courseKey } from './courses
 import { MUTABLE_GROUPS } from './notifications.ts';
 import { LAYOUT_MAX, TILE_ID, type HomeLayout } from './consoleHome.ts';
 import { TUTORIAL_IDS } from './tutorials.ts';
+import { TODAY_PANEL_IDS } from './todayLayout.ts';
 import { OCCASIONS, REPORT_TYPES } from './fitrepMethod.ts';
 import { isPlainEmail } from './emailAddress.ts';
 import { roundMoney } from './money.ts';
@@ -436,7 +437,8 @@ export const prefsSchema = z.object({
   shortcuts: z.boolean().optional(),
   defaultVisibility: z.enum(VISIBILITIES).optional(),
   aiModel: z.string().max(100).optional(),
-  dashboardLayout: z.object({ hidden: z.array(z.string()).max(20), order: z.array(z.string()).max(20) }).optional(),
+  // Today as its person arranged it (ADR-0080): the panels hidden and their order; null follows their Unit Instance's, then the service's.
+  dashboardLayout: z.object({ hidden: z.array(z.enum(TODAY_PANEL_IDS)).max(20), order: z.array(z.enum(TODAY_PANEL_IDS)).max(20) }).nullable().optional(),
   // Each console's home as its person arranged it (ADR-0052). Only the consoles read these; dashboardLayout is Today's.
   adminHome: homeLayoutSchema.optional(),
   consoleHome: homeLayoutSchema.optional(),

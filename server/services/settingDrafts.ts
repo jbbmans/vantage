@@ -8,6 +8,7 @@ import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/err
 import { checkWelcomeMessage } from './welcomeMessages.ts';
 import { checkBrandValue } from './branding.ts';
 import { checkModuleChoices } from './modules.ts';
+import { checkTodayLayout } from './todayLayout.ts';
 import { now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -85,6 +86,7 @@ function checked(ctx: AppContext, scope: SettingScope, setting: string, value: u
     case 'welcomeMessage': return checkWelcomeMessage(value);
     case 'accent': case 'density': case 'textSize': return checkBrandValue(setting, value);
     case 'modules': return checkModuleChoices(value);
+    case 'todayLayout': return checkTodayLayout(value);
     default: throw conflict('That setting is not drafted.', 'not_draftable');
   }
 }

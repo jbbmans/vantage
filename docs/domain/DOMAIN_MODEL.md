@@ -48,7 +48,8 @@ The product never shows them to users.
     recurs, and where it applies.
   - **Unit settings** (`organizations.settings`): how long a claim on its work holds, the period its
     reports open on, its brand: the palette, density and text size its people follow (ADR-0078), and the modules it
-    offers them, each on, off or following the service (ADR-0079).
+    offers them, each on, off or following the service (ADR-0079), and the layout of Today they see where they have not
+    arranged their own (ADR-0080).
   - **Setting draft** (`setting_drafts`): a change to one of its settings, or to one of the service's, saved
     as a draft and not in force, with what the setting held when it was drafted (ADR-0075). One per setting;
     published with the others at once, or discarded.

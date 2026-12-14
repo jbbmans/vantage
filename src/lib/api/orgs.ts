@@ -1,9 +1,10 @@
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold,
   LatestChanges, MemberExplanation, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
-  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles, BrandResponse, ModulesResponse,
+  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles, BrandResponse, ModulesResponse, TodayLayoutResponse,
 } from '../../../shared/api/orgs';
 import type { ModuleChoices } from '../../../shared/modules';
+import type { TodayLayout } from '../../../shared/todayLayout';
 import type { Ok, SessionsRevoked } from '../../../shared/api/common';
 import type { AuditPage } from '../../../shared/auditCatalog';
 import type { Inventory } from '../../../shared/privacyInventory';
@@ -37,6 +38,9 @@ export const orgRemoveMark = (orgId: string) => api.del<BrandResponse>(orgPath(o
 /** The modules a Unit Instance offers its people (ADR-0079), sent whole; one it does not name follows the service. */
 export const orgModules = (orgId: string) => api.get<ModulesResponse>(orgPath(orgId, '/modules'));
 export const orgSetModules = (orgId: string, modules: ModuleChoices) => api.put<ModulesResponse>(orgPath(orgId, '/modules'), { modules });
+/** A Unit Instance's layout of Today (ADR-0080); null follows the service's. */
+export const orgTodayLayout = (orgId: string) => api.get<TodayLayoutResponse>(orgPath(orgId, '/today-layout'));
+export const orgSetTodayLayout = (orgId: string, layout: TodayLayout | null) => api.put<TodayLayoutResponse>(orgPath(orgId, '/today-layout'), { layout });
 export const orgRoles = (orgId: string) => api.get<OrgRoles>(orgPath(orgId, '/roles'));
 export const orgGrantRole = (orgId: string, body: { user_id: string; role: string; expires_at?: string | null }) => api.post<OrgRoleHolders>(orgPath(orgId, '/roles'), body);
 export const orgRevokeRole = (orgId: string, userId: string, role: string) => api.del<OrgRoleHolders>(orgPath(orgId, `/roles/${enc(userId)}/${enc(role)}`));

@@ -326,7 +326,8 @@ test('each console keeps its own layout, checked, saved to the account, kept acr
   const person = await app.register('homelayout');
   await enroll(app, op.token, 'G8', person.id);
   let token = await login('homelayout');
-  const todayLayout = { hidden: ['streak'], order: ['week', 'streak'] };
+  // Today's own layout names Today's panels (ADR-0080); it is kept apart from the consoles' homes.
+  const todayLayout = { hidden: ['outcomes'], order: ['personal', 'changes'] };
   assert.equal((await put(token, '/api/me/prefs', { dashboardLayout: todayLayout })).status, 200);
 
   const saved = await put(token, '/api/me/prefs', {

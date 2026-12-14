@@ -116,6 +116,12 @@ nothing in it is deleted, and the server answers as before, since a switch is no
 the order of the menu's groups for everyone. Each is a setting with a history, drafts and Put back. Next: Today's
 default layout.
 
+**Landed seventh** (ADR-0080): **Today's layout**. Eight of Today's panels may be hidden or moved within their part of
+the page: by the person (Arrange, on Today), by a Unit Instance for its people (the Unit Manager console's Today page) and
+by the service for everyone else (the Vantage Administrator console's Today page); the nearest whole layout wins. What
+needs you always leads. The Unit Instance's and the service's are settings with a history, drafts and Put back. With
+this, every item part 1 listed as missing has landed. Next: the manual (part 6).
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.

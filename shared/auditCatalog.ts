@@ -115,8 +115,8 @@ const UNIT = [
   'welcome_message_updated',
   // Its brand: palette, density and text size, and its mark (ADR-0078).
   'unit_brand_updated', 'unit_mark_changed',
-  // The modules it offers its people (ADR-0079).
-  'unit_modules_updated',
+  // The modules it offers its people (ADR-0079), and the layout of Today it gives them (ADR-0080).
+  'unit_modules_updated', 'unit_today_layout_updated',
   // Guidance on file for the case diagnoser (ADR-0022): a command SOP or SME workflow, and a validated example.
   'case_guidance_added', 'case_guidance_retired', 'case_example_validated', 'case_example_withdrawn',
   // The personnel feed.
