@@ -49,8 +49,8 @@ const specOf = (key: LimitKey) => limitSpec(key) as LimitSpec;
 /** The deployment's value: the most the console may set. A key that names no limit is refused. */
 export function ceilingOf(ctx: Pick<AppContext, 'config'>, key: LimitKey): number {
   const ceiling = CEILINGS.get(key);
-  if (!ceiling) throw badRequest('There is no such limit.');
-  return ceiling(ctx.config);
+  if (typeof ceiling === 'function') return ceiling(ctx.config);
+  throw badRequest('There is no such limit.');
 }
 
 /** The least the console may set; a deployment set below the floor holds its own value. */
