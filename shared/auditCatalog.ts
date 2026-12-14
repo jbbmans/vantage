@@ -78,6 +78,8 @@ const USER = [
   // Work, cases and correspondence.
   'work_created', 'work_action', 'work_handed_off', 'work_closed', 'work_reopened', 'work_claim_expired',
   'work_claim_released_on_departure', 'procedure_applied', 'procedure_migrated', 'upload_source', 'run_import',
+  // A recommendation of a case's diagnosis accepted, rejected or corrected (ADR-0073).
+  'diagnosis_feedback',
   // Financial error reports (ADR-0021): a report filed or withdrawn, and every read of a unit's comparison or its rows.
   'error_snapshot_filed', 'error_snapshot_withdrawn', 'view_error_report',
   'create_connector', 'start_connector_authorization', 'authorize_connector', 'disconnect_connector', 'delete_connector', 'sync_mailbox',

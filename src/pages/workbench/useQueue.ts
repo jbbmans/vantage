@@ -70,10 +70,11 @@ export function useQueueQuery() {
   const views = useQuery({ queryKey: ['work-views'], queryFn: api.listWorkViews, staleTime: 60_000 });
   const rows = useMemo(() => list.data?.items || [], [list.data]);
   const total = list.data?.total ?? 0;
+  const held = list.data?.held_by_me ?? 0;
   return {
     toast, qc, identity, query, setQuery, search, setSearch, openItem, importing, setImporting, saveViewOpen, setSaveViewOpen, bulkOpen, setBulkOpen, bulkItems,
     setBulkItems, savingView, setSavingView, shareViewUnit, setShareViewUnit, viewName, setViewName, activeViewId, setActiveViewId, deletingView, setDeletingView,
-    showFilters, setShowFilters, keysOn, wide, list, views, rows, total,
+    showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held,
   };
 }
 

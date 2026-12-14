@@ -104,10 +104,18 @@ stored, and it never infers a decision.
 
 ## Case diagnosis
 
-See [ADR-0022](../engineering/ADR/0022-case-diagnoser.md). A case's **diagnosis** is worked out by rules on every read
-(`shared/caseDiagnosis.ts`, versioned) and never stored: ten sections of statements, each labelled Known fact,
-Derived value, Recommendation, Unknown or Human decision required, every recommendation with its source and rank
-(`PROVENANCE` in `shared/procedureTypes.ts`).
+See [ADR-0022](../engineering/ADR/0022-case-diagnoser.md) and [ADR-0073](../engineering/ADR/0073-diagnosis-confidence-actions-and-feedback.md).
+A case's **diagnosis** is worked out by rules on every read (`shared/caseDiagnosis.ts`, versioned) and never stored:
+twelve sections of statements, each labelled Known fact, Derived value, Recommendation, Unknown or Human decision
+required, every recommendation with its source and rank (`PROVENANCE` in `shared/procedureTypes.ts`) and, where it is a
+corrective action, its kind from a fixed set (`shared/caseActions.ts`). It states its confidence with reasons, and the
+kind of action the evidence supports next.
+
+- **Diagnosis feedback** (`diagnosis_feedback`): one person's word on one recommendation of one case: accepted,
+  rejected (with any reason) or corrected (with what it should have said). Append-only; giving it again replaces it in
+  every count. The next case of the same issue type in the Unit Instance shows the counts and, to a reader who may open
+  the earlier case, a correction as a lead at rank 8. It never becomes guidance by repetition: a Unit Manager puts a
+  correction on file as an approved command SOP, and the feedback is linked to that guidance once.
 
 - **Case guidance** (`case_guidance`): a cited entry for one issue type (or any) and one section, of one kind: official
   policy or official system guidance (no Unit Instance; every instance), an approved command SOP or validated SME

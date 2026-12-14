@@ -25,6 +25,7 @@ import {
 import { unitSettingsOf } from './unitConfig.ts';
 import { diagnosisFor } from './caseDiagnosis.ts';
 import { exampleState } from './caseGuidance.ts';
+import { feedbackState } from './diagnosisFeedback.ts';
 import { replayedWorkRequest, workRequestKey, type WorkRequest } from './workRequests.ts';
 
 export type { EventRow };
@@ -164,6 +165,7 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
     },
     diagnosis: diagnosisFor(ctx, user, scope, row, events),
     example: exampleState(ctx, user, scope, row),
+    feedback: feedbackState(ctx, user, scope, row),
   };
 }
 

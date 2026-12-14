@@ -20,8 +20,10 @@ import { formatCents, parseMoney } from './money.ts';
 import { diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
 import {
   NORMAL_CONDITIONS, UMT, UMT_ERRORS, UMT_INSUFFICIENT_FUNDS, INVOICE_HOLDS, FEEDER_REJECTS, INTERFACE_ERRORS, ROUTES, ERROR_CLASSES,
-  UMT_COMPLETION, RESEARCH_SEQUENCE, ABNORMAL, type NormalKey, type Route,
+  UMT_COMPLETION, RESEARCH_SEQUENCE, ABNORMAL, REPORT_NOTES, type NormalKey, type Route,
 } from './fmra/conditions.ts';
+import { EVIDENCE_RULES, RECONCILIATION_CHECKPOINTS } from './fmra/evidence.ts';
+import { STEP_ACTION, KSD_FOR_EVENT, actionKind, type ActionKind, type KsdGroup } from './caseActions.ts';
 import { METHODS, methodFromText, type MethodKey } from './fmra/methods.ts';
 import { WORK_RESPONSIBILITY, responsibilityName, SEPARATION_OF_DUTIES, type WorkResponsibility } from './fmra/roles.ts';
 import { cite, citeText } from './fmra/source.ts';
@@ -32,7 +34,7 @@ import {
 import { PROVENANCE, provenanceOf, type Authority, type Procedure, type ProcedureStep, type ProvenanceTier } from './procedureTypes.ts';
 import { SECTIONS, type SectionKey, type GuidanceSection, type IssueKey, issueType, issueForProcedure, GUIDANCE_AUTHORITIES, type GuidanceAuthority } from './diagnosisTerms.ts';
 
-export const DIAGNOSIS_ENGINE = { key: 'case_diagnosis', version: '1.0.0' } as const;
+export const DIAGNOSIS_ENGINE = { key: 'case_diagnosis', version: '1.1.0' } as const;
 
 export const STATEMENT_LABELS = ['known_fact', 'derived_value', 'recommendation', 'unknown', 'decision_required'] as const;
 export type StatementLabel = (typeof STATEMENT_LABELS)[number];
@@ -90,6 +92,24 @@ export interface ReportFact {
 
 export type SheetField = 'commitment' | 'obligation' | 'delivered' | 'paid' | 'purchase_method' | 'error_text';
 
+/** What a person said about one recommendation (ADR-0073). */
+export const FEEDBACK_VERDICTS = ['accepted', 'rejected', 'corrected'] as const;
+export type FeedbackVerdict = (typeof FEEDBACK_VERDICTS)[number];
+export interface FeedbackCounts { accepted: number; rejected: number; corrected: number }
+
+/**
+ * What people said about one recommendation on earlier cases of the same issue type in the same Unit Instance. The counts
+ * are shown beside the recommendation and never change its rank; a correction is offered as feedback, ranked just above
+ * inference, until a Unit Manager puts it on file as the command's own guidance.
+ */
+export interface FeedbackSignal extends FeedbackCounts {
+  key: string;
+  /** Corrections on cases this reader may open, newest first. */
+  corrections: Array<{ text: string; citation: string; case_id: string | null }>;
+}
+
+export type Confidence = 'high' | 'moderate' | 'low';
+
 export interface DiagnosisInput {
   item: {
     title: string;
@@ -109,6 +129,8 @@ export interface DiagnosisInput {
   procedure: Procedure | null;
   guidance?: GuidanceEntry[];
   reports?: ReportFact[];
+  /** Feedback on the same recommendations on earlier cases of this issue type, in this Unit Instance. */
+  feedback?: FeedbackSignal[];
   /** Person id to name, for saying who recorded a fact. */
   people?: Record<string, string>;
   /** YYYY-MM-DD in the service's timezone. */
@@ -138,6 +160,12 @@ export interface Statement {
   /** A derived value: the arithmetic or comparison. */
   how?: string | null;
   evidence?: string[];
+  /** A recommendation: the kind of action it asks for, from the fixed set (shared/caseActions.ts). */
+  action?: ActionKind;
+  /** A recommendation: its stable key, the same for the same recommendation on any case, for feedback. */
+  key?: string;
+  /** A recommendation: what people said about it on earlier cases like this one. */
+  feedback?: FeedbackCounts;
 }
 
 export interface DiagnosisSection { key: SectionKey; title: string; statements: Statement[] }
@@ -154,6 +182,10 @@ export interface CaseDiagnosis {
    */
   issue: { key: IssueKey | null; label: string; short: string | null; how: IssueHow | null; procedure: string | null; applied: boolean; confirmed: boolean };
   headline: string;
+  /** How far the reading can be trusted, and why: from how the issue was read, the cause, what is unknown and the strongest source. */
+  confidence: { level: Confidence; reasons: string[] };
+  /** The kind of action the evidence on the case supports now, and why. Null for a closed case. */
+  next: { kinds: ActionKind[]; why: string } | null;
   sections: DiagnosisSection[];
   counts: Record<StatementLabel, number>;
   /** Every rank, in order, with how many statements drew on it and how many entries are on file for this issue. */
@@ -539,12 +571,12 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   const action = s.corrective_action;
   if (plan) {
     if (causeDecided) {
-      if (decidedOption) action.push(rec(`${decidedOption.label}: ${decidedOption.correction}`, optionBasis(decidedOption), { detail: decidedOption.roles.length ? `Carried out by someone holding ${listText(decidedOption.roles)}.` : null }));
+      if (decidedOption) action.push(rec(`${decidedOption.label}: ${decidedOption.correction}`, optionBasis(decidedOption), { detail: decidedOption.roles.length ? `Carried out by someone holding ${listText(decidedOption.roles)}.` : null, action: optionAction(plan, decidedOption.key) }));
     } else {
-      if (labelOption) action.push(rec(`The report names “${r.label!.label}”. Once research confirms it: ${labelOption.correction}`, optionBasis(labelOption)));
+      if (labelOption) action.push(rec(`The report names “${r.label!.label}”. Once research confirms it: ${labelOption.correction}`, optionBasis(labelOption), { action: optionAction(plan, labelOption.key) }));
       for (const o of r.options) {
         if (o === labelOption) continue;
-        action.push(rec(`If ${lower(o.label)}: ${o.correction}`, optionBasis(o), { detail: o.roles.length ? `Carried out by someone holding ${listText(o.roles)}.` : null }));
+        action.push(rec(`If ${lower(o.label)}: ${o.correction}`, optionBasis(o), { detail: o.roles.length ? `Carried out by someone holding ${listText(o.roles)}.` : null, action: optionAction(plan, o.key) }));
       }
     }
     for (const step of plan.steps) {
@@ -554,7 +586,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         if (st?.status === 'done') { action.push(fact(`${step.title}: ${step.prepareOnly ? 'prepared' : 'submitted'}.`, evidenceFrom(st.evidence), { evidence: st.evidence })); continue; }
         if (st?.note === 'Prepared, not submitted.') { action.push(fact(`${step.title}: prepared, not submitted.`, evidenceFrom(st.evidence), { evidence: st.evidence })); continue; }
         const gate = step.requires && !verified(r.events, step.requires.check) ? ` First: ${step.requires.message}` : '';
-        action.push(rec(`${step.title}: ${step.help.what}${gate}`, procBasis(step), { detail: stepRoles(step).length ? `Needs ${listText(stepRoles(step))}.` : null }));
+        action.push(rec(`${step.title}: ${step.help.what}${gate}`, procBasis(step), { detail: stepRoles(step).length ? `Needs ${listText(stepRoles(step))}.` : null, action: STEP_ACTION[step.key]?.kind }));
       } else if (step.kind === 'decision' && step !== r.causeStep && step.decision) {
         const d = decisionOf(r.events, step.decision.key);
         const choice = d ? step.decision.choices.find((c) => c.key === d.body.choice) : null;
@@ -575,6 +607,12 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
     for (const [g, c] of guards) action.push(rec(g, fmrac(c)));
   }
   addGuidance(r, 'corrective_action', action);
+
+  // The corrective steps the evidence supports now: those that apply once the cause is decided, or at once on a procedure
+  // whose trigger names the condition. Before the cause is decided the correction, and so its documents, is not known.
+  const correction = plan && (causeDecided || !r.causeStep) && !isClosed(input)
+    ? plan.steps.filter((step) => step.kind === 'action' && applies(step) === true && STEP_ACTION[step.key]) : [];
+  documentsSection(r, s.documents, plan, correction);
 
   const approvals = s.approvals;
   if (plan) {
@@ -620,6 +658,8 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
     approvals.push(rec(SEPARATION_OF_DUTIES.rules[3], fmrac(citeText(SEPARATION_OF_DUTIES.cite))));
   }
   addGuidance(r, 'approvals', approvals);
+
+  downstreamSection(r, s.downstream, correction);
 
   const verification = s.verification;
   const met = plan ? resolutionChecks(plan).find((c) => verified(r.events, c.check)) || null : null;
@@ -690,6 +730,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   } else if (input.item.stage !== 'not_applicable') resolution.push(decide('Resolve the case.', 'A person resolves it, on the evidence. Vantage does not resolve a case on its own.'));
   addGuidance(r, 'resolution_criteria', resolution);
 
+  applyFeedback(s, input.feedback || []);
   const sections = SECTIONS.map((x) => ({ key: x.key, title: x.title, statements: orderStatements(s[x.key]) }));
   const all = sections.flatMap((x) => x.statements);
   const counts = Object.fromEntries(STATEMENT_LABELS.map((l) => [l, all.filter((x) => x.label === l).length])) as Record<StatementLabel, number>;
@@ -714,8 +755,141 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
     engine: DIAGNOSIS_ENGINE,
     as_of: input.today,
     issue: { key: r.issue, label: info?.label || 'Not known yet', short: info?.short || null, how: r.how, procedure: info?.procedure || null, applied: Boolean(r.applied), confirmed: Boolean(r.trusted) },
-    headline, sections, counts, sources, limits: unique(limits), ai: false,
+    headline,
+    confidence: confidenceOf(r, plan, decidedOption, labelOption, counts, all),
+    next: nextAction(r, plan, decidedOption, correction),
+    sections, counts, sources, limits: unique(limits), ai: false,
   };
+}
+
+/** The kind of action the procedure's correction for this cause takes: the first action step that applies only to it. */
+function optionAction(plan: Procedure, key: string): ActionKind | undefined {
+  const step = plan.steps.find((x) => x.kind === 'action' && x.onlyWhen?.choices.includes(key) && STEP_ACTION[x.key]);
+  return step ? STEP_ACTION[step.key].kind : undefined;
+}
+
+/**
+ * What the correction will need, by the event each document proves (the training reference maps documents to events, and
+ * evidence belongs to its event), with the purchase method's own key supporting documents where the method is known.
+ */
+function documentsSection(r: Reading, out: Statement[], plan: Procedure | null, correction: ProcedureStep[]) {
+  if (!plan || isClosed(r.input)) return;
+  if (!correction.length) {
+    if (r.causeStep && !(r.cause && r.cause.body.choice !== 'refer_for_review')) {
+      out.push(unknown('Which documents the correction needs.', 'It depends on the cause: the cause decided picks the correction, and the correction its documents.'));
+    }
+    return;
+  }
+  const method = r.method ? METHODS[r.method.key] : null;
+  for (const group of unique(correction.map((step) => STEP_ACTION[step.key].ksd).filter(Boolean) as KsdGroup[])) {
+    const kind = correction.find((step) => STEP_ACTION[step.key].ksd === group)!;
+    out.push(rec(`For ${KSD_FOR_EVENT[group].event}: ${KSD_FOR_EVENT[group].documents}.`, fmrac(citeText(EVIDENCE_RULES[2].cite)), { detail: EVIDENCE_RULES[0].text, action: STEP_ACTION[kind.key].kind }));
+    const items = method?.ksd[group];
+    if (method && items?.length) out.push(rec(`${method.short}: ${listText(items)}.`, fmrac(citeText(method.cite)), { detail: `Purchase method from: ${lower(r.method!.from)}.` }));
+  }
+  out.push(rec(RECONCILIATION_CHECKPOINTS[5], fmrac(citeText(cite('6.3'))), { detail: EVIDENCE_RULES[1].text }));
+}
+
+/**
+ * What the condition does while it stands, and what the correction may reach beyond the case: the open amount as the
+ * arithmetic gives it, what the training reference says the condition means, and what the case cannot show.
+ */
+function downstreamSection(r: Reading, out: Statement[], correction: ProcedureStep[]) {
+  if (!r.issue || r.how === 'words' || isClosed(r.input)) return;
+  for (const f of r.balance?.findings || []) {
+    const text = f.condition === 'ocmt'
+      ? `${formatCents(f.residualCents)} is committed and not yet obligated: an open commitment, the stage before an obligation, never a ULO.`
+      : `${formatCents(f.residualCents)} is open as ${f.abbr}, an unliquidated obligation (ULO).`;
+    out.push(derived(text, f.arithmetic, fmrac(citeText(REPORT_NOTES[2].cite)), { detail: f.laterNotShown ? 'A candidate: the later figure is not shown.' : null }));
+  }
+  if (!isNormal(r.issue)) {
+    const ec = ERROR_CLASSES.find((c) => c.key === ({ umt: 'umt', umt_2way: 'umt', invoice_hold: 'invoice_hold' } as Record<string, string>)[r.issue!]);
+    if (ec) out.push(rec(`While it stands: ${lower(ec.why)}`, fmrac(ABNORMAL_CITE)));
+    out.push(rec(ABNORMAL.consequence, fmrac(ABNORMAL_CITE), { detail: ABNORMAL.definition }));
+  }
+  if (correction.some((step) => ['requisition_amendment', 'award_modification', 'document_correction'].includes(STEP_ACTION[step.key].kind))) {
+    out.push(unknown('What else the correction reaches.', 'Only this line of the document is on the case. Read the document’s other lines, and the funds on this one, in the system of record before the correction is submitted.'));
+  }
+}
+
+/** The action the evidence on the case supports now. A correction is named only once a person has decided the cause. */
+function nextAction(r: Reading, plan: Procedure | null, decided: CauseOption | null, correction: ProcedureStep[]): CaseDiagnosis['next'] {
+  if (isClosed(r.input)) return null;
+  if (!plan) return { kinds: ['research'], why: r.issue ? 'The issue type is only a lead. Confirm it, or apply the procedure that fits.' : 'Establish what kind of issue this is first.' };
+  if (r.causeStep && r.cause?.body.choice === 'refer_for_review') return { kinds: ['escalation'], why: 'The cause is referred for review: someone with the authority decides it.' };
+  if (r.causeStep && !r.cause) return { kinds: ['research'], why: 'The cause decides the correction, and research tells the causes apart.' };
+  if (decided?.valid) return { kinds: [], why: 'The cause decided is a valid open balance, not an error: there is nothing to correct.' };
+  const open = correction.filter((step) => r.steps?.get(step.key)?.status !== 'done');
+  if (!open.length) return { kinds: [], why: correction.length ? 'The corrective steps are on the record. What is left is to verify that they took effect.' : 'No corrective step applies yet.' };
+  return { kinds: unique(open.map((step) => STEP_ACTION[step.key].kind)), why: open.length === 1 ? `Next: ${lower(open[0].title)}.` : `Next: ${listText(open.map((step) => lower(step.title)))}.` };
+}
+
+/**
+ * How far the reading can be trusted, with its reasons. High only when the issue was read from an applied procedure or the
+ * report's exact error, the cause is decided, nothing asked for is unknown and a source of a validated SME workflow's or
+ * higher rank speaks to it. Low when the issue is only a lead from the words, or not known at all. Feedback from earlier
+ * cases (rank 8) never raises it.
+ */
+function confidenceOf(r: Reading, plan: Procedure | null, decided: CauseOption | null, labelOption: CauseOption | null, counts: Record<StatementLabel, number>, all: Statement[]): CaseDiagnosis['confidence'] {
+  const reasons: string[] = [];
+  const picked = r.appliedEvent?.body.picked as string | undefined;
+  let issue = 0;
+  if (!r.issue) reasons.push('Nothing on the case names the issue yet.');
+  else if (r.how === 'words') reasons.push('Only the words on the case suggest the issue type: a lead, not a reading.');
+  else if (r.how === 'figures') { issue = 1; reasons.push('The lifecycle figures show the condition. No procedure is applied yet.'); }
+  else if (r.how === 'error_label') { issue = 2; reasons.push(`The report names the error exactly: “${r.label!.label}”.`); }
+  else {
+    issue = 2;
+    reasons.push(r.wordPick ? 'The import picked the procedure from the words, and the case’s error text or figures agree.'
+      : picked === 'figures' ? 'The import put the case under its procedure from the row’s figures.' : 'A person put the case under its procedure.');
+  }
+  let cause = 0;
+  if (plan && !r.causeStep) cause = 2;
+  else if (plan && r.cause && r.cause.body.choice !== 'refer_for_review') {
+    cause = 2;
+    const label = decided?.label || r.causeStep?.decision?.choices.find((c) => c.key === r.cause!.body.choice)?.label || String(r.cause.body.choice);
+    reasons.push(`The cause is decided: ${lower(label)}.`);
+  }
+  else if (plan && r.cause) reasons.push('The cause is referred for review.');
+  else if (plan && r.options.length === 1) { cause = 1; reasons.push(`The figures leave one possible cause, ${lower(r.options[0].label)}, which nobody has decided yet.`); }
+  else if (plan && labelOption) { cause = 1; reasons.push('The report’s error label points to one cause, which research has yet to confirm.'); }
+  else if (plan) reasons.push(r.options.length ? `${r.options.length} causes remain possible.` : 'The cause is not established.');
+  reasons.push(counts.unknown ? `${counts.unknown} ${counts.unknown === 1 ? 'thing is' : 'things are'} still unknown.` : 'Nothing it asks for is unknown.');
+  const ranks = all.filter((s) => s.label === 'recommendation' && s.basis).map((s) => s.basis!.rank);
+  const best = ranks.length ? PROVENANCE.find((p) => p.rank === Math.min(...ranks)) ?? null : null;
+  if (best) reasons.push(best.rank <= 2 ? `${best.label} on file speaks to it.` : `Its strongest source is ${lower(best.label)} (rank ${best.rank}).`);
+  const level: Confidence = issue === 0 ? 'low' : issue === 2 && cause === 2 && !counts.unknown && best !== null && best.rank <= 4 ? 'high' : 'moderate';
+  return { level, reasons };
+}
+
+/** A recommendation's stable key: the same recommendation on any case has the same key, so feedback on one reaches the next. */
+export function recommendationKey(section: SectionKey, s: Statement): string {
+  const text = `${s.basis?.authority ?? ''}|${s.basis?.guidance_id ?? ''}|${s.text}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `${section}:${h.toString(36)}`;
+}
+
+/**
+ * Keys every recommendation, sets beside it what people said about it on earlier cases, and offers each correction they
+ * wrote as feedback just above inference, never higher however often it was written (ADR-0073).
+ */
+function applyFeedback(s: Record<SectionKey, Statement[]>, signals: FeedbackSignal[]) {
+  const byKey = new Map(signals.map((f) => [f.key, f]));
+  for (const section of SECTIONS) {
+    const added: Statement[] = [];
+    for (const st of s[section.key]) {
+      if (st.label !== 'recommendation') continue;
+      st.key = recommendationKey(section.key, st);
+      const f = byKey.get(st.key);
+      if (!f) continue;
+      st.feedback = { accepted: f.accepted, rejected: f.rejected, corrected: f.corrected };
+      for (const c of f.corrections.slice(0, 2)) {
+        added.push(rec(`On an earlier case like this one, a person corrected it to: “${c.text}”`, basisOf('case_feedback', c.citation, { case_id: c.case_id }), { detail: `What it corrected: “${st.text.length > 160 ? `${st.text.slice(0, 157)}…` : st.text}”` }));
+      }
+    }
+    s[section.key].push(...added);
+  }
 }
 
 export interface IssueReading { key: IssueKey | null; short: string | null; how: IssueHow | null }
@@ -951,6 +1125,9 @@ export function diagnosisForBrief(d: CaseDiagnosis) {
     engine: `${d.engine.key} ${d.engine.version}`,
     issue: d.issue.label,
     headline: d.headline,
+    // How far the reading goes, so a draft claims no more than it does, and the kind of action the evidence supports now.
+    confidence: { level: d.confidence.level, reasons: d.confidence.reasons },
+    next_action: d.next ? { kinds: d.next.kinds.map((k) => actionKind(k).label), why: d.next.why } : null,
     sections: d.sections.map((x) => ({
       section: x.title,
       statements: x.statements.map((st) => ({ label: STATEMENT_LABEL_TEXT[st.label], text: st.text, source: st.basis ? basisSource(st.basis) : null })),

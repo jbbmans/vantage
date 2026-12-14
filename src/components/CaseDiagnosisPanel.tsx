@@ -6,14 +6,17 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { GuidanceList, RetireDialog } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
+import { FeedbackControls, feedbackLine } from '@/components/DiagnosisFeedback';
 import {
   approvalVerb,
   STATEMENT_LABELS, STATEMENT_LABEL_MEANING, STATEMENT_LABEL_TEXT,
-  type CaseDiagnosis, type DiagnosisSection, type Statement, type StatementLabel,
+  type CaseDiagnosis, type Confidence, type DiagnosisSection, type Statement, type StatementLabel,
 } from '../../shared/caseDiagnosis';
-import { SECTIONS, type GuidanceSection } from '../../shared/diagnosisTerms';
+import { actionKind } from '../../shared/caseActions';
+import { GUIDANCE_SECTIONS, SECTIONS, type GuidanceSection } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
 import type { ExampleState, GuidanceRecord } from '../../shared/caseGuidance';
+import type { FeedbackState } from '../../shared/diagnosisFeedback';
 
 /**
  * The case diagnosis (ADR-0022) on the case page: the rule engine's reading of the case in its fixed
@@ -45,7 +48,11 @@ function Source({ s }: { s: Statement }) {
   );
 }
 
-function StatementRow({ s }: { s: Statement }) {
+/** Feedback on recommendations: whose state it is, and where a change goes. Absent where nobody may give it. */
+interface FeedbackProps { itemId: string; state: FeedbackState; onGiven: (s: FeedbackState) => void }
+
+function StatementRow({ s, feedback }: { s: Statement; feedback?: FeedbackProps | null }) {
+  const line = s.feedback ? feedbackLine(s.feedback) : '';
   return (
     <li className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-start sm:gap-3">
       <span className="sm:w-44 sm:shrink-0"><LabelChip label={s.label} /></span>
@@ -55,12 +62,48 @@ function StatementRow({ s }: { s: Statement }) {
         {s.from && <span className="block text-2xs text-ink-3">{s.from}</span>}
         {s.how && <span className="block text-2xs text-ink-3">How: {s.how}</span>}
         <Source s={s} />
+        {line && <span className="block text-2xs text-ink-3">{line}</span>}
+        {(s.action || feedback) && (
+          <span className="flex flex-wrap items-center gap-2 pt-1">
+            {s.action && <Badge tone="neutral" title={actionKind(s.action).meaning}>{actionKind(s.action).label}</Badge>}
+            {feedback && <FeedbackControls itemId={feedback.itemId} statement={s} state={feedback.state} onGiven={feedback.onGiven} />}
+          </span>
+        )}
       </span>
     </li>
   );
 }
 
-function SectionBlock({ section }: { section: DiagnosisSection }) {
+/** A recommendation a person may answer: any but the issue type's lead and a lead that is itself feedback from an earlier case. */
+const answerable = (section: DiagnosisSection, s: Statement) => section.key !== 'issue_type' && s.label === 'recommendation' && Boolean(s.key) && s.basis?.authority !== 'case_feedback';
+
+const CONFIDENCE: Record<Confidence, { label: string; tone: Tone }> = {
+  high: { label: 'High', tone: 'good' }, moderate: { label: 'Moderate', tone: 'info' }, low: { label: 'Low', tone: 'warn' },
+};
+
+/** How far the reading goes and why, and the kind of action the evidence on the case supports now (ADR-0073). */
+function ReadingSummary({ d }: { d: CaseDiagnosis }) {
+  const c = CONFIDENCE[d.confidence.level];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <section aria-label="Confidence" className="rounded-xl px-3.5 py-3 ring-1 ring-inset ring-line">
+        <p className="flex items-center gap-2 text-sm font-medium text-ink">Confidence<Badge tone={c.tone}>{c.label}</Badge></p>
+        <ul aria-label="Why this confidence" className="mt-1.5 space-y-0.5 text-xs text-ink-2">{d.confidence.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      </section>
+      {d.next && (
+        <section aria-label="Next action" className="rounded-xl px-3.5 py-3 ring-1 ring-inset ring-line">
+          <p className="text-sm font-medium text-ink">Next action</p>
+          <p className="mt-1.5 flex flex-wrap gap-1.5">
+            {d.next.kinds.length ? d.next.kinds.map((k) => <Badge key={k} tone="accent" title={actionKind(k).meaning}>{actionKind(k).label}</Badge>) : <span className="text-xs text-ink-2">Nothing to correct</span>}
+          </p>
+          <p className="mt-1.5 text-xs text-ink-2">{d.next.why}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function SectionBlock({ section, feedback }: { section: DiagnosisSection; feedback?: FeedbackProps | null }) {
   const open = section.statements.filter((s) => s.label === 'unknown' || s.label === 'decision_required').length;
   return (
     <details open={OPEN.has(section.key)} className="group border-t border-line first:border-t-0">
@@ -70,7 +113,7 @@ function SectionBlock({ section }: { section: DiagnosisSection }) {
       </summary>
       {section.statements.length > 0 && (
         <ul aria-label={section.title} className="divide-y divide-line/70 pb-2">
-          {section.statements.map((s, i) => <StatementRow key={`${section.key}-${i}`} s={s} />)}
+          {section.statements.map((s, i) => <StatementRow key={`${section.key}-${i}`} s={s} feedback={feedback && answerable(section, s) ? feedback : null} />)}
         </ul>
       )}
     </details>
@@ -96,7 +139,7 @@ function Sources({ d }: { d: CaseDiagnosis }) {
   );
 }
 
-const EXAMPLE_SECTIONS = SECTIONS.filter((s) => s.key !== 'issue_type');
+const EXAMPLE_SECTIONS = SECTIONS.filter((s) => (GUIDANCE_SECTIONS as readonly string[]).includes(s.key));
 
 function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example: ExampleState; onChanged: () => void }) {
   const toast = useToast();
@@ -138,18 +181,22 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
   );
 }
 
-export default function CaseDiagnosisPanel({ itemId, diagnosis: d, example, onChanged }: { itemId: string; diagnosis: CaseDiagnosis; example: ExampleState; onChanged: () => void }) {
+export default function CaseDiagnosisPanel({ itemId, diagnosis: d, example, feedback, onChanged }: { itemId: string; diagnosis: CaseDiagnosis; example: ExampleState; feedback: FeedbackState; onChanged: () => void }) {
+  const [given, setGiven] = useState<FeedbackState | null>(null);
+  const state = given ?? feedback;
+  const answers = state.may_give ? { itemId, state, onGiven: setGiven } : null;
   return (
     <Panel id="diagnosis" data-tutorial="case-diagnosis" title="Diagnosis" subtitle="Worked out by rules from what is on this case and on file. No AI wrote it. Every statement says how it is known, and every recommendation names its source."
       action={<Badge title={`${d.engine.key} ${d.engine.version}, as of ${d.as_of}`}><ListChecks className="h-3.5 w-3.5" aria-hidden />Rules v{d.engine.version}</Badge>}>
       <div className="space-y-4">
         <p className="text-base font-medium leading-relaxed text-ink">{d.headline}</p>
+        <ReadingSummary d={d} />
         <ul aria-label="How each statement is known" data-tutorial="case-diagnosis-labels" className="flex flex-wrap gap-1.5">
           {STATEMENT_LABELS.map((l) => (
             <li key={l} className="flex items-center gap-1 text-xs text-ink-2"><LabelChip label={l} /><span className="fig">{d.counts[l]}</span></li>
           ))}
         </ul>
-        <div>{d.sections.map((s) => <SectionBlock key={s.key} section={s} />)}</div>
+        <div>{d.sections.map((s) => <SectionBlock key={s.key} section={s} feedback={answers} />)}</div>
         <Sources d={d} />
         {d.limits.length > 0 && (
           <ul aria-label="Limits of this diagnosis" className="space-y-1 text-xs text-ink-3">

@@ -1,6 +1,6 @@
 export type Authority =
   | 'official_policy' | 'official_system_guidance' | 'approved_local_sop' | 'training_reference'
-  | 'validated_sme_workflow' | 'sme_walkthrough' | 'historical_case' | 'vantage_inference' | 'ai_inference';
+  | 'validated_sme_workflow' | 'sme_walkthrough' | 'historical_case' | 'case_feedback' | 'vantage_inference' | 'ai_inference';
 
 
 export const AUTHORITY_LABEL: Record<Authority, string> = {
@@ -11,6 +11,7 @@ export const AUTHORITY_LABEL: Record<Authority, string> = {
   validated_sme_workflow: 'Validated SME workflow',
   sme_walkthrough: 'SME walkthrough, not yet validated',
   historical_case: 'Historical case',
+  case_feedback: 'Feedback on an earlier case, not validated',
   vantage_inference: 'Inference by Vantage from the words on the case, not a source',
   ai_inference: 'AI inference, not approved',
 };
@@ -42,8 +43,11 @@ export const PROVENANCE: readonly ProvenanceTier[] = [
   { authority: 'training_reference', rank: 5, tier: null, label: 'Training reference (FMRAC)', caution: 'A training reference, not verified against current policy. Its thresholds and routing are the book’s printed values.' },
   { authority: 'historical_case', rank: 6, tier: 5, label: 'Validated historical case', caution: 'One case. It shows what was true then, not a rule.' },
   { authority: 'sme_walkthrough', rank: 7, tier: null, label: 'SME walkthrough, not yet validated', caution: 'Validated against one synthetic case only.' },
-  { authority: 'vantage_inference', rank: 8, tier: 6, label: 'Inference', caution: 'Vantage read the words on the case. It is a lead to check, never policy.' },
-  { authority: 'ai_inference', rank: 9, tier: 6, label: 'Inference (AI draft)', caution: 'An AI draft. It is a lead to check, never policy.' },
+  // What people said a recommendation should have been, on an earlier case (ADR-0073). Repetition never raises it: it is a
+  // lead until a Unit Manager puts it on file as the command's own guidance, which then speaks with that rank instead.
+  { authority: 'case_feedback', rank: 8, tier: null, label: 'Feedback on an earlier case, not validated', caution: 'What a person said on one earlier case. A lead to check, never policy, however often it is said.' },
+  { authority: 'vantage_inference', rank: 9, tier: 6, label: 'Inference', caution: 'Vantage read the words on the case. It is a lead to check, never policy.' },
+  { authority: 'ai_inference', rank: 10, tier: 6, label: 'Inference (AI draft)', caution: 'An AI draft. It is a lead to check, never policy.' },
 ];
 
 export const provenanceOf = (authority: Authority): ProvenanceTier => PROVENANCE.find((p) => p.authority === authority) ?? PROVENANCE[PROVENANCE.length - 1];

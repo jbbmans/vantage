@@ -30,7 +30,7 @@
     "sqlite_master / sqlite_schema / sqlite_sequence": 12,
     "VACUUM as written": 2,
     "last_insert_rowid() / changes()": 0,
-    "RAISE() in a trigger": 41,
+    "RAISE() in a trigger": 43,
     "driver: .pragma()": 42,
     "driver: backup() / serialize()": 1,
     "driver: .function() / .aggregate() / .loadExtension()": 1,

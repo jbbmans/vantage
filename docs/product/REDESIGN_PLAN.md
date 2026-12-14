@@ -155,6 +155,15 @@ evidence is, and is shown with its reasons. Feedback is recorded per recommendat
 the lowest rank above inference, until a Unit Manager validates it. It never becomes policy by repetition. Any AI
 reading is labelled a hypothesis and ranks with inference.
 
+**Landed** (ADR-0073, `case_diagnosis 1.1.0`). Every diagnosis states its confidence, high, moderate or low, with its
+reasons, and the kind of action the evidence supports now, from the fixed set (`shared/caseActions.ts`); every
+corrective recommendation names its kind. Two sections were added: the supporting documents the correction needs, and
+its downstream effects on the ULO and commitment balances. A person who works the case accepts, rejects or corrects each
+recommendation. The next case of the same issue type shows the counts and, to a reader who may open the earlier case,
+the correction itself as a lead at rank 8, between the SME walkthrough and inference. Repetition never raises it: a Unit
+Manager puts a correction on file from the console as the command's SOP, and the SOP then speaks instead. Not yet:
+guidance written for the two new sections, and a check of the documents a case actually holds.
+
 ### 5. Features and words to remove
 
 Candidates to examine, with usage counts from the console's own usage figures and a list of what depends on each:
