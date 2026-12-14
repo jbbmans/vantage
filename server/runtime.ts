@@ -8,6 +8,7 @@ import { DEFAULT_REPORT_MARKING } from '../shared/reportCatalog.ts';
 import { isLimitKey, type LimitKey } from '../shared/limits.ts';
 import { readBrandChoices } from '../shared/branding.ts';
 import { readMenuOrder, readModulesOff } from '../shared/modules.ts';
+import { readTodayLayout } from '../shared/todayLayout.ts';
 
 /** The limits a saved blob lowered, as whole numbers of known keys; anything else in it is dropped. */
 function savedLimits(value: unknown): Partial<Record<LimitKey, number>> {
@@ -21,7 +22,7 @@ export function loadRuntime(db: Db, config: AppConfig): RuntimeSettings {
     aiEnabled: config.ai.enabled, aiModels: [...config.ai.models], aiDefaultModel: config.ai.defaultModel,
     attachmentsEnabled: config.attachments.enabled, maradminsEnabled: config.maradmins.enabled, maintenance: false, maintenanceWindow: null, metrics: DEFAULT_METRICS,
     selfServiceUnits: true, selfServiceUnitLimit: 5, reportMarking: DEFAULT_REPORT_MARKING, signInMessage: '', limits: {},
-    accent: null, density: null, textSize: null, modulesOff: [], menuOrder: null,
+    accent: null, density: null, textSize: null, modulesOff: [], menuOrder: null, todayLayout: null,
   };
   let runtime = defaults;
   try {
@@ -29,7 +30,7 @@ export function loadRuntime(db: Db, config: AppConfig): RuntimeSettings {
     // (an edited file) does not bring it back into the settings.
     const { announcement: _announcement, ...saved } = JSON.parse(metaGet(db, 'runtime') || '{}') as Partial<RuntimeSettings> & { announcement?: unknown };
     runtime = { ...defaults, ...saved, metrics: saved.metrics ? normalizeMetrics(saved.metrics) : DEFAULT_METRICS, limits: savedLimits(saved.limits), ...readBrandChoices(saved),
-      modulesOff: readModulesOff(saved.modulesOff), menuOrder: readMenuOrder(saved.menuOrder) };
+      modulesOff: readModulesOff(saved.modulesOff), menuOrder: readMenuOrder(saved.menuOrder), todayLayout: readTodayLayout(saved.todayLayout) };
     // A window belongs to maintenance that is on; one left behind with maintenance off (an edited file, an archive) is dropped.
     if (!runtime.maintenance) runtime.maintenanceWindow = null;
   } catch { /* unreadable runtime blob: defaults */ }

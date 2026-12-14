@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { Fragment, Suspense, lazy, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Inbox } from 'lucide-react';
+import { Inbox, LayoutGrid } from 'lucide-react';
 import { Button, PageHeader, Panel } from '@/components/ui/primitives';
 import { WorkRow } from '@/components/work';
 import {
@@ -9,7 +9,8 @@ import {
 import { RECORD_PAGE_MAX, type GoalListFilters, type TaskListFilters } from '../../shared/recordLists';
 import { todayActions } from '../../shared/health';
 import { todayList, needsLede, waitingCount, type NeedStep } from '../../shared/today';
-import { todayIso } from '@/lib/utils';
+import { cn, todayIso } from '@/lib/utils';
+import { effectiveTodayLayout, panelsIn, type TodayPanelId, type TodayZone } from '../../shared/todayLayout';
 import { useView } from '@/lib/view';
 import { useModulesOff } from '@/lib/useNav';
 import { UnitPulse } from '@/components/UnitOverview';
@@ -31,6 +32,8 @@ import { Outcomes } from './dashboard/Outcomes';
  */
 const OWN_OPEN_TASKS: TaskListFilters = { mine: true, status: 'open' };
 const OWN_ACTIVE_GOALS: GoalListFilters = { mine: true, status: 'active' };
+// Arranging Today is a dialog few open, so its words and controls load only when it is.
+const ArrangeToday = lazy(() => import('./dashboard/ArrangeToday'));
 
 /**
  * Today (ADR-0055): one list of what needs the person, in the order to take it, then what waits on someone else. A leader's
@@ -45,6 +48,7 @@ export default function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const me = identity?.user.id;
+  const [arranging, setArranging] = useState(false);
 
   const assigned = useAssignedWork();
   const taskList = useRecordFirstPage('tasks', OWN_OPEN_TASKS, RECORD_PAGE_MAX);
@@ -105,50 +109,56 @@ export default function Dashboard() {
   const nextStep: NeedStep | null = (career.data?.steps || []).find((s: NeedStep) => s.status === 'in_progress' || s.status === 'planned') ?? null;
   const stepListed = Boolean(nextStep && list.needs.some((n) => n.kind === 'step' && n.step.id === nextStep.id));
   const waitingAny = waitingCount(list) > 0;
+  // Which panels show, and where (ADR-0080): the person's own arrangement, else their Unit Instance's, the service's, Vantage's.
+  const layout = effectiveTodayLayout(identity?.prefs?.dashboardLayout, identity?.unitDefaults?.todayLayout, identity?.instance?.todayLayout);
+  const side = panelsIn(layout, 'side');
+  const panels: Record<TodayPanelId, React.ReactNode> = {
+    figures: view && leader && <SectionFigures key={view.id} unitId={view.id} />,
+    waiting: waitingAny && (
+      <Panel title="Waiting on someone else" subtitle="Elapsed time, shown separately from work. Nothing here needs you until it moves." padded={false}>
+        {list.waiting.requests.length > 0 && <RequestGroup title="You asked" rows={list.waiting.requests} />}
+        {list.waiting.work.length > 0 && (<>
+          {list.waiting.requests.length > 0 && <SubHead>Work</SubHead>}
+          <ul className="divide-y divide-line">{list.waiting.work.map((item) => <WorkRow key={item.id} item={item} />)}</ul>
+        </>)}
+        {list.waiting.tasks.length > 0 && (<>
+          {(list.waiting.requests.length > 0 || list.waiting.work.length > 0) && <SubHead>Tasks</SubHead>}
+          <ul className="divide-y divide-line">{list.waiting.tasks.map((task) => <NeedItem key={task.id} need={{ key: `task:${task.id}`, tier: 'holding', kind: 'task', task }} />)}</ul>
+        </>)}
+      </Panel>
+    ),
+    available: !assigned.isPending && <AvailableWork holding={holding} />,
+    changes: <Changes />,
+    personal: <PersonalPanel summary={summary.data} goals={ownGoals} nextStep={nextStep} stepListed={stepListed} />,
+    pickUp: <PickUp />,
+    unit: view && (leader ? <SectionDetail key={view.id} unitId={view.id} /> : <div className="mt-6"><UnitPulse key={view.id} unitId={view.id} /></div>),
+    outcomes: <Outcomes />,
+  };
+  const place = (zone: TodayZone) => panelsIn(layout, zone).map((id) => <Fragment key={id}>{panels[id]}</Fragment>);
 
   return (
     <div className="page">
       <PageHeader eyebrow={`${greeting}, ${first ?? ''}`} title="Today" lede={lede}>
+        <Button variant="ghost" onClick={() => setArranging(true)}><LayoutGrid className="h-4 w-4" aria-hidden />Arrange</Button>
         <Button onClick={() => navigate('/work/queue')}><Inbox className="h-4 w-4" />Find work</Button>
       </PageHeader>
 
-      {view && leader && <SectionFigures key={view.id} unitId={view.id} />}
+      {place('top')}
 
       <Welcome />
       <GettingStarted />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
+      <div className={cn('grid grid-cols-1 gap-4', side.length > 0 && 'xl:grid-cols-3')}>
+        <div className={cn('space-y-4', side.length > 0 && 'xl:col-span-2')}>
           <NeedsYou list={list} loading={loading} failed={failed} capped={capped} cut={cut} onRetry={retry} />
-
-          {waitingAny && (
-            <Panel title="Waiting on someone else" subtitle="Elapsed time, shown separately from work. Nothing here needs you until it moves." padded={false}>
-              {list.waiting.requests.length > 0 && <RequestGroup title="You asked" rows={list.waiting.requests} />}
-              {list.waiting.work.length > 0 && (<>
-                {list.waiting.requests.length > 0 && <SubHead>Work</SubHead>}
-                <ul className="divide-y divide-line">{list.waiting.work.map((item) => <WorkRow key={item.id} item={item} />)}</ul>
-              </>)}
-              {list.waiting.tasks.length > 0 && (<>
-                {(list.waiting.requests.length > 0 || list.waiting.work.length > 0) && <SubHead>Tasks</SubHead>}
-                <ul className="divide-y divide-line">{list.waiting.tasks.map((task) => <NeedItem key={task.id} need={{ key: `task:${task.id}`, tier: 'holding', kind: 'task', task }} />)}</ul>
-              </>)}
-            </Panel>
-          )}
-
-          {!assigned.isPending && <AvailableWork holding={holding} />}
+          {place('main')}
         </div>
-
-        <div className="space-y-4">
-          <Changes />
-          <PersonalPanel summary={summary.data} goals={ownGoals} nextStep={nextStep} stepListed={stepListed} />
-          <PickUp />
-        </div>
+        {side.length > 0 && <div className="space-y-4">{place('side')}</div>}
       </div>
 
-      {view && leader && <SectionDetail key={view.id} unitId={view.id} />}
-      {view && !leader && <div className="mt-6"><UnitPulse key={view.id} unitId={view.id} /></div>}
+      {place('below')}
 
-      <Outcomes />
+      {arranging && <Suspense fallback={null}><ArrangeToday open onOpenChange={setArranging} /></Suspense>}
     </div>
   );
 }

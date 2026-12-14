@@ -17,6 +17,7 @@ import type { OrgListing } from '../../shared/api/platform.ts';
 import type { AccountRef } from '../../shared/types.ts';
 import { readBrandChoices } from '../../shared/branding.ts';
 import { readModuleChoices } from '../../shared/modules.ts';
+import { readTodayLayout } from '../../shared/todayLayout.ts';
 
 /**
  * Organizations: the tenants of the central service (ADR-0006). An organization is a tree of units with its own
@@ -43,7 +44,7 @@ export function getOrg(ctx: AppContext, orgId: string): OrgRow | null {
 export function orgSettings(org: Pick<OrgRow, 'settings'>): OrgSettings {
   let raw: Partial<OrgSettings> = {};
   try { raw = (JSON.parse(org.settings || '{}') ?? {}) as Partial<OrgSettings>; } catch { /* the defaults */ }
-  return { vantageAccess: raw.vantageAccess === 'notify' ? 'notify' : 'approval', ...normalizeUnitSettings(raw), brand: readBrandChoices(raw.brand), modules: readModuleChoices(raw.modules) };
+  return { vantageAccess: raw.vantageAccess === 'notify' ? 'notify' : 'approval', ...normalizeUnitSettings(raw), brand: readBrandChoices(raw.brand), modules: readModuleChoices(raw.modules), todayLayout: readTodayLayout(raw.todayLayout) };
 }
 
 export const orgUnitIds = (ctx: AppContext, orgId: string, activeOnly = true): string[] =>

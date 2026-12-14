@@ -20,6 +20,7 @@ import type { UnitExplanation } from './common.ts';
 import type { OrgSummary } from './me.ts';
 import type { Brand, BrandChoices } from '../branding.ts';
 import type { ModuleChoices } from '../modules.ts';
+import type { TodayLayout } from '../todayLayout.ts';
 
 // The Unit Instance
 
@@ -35,7 +36,12 @@ export interface OrgSettings extends UnitSettings {
   brand: BrandChoices;
   /** The modules it offers its people or leaves out (ADR-0079); a module it does not name follows the service. */
   modules: ModuleChoices;
+  /** Today's panels for its people who have not arranged their own (ADR-0080); null follows the service's. */
+  todayLayout: TodayLayout | null;
 }
+
+/** A Unit Instance's layout of Today, as its console reads and saves it; null follows the service's. */
+export interface TodayLayoutResponse { layout: TodayLayout | null }
 
 /** A brand as its Branding page reads it: its choices and its mark's version. */
 export interface BrandResponse { brand: Brand }

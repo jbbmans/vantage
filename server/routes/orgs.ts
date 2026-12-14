@@ -68,8 +68,9 @@ import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../
 import { setWelcomeMessage, welcomeMessageOf } from '../services/welcomeMessages.ts';
 import { orgBrand, removeMark, setOrgBrand, uploadMark, uploadedBytes } from '../services/branding.ts';
 import { MARK_MAX_BYTES } from '../../shared/branding.ts';
-import type { BrandResponse, ModulesResponse } from '../../shared/api/orgs.ts';
+import type { BrandResponse, ModulesResponse, TodayLayoutResponse } from '../../shared/api/orgs.ts';
 import { orgModules, setOrgModules } from '../services/modules.ts';
+import { orgTodayLayout, setOrgTodayLayout } from '../services/todayLayout.ts';
 
 /**
  * The Unit Manager console's API (ADR-0006, ADR-0010): one Unit Instance, for the people who hold a role in it (Lead Unit
@@ -165,6 +166,13 @@ orgsRouter.get('/:orgId/modules', inOrg('org.view'), wrap((req, res) => res.json
 orgsRouter.put('/:orgId/modules', inOrg('org.settings'), wrap((req, res) => {
   const body = parse(z.object({ modules: z.unknown() }).strict(), req.body);
   res.json({ modules: setOrgModules(req.ctx, req.user, orgOf(req).id, body.modules, ip(req)) } satisfies ModulesResponse);
+}));
+
+// Today's layout (ADR-0080): the panels its people see where they have not arranged their own; null follows the service's.
+orgsRouter.get('/:orgId/today-layout', inOrg('org.view'), wrap((req, res) => res.json({ layout: orgTodayLayout(req.ctx, orgOf(req).id) } satisfies TodayLayoutResponse)));
+orgsRouter.put('/:orgId/today-layout', inOrg('org.settings'), wrap((req, res) => {
+  const body = parse(z.object({ layout: z.unknown() }).strict(), req.body);
+  res.json({ layout: setOrgTodayLayout(req.ctx, req.user, orgOf(req).id, body.layout, ip(req)) } satisfies TodayLayoutResponse);
 }));
 
 // What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.

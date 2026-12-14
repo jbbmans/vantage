@@ -7,6 +7,7 @@ import { unitSettingsOf, updateUnitSettings } from './unitConfig.ts';
 import { setWelcomeMessage, welcomeMessageOf } from './welcomeMessages.ts';
 import { setOrgBrand } from './branding.ts';
 import { setOrgModules } from './modules.ts';
+import { setOrgTodayLayout } from './todayLayout.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -69,6 +70,7 @@ export function currentOrgValue(ctx: AppContext, orgId: string, setting: string)
     welcomeMessage: welcomeMessageOf(ctx, orgId),
     ...orgSettings(org).brand,
     modules: orgSettings(org).modules,
+    todayLayout: orgSettings(org).todayLayout,
   };
   return values[setting];
 }
@@ -89,6 +91,7 @@ export function applyOrgSetting(ctx: AppContext, actor: SessionUser, orgId: stri
     case 'welcomeMessage': setWelcomeMessage(ctx, actor, orgId, typeof value === 'string' ? value : text(value, label), ip); return;
     case 'accent': case 'density': case 'textSize': setOrgBrand(ctx, actor, orgId, { [setting]: value }, ip); return;
     case 'modules': setOrgModules(ctx, actor, orgId, value, ip); return;
+    case 'todayLayout': setOrgTodayLayout(ctx, actor, orgId, value, ip); return;
     default: throw conflict('That setting is not put back from its history.', 'not_restorable');
   }
 }
