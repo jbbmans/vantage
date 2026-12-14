@@ -55,7 +55,8 @@ const text = (value: unknown, label: string) => {
   return value;
 };
 
-function currentOrgValue(ctx: AppContext, orgId: string, setting: string): unknown {
+/** What a Unit Instance's setting holds now, as its history keeps it. */
+export function currentOrgValue(ctx: AppContext, orgId: string, setting: string): unknown {
   const org = getOrg(ctx, orgId);
   if (!org) throw notFound('No such Unit Instance.');
   const unit = unitSettingsOf(ctx, orgId);
@@ -66,7 +67,11 @@ function currentOrgValue(ctx: AppContext, orgId: string, setting: string): unkno
   return values[setting];
 }
 
-function putBackOrg(ctx: AppContext, actor: SessionUser, orgId: string, setting: string, value: unknown, label: string, ip?: string) {
+/**
+ * Puts a value in force in a Unit Instance's setting through the path a typed value takes, with its checks, its history
+ * and its audit entry: a value put back from the history (ADR-0074), or a draft published (ADR-0075).
+ */
+export function applyOrgSetting(ctx: AppContext, actor: SessionUser, orgId: string, setting: string, value: unknown, label: string, ip?: string) {
   switch (setting) {
     case 'name': updateOrganization(ctx, actor, orgId, { name: text(value, label) }, ip); return;
     case 'shortName': updateOrganization(ctx, actor, orgId, { short_name: value === null ? null : text(value, label) }, ip); return;
@@ -84,7 +89,7 @@ export function restoreOrgSetting(ctx: AppContext, actor: SessionUser, orgId: st
   if (same(currentOrgValue(ctx, orgId, row.setting), value)) throw conflict(`${spec.label} already holds that value.`, 'already_current');
   // The change, its history row and both audit entries commit together.
   ctx.db.transaction(() => {
-    putBackOrg(ctx, actor, orgId, row.setting, value, spec.label, ip);
+    applyOrgSetting(ctx, actor, orgId, row.setting, value, spec.label, ip);
     audit(ctx, {
       actor_id: actor.id, action: 'instance_setting_restored', entity: 'organization', entity_id: orgId, org_id: orgId,
       detail: `${spec.label}: put back the value it held before the change of ${day(row.at)} (change ${row.id})`, ip,
@@ -93,19 +98,35 @@ export function restoreOrgSetting(ctx: AppContext, actor: SessionUser, orgId: st
   return { setting: row.setting, label: spec.label, value };
 }
 
+const limitOf = (setting: string) => (setting.startsWith('limits.') ? setting.slice('limits.'.length) as LimitKey : null);
+
+/** What one of the service's settings holds now: a limit the console set, or null for the deployment's own value. */
+export function currentPlatformValue(ctx: AppContext, setting: string): unknown {
+  const limit = limitOf(setting);
+  return limit ? ctx.runtime.limits?.[limit] ?? null : (ctx.runtime as unknown as Record<string, unknown>)[setting];
+}
+
+/**
+ * Puts a value in force in one of the service's settings through the path a typed value takes: a value put back from
+ * the history (ADR-0074), or a draft published (ADR-0075). The caller keeps the settings in memory in step with a
+ * transaction that fails.
+ */
+export function applyPlatformSetting(ctx: AppContext, actor: SessionUser, setting: string, value: unknown, label: string, ip?: string) {
+  const limit = limitOf(setting);
+  if (limit && value !== null && typeof value !== 'number') throw unfit(label);
+  if (limit) setLimit(ctx, actor, limit, value as number | null, null, ip);
+  else updateRuntime(ctx, actor, { [setting]: value }, ip);
+}
+
 /** Puts one of the service's settings back to what it held before one change in its history. */
 export function restorePlatformSetting(ctx: AppContext, actor: SessionUser, changeId: number, holds: Holds, ip?: string): SettingRestored {
   const { row, spec, value } = plan(ctx, 'platform', null, changeId, holds);
-  const limit = row.setting.startsWith('limits.') ? row.setting.slice('limits.'.length) as LimitKey : null;
-  const current = limit ? ctx.runtime.limits?.[limit] ?? null : (ctx.runtime as unknown as Record<string, unknown>)[row.setting];
-  if (same(current, value)) throw conflict(`${spec.label} already holds that value.`, 'already_current');
-  if (limit && value !== null && typeof value !== 'number') throw unfit(spec.label);
+  if (same(currentPlatformValue(ctx, row.setting), value)) throw conflict(`${spec.label} already holds that value.`, 'already_current');
   // The settings in memory follow the database: if anything in the transaction fails, they are put back as they were.
   const previous = structuredClone(ctx.runtime);
   try {
     ctx.db.transaction(() => {
-      if (limit) setLimit(ctx, actor, limit, value as number | null, null, ip);
-      else updateRuntime(ctx, actor, { [row.setting]: value }, ip);
+      applyPlatformSetting(ctx, actor, row.setting, value, spec.label, ip);
       audit(ctx, {
         actor_id: actor.id, action: 'setting_restored', category: 'enterprise', entity: 'platform', entity_id: row.setting,
         detail: `${spec.label}: put back the value it held before the change of ${day(row.at)} (change ${row.id})`, ip,

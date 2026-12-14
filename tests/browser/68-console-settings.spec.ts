@@ -69,9 +69,10 @@ test('a setting is changed in place, and its change shows who made it and the va
     await expect(field).toHaveCount(0);
 
     await edit.click();
-    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+    // Exactly Save: beside it, Save as draft holds the value until the drafts are published (ADR-0075).
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await field.fill(name);
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await toast(page, 'Organization name saved.');
     await expect(edit).toBeFocused();
     const item = page.locator('[data-setting="Organization name"]');

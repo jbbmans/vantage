@@ -10,7 +10,7 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { ScoringPolicy } from '../../../shared/dutyScoring';
 import type { ErrorReportType } from '../../../shared/errorReports';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../../shared/unitConfig';
-import type { SettingHistoryPage, SettingRestored } from '../../../shared/settings';
+import type { SettingDraft, SettingDrafts, SettingHistoryPage, SettingRestored, SettingsPublished } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
@@ -75,6 +75,11 @@ export const orgSettingHistory = (orgId: string, q: SettingHistoryFilter = {}) =
 export const orgLatestChanges = (orgId: string, settings: readonly string[]) => api.get<LatestChanges>(orgPath(orgId, `/settings/latest?${qs({ settings: settings.join(',') })}`));
 /** Puts a setting back to what it held before this change in its history (ADR-0074). */
 export const orgRestoreSetting = (orgId: string, changeId: number) => api.post<SettingRestored>(orgPath(orgId, '/settings/restore'), { change_id: changeId });
+/** Drafts (ADR-0075): a change kept out of force until the drafts are published together. */
+export const orgSettingDrafts = (orgId: string) => api.get<SettingDrafts>(orgPath(orgId, '/settings/drafts'));
+export const orgDraftSetting = (orgId: string, setting: string, value: unknown) => api.put<SettingDraft>(orgPath(orgId, `/settings/drafts/${enc(setting)}`), { value });
+export const orgDiscardDrafts = (orgId: string, setting?: string) => api.del<{ discarded: number }>(orgPath(orgId, setting ? `/settings/drafts/${enc(setting)}` : '/settings/drafts'));
+export const orgPublishDrafts = (orgId: string) => api.post<SettingsPublished>(orgPath(orgId, '/settings/drafts/publish'));
 export const orgAnnouncements = (orgId: string) => api.get<AnnouncementsResponse>(orgPath(orgId, '/announcements'));
 export const orgPostAnnouncement = (orgId: string, body: AnnouncementBody) => api.post<AnnouncementAnswer>(orgPath(orgId, '/announcements'), body);
 export const orgEditAnnouncement = (orgId: string, id: string, body: Partial<AnnouncementBody>) => api.patch<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}`), body);

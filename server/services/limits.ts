@@ -106,8 +106,8 @@ export function limitsView(ctx: AppContext, viewer: SessionUser): LimitsView {
   };
 }
 
-/** Refuses a value the console may not set, with the bound it crossed. */
-function checkValue(ctx: AppContext, key: LimitKey, value: number | null) {
+/** Refuses a value the console may not set, with the bound it crossed. A draft is checked here too (ADR-0075). */
+export function checkValue(ctx: AppContext, key: LimitKey, value: number | null) {
   if (value === null) return;
   const spec = specOf(key);
   const ceiling = ceilingOf(ctx, key);

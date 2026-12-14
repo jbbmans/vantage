@@ -72,6 +72,12 @@
       "migration": "051_diagnosis_feedback",
       "recordedAt": "2026-12-14T11:16:39.581Z",
       "from": "build"
+    },
+    "52": {
+      "fingerprint": "9eb9268daccdc4c075c938ca290ab22f7cbd73c87fe470a4f87282c8d5a92735",
+      "migration": "052_setting_drafts",
+      "recordedAt": "2026-12-14T15:02:29.723Z",
+      "from": "build"
     }
   }
 }

@@ -63,6 +63,33 @@ export interface SettingHistoryPage { changes: SettingChange[]; next: number | n
 /** A setting put back to what it held before one change in its history (ADR-0074): what it holds now. */
 export interface SettingRestored { setting: string; label: string; value: unknown }
 
+/**
+ * A change to a setting drafted in a console and not yet in force (ADR-0075). One per setting per Unit Instance, and
+ * one per setting for the service. Publishing puts every draft in force at once, through the same checks as a typed
+ * value; a draft whose setting changed since it was made is refused until it is drafted again or discarded.
+ */
+export interface SettingDraft {
+  setting: string;
+  label: string;
+  /** What the setting holds once published. */
+  value: unknown;
+  /** What it held when the draft was made. */
+  base: unknown;
+  /** What it holds now. */
+  current: unknown;
+  /** The setting changed since the draft was made, so publishing refuses it. */
+  stale: boolean;
+  /** Whether the reader may publish or discard it: the setting's own permission. */
+  mayChange: boolean;
+  draftedBy: string | null;
+  draftedAt: string;
+}
+
+export interface SettingDrafts { drafts: SettingDraft[] }
+
+/** The drafts published together, as each setting now holds them. */
+export interface SettingsPublished { published: SettingRestored[] }
+
 /** How many changes one page of a history holds. */
 export const HISTORY_PAGE = 50;
 

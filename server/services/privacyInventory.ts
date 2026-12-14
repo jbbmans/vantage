@@ -548,6 +548,14 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       actor_id: 'identifier', approval_id: 'technical', approved_by: 'identifier', at: 'technical',
     },
   },
+  setting_drafts: {
+    purpose: 'A change to a setting drafted in either console and not yet in force, with what the setting held when it was drafted and who drafted it (ADR-0075).',
+    authority: 'Configuration changed together and on purpose: the drafts are published at once, through the same checks as a typed value, or discarded.',
+    access: 'Vantage staff, for the service’s settings; a Unit Instance’s members who hold a role in its console, for its own.',
+    columns: {
+      id: 'technical', scope: 'none', org_id: 'technical', setting: 'none', value: 'none', base_value: 'none', drafted_by: 'identifier', drafted_at: 'technical',
+    },
+  },
   limit_approvals: {
     purpose: 'Each request by a Vantage Administrator to change a security-relevant operational limit, and the second one who approved or denied it (ADR-0053).',
     authority: 'Two-person control over the service’s security limits; kept as the evidence of who asked, who approved and when it was used.',

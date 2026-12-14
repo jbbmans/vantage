@@ -14,6 +14,8 @@ import SharedAuditTrail from '@/components/AuditTrail';
 import SignInDetails from '@/components/SignInDetails';
 import WhyList from '@/components/WhyList';
 import { HistoryDisclosure, HistoryTable, InlineSetting, LastChanged, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
+import { DraftNote, useDraftSetting } from '@/components/DraftBar';
+import { orgDraftSource } from '@/components/SettingDraftBanner';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -341,6 +343,8 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
   const qc = useQueryClient();
   const toast = useToast();
   const refreshHistory = useHistoryRefresh();
+  const drafts = orgDraftSource(org.id);
+  const draft = useDraftSetting(drafts);
   const [access, setAccess] = useState<'approval' | 'notify' | null>(null);
   if (isPending || !data) return <Skeleton className="h-64" />;
   const last = latest.data?.latest ?? {};
@@ -355,12 +359,14 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
   };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel title="Name" subtitle={can('org.settings') ? 'Each change takes effect at once, and its history keeps what it replaced' : undefined}>
+      <Panel title="Name" subtitle={can('org.settings') ? 'Save puts a change in force at once; Save as draft holds it until the drafts are published. Its history keeps what it replaced' : undefined}>
         <div className="divide-y divide-line">
           <InlineSetting label="Unit Instance name" hint="Also the name of its top unit." value={data.organization.name} maxLength={120} editable={can('org.settings')}
-            onSave={(v) => saveName({ name: v }, 'Name')()} lastChange={last.name} history={orgHistory(org.id, { setting: 'name' }, org.permissions)} />
+            onSave={(v) => saveName({ name: v }, 'Name')()} onDraft={(v) => draft('name', v, 'Name')} note={<DraftNote source={drafts} setting="name" />}
+            lastChange={last.name} history={orgHistory(org.id, { setting: 'name' }, org.permissions)} />
           <InlineSetting label="Short name" value={data.organization.short_name || ''} emptyLabel="None" maxLength={40} editable={can('org.settings')}
-            onSave={(v) => saveName({ short_name: v || null }, 'Short name')()} lastChange={last.shortName} history={orgHistory(org.id, { setting: 'shortName' }, org.permissions)} />
+            onSave={(v) => saveName({ short_name: v || null }, 'Short name')()} onDraft={(v) => draft('shortName', v || null, 'Short name')} note={<DraftNote source={drafts} setting="shortName" />}
+            lastChange={last.shortName} history={orgHistory(org.id, { setting: 'shortName' }, org.permissions)} />
         </div>
       </Panel>
       <Panel title="Vantage access" subtitle="When Vantage support needs to look inside your Unit Instance to fix something.">
