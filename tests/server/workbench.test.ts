@@ -202,6 +202,39 @@ test('the workbench sorts and filters on the server, with rows without a date la
   assert.equal(paged.body.total, 2, 'the total describes the whole result, not the page');
 });
 
+test('the Stage column sorts in the order a case lives, and what the reader holds is counted across every page', async () => {
+  // Its own instance, so both cases start open whatever the tests above did to theirs.
+  const fresh = await startApp();
+  try {
+    const owner = await fresh.setupOperator();
+    let casey = await fresh.register('casey');
+    await enroll(fresh, owner.token, 'G8', casey.id);
+    casey = { ...casey, token: (await fresh.login('casey')).body.token };
+    const source = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(CSV), headers: { 'content-type': 'text/csv', 'x-filename': 'work.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
+    await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...PLAN, source_file_id: source.body.id } });
+    const keys = async (query: string, token = owner.token) => {
+      const res = await fresh.call('GET', `/api/work/items?unit_id=G8&${query}`, { token });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return res.body as { total: number; held_by_me: number; items: Array<{ id: string; version: number; natural_key: string }> };
+    };
+    const ulo2 = (await keys('')).items.find((i) => i.natural_key === 'ULO-2')!;
+    const claimed = await fresh.call('POST', `/api/work/items/${ulo2.id}/claim`, { token: owner.token, body: { version: ulo2.version } });
+    assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+
+    // By the alphabet "in_progress" comes before "open"; by the lifecycle a case not started comes before one being researched.
+    assert.deepEqual((await keys('sort=state&direction=asc')).items.map((i) => i.natural_key), ['ULO-1', 'ULO-2']);
+    assert.deepEqual((await keys('sort=state&direction=desc')).items.map((i) => i.natural_key), ['ULO-2', 'ULO-1']);
+    assert.deepEqual((await keys('sort=stage&direction=asc')).items.map((i) => i.natural_key), ['ULO-1', 'ULO-2'], 'stage is the same order by its own name');
+
+    const first = await keys('sort=state&direction=asc&limit=1');
+    assert.deepEqual(first.items.map((i) => i.natural_key), ['ULO-1'], 'the page on screen holds none of the reader’s cases');
+    assert.equal(first.total, 2);
+    assert.equal(first.held_by_me, 1, 'the count reaches the case on the next page');
+    assert.equal((await keys('limit=1', casey.token)).held_by_me, 0, 'somebody else holds none of them');
+    assert.equal((await keys('q=first')).held_by_me, 0, 'the count follows the filters');
+  } finally { await fresh.close(); }
+});
+
 test('a saved view is personal unless the author has the authority to share it', async () => {
   const mine = await app.call('POST', '/api/work/views', { token: alex.token, body: { name: 'My open cases', config: { state: 'open' } } });
   assert.equal(mine.status, 201, JSON.stringify(mine.body));

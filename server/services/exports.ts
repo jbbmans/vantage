@@ -42,6 +42,8 @@ export const EXPORT_TABLES = [
   'error_report_types', 'error_snapshots', 'error_snapshot_rows',
   // Guidance on file for the case diagnoser (ADR-0022): the service's official guidance, each instance's own, and its examples.
   'case_guidance',
+  // What people said about a diagnosis's recommendations (ADR-0073), after the guidance a correction may be linked to.
+  'diagnosis_feedback',
   // A person's own drafts and career plan move with the instance too, and the forms they saved to finish later (ADR-0030).
   'record_drafts', 'form_drafts', 'career_steps', 'career_profiles',
   // The fitness reports each Marine entered (ADR-0047): theirs, so a moved instance keeps them.

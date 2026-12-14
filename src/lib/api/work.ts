@@ -1,6 +1,8 @@
 import type { BulkWorkInput, BulkWorkResponse, HandoffCandidate } from '../../../shared/bulkWork';
 import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../../shared/caseView';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
+import type { FeedbackVerdict } from '../../../shared/caseDiagnosis';
+import type { DiagnosisFeedbackResponse } from '../../../shared/diagnosisFeedback';
 import type {
   CaseEntryResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
   WorkItemList, WorkView, WorkViewRow,
@@ -44,6 +46,8 @@ export const calculateCase = (id: string, step?: string | null) => api.post<Work
 export const applyProcedure = (id: string, key: string) => api.post<WorkItemRow>(`${itemPath(id)}/procedure`, { key });
 export const validateCaseExample = (id: string, body: { text: string; section?: string | null }) => api.post<GuidanceRecord>(`${itemPath(id)}/example`, body);
 export const withdrawCaseExample = (id: string, reason: string) => api.post<GuidanceRecord>(`${itemPath(id)}/example/withdraw`, { reason });
+export const giveDiagnosisFeedback = (id: string, body: { key: string; verdict: FeedbackVerdict; note?: string | null }) =>
+  api.post<DiagnosisFeedbackResponse>(`${itemPath(id)}/diagnosis-feedback`, body);
 export const procedureSuggestion = (id: string) => api.get<ProcedureSuggestion>(`${itemPath(id)}/suggestion`);
 export const workload = (unitId: string, params: Record<string, string | undefined> = {}) => api.get<WorkloadResponse>(`/work/workload?${qs({ unit_id: unitId, ...params })}`);
 export const handoffCandidates = (id: string) => api.get<HandoffCandidate[]>(`${itemPath(id)}/handoff-candidates`);

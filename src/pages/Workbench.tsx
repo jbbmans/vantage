@@ -25,7 +25,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const {
     toast, qc, identity, query, setQuery, search, setSearch, openItem, importing, setImporting, saveViewOpen, setSaveViewOpen, bulkOpen, setBulkOpen, bulkItems,
     setBulkItems, savingView, setSavingView, shareViewUnit, setShareViewUnit, viewName, setViewName, activeViewId, setActiveViewId, deletingView, setDeletingView,
-    showFilters, setShowFilters, keysOn, wide, list, views, rows, total,
+    showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held,
   } = queue;
   const {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
@@ -75,7 +75,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     finally { setSavingView(false); }
   };
 
-  const heldByMe = rows.filter((r) => r.claimed_by === identity?.user.id).length;
+  // Counted by the server across every case the filters find, not only the page on screen.
+  const heldByMe = held;
 
   return (
     <PageShell
