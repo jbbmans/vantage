@@ -164,7 +164,7 @@ export async function runDatabaseUpkeep(ctx: AppContext, { timeoutMs = UPKEEP_TI
       error: String((error as Error)?.message || error).slice(0, 300), damage: lastUpkeep(ctx)?.damage ?? null, ms: ms(),
     };
     record(ctx, r);
-    throw new Error(`Database upkeep stopped: ${r.error}`);
+    throw new Error(`Database upkeep stopped: ${r.error}`, { cause: error });
   }
   // Maintenance began as the thread handed back its work: what is left waits for it to end, like the run.
   if (!work || ctx.runtime.maintenance) return null;

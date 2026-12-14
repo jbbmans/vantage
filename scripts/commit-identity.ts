@@ -66,7 +66,7 @@ export function commitsIn(range: string): Commit[] {
   try {
     out = git('log', '--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e', range);
   } catch (error) {
-    throw new Error(`commit identity: git cannot read ${range}: ${String((error as { stderr?: string }).stderr ?? error).trim()}`);
+    throw new Error(`commit identity: git cannot read ${range}: ${String((error as { stderr?: string }).stderr ?? error).trim()}`, { cause: error });
   }
   return out.split('\x1e').map((s) => s.replace(/^\n/, '')).filter(Boolean).map((record) => {
     const [sha, authorName, authorEmail, committerName, committerEmail, message] = record.split('\x1f');

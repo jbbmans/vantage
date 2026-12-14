@@ -136,7 +136,7 @@ function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number
 
       const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || 'n';
       const style = Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? -1);
-      let value = '';
+      let value: string;
       if (type === 'inlineStr') {
         value = textOf(body);
       } else {

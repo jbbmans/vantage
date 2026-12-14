@@ -596,8 +596,8 @@ test('a Unit Instance may let the same person resolve, and the case then says so
   assert.equal(off.body.work.resolveBySecondPerson, false);
   const said = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'unit_settings_updated' ORDER BY seq DESC LIMIT 1").get() as { detail: string };
   assert.match(said.detail, /who resolves a verified case: a second person → the same person may/);
-  let viaStage = '';
-  let viaEdit = '';
+  let viaStage: string;
+  let viaEdit: string;
   try {
     assert.deepEqual((await detail(avery.token, before)).case.resolution.second_person, { required: false, you_verified: true });
     viaStage = before;

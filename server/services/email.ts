@@ -261,7 +261,7 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
       if (refused) {
         const sent = row.log_id ? db.prepare('SELECT user_id, org_id FROM email_log WHERE id = ?').get(row.log_id) as { user_id: string | null; org_id: string | null } | undefined : undefined;
         // Who caused it is in the sealed payload; one queued before it was kept there, or unreadable, names nobody.
-        let actorId: string | null = null;
+        let actorId: string | null;
         try { actorId = plain ? (JSON.parse(plain) as { actorId?: string | null }).actorId ?? null : null; } catch { actorId = null; }
         finish('refused', refused);
         counts.failed++;

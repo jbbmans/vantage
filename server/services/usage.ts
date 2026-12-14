@@ -44,7 +44,7 @@ function load(ctx: AppContext, from: string, to: string): Loaded[] {
     'SELECT name, user_id, properties, form_ms, active_editor_ms, confirmed_work_minutes, occurred_at FROM product_events WHERE occurred_at >= ? AND occurred_at <= ? ORDER BY occurred_at'
   ).all(lo, hi) as EventRow[];
   return rows.map((r) => {
-    let props: Record<string, unknown> = {};
+    let props: Record<string, unknown>;
     try { props = JSON.parse(r.properties || '{}'); } catch { props = {}; }
     return { ...r, props };
   });

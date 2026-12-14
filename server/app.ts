@@ -315,7 +315,7 @@ export function createApp(ctx: AppContext) {
   const distDir = join(PROJECT_ROOT, 'dist');
   const scriptSrc = ["'self'", ...inlineScriptHashes(distDir)].join(' ');
   // Read once, and tolerate a build in progress: the API serves without the client rather than failing to start.
-  let shellHtml: string | null = null;
+  let shellHtml: string | null;
   try { shellHtml = readFileSync(join(distDir, 'index.html'), 'utf8'); } catch { shellHtml = null; }
   const clientBuild = shellHtml ? shellHtml.match(/<meta name="vantage-client-build" content="([a-f0-9]{16})"/)?.[1] ?? createHash('sha256').update(shellHtml).digest('hex').slice(0, 16) : null;
   const build = String(process.env.RENDER_GIT_COMMIT || process.env.VANTAGE_BUILD_ID || clientBuild || VERSION).slice(0, 64);

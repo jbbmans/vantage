@@ -30,7 +30,7 @@ export function Security() {
   const addPasskey = async () => {
     try {
       const options = await withSudo(() => api.passkeyRegisterOptions());
-      let response; try { response = await startRegistration({ optionsJSON: options }); } catch (e) { throw new Error((e as Error).name === 'NotAllowedError' ? 'Passkey prompt was cancelled.' : (e as Error).message); }
+      let response; try { response = await startRegistration({ optionsJSON: options }); } catch (e) { throw new Error((e as Error).name === 'NotAllowedError' ? 'Passkey prompt was cancelled.' : (e as Error).message, { cause: e }); }
       await withSudo(() => api.passkeyRegister(response, pkName || defaultPasskeyName()));
       setPkName(''); refetchPk(); qc.invalidateQueries({ queryKey: keys.me }); toast.success('Passkey added. Next time, sign in without a password.');
     } catch (e) { toast.error(api.errorText(e)); }
