@@ -584,7 +584,7 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
  * can read the unit's shared records; "overview" is the roster, goals and aggregate totals a member sees.
  */
 export function viewsFor(ctx: AppContext, scope: Scope): { views: UnitView[]; defaultViewId: string | null } {
-  const all = ctx.db.prepare('SELECT id, name, short_name, parent_id FROM units WHERE active = 1 ORDER BY name').all() as Array<{ id: string; name: string; short_name: string | null; parent_id: string | null }>;
+  const all = ctx.db.prepare('SELECT id, name, short_name, parent_id, org_id FROM units WHERE active = 1 ORDER BY name').all() as Array<{ id: string; name: string; short_name: string | null; parent_id: string | null; org_id: string | null }>;
   const allowed = new Set(scope.viewableUnitIds);
   const byParent = new Map<string | null, typeof all>();
   const known = new Set(all.map((u) => u.id));
@@ -595,7 +595,7 @@ export function viewsFor(ctx: AppContext, scope: Scope): { views: UnitView[]; de
   const views: UnitView[] = [];
   const walk = (parentId: string | null, depth: number) => {
     for (const u of byParent.get(parentId) || []) {
-      if (allowed.has(u.id)) views.push({ id: u.id, name: u.name, short_name: u.short_name, parent_id: u.parent_id, depth, level: can(scope, PERMISSIONS.VIEW_RECORDS, u.id) ? 'full' : 'overview', member: scope.unitIds.includes(u.id), teams: (byParent.get(u.id) || []).length });
+      if (allowed.has(u.id)) views.push({ id: u.id, name: u.name, short_name: u.short_name, parent_id: u.parent_id, org_id: u.org_id, depth, level: can(scope, PERMISSIONS.VIEW_RECORDS, u.id) ? 'full' : 'overview', member: scope.unitIds.includes(u.id), teams: (byParent.get(u.id) || []).length });
       walk(u.id, allowed.has(u.id) ? depth + 1 : depth);
     }
   };

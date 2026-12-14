@@ -95,6 +95,9 @@ import { revokeTokens } from '../auth/tokens.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import { addDemoPeople, createDemoInstance, demoActivity, endDemoAccess, freshDemoCopy, listDemoInstances } from '../services/demoInstances.ts';
 import { DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoActivity, type DemoInstance, type DemoInstances, type DemoPeopleAdded } from '../../shared/demoInstances.ts';
+import { removeMark, serviceBrand, uploadMark } from '../services/branding.ts';
+import { MARK_MAX_BYTES } from '../../shared/branding.ts';
+import type { BrandResponse } from '../../shared/api/orgs.ts';
 
 /**
  * The Vantage Administrator console's API (ADR-0006, ADR-0010): the service, for Vantage staff. Unit Instances appear
@@ -357,6 +360,17 @@ platformRouter.put('/orgs/:orgId/features/:flag', requirePlatform('platform.sett
 
 platformRouter.put('/runtime', requirePlatform('platform.settings'), wrap((req, res) => {
   res.json(updateRuntime(req.ctx, req.user, req.body, ip(req)) satisfies RuntimeSettings);
+}));
+
+// Branding (ADR-0078): the palette, density and text size are settings (PUT /runtime); the mark is an image, read only
+// once the caller is known to hold the permission, then checked, scanned and kept.
+platformRouter.get('/brand', requirePlatform('platform.view'), wrap((req, res) => res.json({ brand: serviceBrand(req.ctx) } satisfies BrandResponse)));
+platformRouter.put('/brand/mark', requirePlatform('platform.settings'), express.raw({ type: () => true, limit: MARK_MAX_BYTES + 1024 }), wrap(async (req, res) => {
+  const image = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  res.json({ brand: await uploadMark(req.ctx, req.user, req.sessionId, { scope: 'platform' }, image, ip(req)) } satisfies BrandResponse);
+}));
+platformRouter.delete('/brand/mark', requirePlatform('platform.settings'), wrap((req, res) => {
+  res.json({ brand: removeMark(req.ctx, req.user, { scope: 'platform' }, ip(req)) } satisfies BrandResponse);
 }));
 
 // Controlled maintenance (ADR-0011)

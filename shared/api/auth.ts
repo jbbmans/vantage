@@ -4,6 +4,7 @@
  */
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import type { LiveNotices } from '../announcements.ts';
+import type { Brand } from '../branding.ts';
 
 /** How this instance is entered, and what it tells everyone before they sign in. */
 export interface SetupStatus {
@@ -18,6 +19,8 @@ export interface SetupStatus {
   displayName: string;
   /** The service's standing message above the sign-in form, in plain text with its line breaks; null for none. */
   signInMessage: string | null;
+  /** The service's brand (ADR-0078), for the sign-in page: its palette where the device has none, and its mark. */
+  brand: Brand;
   /** The service's announcements and maintenance planned ahead, each with its end (ADR-0053). */
   announcements: LiveNotices;
   maintenance: boolean;

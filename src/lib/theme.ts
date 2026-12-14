@@ -27,6 +27,13 @@ export function applyDensity(density: string) {
   document.documentElement.setAttribute('data-density', density);
 }
 
+/** Standard or large text (ADR-0078), kept for the next page load so the page does not resize as it opens. */
+export function applyTextSize(size: string) {
+  if (size === 'large') document.documentElement.setAttribute('data-text-size', 'large');
+  else document.documentElement.removeAttribute('data-text-size');
+  try { localStorage.setItem('vantage.textSize', size); } catch {}
+}
+
 export function storedTheme(): ThemeMode {
   try {
     const value = localStorage.getItem('vantage.theme');

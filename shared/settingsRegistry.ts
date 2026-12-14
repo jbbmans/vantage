@@ -10,13 +10,14 @@ import { ORG_SETTING_LABELS, PLATFORM_SETTING_LABELS, type SettingScope } from '
  * No schema library here: the consoles load this at startup.
  */
 
-export type SettingCategory = 'identity' | 'access' | 'features' | 'ai' | 'work' | 'limits' | 'messages';
+export type SettingCategory = 'identity' | 'appearance' | 'access' | 'features' | 'ai' | 'work' | 'limits' | 'messages';
 
 /**
  * How an earlier value comes back. `direct`: the person who may change the setting puts it back, as a change of its own.
  * `approval`: a security control, which changes only once a second Vantage Administrator approves the value (ADR-0053),
  * so it is asked for on the Limits page like any other value. `item`: an announcement or a scheduled window, which has a
- * life of its own (posted, edited, withdrawn) and is never put back from a history.
+ * life of its own (posted, edited, withdrawn), or an uploaded mark (ADR-0078), changed by uploading another; never put
+ * back from a history, and never drafted.
  */
 export type RestoreRule = 'direct' | 'approval' | 'item';
 
@@ -49,6 +50,10 @@ const PLATFORM: Entry[] = [
   { key: 'aiDefaultModel', category: 'ai', permission: 'platform.settings', restore: 'direct', purpose: 'The model drafting help uses unless a person chooses another.' },
   { key: 'metrics', category: 'work', permission: 'platform.settings', restore: 'direct', purpose: 'The money, value types and categories every outcome is counted in.' },
   { key: 'signInMessage', category: 'messages', permission: 'platform.settings', restore: 'direct', purpose: 'A standing message above the sign-in form: who the service is for, and where to get help.' },
+  { key: 'accent', category: 'appearance', permission: 'platform.settings', restore: 'direct', purpose: 'The palette everyone sees where neither they nor their Unit Instance chose one.' },
+  { key: 'density', category: 'appearance', permission: 'platform.settings', restore: 'direct', purpose: 'How close together lists and cards sit, where neither the person nor their Unit Instance chose.' },
+  { key: 'textSize', category: 'appearance', permission: 'platform.settings', restore: 'direct', purpose: 'The size of the text, where neither the person nor their Unit Instance chose.' },
+  { key: 'mark', category: 'appearance', permission: 'platform.settings', restore: 'item', purpose: 'The service’s mark on the sign-in page: a PNG, uploaded again to change it.' },
   { key: 'announcement', category: 'messages', permission: 'platform.settings', restore: 'item', purpose: 'A message to everyone, in the app, both consoles and on the sign-in page, with a start and an end.' },
   { key: 'scheduledMaintenance', category: 'messages', permission: 'platform.maintenance', restore: 'item', purpose: 'Maintenance planned ahead, told to everyone before it starts.' },
   ...LIMITS.map((l): Entry => ({ key: `limits.${l.key}`, category: 'limits', permission: 'platform.settings', restore: l.security ? 'approval' : 'direct', purpose: l.hint })),
@@ -62,6 +67,10 @@ const ORG: Entry[] = [
   { key: 'resolveBySecondPerson', category: 'work', permission: 'org.config', restore: 'direct', purpose: 'Whether a verified case is resolved by someone other than the person who verified it.' },
   { key: 'reportPeriod', category: 'work', permission: 'org.config', restore: 'direct', purpose: 'The period reports open on.' },
   { key: 'welcomeMessage', category: 'messages', permission: 'org.settings', restore: 'direct', purpose: 'What the Unit Instance says to its members on Today, until it is changed: where to start, and who to ask.' },
+  { key: 'accent', category: 'appearance', permission: 'org.settings', restore: 'direct', purpose: 'The palette its members see where they have not chosen one; blank follows the service’s.' },
+  { key: 'density', category: 'appearance', permission: 'org.settings', restore: 'direct', purpose: 'How close together lists and cards sit for its members who have not chosen; blank follows the service’s.' },
+  { key: 'textSize', category: 'appearance', permission: 'org.settings', restore: 'direct', purpose: 'The size of the text for its members who have not chosen; blank follows the service’s.' },
+  { key: 'mark', category: 'appearance', permission: 'org.settings', restore: 'item', purpose: 'The Unit Instance’s mark beside its name in the app: a PNG, uploaded again to change it.' },
   { key: 'announcement', category: 'messages', permission: 'org.settings', restore: 'item', purpose: 'A message to the Unit Instance’s members, in the app and in this console, with a start and an end.' },
 ];
 

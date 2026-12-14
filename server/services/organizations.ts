@@ -15,6 +15,7 @@ import type { OrgMemberRemoved, OrgCounts, OrgMember, OrgMembersPage, OrgRoleHol
 import type { SessionsRevoked } from '../../shared/api/common.ts';
 import type { OrgListing } from '../../shared/api/platform.ts';
 import type { AccountRef } from '../../shared/types.ts';
+import { readBrandChoices } from '../../shared/branding.ts';
 
 /**
  * Organizations: the tenants of the central service (ADR-0006). An organization is a tree of units with its own
@@ -41,7 +42,7 @@ export function getOrg(ctx: AppContext, orgId: string): OrgRow | null {
 export function orgSettings(org: Pick<OrgRow, 'settings'>): OrgSettings {
   let raw: Partial<OrgSettings> = {};
   try { raw = (JSON.parse(org.settings || '{}') ?? {}) as Partial<OrgSettings>; } catch { /* the defaults */ }
-  return { vantageAccess: raw.vantageAccess === 'notify' ? 'notify' : 'approval', ...normalizeUnitSettings(raw) };
+  return { vantageAccess: raw.vantageAccess === 'notify' ? 'notify' : 'approval', ...normalizeUnitSettings(raw), brand: readBrandChoices(raw.brand) };
 }
 
 export const orgUnitIds = (ctx: AppContext, orgId: string, activeOnly = true): string[] =>

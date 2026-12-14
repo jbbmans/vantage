@@ -1,4 +1,4 @@
-import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Database, Fingerprint, Gauge, GraduationCap, HardDrive, HeartPulse, KeyRound, Layers, Mail, Megaphone, Presentation, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
+import { Activity, Archive, BarChart3, BookCheck, Building2, CalendarClock, Database, Fingerprint, Gauge, GraduationCap, HardDrive, HeartPulse, KeyRound, Layers, Mail, Megaphone, Palette, Presentation, Scale, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, UserCog, Users, Wrench } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, inCategory, type ConsoleSection } from '@/components/ConsoleFrame';
 import { lazyNamed } from '@/lib/later';
 import { LINKS } from '@/lib/links';
@@ -28,6 +28,7 @@ const Limits = lazyNamed(() => import('./limits'), 'Limits');
 const Jobs = lazyNamed(() => import('./jobs'), 'Jobs');
 const DatabasePage = lazyNamed(() => import('./database'), 'DatabasePage');
 const Demonstration = lazyNamed(() => import('./demo'), 'Demonstration');
+const Branding = lazyNamed(() => import('./branding'), 'Branding');
 const PrivacyConsole = lazyNamed(() => import('@/components/GovernanceConsole'), 'PrivacyConsole');
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { DraftBanner, platformDraftSource } from '@/components/SettingDraftBanner';
@@ -59,6 +60,7 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
       { path: 'flags', label: 'Feature flags', icon: ToggleRight, title: 'Feature flags', lede: 'The service’s switches: the ones changed here, and the ones set when it is deployed.', render: () => <FeatureFlags />, hidden: !can('platform.view') },
       { path: 'limits', label: 'Limits', icon: SlidersHorizontal, title: 'Limits', lede: 'File sizes, AI budgets and session controls, lowered here below what the deployment allows. Session and sign-in controls take a second Vantage Administrator.', render: () => <Limits />, hidden: !can('platform.view') },
       { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for everyone, in the app, both consoles and on the sign-in page, each shown from its start to its end.', render: () => <Sections.PlatformAnnouncements canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
+      { path: 'branding', label: 'Branding', icon: Palette, title: 'Branding', lede: 'The palette, density and text size everyone sees where neither they nor their Unit Instance chose, and the mark on the sign-in page.', render: () => <Branding />, hidden: !can('platform.view') },
       { path: 'ai', label: 'AI', icon: Sparkles, title: 'AI assistance', lede: 'GenAI.mil models, budgets, and whether AI is offered at all.', render: () => <Sections.AiSettings />, hidden: !can('platform.ai') },
       { path: 'metrics', label: 'Metrics', icon: BarChart3, title: 'Metrics', lede: 'The value types and categories every record is counted in.', render: () => <Sections.MetricsSettings />, hidden: !can('platform.settings') },
     ]),

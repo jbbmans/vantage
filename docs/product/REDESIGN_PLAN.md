@@ -100,6 +100,14 @@ may hide it until it changes. Plain text with its line breaks, never markup; bot
 and Put back. The welcome message is kept apart from the Unit Instance's settings (`welcome_messages`, migration 054),
 so Vantage staff are not shown it. Next: branding, then modules.
 
+**Landed fifth** (ADR-0078): **branding**. A Branding page in each console's Configuration: a palette from the twelve,
+a density and a text size, each with Follow, and an uploaded mark. The service's choices are for everyone and a Unit
+Instance's for its own people; a person's own, on their Appearance page, still come first, and Follow takes the nearest
+choice above them. The text size is new: standard or large. A mark is a PNG judged by its own structure, scanned, and
+kept in `brand_marks` (migration 055); the service's shows above the sign-in form, a Unit Instance's on the view
+switcher. The palette, density and text size are settings with a history, drafts and Put back; a mark is changed where
+it is uploaded. Next: modules.
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.

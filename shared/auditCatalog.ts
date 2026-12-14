@@ -113,6 +113,8 @@ const UNIT = [
   'instance_setting_drafted', 'instance_setting_draft_discarded', 'instance_settings_published',
   // What the Unit Instance says to its members on Today: the change, never the words.
   'welcome_message_updated',
+  // Its brand: palette, density and text size, and its mark (ADR-0078).
+  'unit_brand_updated', 'unit_mark_changed',
   // Guidance on file for the case diagnoser (ADR-0022): a command SOP or SME workflow, and a validated example.
   'case_guidance_added', 'case_guidance_retired', 'case_example_validated', 'case_example_withdrawn',
   // The personnel feed.
@@ -139,7 +141,7 @@ const ENTERPRISE = [
   'credential_change_denied', 'credential_change_cancelled', 'vantage_access_requested', 'vantage_access_started',
   'vantage_access_withdrawn', 'vantage_access_ended', 'vantage_access_expired', 'vantage_access_lapsed',
   // Settings (one put back from its history too, ADR-0074, and drafts, ADR-0075), sign-in, email, AI and maintenance.
-  'edit_configuration', 'setting_restored', 'setting_drafted', 'setting_draft_discarded', 'settings_published', 'oidc_checked', 'email_setup_checked', 'ai_unlocked', 'sync_maradmins', 'maintenance_on',
+  'edit_configuration', 'service_mark_changed', 'setting_restored', 'setting_drafted', 'setting_draft_discarded', 'settings_published', 'oidc_checked', 'email_setup_checked', 'ai_unlocked', 'sync_maradmins', 'maintenance_on',
   'maintenance_off', 'maintenance_task', 'database_upkeep', 'purge_deleted', 'drafts_expired', 'notifications_expired', 'team_messages_expired',
   // A scheduled job started by hand from the Vantage Administrator console (ADR-0054).
   'job_run',

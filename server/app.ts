@@ -47,6 +47,7 @@ import { platformRouter } from './routes/platform.ts';
 import { sweepExpiries, warnEndingAccess } from './services/access.ts';
 import { endExpiredDemoAccess } from './services/demoInstances.ts';
 import { orgsRouter } from './routes/orgs.ts';
+import { brandRouter } from './routes/brand.ts';
 import { supportRouter, publicSupportRouter } from './routes/support.ts';
 import { pruneSessions, sessionCount } from './auth/sessions.ts';
 import { staffWithoutFactor } from './auth/staffFactor.ts';
@@ -395,12 +396,14 @@ export function createApp(ctx: AppContext) {
   // Paths whose body is a file, taken in by the route itself once it has decided who is asking. A file sent to a record
   // (ADR-0025) is one of them whatever type it is declared as, so a body declared as JSON is not read here first. A
   // message to a unit carries its files in JSON, read by the route's own parser once the sender is settled (ADR-0049).
-  const RAW_BODY_PATHS = /^\/api\/(?:(?:admin|platform)\/import\/?$|work\/sources\/?$|correspondence\/messages\/import\/?$|me\/imports\/?$|records\/[^/]+\/[^/]+\/attachments\/?$|platform\/course-sources\/[^/]+\/import\/?$|org\/units\/[^/]+\/message\/?$)/i;
+  const RAW_BODY_PATHS = /^\/api\/(?:(?:admin|platform)\/import\/?$|work\/sources\/?$|correspondence\/messages\/import\/?$|me\/imports\/?$|records\/[^/]+\/[^/]+\/attachments\/?$|platform\/course-sources\/[^/]+\/import\/?$|org\/units\/[^/]+\/message\/?$|(?:platform|orgs\/[^/]+)\/brand\/mark\/?$)/i;
   app.use((req, res, next) => (RAW_BODY_PATHS.test(req.path) ? next() : json(req, res, next)));
   app.use(cookieParser());
 
   app.use(demoGuard);
   app.use('/api/demo', demoRouter);
+  // The uploaded marks, as images (ADR-0078): the service's for anyone, a Unit Instance's for its own people.
+  app.use('/api/brand', brandRouter);
 
   app.get('/api/ranks', (_req, res) => res.json(ctx.db.prepare('SELECT id, grade, abbr, name, tier FROM ranks ORDER BY sort').all()));
   app.use('/api/auth', authRouter);

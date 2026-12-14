@@ -18,6 +18,7 @@ import type { MembershipPeriod, Role } from '../types.ts';
 import type { Billet, DutyType, TrainingRequirement, UNIT_SETTING_LIMITS, UnitSettings } from '../unitConfig.ts';
 import type { UnitExplanation } from './common.ts';
 import type { OrgSummary } from './me.ts';
+import type { Brand, BrandChoices } from '../branding.ts';
 
 // The Unit Instance
 
@@ -29,7 +30,12 @@ export type OrgStatus = 'active' | 'suspended' | 'archived';
 export interface OrgSettings extends UnitSettings {
   /** Whether Vantage support needs an owner's approval to look ('approval'), or only tells the owners it did ('notify'). */
   vantageAccess: 'approval' | 'notify';
+  /** What its members see where they have not chosen (ADR-0078): each null follows the service's. */
+  brand: BrandChoices;
 }
+
+/** A brand as its Branding page reads it: its choices and its mark's version. */
+export interface BrandResponse { brand: Brand }
 
 /** A Unit Instance as either console shows it: never its contents. */
 export interface PublicOrg {

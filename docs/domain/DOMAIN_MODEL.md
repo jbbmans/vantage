@@ -46,8 +46,8 @@ The product never shows them to users.
   - **Duty type** (`duty_types`): a kind of duty the instance stands, with a code.
   - **Training requirement** (`training_requirements`): training the instance requires, how often it
     recurs, and where it applies.
-  - **Unit settings** (`organizations.settings`): how long a claim on its work holds and the period its
-    reports open on.
+  - **Unit settings** (`organizations.settings`): how long a claim on its work holds, the period its
+    reports open on, and its brand: the palette, density and text size its people follow (ADR-0078).
   - **Setting draft** (`setting_drafts`): a change to one of its settings, or to one of the service's, saved
     as a draft and not in force, with what the setting held when it was drafted (ADR-0075). One per setting;
     published with the others at once, or discarded.
@@ -58,6 +58,9 @@ The product never shows them to users.
 - **Welcome message** (`welcome_messages`): what a Unit Instance says to its members at the top of Today, in plain
   text, until a Unit Manager changes it (ADR-0077). One per Unit Instance, or none; its changes are in the setting
   history as `welcomeMessage`.
+- **Mark** (`brand_marks`): the image the service, or one Unit Instance, shows beside its name: a PNG, checked and
+  scanned when it was uploaded (ADR-0078). One for the service and one per Unit Instance, or none; each change is in
+  the setting history as `mark`, by its version.
 - **Duty scoring version** (`duty_scoring_policies`): the points each duty type earns from a day on, with
   multipliers and a reason. Published once and never changed (database triggers); a duty is scored under
   the version in force on its day (`shared/dutyScoring.ts`), so a later version never rescores earlier

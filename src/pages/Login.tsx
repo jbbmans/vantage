@@ -69,8 +69,9 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
 
       <main className="auth-stage">
         <section className="auth-shell" aria-labelledby="auth-heading">
-          <div className={cn('auth-brand-lockup', !(status?.displayName && status.displayName !== 'Vantage') && 'auth-brand-lockup-default')}>
-            <div className="auth-mark-wrap"><Mark size={40} /></div>
+          {/* The lockup shows when the service named itself or uploaded its own mark (ADR-0078); otherwise the panel beside says it all. */}
+          <div className={cn('auth-brand-lockup', !(status?.displayName && status.displayName !== 'Vantage') && !status?.brand?.mark && 'auth-brand-lockup-default')}>
+            <div className={cn('auth-mark-wrap', status?.brand?.mark && 'auth-mark-wrap-image')}>{status?.brand?.mark ? <img src={`/api/brand/mark?v=${status.brand.mark}`} alt="" className="h-10 w-auto max-w-[10rem] object-contain" /> : <Mark size={40} />}</div>
             <p>{status?.displayName && status.displayName !== 'Vantage' ? status.displayName : 'Vantage'}</p>
             <span>{owners ? faceName : status?.displayName && status.displayName !== 'Vantage' ? 'Powered by Vantage' : 'Performance · Productivity · Readiness'}</span>
           </div>

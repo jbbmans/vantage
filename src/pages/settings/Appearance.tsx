@@ -1,40 +1,39 @@
-import { Sun, Moon, Monitor, Check } from 'lucide-react';
+import { Sun, Moon, Monitor } from 'lucide-react';
+import { PaletteChoice } from '@/components/PaletteChoice';
 import { Field, Select, Panel, Switch, Segmented } from '@/components/ui/primitives';
-import { usePrefs, useSavePrefs } from '@/lib/queries';
-import { ACCENTS, DEFAULT_ACCENT, VISIBILITIES } from '../../../shared/constants';
-import { cn } from '@/lib/utils';
+import { useIdentity, usePrefs, useSavePrefs } from '@/lib/queries';
+import { ACCENTS, VISIBILITIES } from '../../../shared/constants';
+import { DENSITIES, DENSITY_LABELS, TEXT_SIZES, TEXT_SIZE_LABELS, effectiveBrand } from '../../../shared/branding';
 import { resolveTheme, type ThemeMode } from '@/lib/theme';
 import { shortcutsOn } from '@/lib/keyboard';
 
+const FOLLOW = 'follow';
+
 export function Appearance() {
   const prefs = usePrefs(); const save = useSavePrefs();
+  const { data: identity } = useIdentity();
   const theme = prefs.theme || 'light';
   const resolved = resolveTheme(theme as ThemeMode);
+  // What following gives: the person's Unit Instance's choice, else the service's, else Vantage's own (ADR-0078).
+  const follow = effectiveBrand(null, identity?.unitDefaults?.brand, identity?.instance?.brand);
+  const whose = identity?.unitDefaults?.brand ? 'your Unit Instance' : 'Vantage';
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel title="Theme" className="lg:col-span-2">
         <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
           <div><p className="mb-2 text-xs font-semibold text-ink-2">Mode</p><Segmented label="Theme" value={theme} onChange={(v) => save.mutate({ theme: v })} options={[{ value: 'light', label: <span className="flex items-center gap-1.5"><Sun className="h-4 w-4" />Light</span> }, { value: 'dark', label: <span className="flex items-center gap-1.5"><Moon className="h-4 w-4" />Dark</span> }, { value: 'system', label: <span className="flex items-center gap-1.5"><Monitor className="h-4 w-4" />System</span> }]} /></div>
-          <div><p className="mb-2 text-xs font-semibold text-ink-2">Density</p><Segmented label="Density" value={prefs.density || 'comfortable'} onChange={(v) => save.mutate({ density: v })} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} /></div>
+          <div><p className="mb-2 text-xs font-semibold text-ink-2">Density</p><Segmented label="Density" value={prefs.density ?? FOLLOW} onChange={(v) => save.mutate({ density: v === FOLLOW ? null : v })} options={[{ value: FOLLOW, label: `Follow (${DENSITY_LABELS[follow.density]})` }, ...DENSITIES.map((d) => ({ value: d, label: DENSITY_LABELS[d] }))]} /></div>
+          <div><p className="mb-2 text-xs font-semibold text-ink-2">Text size</p><Segmented label="Text size" value={prefs.textSize ?? FOLLOW} onChange={(v) => save.mutate({ textSize: v === FOLLOW ? null : v })} options={[{ value: FOLLOW, label: `Follow (${TEXT_SIZE_LABELS[follow.textSize]})` }, ...TEXT_SIZES.map((t) => ({ value: t, label: TEXT_SIZE_LABELS[t] }))]} /></div>
         </div>
+        <p className="mt-3 text-xs text-ink-3">Follow uses what {whose} chose, and changes when they do.</p>
       </Panel>
       <Panel title="Color" subtitle="A palette for the whole app: the page, cards, navigation, tabs and buttons, tuned for light and dark." className="lg:col-span-2">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{ACCENTS.map((a) => {
-          const on = (prefs.accent || DEFAULT_ACCENT) === a.id;
-          return (
-            <button key={a.id} type="button" aria-pressed={on} onClick={() => save.mutate({ accent: a.id })}
-              className={cn('flex items-center gap-3 rounded-lg border p-2 pr-3 text-left transition-colors', on ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong')}>
-              <span data-accent={a.id} data-theme={resolved} className="flex h-11 w-16 shrink-0 overflow-hidden rounded-md ring-1 ring-inset ring-black/10" aria-hidden>
-                <span className="relative w-4 border-r border-line bg-rail"><span className="absolute inset-x-[3px] top-3 h-1.5 rounded-full bg-marker" /></span>
-                <span className="flex flex-1 items-center justify-center bg-canvas">
-                  <span className="flex h-6 w-8 items-center justify-center rounded bg-surface shadow-card"><span className="h-1.5 w-4 rounded-full bg-accent" /></span>
-                </span>
-              </span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-ink">{a.label}</span><span className="block text-xs text-ink-3">{a.hint}</span></span>
-              {on && <Check className="h-4 w-4 shrink-0 text-accent" aria-hidden />}
-            </button>
-          );
-        })}</div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <PaletteChoice accent={follow.accent} theme={resolved} on={!prefs.accent} label={`Follow ${whose}`} hint={`${ACCENTS.find((a) => a.id === follow.accent)?.label ?? 'Cobalt'} now`} onChoose={() => save.mutate({ accent: null })} />
+          {ACCENTS.map((a) => (
+            <PaletteChoice key={a.id} accent={a.id} theme={resolved} on={prefs.accent === a.id} label={a.label} hint={a.hint} onChoose={() => save.mutate({ accent: a.id })} />
+          ))}
+        </div>
       </Panel>
       <Panel title="Defaults" className="lg:col-span-2">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

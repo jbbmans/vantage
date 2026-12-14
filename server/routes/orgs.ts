@@ -66,6 +66,9 @@ import type { ErrorReportType } from '../../shared/errorReports.ts';
 import type { ActivityFeed, InstanceDay, Trend } from '../../shared/trends.ts';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../shared/unitConfig.ts';
 import { setWelcomeMessage, welcomeMessageOf } from '../services/welcomeMessages.ts';
+import { orgBrand, removeMark, setOrgBrand, uploadMark } from '../services/branding.ts';
+import { MARK_MAX_BYTES } from '../../shared/branding.ts';
+import type { BrandResponse } from '../../shared/api/orgs.ts';
 
 /**
  * The Unit Manager console's API (ADR-0006, ADR-0010): one Unit Instance, for the people who hold a role in it (Lead Unit
@@ -138,6 +141,21 @@ orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res)
   if (body.settings && !orgCan(scope, 'org.owners', org.id)) throw forbidden('Only a Lead Unit Manager sets the Vantage access policy.', 'org_permission');
   if ((body.name !== undefined || body.short_name !== undefined) && !orgCan(scope, 'org.settings', org.id)) throw forbidden('Your Unit Instance role does not cover renaming it.', 'org_permission');
   res.json(updateOrganization(req.ctx, req.user, org.id, { name: body.name, short_name: body.short_name, settings: body.settings as { vantageAccess: 'approval' | 'notify' } | undefined }, ip(req)) satisfies PublicOrg);
+}));
+
+// Branding (ADR-0078): what its members see where they have not chosen; each null follows the service's. The mark is an
+// image, read only once the caller is known to hold the permission, then checked, scanned and kept.
+orgsRouter.get('/:orgId/brand', inOrg('org.view'), wrap((req, res) => res.json({ brand: orgBrand(req.ctx, orgOf(req).id) } satisfies BrandResponse)));
+orgsRouter.put('/:orgId/brand', inOrg('org.settings'), wrap((req, res) => {
+  const body = parse(z.object({ accent: z.unknown().optional(), density: z.unknown().optional(), textSize: z.unknown().optional() }).strict(), req.body);
+  res.json({ brand: setOrgBrand(req.ctx, req.user, orgOf(req).id, body, ip(req)) } satisfies BrandResponse);
+}));
+orgsRouter.put('/:orgId/brand/mark', inOrg('org.settings'), express.raw({ type: () => true, limit: MARK_MAX_BYTES + 1024 }), wrap(async (req, res) => {
+  const image = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  res.json({ brand: await uploadMark(req.ctx, req.user, req.sessionId, { scope: 'org', orgId: orgOf(req).id }, image, ip(req)) } satisfies BrandResponse);
+}));
+orgsRouter.delete('/:orgId/brand/mark', inOrg('org.settings'), wrap((req, res) => {
+  res.json({ brand: removeMark(req.ctx, req.user, { scope: 'org', orgId: orgOf(req).id }, ip(req)) } satisfies BrandResponse);
 }));
 
 // What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.

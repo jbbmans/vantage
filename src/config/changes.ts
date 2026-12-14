@@ -8,6 +8,15 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Your Unit Instance’s colours, and a larger text size',
+    items: [
+      'Unit Managers can now choose a palette, a density and a text size for everyone in the Unit Instance, and upload its mark, on the new Branding page in the console. The mark shows on the unit badge in the menu.',
+      'Your own choices still come first. Settings, Appearance has a Follow option for each, which uses what your Unit Instance chose, and a new Large text size.',
+      'Vantage Administrators can choose the same for the whole service. Its mark shows above the sign-in form.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'A sign-in message, and a welcome from your Unit Instance',
     items: [
       'Your Unit Managers can now write a welcome message for everyone in the Unit Instance. It shows at the top of Today; choose the X to hide it, and it comes back only if they change it.',

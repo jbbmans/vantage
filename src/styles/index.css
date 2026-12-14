@@ -116,6 +116,8 @@
   button, a, [role='button'], input, select, textarea, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   /* What takes focus scrolls clear of the sticky header and, on a phone, of the tab bar (WCAG 2.4.11). */
   html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
+  /* Large text (ADR-0078): every size given in rem grows with the root, spacing with it, so nothing crowds. */
+  html[data-text-size='large'] { font-size: 112.5%; }
   @media print { html { scroll-padding-top: 0; } }
   body {
     @apply bg-canvas text-ink font-sans text-base antialiased;

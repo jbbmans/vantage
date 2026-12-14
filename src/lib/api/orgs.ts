@@ -1,7 +1,7 @@
 import type {
   AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold,
   LatestChanges, MemberExplanation, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
-  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
+  PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles, BrandResponse,
 } from '../../../shared/api/orgs';
 import type { Ok, SessionsRevoked } from '../../../shared/api/common';
 import type { AuditPage } from '../../../shared/auditCatalog';
@@ -16,6 +16,7 @@ import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
 import type { AnnouncementBody, SettingHistoryFilter } from './common';
 import type { PlatformAuditFilter } from './platform';
+import type { BrandChoices } from '../../../shared/branding';
 
 // Unit Manager console (/api/orgs/:orgId): one Unit Instance, for the people who hold its roles
 const orgPath = (orgId: string, path = '') => `/orgs/${enc(orgId)}${path}`;
@@ -27,6 +28,11 @@ export const orgActivity = (orgId: string, background = false, signal?: AbortSig
 export const orgUpdate = (orgId: string, body: unknown) => api.patch<PublicOrg>(orgPath(orgId), body);
 /** What the Unit Instance says to its members on Today; blank removes it. Answers it as kept. */
 export const orgSetWelcome = (orgId: string, message: string) => api.put<{ message: string }>(orgPath(orgId, '/welcome'), { message });
+/** The Unit Instance's brand (ADR-0078): its choices, each null to follow the service's, and its mark. */
+export const orgBrand = (orgId: string) => api.get<BrandResponse>(orgPath(orgId, '/brand'));
+export const orgSetBrand = (orgId: string, patch: Partial<BrandChoices>) => api.put<BrandResponse>(orgPath(orgId, '/brand'), patch);
+export const orgUploadMark = (orgId: string, file: Blob) => request<BrandResponse>('PUT', orgPath(orgId, '/brand/mark'), file, { headers: { 'content-type': 'image/png' } });
+export const orgRemoveMark = (orgId: string) => api.del<BrandResponse>(orgPath(orgId, '/brand/mark'));
 export const orgRoles = (orgId: string) => api.get<OrgRoles>(orgPath(orgId, '/roles'));
 export const orgGrantRole = (orgId: string, body: { user_id: string; role: string; expires_at?: string | null }) => api.post<OrgRoleHolders>(orgPath(orgId, '/roles'), body);
 export const orgRevokeRole = (orgId: string, userId: string, role: string) => api.del<OrgRoleHolders>(orgPath(orgId, `/roles/${enc(userId)}/${enc(role)}`));

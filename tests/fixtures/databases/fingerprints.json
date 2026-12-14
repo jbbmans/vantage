@@ -90,6 +90,12 @@
       "migration": "054_welcome_messages",
       "recordedAt": "2026-12-14T16:58:46.475Z",
       "from": "build"
+    },
+    "55": {
+      "fingerprint": "cfab5b8cd09d4cdcf0bad267a2946bad3f4d0c3df696cd53de9c91e0674f3a65",
+      "migration": "055_brand_marks",
+      "recordedAt": "2026-12-14T17:47:15.056Z",
+      "from": "build"
     }
   }
 }

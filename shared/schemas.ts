@@ -424,8 +424,10 @@ export const homeLayoutSchema: z.ZodType<HomeLayout, unknown> = z.object({
 
 export const prefsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']).optional(),
-  accent: z.enum(ACCENTS.map((a) => a.id) as unknown as readonly [string, ...string[]]).optional(),
-  density: z.enum(['comfortable', 'compact']).optional(),
+  // A person's own appearance; null follows their Unit Instance's, then the service's (ADR-0078).
+  accent: z.enum(ACCENTS.map((a) => a.id) as unknown as readonly [string, ...string[]]).nullable().optional(),
+  density: z.enum(['comfortable', 'compact']).nullable().optional(),
+  textSize: z.enum(['standard', 'large']).nullable().optional(),
   dashboardPeriod: z.string().max(20).optional(),
   reportPeriod: z.string().max(20).optional(),
   reportView: z.string().max(20).optional(),

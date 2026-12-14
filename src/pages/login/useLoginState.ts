@@ -15,7 +15,13 @@ export function useLoginState(owners: boolean) {
   const ranks = useRanks();
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [statusAt, setStatusAt] = useState(0);
-  const keepStatus = useCallback((s: SetupStatus) => { setStatus(s); setStatusAt(Date.now()); }, []);
+  const keepStatus = useCallback((s: SetupStatus) => {
+    setStatus(s); setStatusAt(Date.now());
+    // A device that never chose a palette shows the service's on its sign-in page (ADR-0078); one that did keeps its own.
+    let stored: string | null = null;
+    try { stored = localStorage.getItem('vantage.accent'); } catch { /* no storage: the service's */ }
+    if (s.brand?.accent && !stored) document.documentElement.setAttribute('data-accent', s.brand.accent);
+  }, []);
   const [statusError, setStatusError] = useState('');
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const path = window.location.pathname;

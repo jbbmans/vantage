@@ -32,6 +32,9 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
   const parent = view?.parent_id ? views.find((v) => v.id === view.parent_id) : null;
   const caption = !view ? identity?.instance.organizationName || 'Workspace' : childCount(view.id) ? `Command · ${childCount(view.id)} ${childCount(view.id) === 1 ? 'team' : 'teams'}` : parent ? viewLabel(parent) : identity?.instance.organizationName || 'Workspace';
   const badge = (viewLabel(view) || identity?.instance.organizationName || 'V').replace(/^the\s+/i, '').slice(0, 3).toUpperCase();
+  // The Unit Instance's own mark in place of the letters, where the unit in view is in it and it uploaded one (ADR-0078).
+  const home = identity?.unitDefaults?.brand;
+  const mark = home?.mark && view?.org_id === home.orgId ? `/api/brand/mark/${encodeURIComponent(home.orgId)}?v=${home.mark}` : null;
   if (!views.length) {
     return (
       <div className="mx-2 mb-2">
@@ -48,7 +51,9 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
           {/* Named by the words it shows (WCAG 2.5.3, label in name): "Viewing G8, Marine Forces Reserve. Switch view". */}
           <button ref={trigger} type="button" aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
             className="group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active data-[state=open]:bg-rail-active">
-            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>{badge}</span>
+            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>
+              {mark ? <img src={mark} alt="" className="h-full w-full object-contain p-0.5" /> : badge}
+            </span>
             <span key={`${view?.id}-label`} className="view-label min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold leading-tight text-ink"><span className="sr-only">Viewing </span>{viewLabel(view)}<span className="sr-only">,</span></span>
               <span className="block truncate text-xs leading-tight text-ink-3">{caption}<span className="sr-only">. Switch view</span></span>

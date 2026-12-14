@@ -719,6 +719,14 @@ export const MIGRATIONS: Migration[] = [
     // read, moved or reshaped. Rolled back by restoring the pre-upgrade copy with the previous build.
     run: () => {},
   },
+  {
+    id: 55,
+    name: '055_brand_marks',
+    // The marks uploaded for the service and each Unit Instance (ADR-0078). The table and its indexes come from
+    // schema.sql. Nothing already written is read, moved or reshaped. Rolled back by restoring the pre-upgrade copy with
+    // the previous build.
+    run: () => {},
+  },
 ];
 
 /** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */

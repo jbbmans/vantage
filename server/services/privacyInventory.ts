@@ -588,6 +588,12 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       updated_by: 'identifier', updated_at: 'technical', withdrawn_by: 'identifier', withdrawn_at: 'technical',
     },
   },
+  brand_marks: {
+    purpose: 'The mark uploaded for the service, shown on the sign-in page, and for each Unit Instance, shown beside its name in the app; who last changed each (ADR-0078).',
+    authority: 'Necessary to operate the product: a command and the service shown as their own, in a form that can hold no script.',
+    access: 'The service’s, anyone on the sign-in page. A Unit Instance’s, its members, the people who hold a role in it, and Vantage staff.',
+    columns: { id: 'technical', scope: 'none', org_id: 'technical', image: 'none', width: 'none', height: 'none', sha256: 'technical', updated_by: 'identifier', updated_at: 'technical' },
+  },
   welcome_messages: {
     purpose: 'What a Unit Instance says to its members on Today, and who last changed it. Each change is also in its setting history.',
     authority: 'Necessary to operate the product: a command telling its own people where to start and who to ask.',
