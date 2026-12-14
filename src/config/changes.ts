@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Put a setting back from its history',
+    items: [
+      'In the Unit Manager console and the Vantage Administrator console, a change in a setting’s history now offers Put back, to whoever may change that setting. It returns the setting to what it held before that change.',
+      'Putting a value back is a change of its own: checked as if you had typed it, kept in the history with your name, and noted in the audit trail. A security control still needs a second Vantage Administrator’s approval, and announcements are edited or withdrawn where they are kept.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Annual Training stays in your input',
     items: [
       'The JEPES and FITREP writer no longer holds back work done during or for the reserve’s Annual Training, or training you taught, ran or tracked for others, or a duty such as victim advocate or antiterrorism officer. Only completing a required course yourself, such as Cyber Awareness, is held back, as the order says.',

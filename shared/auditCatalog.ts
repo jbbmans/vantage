@@ -105,8 +105,8 @@ const UNIT = [
   // Configuration: billets, duty types and scoring, training, the structure as a file.
   ...AUDIT_ACTION_FAMILIES.unit_configuration, 'duty_types_standard_added', 'error_report_types_standard_added', 'unit_settings_updated', 'unit_configuration_imported',
   'unit_configuration_exported', 'duty_scoring_policy_published', 'duty_scoring_policy_withdrawn',
-  // The Unit Instance's own announcements (ADR-0053).
-  'instance_announcement_posted', 'instance_announcement_edited', 'instance_announcement_withdrawn',
+  // The Unit Instance's own announcements (ADR-0053), and a setting put back from its history (ADR-0074).
+  'instance_announcement_posted', 'instance_announcement_edited', 'instance_announcement_withdrawn', 'instance_setting_restored',
   // Guidance on file for the case diagnoser (ADR-0022): a command SOP or SME workflow, and a validated example.
   'case_guidance_added', 'case_guidance_retired', 'case_example_validated', 'case_example_withdrawn',
   // The personnel feed.
@@ -130,8 +130,8 @@ const ENTERPRISE = [
   'reactivate_account', 'vantage_account_support', 'credential_change_requested', 'credential_change_approved',
   'credential_change_denied', 'credential_change_cancelled', 'vantage_access_requested', 'vantage_access_started',
   'vantage_access_withdrawn', 'vantage_access_ended', 'vantage_access_expired', 'vantage_access_lapsed',
-  // Settings, sign-in, email, AI and maintenance.
-  'edit_configuration', 'oidc_checked', 'email_setup_checked', 'ai_unlocked', 'sync_maradmins', 'maintenance_on',
+  // Settings (one put back from its history too, ADR-0074), sign-in, email, AI and maintenance.
+  'edit_configuration', 'setting_restored', 'oidc_checked', 'email_setup_checked', 'ai_unlocked', 'sync_maradmins', 'maintenance_on',
   'maintenance_off', 'maintenance_task', 'database_upkeep', 'purge_deleted', 'drafts_expired', 'notifications_expired', 'team_messages_expired',
   // A scheduled job started by hand from the Vantage Administrator console (ADR-0054).
   'job_run',

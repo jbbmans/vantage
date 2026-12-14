@@ -219,7 +219,7 @@ export function Limits() {
         </Panel>
       )}
       <Panel title="History" subtitle="Every limit changed here, with the value before and after, and who approved it">
-        <HistoryTable label="Limits history" {...platformHistory({ prefix: 'limits.' })} />
+        <HistoryTable label="Limits history" {...platformHistory({ prefix: 'limits.' }, can)} />
       </Panel>
     </div>
   );
