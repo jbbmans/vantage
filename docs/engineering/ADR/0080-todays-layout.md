@@ -28,9 +28,9 @@ later takes a place of its own.
 
 - the person (`dashboardLayout`, their preference, from Arrange on Today), kept with their account on every device;
 - their own Unit Instance, the one holding their primary unit (`todayLayout` in `organizations.settings`, changed by
-  holders of `org.settings` on the Unit Manager console's Today page);
+  holders of `org.settings` on the Unit Manager console's Dashboard layout page);
 - the service (runtime setting `todayLayout`, changed by holders of `platform.settings` on the Vantage Administrator
-  console's Today page);
+  console's Dashboard layout page);
 - otherwise Vantage's.
 
 A person's arrangement replaces their Unit Instance's whole rather than mixing with it, so what they arranged is what

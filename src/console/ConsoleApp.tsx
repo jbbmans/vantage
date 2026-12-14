@@ -65,7 +65,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
       { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for your Unit Instance’s members, in the app and in this console, each shown from its start to its end.', render: () => <Sections.Announcements org={org} /> },
       { path: 'branding', label: 'Branding', icon: Palette, title: 'Branding', lede: 'The palette, density and text size your members see where they have not chosen their own, and the mark beside the Unit Instance’s name.', render: () => <Branding org={org} /> },
       { path: 'modules', label: 'Modules', icon: Blocks, title: 'Modules', lede: 'The modules your members are offered: each on, off, or following what the service chose.', render: () => <Modules org={org} /> },
-      { path: 'today', label: 'Today', icon: LayoutDashboard, title: 'Today’s layout', lede: 'The panels your members see on Today, and their order, where they have not arranged their own.', render: () => <TodayPage org={org} /> },
+      { path: 'today', label: 'Dashboard layout', icon: LayoutDashboard, title: 'Dashboard layout', lede: 'The panels your members see on Today, and their order, where they have not arranged their own.', render: () => <TodayPage org={org} /> },
     ]),
     ...inCategory('Data', [
       { path: 'data', label: 'Imports and exports', icon: ArrowLeftRight, title: 'Imports and exports', lede: 'Bring accounts and configuration in, and take structure, rosters, configuration and the audit trail out.', render: () => <Config.ImportsExports org={org} />, hidden: !(['org.export', 'org.audit', 'org.members', 'org.personnel', 'org.config'] as const).some(can) },

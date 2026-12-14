@@ -80,7 +80,7 @@ export interface TodayLayoutSource {
   subtitle: string;
 }
 
-/** A console's Today page: the layout its people see where they have not arranged their own, saved whole or followed. */
+/** A console's Dashboard layout page: the layout its people see where they have not arranged their own, saved whole or followed. */
 export function TodayLayoutPanel({ source }: { source: TodayLayoutSource }) {
   const toast = useToast(); const qc = useQueryClient();
   const [draft, setDraft] = useState<TodayLayout>(source.saved ?? source.follow.layout);
