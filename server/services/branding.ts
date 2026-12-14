@@ -81,6 +81,16 @@ export function setOrgBrand(ctx: AppContext, actor: Pick<SessionUser, 'id'>, org
   return { ...after, mark: markVersion(ctx, { scope: 'org', orgId }) };
 }
 
+/**
+ * The bytes of an uploaded mark. The route hands over the body express.raw read, which is a Buffer; anything else (a body
+ * parsed as JSON, an array, a string) is no image. Its type is checked before its length is ever read, and the bytes are
+ * copied, so nothing below reads the request's own object.
+ */
+export function uploadedBytes(body: unknown): Buffer {
+  if (typeof body !== 'object' || body === null || Array.isArray(body) || !Buffer.isBuffer(body)) return Buffer.alloc(0);
+  return Buffer.from(body);
+}
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**

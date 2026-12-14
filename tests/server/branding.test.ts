@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { crc32, deflateSync } from 'node:zlib';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import type { SettingChange } from '../../shared/settings.ts';
+import { uploadedBytes } from '../../server/services/branding.ts';
 
 /**
  * Branding, bounded (ADR-0078): the service and each Unit Instance choose a palette, a density and a text size from
@@ -187,4 +188,12 @@ test('a person’s own appearance follows their Unit Instance’s until they cho
   assert.equal((await put(member.token, '/api/me/prefs', { accent: null })).status, 200, 'null: follow again');
   assert.equal((await get(member.token, '/api/me/prefs')).body.accent, null);
   assert.equal((await put(member.token, '/api/me/prefs', { textSize: 'giant' })).status, 400);
+});
+
+test('an upload’s bytes are read only from a raw body, by its type, and copied', () => {
+  const raw = Buffer.from([1, 2, 3]);
+  const read = uploadedBytes(raw);
+  assert.deepEqual([...read], [1, 2, 3]);
+  assert.notEqual(read, raw, 'a copy, never the request’s own object');
+  for (const body of ['abc', ['a', 'b'], { length: 3 }, null, undefined, 3]) assert.equal(uploadedBytes(body).length, 0, `no image in ${JSON.stringify(body)}`);
 });

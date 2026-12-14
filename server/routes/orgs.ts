@@ -66,7 +66,7 @@ import type { ErrorReportType } from '../../shared/errorReports.ts';
 import type { ActivityFeed, InstanceDay, Trend } from '../../shared/trends.ts';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../shared/unitConfig.ts';
 import { setWelcomeMessage, welcomeMessageOf } from '../services/welcomeMessages.ts';
-import { orgBrand, removeMark, setOrgBrand, uploadMark } from '../services/branding.ts';
+import { orgBrand, removeMark, setOrgBrand, uploadMark, uploadedBytes } from '../services/branding.ts';
 import { MARK_MAX_BYTES } from '../../shared/branding.ts';
 import type { BrandResponse } from '../../shared/api/orgs.ts';
 
@@ -151,7 +151,7 @@ orgsRouter.put('/:orgId/brand', inOrg('org.settings'), wrap((req, res) => {
   res.json({ brand: setOrgBrand(req.ctx, req.user, orgOf(req).id, body, ip(req)) } satisfies BrandResponse);
 }));
 orgsRouter.put('/:orgId/brand/mark', inOrg('org.settings'), express.raw({ type: () => true, limit: MARK_MAX_BYTES + 1024 }), wrap(async (req, res) => {
-  const image = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const image = uploadedBytes(req.body);
   res.json({ brand: await uploadMark(req.ctx, req.user, req.sessionId, { scope: 'org', orgId: orgOf(req).id }, image, ip(req)) } satisfies BrandResponse);
 }));
 orgsRouter.delete('/:orgId/brand/mark', inOrg('org.settings'), wrap((req, res) => {
