@@ -132,6 +132,26 @@ analysis, a portrait and a landscape report and the input against the edge.
   key figures, takeaways, contents and charts are each read as what they are; the takeaways and headlines word for word
   (`tests/server/analysisStory.test.ts`); the black-and-white checks of §8 (`tests/server/pdfPrint.test.ts`).
 - The analysis fixture prints on eight pages where it took four, and its file is 83 KB where it was 60.
-- **Not done here**: the report center's sections are still headed by the names their builders give, not by sentences
-  drawn from their figures; and the print page (`/reports/print`, ADR-0020 §7) keeps its own stylesheet, so the report
-  printed from the browser does not yet look like its PDF.
+- The report library's sections and the browser's print page followed (§9).
+
+### 9. The report library, and the browser's print
+
+_Added 2026-12-14._
+
+- **A section is headed by what its chart shows** (`chartHeadline`, `shared/reportCatalog.ts`), set once on the
+  document (`buildReportDocument`) so the screen, the print page and the PDF say the same: counts that add up name what
+  leads and its share of the whole ("Reconciliation leads, with 9 of 19 (47%)."); a series over time its busiest point
+  and how many of its periods had any; a level, a share, an average or a figure that can go below zero is never summed,
+  and says where it stands against where it started, or which stands highest. A chart marks itself a level (`level`):
+  open on each report, Marines who met each requirement, the Statistics tab's days. Where its figures settle nothing
+  (one bar with anything in it, two leading together) the section keeps its name alone. The name stands over the
+  sentence in small capitals, in the PDF (`section`) and on the page.
+- **The print page draws the PDF's design** (`/reports/print`, ADR-0020 §7, `src/styles/index.css`): the handling line
+  over "Vantage · report" and whom and when it is about, with a rule; at the foot where its figures come from and the
+  handling line; the scope as ruled rows, key figures under an ink rule, each part named in small capitals, bars without
+  a track, and tables ruled as §4 rules them, with no grey band. On paper it takes the PDF's Helvetica, ink, blue and
+  quarter-point hairlines (§8) whatever accent the reader chose on screen, and a browser that prints page margin boxes
+  numbers its pages "Page n of m". The library shows the same document on screen, in the reader's theme.
+- Tests: `tests/server/chartHeadline.test.ts` (every form of the sentence, the cases that say nothing, and the PDF's
+  heading over its headline) and `reportCenter.test.ts` (every charted section of every report carries its chart's
+  sentence).

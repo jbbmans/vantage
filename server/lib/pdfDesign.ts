@@ -276,14 +276,23 @@ export function chapter(doc: PDFKit.PDFDocument, s: { number: string; label: str
   doc.moveDown(1.1);
 }
 
-/** A section of a report without a cover: its name as its heading, in the section size, and the line that explains it. */
-export function section(doc: PDFKit.PDFDocument, s: { heading: string; lede?: string; keep?: number }) {
+/**
+ * A section of a report without a cover: its name as its heading, in the section size, and the line that explains it.
+ * With a headline, the sentence its figures support, the name stands over it in small capitals, as an Analysis
+ * chapter's does, and the headline reads as its title.
+ */
+export function section(doc: PDFKit.PDFDocument, s: { heading: string; headline?: string; lede?: string; keep?: number }) {
   const width = textWidth(doc);
   const ledeH = s.lede ? heightOf(doc, s.lede, FONT.regular, TYPE.body, width, 2) : 0;
+  const headlineH = s.headline ? 14 + heightOf(doc, s.headline, FONT.bold, TYPE.heading, width, 0.5) : 0;
   spaceAbove(doc, 1.4);
-  ensureRoom(doc, 30 + ledeH + (s.keep ?? 80));
+  ensureRoom(doc, 30 + headlineH + ledeH + (s.keep ?? 80));
   doc.outline.addItem(s.heading);
-  block(doc, 'H2', () => write(doc, s.heading, FONT.bold, TYPE.heading, INK));
+  if (s.headline) {
+    block(doc, 'H2', () => kicker(doc, s.heading, MUTED));
+    doc.moveDown(0.45);
+    write(doc, s.headline, FONT.bold, TYPE.heading, INK, { lineGap: 0.5 });
+  } else block(doc, 'H2', () => write(doc, s.heading, FONT.bold, TYPE.heading, INK));
   if (s.lede) { doc.moveDown(0.25); write(doc, s.lede, FONT.regular, TYPE.body, INK2, { lineGap: 2 }); }
   doc.moveDown(0.8);
 }

@@ -424,35 +424,43 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
 @media print { .tutorial-panel { display: none !important; } }
 
 /* Reports (ADR-0020): one document on screen and on paper */
-.report-doc { color: rgb(var(--ink)); }
+/* A report (ADR-0020, ADR-0070), drawn as its PDF is: a label in small capitals names each part; a section whose figures
+   settle something is headed by that sentence; a table is ruled as a printed financial table is, heavy over its header,
+   light under it, a hairline between rows and a heavy rule to close; a chart's bars stand alone, without a track. */
+.report-doc { color: rgb(var(--ink)); font-variant-numeric: tabular-nums; }
 .report-screen { border: 1px solid rgb(var(--line)); border-radius: 12px; background: rgb(var(--surface)); padding: 1.25rem; }
 @media (max-width: 640px) { .report-screen { padding: 0.875rem; } }
 .report-marking { margin: 0 0 0.75rem; text-align: center; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--ink-2)); }
 .report-marking-foot { margin: 1rem 0 0; }
-.report-cover { border-bottom: 1px solid rgb(var(--line)); padding-bottom: 0.875rem; margin-bottom: 0.875rem; }
-.report-title { margin: 0.25rem 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-.report-about { margin: 0.125rem 0 0; font-size: 0.95rem; color: rgb(var(--ink-2)); }
-.report-facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0.5rem 0 0; font-size: 0.8rem; color: rgb(var(--ink-2)); }
-.report-facts > div, .report-filters dl > div { display: flex; gap: 0.35rem; min-width: 0; }
-.report-facts dt, .report-filters dt { color: rgb(var(--ink-3)); }
-.report-facts dt::after, .report-filters dt::after { content: ':'; }
-.report-filters { margin-top: 0.75rem; border-radius: 8px; background: rgb(var(--surface-2)); padding: 0.5rem 0.75rem; }
-.report-filters-head { margin: 0 0 0.25rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--ink-2)); }
-.report-filters dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.15rem 1rem; margin: 0; font-size: 0.8rem; }
+.report-cover { margin-bottom: 1rem; }
+.report-title { margin: 0.25rem 0 0; font-size: 1.6rem; font-weight: 700; line-height: 1.15; }
+.report-about { margin: 0.2rem 0 0; font-size: 0.95rem; color: rgb(var(--ink-2)); }
+.report-question { margin: 0.35rem 0 0; font-size: 0.85rem; color: rgb(var(--ink-2)); }
+/* The short rule in the blue that closes the title block, as on the PDF. */
+.report-facts { display: flex; flex-wrap: wrap; gap: 0.4rem 1.75rem; margin: 0.65rem 0 0; padding-bottom: 1rem; font-size: 0.8rem; background: linear-gradient(rgb(var(--accent)), rgb(var(--accent))) no-repeat left bottom / 2.25rem 2px; }
+.report-facts > div { display: flex; min-width: 0; flex-direction: column; }
+.report-facts dt, .report-filters dt, .report-figures dt, .report-kicker, .report-filters-head { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: rgb(var(--ink-3)); }
+.report-facts dd { margin: 0.1rem 0 0; color: rgb(var(--ink-2)); }
+.report-filters { margin-top: 1rem; }
+.report-filters-head { margin: 0 0 0.3rem; }
+.report-filters dl { margin: 0; border-top: 1px solid rgb(var(--ink)); }
+.report-filters dl > div { display: grid; grid-template-columns: minmax(7rem, 22%) 1fr; gap: 1rem; border-bottom: 1px solid rgb(var(--line)); padding: 0.3rem 0; font-size: 0.8rem; }
 .report-filters dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.report-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.75rem 1rem; margin: 0 0 1rem; }
-.report-figures dt { font-size: 0.75rem; color: rgb(var(--ink-3)); }
-.report-figures dd { margin: 0.1rem 0 0; font-size: 1.15rem; font-weight: 700; }
-.report-figures dd.report-hint { font-size: 0.7rem; font-weight: 400; color: rgb(var(--ink-3)); }
-.report-section { margin-top: 1.25rem; }
+.report-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.75rem 1.25rem; margin: 0 0 1rem; }
+.report-figures > div { border-top: 2px solid rgb(var(--ink)); padding-top: 0.4rem; }
+.report-figures dd { margin: 0.2rem 0 0; font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
+.report-figures dd.report-hint { font-size: 0.7rem; font-weight: 400; line-height: 1.3; color: rgb(var(--ink-3)); }
+.report-section { margin-top: 1.5rem; }
 .report-heading { margin: 0 0 0.5rem; font-size: 1.05rem; font-weight: 700; break-after: avoid; }
+.report-heading.report-kicker { margin: 0 0 0.3rem; font-size: 0.68rem; }
+.report-headline { margin: 0 0 0.65rem; font-size: 1.05rem; font-weight: 700; line-height: 1.3; break-after: avoid; }
 .report-lede { margin: -0.25rem 0 0.5rem; font-size: 0.85rem; color: rgb(var(--ink-2)); }
 .report-chart { margin: 0 0 0.875rem; break-inside: avoid; }
-.report-chart-title, .report-table-title { margin: 0 0 0.35rem; font-size: 0.85rem; font-weight: 600; }
-.report-chart ul { margin: 0; padding: 0; list-style: none; }
-.report-chart li { display: grid; grid-template-columns: minmax(6rem, 32%) 1fr minmax(4.5rem, auto); align-items: center; gap: 0.5rem; font-size: 0.78rem; padding: 0.1rem 0; }
+.report-chart-title, .report-table-title { margin: 0 0 0.35rem; font-size: 0.85rem; font-weight: 700; }
+.report-chart ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid rgb(var(--line)); }
+.report-chart li { display: grid; grid-template-columns: minmax(6rem, 30%) 1fr minmax(4.5rem, auto); align-items: center; gap: 0.75rem; border-bottom: 1px solid rgb(var(--line)); font-size: 0.78rem; padding: 0.2rem 0; }
 .report-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--ink-2)); }
-.report-bar-track { height: 0.6rem; border-radius: 3px; background: rgb(var(--surface-3)); overflow: hidden; }
+.report-bar-track { height: 0.5rem; overflow: hidden; }
 .report-bar { display: block; height: 100%; background: rgb(var(--accent)); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .report-bar-value { text-align: right; }
 .report-chart-source { margin: 0.3rem 0 0; font-size: 0.7rem; color: rgb(var(--ink-3)); }
@@ -466,9 +474,10 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
 .report-table { margin: 0 0 0.875rem; }
 .report-table-scroll { overflow-x: auto; }
 .report-table table { width: 100%; border-collapse: collapse; font-size: 0.78rem; line-height: 1.3; }
-.report-table caption { caption-side: top; text-align: left; margin: 0 0 0.35rem; font-size: 0.85rem; font-weight: 600; }
-.report-table th { border-bottom: 1px solid rgb(var(--line-strong)); background: rgb(var(--surface-2)); padding: 0.35rem 0.5rem; text-align: left; font-weight: 600; white-space: nowrap; }
+.report-table caption { caption-side: top; text-align: left; margin: 0 0 0.35rem; font-size: 0.85rem; font-weight: 700; }
+.report-table th { border-top: 2px solid rgb(var(--ink)); border-bottom: 1px solid rgb(var(--ink)); padding: 0.35rem 0.5rem; text-align: left; font-weight: 700; white-space: nowrap; }
 .report-table td { border-bottom: 1px solid rgb(var(--line)); padding: 0.3rem 0.5rem; vertical-align: top; overflow-wrap: break-word; }
+.report-table tbody tr:last-child td { border-bottom: 2px solid rgb(var(--ink)); }
 .report-table .num { text-align: right; white-space: nowrap; }
 .report-table .date { white-space: nowrap; }
 .report-table td.long { overflow-wrap: anywhere; }
@@ -541,16 +550,41 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
 .report-running { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; overflow-wrap: anywhere; margin: 0 0 0.75rem; font-size: 0.65rem; color: rgb(var(--ink-3)); }
 .report-running > span:first-child { font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--ink-2)); }
 .report-running-foot { margin: 0.75rem 0 0; border-top: 1px solid rgb(var(--line)); padding-top: 0.35rem; }
+/* A report's frame is the one its PDF draws: the handling line over the report's name and what it is about, and a rule;
+   at the foot a rule, where its figures come from, and the handling line again. */
+.report-print .report-running { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0.3rem 1rem; margin: 0 0 0.9rem; border-bottom: 1px solid rgb(var(--ink)); padding-bottom: 0.35rem; font-size: 0.68rem; }
+.report-print .report-running > span { font-weight: 400; letter-spacing: 0; text-transform: none; color: rgb(var(--ink-3)); }
+.report-print .report-running > .report-running-marking { grid-column: 1 / -1; text-align: center; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--ink-2)); }
+.report-print .report-running > .report-running-title { font-weight: 700; color: rgb(var(--ink)); }
+.report-print .report-running-about { text-align: right; }
+.report-print .report-running-foot { grid-template-columns: 1fr; margin: 0.9rem 0 0; border-top: 1px solid rgb(var(--ink)); border-bottom: 0; padding: 0.35rem 0 0; }
 @media print {
-  /* Letter, the margins the PDF keeps; a wide table is printed landscape from the print dialog. */
-  @page { size: letter; margin: 12mm 12mm 14mm; }
-  @page wide { size: letter landscape; }
+  /* Letter, the margins the PDF keeps, and its page numbers; a wide table is printed landscape from the print dialog. */
+  @page report { size: letter; margin: 12mm 12mm 14mm; @bottom-right { content: 'Page ' counter(page) ' of ' counter(pages); font: 7pt Helvetica, Arial, sans-serif; color: #5c5b56; } }
+  @page wide { size: letter landscape; @bottom-right { content: 'Page ' counter(page) ' of ' counter(pages); font: 7pt Helvetica, Arial, sans-serif; color: #5c5b56; } }
+  .report-print { page: report; }
   .report-wide { page: wide; }
   html, body { background: #fff !important; }
   .report-print-page { min-height: 0; background: #fff; }
   .report-print-sheet { margin: 0; max-width: none; padding: 0; box-shadow: none; }
-  .report-doc { font-size: 9.5pt; }
-  .report-title { font-size: 18pt; }
+  /* The PDF's type, ink and blue (ADR-0070), whatever accent the reader chose on screen; every rule the ink, and a
+     hairline a quarter of a point, so it prints as a line in black and white. */
+  .report-doc { font-family: Helvetica, Arial, 'Liberation Sans', sans-serif; font-size: 9pt; --ink: 55 53 47; --ink-2: 85 83 78; --ink-3: 92 91 86; --line: 55 53 47; --accent: 31 111 197; }
+  .report-title { font-size: 22pt; }
+  .report-headline, .report-heading { font-size: 12pt; }
+  .report-heading.report-kicker { font-size: 7pt; }
+  .report-figures dd { font-size: 16pt; }
+  .report-figures > div { border-top-width: 0.75pt; }
+  .report-filters dl, .report-print .report-running-foot { border-top-width: 0.5pt; }
+  .report-print .report-running { border-bottom-width: 0.5pt; }
+  .report-print .report-running-foot { border-bottom-width: 0; }
+  .report-filters dl > div, .report-chart li, .report-table td { border-bottom-width: 0.25pt; }
+  .report-chart ul { border-top-width: 0.25pt; }
+  .report-table th { border-top-width: 0.9pt; border-bottom-width: 0.5pt; }
+  .report-table tbody tr:last-child td { border-bottom-width: 0.9pt; }
+  .report-facts { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* The frame already names Vantage and the report, as the PDF's does. */
+  .report-print .report-cover .eyebrow { display: none; }
   .report-frame > thead { display: table-header-group; }
   .report-frame > tfoot { display: table-footer-group; }
   .report-table-scroll { overflow: visible; }
@@ -562,7 +596,6 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
   /* A table's title and header go to the next page with its first row rather than end a page on their own. */
   .report-table thead tr { break-after: avoid; }
   .report-table tbody tr:first-child { break-before: avoid; }
-  .report-table th { background: #eef1f5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .report-table th { white-space: normal; }
   .report-cover, .report-figures { break-inside: avoid; }
   .report-section { break-inside: auto; }

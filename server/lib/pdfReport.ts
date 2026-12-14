@@ -79,7 +79,7 @@ async function draw(doc: PDFKit.PDFDocument, report: ReportDocument, wide: boole
     const source = s.chart ? s.tables.find((t) => t.id === s.chart!.table) : undefined;
     // The heading, its lede and the chart under it start on one page wherever they fit on one.
     const keep = s.chart && drawn(s.chart) && !s.figures?.length ? chartHeight(doc, specOf(s.chart, source), s.chart.shape === 'columns' ? 'columns' : 'bars') : 80;
-    section(doc, { heading: s.heading, lede: s.lede, keep: Math.min(keep, page - 90) });
+    section(doc, { heading: s.heading, headline: s.headline, lede: s.lede, keep: Math.min(keep, page - 90) });
     if (s.figures?.length) tiles(doc, s.figures.map(tile), { columns: wide ? 5 : 4 });
     if (s.chart && drawn(s.chart)) {
       const spec = specOf(s.chart, source);

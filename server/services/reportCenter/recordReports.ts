@@ -122,7 +122,8 @@ export function buildStatistics(ctx: AppContext, user: SessionUser, scope: Scope
         { key: 'value', label: figureLabel(v), kind: FIGURE_KIND[v.format], width: 12 }, { key: 'records', label: 'Records', kind: 'number', width: 8 },
       ], rows, 'Nothing in the range.', v.note ? { note: v.note } : {}));
       // Each section draws its first figure over time, from the table beside it.
-      if (!chart && v.kind === 'columns') chart = { title: v.question, kind: FIGURE_KIND[v.format], bars: rows.map((r) => ({ label: r.label, value: r.value })), table: v.id, column: 'value', shape: 'columns' };
+      // Days are an average or a median at each point, never a count to sum (chartHeadline).
+      if (!chart && v.kind === 'columns') chart = { title: v.question, kind: FIGURE_KIND[v.format], bars: rows.map((r) => ({ label: r.label, value: r.value })), table: v.id, column: 'value', shape: 'columns', ...(v.format === 'days' ? { level: true } : {}) };
     }
     for (const f of s.facts) figures.push({ label: f.label, value: dayOf(f.value, f.kind), kind: 'date', ...(f.value ? {} : { hint: f.empty }) });
     return { id: s.id, heading: s.title, lede: s.lede, figures, ...(chart ? { chart } : {}), tables, notes: s.notes };

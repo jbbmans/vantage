@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-14',
+    title: 'The Report library, in the new design',
+    items: [
+      'Each section of a report with a chart is headed by what the chart shows, such as “Reconciliation leads, with 9 of 19 (47%)”, on screen, printed and in the PDF.',
+      'A report printed from the browser now looks like its PDF: the same frame, type, ruled tables and page numbers, and it prints clearly in black and white.',
+    ],
+  },
+  {
     date: '2026-12-12',
     title: 'Report PDFs, redesigned',
     items: [
