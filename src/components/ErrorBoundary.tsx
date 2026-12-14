@@ -12,7 +12,14 @@ interface State { error: Error | null }
  */
 const offlineErrors = new WeakMap<object, boolean>();
 
-export default class ErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string; full?: boolean }, State> {
+/**
+ * Where an error is counted on the Usage page, from the page's address: the app passes the same mapping as its page
+ * views (shared/usageSurfaces.ts); a console, whose pages are all one surface, passes that, so it does not carry the
+ * app's whole map of pages.
+ */
+export type SurfaceOf = (pathname: string, search: string) => string;
+
+export default class ErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string; full?: boolean; surface: SurfaceOf }, State> {
   state: State = { error: null };
   static getDerivedStateFromError(error: Error): State {
     if (error && typeof error === 'object' && !offlineErrors.has(error)) offlineErrors.set(error, typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -22,7 +29,7 @@ export default class ErrorBoundary extends React.Component<{ children: React.Rea
   componentDidUpdate(prev: { resetKey?: string }, prevState: State) { if (prev.resetKey !== this.props.resetKey && prevState.error && this.state.error) this.setState({ error: null }); }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Vantage page error', error, info.componentStack);
-    track('reliability.client_error', { surface: surfaceOf(window.location.pathname), recovered: false });
+    track('reliability.client_error', { surface: this.props.surface(window.location.pathname, window.location.search), recovered: false });
   }
   render() {
     if (!this.state.error) return this.props.children;
@@ -49,9 +56,3 @@ export default class ErrorBoundary extends React.Component<{ children: React.Rea
   }
 }
 
-function surfaceOf(pathname: string): string {
-  const segment = pathname.split('/')[1] || '';
-  const known = ['records', 'queue', 'goals', 'correspondence', 'studio', 'reports', 'career', 'readiness', 'team', 'settings', 'operator', 'help', 'reference'];
-  if (segment === 'work') return 'tasks';
-  return known.includes(segment) ? segment : 'dashboard';
-}
