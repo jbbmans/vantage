@@ -19,6 +19,7 @@ import type { Billet, DutyType, TrainingRequirement, UNIT_SETTING_LIMITS, UnitSe
 import type { UnitExplanation } from './common.ts';
 import type { OrgSummary } from './me.ts';
 import type { Brand, BrandChoices } from '../branding.ts';
+import type { ModuleChoices } from '../modules.ts';
 
 // The Unit Instance
 
@@ -32,10 +33,15 @@ export interface OrgSettings extends UnitSettings {
   vantageAccess: 'approval' | 'notify';
   /** What its members see where they have not chosen (ADR-0078): each null follows the service's. */
   brand: BrandChoices;
+  /** The modules it offers its people or leaves out (ADR-0079); a module it does not name follows the service. */
+  modules: ModuleChoices;
 }
 
 /** A brand as its Branding page reads it: its choices and its mark's version. */
 export interface BrandResponse { brand: Brand }
+
+/** A Unit Instance's module choices, as its Modules page reads and saves them. */
+export interface ModulesResponse { modules: ModuleChoices }
 
 /** A Unit Instance as either console shows it: never its contents. */
 export interface PublicOrg {

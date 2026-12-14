@@ -11,6 +11,7 @@ import { laneRefusal } from '../../shared/aiModels.ts';
 import { RUNTIME_HISTORY_KEYS, type RuntimeSettings } from '../../shared/settings.ts';
 import { SIGN_IN_MESSAGE_MAX, messageProblem, tidyMessage } from '../../shared/messages.ts';
 import { ACCENT_IDS, DENSITIES, TEXT_SIZES } from '../../shared/branding.ts';
+import { MENU_GROUP_IDS, MODULE_IDS, menuOrderOk, readMenuOrder, readModulesOff } from '../../shared/modules.ts';
 
 /**
  * The service's settings a Vantage Administrator changes from the console (ADR-0011, ADR-0053): one way in, whether the
@@ -35,6 +36,10 @@ export const runtimeSchema = z.object({
   accent: z.enum(ACCENT_IDS).nullable().optional(),
   density: z.enum(DENSITIES).nullable().optional(),
   textSize: z.enum(TEXT_SIZES).nullable().optional(),
+  // Modules and the menu (ADR-0079): the modules left out for every Unit Instance that follows the service, kept in the
+  // list's order; the menu's groups, each once, in the order everyone sees them, or null for Vantage's own.
+  modulesOff: z.array(z.enum(MODULE_IDS)).max(MODULE_IDS.length * 2).transform(readModulesOff).optional(),
+  menuOrder: z.array(z.enum(MENU_GROUP_IDS)).refine(menuOrderOk, 'Every group of the menu, once each.').transform(readMenuOrder).nullable().optional(),
   // Plain text on the sign-in page, line breaks kept; blank shows none.
   signInMessage: z.string().max(SIGN_IN_MESSAGE_MAX * 2).transform(tidyMessage).superRefine((text, issue) => {
     const problem = messageProblem(text, SIGN_IN_MESSAGE_MAX);

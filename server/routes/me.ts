@@ -49,6 +49,7 @@ import type { ImportList } from '../../shared/recordTransfer.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import { myWelcomeMessages } from '../services/welcomeMessages.ts';
 import { orgBrand, serviceBrand } from '../services/branding.ts';
+import { orgModules } from '../services/modules.ts';
 import type { WelcomeMessages } from '../../shared/api/orgs.ts';
 
 export const meRouter = Router();
@@ -82,6 +83,8 @@ meRouter.get('/', wrap((req, res) => {
       reportPeriod: homeOrg ? unitSettingsOf(ctx, homeOrg).reports.defaultPeriod : null,
       // What the same Unit Instance's people see where they have not chosen their own (ADR-0078).
       brand: homeOrg ? { ...orgBrand(ctx, homeOrg), orgId: homeOrg } : null,
+      // The modules it offers its people (ADR-0079); each it does not name follows the service's, in instance below.
+      modules: homeOrg ? orgModules(ctx, homeOrg) : null,
     },
     memberships: scope.memberships,
     primaryUnitId: scope.primaryUnitId,
@@ -104,7 +107,7 @@ meRouter.get('/', wrap((req, res) => {
     exportUnits: unitsWith(scope, PERMISSIONS.EXPORT_DATA),
     session: { id: req.sessionId.slice(0, 12), method: req.sessionRow.method, sudoUntil: req.sessionRow.sudo_until, stepUp },
     demo: ctx.config.accessMode === 'demo' ? demoStatus(ctx, req.user.id) : null,
-    instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone, brand: serviceBrand(ctx) },
+    instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone, brand: serviceBrand(ctx), modulesOff: ctx.runtime.modulesOff, menuOrder: ctx.runtime.menuOrder },
   } satisfies Identity);
 }));
 

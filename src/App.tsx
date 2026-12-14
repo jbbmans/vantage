@@ -10,6 +10,7 @@ import { hasSession, setupStatus, demoStart, errorText } from '@/lib/api';
 import { applyAccent, applyDensity, applyTextSize, applyTheme, storedTheme } from '@/lib/theme';
 import { effectiveBrand, type BrandChoices } from '../shared/branding';
 import AppLoader from '@/components/AppLoader';
+import { ModuleGate } from '@/components/ModuleGate';
 import type { TeamSection } from '@/lib/teamAccess';
 import { MOVED, movedTo } from '@/config/nav';
 import { Compass, Search } from 'lucide-react';
@@ -245,29 +246,30 @@ function AppRoutes() {
         <Route path="work" element={<Here />} />
         <Route path="work/queue" element={<D><Workbench /></D>} />
         <Route path="work/tasks" element={<D><Work section="tasks" /></D>} />
-        <Route path="work/projects" element={<D><Work section="projects" /></D>} />
-        <Route path="work/correspondence" element={<D><Correspondence /></D>} />
-        <Route path="work/error-reports" element={<D><ErrorReports /></D>} />
+        {/* A module's page, behind its switch (ADR-0079): one that is not offered loads nothing and says so. */}
+        <Route path="work/projects" element={<ModuleGate id="projects"><D><Work section="projects" /></D></ModuleGate>} />
+        <Route path="work/correspondence" element={<ModuleGate id="correspondence"><D><Correspondence /></D></ModuleGate>} />
+        <Route path="work/error-reports" element={<ModuleGate id="errorReports"><D><ErrorReports /></D></ModuleGate>} />
         <Route path="work/items/:id" element={<D><WorkItemPage /></D>} />
         <Route path="record" element={<Here><D><RecordHub section="overview" /></D></Here>} />
         <Route path="record/activities" element={<D><Records /></D>} />
         <Route path="record/timeline" element={<D><Timeline /></D>} />
-        <Route path="record/duty" element={<D><Duty /></D>} />
+        <Route path="record/duty" element={<ModuleGate id="duty"><D><Duty /></D></ModuleGate>} />
         <Route path="record/drafts" element={<D><RecordHub section="drafts" /></D>} />
         <Route path="record/contributions" element={<D><RecordHub section="contributions" /></D>} />
         <Route path="records/:id" element={<D><RecordDetail /></D>} />
         <Route path="records/:table/:id" element={<D><WorkDetail /></D>} />
-        <Route path="goals" element={<D><Goals /></D>} />
-        <Route path="career" element={<Here><D><Career section="plan" /></D></Here>} />
-        <Route path="career/training" element={<D><Career section="training" /></D>} />
-        <Route path="career/awards" element={<D><Career section="awards" /></D>} />
-        <Route path="career/counseling" element={<D><Career section="counseling" /></D>} />
-        <Route path="career/readiness" element={<D><Readiness /></D>} />
+        <Route path="goals" element={<ModuleGate id="goals"><D><Goals /></D></ModuleGate>} />
+        <Route path="career" element={<Here><ModuleGate id="careerPlan"><D><Career section="plan" /></D></ModuleGate></Here>} />
+        <Route path="career/training" element={<ModuleGate id="training"><D><Career section="training" /></D></ModuleGate>} />
+        <Route path="career/awards" element={<ModuleGate id="awards"><D><Career section="awards" /></D></ModuleGate>} />
+        <Route path="career/counseling" element={<ModuleGate id="counseling"><D><Career section="counseling" /></D></ModuleGate>} />
+        <Route path="career/readiness" element={<ModuleGate id="readiness"><D><Readiness /></D></ModuleGate>} />
         <Route path="reports" element={<Here><D><ReportStudio /></D></Here>} />
         <Route path="reports/analysis" element={<D><Reports /></D>} />
         <Route path="reports/library" element={<D><ReportLibrary /></D>} />
         <Route path="reports/statistics" element={<D><Statistics /></D>} />
-        <Route path="reference" element={<D><Reference /></D>} />
+        <Route path="reference" element={<ModuleGate id="reference"><D><Reference /></D></ModuleGate>} />
         <Route path="maradmins" element={<D><Maradmins /></D>} />
         <Route path="team" element={<Here><D><Team section="overview" /></D></Here>} />
         {TEAM_PAGES.map(([path, section]) => <Route key={path} path={`team/${path}`} element={<D><Team section={section} /></D>} />)}

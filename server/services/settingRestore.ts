@@ -6,6 +6,7 @@ import { updateRuntime } from './runtimeSettings.ts';
 import { unitSettingsOf, updateUnitSettings } from './unitConfig.ts';
 import { setWelcomeMessage, welcomeMessageOf } from './welcomeMessages.ts';
 import { setOrgBrand } from './branding.ts';
+import { setOrgModules } from './modules.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -67,6 +68,7 @@ export function currentOrgValue(ctx: AppContext, orgId: string, setting: string)
     claimExpiryHours: unit.work.claimExpiryHours, resolveBySecondPerson: unit.work.resolveBySecondPerson, reportPeriod: unit.reports.defaultPeriod,
     welcomeMessage: welcomeMessageOf(ctx, orgId),
     ...orgSettings(org).brand,
+    modules: orgSettings(org).modules,
   };
   return values[setting];
 }
@@ -86,6 +88,7 @@ export function applyOrgSetting(ctx: AppContext, actor: SessionUser, orgId: stri
     // Blank is a value of its own here: no welcome message.
     case 'welcomeMessage': setWelcomeMessage(ctx, actor, orgId, typeof value === 'string' ? value : text(value, label), ip); return;
     case 'accent': case 'density': case 'textSize': setOrgBrand(ctx, actor, orgId, { [setting]: value }, ip); return;
+    case 'modules': setOrgModules(ctx, actor, orgId, value, ip); return;
     default: throw conflict('That setting is not put back from its history.', 'not_restorable');
   }
 }

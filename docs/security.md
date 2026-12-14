@@ -710,6 +710,10 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   `image/png`, with `nosniff`, a sandboxing policy and a private cache. The service's mark is public, for the sign-in
   page; a Unit Instance's is read only by its members, the holders of a role in it and Vantage staff, who see its name.
   A person's own choices always come before their Unit Instance's and the service's.
+- **A module switch is not access control** (ADR-0079). Turning a module off takes it out of the menu, search, the
+  shortcuts, Help, the tutorials and Today, and its pages say it is not offered. The server answers its reads and writes
+  as before, for whoever its permissions allow, and nothing is deleted. A feature that must be refused for a Unit
+  Instance is withheld by a Vantage Administrator (ADR-0014), which the server enforces.
 - **Maintenance planned ahead** shows everyone its message, never its reason. It closes the service at its start and
   opens it at its planned end, each in the trail as the service; maintenance a person started still ends only by hand.
 

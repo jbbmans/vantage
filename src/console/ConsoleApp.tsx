@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, ArrowLeftRight, BookCheck, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, Palette, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Archive, ArrowLeftRight, Blocks, BookCheck, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, Palette, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, inCategory, type ConsoleSection } from '@/components/ConsoleFrame';
 import { lazyNamed } from '@/lib/later';
 import { Select } from '@/components/ui/primitives';
@@ -27,6 +27,7 @@ const Config = {
 };
 const CaseGuidance = lazyNamed(() => import('./caseGuidance'), 'CaseGuidance');
 const Branding = lazyNamed(() => import('./branding'), 'Branding');
+const Modules = lazyNamed(() => import('./modules'), 'Modules');
 const PersonnelConsole = lazyNamed(governance, 'PersonnelConsole');
 const PrivacyConsole = lazyNamed(governance, 'PrivacyConsole');
 const RetentionConsole = lazyNamed(governance, 'RetentionConsole');
@@ -62,6 +63,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
       { path: 'settings', label: 'Settings', icon: Settings2, title: 'Settings', lede: 'The Unit Instance’s name, what it says to its members on Today, whether Vantage support must ask before looking, what Vantage sets for every Unit Instance, and every change to these.', render: () => <Sections.Settings org={org} extra={<Config.EnterpriseControlsPanel orgId={id} />} /> },
       { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for your Unit Instance’s members, in the app and in this console, each shown from its start to its end.', render: () => <Sections.Announcements org={org} /> },
       { path: 'branding', label: 'Branding', icon: Palette, title: 'Branding', lede: 'The palette, density and text size your members see where they have not chosen their own, and the mark beside the Unit Instance’s name.', render: () => <Branding org={org} /> },
+      { path: 'modules', label: 'Modules', icon: Blocks, title: 'Modules', lede: 'The modules your members are offered: each on, off, or following what the service chose.', render: () => <Modules org={org} /> },
     ]),
     ...inCategory('Data', [
       { path: 'data', label: 'Imports and exports', icon: ArrowLeftRight, title: 'Imports and exports', lede: 'Bring accounts and configuration in, and take structure, rosters, configuration and the audit trail out.', render: () => <Config.ImportsExports org={org} />, hidden: !(['org.export', 'org.audit', 'org.members', 'org.personnel', 'org.config'] as const).some(can) },
@@ -77,7 +79,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
   ];
 }
 
-const SECTION_PATHS = new Set(['people', 'units', 'billets', 'unit-roles', 'duty', 'training', 'error-reports', 'case-guidance', 'announcements', 'branding', 'work', 'data', 'personnel', 'retention', 'access', 'privacy', 'audit', 'operations', 'settings']);
+const SECTION_PATHS = new Set(['people', 'units', 'billets', 'unit-roles', 'duty', 'training', 'error-reports', 'case-guidance', 'announcements', 'branding', 'modules', 'work', 'data', 'personnel', 'retention', 'access', 'privacy', 'audit', 'operations', 'settings']);
 const STORE = 'vantage.console.org';
 
 function OrgConsole({ identity }: { identity: Identity }) {

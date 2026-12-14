@@ -167,7 +167,7 @@ export const TUTORIALS: Tutorial[] = [
         body: 'Everything (ZIP) downloads all the data tied to your account, its files included, and Choose what to export takes only the kinds you tick. Vantage may ask you to confirm it is you first.',
       },
       {
-        title: 'Export one kind of record', at: '/career/awards', anchor: 'export-category', control: 'Export',
+        title: 'Export one kind of record', at: '/career/awards', when: { module: 'awards' }, anchor: 'export-category', control: 'Export',
         body: 'Awards, Training, Counseling and Duty each have Export, for your records of that kind as a CSV, an Excel workbook or a Vantage file. Import beside it brings an edited file back through the same review.',
       },
       {
@@ -185,7 +185,7 @@ export const TUTORIALS: Tutorial[] = [
     title: 'Error reports',
     outcome: 'You can see, report to report, what is new, still open, reopened or resolved in your unit’s error reports, down to the rows behind each figure, and, where you may post work, file them.',
     pages: ['/work/error-reports'],
-    when: { unitRecords: true },
+    when: { unitRecords: true, module: 'errorReports' },
     help: ['error-reports', 'workbook', 'mangled-id'],
     keywords: 'ulo ocmt umt error report compare spreadsheet unliquidated obligations sync',
     steps: [
@@ -216,11 +216,11 @@ export const TUTORIALS: Tutorial[] = [
     keywords: 'diagnose diagnoser balance fmra procedure provenance sop policy recommendation case reference',
     steps: [
       {
-        title: 'Read a balance', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', anchor: 'diagnoser-figures', control: 'Diagnose a balance',
+        title: 'Read a balance', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', when: { module: 'reference' }, anchor: 'diagnoser-figures', control: 'Diagnose a balance',
         body: 'Under Diagnose a balance, enter one document’s commitment, obligation, delivered and paid amounts, or load one of the examples. The reading beside it says what is still open and the procedure that fits.',
       },
       {
-        title: 'Open it as a case', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', anchor: 'diagnoser-open-case', control: 'Open the case',
+        title: 'Open it as a case', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', when: { module: 'reference' }, anchor: 'diagnoser-open-case', control: 'Open the case',
         body: 'When the reading names a procedure, enter the Document number under Work it as a case and choose Open the case. It opens in your hands under that procedure, private to you or on a unit’s queue you may post work to.',
       },
       {
@@ -247,7 +247,7 @@ export const TUTORIALS: Tutorial[] = [
     title: 'Duty',
     outcome: 'You can record the duty you stood, follow it through review to what it counts for, and, where you review duty, decide what others submitted.',
     pages: ['/record/duty'],
-    when: { unit: true, notDemo: true },
+    when: { unit: true, notDemo: true, module: 'duty' },
     help: ['roles', 'ask'],
     keywords: 'duty watch stood points hours review approve return scoring',
     steps: [
@@ -282,6 +282,7 @@ export const TUTORIALS: Tutorial[] = [
     title: 'Training',
     outcome: 'You can record a course or other training, check its course code against the approved catalogs, and choose who can see it.',
     pages: ['/career/training'],
+    when: { module: 'training' },
     help: ['who-can-see'],
     keywords: 'training course pme marinenet cdet certification hours ceu catalog',
     steps: [
@@ -304,7 +305,7 @@ export const TUTORIALS: Tutorial[] = [
     title: 'Certificates',
     outcome: 'You can attach a certificate to a training, say what it is, correct or remove it, and know who can open it.',
     pages: ['/career/training', '/team/:id?tab=career'],
-    when: { attachments: true },
+    when: { attachments: true, module: 'training' },
     help: ['who-can-see', 'audit'],
     keywords: 'certificate evidence attachment file upload proof diploma completion',
     steps: [
@@ -331,6 +332,7 @@ export const TUTORIALS: Tutorial[] = [
     title: 'Counselings',
     outcome: 'You can read, acknowledge and print a counseling written for you, and, if you counsel Marines, write one and take it to final.',
     pages: ['/career/counseling', '/team/:id?tab=counseling'],
+    when: { module: 'counseling' },
     help: ['counseling', 'ask'],
     keywords: 'counseling counselling navmc 2795 worksheet acknowledge edipi print pdf',
     steps: [

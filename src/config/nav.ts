@@ -5,6 +5,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { TeamSection } from '@/lib/teamAccess';
+import type { MenuGroupId, ModuleId } from '../../shared/modules';
 
 /** Who sees a page. Unset means everyone. */
 export interface Requirement {
@@ -22,6 +23,11 @@ export interface Requirement {
   team?: TeamSection;
   /** Reads the shared records of the unit in view (its full view): the unit's error reports, say. */
   unitRecords?: boolean;
+  /**
+   * Part of a module the person's own Unit Instance offers (ADR-0079), or the service where it has not chosen: left out
+   * of the menu, ⌘K, the shortcuts, Help and the tutorials where it is not offered.
+   */
+  module?: ModuleId;
 }
 
 export type Count = 'tasks' | 'mail' | 'drafts';
@@ -50,7 +56,8 @@ export interface NavPage {
 }
 
 export interface NavGroup {
-  id: string;
+  /** One of the groups the menu may put in another order (ADR-0079), or Help, which stays at the foot. */
+  id: MenuGroupId | 'help';
   label: string;
   icon: LucideIcon;
   hint: string;
@@ -75,10 +82,10 @@ export const GROUPS: NavGroup[] = [
     id: 'work', label: 'Work', icon: Briefcase, key: 'w', hint: 'Taskers, tasks, correspondence and the reference you work from', also: ['/work/items', '/records/tasks', '/records/projects'], pages: [
       { to: '/work/queue', label: 'Queue', icon: Inbox, hint: 'Work to claim, and the work you hold' },
       { to: '/work/tasks', label: 'Tasks', icon: ListChecks, hint: 'Your to-dos and the ones assigned to you', count: 'tasks' },
-      { to: '/work/projects', label: 'Projects', icon: FolderKanban, hint: 'Taskers and projects with their tasks' },
-      { to: '/work/error-reports', label: 'Error reports', icon: FileWarning, hint: 'ULO, OCMT, UMT and other error reports, compared report to report', when: { unitRecords: true } },
-      { to: '/work/correspondence', label: 'Correspondence', icon: Mail, hint: 'Threads, replies owed and contacts', count: 'mail' },
-      { to: '/reference', label: 'Reference', icon: Library, key: 'f', hint: 'The FMRA desk reference and balance diagnoser' },
+      { to: '/work/projects', label: 'Projects', icon: FolderKanban, hint: 'Taskers and projects with their tasks', when: { module: 'projects' } },
+      { to: '/work/error-reports', label: 'Error reports', icon: FileWarning, hint: 'ULO, OCMT, UMT and other error reports, compared report to report', when: { unitRecords: true, module: 'errorReports' } },
+      { to: '/work/correspondence', label: 'Correspondence', icon: Mail, hint: 'Threads, replies owed and contacts', count: 'mail', when: { module: 'correspondence' } },
+      { to: '/reference', label: 'Reference', icon: Library, key: 'f', hint: 'The FMRA desk reference and balance diagnoser', when: { module: 'reference' } },
     ],
   },
   {
@@ -87,9 +94,9 @@ export const GROUPS: NavGroup[] = [
       { to: '/record', end: true, label: 'Overview', icon: LayoutDashboard, hint: 'Your record at a glance', count: 'drafts' },
       { to: '/record/timeline', label: 'Timeline', icon: CalendarRange, hint: 'Everything you recorded, newest first', tab: '/record' },
       { to: '/record/activities', label: 'Activities', icon: NotebookPen, hint: 'Every activity you logged' },
-      { to: '/career/awards', label: 'Awards', icon: Award, hint: 'Recommendations and what came of them' },
-      { to: '/career/counseling', label: 'Counseling', icon: MessagesSquare, hint: 'Counselings given and received' },
-      { to: '/record/duty', label: 'Duty', icon: Timer, hint: 'Duty you stood, its hours and its points' },
+      { to: '/career/awards', label: 'Awards', icon: Award, hint: 'Recommendations and what came of them', when: { module: 'awards' } },
+      { to: '/career/counseling', label: 'Counseling', icon: MessagesSquare, hint: 'Counselings given and received', when: { module: 'counseling' } },
+      { to: '/record/duty', label: 'Duty', icon: Timer, hint: 'Duty you stood, its hours and its points', when: { module: 'duty' } },
       { to: '/record/drafts', label: 'Drafts', icon: FilePen, hint: 'Everything you started and have not finished', count: 'drafts', tab: '/record' },
       { to: '/record/contributions', label: 'Contributions', icon: Workflow, hint: 'What you did on each case you worked', tab: '/record' },
     ],
@@ -103,10 +110,10 @@ export const GROUPS: NavGroup[] = [
   },
   {
     id: 'development', label: 'Training & Development', icon: GraduationCap, key: 'c', hint: 'Training, goals and where you are headed', also: ['/records/goals'], pages: [
-      { to: '/career/training', label: 'Training', icon: BookOpen, hint: 'PME, courses and certifications' },
-      { to: '/career', end: true, label: 'Career plan', icon: Compass, hint: 'Next steps toward where you are headed' },
-      { to: '/goals', label: 'Goals', icon: Target, key: 'g', hint: 'Targets and measurable progress' },
-      { to: '/career/readiness', label: 'Readiness', icon: HeartPulse, hint: 'PFT, CFT, rifle, medical and the rest' },
+      { to: '/career/training', label: 'Training', icon: BookOpen, hint: 'PME, courses and certifications', when: { module: 'training' } },
+      { to: '/career', end: true, label: 'Career plan', icon: Compass, hint: 'Next steps toward where you are headed', when: { module: 'careerPlan' } },
+      { to: '/goals', label: 'Goals', icon: Target, key: 'g', hint: 'Targets and measurable progress', when: { module: 'goals' } },
+      { to: '/career/readiness', label: 'Readiness', icon: HeartPulse, hint: 'PFT, CFT, rifle, medical and the rest', when: { module: 'readiness' } },
       { to: '/maradmins', label: 'MARADMINs', icon: ScrollText, key: 'm', hint: 'Messages that change a requirement', when: { maradmins: true } },
     ],
   },

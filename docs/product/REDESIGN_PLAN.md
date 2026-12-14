@@ -108,6 +108,14 @@ kept in `brand_marks` (migration 055); the service's shows above the sign-in for
 switcher. The palette, density and text size are settings with a history, drafts and Put back; a mark is changed where
 it is uploaded. Next: modules.
 
+**Landed sixth** (ADR-0079): **modules and the menu's order**. Eleven parts of Vantage are modules, from Correspondence
+to Readiness. A Modules page in each console's Configuration: the service turns each on or off for every Unit Instance
+that follows it, and a Unit Instance turns each on, off, or back to following the service for its own people. A module
+that is off leaves the menu, search, the shortcuts, Help, the tutorials and Today, and its pages say it is not offered;
+nothing in it is deleted, and the server answers as before, since a switch is not access control. The service also sets
+the order of the menu's groups for everyone. Each is a setting with a history, drafts and Put back. Next: Today's
+default layout.
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.

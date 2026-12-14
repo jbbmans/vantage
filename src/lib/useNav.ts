@@ -3,6 +3,22 @@ import { FOOTER, GROUPS, HEADER_PAGES, HOME, type NavGroup, type NavPage, type R
 import { teamSections, type TeamSection } from '@/lib/teamAccess';
 import { useIdentity } from '@/lib/queries';
 import { useView } from '@/lib/view';
+import { MENU_GROUP_IDS, modulesOffFor, type MenuGroupId, type ModuleId } from '../../shared/modules';
+
+/** The modules left out for this person (ADR-0079): their own Unit Instance's choice where it made one, else the service's. */
+export function useModulesOff(): ReadonlySet<ModuleId> {
+  const { data: identity } = useIdentity();
+  const unit = identity?.unitDefaults?.modules;
+  const service = identity?.instance?.modulesOff;
+  return useMemo(() => new Set(modulesOffFor(unit, service ?? [])), [unit, service]);
+}
+
+/** Where a group stands in the menu: in the service's order where it chose one, otherwise Vantage's; Help stays last. */
+const placeIn = (order: readonly MenuGroupId[] | null | undefined) => (group: NavGroup): number => {
+  if (group.id === 'help') return MENU_GROUP_IDS.length;
+  const at = order ? order.indexOf(group.id) : -1;
+  return at >= 0 ? at : MENU_GROUP_IDS.indexOf(group.id);
+};
 
 /**
  * The menu as this person may use it: the groups and pages they may open, for the rail, the drawer, ⌘K, the shortcuts
@@ -13,8 +29,11 @@ export function useNav(): { groups: NavGroup[]; footer: NavPage[]; visibleNav: N
   const { data: identity } = useIdentity();
   const { view } = useView(identity);
   const teams = useMemo(() => teamSections(identity, view), [identity, view]);
+  const off = useModulesOff();
+  const order = identity?.instance?.menuOrder;
   const allowed = useCallback((when?: Requirement) => {
     if (!when) return true;
+    if (when.module && off.has(when.module)) return false;
     if (when.notDemo && identity?.demo) return false;
     if (when.demo && !identity?.demo) return false;
     if (when.unit && !identity?.views?.length) return false;
@@ -24,8 +43,13 @@ export function useNav(): { groups: NavGroup[]; footer: NavPage[]; visibleNav: N
     if (when.team && !teams.has(when.team)) return false;
     if (when.unitRecords && view?.level !== 'full') return false;
     return true;
-  }, [identity, teams, view]);
-  const groups = useMemo(() => GROUPS.filter((g) => allowed(g.when)).map((g) => ({ ...g, pages: g.pages.filter((p) => allowed(p.when)) })).filter((g) => g.pages.length), [allowed]);
+  }, [identity, teams, view, off]);
+  // The groups in the service's order (ADR-0079); a sort that keeps ties as they were, so Vantage's order is the default.
+  const groups = useMemo(() => {
+    const place = placeIn(order);
+    return [...GROUPS].sort((a, b) => place(a) - place(b))
+      .filter((g) => allowed(g.when)).map((g) => ({ ...g, pages: g.pages.filter((p) => allowed(p.when)) })).filter((g) => g.pages.length);
+  }, [allowed, order]);
   const footer = useMemo(() => FOOTER.filter((p) => allowed(p.when)), [allowed]);
   const header = useMemo(() => HEADER_PAGES.filter((p) => allowed(p.when)), [allowed]);
   /** Every page offered, titled with its group where the label alone is ambiguous ("Overview"). */

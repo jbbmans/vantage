@@ -8,6 +8,15 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Your Unit Instance chooses which parts of Vantage it uses',
+    items: [
+      'Unit Managers can now turn parts of Vantage on or off for everyone in the Unit Instance on the new Modules page in the console: Correspondence, Projects, Error reports, Reference, Awards, Counseling, Duty, Training, Career plan, Goals and Readiness.',
+      'A part that is off leaves the menu, search and Today. Nothing in it is deleted: what you recorded stays on your record and in your exports, and is back when it is turned on again.',
+      'Vantage Administrators can choose the same for every Unit Instance that has not chosen its own, and put the menu’s groups in another order.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Your Unit Instance’s colours, and a larger text size',
     items: [
       'Unit Managers can now choose a palette, a density and a text size for everyone in the Unit Instance, and upload its mark, on the new Branding page in the console. The mark shows on the unit badge in the menu.',

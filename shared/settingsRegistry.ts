@@ -10,7 +10,7 @@ import { ORG_SETTING_LABELS, PLATFORM_SETTING_LABELS, type SettingScope } from '
  * No schema library here: the consoles load this at startup.
  */
 
-export type SettingCategory = 'identity' | 'appearance' | 'access' | 'features' | 'ai' | 'work' | 'limits' | 'messages';
+export type SettingCategory = 'identity' | 'appearance' | 'modules' | 'access' | 'features' | 'ai' | 'work' | 'limits' | 'messages';
 
 /**
  * How an earlier value comes back. `direct`: the person who may change the setting puts it back, as a change of its own.
@@ -54,6 +54,8 @@ const PLATFORM: Entry[] = [
   { key: 'density', category: 'appearance', permission: 'platform.settings', restore: 'direct', purpose: 'How close together lists and cards sit, where neither the person nor their Unit Instance chose.' },
   { key: 'textSize', category: 'appearance', permission: 'platform.settings', restore: 'direct', purpose: 'The size of the text, where neither the person nor their Unit Instance chose.' },
   { key: 'mark', category: 'appearance', permission: 'platform.settings', restore: 'item', purpose: 'The service’s mark on the sign-in page: a PNG, uploaded again to change it.' },
+  { key: 'modulesOff', category: 'modules', permission: 'platform.settings', restore: 'direct', purpose: 'The modules left out for every Unit Instance that follows the service; each Unit Instance may choose its own.' },
+  { key: 'menuOrder', category: 'modules', permission: 'platform.settings', restore: 'direct', purpose: 'The order of the menu’s groups, for everyone.' },
   { key: 'announcement', category: 'messages', permission: 'platform.settings', restore: 'item', purpose: 'A message to everyone, in the app, both consoles and on the sign-in page, with a start and an end.' },
   { key: 'scheduledMaintenance', category: 'messages', permission: 'platform.maintenance', restore: 'item', purpose: 'Maintenance planned ahead, told to everyone before it starts.' },
   ...LIMITS.map((l): Entry => ({ key: `limits.${l.key}`, category: 'limits', permission: 'platform.settings', restore: l.security ? 'approval' : 'direct', purpose: l.hint })),
@@ -71,6 +73,7 @@ const ORG: Entry[] = [
   { key: 'density', category: 'appearance', permission: 'org.settings', restore: 'direct', purpose: 'How close together lists and cards sit for its members who have not chosen; blank follows the service’s.' },
   { key: 'textSize', category: 'appearance', permission: 'org.settings', restore: 'direct', purpose: 'The size of the text for its members who have not chosen; blank follows the service’s.' },
   { key: 'mark', category: 'appearance', permission: 'org.settings', restore: 'item', purpose: 'The Unit Instance’s mark beside its name in the app: a PNG, uploaded again to change it.' },
+  { key: 'modules', category: 'modules', permission: 'org.settings', restore: 'direct', purpose: 'The modules its people are offered; a module it leaves alone follows the service.' },
   { key: 'announcement', category: 'messages', permission: 'org.settings', restore: 'item', purpose: 'A message to the Unit Instance’s members, in the app and in this console, with a start and an end.' },
 ];
 
