@@ -132,7 +132,7 @@ export default function WorkItemPage() {
 
           {c.latest_calculation && <CalculationPanel calc={c.latest_calculation} />}
 
-          <CaseDiagnosisPanel itemId={id} diagnosis={c.diagnosis} example={c.example} onChanged={refresh} />
+          <CaseDiagnosisPanel itemId={id} diagnosis={c.diagnosis} example={c.example} feedback={c.feedback} onChanged={refresh} />
 
           {procedure && <CaseBrief itemId={id} />}
 

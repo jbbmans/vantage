@@ -5,6 +5,7 @@
  */
 import type { Announcement } from '../announcements.ts';
 import type { GuidanceRecord } from '../caseGuidance.ts';
+import type { FeedbackSummary } from '../diagnosisFeedback.ts';
 import type { PERIOD_OPTIONS, PeriodKey } from '../metrics.ts';
 import type { TRAINING_TYPES } from '../constants.ts';
 import type { BackupState, HealthCheck, HealthStatus, InstanceTile, WaitingItem } from '../consoleHome.ts';
@@ -307,7 +308,7 @@ export interface ImportPlan { lines: ImportLine[]; counts: Record<ImportOutcome,
 export interface ConfigurationImport extends ImportPlan { applied: boolean }
 
 /** The command's own guidance on file, the examples its unit leaders validated, and the official guidance kept for everyone. */
-export interface OrgCaseGuidance { entries: GuidanceRecord[]; examples: GuidanceRecord[]; enterprise: GuidanceRecord[] }
+export interface OrgCaseGuidance { entries: GuidanceRecord[]; examples: GuidanceRecord[]; enterprise: GuidanceRecord[]; feedback: FeedbackSummary[] }
 
 // Vantage access (ADR-0010)
 

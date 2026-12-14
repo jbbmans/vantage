@@ -4,7 +4,7 @@ import { Save } from 'lucide-react';
 import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { formatStamp } from '@/lib/utils';
-import { ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/diagnosisTerms';
+import { GUIDANCE_SECTIONS, ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 
@@ -66,11 +66,13 @@ export function GuidanceList({ entries, label, empty, onReplace, onRetire, retir
 export interface GuidanceDraft {
   authority: GuidanceAuthority; issue: IssueKey | 'any'; section: GuidanceSection; text: string; citation: string;
   approved_by: string; effective_on: string; supersedes_id: string | null;
+  /** The correction people gave on a case that this entry puts on file (ADR-0073). */
+  from_feedback?: string | null;
 }
 
 export const draftFor = (authority: GuidanceAuthority, from?: GuidanceRecord | null): GuidanceDraft => ({
   authority: from?.authority ?? authority, issue: from?.issue ?? 'any', section: from?.section ?? 'research', text: from?.text ?? '', citation: from?.citation ?? '',
-  approved_by: from?.approved_by ?? '', effective_on: from?.effective_on ?? '', supersedes_id: from?.id ?? null,
+  approved_by: from?.approved_by ?? '', effective_on: from?.effective_on ?? '', supersedes_id: from?.id ?? null, from_feedback: null,
 });
 
 /** The body a draft is sent as: blanks as nothing, never as empty text. */
@@ -104,7 +106,7 @@ export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
               <Select value={draft.issue} onValueChange={(v) => setDraft({ ...draft, issue: v as IssueKey | 'any' })} options={[{ value: 'any', label: 'Any issue' }, ...ISSUE_TYPES.map((i) => ({ value: i.key, label: i.label }))]} />
             </Field>
             <Field label="Part of the diagnosis" required>
-              <Select value={draft.section} onValueChange={(v) => setDraft({ ...draft, section: v as GuidanceSection })} options={SECTIONS.filter((s) => s.key !== 'issue_type').map((s) => ({ value: s.key, label: s.title }))} />
+              <Select value={draft.section} onValueChange={(v) => setDraft({ ...draft, section: v as GuidanceSection })} options={SECTIONS.filter((s) => (GUIDANCE_SECTIONS as readonly string[]).includes(s.key)).map((s) => ({ value: s.key, label: s.title }))} />
             </Field>
           </div>
           <Field label="What it says to do" required hint="In the source’s own terms. Up to 1,000 characters.">
