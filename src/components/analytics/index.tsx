@@ -89,14 +89,16 @@ export function BarChart({ visual, onDrill, limit = 10 }: { visual: Visual; onDr
         {shown.map((b) => {
           const row = (
             <>
-              <span className="chart-bar-label" title={b.label}>{b.label}{b.hint ? <span className="block truncate text-xs text-ink-3">{b.hint}</span> : null}</span>
+              <span className="chart-bar-label" title={b.label}>{b.label}{b.hint ? <>{' '}<span className="block truncate text-xs text-ink-3">{b.hint}</span></> : null}</span>{' '}
               <span className="chart-bar-track" aria-hidden>
                 {visual.series.map((s, i) => b.values[i] ? <span key={s.key} className="chart-ink block h-full" style={{ width: `${(Math.abs(b.values[i]) / max) * 100}%`, background: TONE[s.tone] }} /> : null)}
-              </span>
+              </span>{' '}
               <span className="fig chart-bar-value">{bucketFigure(visual, b)}</span>
             </>
           );
-          const label = `${b.label}: ${bucketFigure(visual, b)}${multi(visual) ? ` (${parts(visual, b)})` : ''}${b.hint ? `, ${b.hint}` : ''}`;
+          // Named by the row's words in the order it shows them, its hint under the label before the figure (WCAG 2.5.3,
+          // label in name); the spaces between the parts are not drawn and keep the words apart in the row's own text.
+          const label = `${b.label}${b.hint ? `, ${b.hint}` : ''}: ${bucketFigure(visual, b)}${multi(visual) ? ` (${parts(visual, b)})` : ''}`;
           return (
             <li key={b.key}>
               {drillable(visual, onDrill, b.count)
@@ -179,7 +181,7 @@ export function RateMeter({ visual, onDrill }: { visual: Visual; onDrill?: OnDri
       <div className="chart-bar-track mt-3 h-2.5" aria-hidden>{r.percent ? <span className="chart-ink block h-full" style={{ width: `${r.percent}%`, background: TONE.accent }} /> : null}</div>
       <ul className="mt-3 flex flex-wrap gap-2">
         {visual.buckets.map((b, i) => {
-          const body = <><span className="chart-swatch" style={{ background: i === 0 ? TONE.accent : TONE.muted }} aria-hidden /><span>{b.label}</span><span className="fig font-semibold text-ink">{bucketFigure(visual, b)}</span></>;
+          const body = <><span className="chart-swatch" style={{ background: i === 0 ? TONE.accent : TONE.muted }} aria-hidden /><span>{b.label}</span>{' '}<span className="fig font-semibold text-ink">{bucketFigure(visual, b)}</span></>;
           return (
             <li key={b.key}>
               {drillable(visual, onDrill, b.count)
@@ -199,9 +201,9 @@ export function KpiTiles({ visual, onDrill }: { visual: Visual; onDrill?: OnDril
       {visual.buckets.map((b) => {
         const body = (
           <>
-            <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-2">{b.label}</span>
+            <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-2">{b.label}</span>{' '}
             <span className="fig text-2xl font-semibold text-ink">{bucketFigure(visual, b)}</span>
-            {b.hint ? <span className="line-clamp-2 text-xs text-ink-3">{b.hint}</span> : null}
+            {b.hint ? <>{' '}<span className="line-clamp-2 text-xs text-ink-3">{b.hint}</span></> : null}
           </>
         );
         return drillable(visual, onDrill, b.count)

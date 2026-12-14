@@ -18,15 +18,19 @@ function figureText(f: ErrorFigure): string {
 export function FigureCard({ figure: f, disabled, onOpen }: { figure: ErrorFigure; disabled: boolean; onOpen: () => void }) {
   const text = figureText(f);
   const sub = f.cents != null ? formatCents(f.cents, { signed: f.id === 'amount_changed' }) : null;
+  const hint = f.hint?.replace(/[.\s]+$/, '');
+  // The name holds every word the card shows, in the order shown, its hint included (WCAG 2.5.3, label in name). The
+  // spaces between the parts are not drawn (the card lays them out); they keep the words apart in the card's own text.
+  const name = `${f.label}: ${text}${sub ? `, ${sub}` : ''}.${hint ? ` ${hint}.` : ''}${disabled ? '' : ' Show the rows'}`;
   return (
-    <button type="button" disabled={disabled} onClick={onOpen} data-tutorial="error-reports-figure" aria-label={`${f.label}: ${text}${sub ? `, ${sub}` : ''}.${disabled ? '' : ' Show the rows'}`}
+    <button type="button" disabled={disabled} onClick={onOpen} data-tutorial="error-reports-figure" aria-label={name}
       className={cn('card flex h-full min-w-0 flex-col justify-between p-4 text-left', f.kind === 'money' && 'col-span-2 md:col-span-1', !disabled && 'card-hover', disabled && 'cursor-default')}>
-      <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-2">{f.label}</span>
+      <span className="line-clamp-2 text-sm font-medium leading-snug text-ink-2">{f.label}</span>{' '}
       <span className="mt-3 flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="stat-value min-w-0 max-w-full [overflow-wrap:anywhere]">{text}</span>
-        {sub ? <span className="fig min-w-0 max-w-full text-sm text-ink-3 [overflow-wrap:anywhere]">{sub}</span> : null}
-      </span>
-      {f.hint ? <span className="mt-1.5 line-clamp-2 text-xs text-ink-3">{f.hint}</span> : null}
+        {sub ? <>{' '}<span className="fig min-w-0 max-w-full text-sm text-ink-3 [overflow-wrap:anywhere]">{sub}</span></> : null}
+      </span>{' '}
+      {hint ? <span className="mt-1.5 line-clamp-2 text-xs text-ink-3">{hint}</span> : null}
     </button>
   );
 }

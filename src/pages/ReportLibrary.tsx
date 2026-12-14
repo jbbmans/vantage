@@ -205,7 +205,7 @@ export default function ReportLibrary() {
                 <Field label="Order by">
                   <div className="flex gap-2">
                     <Select className="min-w-0 flex-1" value={f.sort || dataset.sorts[0]} onValueChange={(v) => set('sort', v)} options={dataset.sorts.map((s) => ({ value: s, label: dataset.columns.find((c) => c.key === s)?.label || humanize(s) }))} />
-                    <Segmented size="sm" label="Direction" value={(f.direction || 'desc') as 'asc' | 'desc'} onChange={(v) => set('direction', v)} options={[{ value: 'asc', label: 'Up', ariaLabel: 'Ascending' }, { value: 'desc', label: 'Down', ariaLabel: 'Descending' }]} />
+                    <Segmented size="sm" label="Direction" value={(f.direction || 'desc') as 'asc' | 'desc'} onChange={(v) => set('direction', v)} options={[{ value: 'asc', label: 'Up', ariaLabel: 'Up, ascending' }, { value: 'desc', label: 'Down', ariaLabel: 'Down, descending' }]} />
                   </div>
                 </Field>
               ) : null}

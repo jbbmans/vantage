@@ -60,6 +60,14 @@ core page, the case page, the Reference and the public page (`tests/browser/06-a
 `22-demo.spec.ts`), and every WCAG 2.0, 2.1 and 2.2 A and AA rule, at any impact, at 320, 390, 768 and 1280 px
 (`55-a11y-widths.spec.ts`). The light `--warn` is `138 79 5`, 5.2:1 or better as text and on its badge.
 
+A control's accessible name holds the words it shows, in the order it shows them (WCAG 2.5.3, Label in Name), so a
+person using voice control can say what they see; axe checks it from 4.14. A control with more to say than it shows
+keeps its own words first and adds the rest after: the account menu reads "Cpl Ana Diaz, Unit Manager. Account menu",
+the Approve button "Approve 3 points for DNCO". Where the shown words are the whole name, leave `aria-label` off and
+let the control's text name it, with `sr-only` text for what is not drawn and `aria-hidden` on initials and badges.
+Parts drawn in separate elements (a label, its figure, its hint) are kept apart by a space in the markup; a name read
+from the text otherwise runs them together, "Open3".
+
 ## Depth
 
 Shadows are tinted with the palette's ink, never pure black, and come as tokens: `--shadow-hairline` (a 1px ring
