@@ -16,6 +16,14 @@ export const CHANGES: Change[] = [
   },
   {
     date: '2026-12-14',
+    title: 'Put a setting back from its history',
+    items: [
+      'In the Unit Manager console and the Vantage Administrator console, a change in a setting’s history now offers Put back, to whoever may change that setting. It returns the setting to what it held before that change.',
+      'Putting a value back is a change of its own: checked as if you had typed it, kept in the history with your name, and noted in the audit trail. A security control still needs a second Vantage Administrator’s approval, and announcements are edited or withdrawn where they are kept.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'A case’s diagnosis says how sure it is, and hears what you say',
     items: [
       'Every case’s diagnosis states its confidence, high, moderate or low, and why, and the kind of action the evidence supports next: research, reconciliation, a requisition amendment, an award modification, a document correction, more documentation, coordination or escalation.',

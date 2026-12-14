@@ -48,7 +48,8 @@ export function TeamStrip({ data }: { data: Overview }) {
         return (
           <li key={t.unit_id} style={{ '--i': i } as React.CSSProperties}>
             {open ? (
-              <button type="button" onClick={() => setView(t.unit_id)} className="card card-hover lift group block w-full p-4 text-left" aria-label={`Open ${t.name}`}>{body}</button>
+              // Named by every word the card shows, after what it does (WCAG 2.5.3, label in name).
+              <button type="button" onClick={() => setView(t.unit_id)} className="card card-hover lift group block w-full p-4 text-left"><span className="sr-only">Open </span>{body}</button>
             ) : <div className="card p-4">{body}</div>}
           </li>
         );

@@ -72,6 +72,12 @@ Restore is a new change that records what it restored. Branding is bounded: name
 for type and size, and a palette from the twelve already checked for contrast. No free HTML, CSS or script, ever.
 Typography is a choice of text size and density, not of fonts, because the fonts are served from the site itself.
 
+**Landed first** (ADR-0074): the registry (`shared/settingsRegistry.ts`), naming every setting the history keeps with
+its category, purpose, the permission that changes it and whether an earlier value may come back; and **Put back** on
+every history row the reader may undo, in both consoles, as a new change through the same checks as a typed value and
+kept in the history and the trail. A security control is asked for with a second approval, never put back alone. Next:
+draft, preview and publish (a table of their own, after migration 051), then the pages drawn from the registry.
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.

@@ -91,7 +91,8 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(queued(C)).toBeVisible();
   expect(await axe(lead.page), 'the review queue').toEqual([]);
 
-  await queued(A).getByRole('button', { name: `Approve ${A} for 3 points` }).click();
+  // Named by what it shows first, "Approve · 3", then the duty (WCAG 2.5.3, label in name).
+  await queued(A).getByRole('button', { name: `Approve 3 points for ${A}` }).click();
   await toast(lead.page, 'Approved for 3 points.');
   await expect(queued(A)).toHaveCount(0);
 
@@ -109,7 +110,7 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await queued(C).getByRole('button', { name: C, exact: true }).click();
   const deciding = lead.page.getByRole('dialog', { name: C });
   const decision = deciding.getByRole('region', { name: 'Your decision' });
-  for (const name of [/^Approve .* for 3 points$/, 'Different points…', /^Return .* for correction$/, /^Reject /]) await expect(decision.getByRole('button', { name })).toBeVisible();
+  for (const name of [/^Approve 3 points for .+$/, 'Different points…', /^Return .* for correction$/, /^Reject /]) await expect(decision.getByRole('button', { name })).toBeVisible();
   expect(await axe(lead.page), 'a duty with its decision').toEqual([]);
   await decision.getByRole('button', { name: /^Reject / }).click();
   const rejecting = lead.page.getByRole('dialog', { name: 'Reject this duty' });
@@ -126,7 +127,7 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await reopening.getByRole('button', { name: 'Reopen it' }).click();
   await toast(lead.page, 'Reopened. It waits for review again.');
   await expect(history).toContainText('Reopened for review by You');
-  await decision.getByRole('button', { name: /^Approve .* for 3 points$/ }).click();
+  await decision.getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
   await toast(lead.page, 'Approved for 3 points.');
   await expect(history).toContainText('3 points, as scored under version');
   await closeDialogs(lead.page);
@@ -206,7 +207,7 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(onPage).toContainText('Submitted');
   await onPage.getByRole('button', { name: 'Review' }).click();
   const fromPage = lead.page.getByRole('dialog', { name: `Later ${tag}` });
-  await fromPage.getByRole('region', { name: 'Your decision' }).getByRole('button', { name: /^Approve .* for 3 points$/ }).click();
+  await fromPage.getByRole('region', { name: 'Your decision' }).getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
   await toast(lead.page, 'Approved for 3 points.');
   await expect(fromPage.getByRole('region', { name: 'Review history' })).toContainText('Approved by You');
   await closeDialogs(lead.page);
@@ -238,7 +239,7 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   const order = await duties.allTextContents();
   const next = order[order.indexOf(`First ${tag}`) + 1];
   expect(next, 'a duty waits after it').toBeTruthy();
-  await waitingGroup.getByRole('button', { name: `Approve First ${tag} for 3 points` }).click();
+  await waitingGroup.getByRole('button', { name: `Approve 3 points for First ${tag}` }).click();
   await toast(lead.page, 'Approved for 3 points.');
   await expect(duties.filter({ hasText: `First ${tag}` })).toHaveCount(0);
   await expect(duties.filter({ hasText: next }).first()).toBeFocused();

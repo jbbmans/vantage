@@ -31,6 +31,7 @@ export const ORG_SETTING_LABELS: Record<string, string> = {
   shortName: 'Short name',
   vantageAccess: 'Vantage access',
   claimExpiryHours: 'How long a claim holds',
+  resolveBySecondPerson: 'Who resolves a verified case',
   reportPeriod: 'Default report period',
   announcement: 'Announcement',
 };
@@ -58,6 +59,9 @@ export interface SettingChange {
 }
 
 export interface SettingHistoryPage { changes: SettingChange[]; next: number | null }
+
+/** A setting put back to what it held before one change in its history (ADR-0074): what it holds now. */
+export interface SettingRestored { setting: string; label: string; value: unknown }
 
 /** How many changes one page of a history holds. */
 export const HISTORY_PAGE = 50;

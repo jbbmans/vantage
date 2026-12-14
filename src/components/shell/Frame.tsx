@@ -25,8 +25,9 @@ export function TopBar({ account, place, online, pending, openDrawer, setQueueOp
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         {!online && <Tooltip content="Offline. New entries queue on this device."><span className="flex h-8 items-center gap-1.5 rounded-md bg-warn/10 px-3 text-xs font-medium text-warn ring-1 ring-warn/25"><WifiOff className="h-3.5 w-3.5" /><span className="hidden sm:inline">Offline</span></span></Tooltip>}
         {online && pending > 0 && <button type="button" onClick={() => setQueueOpen(true)} title="Entries waiting to sync" className="flex h-8 items-center gap-1.5 rounded-md bg-info/10 px-3 text-xs font-medium text-info ring-1 ring-info/25 hover:bg-info/15"><CloudOff className="h-3.5 w-3.5" />{pending} queued</button>}
-        <button type="button" onClick={() => setPalette(true)} className="flex h-9 items-center gap-2 rounded-md bg-surface-2 px-3 text-sm text-ink-3 ring-1 ring-inset ring-line transition-[box-shadow,color,background-color] hover:bg-surface-3 hover:text-ink-2 md:w-64 lg:w-80" aria-label="Search" data-tutorial="search">
-          <Search className="h-4 w-4 shrink-0" aria-hidden /><span className="hidden md:inline">Search work, records, reference…</span><span className="ml-auto hidden lg:inline"><Kbd>⌘K</Kbd></span>
+        {/* Named by its own words (WCAG 2.5.3, label in name), read out on a phone where they are not drawn. */}
+        <button type="button" onClick={() => setPalette(true)} className="flex h-9 items-center gap-2 rounded-md bg-surface-2 px-3 text-sm text-ink-3 ring-1 ring-inset ring-line transition-[box-shadow,color,background-color] hover:bg-surface-3 hover:text-ink-2 md:w-64 lg:w-80" data-tutorial="search">
+          <Search className="h-4 w-4 shrink-0" aria-hidden /><span className="sr-only md:not-sr-only">Search work, records, reference…</span><span className="ml-auto hidden lg:inline" aria-hidden><Kbd>⌘K</Kbd></span>
         </button>
         {/* Below the large breakpoint the tab bar carries this, in reach of a thumb. The one global action, so the signal colour. */}
         <button type="button" onClick={() => openQuickLog('')} aria-label="Log activity" data-tutorial="log-activity"
@@ -36,7 +37,7 @@ export function TopBar({ account, place, online, pending, openDrawer, setQueueOp
         </button>
         <NotificationBell />
         <AccountMenu {...account} trigger={
-          <button type="button" className="relative flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-ink transition-[filter] hover:brightness-95 lg:hidden" aria-label={news.unseen ? 'Account menu. Something new in Vantage' : 'Account menu'}>{initials(user?.first_name, user?.last_name)}{news.unseen && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-frame" aria-hidden />}</button>
+          <button type="button" className="relative flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-ink transition-[filter] hover:brightness-95 lg:hidden"><span aria-hidden>{initials(user?.first_name, user?.last_name)}</span><span className="sr-only">{news.unseen ? 'Account menu. Something new in Vantage' : 'Account menu'}</span>{news.unseen && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-frame" aria-hidden />}</button>
         } />
       </div>
     </header>

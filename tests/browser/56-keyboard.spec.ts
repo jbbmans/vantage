@@ -85,7 +85,8 @@ test.describe('on a phone', () => {
 test('a dialog gives focus back to what opened it', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  for (const [opener, dialog] of [['Log activity', 'Log activity'], ['Search', null]] as const) {
+  // The search button is named by the words it shows (WCAG 2.5.3, label in name).
+  for (const [opener, dialog] of [['Log activity', 'Log activity'], ['Search work, records, reference…', null]] as const) {
     const button = page.getByRole('banner').getByRole('button', { name: opener, exact: true });
     await button.focus();
     await page.keyboard.press('Enter');
