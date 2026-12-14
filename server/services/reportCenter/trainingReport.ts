@@ -62,7 +62,7 @@ export function buildTraining(ctx: AppContext, user: SessionUser, t: ReportTarge
     });
     sections.push({
       id: 'requirements', heading: 'Against the training requirements', lede,
-      chart: { title: 'Marines who have met each requirement', kind: 'number', bars: summary.map((x) => ({ label: x.title, value: x.met })), table: 'requirements', column: 'met' },
+      chart: { title: 'Marines who have met each requirement', kind: 'number', bars: summary.map((x) => ({ label: x.title, value: x.met })), table: 'requirements', column: 'met', level: true },
       tables: [table('requirements', 'By requirement', [
         { key: 'title', label: 'Requirement', width: 24 }, { key: 'type', label: 'Type', width: 10 }, { key: 'applies', label: 'Applies to', width: 14 }, { key: 'recurs', label: 'Recurs', width: 10 },
         { key: 'marines', label: 'Marines', kind: 'number', width: 7 }, { key: 'met', label: 'Met', kind: 'number', width: 6 }, { key: 'due_soon', label: 'Due soon', kind: 'number', width: 7 },

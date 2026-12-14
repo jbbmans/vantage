@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/primitives';
 import { ScrollRegion } from '@/components/common';
-import { chartBars, formatCell, isRightAligned, labelledColumn, printsWide, type ReportChart, type ReportDocument, type ReportFigure, type ReportTable, type ReportColumn } from '../../shared/reportCatalog';
+import { REPORT_SPECS, chartBars, formatCell, isRightAligned, labelledColumn, printsWide, type ReportChart, type ReportDocument, type ReportFigure, type ReportTable, type ReportColumn } from '../../shared/reportCatalog';
 
 /**
  * One report document, drawn as the PDF draws it (ADR-0020). The library shows it on screen and the print page prints
@@ -19,6 +19,7 @@ export default function ReportDocumentView({ doc, variant = 'screen' }: { doc: R
         <p className="eyebrow">Vantage · {doc.title}</p>
         <Title id="report-title" className="report-title">{doc.title}</Title>
         <p className="report-about">{doc.about}</p>
+        <p className="report-question">{REPORT_SPECS[doc.type]?.question}</p>
         <dl className="report-facts">
           {doc.unit ? <div><dt>Unit</dt><dd>{doc.unit}</dd></div> : null}
           {doc.period ? <div><dt>Period</dt><dd>{doc.period.label}{doc.period.from && doc.period.to ? ` (${doc.period.from} to ${doc.period.to})` : ''}</dd></div> : null}
@@ -26,7 +27,7 @@ export default function ReportDocumentView({ doc, variant = 'screen' }: { doc: R
         </dl>
         {doc.filters.length ? (
           <div className="report-filters">
-            <p className="report-filters-head">Filters</p>
+            <p className="report-filters-head">Scope</p>
             <dl>{doc.filters.map((f) => <div key={`${f.label}:${f.value}`}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
           </div>
         ) : null}
@@ -34,16 +35,23 @@ export default function ReportDocumentView({ doc, variant = 'screen' }: { doc: R
 
       {doc.privacy ? (
         <section className="report-section" aria-labelledby="report-privacy">
-          <Heading id="report-privacy" className="report-heading">Privacy Act statement</Heading>
+          <Heading id="report-privacy" className="report-heading report-kicker">Privacy Act statement</Heading>
           {doc.privacy.split('\n').filter((p) => p.trim()).map((p, i) => <p key={i} className="report-lede">{p}</p>)}
         </section>
       ) : null}
 
-      {doc.summary.length ? <Figures list={doc.summary} fmt={fmt} label="Summary" /> : null}
+      {doc.summary.length ? (
+        <section className="report-section" aria-labelledby="report-summary">
+          <Heading id="report-summary" className="report-heading report-kicker">Summary</Heading>
+          <Figures list={doc.summary} fmt={fmt} label="Summary" />
+        </section>
+      ) : null}
 
       {doc.sections.map((s) => (
         <section key={s.id} className="report-section" aria-labelledby={`report-${s.id}`}>
-          <Heading id={`report-${s.id}`} className="report-heading">{s.heading}</Heading>
+          {/* With the sentence its figures support, the section's name stands over it in small capitals, as in the PDF. */}
+          <Heading id={`report-${s.id}`} className={cn('report-heading', s.headline && 'report-kicker')}>{s.heading}</Heading>
+          {s.headline ? <p className="report-headline">{s.headline}</p> : null}
           {s.lede ? <p className="report-lede">{s.lede}</p> : null}
           {s.figures?.length ? <Figures list={s.figures} fmt={fmt} label={s.heading} /> : null}
           {s.chart ? <Bars chart={s.chart} currency={doc.currency} source={s.tables.find((t) => t.id === s.chart!.table)} /> : null}
@@ -54,7 +62,7 @@ export default function ReportDocumentView({ doc, variant = 'screen' }: { doc: R
 
       {doc.notes.length ? (
         <section className="report-section report-about-figures" aria-labelledby="report-about-figures">
-          <Heading id="report-about-figures" className="report-heading">About these figures</Heading>
+          <Heading id="report-about-figures" className="report-heading report-kicker">About these figures</Heading>
           <ul className="report-notes">{doc.notes.map((n) => <li key={n}>{n}</li>)}</ul>
         </section>
       ) : null}
@@ -72,14 +80,20 @@ export default function ReportDocumentView({ doc, variant = 'screen' }: { doc: R
   }
   // A table's header and footer repeat on every printed page it reaches: the frame carries the handling line and the
   // report's name to each page. It lays the page out and holds no data, so it is presentational.
-  const running = <p className="report-running"><span>{doc.marking}</span><span>{doc.title} · {doc.about}</span></p>;
+  const running = (
+    <p className="report-running">
+      <span className="report-running-marking">{doc.marking}</span>
+      <span className="report-running-title">Vantage · {doc.title}</span>
+      <span className="report-running-about">{doc.about}{doc.period ? ` · ${doc.period.label}` : ''}</span>
+    </p>
+  );
   // Wider than the PDF prints portrait, it prints landscape here too.
   const wide = printsWide(doc);
   return (
     <article className={cn('report-doc report-print', wide && 'report-wide')} aria-labelledby="report-title">
       <table className="report-frame" role="presentation">
         <thead><tr><td>{running}</td></tr></thead>
-        <tfoot><tr><td><p className="report-running report-running-foot"><span>{doc.marking}</span><span>Generated {doc.generated.on} by {doc.generated.by} in Vantage</span></p></td></tr></tfoot>
+        <tfoot><tr><td><p className="report-running report-running-foot"><span>Prepared {doc.generated.on} by {doc.generated.by} in Vantage. Every figure is drawn from the records it names.</span><span className="report-running-marking">{doc.marking}</span></p></td></tr></tfoot>
         <tbody><tr><td>{body}</td></tr></tbody>
       </table>
     </article>

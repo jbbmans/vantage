@@ -3,7 +3,7 @@ import { now } from '../../lib/ids.ts';
 import { zonedDay } from '../../lib/clock.ts';
 import { zoneOf } from '../../lib/zone.ts';
 import type { Scope } from '../../authz/scope.ts';
-import { DEFAULT_REPORT_MARKING, REPORT_FORMAT, REPORT_SPECS, type ReportDocument, type ReportQuery } from '../../../shared/reportCatalog.ts';
+import { DEFAULT_REPORT_MARKING, REPORT_FORMAT, REPORT_SPECS, chartHeadline, type ReportDocument, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { namesOf, unitLabel, unitsLabel } from './helpers.ts';
 import { type ReportTarget, periodOf, type Built } from './target.ts';
 import { buildIndividual, buildStatistics, buildActivity } from './recordReports.ts';
@@ -27,6 +27,12 @@ function aboutLine(ctx: AppContext, t: ReportTarget): string {
 }
 
 const ROLLING_PERIODS = ['last30', 'last90', 'last12'];
+
+const withHeadline = (s: ReportSection, currency: string): ReportSection => {
+  if (s.headline || !s.chart) return s;
+  const headline = chartHeadline(s.chart, currency);
+  return headline ? { ...s, headline } : s;
+};
 
 export function buildReportDocument(ctx: AppContext, user: SessionUser, scope: Scope, q: ReportQuery, t: ReportTarget): ReportDocument {
   const spec = REPORT_SPECS[q.type];
@@ -64,7 +70,8 @@ export function buildReportDocument(ctx: AppContext, user: SessionUser, scope: S
     filters: [...(docPeriod ? [{ label: 'Period', value: docPeriod.label }] : []), ...(built.filters || [])],
     marking: ctx.runtime.reportMarking || DEFAULT_REPORT_MARKING,
     currency: ctx.runtime.metrics.currency_symbol,
-    summary: built.summary, sections: built.sections, notes: built.notes, primary: built.primary,
+    // Each section with a chart is headed by the sentence its figures support, as the Analysis's sections are.
+    summary: built.summary, sections: built.sections.map((s) => withHeadline(s, ctx.runtime.metrics.currency_symbol)), notes: built.notes, primary: built.primary,
     ...(built.privacy ? { privacy: built.privacy } : {}),
   };
 }

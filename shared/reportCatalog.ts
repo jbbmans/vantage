@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NO_VALUE, PERIOD_OPTIONS, formatDollarsExact, formatNumber, isCalendarDay, type PeriodKey } from './metrics.ts';
+import { NO_VALUE, PERIOD_OPTIONS, formatDollars, formatDollarsExact, formatNumber, isCalendarDay, type PeriodKey } from './metrics.ts';
 import { CUSTOM_PERIOD } from './dateRange.ts';
 
 /**
@@ -299,6 +299,11 @@ export interface ReportChart {
   table: string; column: string;
   /** Columns up for a figure over time (months, weeks, reports); bars across otherwise. */
   shape?: 'bars' | 'columns';
+  /**
+   * A level read at each bar (open on each report, Marines who met each requirement, an average), not a count that adds
+   * up: its bars are never summed into a whole (chartHeadline).
+   */
+  level?: boolean;
 }
 
 /** The most a chart draws: 30 bars across (the largest first, as the table lists them), or the latest 60 columns. */
@@ -314,6 +319,38 @@ export function chartBars(c: Pick<ReportChart, 'bars' | 'shape'>): { bars: Repor
   return { bars, left: c.bars.length - bars.length };
 }
 
+/**
+ * The sentence a chart's own figures support, for its section's headline: which bar leads and its share of the whole,
+ * the busiest point of a series, or where a level stands now against where it started. A level, a share or a figure
+ * that can go below zero is never summed. Null when fewer than two bars hold anything, or two lead together.
+ */
+export function chartHeadline(chart: Pick<ReportChart, 'title' | 'kind' | 'bars' | 'shape' | 'level'>, currency = '$'): string | null {
+  const bars = chart.bars.filter((b) => Number.isFinite(b.value));
+  if (bars.filter((b) => b.value).length < 2) return null;
+  const fig = (n: number) => (chart.kind === 'money' ? formatDollars(n, currency) : formatCell(n, chart.kind, currency));
+  const top = bars.reduce((a, b) => (b.value > a.value ? b : a));
+  const tied = bars.filter((b) => b.value === top.value).length > 1;
+  if (chart.level || chart.kind === 'percent' || bars.some((b) => b.value < 0)) {
+    if (chart.shape === 'columns') {
+      const [first, last] = [bars[0], bars[bars.length - 1]];
+      const move = last.value === first.value ? 'the same as' : last.value > first.value ? 'up from' : 'down from';
+      return `${fig(last.value)} at ${last.label}, ${move} ${fig(first.value)} at ${first.label}.`;
+    }
+    return tied ? null : `${top.label} stands highest, at ${fig(top.value)}.`;
+  }
+  if (tied) return null;
+  const total = bars.reduce((n, b) => n + b.value, 0);
+  if (chart.shape === 'columns') {
+    // "Entries by week": a week is named as one, and the series says how many of its weeks had any.
+    const period = /\bby (week|month|quarter|year)\b/i.exec(chart.title)?.[1]?.toLowerCase();
+    const named = period === 'week' ? `The week of ${top.label}` : top.label;
+    const some = bars.filter((b) => b.value > 0).length;
+    const spread = period && some < bars.length ? `; ${some} of ${bars.length} ${period}s had any` : '';
+    return `${named} had the most: ${fig(top.value)} of ${fig(total)}${spread}.`;
+  }
+  return `${top.label} leads, with ${fig(top.value)} of ${fig(total)} (${Math.round((top.value / total) * 100)}%).`;
+}
+
 /** Which columns carry a label: every one when few, else every few and the last, never two crowding at the end. */
 export function labelledColumn(i: number, n: number): boolean {
   const step = n <= 8 ? 1 : Math.ceil(n / 6);
@@ -325,6 +362,8 @@ export interface ReportFigure { label: string; value: Cell; kind?: ColumnKind; h
 export interface ReportSection {
   id: string;
   heading: string;
+  /** The sentence its figures support, printed under the heading (chartHeadline). */
+  headline?: string;
   lede?: string;
   figures?: ReportFigure[];
   chart?: ReportChart;

@@ -5,7 +5,7 @@ import { startApp, enroll, today, PASSWORD, type TestApp } from './helpers.ts';
 import { orgOfUnit } from '../../server/authz/scope.ts';
 import { addMonths, standing } from '../../server/services/reportCenter.ts';
 import { renderReportDocumentPdf } from '../../server/lib/pdfReport.ts';
-import { REPORT_FORMAT, REPORT_TYPES, REPORT_SPECS, chartBars, labelledColumn, primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
+import { REPORT_FORMAT, REPORT_TYPES, REPORT_SPECS, chartBars, chartHeadline, labelledColumn, primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import { PROCEDURE_LIST } from '../../shared/procedures.ts';
 
 /**
@@ -138,6 +138,7 @@ test('every chart in every report draws a column of a table beside it, and print
   // ADR-0028: a chart is never the only place its figures are. Each names the table in its own section that
   // holds them, and the column it draws; every bar's figure is in that column, so the chart traces to its rows.
   let charts = 0;
+  let headlines = 0;
   for (const type of REPORT_TYPES) {
     for (const params of [{ type }, { type, unit_id: 'G8' }] as Array<Record<string, string>>) {
       const res = await run(op.token, params);
@@ -151,10 +152,14 @@ test('every chart in every report draws a column of a table beside it, and print
         assert.ok(source!.columns.some((c) => c.key === s.chart!.column), `${type} ${s.id}: the chart draws a column of its table`);
         const values = source!.rows.map((r) => Number(r[s.chart!.column]));
         for (const b of s.chart.bars) assert.ok(values.some((v) => Math.abs(v - b.value) < 0.005), `${type} ${s.id}: ${b.label} (${b.value}) is in the table`);
+        // Headed by the sentence its own figures support, or by its name alone where they settle nothing.
+        assert.equal(s.headline ?? null, chartHeadline(s.chart, doc.currency), `${type} ${s.id}: its headline is its chart's`);
+        if (s.headline) headlines += 1;
       }
     }
   }
   assert.ok(charts >= 3, `charts were checked (${charts})`);
+  assert.ok(headlines >= 1, `some section was headed by its figures (${headlines})`);
   // Printed: bars and columns each name their source, and a figure over time stands in columns.
   const doc = (await run(op.token, { type: 'unit', unit_id: 'G8' })).body as ReportDocument;
   const table = { id: 'src', title: 'Source figures', columns: [{ key: 'label', label: 'Month' }, { key: 'n', label: 'Entries', kind: 'number' as const }], rows: [{ label: 'Jan', n: 2 }, { label: 'Feb', n: 5 }, { label: 'Mar', n: 3 }], total: 3, empty: 'None.' };

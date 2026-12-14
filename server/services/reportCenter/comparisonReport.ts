@@ -103,7 +103,7 @@ export function buildComparisonReport(ctx: AppContext, scope: Scope, t: ReportTa
       },
       {
         id: 'trend', heading: 'The series, report by report',
-        chart: { title: 'Open on each report', kind: 'number', bars: c.trend.map((p) => ({ label: formatDTG(p.as_of), value: p.open_count })), table: 'trend', column: 'open', shape: 'columns' },
+        chart: { title: 'Open on each report', kind: 'number', bars: c.trend.map((p) => ({ label: formatDTG(p.as_of), value: p.open_count })), table: 'trend', column: 'open', shape: 'columns', level: true },
         tables: [
           table('trend', 'Trend', [{ key: 'as_of', label: 'As of', kind: 'date', width: 10 }, { key: 'open', label: 'Open', kind: 'number', width: 8 }, { key: 'value', label: 'Open value', kind: 'money', width: 12 }],
             c.trend.map((p) => ({ as_of: p.as_of, open: p.open_count, value: dollars(p.open_cents) })), 'No report is filed.'),
