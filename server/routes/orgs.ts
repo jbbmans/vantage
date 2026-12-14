@@ -68,7 +68,8 @@ import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../
 import { setWelcomeMessage, welcomeMessageOf } from '../services/welcomeMessages.ts';
 import { orgBrand, removeMark, setOrgBrand, uploadMark, uploadedBytes } from '../services/branding.ts';
 import { MARK_MAX_BYTES } from '../../shared/branding.ts';
-import type { BrandResponse } from '../../shared/api/orgs.ts';
+import type { BrandResponse, ModulesResponse } from '../../shared/api/orgs.ts';
+import { orgModules, setOrgModules } from '../services/modules.ts';
 
 /**
  * The Unit Manager console's API (ADR-0006, ADR-0010): one Unit Instance, for the people who hold a role in it (Lead Unit
@@ -156,6 +157,14 @@ orgsRouter.put('/:orgId/brand/mark', inOrg('org.settings'), express.raw({ type: 
 }));
 orgsRouter.delete('/:orgId/brand/mark', inOrg('org.settings'), wrap((req, res) => {
   res.json({ brand: removeMark(req.ctx, req.user, { scope: 'org', orgId: orgOf(req).id }, ip(req)) } satisfies BrandResponse);
+}));
+
+// Modules (ADR-0079): which the Unit Instance offers its people, which it leaves out, and which follow the service. A
+// change sends its choices whole; a module it does not name follows the service.
+orgsRouter.get('/:orgId/modules', inOrg('org.view'), wrap((req, res) => res.json({ modules: orgModules(req.ctx, orgOf(req).id) } satisfies ModulesResponse)));
+orgsRouter.put('/:orgId/modules', inOrg('org.settings'), wrap((req, res) => {
+  const body = parse(z.object({ modules: z.unknown() }).strict(), req.body);
+  res.json({ modules: setOrgModules(req.ctx, req.user, orgOf(req).id, body.modules, ip(req)) } satisfies ModulesResponse);
 }));
 
 // What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.

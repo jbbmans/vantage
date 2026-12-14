@@ -11,6 +11,7 @@ import type { Rank } from '../types.ts';
 import type { DemoStatus } from './demo.ts';
 import type { OrgStatus } from './orgs.ts';
 import type { Brand } from '../branding.ts';
+import type { MenuGroupId, ModuleChoices, ModuleId } from '../modules.ts';
 
 /** A unit a person can switch to (ADR-0006): "full" reads its shared records, "overview" is what a member sees. */
 /** org_id: the Unit Instance the unit belongs to, so a page can show that Unit Instance's mark beside it (ADR-0078). */
@@ -49,7 +50,11 @@ export interface Identity {
   user: IdentityUser;
   prefs: Prefs;
   /** What the person's own Unit Instance sets where they have not chosen (ADR-0012). */
-  unitDefaults: { reportPeriod: PeriodKey | null; brand: (Brand & { orgId: string }) | null };
+  unitDefaults: {
+    reportPeriod: PeriodKey | null; brand: (Brand & { orgId: string }) | null;
+    /** The modules the person's own Unit Instance offers or leaves out (ADR-0079); null when they belong to none. */
+    modules: ModuleChoices | null;
+  };
   memberships: Array<{ unit_id: string; is_primary: number; billet: string | null; joined_at: string; unit_name: string; unit_short: string | null; unit_code: string; parent_id: string | null }>;
   primaryUnitId: string | null; homeUnitId: string | null; unitIds: string[]; readableUnitIds: string[]; ownedUnitIds: string[]; viewableUnitIds: string[];
   views: UnitView[]; defaultViewId: string | null;
@@ -69,6 +74,9 @@ export interface Identity {
     attachmentsEnabled: boolean; aiEnabled: boolean; maradminsEnabled: boolean; selfServiceUnits: boolean; metrics: MetricsConfig; timezone: string;
     /** The service's brand (ADR-0078): what everyone sees where neither they nor their Unit Instance chose. */
     brand: Brand;
+    /** The modules the service leaves out where a Unit Instance has not chosen, and the menu's order, null for Vantage's own (ADR-0079). */
+    modulesOff: ModuleId[];
+    menuOrder: MenuGroupId[] | null;
   };
 }
 

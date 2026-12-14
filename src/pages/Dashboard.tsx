@@ -11,6 +11,7 @@ import { todayActions } from '../../shared/health';
 import { todayList, needsLede, waitingCount, type NeedStep } from '../../shared/today';
 import { todayIso } from '@/lib/utils';
 import { useView } from '@/lib/view';
+import { useModulesOff } from '@/lib/useNav';
 import { UnitPulse } from '@/components/UnitOverview';
 import GettingStarted from '@/components/GettingStarted';
 import { Welcome } from './dashboard/Welcome';
@@ -67,18 +68,21 @@ export default function Dashboard() {
   };
   const goalsCut = Boolean(cut.goals);
   const today = todayIso();
+  // A module the person's Unit Instance does not offer (ADR-0079) asks nothing of them here: no step, duty or reminder.
+  const off = useModulesOff();
   const list = useMemo(() => todayList({
     today, me,
     requests: requests.data,
     assigned: assigned.data,
     tasks,
-    steps: career.data?.steps,
+    steps: off.has('careerPlan') ? null : career.data?.steps,
     drafts: drafts.data?.items,
-    dutyReturned: duty.data?.mine.returned,
+    dutyReturned: off.has('duty') ? null : duty.data?.mine.returned,
     actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end })
+      .filter((a) => !(a.key === 'goals-due' && off.has('goals')) && !(a.key === 'readiness' && off.has('readiness')))
       // Counted from a page of more goals that all close soon, the reminder may be short of them all, and says so.
       .map((a) => (a.key === 'goals-due' && goalsCut && a.count === ownGoals.length ? { ...a, label: `or more ${a.label}` } : a)),
-  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, goalsCut, readiness, track]);
+  }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, goalsCut, readiness, track, off]);
   // A request list that came back at its length may have more. "You asked" lists open requests first, so only its open
   // ones count; they feed both what needs the person (to withdraw) and what waits on others.
   const openAsked = (requests.data?.you_asked || []).filter((r) => r.state === 'open').length;

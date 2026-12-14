@@ -7,6 +7,7 @@ import { checkUnitSettingsPatch } from './unitConfig.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { checkWelcomeMessage } from './welcomeMessages.ts';
 import { checkBrandValue } from './branding.ts';
+import { checkModuleChoices } from './modules.ts';
 import { now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -83,6 +84,7 @@ function checked(ctx: AppContext, scope: SettingScope, setting: string, value: u
     case 'reportPeriod': checkUnitSettingsPatch({ reports: { defaultPeriod: value as PeriodKey } }); return value;
     case 'welcomeMessage': return checkWelcomeMessage(value);
     case 'accent': case 'density': case 'textSize': return checkBrandValue(setting, value);
+    case 'modules': return checkModuleChoices(value);
     default: throw conflict('That setting is not drafted.', 'not_draftable');
   }
 }

@@ -1,6 +1,7 @@
 import { limitSpec, type LimitKey } from './limits.ts';
 import type { AccentId, MetricsConfig } from './constants.ts';
 import type { Density, TextSize } from './branding.ts';
+import type { MenuGroupId, ModuleId } from './modules.ts';
 
 /**
  * The settings whose changes are kept whole (ADR-0053): what each held before and after, who changed it and when. The
@@ -19,6 +20,8 @@ export const PLATFORM_SETTING_LABELS: Record<string, string> = {
   density: 'Density',
   textSize: 'Text size',
   mark: 'Mark',
+  modulesOff: 'Modules',
+  menuOrder: 'Menu order',
   selfRegistration: 'Self-registration',
   selfServiceUnits: 'Self-service Unit Instances',
   selfServiceUnitLimit: 'Self-service Unit Instances per person',
@@ -44,11 +47,12 @@ export const ORG_SETTING_LABELS: Record<string, string> = {
   density: 'Density',
   textSize: 'Text size',
   mark: 'Mark',
+  modules: 'Modules',
   announcement: 'Announcement',
 };
 
 /** The platform settings PUT /api/platform/runtime may change, each kept in the history under its own name. */
-export const RUNTIME_HISTORY_KEYS = ['displayName', 'organizationName', 'reportMarking', 'signInMessage', 'accent', 'density', 'textSize', 'selfRegistration', 'selfServiceUnits', 'selfServiceUnitLimit', 'attachmentsEnabled', 'maradminsEnabled', 'aiEnabled', 'aiModels', 'aiDefaultModel', 'metrics'] as const;
+export const RUNTIME_HISTORY_KEYS = ['displayName', 'organizationName', 'reportMarking', 'signInMessage', 'accent', 'density', 'textSize', 'modulesOff', 'menuOrder', 'selfRegistration', 'selfServiceUnits', 'selfServiceUnitLimit', 'attachmentsEnabled', 'maradminsEnabled', 'aiEnabled', 'aiModels', 'aiDefaultModel', 'metrics'] as const;
 
 export function settingLabel(scope: SettingScope, setting: string): string {
   if (scope === 'platform' && setting.startsWith('limits.')) return limitSpec(setting.slice('limits.'.length))?.label ?? setting;
@@ -131,6 +135,10 @@ export interface RuntimeSettings {
   accent: AccentId | null;
   density: Density | null;
   textSize: TextSize | null;
+  /** The modules left out for every Unit Instance that follows the service (ADR-0079); a Unit Instance may choose its own. */
+  modulesOff: ModuleId[];
+  /** The order of the menu's groups for everyone, or null for Vantage's own (ADR-0079). */
+  menuOrder: MenuGroupId[] | null;
   /**
    * Operational limits a Vantage Administrator lowered from the console (ADR-0053), by key. A limit not here follows the
    * deployment's value, which is also every limit's ceiling: read them through limitOf (server/services/limits.ts).
