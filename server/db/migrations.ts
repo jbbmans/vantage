@@ -712,6 +712,13 @@ export const MIGRATIONS: Migration[] = [
     // written is read, moved or reshaped. Rolled back by restoring the pre-upgrade copy with the previous build.
     run: () => {},
   },
+  {
+    id: 54,
+    name: '054_welcome_messages',
+    // What each Unit Instance says to its members on Today. The table comes from schema.sql. Nothing already written is
+    // read, moved or reshaped. Rolled back by restoring the pre-upgrade copy with the previous build.
+    run: () => {},
+  },
 ];
 
 /** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */

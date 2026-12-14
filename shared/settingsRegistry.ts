@@ -48,6 +48,7 @@ const PLATFORM: Entry[] = [
   { key: 'aiModels', category: 'ai', permission: 'platform.settings', restore: 'direct', purpose: 'The models people may choose for drafting help.' },
   { key: 'aiDefaultModel', category: 'ai', permission: 'platform.settings', restore: 'direct', purpose: 'The model drafting help uses unless a person chooses another.' },
   { key: 'metrics', category: 'work', permission: 'platform.settings', restore: 'direct', purpose: 'The money, value types and categories every outcome is counted in.' },
+  { key: 'signInMessage', category: 'messages', permission: 'platform.settings', restore: 'direct', purpose: 'A standing message above the sign-in form: who the service is for, and where to get help.' },
   { key: 'announcement', category: 'messages', permission: 'platform.settings', restore: 'item', purpose: 'A message to everyone, in the app, both consoles and on the sign-in page, with a start and an end.' },
   { key: 'scheduledMaintenance', category: 'messages', permission: 'platform.maintenance', restore: 'item', purpose: 'Maintenance planned ahead, told to everyone before it starts.' },
   ...LIMITS.map((l): Entry => ({ key: `limits.${l.key}`, category: 'limits', permission: 'platform.settings', restore: l.security ? 'approval' : 'direct', purpose: l.hint })),
@@ -60,6 +61,7 @@ const ORG: Entry[] = [
   { key: 'claimExpiryHours', category: 'work', permission: 'org.config', restore: 'direct', purpose: 'How long a case someone picked up stays theirs without a change before it goes back on the queue.' },
   { key: 'resolveBySecondPerson', category: 'work', permission: 'org.config', restore: 'direct', purpose: 'Whether a verified case is resolved by someone other than the person who verified it.' },
   { key: 'reportPeriod', category: 'work', permission: 'org.config', restore: 'direct', purpose: 'The period reports open on.' },
+  { key: 'welcomeMessage', category: 'messages', permission: 'org.settings', restore: 'direct', purpose: 'What the Unit Instance says to its members on Today, until it is changed: where to start, and who to ask.' },
   { key: 'announcement', category: 'messages', permission: 'org.settings', restore: 'item', purpose: 'A message to the Unit Instance’s members, in the app and in this console, with a start and an end.' },
 ];
 

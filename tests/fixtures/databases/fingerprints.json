@@ -84,6 +84,12 @@
       "migration": "053_demo_instances",
       "recordedAt": "2026-12-14T16:06:01.732Z",
       "from": "build"
+    },
+    "54": {
+      "fingerprint": "b55cefc0fc0d87a5b2f3a1e3dd740212e7c33b1a1de8f78510ad365ce738626d",
+      "migration": "054_welcome_messages",
+      "recordedAt": "2026-12-14T16:58:46.475Z",
+      "from": "build"
     }
   }
 }

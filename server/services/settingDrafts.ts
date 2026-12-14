@@ -5,6 +5,7 @@ import { checkRuntimePatch } from './runtimeSettings.ts';
 import { applyOrgSetting, applyPlatformSetting, currentOrgValue, currentPlatformValue } from './settingRestore.ts';
 import { checkUnitSettingsPatch } from './unitConfig.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
+import { checkWelcomeMessage } from './welcomeMessages.ts';
 import { now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -79,6 +80,7 @@ function checked(ctx: AppContext, scope: SettingScope, setting: string, value: u
     case 'claimExpiryHours': checkUnitSettingsPatch({ work: { claimExpiryHours: value as number } }); return value;
     case 'resolveBySecondPerson': checkUnitSettingsPatch({ work: { resolveBySecondPerson: value as boolean } }); return value;
     case 'reportPeriod': checkUnitSettingsPatch({ reports: { defaultPeriod: value as PeriodKey } }); return value;
+    case 'welcomeMessage': return checkWelcomeMessage(value);
     default: throw conflict('That setting is not drafted.', 'not_draftable');
   }
 }

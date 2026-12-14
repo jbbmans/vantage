@@ -47,6 +47,8 @@ import type {
 import type { NoticesMarkedRead } from '../../shared/notifications.ts';
 import type { ImportList } from '../../shared/recordTransfer.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
+import { myWelcomeMessages } from '../services/welcomeMessages.ts';
+import type { WelcomeMessages } from '../../shared/api/orgs.ts';
 
 export const meRouter = Router();
 meRouter.use(requireAuth);
@@ -111,6 +113,9 @@ meRouter.get('/announcements', wrap((req, res) => {
   const q = parse(z.object({ org: z.string().trim().min(1).max(64).optional(), platform: z.enum(['1']).optional() }), req.query);
   res.json(liveNotices(req.ctx, { userId: req.user.id, orgId: q.org, platformOnly: q.platform === '1' }));
 }));
+
+// What each Unit Instance the person belongs to says to its members, for Today.
+meRouter.get('/welcome', wrap((req, res) => res.json({ messages: myWelcomeMessages(req.ctx, req.user.id) } satisfies WelcomeMessages)));
 
 meRouter.get('/org', wrap((req, res) => {
   const ctx = req.ctx;

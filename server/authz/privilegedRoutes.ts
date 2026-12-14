@@ -171,13 +171,14 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
 
   // /api/orgs: one Unit Instance, for the people who hold a role in it
   orgs('PATCH', '/:orgId', ['org.settings', 'org.owners'], writes('organization_updated'), 'Renaming takes org.settings; the Vantage access policy takes org.owners.'),
-  orgs('POST', '/:orgId/settings/restore', ['org.settings', 'org.owners', 'org.config'], writes('instance_setting_restored', 'organization_updated', 'unit_settings_updated'),
+  orgs('PUT', '/:orgId/welcome', ['org.settings'], writes('welcome_message_updated'), 'Plain text, shown to the Unit Instance’s members on Today; blank removes it. Kept in its setting history.'),
+  orgs('POST', '/:orgId/settings/restore', ['org.settings', 'org.owners', 'org.config'], writes('instance_setting_restored', 'organization_updated', 'unit_settings_updated', 'welcome_message_updated'),
     'Puts a setting back to what it held before one change in the Unit Instance’s history (ADR-0074). Each setting takes its own permission: the name org.settings, Vantage access org.owners, work and reports org.config.'),
   orgs('PUT', '/:orgId/settings/drafts/:setting', ['org.settings', 'org.owners', 'org.config'], writes('instance_setting_drafted'),
     'Drafts a value for one of the Unit Instance’s settings, checked as a typed value is and not in force (ADR-0075). Each setting takes its own permission, as for putting a value back.'),
   orgs('DELETE', '/:orgId/settings/drafts/:setting', ['org.settings', 'org.owners', 'org.config'], writes('instance_setting_draft_discarded')),
   orgs('DELETE', '/:orgId/settings/drafts', ['org.settings', 'org.owners', 'org.config'], writes('instance_setting_draft_discarded'), 'Only the drafts the caller’s role covers.'),
-  orgs('POST', '/:orgId/settings/drafts/publish', ['org.settings', 'org.owners', 'org.config'], writes('instance_settings_published', 'organization_updated', 'unit_settings_updated'),
+  orgs('POST', '/:orgId/settings/drafts/publish', ['org.settings', 'org.owners', 'org.config'], writes('instance_settings_published', 'organization_updated', 'unit_settings_updated', 'welcome_message_updated'),
     'Puts every draft in force together, each through the path a typed value takes; refused whole if the caller’s role does not cover one, or one is stale or refused.'),
   orgs('POST', '/:orgId/announcements', ['org.settings'], writes('instance_announcement_posted'), 'Shown only to the Unit Instance’s members and in its console; five showing or waiting at most.'),
   orgs('PATCH', '/:orgId/announcements/:id', ['org.settings'], writes('instance_announcement_edited'), 'Only the Unit Instance’s own; one that is showing keeps its start.'),

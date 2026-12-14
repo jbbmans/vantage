@@ -3,9 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
-import { HistoryTable, InlineSetting, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
-import { DraftNote, useDraftSetting } from '@/components/DraftBar';
-import { platformDraftSource } from '@/components/SettingDraftBanner';
+import { HistoryTable, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -27,7 +25,6 @@ import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { DEFAULT_METRICS, CATEGORY_PALETTE, type MetricsConfig } from '../../shared/constants';
 import { AI_DEFAULT_MODEL, aiModelLane, draftsWith, laneRefusal } from '../../shared/aiModels';
 import { DATA_TRANSFERS } from '../../shared/dataTransfer';
-import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking';
 import { NO_VALUE } from '../../shared/metrics';
 import type { AnchorCheck, BackupRecord, RestoreRecord } from '../../shared/api/platform';
 
@@ -51,44 +48,6 @@ const PLATFORM_ANNOUNCEMENTS: AnnouncementSource = {
   withdraw: api.platformWithdrawAnnouncement, history: platformHistory({ setting: 'announcement' }),
 };
 
-const IDENTITY_SETTINGS = ['displayName', 'organizationName', 'reportMarking'] as const;
-
-export function RuntimeSettings() {
-  const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
-  const latest = usePlatformLatest(IDENTITY_SETTINGS);
-  const mayChange = usePlatformCan();
-  const toast = useToast(); const qc = useQueryClient();
-  const refreshHistory = useHistoryRefresh();
-  const draft = useDraftSetting(platformDraftSource);
-  if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
-  const last = latest.data?.latest ?? {};
-  const note = (setting: string) => <DraftNote source={platformDraftSource} setting={setting} />;
-  const save = (setting: (typeof IDENTITY_SETTINGS)[number], label: string) => async (value: string) => {
-    await withSudo(() => api.platformRuntime({ [setting]: value }));
-    void qc.invalidateQueries({ queryKey: keys.me }); void refetch(); refreshHistory();
-    toast.success(`${label} saved.`);
-  };
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel title="Identity" subtitle="Save puts a change in force at once; Save as draft holds it until the drafts are published. Its history keeps what it replaced">
-        <div className="divide-y divide-line">
-          <InlineSetting label="Display name" hint="Shown on the sign-in page and in authenticator apps." value={data.runtime.displayName} maxLength={40} editable onSave={save('displayName', 'Display name')}
-            onDraft={(v) => draft('displayName', v, 'Display name')} note={note('displayName')} lastChange={last.displayName} history={platformHistory({ setting: 'displayName' })} />
-          <InlineSetting label="Organization name" hint="Shown in the app’s side bar before a unit is chosen; blank shows Workspace." value={data.runtime.organizationName ?? ''} maxLength={120} editable onSave={save('organizationName', 'Organization name')}
-            onDraft={(v) => draft('organizationName', v, 'Organization name')} note={note('organizationName')} lastChange={last.organizationName} history={platformHistory({ setting: 'organizationName' })} />
-          <InlineSetting label="Report handling line" hint="Printed at the top and foot of every report page and on every report file; use the wording your command approves." value={data.runtime.reportMarking || DEFAULT_REPORT_MARKING} maxLength={120} editable onSave={save('reportMarking', 'Report handling line')}
-            onDraft={(v) => draft('reportMarking', v, 'Report handling line')} note={note('reportMarking')} lastChange={last.reportMarking} history={platformHistory({ setting: 'reportMarking' })} />
-        </div>
-      </Panel>
-      <Panel title="Elsewhere">
-        <p className="text-sm text-ink-2">Announcements, with their start and end, are on <Link className="link" to="/announcements">Announcements</Link>. Self-registration, self-service Unit Instances, attachments, the MARADMIN feed and AI are on <Link className="link" to="/flags">Feature flags</Link>, beside the flags set when the service is deployed. File sizes, AI budgets and session controls are on <Link className="link" to="/limits">Limits</Link>. Maintenance, now or scheduled ahead, is on <Link className="link" to="/maintenance">Maintenance</Link>.</p>
-      </Panel>
-      <Panel title="Every change" subtitle="Settings, switches, metrics, AI, limits, announcements and scheduled maintenance, newest first" className="lg:col-span-2">
-        <HistoryTable label="Platform settings history" {...platformHistory({}, mayChange)} />
-      </Panel>
-    </div>
-  );
-}
 
 export function MetricsSettings() {
   const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);

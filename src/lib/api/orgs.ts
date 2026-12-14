@@ -25,6 +25,8 @@ export const orgOperations = (orgId: string) => api.get<OrgOperations>(orgPath(o
 export const orgTrends = (orgId: string, days: TrendDays, background = false, signal?: AbortSignal) => homeRead<Trend<InstanceDay>>(orgPath(orgId, `/trends?days=${days}`), background, signal);
 export const orgActivity = (orgId: string, background = false, signal?: AbortSignal) => homeRead<ActivityFeed>(orgPath(orgId, '/activity'), background, signal);
 export const orgUpdate = (orgId: string, body: unknown) => api.patch<PublicOrg>(orgPath(orgId), body);
+/** What the Unit Instance says to its members on Today; blank removes it. Answers it as kept. */
+export const orgSetWelcome = (orgId: string, message: string) => api.put<{ message: string }>(orgPath(orgId, '/welcome'), { message });
 export const orgRoles = (orgId: string) => api.get<OrgRoles>(orgPath(orgId, '/roles'));
 export const orgGrantRole = (orgId: string, body: { user_id: string; role: string; expires_at?: string | null }) => api.post<OrgRoleHolders>(orgPath(orgId, '/roles'), body);
 export const orgRevokeRole = (orgId: string, userId: string, role: string) => api.del<OrgRoleHolders>(orgPath(orgId, `/roles/${enc(userId)}/${enc(role)}`));

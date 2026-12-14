@@ -55,6 +55,9 @@ The product never shows them to users.
   Vantage Administrator to show Vantage (ADR-0076). A fresh copy takes its place and archives it (`replaced_by`).
   - **Demonstration person** (`demo_people`): one of its invented people, who never sign in, or an ordinary account
     added to see it, with the access given and until when.
+- **Welcome message** (`welcome_messages`): what a Unit Instance says to its members at the top of Today, in plain
+  text, until a Unit Manager changes it (ADR-0077). One per Unit Instance, or none; its changes are in the setting
+  history as `welcomeMessage`.
 - **Duty scoring version** (`duty_scoring_policies`): the points each duty type earns from a day on, with
   multipliers and a reason. Published once and never changed (database triggers); a duty is scored under
   the version in force on its day (`shared/dutyScoring.ts`), so a later version never rescores earlier
