@@ -291,9 +291,31 @@ export const RESULT_LEADS = /^(?:resulting in|which resulted in|leading to|which
 
 /**
  * Required annual training, which MCO 1616.1 Appendix E says is not a billet accomplishment. Held back from the input,
- * with the reason shown, rather than dropped silently.
+ * with the reason shown, rather than dropped silently, when the entry is the Marine meeting the requirement
+ * (requiredAnnualTraining).
  */
 export const ANNUAL_TRAINING = /\b(?:(?:annual|required|mandatory|annually required)\s+(?:\w+\s+){0,2}training|cyber ?awareness|SAPR|sexual assault prevention|suicide prevention|equal opportunity training|EO training|OPSEC training|anti-?terrorism(?: level| awareness)?|AT level (?:1|I)\b|PII training|ethics training|hazing (?:prevention )?training|records management training|family advocacy training)\b/i;
+
+// The reserve's Annual Training, the two weeks a year a unit trains together, written as a name ("during Annual
+// Training", "the Annual Training budget") or as an AT period: duty, not a course. "Annual Training requirements" is a course.
+const RESERVE_AT = /\bAnnual Training\b(?!\s+(?:[Rr]equirements?|[Cc]ourses?|[Mm]odules?|[Cc]ertifications?))|\bAT (?:period|exercise|orders|budget|site|plan|movement)\b/g;
+// Training delivered, run or tracked for others, or a duty held for it: billet work, which is what Appendix E asks for.
+const TRAINING_WORK = new RegExp([
+  String.raw`\b(?:instruct(?:ed|ing)|taught|teach(?:ing)?|deliver(?:ed|ing)|conduct(?:ed|ing)|facilitat(?:ed|ing)|led|lead(?:ing)?|coordinat(?:ed|ing)|organi[sz](?:ed|ing)|plann(?:ed|ing)|schedul(?:ed|ing)|track(?:ed|ing)|manag(?:ed|ing)|administer(?:ed|ing)|brief(?:ed|ing)|develop(?:ed|ing)|buil[td]|design(?:ed|ing)|ran|host(?:ed|ing)|supervis(?:ed|ing)|oversaw)\b`,
+  String.raw`\b(?:advocate|officer|representative|coordinator|instructor|trainer|NCOIC|OIC|program manager)s?\b`,
+  String.raw`\b\d[\d,]*\s+(?:Marines|Sailors|personnel|members|students|attendees|participants)\b|\b(?:all|every)\s+(?:\d+\s+)?Marines?\b`,
+].join('|'), 'i');
+
+/**
+ * The required annual training an entry says the Marine completed, or null. Only meeting the requirement is held
+ * back: running the unit's Annual Training, teaching or tracking a course for others, or serving as its advocate or
+ * officer is billet work, and stays in the input.
+ */
+export function requiredAnnualTraining(text: string): string | null {
+  const plain = text.replace(RESERVE_AT, ' ');
+  const found = ANNUAL_TRAINING.exec(plain);
+  return found && !TRAINING_WORK.test(plain) ? found[0] : null;
+}
 
 /** Praise adverbs: they rate the work rather than state it. Removed like other filler; the claim is unchanged. */
 export const PRAISE_ADVERBS = /\b(?:tirelessly|diligently|expertly|flawlessly|meticulously|skillfully|masterfully|superbly|brilliantly|selflessly|enthusiastically|exceptionally|outstandingly|admirably|impeccably|seamlessly)\s+/gi;

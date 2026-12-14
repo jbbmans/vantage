@@ -245,6 +245,30 @@ test('required annual training is held back with the rule, and can still be kept
   assert.equal(kept.held.length, 0);
 });
 
+test('only completing required training is held: the reserve’s Annual Training, and training run for others, are billet work', () => {
+  const heldOf = (title: string, result?: string) => read(title, result ? { result } : {}).held?.reason ?? null;
+  // Meeting the requirement: held, with the order.
+  for (const title of ['Completed annual Cyber Awareness training', 'Completed annual SAPR training', 'Remained current on all annual training', 'Completed Annual Training Requirements', 'Completed Antiterrorism Level I awareness training']) {
+    assert.match(heldOf(title) ?? '', /Appendix E/, title);
+  }
+  // The two weeks a reserve unit trains together, and what was done in them.
+  for (const title of ['Planned the battalion’s Annual Training exercise at Camp Lejeune for 400 Marines', 'Managed the $1.2M Annual Training budget', 'During Annual Training, reconciled 40 ULOs in DAI', 'Reconciled 30 ULOs during the AT period', 'Completed Annual Training at Camp Pendleton with the battalion']) {
+    assert.equal(heldOf(title), null, title);
+  }
+  // Training delivered, run or tracked for others, and the duties held for it.
+  for (const title of ['Delivered OPSEC training to 120 Marines', 'Served as SAPR Victim Advocate for 300 Marines', 'Antiterrorism Officer: inspected 12 sites', 'Led a suicide prevention stand-down for 300 Marines', 'Tracked required training for 40 Marines']) {
+    assert.equal(heldOf(title), null, title);
+  }
+  assert.equal(heldOf('Built a training schedule in MCTIMS', 'every Marine current on annual training'), null);
+  // In the text, the Annual Training work is written; the course completed is not.
+  const n = writeNarrative([...corpus,
+    { id: 'at', title: 'Managed the $1.2M Annual Training budget', quantity: 1, eval_area: M, result: 'closed with $40K returned' },
+    { id: 'cyber', title: 'Completed annual Cyber Awareness training', eval_area: 'Individual Character' },
+  ], opts());
+  assert.match(n.text, /Annual Training budget/);
+  assert.deepEqual(n.held.map((h) => h.key), ['cyber']);
+});
+
 test('ratings, clichés, predictions and the reporting senior’s judgments are flagged, with what each rests on', () => {
   const entries = [
     { id: 's', title: 'Outstanding work reconciling 12 ULOs', quantity: 12, unit_label: 'ULOs', result: 'which will save hours next year', eval_area: M },
