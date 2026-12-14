@@ -4,7 +4,7 @@ import { checkValue } from './limits.ts';
 import { checkRuntimePatch } from './runtimeSettings.ts';
 import { applyOrgSetting, applyPlatformSetting, currentOrgValue, currentPlatformValue } from './settingRestore.ts';
 import { checkUnitSettingsPatch } from './unitConfig.ts';
-import { HttpError, badRequest, conflict, forbidden } from '../lib/errors.ts';
+import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -35,7 +35,8 @@ const inScope = (scope: SettingScope, column = '') =>
 /** The setting, once the registry says it is drafted at all and the reader's role covers changing it. */
 function draftable(scope: SettingScope, setting: string, holds: Holds): SettingSpec {
   const spec = settingSpec(scope, setting);
-  if (!spec || spec.restore === 'item') {
+  if (!spec) throw notFound('There is no such setting.');
+  if (spec.restore === 'item') {
     throw conflict('An announcement or a scheduled window is posted where it is kept, not drafted.', 'not_draftable');
   }
   if (!holds(spec.permission)) throw forbidden(`Your role does not cover changing ${spec.label.toLowerCase()}.`, scope === 'org' ? 'org_permission' : 'not_staff');

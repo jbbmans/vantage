@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
-import { LIMITS } from '../../shared/limits.ts';
+import { LIMITS, type LimitKey } from '../../shared/limits.ts';
+import { ceilingOf } from '../../server/services/limits.ts';
 import { REPORT_PERIODS } from '../../shared/unitConfig.ts';
 import type { SettingDraft } from '../../shared/settings.ts';
 
@@ -114,7 +115,8 @@ test('a draft is checked as a typed value is; a value it already holds, an annou
   assert.equal(already.status, 409);
   assert.equal(already.body.code, 'already_current');
   assert.equal((await draftOrg(manager.token, 'G8', 'claimExpiryHours', work.claimExpiryHours)).body.code, 'already_current');
-  for (const setting of ['announcement', 'members', 'publish']) assert.equal((await draftOrg(manager.token, 'G8', setting, 'x')).body.code, 'not_draftable', setting);
+  assert.equal((await draftOrg(manager.token, 'G8', 'announcement', 'x')).body.code, 'not_draftable', 'posted where it is kept');
+  for (const setting of ['members', 'publish', 'constructor']) assert.equal((await draftOrg(manager.token, 'G8', setting, 'x')).status, 404, setting);
   assert.equal((await put(manager.token, '/api/orgs/G8/settings/drafts/claimExpiryHours', {})).status, 400, 'a draft says what the setting should hold');
   assert.equal(draftCount(), 0, 'nothing refused was kept');
   assert.equal((await publishOrg(manager.token)).body.code, 'nothing_drafted');
@@ -193,6 +195,10 @@ test('the service’s drafts: an administrator drafts and publishes, support rea
   assert.equal((await draftPlatform(admin.token, 'limits.attachmentsPerRecord', 11)).status, 400, 'never above the deployment’s value');
   assert.equal((await draftPlatform(admin.token, 'limits.attachmentsPerRecord', 4)).status, 200);
   assert.equal((await draftPlatform(admin.token, 'scheduledMaintenance', null)).body.code, 'not_draftable');
+  for (const setting of ['limits.constructor', 'limits.__proto__', 'limits.toString']) {
+    assert.equal((await draftPlatform(admin.token, setting, 5)).status, 404, `${setting} names no limit`);
+  }
+  assert.throws(() => ceilingOf(app.ctx, 'constructor' as LimitKey), (e: { status?: number }) => e.status === 400, 'a key that names no limit is refused, never called');
   assert.equal((await draftPlatform(admin.token, 'displayName', '')).status, 400);
 
   const read = await platformDrafts(support.token);
