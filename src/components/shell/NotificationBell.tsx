@@ -131,7 +131,8 @@ export function NotificationBell() {
       <Popover.Root open={open} onOpenChange={(o) => { setOpen(o); if (o) refetch(); }}>
         <Popover.Trigger asChild>
           {/* 36px to the eye; its hit area reaches 44px, for a thumb. */}
-          <button type="button" className="relative flex h-9 w-9 items-center justify-center rounded-md text-ink-2 transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-surface-2 hover:text-ink" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} data-tutorial="notifications-bell">
+          {/* The name says what the badge shows (WCAG 2.5.3, label in name): past nine, "9+", as it is drawn. */}
+          <button type="button" className="relative flex h-9 w-9 items-center justify-center rounded-md text-ink-2 transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-surface-2 hover:text-ink" aria-label={`Notifications${unread ? `, ${unread > 9 ? '9+' : unread} unread` : ''}`} data-tutorial="notifications-bell">
             <Bell className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden />
             {/* Attention: the signal colour, ringed in the bar's own ground so it stands clear of the bell. */}
             {unread > 0 && <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-signal px-1 text-[10px] font-semibold text-signal-ink ring-2 ring-frame" aria-hidden>{unread > 9 ? '9+' : unread}</span>}

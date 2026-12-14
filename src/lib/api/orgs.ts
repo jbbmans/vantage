@@ -10,7 +10,7 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { ScoringPolicy } from '../../../shared/dutyScoring';
 import type { ErrorReportType } from '../../../shared/errorReports';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../../shared/unitConfig';
-import type { SettingHistoryPage } from '../../../shared/settings';
+import type { SettingHistoryPage, SettingRestored } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
@@ -73,6 +73,8 @@ export const orgSaveUnitSettings = (orgId: string, body: unknown) => api.patch<U
 // The Unit Instance's settings history and its own announcements (ADR-0053).
 export const orgSettingHistory = (orgId: string, q: SettingHistoryFilter = {}) => api.get<SettingHistoryPage>(orgPath(orgId, `/settings/history?${qs(historyQuery(q))}`));
 export const orgLatestChanges = (orgId: string, settings: readonly string[]) => api.get<LatestChanges>(orgPath(orgId, `/settings/latest?${qs({ settings: settings.join(',') })}`));
+/** Puts a setting back to what it held before this change in its history (ADR-0074). */
+export const orgRestoreSetting = (orgId: string, changeId: number) => api.post<SettingRestored>(orgPath(orgId, '/settings/restore'), { change_id: changeId });
 export const orgAnnouncements = (orgId: string) => api.get<AnnouncementsResponse>(orgPath(orgId, '/announcements'));
 export const orgPostAnnouncement = (orgId: string, body: AnnouncementBody) => api.post<AnnouncementAnswer>(orgPath(orgId, '/announcements'), body);
 export const orgEditAnnouncement = (orgId: string, id: string, body: Partial<AnnouncementBody>) => api.patch<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}`), body);

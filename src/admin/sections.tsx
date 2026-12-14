@@ -11,6 +11,8 @@ import { withSudo } from '@/components/SudoDialog';
 import { useAdmin } from './useAdmin';
 import { Table } from '@/components/common';
 import { keys, signOutEverywhere } from '@/lib/queries';
+import { usePlatformCan } from './people';
+import type { PlatformPermission } from '../../shared/permissions';
 import * as api from '@/lib/api';
 import UsageConsole from '@/components/UsageConsole';
 export { UsageConsole };
@@ -27,10 +29,14 @@ import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking';
 import { NO_VALUE } from '../../shared/metrics';
 import type { AnchorCheck, BackupRecord, RestoreRecord } from '../../shared/api/platform';
 
-/** Each platform setting's history, as a history table or a "History" control reads it (ADR-0053). */
-export const platformHistory = (q: api.SettingHistoryFilter): HistorySource => ({
+/**
+ * Each platform setting's history, as a history table or a "History" control reads it (ADR-0053). Given the staff
+ * member's permissions, a change they may undo offers Put back (ADR-0074).
+ */
+export const platformHistory = (q: api.SettingHistoryFilter, can?: (permission: PlatformPermission) => boolean, onRestored?: () => void): HistorySource => ({
   queryKey: ['platform', q.setting ?? null, q.prefix ?? null, q.item ?? null],
   load: (before) => api.platformSettingHistory({ ...q, before }),
+  restore: can ? { scope: 'platform', holds: (p) => can(p as PlatformPermission), put: (changeId) => api.platformRestoreSetting(changeId), onRestored } : undefined,
 });
 
 export function usePlatformLatest(settings: readonly string[]) {
@@ -48,6 +54,7 @@ const IDENTITY_SETTINGS = ['displayName', 'organizationName', 'reportMarking'] a
 export function RuntimeSettings() {
   const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
   const latest = usePlatformLatest(IDENTITY_SETTINGS);
+  const mayChange = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient();
   const refreshHistory = useHistoryRefresh();
   if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
@@ -70,7 +77,7 @@ export function RuntimeSettings() {
         <p className="text-sm text-ink-2">Announcements, with their start and end, are on <Link className="link" to="/announcements">Announcements</Link>. Self-registration, self-service Unit Instances, attachments, the MARADMIN feed and AI are on <Link className="link" to="/flags">Feature flags</Link>, beside the flags set when the service is deployed. File sizes, AI budgets and session controls are on <Link className="link" to="/limits">Limits</Link>. Maintenance, now or scheduled ahead, is on <Link className="link" to="/maintenance">Maintenance</Link>.</p>
       </Panel>
       <Panel title="Every change" subtitle="Settings, switches, metrics, AI, limits, announcements and scheduled maintenance, newest first" className="lg:col-span-2">
-        <HistoryTable label="Platform settings history" {...platformHistory({})} />
+        <HistoryTable label="Platform settings history" {...platformHistory({}, mayChange)} />
       </Panel>
     </div>
   );
@@ -80,6 +87,7 @@ export function MetricsSettings() {
   const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const [form, setForm] = useState<MetricsConfig | null>(null); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false);
+  const mayChange = usePlatformCan();
   useEffect(() => { if (data?.runtime?.metrics && !form) setForm(structuredClone(data.runtime.metrics)); }, [data, form]);
   if (isPending || !form) return <Skeleton className="h-64" />;
   const update = (patch: Partial<MetricsConfig>) => { setForm({ ...form, ...patch }); setDirty(true); };
@@ -138,7 +146,7 @@ export function MetricsSettings() {
         </Panel>
       </div>
       <Panel title="History" subtitle="Each saved definition, with what it replaced" className="lg:col-span-2">
-        <HistoryTable label="Metrics history" showSetting={false} {...platformHistory({ setting: 'metrics' })} />
+        <HistoryTable label="Metrics history" showSetting={false} {...platformHistory({ setting: 'metrics' }, mayChange,() => { setForm(null); setDirty(false); })} />
       </Panel>
     </div>
   );
@@ -147,6 +155,7 @@ export function MetricsSettings() {
 export function AiSettings() {
   const { data, isPending, refetch } = useAdmin('ai', api.platformAi);
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
+  const mayChange = usePlatformCan();
   const [models, setModels] = useState<string[] | null>(null); const [def, setDef] = useState(''); const [enabled, setEnabled] = useState<boolean | null>(null); const [add, setAdd] = useState(''); const [discovered, setDiscovered] = useState<string[] | null>(null); const [busy, setBusy] = useState(false);
   useEffect(() => { if (data && models == null) { setModels(data.models); setDef(data.default_model); setEnabled(data.enabled); } }, [data, models]);
   if (isPending || !data || models == null) return <Skeleton className="h-64" />;
@@ -188,7 +197,7 @@ export function AiSettings() {
         <p className="mt-3 flex items-start gap-1.5 text-2xs text-ink-3"><Sparkles className="mt-0.5 h-3 w-3 shrink-0" />Workflows: {data.workflows.map((w) => w.label).join(', ')}.</p>
       </Panel>
       <Panel title="History" subtitle="AI on or off, the models offered and the default, with what each replaced. Budgets and rates are on Limits.">
-        <HistoryTable label="AI settings history" {...platformHistory({ prefix: 'ai' })} />
+        <HistoryTable label="AI settings history" {...platformHistory({ prefix: 'ai' }, mayChange,() => { setModels(null); setEnabled(null); })} />
       </Panel>
     </div>
   );

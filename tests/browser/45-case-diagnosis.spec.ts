@@ -26,13 +26,14 @@ const noSidewaysScroll = async (page: Page, what: string) => {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(scroll, `${what} scrolls sideways`).toBeLessThanOrEqual(width + 1);
 };
-const ok = async (res: Awaited<ReturnType<APIRequestContext['post']>>) => { expect(res.ok(), await res.text()).toBeTruthy(); return res.json(); };
+/** The response's JSON once it succeeded, as the shape the caller reads from it. */
+const ok = async <T = Record<string, unknown>>(res: Awaited<ReturnType<APIRequestContext['post']>>): Promise<T> => { expect(res.ok(), await res.text()).toBeTruthy(); return (await res.json()) as T; };
 
 /** A UDOU case with the procedure applied, through the API, so a test starts on the case page. */
 async function udouCase(request: APIRequestContext, reference: string) {
-  const made = await ok(await request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Undelivered order on a GCSS-MC buy', reference } }));
+  const made = await ok<{ id: string }>(await request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Undelivered order on a GCSS-MC buy', reference } }));
   await ok(await request.post(`/api/work/items/${made.id}/procedure`, { headers: H, data: { key: 'udou_research' } }));
-  return made.id as string;
+  return made.id;
 }
 
 test('an import is read before it is written, the queue says what a case reads as, and the case opens with its diagnosis', async ({ page }) => {
@@ -246,17 +247,17 @@ test('a procedure an import chose from the words alone is a lead until a person 
   await loginAs(page, OPERATOR.username);
   const tag = unique('WP').toUpperCase();
   const name = `${tag}.csv`;
-  const src = await ok(await page.request.post('/api/work/sources', {
+  const src = await ok<{ id: string }>(await page.request.post('/api/work/sources', {
     headers: { ...H, 'content-type': 'text/csv', 'x-filename': name, 'x-unit-id': 'G8', 'x-visibility': 'unit' },
     data: ['Document,Description', `${tag}-1,Outstanding travel order`].join('\n'),
   }));
-  const job = await ok(await page.request.post('/api/work/imports', { headers: H, data: {
+  const job = await ok<{ procedures_applied: number }>(await page.request.post('/api/work/imports', { headers: H, data: {
     source_file_id: src.id, sheet_name: name, header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure: 'auto',
     mapping: { Document: 'reference', Description: 'title' },
   } }));
   expect(job.procedures_applied).toBe(1);
-  const found = await ok(await page.request.get(`/api/work/items?q=${tag}-1`, { headers: H }));
-  const id = found.items[0].id as string;
+  const found = await ok<{ items: Array<{ id: string }> }>(await page.request.get(`/api/work/items?q=${tag}-1`, { headers: H }));
+  const id = found.items[0].id;
   await ok(await page.request.post(`/api/work/items/${id}/claim`, { headers: H, data: {} }));
 
   await page.goto(`/work/items/${id}`);
