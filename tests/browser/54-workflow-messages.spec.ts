@@ -38,7 +38,7 @@ const noSidewaysScroll = async (page: Page, what: string) => {
 };
 /** A panel by its heading: panels are sections headed by an h2. */
 const panel = (page: Page, heading: string) => page.getByRole('heading', { level: 2, name: heading, exact: true }).locator('xpath=ancestor::section[1]');
-const bellButton = (page: Page) => page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ });
+const bellButton = (page: Page) => page.getByRole('button', { name: /^Notifications(, \d\+? unread)?$/ });
 const entryFor = (discussion: Locator, words: string) => discussion.getByRole('listitem').filter({ hasText: words }).first();
 
 interface Notice { id: string; kind: string; group: string; title: string; message: string | null; label: string | null; read_at: string | null; action_url: string | null }
@@ -517,6 +517,10 @@ test('Today shows what is still unread, even behind newer notices already read',
   const question = all.filter((n) => n.kind === 'clarification_request' && n.label === title);
   expect(question).toHaveLength(1);
   expect(all.length, 'more than the bell shows').toBeGreaterThan(20);
+  // Past nine the badge draws "9+", and the bell's name says what it draws (WCAG 2.5.3, label in name).
+  await m.page.goto('/');
+  await expect(bellButton(m.page)).toHaveAccessibleName('Notifications, 9+ unread');
+  expect(await axe(m.page), 'Today with more unread than the badge counts').toEqual([]);
   for (const n of all) if (n.id !== question[0].id) expect((await m.page.request.put(`/api/me/notifications/${n.id}/read`, { headers: H })).ok()).toBeTruthy();
 
   await m.page.goto('/');
