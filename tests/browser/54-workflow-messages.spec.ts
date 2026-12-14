@@ -410,7 +410,7 @@ test('on a duty, Ask for review offers only who may decide it, and the decision 
   await whom.press('Escape');
 
   // Deciding the duty in the same dialog closes the request, and the Discussion beside it says so at once.
-  await deciding.getByRole('region', { name: 'Your decision' }).getByRole('button', { name: /^Approve .* for 3 points$/ }).click();
+  await deciding.getByRole('region', { name: 'Your decision' }).getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
   await toast(l, 'Approved for 3 points.');
   await expect(request).toContainText('Closed');
   await expect(request).not.toContainText('Open');
