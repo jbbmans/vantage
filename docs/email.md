@@ -69,7 +69,7 @@ roots, so a relay certificate signed by an enterprise CA needs that CA in `NODE_
 - Sign-in details: from **Unit Manager console → People → Email sign-in details**, everyone in the organization (or only those who have never signed in, or those not sent one yet) gets their username, the sign-in page, their unit, and a single-use link to choose a password that lasts 72 hours. No password is ever emailed: passwords are stored only as hashes, and nobody's current password changes until they use the link. Sending again replaces the earlier link. Accounts without an address are listed so the owner can hand them a temporary password instead. **Email sign-in** on any row sends to one person.
 - Invitations: 7-day link, sent when the leader supplies an address.
 - Email change: confirmation link before the address changes.
-- Weekly digest: opt-in per user, at their chosen day and hour in the instance time zone; what they logged, what is overdue, and what is closing.
+- Weekly digest: opt-in per user, at their chosen day and hour in the time zone they chose, or the instance's when they chose none; what they logged, what is overdue, and what is closing.
 - Team messages: a leader who manages a unit's members can email everyone in it and the teams beneath it from **Team → Email the team**. Each Marine gets their own copy, replies go to the leader, everyone also sees it in Vantage, and it is recorded in the unit's access log. Five messages an hour per leader.
 
 ## Team messages and their files

@@ -13,6 +13,7 @@ import { DEFAULT_PERIOD, aggregateMetrics, rangeForPeriod, dayKey } from '../../
 import { trackForGrade } from '../../../shared/evaluationTracks';
 import { estimateJepes } from '../../../shared/jepesEstimate';
 import { useMediaQuery } from '@/lib/utils';
+import { calendarNow } from '@/lib/calendar';
 import type { DutyMode } from '@/components/DutyDialog';
 import type { Counseling, Duty, Training } from '../../../shared/types';
 
@@ -59,7 +60,7 @@ export function useMemberDetail() {
   // Another Marine's figures count what their Analysis counts: what they shared with the units of the first Unit Instance
   // the page lists, read through its first unit. One's own count every record one keeps.
   const figureUnit = isSelf ? null : unitId;
-  const memberParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD); return { from: dayKey(r.start), to: dayKey(r.end), user_id: id, ...(figureUnit ? { unit_id: figureUnit } : {}) }; }, [id, figureUnit]);
+  const memberParams = useMemo(() => { const r = rangeForPeriod(DEFAULT_PERIOD, calendarNow()); return { from: dayKey(r.start), to: dayKey(r.end), user_id: id, ...(figureUnit ? { unit_id: figureUnit } : {}) }; }, [id, figureUnit]);
   const memberMetrics = useMetricsReport(memberParams, Boolean(data));
   const figurePeriod = rangeForPeriod(DEFAULT_PERIOD).label;
   const canCounsel = Boolean(data?.canCounsel?.length) && !isSelf;

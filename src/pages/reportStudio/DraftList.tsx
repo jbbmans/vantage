@@ -13,6 +13,7 @@ import { rangeForPeriod, dayKey } from '../../../shared/metrics';
 import { CUSTOM_PERIOD, rangeLabel, rangeProblems } from '../../../shared/dateRange';
 import DateRangePicker from '@/components/DateRangePicker';
 import { timeAgo } from '@/lib/utils';
+import { calendarNow } from '@/lib/calendar';
 import { usePlace } from '@/lib/place';
 
 /** The periods a package is usually written for, in Studio's own words, with Custom dates after them (ADR-0039). */
@@ -25,7 +26,7 @@ const STUDIO_PERIODS = [
   { value: 'last12', label: 'Last 12 months' },
   { value: 'year', label: 'This calendar year' },
 ] as const;
-const presetSpan = (period: string) => { const r = rangeForPeriod(period); return { from: dayKey(r.start), to: dayKey(r.end) }; };
+const presetSpan = (period: string) => { const r = rangeForPeriod(period, calendarNow()); return { from: dayKey(r.start), to: dayKey(r.end) }; };
 /** Custom dates start from the days the preset before them covered. */
 const studioSeed = (previous: string) => presetSpan(STUDIO_PERIODS.some((p) => p.value === previous) ? previous : 'fiscalQuarter');
 

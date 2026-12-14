@@ -16,6 +16,7 @@ import { parse } from '../lib/http.ts';
 import { eventsFor, caseEventsOf, stageOf, procedureOf } from './cases.ts';
 import { readable, type WorkItemRow } from './work.ts';
 import { zonedDay, zonedDayBounds, zonedDateOf } from '../lib/clock.ts';
+import { zoneOf } from '../lib/zone.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import type { AssignedItem, ContributionCounts, WorkloadMember, WorkloadResponse } from '../../shared/caseView.ts';
 import type {
@@ -318,7 +319,7 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   const events = eventsFor(ctx, itemId);
   const mine = events.filter((e) => e.actor_id === user.id);
   if (!mine.length) throw forbidden('A draft is built from your own recorded work, and you have none on this item.');
-  const facts = factsFor(item, events, user.id, ctx.config.timezone);
+  const facts = factsFor(item, events, user.id, zoneOf(ctx, user));
   if (!facts.length) {
     throw conflict('There is nothing of yours on this case to draft from yet. Holding or moving work is not a contribution; record research, a decision, a submission or a verification first.', 'nothing_to_draft');
   }
@@ -402,7 +403,7 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
   if (row.activity_id) throw conflict('This draft is already in your record.');
   if (!row.facts.length) throw conflict('This draft has no recorded facts behind it, so it cannot become a completed entry. Delete it, or draft again once you have recorded work on the case.', 'nothing_to_draft');
   if (!row.wording.trim()) throw badRequest('Write the entry before saving it to your record.');
-  const date = row.facts.map((f) => f.date).sort().at(-1) || zonedDay(ctx.config.timezone);
+  const date = row.facts.map((f) => f.date).sort().at(-1) || zonedDay(zoneOf(ctx, user));
   const item = row.work_item_id ? (ctx.db.prepare('SELECT * FROM work_items WHERE id = ?').get(row.work_item_id) as ItemRow | undefined) : undefined;
   const fingerprint = row.work_item_id ? `case:${row.work_item_id}` : `draft:${id}`;
   const existing = ctx.db.prepare('SELECT id FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL').get(user.id, fingerprint) as { id: string } | undefined;

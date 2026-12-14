@@ -79,6 +79,13 @@ export interface ExportJob {
 }
 
 function authorityNow(req: Request, authority: ExportAuthority): Authority {
+  const now = authorityRead(req, authority);
+  // The account is read again, but the file still goes to the page that asked: its days are that page's (zoneOf).
+  if (req.user.deviceZone) now.user.deviceZone = req.user.deviceZone;
+  return now;
+}
+
+function authorityRead(req: Request, authority: ExportAuthority): Authority {
   const { ctx, sessionId, user } = req;
   if (authority === 'session') return freshAuthority(ctx, sessionId, user.id);
   if (authority === 'confirmed') return freshConfirmedAuthority(ctx, sessionId, user.id);

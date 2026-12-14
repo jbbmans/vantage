@@ -18,7 +18,7 @@ import { addMoney } from '../../../shared/money.ts';
  */
 
 export function buildIndividual(ctx: AppContext, t: ReportTarget, q: ReportQuery): Built {
-  const report = buildAnalysisReport(ctx, { userId: t.userId!, unitId: t.subject === 'member' ? t.unitId : null, unitIds: t.subject === 'member' ? t.detailUnits : undefined, period: q.period || 'last12', from: q.from, to: q.to, track: q.track });
+  const report = buildAnalysisReport(ctx, { userId: t.userId!, unitId: t.subject === 'member' ? t.unitId : null, unitIds: t.subject === 'member' ? t.detailUnits : undefined, period: q.period || 'last12', from: q.from, to: q.to, track: q.track, zone: t.zone });
   const cfg = report.metricsConfig;
   const kindOf = (f: string) => (f === 'money' ? 'money' : f === 'percent' ? 'percent' : f === 'hours' ? 'hours' : 'number') as ReportFigure['kind'];
   const suffix = (f: string) => (f === 'money' ? ` (${cfg.currency_symbol})` : f === 'percent' ? ' (%)' : f === 'hours' ? ' (hours)' : '');
@@ -105,7 +105,7 @@ export function buildStatistics(ctx: AppContext, user: SessionUser, scope: Scope
   }, { period: q.period || REPORT_SPECS.statistics.period!, from: q.from, to: q.to });
   const money = ctx.runtime.metrics.currency_label;
   const figureLabel = (v: Visual) => (v.format === 'money' ? money : v.format === 'hours' ? 'Hours' : v.format === 'days' ? 'Days' : v.format === 'percent' ? 'Share' : 'Count');
-  const dayOf = (value: string | null, kind: 'day' | 'instant') => (!value ? null : kind === 'day' ? value.slice(0, 10) : zonedDay(ctx.config.timezone, 0, new Date(value)));
+  const dayOf = (value: string | null, kind: 'day' | 'instant') => (!value ? null : kind === 'day' ? value.slice(0, 10) : zonedDay(t.zone, 0, new Date(value)));
   const visuals = new Map(stats.sections.flatMap((s) => s.visuals.map((v) => [v.id, v] as const)));
   const sections: ReportSection[] = stats.sections.map((s) => {
     const figures: ReportFigure[] = [];

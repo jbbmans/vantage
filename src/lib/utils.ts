@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { formatDate, isoDay } from '../../shared/metrics';
+import { calendarNow } from './calendar';
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
@@ -48,7 +49,8 @@ export const formatRange = (from?: string | null, to?: string | null) => `${form
 /** A moment in a record's history, written out in full: "28 Sep 26 1432". Relative times alone do not hold up in a review. */
 export const formatStamp = (iso?: string | null) => (iso ? formatDate(iso, 'dd MMM yy HHmm') : '');
 export { isoDay };
-export const todayIso = () => isoDay(new Date());
+/** Today on the person's calendar (calendar.ts): the zone they chose, or this device's. */
+export const todayIso = () => isoDay(calendarNow());
 
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => (typeof window === 'undefined' ? false : window.matchMedia?.(query).matches ?? false));

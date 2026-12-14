@@ -16,7 +16,7 @@ import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sou
  */
 
 const dashboardOf = (ctx: AppContext, t: ReportTarget, period: Period) =>
-  unitDashboard(ctx, t.unitId!, period.from || '1970-01-01', period.to || zonedDay(ctx.config.timezone), { units: t.unitIds, detailIn: new Set(t.detailUnits) });
+  unitDashboard(ctx, t.unitId!, period.from || '1970-01-01', period.to || zonedDay(t.zone), { units: t.unitIds, detailIn: new Set(t.detailUnits) }, t.zone);
 const memberLabel = (m: { rank_abbr: string | null; name: string }) => `${m.rank_abbr ? `${m.rank_abbr} ` : ''}${m.name}`;
 
 export function buildUnit(ctx: AppContext, t: ReportTarget, period: Period): Built {

@@ -21,6 +21,8 @@ const ZONES = [
 // Where Marines are, when the zone's own city is not it: Okinawa keeps Tokyo's time.
 const ZONE_PLACES: Record<string, string> = { 'Asia/Tokyo': 'Okinawa / Tokyo', 'Pacific/Honolulu': 'Hawaii', 'UTC': 'UTC' };
 const zoneLabel = (tz: string) => { const city = ZONE_PLACES[tz] ?? (tz.split('/').pop() || tz).replace(/_/g, ' '); try { const name = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value; return name && name !== city ? `${city} · ${name}` : city; } catch { return city; } };
+// With no zone chosen, the app counts days where this device is (server/lib/zone.ts); emails keep the unit's.
+const DEVICE_ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
 const timeZoneOptions = (current: string) => [...new Set([...ZONES, ...(current ? [current] : [])])].map((tz) => ({ value: tz, label: zoneLabel(tz) }));
 
 export function Profile() {
@@ -52,9 +54,9 @@ export function Profile() {
           <Field label="Rank" hint="sets JEPES or FITREP" error={errors.rank_id}><Select value={form.rank_id || '__none'} onValueChange={(v) => setForm({ ...form, rank_id: v === '__none' ? '' : v })} options={[{ value: '__none', label: 'Not set' }, ...(org?.ranks || []).map((r) => ({ value: r.id, label: `${r.abbr} · ${r.name}` }))]} /></Field>
           <Field label="MOS"><Input value={form.mos} onChange={(e) => setForm({ ...form, mos: e.target.value })} /></Field>
           <Field label="EAS"><Input type="date" value={form.eas} onChange={(e) => setForm({ ...form, eas: e.target.value })} /></Field>
-          <Field label="Time zone" className="col-span-2" hint="decides your today and what is overdue" error={errors.timezone}>
+          <Field label="Time zone" className="col-span-2" hint={form.timezone ? 'decides your today and what is overdue' : `decides your today and what is overdue; emails use the unit’s (${zoneLabel(identity!.instance.timezone || '')})`} error={errors.timezone}>
             <Select value={form.timezone || '__instance'} onValueChange={(v) => setForm({ ...form, timezone: v === '__instance' ? '' : v })}
-              options={[{ value: '__instance', label: `Unit default (${zoneLabel(identity!.instance.timezone || '')})` }, ...timeZoneOptions(form.timezone)]} />
+              options={[{ value: '__instance', label: DEVICE_ZONE ? `Automatic: ${zoneLabel(DEVICE_ZONE)} on this device` : `Unit default (${zoneLabel(identity!.instance.timezone || '')})` }, ...timeZoneOptions(form.timezone)]} />
           </Field>
           <Field label="Email" className="col-span-2 sm:col-span-3" hint={identity!.instance.emailEnabled ? 'changes are confirmed by a link' : 'reset links and digests need email configured on the server'} error={errors.email}><Input type="email" spellCheck={false} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
         </div>

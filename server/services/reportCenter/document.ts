@@ -1,7 +1,6 @@
 import type { AppContext, SessionUser } from '../../context.ts';
 import { now } from '../../lib/ids.ts';
 import { zonedDay } from '../../lib/clock.ts';
-import { zoneOf } from '../../lib/zone.ts';
 import type { Scope } from '../../authz/scope.ts';
 import { DEFAULT_REPORT_MARKING, REPORT_FORMAT, REPORT_SPECS, chartHeadline, type ReportDocument, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { namesOf, unitLabel, unitsLabel } from './helpers.ts';
@@ -36,7 +35,7 @@ const withHeadline = (s: ReportSection, currency: string): ReportSection => {
 
 export function buildReportDocument(ctx: AppContext, user: SessionUser, scope: Scope, q: ReportQuery, t: ReportTarget): ReportDocument {
   const spec = REPORT_SPECS[q.type];
-  const period = periodOf(ctx, q);
+  const period = periodOf(q, t.zone);
   const dated = () => period ?? { from: null, to: null, label: 'All time' };
   const built: Built = (() => {
     switch (q.type) {
@@ -56,7 +55,7 @@ export function buildReportDocument(ctx: AppContext, user: SessionUser, scope: S
     }
   })();
   const docPeriod = built.period !== undefined ? built.period : period;
-  const today = zonedDay(zoneOf(ctx, user));
+  const today = zonedDay(t.zone);
   // A rolling window is read through tomorrow (shared/metrics.ts), so work dated a day ahead east of the server counts;
   // on paper it ends today, as its name says.
   const rolling = !(q.from && q.to) && ROLLING_PERIODS.includes(q.period || spec.period || '');

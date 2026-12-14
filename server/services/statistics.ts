@@ -148,9 +148,9 @@ interface ActivityFigures {
 }
 
 function activityFigures(ctx: AppContext, user: SessionUser, scope: Scope, t: StatisticsTarget, from: string, to: string): ActivityFigures {
-  const tz = ctx.config.timezone;
-  // When each record was added, on the instance's clock: the range's days, from the first moment of the first to the
-  // last moment of the last.
+  const tz = zoneOf(ctx, user);
+  // When each record was added, on the reader's clock (zoneOf): the range's days, from the first moment of the first to
+  // the last moment of the last.
   const [start, end] = zonedDayBounds(tz, from, to);
   const { where, params } = subjectWhere(t.userId, t.self ? [] : t.unitIds);
   const added = (table: string, extra = '', column = 'created_at') =>
@@ -365,7 +365,7 @@ function sectionsOf(a: AnalysisReport, duty: DutyFigures, act: ActivityFigures, 
  */
 export function statisticsProfile(ctx: AppContext, user: SessionUser, scope: Scope, t: StatisticsTarget, range: Pick<StatisticsAsk, 'period' | 'from' | 'to'>): MarineStatistics {
   // The Analysis as its page reads it: the same Marine, the same units, the same period, so its figures are the page's.
-  const a = buildAnalysisReport(ctx, { userId: t.userId, unitId: t.self ? null : t.unitId, unitIds: t.self ? undefined : t.unitIds, period: range.period, from: range.from, to: range.to });
+  const a = buildAnalysisReport(ctx, { userId: t.userId, unitId: t.self ? null : t.unitId, unitIds: t.self ? undefined : t.unitIds, period: range.period, from: range.from, to: range.to, zone: zoneOf(ctx, user) });
   // Every other read takes the same days the Analysis resolved (ADR-0038).
   const { from, to } = a.period;
   const duty = dutyFigures(ctx, t, from, to);

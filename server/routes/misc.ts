@@ -253,7 +253,7 @@ function metricTarget(req: Parameters<Parameters<typeof wrap>[0]>[0]) {
   const named = q.period ? periodBounds(q.period, null, null, zone) : null;
   // All time runs through tomorrow, as the rolling periods do: a reader east of the instance's clock dates today's work
   // a day ahead of it, and that work is in All time too.
-  const { from, to } = range ?? (named ? (q.period === 'all' ? { from: named.from, to: zonedDay(zone, 1) } : named) : defaultPeriod(req.ctx));
+  const { from, to } = range ?? (named ? (q.period === 'all' ? { from: named.from, to: zonedDay(zone, 1) } : named) : defaultPeriod(req.ctx, zone));
   return {
     scope,
     opts: {
@@ -292,7 +292,7 @@ miscRouter.get('/metrics/contributors', wrap((req, res) => {
 
 miscRouter.get('/reports', wrap((req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
-  const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit, track: q.track, narrative: narrativeChoices(q) });
+  const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit, track: q.track, narrative: narrativeChoices(q), zone: zoneOf(req.ctx, req.user) });
   res.json(report satisfies Report);
 }));
 
@@ -314,7 +314,7 @@ miscRouter.get('/reports/delta', wrap((req, res) => {
 
 miscRouter.get('/reports/analysis', wrap((req, res) => {
   const { q, userId, unitId, unitIds } = reportTarget(req);
-  res.json(buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track }) satisfies AnalysisReport);
+  res.json(buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track, zone: zoneOf(req.ctx, req.user) }) satisfies AnalysisReport);
 }));
 
 // A Marine's statistics (ADR-0051): one's own, or a Marine whose record one opens, over one range. Whom it may be about
@@ -336,8 +336,9 @@ miscRouter.get('/reports/analysis.pdf', wrap(async (req, res) => {
     authority: 'session',
     draw: async (spool, turn) => {
       stillReportable(req.ctx, turn, userId, unitIds);
-      const report = buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track });
-      const base = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
+      const zone = zoneOf(req.ctx, turn.user);
+      const report = buildAnalysisReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, track: q.track, zone });
+      const base = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q), zone });
       figuresHold(base.narrative, q.narrative, base.casework, q.own_figures === '1');
       // Its handling line is the one every report carries (ADR-0020).
       await spool.write(await renderAnalysisPdf({ report, narrative: withEdits(base.narrative, q.narrative), pkg: base.pkg, classification: req.ctx.runtime.reportMarking }));
@@ -356,7 +357,7 @@ miscRouter.get('/reports/pdf', wrap(async (req, res) => {
     authority: 'session',
     draw: async (spool, turn) => {
       stillReportable(req.ctx, turn, userId, unitIds);
-      const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q) });
+      const report = buildReport(req.ctx, { userId, unitId, unitIds, period: q.period, from: q.from, to: q.to, style: q.style, limit: q.limit ?? 12, track: q.track, narrative: narrativeChoices(q), zone: zoneOf(req.ctx, turn.user) });
       const title = `${report.track === 'fitrep' ? 'FITREP' : 'JEPES'} input`;
       figuresHold(report.narrative, q.narrative, report.casework, q.own_figures === '1');
       await spool.write(await renderReportPdf({

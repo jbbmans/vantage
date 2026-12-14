@@ -3,7 +3,28 @@ import { isTimeZone } from '../../shared/schemas.ts';
 
 /**
  * Whose calendar decides "today". A person may set their own timezone; a reserve unit's Marines live in every US
- * zone, and an instance has one. Without a setting, the instance's timezone is everyone's.
+ * zone, and an instance has one. Without a setting, the zone of the device the request came from: the page counts its
+ * days there, so the server counts the same ones. With neither (a scheduled email, a script), the instance's.
  */
-export const zoneOf = (ctx: AppContext, user?: { timezone?: string | null } | null): string =>
-  user?.timezone && isTimeZone(user.timezone) ? user.timezone : ctx.config.timezone;
+export const zoneOf = (ctx: AppContext, user?: { timezone?: string | null; deviceZone?: string | null } | null): string =>
+  user?.timezone && isTimeZone(user.timezone) ? user.timezone
+    : user?.deviceZone && isTimeZone(user.deviceZone) ? user.deviceZone
+      : ctx.config.timezone;
+
+// A zone's name as the IANA database writes it ("America/Chicago", "Etc/GMT+5", "UTC"): no offsets, nothing longer.
+const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]{0,30}(?:\/[A-Za-z0-9_+-]{1,30}){0,2}$/;
+const checked = new Map<string, boolean>();
+
+/**
+ * The zone a request says its page is in (the x-vantage-zone header), when it names one that exists; otherwise null.
+ * Names only, so the zones the server keeps a clock for stay the few hundred the database has.
+ */
+export function requestZone(header: string | undefined): string | null {
+  if (!header || !ZONE_NAME.test(header)) return null;
+  let ok = checked.get(header);
+  if (ok === undefined) {
+    ok = isTimeZone(header);
+    if (checked.size < 2000) checked.set(header, ok);
+  }
+  return ok ? header : null;
+}

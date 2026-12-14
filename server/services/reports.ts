@@ -61,8 +61,10 @@ export const REPORT_ACTIVITY_COLUMNS = [
   'quantity', 'unit_label', 'dollar_amount', 'dollar_type', 'result', 'organization', 'system', 'status',
 ] as const;
 
-export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; style?: BulletStyle; limit?: number; track?: Track | null; narrative?: NarrativeChoices }): Report {
-  const { from, to, label } = periodBounds(opts.period, opts.from, opts.to, ctx.config.timezone);
+export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; style?: BulletStyle; limit?: number; track?: Track | null; narrative?: NarrativeChoices; zone?: string }): Report {
+  // The reader's calendar (zoneOf), as their screen counts "This quarter" and today.
+  const zone = opts.zone || ctx.config.timezone;
+  const { from, to, label } = periodBounds(opts.period, opts.from, opts.to, zone);
   const person = personOf(ctx, opts.userId);
   const track: Track = opts.track || trackForGrade(person?.rank_grade);
   // Another Marine's report reads every unit of theirs it was drawn for (the anchor alone when none are named).
@@ -79,7 +81,7 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
   // The narrative reads areas by name as the package does (groupByAreas): a Sgt's JEPES-named entries are FITREP ones.
   const onTrack = activities.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area as string | null, cfg.areas) }));
   // Credit from the case histories in the same days; for a leader's view, only work shared with the units read.
-  const casework = caseworkFor(ctx, opts.userId, { from, to, timezone: ctx.config.timezone }, unitIds.length ? unitIds : null);
+  const casework = caseworkFor(ctx, opts.userId, { from, to, timezone: zone }, unitIds.length ? unitIds : null);
   // The last quarter of the period counts as recent.
   const span = Date.parse(to) - Date.parse(from);
   const recentFrom = Number.isFinite(span) && span > 0 ? new Date(Date.parse(from) + span * 0.75).toISOString().slice(0, 10) : null;
@@ -103,6 +105,6 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
     subject: `${person?.rank_abbr || ''} ${person?.first_name || ''} ${person?.last_name || ''}`.replace(/\s+/g, ' ').trim(),
     narrative, casework, recentFrom, pkg, metrics, metricsConfig, activities, awards, trainings, worksheet,
     counts: { activities: activities.length, awards: awards.length, trainingHours: trainings.reduce((n, t) => n + (Number(t.hours) || 0), 0) },
-    generatedAt: zonedDay(ctx.config.timezone),
+    generatedAt: zonedDay(zone),
   };
 }

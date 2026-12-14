@@ -306,8 +306,9 @@ export function metricContributors(ctx: AppContext, user: SessionUser, scope: Sc
   return { count: all.length, value, records: all.slice(0, DRILL_LIMIT) };
 }
 
-export function defaultPeriod(ctx: AppContext): { from: string; to: string } {
-  const today = zonedDay(ctx.config.timezone);
+/** The fiscal year to date, on the reader's calendar when one is given (zoneOf). */
+export function defaultPeriod(ctx: AppContext, zone = ctx.config.timezone): { from: string; to: string } {
+  const today = zonedDay(zone);
   const [year, month] = today.split('-').map(Number);
   const fyStart = month >= 10 ? year : year - 1;
   return { from: `${fyStart}-10-01`, to: today };

@@ -10,8 +10,10 @@ import type { AnalysisReport } from '../../shared/api/misc.ts';
 
 export type { AnalysisReport };
 
-export function buildAnalysisReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; track?: Track | null }): AnalysisReport {
-  const bounds = periodBounds(opts.period, opts.from, opts.to, ctx.config.timezone);
+export function buildAnalysisReport(ctx: AppContext, opts: { userId: string; unitId?: string | null; unitIds?: string[]; period: string; from?: string | null; to?: string | null; track?: Track | null; zone?: string }): AnalysisReport {
+  // The reader's calendar (zoneOf), as their screen counts "This quarter" and today.
+  const zone = opts.zone || ctx.config.timezone;
+  const bounds = periodBounds(opts.period, opts.from, opts.to, zone);
   const cur = { start: new Date(`${bounds.from}T00:00:00`), end: new Date(`${bounds.to}T23:59:59`) };
   const prev = previousRange(cur);
   const prior = { from: isoDay(prev.start), to: isoDay(prev.end), label: `${formatDTG(prev.start)} to ${formatDTG(prev.end)}` };
@@ -33,7 +35,7 @@ export function buildAnalysisReport(ctx: AppContext, opts: { userId: string; uni
   const goals = withGoalProgress(ctx, ctx.db.prepare(`SELECT * FROM goals WHERE ${goalWhere} AND deleted_at IS NULL AND (period_end IS NULL OR period_end >= ?) AND (period_start IS NULL OR period_start <= ?) ORDER BY updated_at DESC LIMIT 50`).all(...goalParams, bounds.from, bounds.to) as never[]) as Array<Record<string, unknown>>;
   const profile = unitIds.length ? null : (ctx.db.prepare('SELECT * FROM readiness WHERE user_id = ?').get(opts.userId) as Record<string, unknown> | undefined) || {};
   const named = reportUnits(ctx, unitIds);
-  const today = isoDay(zonedNow(ctx.config.timezone));
+  const today = isoDay(zonedNow(zone));
   const analysis = buildAnalysis({
     activities: activities as never, period: { from: bounds.from, to: bounds.to, label: bounds.label }, prior, today, areas: areasFor(track), track, metrics: ctx.runtime.metrics,
     goals: goals as never, trainings, awards, counselings, profile,

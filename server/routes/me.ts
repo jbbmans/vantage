@@ -59,7 +59,7 @@ meRouter.get('/', wrap((req, res) => {
   let prefs = {};
   try { prefs = JSON.parse(req.user.prefs || '{}'); } catch {}
   // The EDIPI goes out as where it comes from and its last four digits, never whole: the page needs no more (ADR-0033).
-  const { prefs: _p, edipi: card, form_edipi: typed, form_edipi_at: _fa, ...user } = req.user as typeof req.user & { edipi?: string | null; form_edipi?: string | null; form_edipi_at?: string | null };
+  const { prefs: _p, edipi: card, form_edipi: typed, form_edipi_at: _fa, deviceZone: _dz, ...user } = req.user as typeof req.user & { edipi?: string | null; form_edipi?: string | null; form_edipi_at?: string | null };
   const edipiOnFile = card ? { source: 'account' as const, last4: card.slice(-4) } : typed ? { source: 'typed' as const, last4: typed.slice(-4) } : null;
   // How this person can confirm it is them for a sensitive change: their password where one is set and accepted here,
   // their card where one is linked (ADR-0009). Neither means signing in again, which confirms it too.

@@ -1,5 +1,6 @@
 import { CUSTOM_PERIOD, isPeriodChoice, presetDays, rangeProblems, type PeriodChoice, type RangeProblem } from '../../shared/dateRange.ts';
 import { DEFAULT_PERIOD, dayKey } from '../../shared/metrics.ts';
+import { calendarNow } from './calendar.ts';
 
 /**
  * A page's period in its address (ADR-0038): `period` names a preset, or `custom` with `from` and `to`. Reading and
@@ -67,7 +68,7 @@ export function periodQuery(state: Pick<PeriodState, 'period' | 'from' | 'to' | 
  * The days a period covers on the page's own clock, for a list the page filters itself or a request that takes days:
  * the custom range, a preset's days, or null for All time.
  */
-export function periodDays(state: Pick<PeriodState, 'period' | 'from' | 'to' | 'custom'>, ref = new Date()): { from: string; to: string } | null {
+export function periodDays(state: Pick<PeriodState, 'period' | 'from' | 'to' | 'custom'>, ref = calendarNow()): { from: string; to: string } | null {
   if (state.custom) return { from: state.from, to: state.to };
   if (state.period === 'all') return null;
   return presetDays(state.period, ref);
@@ -77,7 +78,7 @@ export function periodDays(state: Pick<PeriodState, 'period' | 'from' | 'to' | '
  * What /api/metrics is asked for: the period's days, so a figure's contributors name them, or All time by name, which
  * no span of days covers.
  */
-export function metricsPeriod(state: Pick<PeriodState, 'period' | 'from' | 'to' | 'custom'>, ref = new Date()): { period?: string; from?: string; to?: string } {
+export function metricsPeriod(state: Pick<PeriodState, 'period' | 'from' | 'to' | 'custom'>, ref = calendarNow()): { period?: string; from?: string; to?: string } {
   return periodDays(state, ref) ?? { period: 'all' };
 }
 
@@ -148,13 +149,13 @@ export function writeWindow(params: URLSearchParams, next: WindowSelection, { ke
 }
 
 /** The last `days` calendar days on the page's own clock, today included: "Last year" is 365 of them. */
-export function lastDays(days: number | string, ref = new Date()): { from: string; to: string } {
+export function lastDays(days: number | string, ref = calendarNow()): { from: string; to: string } {
   const from = new Date(ref);
   from.setDate(from.getDate() - (Number(days) - 1));
   return { from: dayKey(from), to: dayKey(ref) };
 }
 
-export function windowDays(state: Pick<WindowState, 'period' | 'from' | 'to' | 'custom'>, ref = new Date()): { from: string; to: string } {
+export function windowDays(state: Pick<WindowState, 'period' | 'from' | 'to' | 'custom'>, ref = calendarNow()): { from: string; to: string } {
   return state.custom ? { from: state.from, to: state.to } : lastDays(state.period, ref);
 }
 
@@ -163,6 +164,6 @@ export function windowDays(state: Pick<WindowState, 'period' | 'from' | 'to' | '
  * saves them as dates; a preset's days alone, so the library labels them as the link's days and saves the rolling period
  * they match (ADR-0028).
  */
-export function windowLink(state: Pick<WindowState, 'period' | 'from' | 'to' | 'custom'>, ref = new Date()): { period?: string; from: string; to: string } {
+export function windowLink(state: Pick<WindowState, 'period' | 'from' | 'to' | 'custom'>, ref = calendarNow()): { period?: string; from: string; to: string } {
   return state.custom ? { period: CUSTOM_PERIOD, from: state.from, to: state.to } : lastDays(state.period, ref);
 }

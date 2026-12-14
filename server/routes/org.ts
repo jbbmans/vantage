@@ -108,7 +108,7 @@ orgRouter.get('/units/:unitId/dashboard', wrap((req, res) => {
   // member records, as the analytics and /metrics decide.
   const reach = readableSubtree(req.ctx, scope, unitId);
   audit(req.ctx, { actor_id: req.user.id, action: 'view_unit_dashboard', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${from}..${to}`, ip: clientIp(req) });
-  res.json(unitDashboard(req.ctx, unitId, from, to, reach) satisfies UnitDashboard);
+  res.json(unitDashboard(req.ctx, unitId, from, to, reach, zoneOf(req.ctx, req.user)) satisfies UnitDashboard);
 }));
 
 /**

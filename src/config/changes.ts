@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Your today, wherever you are',
+    items: [
+      'With no time zone chosen in your profile, Vantage now counts your days where your device is, on every page and in every report and PDF. Work you log late in the evening no longer drops out of “this month” or the last 30 days because the unit’s clock had already turned to tomorrow.',
+      'A time zone you choose in your profile decides your days everywhere, even on a device in another zone. The weekly email still follows the unit’s zone unless you choose one.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Put a setting back from its history',
     items: [
       'In the Unit Manager console and the Vantage Administrator console, a change in a setting’s history now offers Put back, to whoever may change that setting. It returns the setting to what it held before that change.',
