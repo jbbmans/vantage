@@ -171,6 +171,10 @@ the pages under Administration that repeat console sections (roles, units, invit
 Statistics and the unit dashboard, which overlap; Goals beside the career plan's steps; Correspondence; the résumé
 form. Nothing is removed until its list is approved. User-facing words are reviewed in the same pass.
 
+**Audited** (`docs/product/FEATURE_AUDIT.md`): each candidate with who reaches it, what it overlaps, everything that
+depends on it and a proposal, waiting for approval. The usage figures could not tell several candidates apart from the
+pages beside them; each now has a surface of its own (`shared/usageSurfaces.ts`), to be read after 30 days.
+
 ### 6. The manual
 
 **Plan:** one manual, written in the repository, shown in the application under Help and drawn as a PDF by the

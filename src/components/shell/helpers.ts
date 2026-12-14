@@ -17,22 +17,8 @@ export function placeOf(pathname: string): { title: string; detail: string; grou
 /** A plain click follows a link here; a click that opens a new tab or window leaves this page as it is. */
 export const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-export function surfaceOf(pathname: string, search: string): string {
-  const under = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
-  if (under('/work/correspondence')) return 'correspondence';
-  if (under('/work/tasks') || under('/work/projects')) return 'tasks';
-  if (under('/work')) return 'queue';
-  if (under('/reports/analysis')) return 'reports';
-  if (under('/reports')) return 'studio';
-  if (under('/career/readiness')) return 'readiness';
-  if (under('/reference')) { const tab = new URLSearchParams(search).get('tab'); return tab === 'diagnose' || !tab ? 'diagnose' : 'reference'; }
-  const map: Record<string, string> = {
-    '': 'dashboard', records: 'records', record: 'records', goals: 'goals', career: 'career',
-    maradmins: 'maradmins', team: 'team', settings: 'settings', operator: 'operator', console: 'operator', admin: 'operator', help: 'help', support: 'help',
-    notifications: 'notifications',
-  };
-  return map[pathname.split('/')[1] || ''] || 'dashboard';
-}
+// Where a page view is counted on the Usage page: one mapping with the server's list (shared/usageSurfaces.ts).
+export { surfaceOf } from '../../../shared/usageSurfaces';
 
 // The sidebar's quiet grey beside the white page, edged by a hairline.
 export const railBackground = 'bg-rail';

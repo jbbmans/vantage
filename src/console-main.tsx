@@ -11,7 +11,7 @@ import './styles/login-premium.css';
 // online only, with no service worker.
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ErrorBoundary full>
+    <ErrorBoundary full surface={() => 'operator'}>
       <QueryClientProvider client={queryClient}>
         <ConsoleApp />
       </QueryClientProvider>

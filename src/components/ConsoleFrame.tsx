@@ -171,7 +171,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
         {banner}
 
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-16 pt-7 outline-none sm:px-6 lg:px-10 lg:pt-10"><div className="page">
-          <ErrorBoundary resetKey={location.pathname}>
+          <ErrorBoundary resetKey={location.pathname} surface={() => 'operator'}>
             <Routes>
               {shown.map((s) => (
                 <Route key={s.path} path={to(s)} element={(

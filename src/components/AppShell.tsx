@@ -194,7 +194,7 @@ function Shell() {
             {updateReady && <UpdateNotice />}
             {identity && <AnnouncementBanner variant="app" />}
             <SectionStrip {...nav} />
-            <ErrorBoundary resetKey={location.pathname + location.search}><div key={location.pathname} className="animate-fade-up"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
+            <ErrorBoundary resetKey={location.pathname + location.search} surface={surfaceOf}><div key={location.pathname} className="animate-fade-up"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
             {/* Room to scroll the foot of a page out from under an open tutorial (--tutorial is its height, TutorialPanel). */}
             <div aria-hidden className="no-print h-[var(--tutorial,0px)]" />
           </main>
