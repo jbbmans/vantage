@@ -52,7 +52,7 @@ function basisFrom(v: unknown): Basis | null {
 
 /** What was kept, field by field, so a value of the wrong shape falls back to the default instead of breaking the page. */
 function choicesFrom(raw: string | null): NarrativeChoices {
-  let saved: Record<string, unknown> | null = null;
+  let saved: Record<string, unknown> | null;
   try { saved = JSON.parse(raw || 'null'); } catch { saved = null; }
   if (!saved || typeof saved !== 'object') return EMPTY;
   return {

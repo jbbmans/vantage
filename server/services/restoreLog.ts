@@ -54,7 +54,7 @@ export function markRestoreAudited(db: Db, id: string) {
 
 export function chainPoint(db: Db): ChainPoint {
   const last = db.prepare('SELECT seq, entry_hash, at FROM audit_log ORDER BY seq DESC LIMIT 1').get() as { seq: number; entry_hash: string; at: string } | undefined;
-  let count = 0;
+  let count: number;
   try { count = Number((JSON.parse(metaGet(db, 'audit_head') || '{}') as { count?: number }).count ?? 0); } catch { count = 0; }
   return {
     seq: last?.seq ?? null, hash: last?.entry_hash ?? null, at: last?.at ?? null, count,

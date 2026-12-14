@@ -47,7 +47,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
     const res = await fetch(base + path, { method, headers, body: opts.raw ? new Uint8Array(opts.raw) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
     if (opts.binary) { const buffer = Buffer.from(await res.arrayBuffer()); return { status: res.status, body: null, headers: res.headers, text: '', buffer }; }
     const text = await res.text();
-    let body: any = null;
+    let body: any;
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
     return { status: res.status, body, headers: res.headers, text };
   };

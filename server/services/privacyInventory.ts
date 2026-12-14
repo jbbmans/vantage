@@ -956,7 +956,7 @@ export function buildInventory(ctx: AppContext, orgId?: string): Inventory {
     if (columns.some((c) => SENSITIVE.includes(c.category as PiiCategory))) piiTables += 1;
 
     const schedule = schedules.get(table);
-    let rows = 0;
+    let rows: number;
     try { rows = countRows(table, live); } catch { rows = -1; }
 
     out.push({

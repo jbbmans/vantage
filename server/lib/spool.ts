@@ -131,7 +131,7 @@ function ownerStopped(name: string): boolean {
  */
 export function sweepSpools(olderThanMs = 60 * 60_000, root = tmpdir()): number {
   let removed = 0;
-  let names: string[] = [];
+  let names: string[];
   try { names = readdirSync(root); } catch { return 0; }
   for (const name of names) {
     if (!name.startsWith(SPOOL_PREFIX)) continue;

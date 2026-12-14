@@ -203,7 +203,7 @@ function walkChain(db: Db, chainKey: string, walk: string): ChainCheck {
   // A broken chain still reports how many entries the log holds, as it always has.
   if (broken) return { ok: false, count: (db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n, reason: `audit entry ${broken} does not match the chain` };
   // A head that is not the object the chain writes (damaged, or written by hand) is one the chain does not match.
-  let parsed: unknown = null;
+  let parsed: unknown;
   try { parsed = JSON.parse(String(metaGet(db, 'audit_head') || '{"hash":"","count":0,"mac":""}')); } catch { parsed = null; }
   if (!parsed || typeof parsed !== 'object') return { ok: false, count, reason: 'audit head cannot be read' };
   const head = parsed as { hash: string; count: number; mac?: string };

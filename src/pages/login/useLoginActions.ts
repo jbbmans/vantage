@@ -87,7 +87,7 @@ export function useLoginActions({
     try {
       response = await startAuthentication({ optionsJSON: options });
     } catch (e) {
-      throw new Error((e as Error).name === 'NotAllowedError' ? 'Passkey prompt was cancelled.' : (e as Error).message);
+      throw new Error((e as Error).name === 'NotAllowedError' ? 'Passkey prompt was cancelled.' : (e as Error).message, { cause: e });
     }
     await api.passkeyVerify(key, response);
     finish();

@@ -201,7 +201,7 @@ export function checkTrailOf(db: Database.Database, config: Pick<AppConfig, 'sec
   // Entries with neither a chain key nor a head to check them against: whatever they say, nothing shows they were not
   // changed. Case seals do not help, since they are sealed with the chain key that is missing.
   const unchained = (): TrailCheck => ({ trail: { ok: false, count: 0, reason: 'no chain key or audit head' }, fault: { fault: 'trail_broken', message: `Its audit trail does not verify: it holds ${entries} entries but no chain key or head to check them against.` } });
-  let keyed = true;
+  let keyed: boolean;
   try { keyed = Boolean(db.prepare("SELECT 1 FROM meta WHERE key IN ('chain_key', 'audit_head')").get()); } catch { keyed = true; }
   if (entries && !keyed) return unchained();
   let opened: ReturnType<typeof readChainKey>;
