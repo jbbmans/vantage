@@ -27,6 +27,8 @@ import { notify } from '../services/notifications.ts';
 import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
 import { membershipHistory } from '../services/membership.ts';
 import { latestChanges, settingHistory } from '../services/settingHistory.ts';
+import { restoreOrgSetting } from '../services/settingRestore.ts';
+import type { SettingRestored } from '../../shared/settings.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
 import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
@@ -144,6 +146,14 @@ orgsRouter.get('/:orgId/settings/history', inOrg('org.view'), wrap((req, res) =>
 orgsRouter.get('/:orgId/settings/latest', inOrg('org.view'), wrap((req, res) => {
   const { settings } = parse(latestSettingsQuery, req.query);
   res.json({ latest: latestChanges(req.ctx, 'org', orgOf(req).id, settings.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40)) } satisfies LatestChanges);
+}));
+// A setting put back to what it held before one change in its history (ADR-0074). Who may is the setting's own rule:
+// the name for Unit Managers, Vantage access for Lead Unit Managers, work and reports for those who configure them.
+orgsRouter.post('/:orgId/settings/restore', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
+  const { change_id } = parse(z.object({ change_id: z.number().int().positive() }), req.body);
+  const scope = scopeFor(req.ctx, req.user, req);
+  const org = orgOf(req);
+  res.json(restoreOrgSetting(req.ctx, req.user, org.id, change_id, (p) => orgCan(scope, p as OrgPermission, org.id), ip(req)) satisfies SettingRestored);
 }));
 
 // The Unit Instance's own announcements (ADR-0053): shown in the app to its members and in this console, from a start

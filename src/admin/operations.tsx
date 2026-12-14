@@ -291,12 +291,12 @@ export function FeatureFlags() {
                 {flag.reaches && <p>Reaches {flag.reaches.destination}, {REACH[flag.reaches.mcen]}.</p>}
                 <p>{flag.changedAt ? `Last changed ${timeAgo(flag.changedAt)}${flag.changedBy ? ` by ${flag.changedBy}` : ''}.` : 'Not changed from the console.'}{flag.settings.length ? <> Default from <span className="mono">{flag.settings.join(', ')}</span>.</> : null}</p>
               </div>
-              <div className="pl-1"><HistoryDisclosure subject={flag.label} {...platformHistory({ setting: flag.key })} /></div>
+              <div className="pl-1"><HistoryDisclosure subject={flag.label} {...platformHistory({ setting: flag.key }, can)} /></div>
               {flag.key === 'selfServiceUnits' && flag.on && (
                 <div className="mt-2 flex flex-wrap items-end gap-2 pl-1">
                   <Field label="Unit Instances one person may start"><Input inputMode="numeric" className="w-24" disabled={!editable} value={limit ?? String(data.selfServiceUnitLimit)} onChange={(e) => setLimit(e.target.value.replace(/\D/g, '').slice(0, 3))} /></Field>
                   {editable && limit !== null && Number(limit) !== data.selfServiceUnitLimit && <Button size="sm" variant="primary" loading={busy} onClick={async () => { await apply({ selfServiceUnitLimit: Number(limit) || 0 }, 'Limit saved.'); setLimit(null); refetch(); }}>Save limit</Button>}
-                  <HistoryDisclosure subject="Unit Instances one person may start" {...platformHistory({ setting: 'selfServiceUnitLimit' })} />
+                  <HistoryDisclosure subject="Unit Instances one person may start" {...platformHistory({ setting: 'selfServiceUnitLimit' }, can)} />
                 </div>
               )}
             </li>

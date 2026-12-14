@@ -14,7 +14,7 @@ import type { AiOperatorStatus } from '../../../shared/api/misc';
 import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { CatalogEntries, CourseSourceRecord, CourseSources } from '../../../shared/courses';
 import type { UnitManagerRole } from '../../../shared/permissions';
-import type { RuntimeSettings, SettingHistoryPage } from '../../../shared/settings';
+import type { RuntimeSettings, SettingHistoryPage, SettingRestored } from '../../../shared/settings';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
@@ -48,6 +48,8 @@ export const platformFlags = () => api.get<FlagReport>('/platform/flags');
 // Each setting's history, operational limits, announcements and maintenance planned ahead (ADR-0053).
 export const platformSettingHistory = (q: SettingHistoryFilter = {}) => api.get<SettingHistoryPage>(`/platform/settings/history?${qs(historyQuery(q))}`);
 export const platformLatestChanges = (settings: readonly string[]) => api.get<LatestChanges>(`/platform/settings/latest?${qs({ settings: settings.join(',') })}`);
+/** Puts a service setting back to what it held before this change in its history (ADR-0074). */
+export const platformRestoreSetting = (changeId: number) => api.post<SettingRestored>('/platform/settings/restore', { change_id: changeId });
 export const platformLimits = () => api.get<LimitsView>('/platform/limits');
 export const platformSetLimit = (key: string, value: number | null, approvalId?: string) => api.put<LimitChanged>(`/platform/limits/${enc(key)}`, { value, ...(approvalId ? { approvalId } : {}) });
 export const platformAskLimit = (key: string, value: number | null, reason: string) => api.post<LimitApprovalAnswer>(`/platform/limits/${enc(key)}/approvals`, { value, reason });
