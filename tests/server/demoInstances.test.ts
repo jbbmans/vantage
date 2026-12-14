@@ -1,0 +1,177 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startApp, type TestApp, PASSWORD } from './helpers.ts';
+import { endExpiredDemoAccess } from '../../server/services/demoInstances.ts';
+import type { DemoInstance, DemoPeopleAdded } from '../../shared/demoInstances.ts';
+
+/**
+ * Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records; ordinary accounts a Vantage
+ * Administrator adds to it in one step, each until a date; a fresh copy; and activity as counts. The people added see the
+ * demonstration and nothing else, its invented people never sign in, and nothing is ever deleted from a trail.
+ */
+
+type Person = { token: string; id: string };
+let app: TestApp;
+let op: Person;
+let admin: Person;
+let support: Person;
+const H = { 'x-vantage-client': '1' };
+const get = (token: string, path: string) => app.call('GET', path, { token });
+const post = (token: string, path: string, body: unknown = {}) => app.call('POST', path, { token, body });
+const del = (token: string, path: string) => app.call('DELETE', path, { token });
+const login = async (username: string, password: string) => app.call('POST', '/api/auth/login', { body: { username, password }, headers: H });
+const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id, category, subject_id FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1').get(action) as
+  { actor_id: string | null; detail: string | null; org_id: string | null; category: string; subject_id: string | null } | undefined;
+const count = (sql: string, ...args: unknown[]) => (app.ctx.db.prepare(sql).get(...args) as { n: number }).n;
+const addPeople = (token: string, orgId: string, body: unknown) => post(token, `/api/platform/demo-instances/${orgId}/people`, body);
+const person = (first: string, last: string, email: string, rank: string | null = null) => ({ first_name: first, last_name: last, email, rank });
+
+async function staffMember(username: string, role: 'admin' | 'support') {
+  const p = await app.register(username);
+  app.ctx.db.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(p.id);
+  const granted = await post(op.token, '/api/platform/staff', { user_id: p.id, role });
+  assert.equal(granted.status, 201, JSON.stringify(granted.body));
+  app.ctx.db.prepare('UPDATE users SET totp_enabled = 0 WHERE id = ?').run(p.id);
+  return { id: p.id, token: (await app.login(username)).body.token as string };
+}
+
+/** Signs in with a temporary password and sets one of their own, as a new account must first. */
+async function firstSignIn(username: string, temporary: string): Promise<string> {
+  const first = await login(username, temporary);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.mustChangePassword, true, 'a temporary password is changed at first sign-in');
+  const changed = await post(first.body.token, '/api/me/password', { current_password: temporary, new_password: PASSWORD });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  const again = await login(username, PASSWORD);
+  assert.equal(again.status, 200);
+  return again.body.token as string;
+}
+
+let demo: DemoInstance;
+
+before(async () => {
+  app = await startApp({ VANTAGE_REGISTRATIONS_PER_15_MINUTES: '100' });
+  op = await app.setupOperator();
+  admin = await staffMember('diadmin', 'admin');
+  support = await staffMember('disupport', 'support');
+});
+after(async () => { await app.close(); });
+
+test('a Vantage Administrator makes a demonstration instance of invented people and work; its invented people never sign in', async () => {
+  const made = await post(admin.token, '/api/platform/demo-instances', {});
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  demo = made.body as DemoInstance;
+  assert.match(demo.orgId, /^DEMO-[0-9A-F]{6}$/);
+  assert.equal(demo.name, 'G-8 Budget Execution (demonstration)');
+  assert.equal(demo.invented, 6);
+  assert.deepEqual(demo.people, []);
+  assert.deepEqual((await get(admin.token, '/api/platform/demo-instances')).body.instances.map((i: DemoInstance) => i.orgId), [demo.orgId]);
+  assert.equal((await get(admin.token, `/api/platform/orgs/${demo.orgId}`)).body.organization.status, 'active', 'a Unit Instance like any other');
+  assert.ok(count('SELECT COUNT(*) AS n FROM work_items w JOIN units u ON u.id = w.unit_id WHERE u.org_id = ?', demo.orgId) > 5, 'with invented work to show');
+  const invented = app.ctx.db.prepare("SELECT u.username FROM demo_people p JOIN users u ON u.id = p.user_id WHERE p.org_id = ? AND p.kind = 'invented'").all(demo.orgId) as Array<{ username: string }>;
+  assert.equal(invented.length, 6);
+  for (const { username } of invented) assert.equal((await login(username, PASSWORD)).status, 401, `${username} never signs in`);
+  const trail = lastAudit('demo_instance_created')!;
+  assert.deepEqual([trail.actor_id, trail.org_id, trail.category], [admin.id, demo.orgId, 'enterprise']);
+});
+
+test('adding a person makes an ordinary account with a temporary password, and they see the demonstration and nothing else', async () => {
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Pat', 'Lee', 'Pat.Lee@Example.mil', 'Capt')], access: 'manager_and_leader', days: 30 });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const { added, instance } = r.body as DemoPeopleAdded;
+  assert.equal(added.length, 1);
+  assert.deepEqual([added[0].username, added[0].existed], ['pat.lee', false]);
+  assert.match(added[0].password!, /^[a-z]+-[a-z]+-[a-z]+-\d{4}$/, 'a temporary passphrase, shown this once');
+  assert.deepEqual(instance.people.map((p) => [p.name, p.access, p.email]), [['Pat Lee', 'manager_and_leader', 'pat.lee@example.mil']]);
+  const until = Date.parse(instance.people[0].until!);
+  assert.ok(Math.abs(until - (Date.now() + 30 * 86_400_000)) < 120_000, 'until the date asked');
+  assert.match(lastAudit('demo_person_added')!.detail!, /^new account pat\.lee; manager_and_leader until \d{4}-\d{2}-\d{2}$/);
+  assert.equal(count('SELECT COUNT(*) AS n FROM audit_log WHERE detail LIKE ?', `%${added[0].password}%`), 0, 'the password is in no trail');
+
+  const token = await firstSignIn('pat.lee', added[0].password!);
+  assert.equal((await get(token, `/api/orgs/${demo.orgId}/overview`)).status, 200, 'the Unit Manager console of the demonstration');
+  assert.equal((await get(token, '/api/orgs/G8/overview')).status, 404, 'and no other Unit Instance');
+  assert.equal((await get(token, '/api/platform/orgs')).status, 403, 'nor anything of the service');
+  assert.equal(count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id <> ?', added[0].userId, demo.orgId), 0);
+});
+
+test('an account that exists is added as it is, without a new password, and is told', async () => {
+  const known = await app.register('dimarine', { email: 'di.marine@example.mil' });
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Di', 'Marine', 'DI.MARINE@example.mil')], access: 'member' });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const [one] = (r.body as DemoPeopleAdded).added;
+  assert.deepEqual([one.userId, one.existed, one.password, one.username], [known.id, true, null, 'dimarine']);
+  assert.equal(count("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND title LIKE 'You were added to %'", known.id), 1);
+  assert.equal((await login('dimarine', PASSWORD)).status, 200, 'their own password still works');
+  assert.equal(count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ?', known.id), 0, 'a member holds no Unit Instance role');
+  assert.equal(count('SELECT COUNT(*) AS n FROM unit_members m JOIN units u ON u.id = m.unit_id WHERE m.user_id = ? AND u.org_id = ?', known.id, demo.orgId), 1);
+});
+
+test('only into a demonstration instance, by whoever manages Unit Instances, with the checks a form needs', async () => {
+  const one = { people: [person('Sam', 'Ortiz', 'sam.ortiz@example.mil')], access: 'member' };
+  assert.equal((await addPeople(admin.token, 'G8', one)).status, 404, 'a real Unit Instance takes nobody this way');
+  assert.equal((await addPeople(support.token, demo.orgId, one)).status, 403, 'support does not manage Unit Instances');
+  assert.equal((await post(support.token, '/api/platform/demo-instances', {})).status, 403);
+  for (const [body, why] of [
+    [{ people: [person('Sam', 'Ortiz', 'not-an-email')], access: 'member' }, 'an email address'],
+    [{ people: [person('', 'Ortiz', 'x@example.mil')], access: 'member' }, 'a name'],
+    [{ people: [person('A', 'B', 'dup@example.mil'), person('C', 'D', 'DUP@example.mil')], access: 'member' }, 'once each'],
+    [{ people: [person('Sam', 'Ortiz', 'sam.ortiz@example.mil', 'Admiral of the Fleet')], access: 'member' }, 'a known rank'],
+    [{ people: [person('Sam', 'Ortiz', 'sam.ortiz@example.mil')], access: 'member', days: 0 }, 'a day at least'],
+    [{ people: [person('Sam', 'Ortiz', 'sam.ortiz@example.mil')], access: 'owner' }, 'a known access'],
+    [{ people: [], access: 'member' }, 'someone'],
+  ] as const) assert.equal((await addPeople(admin.token, demo.orgId, body)).status, 400, why);
+  assert.equal(count("SELECT COUNT(*) AS n FROM users WHERE email = 'sam.ortiz@example.mil'"), 0, 'nothing refused was made');
+});
+
+test('access ends when it is ended or on its date, and the account stays the person’s', async () => {
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Jo', 'Reyes', 'jo.reyes@example.mil'), person('Kim', 'Shaw', 'kim.shaw@example.mil')], access: 'manager_and_leader' });
+  const [jo, kim] = (r.body as DemoPeopleAdded).added;
+  const ended = await del(admin.token, `/api/platform/demo-instances/${demo.orgId}/people/${jo.userId}`);
+  assert.equal(ended.status, 200, JSON.stringify(ended.body));
+  assert.ok(!(ended.body as DemoInstance).people.some((p) => p.userId === jo.userId));
+  assert.equal(count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ?', jo.userId), 0);
+  assert.equal(count('SELECT COUNT(*) AS n FROM unit_members WHERE user_id = ?', jo.userId), 0);
+  assert.equal(count('SELECT COUNT(*) AS n FROM users WHERE id = ? AND active = 1', jo.userId), 1, 'the account stays');
+  assert.equal(lastAudit('demo_access_ended')!.subject_id, jo.userId);
+  assert.equal((await del(admin.token, `/api/platform/demo-instances/${demo.orgId}/people/${jo.userId}`)).status, 404);
+
+  app.ctx.db.prepare('UPDATE demo_people SET until = ? WHERE user_id = ?').run(new Date(Date.now() - 1000).toISOString(), kim.userId);
+  app.ctx.db.prepare('UPDATE org_roles SET expires_at = ? WHERE user_id = ?').run(new Date(Date.now() - 1000).toISOString(), kim.userId);
+  assert.equal(endExpiredDemoAccess(app.ctx), 1);
+  assert.equal(count('SELECT COUNT(*) AS n FROM unit_members WHERE user_id = ?', kim.userId), 0, 'its date came');
+  const expired = lastAudit('demo_access_expired')!;
+  assert.deepEqual([expired.actor_id, expired.subject_id, expired.org_id], [null, kim.userId, demo.orgId]);
+  assert.equal(endExpiredDemoAccess(app.ctx), 0, 'once');
+});
+
+test('activity is counts of actions and sign-ins, day by day, and nothing anyone wrote', async () => {
+  const r = await get(admin.token, `/api/platform/demo-instances/${demo.orgId}/activity`);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.days.length, 14);
+  const today = r.body.days.at(-1);
+  assert.equal(today.day, new Date().toISOString().slice(0, 10));
+  assert.ok(today.actions > 0 && today.signIns >= 1, JSON.stringify(today));
+  assert.deepEqual(Object.keys(today).sort(), ['actions', 'day', 'signIns']);
+  assert.equal((await get(admin.token, '/api/platform/demo-instances/G8/activity')).status, 404);
+});
+
+test('a fresh copy starts again from the invented data with the same people, and archives the old one whole', async () => {
+  const before = (await get(admin.token, '/api/platform/demo-instances')).body.instances[0] as DemoInstance;
+  const trailBefore = count('SELECT COUNT(*) AS n FROM audit_log');
+  const r = await post(admin.token, `/api/platform/demo-instances/${demo.orgId}/fresh-copy`);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const fresh = r.body as DemoInstance;
+  assert.notEqual(fresh.orgId, demo.orgId);
+  assert.equal(fresh.name, demo.name);
+  assert.deepEqual(fresh.people.map((p) => [p.userId, p.access]).sort(), before.people.map((p) => [p.userId, p.access]).sort(), 'the same people, with the same access');
+  assert.equal((await get(admin.token, `/api/platform/orgs/${demo.orgId}`)).body.organization.status, 'archived');
+  assert.deepEqual((await get(admin.token, '/api/platform/demo-instances')).body.instances.map((i: DemoInstance) => i.orgId), [fresh.orgId]);
+  assert.ok(count('SELECT COUNT(*) AS n FROM audit_log') > trailBefore, 'nothing was taken out of the trail');
+  const pat = fresh.people.find((p) => p.username === 'pat.lee')!;
+  assert.equal(count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id = ?', pat.userId, fresh.orgId), 1);
+  assert.equal(count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id = ?', pat.userId, demo.orgId), 0);
+  assert.equal((await addPeople(admin.token, demo.orgId, { people: [person('Al', 'Ng', 'al.ng@example.mil')], access: 'member' })).status, 404, 'the old one takes nobody');
+  assert.equal(lastAudit('demo_instance_refreshed')!.org_id, demo.orgId);
+  demo = fresh;
+});

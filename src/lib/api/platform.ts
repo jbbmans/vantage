@@ -15,6 +15,7 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { CatalogEntries, CourseSourceRecord, CourseSources } from '../../../shared/courses';
 import type { UnitManagerRole } from '../../../shared/permissions';
 import type { RuntimeSettings, SettingDraft, SettingDrafts, SettingHistoryPage, SettingRestored, SettingsPublished } from '../../../shared/settings';
+import type { DemoAccess, DemoActivity, DemoInstance, DemoInstances, DemoPeopleAdded, DemoPersonInput } from '../../../shared/demoInstances';
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
@@ -55,6 +56,13 @@ export const platformSettingDrafts = () => api.get<SettingDrafts>('/platform/set
 export const platformDraftSetting = (setting: string, value: unknown) => api.put<SettingDraft>(`/platform/settings/drafts/${enc(setting)}`, { value });
 export const platformDiscardDrafts = (setting?: string) => api.del<{ discarded: number }>(setting ? `/platform/settings/drafts/${enc(setting)}` : '/platform/settings/drafts');
 export const platformPublishDrafts = () => api.post<SettingsPublished>('/platform/settings/drafts/publish');
+// Demonstration instances (ADR-0076): invented people and work, and the people added to see it, each until a date.
+export const platformDemoInstances = () => api.get<DemoInstances>('/platform/demo-instances');
+export const platformCreateDemoInstance = (name?: string | null) => api.post<DemoInstance>('/platform/demo-instances', { name: name || null });
+export const platformAddDemoPeople = (orgId: string, body: { people: DemoPersonInput[]; access: DemoAccess; days: number }) => api.post<DemoPeopleAdded>(`/platform/demo-instances/${enc(orgId)}/people`, body);
+export const platformEndDemoAccess = (orgId: string, userId: string) => api.del<DemoInstance>(`/platform/demo-instances/${enc(orgId)}/people/${enc(userId)}`);
+export const platformFreshDemoCopy = (orgId: string) => api.post<DemoInstance>(`/platform/demo-instances/${enc(orgId)}/fresh-copy`);
+export const platformDemoActivity = (orgId: string) => api.get<DemoActivity>(`/platform/demo-instances/${enc(orgId)}/activity`);
 export const platformLimits = () => api.get<LimitsView>('/platform/limits');
 export const platformSetLimit = (key: string, value: number | null, approvalId?: string) => api.put<LimitChanged>(`/platform/limits/${enc(key)}`, { value, ...(approvalId ? { approvalId } : {}) });
 export const platformAskLimit = (key: string, value: number | null, reason: string) => api.post<LimitApprovalAnswer>(`/platform/limits/${enc(key)}/approvals`, { value, reason });

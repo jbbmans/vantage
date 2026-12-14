@@ -690,6 +690,12 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   in force together or none does; one whose setting changed since is refused. Each setting keeps its registry
   permission to draft, publish or discard it, and a security control is never drafted, so a draft never stands in for a
   second Vantage Administrator's approval.
+- **A demonstration holds nothing real** (ADR-0076). A demonstration instance is a Unit Instance, walled off from every
+  other as each is, holding the invented people, work and records it was made with; its invented people cannot sign in.
+  Only a holder of `platform.orgs` adds people to it, and only to a live demonstration: an ordinary account each, made
+  with a temporary password shown once and changed at first sign-in, with a role in the demonstration that ends on its
+  date. That role skips the wait for an account its granter made to sign in as its own, because everything it reads is
+  invented. A fresh copy archives the old instance; nothing is deleted from a trail, and no password is in one.
 - **Announcements carry no record.** A message, a start and an end. A Unit Instance's goes only to its members and the
   holders of a role there, never to the sign-in page or another Unit Instance. The read that shows them is a background
   read, so a page left open never keeps an idle session alive, and it stays open during maintenance.

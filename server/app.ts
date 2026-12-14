@@ -45,6 +45,7 @@ import { reportCenterRouter } from './routes/reportCenter.ts';
 import { errorReportsRouter } from './routes/errorReports.ts';
 import { platformRouter } from './routes/platform.ts';
 import { sweepExpiries, warnEndingAccess } from './services/access.ts';
+import { endExpiredDemoAccess } from './services/demoInstances.ts';
 import { orgsRouter } from './routes/orgs.ts';
 import { supportRouter, publicSupportRouter } from './routes/support.ts';
 import { pruneSessions, sessionCount } from './auth/sessions.ts';
@@ -610,6 +611,9 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
     // Time-bound authority ends on time: expired roles and Vantage access leave the tables and enter the audit trail.
     job('expiries', 'Expiry sweep', 60_000, () => {
       const r = sweepExpiries(ctx);
+      // Access to a demonstration instance ends on its date too (ADR-0076).
+      const demo = endExpiredDemoAccess(ctx);
+      if (demo) console.log(`${now()} expiry sweep: ${demo} demonstration accesses ended`);
       const warned = warnEndingAccess(ctx);
       if (r.accessExpired || r.unitRoles || r.orgRoles) console.log(`${now()} expiry sweep: ${r.accessExpired} access grants, ${r.unitRoles} unit roles, ${r.orgRoles} organization roles ended`);
       return `Ended ${plural(r.accessExpired, 'Vantage access grant')}, ${plural(r.unitRoles, 'unit role')} and ${plural(r.orgRoles, 'Unit Instance role')}; ${plural(r.accessLapsed, 'access request')} lapsed; ${warned} told their access ends soon.`;

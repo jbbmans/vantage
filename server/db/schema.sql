@@ -1081,6 +1081,33 @@ CREATE TABLE IF NOT EXISTS demo_workspaces (
 );
 CREATE INDEX IF NOT EXISTS idx_demo_workspaces_expiry ON demo_workspaces(expires_at);
 
+-- A demonstration instance (ADR-0076): a Unit Instance of invented people, work and records, for showing Vantage to
+-- people whose ordinary accounts a Vantage Administrator adds to it, each until a date. Like every Unit Instance it is
+-- walled off from the others; its invented people never sign in. A fresh copy archives it and starts another with the
+-- same people (replaced_by), so nothing is ever deleted from a trail.
+CREATE TABLE IF NOT EXISTS demo_instances (
+  org_id      TEXT PRIMARY KEY REFERENCES organizations(id),
+  created_by  TEXT REFERENCES users(id),
+  created_at  TEXT NOT NULL,
+  replaced_by TEXT REFERENCES organizations(id),
+  replaced_at TEXT
+);
+-- Who is in a demonstration instance: the invented people its data was made with, and the accounts added to see it,
+-- with the Unit Instance role they were given (role), whether they lead its top unit too (leads), and until when.
+CREATE TABLE IF NOT EXISTS demo_people (
+  org_id    TEXT NOT NULL REFERENCES demo_instances(org_id),
+  user_id   TEXT NOT NULL REFERENCES users(id),
+  kind      TEXT NOT NULL CHECK (kind IN ('invented', 'added')),
+  role      TEXT CHECK (role IS NULL OR role IN ('owner', 'admin')),
+  leads     INTEGER NOT NULL DEFAULT 0 CHECK (leads IN (0, 1)),
+  added_by  TEXT REFERENCES users(id),
+  added_at  TEXT NOT NULL,
+  until     TEXT,
+  ended_at  TEXT,
+  PRIMARY KEY (org_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_demo_people_user ON demo_people(user_id);
+
 CREATE TABLE IF NOT EXISTS work_events (
   id              TEXT PRIMARY KEY,
   work_item_id    TEXT NOT NULL REFERENCES work_items(id),

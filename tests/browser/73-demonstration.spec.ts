@@ -1,0 +1,82 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { ensureSetup, confirmSudoIfAsked, loginAs, unique, OPERATOR, PASSWORD } from './fixtures';
+
+/**
+ * Demonstration instances (ADR-0076): a Vantage Administrator makes one, adds a person in one step and hands over the
+ * sign-in details shown once; the person sees the demonstration and nothing else; access ends from the list. The page
+ * reads cleanly to assistive technology and fits a phone.
+ */
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+
+const H = { 'x-vantage-client': '1' };
+const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
+const toast = (page: Page, text: string | RegExp) => expect(page.getByRole('status').filter({ hasText: text }).first()).toBeVisible();
+async function axe(page: Page, where: string) {
+  await page.waitForLoadState('networkidle');
+  expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), where).toEqual([]);
+}
+
+test('a demonstration instance is made, a person is added in one step, sees only it, and their access is ended (ADR-0076)', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/admin/demo');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'Demonstration', level: 1 })).toBeVisible();
+  // The suite shares one server: make one only if none is there yet.
+  const make = page.getByRole('button', { name: 'Make a demonstration instance' });
+  if (await make.isVisible()) {
+    await make.click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Demonstration instance made.');
+  }
+  const form = page.getByRole('form', { name: 'Add people to the demonstration' });
+  await expect(form).toBeVisible();
+  await axe(page, '/admin/demo');
+
+  const email = `${unique('alex.morgan.')}@example.mil`;
+  await form.getByLabel('First name').fill('Alex');
+  await form.getByLabel('Last name').fill('Morgan');
+  await expect(form.getByRole('button', { name: 'Add this person' }), 'an email first').toBeDisabled();
+  await form.getByLabel('Email').fill(email);
+  await form.getByRole('button', { name: 'Add this person' }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, 'Added one person.');
+  const details = page.getByRole('list', { name: 'Sign-in details' });
+  await expect(details).toContainText('Alex Morgan');
+  const shown = await details.innerText();
+  const username = shown.match(/Username\s+(\S+)/)?.[1] ?? '';
+  const password = shown.match(/Temporary password\s+(\S+)/)?.[1] ?? '';
+  expect(username).toMatch(/^alex\.morgan\./);
+  expect(password).toMatch(/^[a-z]+-[a-z]+-[a-z]+-\d{4}$/);
+  await axe(page, 'the sign-in details shown once');
+
+  // The person, in a browser of their own: a temporary password changed first, then the demonstration and nothing else.
+  const demoId = ((await (await page.request.get('/api/platform/demo-instances', { headers: H })).json()).instances[0].orgId) as string;
+  const theirs = await browser.newContext();
+  try {
+    const first = await theirs.request.post('/api/auth/login', { headers: H, data: { username, password } });
+    expect((await first.json()).mustChangePassword).toBe(true);
+    expect((await theirs.request.post('/api/me/password', { headers: H, data: { current_password: password, new_password: PASSWORD } })).ok()).toBeTruthy();
+    expect((await theirs.request.post('/api/auth/login', { headers: H, data: { username, password: PASSWORD } })).ok()).toBeTruthy();
+    expect((await theirs.request.get(`/api/orgs/${demoId}/overview`, { headers: H })).status()).toBe(200);
+    expect((await theirs.request.get('/api/orgs/G8/overview', { headers: H })).status(), 'no other Unit Instance').toBe(404);
+  } finally {
+    await theirs.close();
+  }
+
+  await page.getByRole('button', { name: 'Done' }).click();
+  const people = page.getByRole('table', { name: 'People in the demonstration' });
+  await expect(people.getByRole('row').filter({ hasText: email })).toContainText('Lead Unit Manager and unit leader');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForLoadState('networkidle');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing scrolls sideways on a phone').toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await people.getByRole('button', { name: 'End access for Alex Morgan' }).click();
+  await page.getByRole('dialog', { name: 'End Alex Morgan’s access?' }).getByRole('button', { name: 'End access' }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, 'Access ended.');
+  await expect(people.getByRole('row').filter({ hasText: email })).toHaveCount(0);
+});
