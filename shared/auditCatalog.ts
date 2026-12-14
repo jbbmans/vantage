@@ -111,6 +111,8 @@ const UNIT = [
   // drafted, discarded or published with the others (ADR-0075).
   'instance_announcement_posted', 'instance_announcement_edited', 'instance_announcement_withdrawn', 'instance_setting_restored',
   'instance_setting_drafted', 'instance_setting_draft_discarded', 'instance_settings_published',
+  // What the Unit Instance says to its members on Today: the change, never the words.
+  'welcome_message_updated',
   // Guidance on file for the case diagnoser (ADR-0022): a command SOP or SME workflow, and a validated example.
   'case_guidance_added', 'case_guidance_retired', 'case_example_validated', 'case_example_withdrawn',
   // The personnel feed.

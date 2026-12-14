@@ -34,7 +34,7 @@ const platformDrafts = async (token: string) => (await get(token, '/api/platform
 const settingsOf = async () => (await get(op.token, '/api/orgs/G8/configuration')).body.settings as { work: { claimExpiryHours: number; resolveBySecondPerson: boolean }; reports: { defaultPeriod: string } };
 const nameOf = async () => (await get(op.token, '/api/orgs/G8/overview')).body.organization.name as string;
 const orgHistory = async (setting: string) => (await get(op.token, `/api/orgs/G8/settings/history?setting=${setting}`)).body.changes as Array<{ after: unknown; actor: string | null }>;
-const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id, category FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1').get(action) as
+const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id, category FROM audit_log WHERE action = ? ORDER BY seq DESC LIMIT 1').get(action) as
   { actor_id: string; detail: string; org_id: string | null; category: string } | undefined;
 const draftCount = () => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM setting_drafts').get() as { n: number }).n;
 

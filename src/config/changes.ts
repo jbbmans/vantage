@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'A sign-in message, and a welcome from your Unit Instance',
+    items: [
+      'Your Unit Managers can now write a welcome message for everyone in the Unit Instance. It shows at the top of Today; choose the X to hide it, and it comes back only if they change it.',
+      'Vantage Administrators can put a standing message above the sign-in form, such as who the service is for and where to get help.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'The consoles list their pages in categories',
     items: [
       'Both consoles now group their pages under a few named categories, such as Configuration and Oversight, instead of one long list.',

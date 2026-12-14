@@ -9,6 +9,7 @@ import { normalizeMetrics } from '../../shared/constants.ts';
 import { setCurrencySymbol } from '../../shared/metrics.ts';
 import { laneRefusal } from '../../shared/aiModels.ts';
 import { RUNTIME_HISTORY_KEYS, type RuntimeSettings } from '../../shared/settings.ts';
+import { SIGN_IN_MESSAGE_MAX, messageProblem, tidyMessage } from '../../shared/messages.ts';
 
 /**
  * The service's settings a Vantage Administrator changes from the console (ADR-0011, ADR-0053): one way in, whether the
@@ -29,6 +30,11 @@ export const runtimeSchema = z.object({
   selfServiceUnitLimit: z.coerce.number().int().min(0).max(100).optional(),
   // The handling line on every report page and file (ADR-0020): one line, never blank, so no report goes out unmarked.
   reportMarking: z.string().trim().min(1, 'Every report carries a handling line.').max(120).regex(/^[^\r\n]*$/, 'One line.').optional(),
+  // Plain text on the sign-in page, line breaks kept; blank shows none.
+  signInMessage: z.string().max(SIGN_IN_MESSAGE_MAX * 2).transform(tidyMessage).superRefine((text, issue) => {
+    const problem = messageProblem(text, SIGN_IN_MESSAGE_MAX);
+    if (problem) issue.addIssue({ code: 'custom', message: problem });
+  }).optional(),
   metrics: z.object({
     currency_label: z.string().trim().min(1).max(30),
     currency_symbol: z.string().trim().max(4),

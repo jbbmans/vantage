@@ -65,6 +65,7 @@ import { MalwareRejected, scanUpload } from '../services/scanner.ts';
 import type { ErrorReportType } from '../../shared/errorReports.ts';
 import type { ActivityFeed, InstanceDay, Trend } from '../../shared/trends.ts';
 import type { Billet, DutyType, TrainingRequirement, UnitSettings } from '../../shared/unitConfig.ts';
+import { setWelcomeMessage, welcomeMessageOf } from '../services/welcomeMessages.ts';
 
 /**
  * The Unit Manager console's API (ADR-0006, ADR-0010): one Unit Instance, for the people who hold a role in it (Lead Unit
@@ -108,6 +109,7 @@ function overviewOf(req: Request, scope: Scope): OrgOverview {
     holds: openHolds(req.ctx, org.id).length,
     lastSync,
     catalog: { roles: ORG_ROLES, permissions: ORG_PERMISSION_LIST },
+    welcomeMessage: welcomeMessageOf(req.ctx, org.id),
   };
 }
 
@@ -136,6 +138,12 @@ orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res)
   if (body.settings && !orgCan(scope, 'org.owners', org.id)) throw forbidden('Only a Lead Unit Manager sets the Vantage access policy.', 'org_permission');
   if ((body.name !== undefined || body.short_name !== undefined) && !orgCan(scope, 'org.settings', org.id)) throw forbidden('Your Unit Instance role does not cover renaming it.', 'org_permission');
   res.json(updateOrganization(req.ctx, req.user, org.id, { name: body.name, short_name: body.short_name, settings: body.settings as { vantageAccess: 'approval' | 'notify' } | undefined }, ip(req)) satisfies PublicOrg);
+}));
+
+// What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.
+orgsRouter.put('/:orgId/welcome', inOrg('org.settings'), wrap((req, res) => {
+  const body = parse(z.object({ message: z.string().max(4000) }), req.body);
+  res.json({ message: setWelcomeMessage(req.ctx, req.user, orgOf(req).id, body.message, ip(req)) });
 }));
 
 // The Unit Instance's settings history (ADR-0053): who changed its name, its access policy and its work and report

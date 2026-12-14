@@ -93,6 +93,13 @@ units, Work, Configuration, Data, Oversight. On a narrower screen a strip of the
 one you are in. No page moved address, and none was added or removed. Next: the sign-in and welcome messages, then
 branding, then modules.
 
+**Landed fourth** (ADR-0077): **the sign-in message and the welcome message**. A Vantage Administrator writes the
+sign-in message (Settings, Sign-in page): above the sign-in form, for everyone, before they sign in. A Unit Manager
+writes the Unit Instance's welcome message (Settings, Welcome message): at the top of its members' Today, each of whom
+may hide it until it changes. Plain text with its line breaks, never markup; both are settings with a history, drafts
+and Put back. The welcome message is kept apart from the Unit Instance's settings (`welcome_messages`, migration 054),
+so Vantage staff are not shown it. Next: branding, then modules.
+
 ### 2. The demonstration environment
 
 **Have:** an isolated demo on its own database, with invented data and expiry.

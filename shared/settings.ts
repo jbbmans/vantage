@@ -13,6 +13,7 @@ export const PLATFORM_SETTING_LABELS: Record<string, string> = {
   displayName: 'Display name',
   organizationName: 'Organization name',
   reportMarking: 'Report handling line',
+  signInMessage: 'Sign-in message',
   selfRegistration: 'Self-registration',
   selfServiceUnits: 'Self-service Unit Instances',
   selfServiceUnitLimit: 'Self-service Unit Instances per person',
@@ -33,11 +34,12 @@ export const ORG_SETTING_LABELS: Record<string, string> = {
   claimExpiryHours: 'How long a claim holds',
   resolveBySecondPerson: 'Who resolves a verified case',
   reportPeriod: 'Default report period',
+  welcomeMessage: 'Welcome message',
   announcement: 'Announcement',
 };
 
 /** The platform settings PUT /api/platform/runtime may change, each kept in the history under its own name. */
-export const RUNTIME_HISTORY_KEYS = ['displayName', 'organizationName', 'reportMarking', 'selfRegistration', 'selfServiceUnits', 'selfServiceUnitLimit', 'attachmentsEnabled', 'maradminsEnabled', 'aiEnabled', 'aiModels', 'aiDefaultModel', 'metrics'] as const;
+export const RUNTIME_HISTORY_KEYS = ['displayName', 'organizationName', 'reportMarking', 'signInMessage', 'selfRegistration', 'selfServiceUnits', 'selfServiceUnitLimit', 'attachmentsEnabled', 'maradminsEnabled', 'aiEnabled', 'aiModels', 'aiDefaultModel', 'metrics'] as const;
 
 export function settingLabel(scope: SettingScope, setting: string): string {
   if (scope === 'platform' && setting.startsWith('limits.')) return limitSpec(setting.slice('limits.'.length))?.label ?? setting;
@@ -114,6 +116,8 @@ export interface RuntimeSettings {
    * Administrators set it to what the enterprise approves; Vantage never decides a marking itself.
    */
   reportMarking: string;
+  /** A standing message on the sign-in page, above the form, in plain text: who the service is for, where to get help. Blank shows none. */
+  signInMessage: string;
   /**
    * Operational limits a Vantage Administrator lowered from the console (ADR-0053), by key. A limit not here follows the
    * deployment's value, which is also every limit's ceiling: read them through limitOf (server/services/limits.ts).

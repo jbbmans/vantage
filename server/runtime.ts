@@ -18,7 +18,7 @@ export function loadRuntime(db: Db, config: AppConfig): RuntimeSettings {
     displayName: 'Vantage', organizationName: 'Marine Corps', selfRegistration: config.selfRegistration,
     aiEnabled: config.ai.enabled, aiModels: [...config.ai.models], aiDefaultModel: config.ai.defaultModel,
     attachmentsEnabled: config.attachments.enabled, maradminsEnabled: config.maradmins.enabled, maintenance: false, maintenanceWindow: null, metrics: DEFAULT_METRICS,
-    selfServiceUnits: true, selfServiceUnitLimit: 5, reportMarking: DEFAULT_REPORT_MARKING, limits: {},
+    selfServiceUnits: true, selfServiceUnitLimit: 5, reportMarking: DEFAULT_REPORT_MARKING, signInMessage: '', limits: {},
   };
   let runtime = defaults;
   try {

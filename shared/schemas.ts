@@ -446,6 +446,8 @@ export const prefsSchema = z.object({
   tutorialPrompts: z.boolean().optional(),
   // What a person turned off (ADR-0031): only the groups that may be; everything else always arrives.
   notifications: z.object({ muted: z.array(z.enum(MUTABLE_GROUPS)).max(MUTABLE_GROUPS.length) }).optional(),
+  // The welcome messages a person hid on Today, each as its Unit Instance and when it was last changed, so a changed one shows again.
+  welcomeHidden: z.array(z.string().max(120)).max(20).optional(),
 });
 export type Prefs = z.infer<typeof prefsSchema>;
 

@@ -699,6 +699,10 @@ An account is the person for a whole career; Unit Instances hold memberships to 
 - **Announcements carry no record.** A message, a start and an end. A Unit Instance's goes only to its members and the
   holders of a role there, never to the sign-in page or another Unit Instance. The read that shows them is a background
   read, so a page left open never keeps an idle session alive, and it stays open during maintenance.
+- **The standing messages are plain text** (ADR-0077). The sign-in message and each Unit Instance's welcome message are
+  shown as text, never as markup, with no control characters; the server tidies and bounds them as the consoles do. A
+  welcome message is the Unit Instance's own: its members and its console read it, never Vantage staff with the Unit
+  Instance's settings, and the trail names its change, not its words.
 - **Maintenance planned ahead** shows everyone its message, never its reason. It closes the service at its start and
   opens it at its planned end, each in the trail as the service; maintenance a person started still ends only by hand.
 

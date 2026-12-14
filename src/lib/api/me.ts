@@ -10,6 +10,7 @@ import type { ImportList, ImportPlanBody, ImportReview } from '../../../shared/r
 import type { OrgResponse } from '../../../shared/types';
 import type { Prefs } from '../../../shared/schemas';
 import type { MyRequests } from '../../../shared/workflowMessages';
+import type { WelcomeMessages } from '../../../shared/api/orgs';
 import { api, qs, request } from './client.ts';
 
 /**
@@ -20,6 +21,8 @@ export const liveNotices = (where: { org?: string; platform?: boolean } = {}, si
   request<LiveNotices>('GET', `/me/announcements?${qs({ org: where.org, platform: where.platform ? '1' : undefined })}`, undefined, { signal, headers: { 'x-vantage-background': '1' } });
 
 export const me = () => api.get<Identity>('/me');
+/** What each Unit Instance the person belongs to says to its members, for Today. */
+export const myWelcome = () => api.get<WelcomeMessages>('/me/welcome');
 export const org = () => api.get<OrgResponse>('/me/org');
 export const updateProfile = (payload: unknown) => api.put<ProfileSaved>('/me/profile', payload);
 /** The EDIPI one's own counseling worksheets print, typed by oneself; null removes it (ADR-0033). */

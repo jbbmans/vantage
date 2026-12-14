@@ -13,6 +13,7 @@ import { todayIso } from '@/lib/utils';
 import { useView } from '@/lib/view';
 import { UnitPulse } from '@/components/UnitOverview';
 import GettingStarted from '@/components/GettingStarted';
+import { Welcome } from './dashboard/Welcome';
 import { NeedsYou, type Cut } from './dashboard/NeedsYou';
 import { NeedItem } from './dashboard/NeedItem';
 import { REQUESTS_LISTED, RequestGroup, SubHead } from './dashboard/RequestGroup';
@@ -109,6 +110,7 @@ export default function Dashboard() {
 
       {view && leader && <SectionFigures key={view.id} unitId={view.id} />}
 
+      <Welcome />
       <GettingStarted />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

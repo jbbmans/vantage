@@ -29,7 +29,7 @@ const restoreOrg = (token: string, orgId: string, change_id: number) => post(tok
 const restorePlatform = (token: string, change_id: number) => post(token, '/api/platform/settings/restore', { change_id });
 const orgHistory = async (setting: string) => (await get(op.token, `/api/orgs/G8/settings/history?setting=${setting}`)).body.changes as Array<{ id: number; before: unknown; after: unknown; actor: string | null }>;
 const platformHistory = async (setting: string) => (await get(admin.token, `/api/platform/settings/history?setting=${setting}`)).body.changes as Array<{ id: number; before: unknown; after: unknown }>;
-const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1').get(action) as { actor_id: string; detail: string; org_id: string | null } | undefined;
+const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id FROM audit_log WHERE action = ? ORDER BY seq DESC LIMIT 1').get(action) as { actor_id: string; detail: string; org_id: string | null } | undefined;
 
 async function staffMember(username: string, role: 'admin' | 'support') {
   const person = await app.register(username);

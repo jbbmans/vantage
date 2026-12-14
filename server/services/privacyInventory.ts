@@ -588,6 +588,12 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       updated_by: 'identifier', updated_at: 'technical', withdrawn_by: 'identifier', withdrawn_at: 'technical',
     },
   },
+  welcome_messages: {
+    purpose: 'What a Unit Instance says to its members on Today, and who last changed it. Each change is also in its setting history.',
+    authority: 'Necessary to operate the product: a command telling its own people where to start and who to ask.',
+    access: 'The Unit Instance’s members, on Today; the people who hold a role in its console. Not Vantage staff, unless the Unit Instance grants them access.',
+    columns: { org_id: 'technical', message: 'none', updated_by: 'identifier', updated_at: 'technical' },
+  },
   scheduled_maintenance: {
     purpose: 'Maintenance planned ahead: why, what everyone is told, when it starts and is planned to end, and who scheduled, changed or cancelled it (ADR-0053).',
     authority: 'Operation of the service (ADR-0011).',

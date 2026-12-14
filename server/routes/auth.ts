@@ -156,6 +156,7 @@ authRouter.get('/setup', wrap((req, res) => {
     sso: { enabled: ctx.config.oidc.enabled, label: ctx.config.oidc.label, exclusive: ctx.config.oidc.exclusive },
     emailEnabled: ctx.mailer.enabled,
     displayName: ctx.runtime.displayName,
+    signInMessage: ctx.runtime.signInMessage || null,
     // The service's announcements and maintenance planned ahead, nothing of a Unit Instance's (ADR-0053).
     announcements: liveNotices(ctx, { userId: null }),
     maintenance: ctx.runtime.maintenance,

@@ -20,6 +20,7 @@ import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Anno
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import type { OrgPermission } from '../../shared/permissions';
+import { WELCOME_MESSAGE_MAX } from '../../shared/messages';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
 import {
   ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining, tomorrowKey,
@@ -334,7 +335,7 @@ export function useOrgLatest(orgId: string, settings: readonly string[]) {
   return useQuery({ queryKey: [LATEST_KEY, 'org', orgId, settings.join(',')], queryFn: () => withSudo(() => api.orgLatestChanges(orgId, settings)), retry: false });
 }
 
-const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess'] as const;
+const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess', 'welcomeMessage'] as const;
 
 export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactNode }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
@@ -368,6 +369,13 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
             onSave={(v) => saveName({ short_name: v || null }, 'Short name')()} onDraft={(v) => draft('shortName', v || null, 'Short name')} note={<DraftNote source={drafts} setting="shortName" />}
             lastChange={last.shortName} history={orgHistory(org.id, { setting: 'shortName' }, org.permissions)} />
         </div>
+      </Panel>
+      <Panel title="Welcome message" subtitle="Shown to the Unit Instance’s members at the top of Today, until it changes. Each person may hide it; a changed one shows again">
+        <InlineSetting label="Welcome message" hint={`Plain text, kept as typed with its line breaks: where to start, and who to ask. Up to ${WELCOME_MESSAGE_MAX} characters; blank shows none. Vantage staff are not shown it.`}
+          value={data.welcomeMessage} multiline rows={5} maxLength={WELCOME_MESSAGE_MAX} emptyLabel="None" editable={can('org.settings')}
+          onSave={async (v) => { await withSudo(() => api.orgSetWelcome(org.id, v)); toast.success('Welcome message saved.'); after(); }}
+          onDraft={(v) => draft('welcomeMessage', v, 'Welcome message')} note={<DraftNote source={drafts} setting="welcomeMessage" />}
+          lastChange={last.welcomeMessage} history={orgHistory(org.id, { setting: 'welcomeMessage' }, org.permissions)} />
       </Panel>
       <Panel title="Vantage access" subtitle="When Vantage support needs to look inside your Unit Instance to fix something.">
         <Switch checked={vantageAccess === 'approval'} disabled={!can('org.owners')} onChange={(v) => void setVantageAccess(v ? 'approval' : 'notify')}

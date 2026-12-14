@@ -20,7 +20,7 @@ const get = (token: string, path: string) => app.call('GET', path, { token });
 const post = (token: string, path: string, body: unknown = {}) => app.call('POST', path, { token, body });
 const del = (token: string, path: string) => app.call('DELETE', path, { token });
 const login = async (username: string, password: string) => app.call('POST', '/api/auth/login', { body: { username, password }, headers: H });
-const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id, category, subject_id FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1').get(action) as
+const lastAudit = (action: string) => app.ctx.db.prepare('SELECT actor_id, detail, org_id, category, subject_id FROM audit_log WHERE action = ? ORDER BY seq DESC LIMIT 1').get(action) as
   { actor_id: string | null; detail: string | null; org_id: string | null; category: string; subject_id: string | null } | undefined;
 const count = (sql: string, ...args: unknown[]) => (app.ctx.db.prepare(sql).get(...args) as { n: number }).n;
 const addPeople = (token: string, orgId: string, body: unknown) => post(token, `/api/platform/demo-instances/${orgId}/people`, body);

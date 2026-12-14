@@ -4,6 +4,7 @@ import { setLimit } from './limits.ts';
 import { getOrg, orgSettings, updateOrganization } from './organizations.ts';
 import { updateRuntime } from './runtimeSettings.ts';
 import { unitSettingsOf, updateUnitSettings } from './unitConfig.ts';
+import { setWelcomeMessage, welcomeMessageOf } from './welcomeMessages.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { parseJson } from '../lib/json.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
@@ -63,6 +64,7 @@ export function currentOrgValue(ctx: AppContext, orgId: string, setting: string)
   const values: Record<string, unknown> = {
     name: org.name, shortName: org.short_name, vantageAccess: orgSettings(org).vantageAccess,
     claimExpiryHours: unit.work.claimExpiryHours, resolveBySecondPerson: unit.work.resolveBySecondPerson, reportPeriod: unit.reports.defaultPeriod,
+    welcomeMessage: welcomeMessageOf(ctx, orgId),
   };
   return values[setting];
 }
@@ -79,6 +81,8 @@ export function applyOrgSetting(ctx: AppContext, actor: SessionUser, orgId: stri
     case 'claimExpiryHours': updateUnitSettings(ctx, actor, orgId, { work: { claimExpiryHours: value as number } }, ip); return;
     case 'resolveBySecondPerson': updateUnitSettings(ctx, actor, orgId, { work: { resolveBySecondPerson: value as boolean } }, ip); return;
     case 'reportPeriod': updateUnitSettings(ctx, actor, orgId, { reports: { defaultPeriod: text(value, label) as PeriodKey } }, ip); return;
+    // Blank is a value of its own here: no welcome message.
+    case 'welcomeMessage': setWelcomeMessage(ctx, actor, orgId, typeof value === 'string' ? value : text(value, label), ip); return;
     default: throw conflict('That setting is not put back from its history.', 'not_restorable');
   }
 }

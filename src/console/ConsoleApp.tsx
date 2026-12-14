@@ -58,7 +58,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
       { path: 'case-guidance', label: 'Case guidance', icon: BookCheck, title: 'Case guidance', lede: 'Your command’s approved SOPs and validated SME workflows, which the case diagnoser ranks above the training reference, and the past cases your unit leaders validated as examples.', render: () => <CaseGuidance org={org} /> },
     ]),
     ...inCategory('Configuration', [
-      { path: 'settings', label: 'Settings', icon: Settings2, title: 'Settings', lede: 'The Unit Instance’s name, whether Vantage support must ask before looking, what Vantage sets for every Unit Instance, and every change to these.', render: () => <Sections.Settings org={org} extra={<Config.EnterpriseControlsPanel orgId={id} />} /> },
+      { path: 'settings', label: 'Settings', icon: Settings2, title: 'Settings', lede: 'The Unit Instance’s name, what it says to its members on Today, whether Vantage support must ask before looking, what Vantage sets for every Unit Instance, and every change to these.', render: () => <Sections.Settings org={org} extra={<Config.EnterpriseControlsPanel orgId={id} />} /> },
       { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for your Unit Instance’s members, in the app and in this console, each shown from its start to its end.', render: () => <Sections.Announcements org={org} /> },
     ]),
     ...inCategory('Data', [

@@ -203,9 +203,9 @@ export function HistoryDisclosure({ subject, showSetting = false, ...source }: H
  * One setting read and changed in place. A refusal from the server stays beside the field. With `onDraft`, the value may
  * also be held as a draft until the drafts are published (ADR-0075); `note` sits under the value, a draft waiting for it.
  */
-export function InlineSetting({ label, hint, value, editable, onSave, onDraft, note, multiline = false, maxLength, placeholder, lastChange, history, emptyLabel = 'Blank' }: {
+export function InlineSetting({ label, hint, value, editable, onSave, onDraft, note, multiline = false, rows = 2, maxLength, placeholder, lastChange, history, emptyLabel = 'Blank' }: {
   label: string; hint?: string; value: string; editable: boolean; onSave: (value: string) => Promise<unknown>; onDraft?: (value: string) => Promise<unknown>; note?: React.ReactNode;
-  multiline?: boolean; maxLength?: number; placeholder?: string; lastChange?: SettingChange | null; history: HistorySource; emptyLabel?: string;
+  multiline?: boolean; rows?: number; maxLength?: number; placeholder?: string; lastChange?: SettingChange | null; history: HistorySource; emptyLabel?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'draft' | null>(null);
@@ -229,7 +229,7 @@ export function InlineSetting({ label, hint, value, editable, onSave, onDraft, n
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } }}>
           <Field label={label} hint={hint} error={error}>
             {multiline
-              ? <Textarea autoFocus rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={maxLength} placeholder={placeholder} />
+              ? <Textarea autoFocus rows={rows} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={maxLength} placeholder={placeholder} />
               : <Input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={maxLength} placeholder={placeholder} />}
           </Field>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -242,7 +242,7 @@ export function InlineSetting({ label, hint, value, editable, onSave, onDraft, n
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-medium text-ink">{label}</p>
-            <p className="break-words text-sm text-ink-2">{value || <span className="text-ink-3">{emptyLabel}</span>}</p>
+            <p className={`break-words text-sm text-ink-2${multiline ? ' whitespace-pre-line' : ''}`}>{value || <span className="text-ink-3">{emptyLabel}</span>}</p>
             {hint && <p className="text-xs text-ink-3">{hint}</p>}
             {note}
           </div>

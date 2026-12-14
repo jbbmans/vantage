@@ -13,7 +13,7 @@ const people = () => import('./people');
 const operations = () => import('./operations');
 const Sections = {
   Overview,
-  RuntimeSettings: lazyNamed(sections, 'RuntimeSettings'), MetricsSettings: lazyNamed(sections, 'MetricsSettings'), AiSettings: lazyNamed(sections, 'AiSettings'),
+  RuntimeSettings: lazyNamed(() => import('./settingsPage'), 'RuntimeSettings'), MetricsSettings: lazyNamed(sections, 'MetricsSettings'), AiSettings: lazyNamed(sections, 'AiSettings'),
   EmailConsole: lazyNamed(sections, 'EmailConsole'), UsageConsole: lazyNamed(sections, 'UsageConsole'), AuditLog: lazyNamed(sections, 'AuditLog'), DataAdmin: lazyNamed(sections, 'DataAdmin'),
   PlatformAnnouncements: lazyNamed(sections, 'PlatformAnnouncements'),
 };
@@ -55,7 +55,7 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
       { path: 'sign-in', label: 'Sign-in health', icon: Fingerprint, title: 'Sign-in health', lede: 'Whether each way in still lets people in: revocation lists, trusted CAs, organization sign-in, lockouts and second factors.', render: () => <SignInHealth />, hidden: !can('platform.view') },
     ]),
     ...inCategory('Configuration', [
-      { path: 'settings', label: 'Settings', icon: Settings2, title: 'Platform settings', lede: 'What everyone sees: the service’s names and the report handling line, each changed in place, and every change to the service’s settings.', render: () => <Sections.RuntimeSettings />, hidden: !can('platform.settings') },
+      { path: 'settings', label: 'Settings', icon: Settings2, title: 'Platform settings', lede: 'What everyone sees: the service’s names, the report handling line and the sign-in message, each changed in place, and every change to the service’s settings.', render: () => <Sections.RuntimeSettings />, hidden: !can('platform.settings') },
       { path: 'flags', label: 'Feature flags', icon: ToggleRight, title: 'Feature flags', lede: 'The service’s switches: the ones changed here, and the ones set when it is deployed.', render: () => <FeatureFlags />, hidden: !can('platform.view') },
       { path: 'limits', label: 'Limits', icon: SlidersHorizontal, title: 'Limits', lede: 'File sizes, AI budgets and session controls, lowered here below what the deployment allows. Session and sign-in controls take a second Vantage Administrator.', render: () => <Limits />, hidden: !can('platform.view') },
       { path: 'announcements', label: 'Announcements', icon: Megaphone, title: 'Announcements', lede: 'Messages for everyone, in the app, both consoles and on the sign-in page, each shown from its start to its end.', render: () => <Sections.PlatformAnnouncements canEdit={can('platform.settings')} />, hidden: !can('platform.view') },

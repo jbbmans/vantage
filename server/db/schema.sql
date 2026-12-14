@@ -2103,6 +2103,16 @@ CREATE TABLE IF NOT EXISTS announcements (
 CREATE INDEX IF NOT EXISTS idx_announcements_org ON announcements(org_id, starts_at);
 CREATE INDEX IF NOT EXISTS idx_announcements_created_by ON announcements(created_by);
 
+-- What a Unit Instance says to its members on Today, until a Unit Manager changes it. Plain text; none is no row. Each
+-- change is in the Unit Instance's setting history (setting welcomeMessage), so a cleared one is still there.
+CREATE TABLE IF NOT EXISTS welcome_messages (
+  org_id     TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  message    TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 800),
+  updated_by TEXT REFERENCES users(id),
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_welcome_messages_updated_by ON welcome_messages(updated_by);
+
 -- Maintenance planned ahead (ADR-0053): everyone is told before it, at its start the service closes as a Vantage
 -- Administrator would close it (ADR-0011), in the trail as the service acting for whoever scheduled it, and at its planned
 -- end it opens again on its own. Its reason is for staff and the trail; its message is what everyone else reads.

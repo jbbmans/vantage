@@ -16,6 +16,8 @@ export interface SetupStatus {
   sso: { enabled: boolean; label: string; exclusive: boolean };
   emailEnabled: boolean;
   displayName: string;
+  /** The service's standing message above the sign-in form, in plain text with its line breaks; null for none. */
+  signInMessage: string | null;
   /** The service's announcements and maintenance planned ahead, each with its end (ADR-0053). */
   announcements: LiveNotices;
   maintenance: boolean;

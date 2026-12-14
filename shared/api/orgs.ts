@@ -52,7 +52,15 @@ export interface OrgCatalog { roles: Record<OrgRole, RoleCatalogEntry<OrgPermiss
 export interface PersonnelSyncSummary { source: string; at: string; created: number; updated: number; separated: number }
 
 /** The Unit Instance at a glance, as its Overview and its console home read it. */
-export interface OrgOverview { organization: PublicOrg; counts: OrgCounts; mine: OrgAuthority; holds: number; lastSync: PersonnelSyncSummary | null; catalog: OrgCatalog }
+/**
+ * `welcomeMessage`: what the Unit Instance says to its members on Today, '' for none. It is the Unit Instance's own, so it
+ * is here, for the people who hold a role in it, and never in `PublicOrg`, which Vantage staff are shown.
+ */
+export interface OrgOverview { organization: PublicOrg; counts: OrgCounts; mine: OrgAuthority; holds: number; lastSync: PersonnelSyncSummary | null; catalog: OrgCatalog; welcomeMessage: string }
+
+/** A Unit Instance's welcome message, as one of its members reads it on Today. */
+export interface WelcomeMessage { orgId: string; orgName: string; message: string; updatedAt: string }
+export interface WelcomeMessages { messages: WelcomeMessage[] }
 
 /** The Unit Manager console's home (ADR-0052): the overview, the Unit Instance as a tile, and what waits on the reader. */
 export interface InstanceHome { at: string; overview: OrgOverview; tile: InstanceTile; waiting: WaitingItem[] }
