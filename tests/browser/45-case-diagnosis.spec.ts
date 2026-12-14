@@ -285,7 +285,7 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
   const first = await udouCase(page.request, `${tag}-1`);
   const next = await udouCase(page.request, `${tag}-2`);
   await ok(await page.request.post(`/api/work/items/${first}/claim`, { headers: H, data: {} }));
-  const d = (await ok(await page.request.get(`/api/work/items/${first}`, { headers: H }))).case.diagnosis as CaseDiagnosis;
+  const d = (await ok<{ case: { diagnosis: CaseDiagnosis } }>(await page.request.get(`/api/work/items/${first}`, { headers: H }))).case.diagnosis;
   const answerable = d.sections.find((s) => s.key === 'research')!.statements.filter((s) => s.label === 'recommendation' && s.key);
   expect(answerable.length, 'research needed holds recommendations to answer').toBeGreaterThanOrEqual(2);
   const [kept, ruledOut] = answerable;
