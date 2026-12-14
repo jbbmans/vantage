@@ -82,7 +82,7 @@ test('a Marine claims, researches, calculates, decides, hands off, and keeps a p
   await expect(calc).toContainText('Candidate only');
 
   await page.getByLabel('Amend the requisition first').check();
-  await page.getByLabel('Why').fill('Requisition shows $1,500.00 available against a candidate increase of $2,775.00.');
+  await page.getByLabel('Why', { exact: true }).fill('Requisition shows $1,500.00 available against a candidate increase of $2,775.00.');
   await page.getByRole('button', { name: 'Record the decision' }).click();
   await expect(page.getByRole('heading', { name: 'Amend the requisition' })).toBeVisible();
 
