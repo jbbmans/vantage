@@ -25,12 +25,14 @@ export function Rail({ nav, account, toggleRail }: { nav: NavProps; account: Acc
         {!collapsed ? (
           <div className="flex items-center gap-1">
             <AccountMenu {...account} trigger={
-              <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active" aria-label={news.unseen ? 'Account menu. Something new in Vantage' : 'Account menu'}>
-                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xs font-bold text-ink">{initials(user?.first_name, user?.last_name)}{news.unseen && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-rail" aria-hidden />}</span>
+              /* Named by the words it shows, then what it opens (WCAG 2.5.3, label in name). */
+              <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active">
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xs font-bold text-ink" aria-hidden>{initials(user?.first_name, user?.last_name)}{news.unseen && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-rail" />}</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-ink">{who}</span>
-                  <span className="block truncate text-xs text-ink-3">{roleLine(identity, view)}</span>
+                  <span className="block truncate text-sm font-semibold text-ink">{who}<span className="sr-only">,</span></span>
+                  <span className="block truncate text-xs text-ink-3">{roleLine(identity, view)}<span className="sr-only">.</span></span>
                 </span>
+                <span className="sr-only">{news.unseen ? 'Account menu. Something new in Vantage' : 'Account menu'}</span>
               </button>
             } />
             <Tooltip content={keysOn ? 'Collapse  [' : 'Collapse'} side="right">

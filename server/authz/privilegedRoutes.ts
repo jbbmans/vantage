@@ -95,6 +95,8 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   // /api/platform: the service, for Vantage staff
   platform('POST', '/sign-in-health/oidc-check', 'platform.settings', writes('oidc_checked')),
   platform('PUT', '/runtime', 'platform.settings', writes('edit_configuration')),
+  platform('POST', '/settings/restore', 'platform.settings', writes('setting_restored', 'edit_configuration', 'limit_changed'),
+    'Puts a setting back to what it held before one change in the service’s history, through the same checks as a typed value (ADR-0074). Never a security control (a second approval) nor an announcement or window.'),
   platform('POST', '/maintenance', 'platform.maintenance', writes('maintenance_on', 'maintenance_off')),
   platform('POST', '/maintenance/tasks/:task', 'platform.maintenance', writes('maintenance_task')),
   platform('POST', '/jobs/:name/run', 'platform.maintenance', writes('job_run', 'session_expired', 'vantage_access_expired', 'vantage_access_lapsed', 'role_expired', 'org_role_expired', 'maintenance_on', 'maintenance_off', 'maintenance_window_started', 'maintenance_window_missed', 'work_claim_expired', 'case_history_anchor', 'audit_chain_anchored', 'backup', 'restore_drill', 'database_upkeep'), 'Only a job this process runs that may be started by hand, and not while it runs. The run writes its job\'s own entries as the service, as on its schedule. Upkeep by hand runs whether due or not, never during maintenance.'),
@@ -156,6 +158,8 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
 
   // /api/orgs: one Unit Instance, for the people who hold a role in it
   orgs('PATCH', '/:orgId', ['org.settings', 'org.owners'], writes('organization_updated'), 'Renaming takes org.settings; the Vantage access policy takes org.owners.'),
+  orgs('POST', '/:orgId/settings/restore', ['org.settings', 'org.owners', 'org.config'], writes('instance_setting_restored', 'organization_updated', 'unit_settings_updated'),
+    'Puts a setting back to what it held before one change in the Unit Instance’s history (ADR-0074). Each setting takes its own permission: the name org.settings, Vantage access org.owners, work and reports org.config.'),
   orgs('POST', '/:orgId/announcements', ['org.settings'], writes('instance_announcement_posted'), 'Shown only to the Unit Instance’s members and in its console; five showing or waiting at most.'),
   orgs('PATCH', '/:orgId/announcements/:id', ['org.settings'], writes('instance_announcement_edited'), 'Only the Unit Instance’s own; one that is showing keeps its start.'),
   orgs('POST', '/:orgId/announcements/:id/withdraw', ['org.settings'], writes('instance_announcement_withdrawn'), 'Only the Unit Instance’s own; never deleted.'),

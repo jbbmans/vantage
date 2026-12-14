@@ -1,14 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { History, Pencil } from 'lucide-react';
+import { History, Pencil, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Skeleton, Textarea } from '@/components/ui/primitives';
+import { ConfirmDialog } from '@/components/ui/Dialog';
+import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { formatLimit, limitSpec } from '../../shared/limits';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
-import type { SettingChange, SettingHistoryPage } from '../../shared/settings';
+import { mayRestore } from '../../shared/settingsRegistry';
+import type { SettingChange, SettingHistoryPage, SettingScope } from '../../shared/settings';
 
 /**
  * Each setting's history (ADR-0053): what it held before and after every change, who made it, when, and who approved it
@@ -88,14 +91,32 @@ export function LastChanged({ change, className = 'text-xs text-ink-3' }: { chan
   return <p className={className}>Last changed <time dateTime={change.at} title={formatStamp(change.at)}>{timeAgo(change.at)}</time> by {who(change)}{change.approvedBy ? `, approved by ${change.approvedBy}` : ''}.</p>;
 }
 
+/**
+ * Putting a setting back to what it held before one change (ADR-0074): offered on a row only where the registry lets this
+ * setting come back and the reader holds the permission that changes it. The server checks both again.
+ */
+export interface HistoryRestore {
+  scope: SettingScope;
+  /** Whether the reader holds this permission where the history is kept. */
+  holds: (permission: string) => boolean;
+  put: (changeId: number) => Promise<unknown>;
+  /** A page that keeps its own copy of the value being edited takes it again from what is saved now. */
+  onRestored?: () => void;
+}
+
 export interface HistorySource {
   /** Tells this history apart from the others the page holds. */
   queryKey: readonly unknown[];
   /** One page, older than the change `before` when it is given. */
   load: (before: number | null) => Promise<SettingHistoryPage>;
+  restore?: HistoryRestore;
 }
 
-export function HistoryTable({ label, queryKey, load, showSetting = true }: HistorySource & { label: string; showSetting?: boolean }) {
+export function HistoryTable({ label, queryKey, load, restore, showSetting = true }: HistorySource & { label: string; showSetting?: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [asking, setAsking] = useState<SettingChange | null>(null);
+  const [busy, setBusy] = useState(false);
   const q = useInfiniteQuery({
     queryKey: [HISTORY_KEY, ...queryKey],
     queryFn: ({ pageParam }) => withSudo(() => load(pageParam)),
@@ -107,9 +128,26 @@ export function HistoryTable({ label, queryKey, load, showSetting = true }: Hist
   if (q.error) return <p className="text-sm text-bad">{api.errorText(q.error)} <Button size="xs" onClick={() => q.refetch()}>Retry</Button></p>;
   const changes = q.data.pages.flatMap((p) => p.changes);
   if (!changes.length) return <p className="text-sm text-ink-3">No changes recorded yet.</p>;
+  const restorable = (c: SettingChange) => Boolean(restore && !c.itemId && mayRestore(restore.scope, c.setting, restore.holds));
+  const offers = changes.some(restorable);
+  const putBack = async () => {
+    if (!asking || !restore) return;
+    setBusy(true);
+    try {
+      await withSudo(() => restore.put(asking.id));
+      toast.success(`${asking.label} put back. The history keeps the change.`);
+      // The value it holds now may show anywhere on the page: every reading of it is read again.
+      await qc.invalidateQueries();
+      restore.onRestored?.();
+    } catch (e) {
+      toast.error(api.errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
-      <Table label={label} minWidth={showSetting ? 720 : 600} head={<><th className="w-32">When</th><th className="w-40">Who</th>{showSetting && <th className="w-40">Setting</th>}<th>Before</th><th>After</th></>}>
+      <Table label={label} minWidth={showSetting ? 720 : 600} head={<><th className="w-32">When</th><th className="w-40">Who</th>{showSetting && <th className="w-40">Setting</th>}<th>Before</th><th>After</th>{offers && <th className="w-28"><span className="sr-only">Put back</span></th>}</>}>
         {changes.map((c) => {
           const detail = c.setting === 'metrics' ? metricsChanges(c.before, c.after) : [];
           return (
@@ -119,11 +157,29 @@ export function HistoryTable({ label, queryKey, load, showSetting = true }: Hist
               {showSetting && <td className="text-xs text-ink">{c.label}</td>}
               <td className="break-words text-xs text-ink-2">{describeValue(c.setting, c.before)}</td>
               <td className="break-words text-xs text-ink">{describeValue(c.setting, c.after)}{detail.length > 0 && <span className="mt-0.5 block text-2xs text-ink-3">Changed: {detail.join('; ')}.</span>}</td>
+              {offers && (
+                <td className="text-right">
+                  {restorable(c) && (
+                    // Named by its own words (WCAG 2.5.3), with what it puts back for a screen reader.
+                    <Button size="xs" variant="ghost" onClick={() => setAsking(c)}>
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />Put back<span className="sr-only"> {c.label.toLowerCase()} to {describeValue(c.setting, c.before)}</span>
+                    </Button>
+                  )}
+                </td>
+              )}
             </tr>
           );
         })}
       </Table>
       {q.hasNextPage && <Button size="sm" className="mt-2" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older changes</Button>}
+      <ConfirmDialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Put back an earlier value" confirmLabel="Put back" danger={false} loading={busy}
+        onConfirm={putBack}
+        body={asking && (
+          <>
+            <p><strong className="font-medium text-ink">{asking.label}</strong> goes back to {describeValue(asking.setting, asking.before)}, what it held before the change of {formatStamp(asking.at)}.</p>
+            <p className="mt-2">It is a new change, made by you: the history keeps it beside the value it replaces, and it is checked as if you had typed it.</p>
+          </>
+        )} />
     </>
   );
 }

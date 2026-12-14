@@ -173,7 +173,9 @@ test('what changed is a click away, marked until it has been read', async ({ pag
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { level: 3 }).first()).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(account).toHaveAccessibleName('Account menu');
+  // Named by what it shows first (the person and their role), then what it opens; the mark has gone.
+  await expect(account).toHaveAccessibleName(/Account menu$/);
+  await expect(account).not.toHaveAccessibleName(/Something new/);
 
   await page.keyboard.press('Meta+k');
   await page.getByRole('combobox', { name: 'Search' }).fill("what's new");

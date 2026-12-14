@@ -152,7 +152,8 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   await done.getByRole('button', { name: 'Open the comparison' }).click();
 
   await expect(page.getByRole('heading', { level: 2, name: `${shown(day(0))} against ${shown(day(7))}` })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Open: 3, \$950\.00\. Show the rows$/})).toBeVisible();
+  // A figure is named by every word its card shows, its hint between the figures and what it opens (WCAG 2.5.3).
+  await expect(page.getByRole('button', { name: /^Open: 3, \$950\.00\. Open on this report: its count and dollar value\. Show the rows$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Resolution rate: 50%/ })).toBeVisible();
   await expect(page.getByText('The oldest is 60 days old')).toBeVisible();
   // The series' trend, headed by its question (the analytics kit): a column for each report, with how many were open.
@@ -162,7 +163,7 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   expect(await axe(page), 'a comparison').toEqual([]);
 
   // A figure opens its rows: the resolved error as last week's file had it, with every column it carried.
-  const resolved = page.getByRole('button', { name: /^Resolved: 1, \$250\.50\. Show the rows$/ });
+  const resolved = page.getByRole('button', { name: /^Resolved: 1, \$250\.50\. .+\. Show the rows$/ });
   await resolved.focus();
   await page.keyboard.press('Enter');
   const rows = page.getByRole('dialog', { name: 'Resolved' });
@@ -177,7 +178,7 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   await expect(rows).toBeHidden();
   await expect(resolved).toBeFocused();
 
-  await page.getByRole('button', { name: /^Open: 3, \$950\.00\. Show the rows$/ }).click();
+  await page.getByRole('button', { name: /^Open: 3, \$950\.00\. .+\. Show the rows$/ }).click();
   const open = page.getByRole('dialog', { name: 'Open' });
   await expect(open.getByRole('row').filter({ hasText: 'B-101' })).toContainText('From its opened date');
   await page.keyboard.press('Escape');
@@ -353,7 +354,7 @@ test('a long series lists its latest reports, and the rows behind a figure come 
   await expect(page.getByText('The latest 26 of 27 reports.')).toHaveCount(0);
 
   // The rows behind a figure come a hundred at a time, and every column of a row is drawn once it is opened.
-  const openFigure = page.getByRole('button', { name: /^Open: 230, \$2,839,504\.10\. Show the rows$/ });
+  const openFigure = page.getByRole('button', { name: /^Open: 230, \$2,839,504\.10\. .+\. Show the rows$/ });
   await openFigure.click();
   const rows = page.getByRole('dialog', { name: 'Open' });
   await expect(rows).toContainText(`230 rows · $2,839,504.10 · from ULO ${short} 27.csv`);

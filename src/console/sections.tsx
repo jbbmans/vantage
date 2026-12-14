@@ -318,10 +318,14 @@ export function AuditTrail({ orgId }: { orgId: string }) {
 
 // Settings
 
-/** Each of a Unit Instance's settings' history, as a history table or a "History" control reads it (ADR-0053). */
-export const orgHistory = (orgId: string, q: api.SettingHistoryFilter): HistorySource => ({
+/**
+ * Each of a Unit Instance's settings' history, as a history table or a "History" control reads it (ADR-0053). Given the
+ * reader's permissions there, a change the reader may undo offers Put back (ADR-0074).
+ */
+export const orgHistory = (orgId: string, q: api.SettingHistoryFilter, permissions?: readonly string[]): HistorySource => ({
   queryKey: ['org', orgId, q.setting ?? null, q.prefix ?? null, q.item ?? null],
   load: (before) => api.orgSettingHistory(orgId, { ...q, before }),
+  restore: permissions ? { scope: 'org', holds: (p) => permissions.includes(p), put: (changeId) => api.orgRestoreSetting(orgId, changeId) } : undefined,
 });
 
 export function useOrgLatest(orgId: string, settings: readonly string[]) {
@@ -354,9 +358,9 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
       <Panel title="Name" subtitle={can('org.settings') ? 'Each change takes effect at once, and its history keeps what it replaced' : undefined}>
         <div className="divide-y divide-line">
           <InlineSetting label="Unit Instance name" hint="Also the name of its top unit." value={data.organization.name} maxLength={120} editable={can('org.settings')}
-            onSave={(v) => saveName({ name: v }, 'Name')()} lastChange={last.name} history={orgHistory(org.id, { setting: 'name' })} />
+            onSave={(v) => saveName({ name: v }, 'Name')()} lastChange={last.name} history={orgHistory(org.id, { setting: 'name' }, org.permissions)} />
           <InlineSetting label="Short name" value={data.organization.short_name || ''} emptyLabel="None" maxLength={40} editable={can('org.settings')}
-            onSave={(v) => saveName({ short_name: v || null }, 'Short name')()} lastChange={last.shortName} history={orgHistory(org.id, { setting: 'shortName' })} />
+            onSave={(v) => saveName({ short_name: v || null }, 'Short name')()} lastChange={last.shortName} history={orgHistory(org.id, { setting: 'shortName' }, org.permissions)} />
         </div>
       </Panel>
       <Panel title="Vantage access" subtitle="When Vantage support needs to look inside your Unit Instance to fix something.">
@@ -364,7 +368,7 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
           label="Ask a Lead Unit Manager first" description={vantageAccess === 'approval' ? 'Support asks; nothing opens until a Lead Unit Manager approves. Recommended.' : 'Support may look at once, read-only, and your Lead Unit Managers are told and can end it.'} />
         {!can('org.owners') && <p className="mt-2 text-xs text-ink-3">Only a Lead Unit Manager changes this.</p>}
         <LastChanged change={last.vantageAccess} className="mt-2 text-xs text-ink-3" />
-        <HistoryDisclosure subject="Vantage access" {...orgHistory(org.id, { setting: 'vantageAccess' })} />
+        <HistoryDisclosure subject="Vantage access" {...orgHistory(org.id, { setting: 'vantageAccess' }, org.permissions)} />
       </Panel>
       <Panel title="Your units on Vantage" subtitle="Members bring their own account and keep it when they move.">
         <p className="text-sm text-ink-2">Your Unit Instance’s records are kept apart from every other Unit Instance’s on this Vantage deployment. Vantage staff see your Unit Instance as a name and its counts; anything more opens only through Vantage access, above.</p>
@@ -372,7 +376,7 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
       </Panel>
       {extra}
       <Panel title="Every change" subtitle="The name, Vantage access, work and report settings and announcements, newest first" className="lg:col-span-2">
-        <HistoryTable label="Unit Instance settings history" {...orgHistory(org.id, {})} />
+        <HistoryTable label="Unit Instance settings history" {...orgHistory(org.id, {}, org.permissions)} />
       </Panel>
     </div>
   );

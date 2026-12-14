@@ -8,10 +8,10 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
-    title: 'The Report library, in the new design',
+    title: 'Put a setting back from its history',
     items: [
-      'Each section of a report with a chart is headed by what the chart shows, such as “Reconciliation leads, with 9 of 19 (47%)”, on screen, printed and in the PDF.',
-      'A report printed from the browser now looks like its PDF: the same frame, type, ruled tables and page numbers, and it prints clearly in black and white.',
+      'In the Unit Manager console and the Vantage Administrator console, a change in a setting’s history now offers Put back, to whoever may change that setting. It returns the setting to what it held before that change.',
+      'Putting a value back is a change of its own: checked as if you had typed it, kept in the history with your name, and noted in the audit trail. A security control still needs a second Vantage Administrator’s approval, and announcements are edited or withdrawn where they are kept.',
     ],
   },
   {
@@ -22,6 +22,14 @@ export const CHANGES: Change[] = [
       'Two new parts: the supporting documents the correction needs, and what it reaches downstream in the ULO and commitment balances.',
       'Accept, reject or correct any recommendation from its row. The next case like it shows what people said, and a correction as a lead to check, never as policy. A Unit Manager can put a correction on file as the command’s SOP from Case guidance in the console.',
       'In the queue, the Stage column sorts in the order a case moves through, and “You hold” counts every case in the view, not only the page on screen.',
+    ],
+  },
+  {
+    date: '2026-12-14',
+    title: 'The Report library, in the new design',
+    items: [
+      'Each section of a report with a chart is headed by what the chart shows, such as “Reconciliation leads, with 9 of 19 (47%)”, on screen, printed and in the PDF.',
+      'A report printed from the browser now looks like its PDF: the same frame, type, ruled tables and page numbers, and it prints clearly in black and white.',
     ],
   },
   {

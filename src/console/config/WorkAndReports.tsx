@@ -41,7 +41,7 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <p className="mt-2 text-xs text-ink-3">When nobody touches a claimed case for this long, the claim is released and the case goes back to the queue, so the work does not wait on someone who has moved on. The case history and the audit trail record it.</p>
         {can('org.config') && <Button className="mt-3" variant="primary" disabled={!valid || n === data.settings.work.claimExpiryHours} onClick={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}><Save className="h-4 w-4" />Save</Button>}
         <LastChanged change={latest.data?.latest.claimExpiryHours} className="mt-3 text-xs text-ink-3" />
-        <HistoryDisclosure subject="How long a claim holds" {...orgHistory(org.id, { setting: 'claimExpiryHours' })} />
+        <HistoryDisclosure subject="How long a claim holds" {...orgHistory(org.id, { setting: 'claimExpiryHours' }, org.permissions)} />
       </Panel>
       <Panel title="Who resolves a case" subtitle="The cases that follow a procedure and close on a verified outcome.">
         <Switch checked={shownSecond} disabled={!can('org.config')} onChange={setSecond} label="A second person resolves a verified case"
@@ -49,14 +49,14 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <p className="mt-2 text-xs text-ink-3">It is on unless you turn it off. Either way, a case resolved by the person who verified it says so on the case, in its history and in the audit trail, and turning this back on does not unsay it. It applies to work a unit shares, not to anyone’s own list.</p>
         {can('org.config') && <Button className="mt-3" variant="primary" disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a case may resolve it, and the case will say so.', () => setSecond(null))}><Save className="h-4 w-4" />Save</Button>}
         <LastChanged change={latest.data?.latest.resolveBySecondPerson} className="mt-3 text-xs text-ink-3" />
-        <HistoryDisclosure subject="Who resolves a verified case" {...orgHistory(org.id, { setting: 'resolveBySecondPerson' })} />
+        <HistoryDisclosure subject="Who resolves a verified case" {...orgHistory(org.id, { setting: 'resolveBySecondPerson' }, org.permissions)} />
       </Panel>
       <Panel title="Reports" subtitle="Where Reports and Records open for your Marines.">
         <Field label="Default period"><Select value={shownPeriod} disabled={!can('org.config')} onValueChange={(v) => setPeriod(v as PeriodKey)} options={data.catalog.periods.map((p) => ({ value: p.value, label: p.label }))} /></Field>
         <p className="mt-2 text-xs text-ink-3">For the members whose primary unit is in this Unit Instance, until they choose a period themselves. It decides where a page opens, never what anyone can see.</p>
         {can('org.config') && <Button className="mt-3" variant="primary" disabled={shownPeriod === data.settings.reports.defaultPeriod} onClick={() => save({ reports: { defaultPeriod: shownPeriod } }, 'Saved.', () => setPeriod(null))}><Save className="h-4 w-4" />Save</Button>}
         <LastChanged change={latest.data?.latest.reportPeriod} className="mt-3 text-xs text-ink-3" />
-        <HistoryDisclosure subject="Default report period" {...orgHistory(org.id, { setting: 'reportPeriod' })} />
+        <HistoryDisclosure subject="Default report period" {...orgHistory(org.id, { setting: 'reportPeriod' }, org.permissions)} />
       </Panel>
       {!can('org.config') && <p className="text-xs text-ink-3 lg:col-span-2">Your Unit Instance role shows these settings; a Unit Manager changes them.</p>}
     </div>

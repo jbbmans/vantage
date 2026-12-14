@@ -45,12 +45,13 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
     <div className="mx-2 mb-2">
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger asChild>
-          <button ref={trigger} type="button" aria-label={`Viewing ${viewLabel(view)}. Switch view`} aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
+          {/* Named by the words it shows (WCAG 2.5.3, label in name): "Viewing G8, Marine Forces Reserve. Switch view". */}
+          <button ref={trigger} type="button" aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
             className="group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active data-[state=open]:bg-rail-active">
-            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong">{badge}</span>
+            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>{badge}</span>
             <span key={`${view?.id}-label`} className="view-label min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold leading-tight text-ink">{viewLabel(view)}</span>
-              <span className="block truncate text-xs leading-tight text-ink-3">{caption}</span>
+              <span className="block truncate text-sm font-semibold leading-tight text-ink"><span className="sr-only">Viewing </span>{viewLabel(view)}<span className="sr-only">,</span></span>
+              <span className="block truncate text-xs leading-tight text-ink-3">{caption}<span className="sr-only">. Switch view</span></span>
             </span>
             <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-ink-3 transition-transform duration-300 group-hover:scale-110" aria-hidden />
           </button>
