@@ -6,6 +6,7 @@ import type { SessionUser } from '../../server/context.ts';
 import type { Scope } from '../../server/authz/scope.ts';
 import type { WorkItemRow } from '../../server/services/work.ts';
 import { basisSource, diagnosisForBrief, type CaseDiagnosis, type Statement } from '../../shared/caseDiagnosis.ts';
+import { instanceBoundaryViolations } from '../../server/db/boundary.ts';
 
 /**
  * The automatic financial case diagnoser on the server (ADR-0022): every case a reader opens is diagnosed from what
@@ -383,5 +384,88 @@ test('the diagnosis says who approved an SOP and who validated an SME workflow, 
   // A source with nobody to name says nothing of it.
   const fmrac = statements(d).find((s) => s.basis?.authority === 'training_reference');
   if (fmrac) assert.doesNotMatch(basisSource(fmrac.basis!), /approved by|validated by/);
+});
+
+test('feedback on a recommendation is given by those who work the case, reaches the next case of its kind as a lead, and a Unit Manager puts it on file', async () => {
+  const caseOf = async (token: string, id: string) => (await get(token, `/api/work/items/${id}`)).body.case as { diagnosis: CaseDiagnosis; feedback: { may_give: boolean; mine: Record<string, { verdict: string; note: string | null }> } };
+  const first = await caseOf(nco.token, ids['OB-2']);
+  assert.equal(first.feedback.may_give, true, 'an NCO who works the unit’s cases gives feedback');
+  const target = statements(first.diagnosis).find((s) => s.label === 'recommendation' && s.basis?.authority === 'training_reference' && s.key && first.diagnosis.sections.find((x) => x.key === 'research')!.statements.includes(s))!;
+  assert.ok(target, 'a research recommendation to answer');
+  const give = (token: string, body: Record<string, unknown>, id = ids['OB-2']) => post(token, `/api/work/items/${id}/diagnosis-feedback`, body);
+
+  // A reader who does not work the case is told why; another Unit Instance is not told the case exists.
+  const reader = await give(plain.token, { key: target.key, verdict: 'accepted' });
+  assert.equal(reader.status, 403, 'a Marine who reads the unit’s cases but does not work them');
+  assert.equal((await caseOf(plain.token, ids['OB-2'])).feedback.may_give, false);
+  assert.equal((await give(g1lead.token, { key: target.key, verdict: 'accepted' })).status, 404, 'another Unit Instance’s manager');
+  assert.equal((await give(nco.token, { key: 'research:nothing', verdict: 'accepted' })).status, 409, 'a recommendation the diagnosis does not have now');
+  assert.equal((await give(nco.token, { key: target.key, verdict: 'corrected' })).status, 400, 'a correction says what it should have been');
+  assert.equal((await give(nco.token, { key: target.key, verdict: 'maybe' })).status, 400);
+
+  const seq = lastSeq();
+  const correction = 'Ask the supply chief for the back-order report before touching the obligation.';
+  const given = await give(nco.token, { key: target.key, verdict: 'corrected', note: correction });
+  assert.equal(given.status, 201, JSON.stringify(given.body));
+  assert.equal(given.body.feedback.mine[target.key!].verdict, 'corrected');
+  const entry = auditSince(seq).find((e) => e.action === 'diagnosis_feedback')!;
+  assert.equal(entry.actor_id, nco.id);
+  assert.equal(entry.unit_id, 'G8');
+  assert.match(entry.detail, /^corrected: a recommendation under “Research needed” \(Training reference \(FMRAC\)\)$/);
+  assert.doesNotMatch(entry.detail, /supply chief/, 'the words stay on the record, not in the trail');
+  assert.equal((await caseOf(nco.token, ids['OB-2'])).feedback.mine[target.key!].note, correction);
+
+  // A person's next word on the same recommendation is recorded after their last, however close the two come, so the
+  // latest is always one row: here the last one stands a minute ahead of the clock.
+  const given1 = app.ctx.db.prepare('SELECT * FROM diagnosis_feedback WHERE work_item_id = ? AND recorded_by = ? AND rec_key = ?').get(ids['OB-2'], nco.id, target.key) as Record<string, string>;
+  const ahead = new Date(Date.now() + 60_000).toISOString();
+  app.ctx.db.prepare(`INSERT INTO diagnosis_feedback (id, org_id, unit_id, work_item_id, issue, section, rec_key, rec_text, authority, verdict, note, engine_version, recorded_by, recorded_at)
+    VALUES ('fb-ahead', ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', NULL, ?, ?, ?)`).run(given1.org_id, given1.unit_id, given1.work_item_id, given1.issue, given1.section, given1.rec_key, given1.rec_text, given1.authority, given1.engine_version, given1.recorded_by, ahead);
+  const again = await give(nco.token, { key: target.key, verdict: 'corrected', note: correction });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.ok(again.body.given.at > ahead, 'recorded after the last word, not beside it');
+  assert.equal(again.body.feedback.mine[target.key!].verdict, 'corrected', 'and it is the one that stands');
+
+  // The next case of the same kind is offered the correction as feedback, below every better source.
+  const csv = ['Document,Condition,Method,Commitment,Obligation,Delivered,Paid,Error', 'OB-7,Undelivered order,GCSS-MC,100.00,100.00,50.00,50.00,'].join('\n');
+  const src = await upload(op.token, 'more.csv', csv);
+  assert.equal((await post(op.token, '/api/work/imports', { source_file_id: src.body.id, sheet_name: 'more.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', mapping: MAPPING })).status, 201);
+  ids['OB-7'] = (await get(snco.token, '/api/work/items?q=OB-7')).body.items[0].id;
+  const next = (await caseOf(snco.token, ids['OB-7'])).diagnosis;
+  const same = statements(next).find((s) => s.key === target.key)!;
+  assert.deepEqual(same.feedback, { accepted: 0, rejected: 0, corrected: 1 });
+  assert.equal(same.basis!.rank, target.basis!.rank, 'its own rank is unchanged');
+  const lead = statements(next).find((s) => s.basis?.authority === 'case_feedback')!;
+  assert.equal(lead.text, `On an earlier case like this one, a person corrected it to: “${correction}”`);
+  assert.equal(lead.basis!.case_id, ids['OB-2']);
+  assert.match(lead.basis!.citation!, /^Feedback on case OB-2, \d{4}-\d{2}-\d{2}$/);
+  assert.equal(lead.basis!.rank, 8, 'just above inference');
+  assert.ok(!statements((await caseOf(nco.token, ids['OB-2'])).diagnosis).some((s) => s.basis?.authority === 'case_feedback'), 'a case is not offered its own feedback');
+
+  // The Unit Manager sees what people said, and puts the correction on file as the command's own guidance.
+  const consoleView = await get(op.token, '/api/orgs/G8/case-guidance');
+  assert.equal(consoleView.status, 200);
+  const summary = (consoleView.body.feedback as Array<{ key: string; corrected: number; notes: Array<{ id: string; note: string; on_file: string | null; case: { id: string } | null }> }>).find((f) => f.key === target.key)!;
+  assert.equal(summary.corrected, 1);
+  assert.equal(summary.notes[0].note, correction);
+  assert.equal(summary.notes[0].on_file, null);
+  const noteId = summary.notes[0].id;
+
+  const sop = { authority: 'approved_local_sop', issue: 'udou', section: 'research', text: correction, citation: 'G-8 SOP 7300.2 para 4', approved_by: 'G-8 Comptroller', from_feedback: noteId };
+  assert.equal((await post(g1lead.token, '/api/orgs/G1/case-guidance', sop)).status, 400, 'another Unit Instance cannot put this one’s feedback on file');
+  const filed = await post(op.token, '/api/orgs/G8/case-guidance', sop);
+  assert.equal(filed.status, 201, JSON.stringify(filed.body));
+  assert.equal((await post(op.token, '/api/orgs/G8/case-guidance', sop)).status, 409, 'a correction goes on file once');
+  const after = (await caseOf(snco.token, ids['OB-7'])).diagnosis;
+  assert.ok(!statements(after).some((s) => s.basis?.authority === 'case_feedback'), 'once on file, the guidance speaks instead');
+  assert.ok(statements(after).some((s) => s.basis?.authority === 'approved_local_sop' && s.text === correction), 'at the SOP’s own rank');
+  const linked = ((await get(op.token, '/api/orgs/G8/case-guidance')).body.feedback as typeof summary[]).find((f) => f.key === target.key)!;
+  assert.equal(linked.notes[0].on_file, filed.body.id);
+
+  // Kept as given: nothing but the link is ever set, nothing is removed, and nothing crosses a Unit Instance.
+  assert.throws(() => app.ctx.db.prepare("UPDATE diagnosis_feedback SET note = 'changed' WHERE id = ?").run(noteId), /kept as it was given/);
+  assert.throws(() => app.ctx.db.prepare('UPDATE diagnosis_feedback SET guidance_id = NULL WHERE id = ?').run(noteId), /stays linked/);
+  assert.throws(() => app.ctx.db.prepare('DELETE FROM diagnosis_feedback WHERE id = ?').run(noteId), /never removed/);
+  assert.equal(instanceBoundaryViolations(app.ctx.db).diagnosis_feedback, undefined);
 });
 
