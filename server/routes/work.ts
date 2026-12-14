@@ -13,10 +13,13 @@ import {
 } from '../services/intake.ts';
 import {
   listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, recordAction,
-  listViews, saveView, deleteView, WORK_STATES, ACTION_KINDS,
+  listViews, saveView, deleteView, getItem, readable, WORK_STATES, ACTION_KINDS,
 } from '../services/work.ts';
 import { recordEntry, changeStage, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
 import { validateExample, withdrawExample } from '../services/caseGuidance.ts';
+import { diagnosisFor } from '../services/caseDiagnosis.ts';
+import { feedbackState, recordFeedback } from '../services/diagnosisFeedback.ts';
+import { feedbackInputSchema, type DiagnosisFeedbackResponse } from '../../shared/diagnosisFeedback.ts';
 import { listComments, addRequest, answerRequest, withdrawRequest, listSpeakers } from '../services/comments.ts';
 import { exampleSchema, retireSchema } from '../../shared/caseGuidance.ts';
 import { teamWorkload, parseWindow } from '../services/record.ts';
@@ -199,6 +202,17 @@ workRouter.post('/items/:id/example', wrap((req, res) => {
 workRouter.post('/items/:id/example/withdraw', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   res.json(withdrawExample(req.ctx, req.user, scope, String(req.params.id), parse(retireSchema, req.body).reason, clientIp(req)) satisfies GuidanceRecord);
+}));
+
+// What a person who works the case says about one of its diagnosis's recommendations (ADR-0073): accepted, rejected or
+// corrected. Kept as given; their latest word stands. It answers the diagnosis as they see it now.
+workRouter.post('/items/:id/diagnosis-feedback', wrap((req, res) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  const row = getItem(req.ctx, String(req.params.id));
+  if (!row || !readable(scope, req.user, row)) throw notFound('No such work item.');
+  const body = parse(feedbackInputSchema, req.body);
+  const given = recordFeedback(req.ctx, req.user, scope, row, diagnosisFor(req.ctx, req.user, scope, row), body, clientIp(req));
+  res.status(201).json({ given, feedback: feedbackState(req.ctx, req.user, scope, row) } satisfies DiagnosisFeedbackResponse);
 }));
 
 const versionOf = (body: unknown) => {

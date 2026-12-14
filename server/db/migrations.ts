@@ -689,6 +689,14 @@ export const MIGRATIONS: Migration[] = [
       db.exec(`DELETE FROM maradmins WHERE ${notice}`);
     },
   },
+  {
+    id: 51,
+    name: '051_diagnosis_feedback',
+    // What people say about a diagnosis's recommendations (ADR-0073): accepted, rejected or corrected. The table and the
+    // triggers that keep feedback as it was given come from schema.sql; the boundary keeps feedback, its case and the
+    // guidance put on file from it in one Unit Instance. Nothing already written is read, moved or reshaped.
+    run: (db) => instanceBoundaryTriggers(db),
+  },
 ];
 
 /** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */

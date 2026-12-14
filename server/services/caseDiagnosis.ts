@@ -22,8 +22,9 @@ import { sameReport } from './intake.ts';
 import { caseEventsOf, eventsFor, procedureOf, stageOf, type EventRow } from './cases.ts';
 import type { WorkItemRow } from './work.ts';
 import { guidanceForCase } from './caseGuidance.ts';
+import { feedbackSignals } from './diagnosisFeedback.ts';
 import {
-  diagnoseCase, summarize, type CaseDiagnosis, type DiagnosisInput, type DiagnosisSummary, type ReportFact, type SheetField,
+  diagnoseCase, issueReading, summarize, type CaseDiagnosis, type DiagnosisInput, type DiagnosisSummary, type ReportFact, type SheetField,
 } from '../../shared/caseDiagnosis.ts';
 
 const SHEET_FIELDS = new Set<string>(['commitment', 'obligation', 'delivered', 'paid', 'purchase_method', 'error_text']);
@@ -98,10 +99,14 @@ function itemOf(row: WorkItemRow, filename: string | null): DiagnosisInput['item
   };
 }
 
-/** The whole diagnosis of one case, for a reader who may open it. `events` saves a second read when the caller has them. */
+/**
+ * The whole diagnosis of one case, for a reader who may open it. `events` saves a second read when the caller has them.
+ * What people said about the same recommendations on the Unit Instance's other cases of the issue type is read for the
+ * issue the case reads as (diagnosisFeedback.ts).
+ */
 export function diagnosisFor(ctx: AppContext, user: SessionUser, scope: Scope, row: WorkItemRow, events?: EventRow[]): CaseDiagnosis {
   const rows = events ?? eventsFor(ctx, row.id);
-  return diagnoseCase({
+  const input: DiagnosisInput = {
     item: itemOf(row, filenameOf(ctx, row)),
     sheet: sheetOf(ctx, row),
     events: caseEventsOf(rows),
@@ -110,7 +115,25 @@ export function diagnosisFor(ctx: AppContext, user: SessionUser, scope: Scope, r
     reports: reportFactsFor(ctx, scope, row),
     people: peopleOf(ctx, rows),
     today: zonedDay(zoneOf(ctx, user)),
-  });
+  };
+  return diagnoseCase({ ...input, feedback: feedbackSignals(ctx, user, scope, row, issueReading(input).key) });
+}
+
+/** The page's source files and import mappings, read in two queries rather than one a case. */
+function prefetch(ctx: AppContext, rows: WorkItemRow[]) {
+  const files = new Map<string, string | null>();
+  const mappings = new Map<string, Record<string, string>>();
+  const fileIds = [...new Set(rows.map((r) => r.source_file_id).filter(Boolean) as string[])];
+  const jobIds = [...new Set(rows.map((r) => r.import_job_id).filter(Boolean) as string[])];
+  if (fileIds.length) {
+    for (const f of ctx.db.prepare(`SELECT id, filename FROM source_files WHERE id IN (${fileIds.map(() => '?').join(',')})`).all(...fileIds) as Array<{ id: string; filename: string }>) files.set(f.id, f.filename);
+  }
+  if (jobIds.length) {
+    for (const j of ctx.db.prepare(`SELECT id, mapping FROM import_jobs WHERE id IN (${jobIds.map(() => '?').join(',')})`).all(...jobIds) as Array<{ id: string; mapping: string }>) mappings.set(j.id, parseJson<Record<string, string>>(j.mapping, {}));
+  }
+  for (const id of fileIds) if (!files.has(id)) files.set(id, null);
+  for (const id of jobIds) if (!mappings.has(id)) mappings.set(id, {});
+  return { files, mappings };
 }
 
 /**
@@ -125,8 +148,7 @@ export function summariesFor(ctx: AppContext, user: SessionUser, rows: WorkItemR
   ).all(JSON.stringify(rows.map((r) => r.id))) as EventRow[];
   const byItem = new Map<string, EventRow[]>();
   for (const e of all) { const list = byItem.get(e.work_item_id); if (list) list.push(e); else byItem.set(e.work_item_id, [e]); }
-  const mappings = new Map<string, Record<string, string>>();
-  const files = new Map<string, string | null>();
+  const { files, mappings } = prefetch(ctx, rows);
   const today = zonedDay(zoneOf(ctx, user));
   const out: Record<string, DiagnosisSummary> = {};
   for (const row of rows) {

@@ -13,7 +13,7 @@ import { notify } from './notifications.ts';
 import { whoActs } from './comments.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
-import { STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
+import { STAGES, STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
 import type { WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
@@ -95,9 +95,17 @@ export interface ListOptions {
   diagnose?: boolean;
 }
 
+/**
+ * The stage a case is at, in the lifecycle's order, as SQL: its stage, or for a case recorded before stages were kept the
+ * one its state stands for, as stageOf reads it. All of it is the application's own constants.
+ */
+const legacyStage = `CASE w.state ${Object.entries(STATE_TO_STAGE).map(([state, stage]) => `WHEN '${state}' THEN '${stage}'`).join(' ')} ELSE 'not_started' END`;
+const stageOrder = `CASE COALESCE(NULLIF(w.stage, ''), ${legacyStage}) ${STAGES.map((stage, i) => `WHEN '${stage}' THEN ${i}`).join(' ')} ELSE ${STAGES.length} END`;
+
+/** What the queue sorts by, as SQL. The Stage column sorts in the lifecycle's order, not the alphabet's. */
 const SORTABLE: Record<string, string> = {
-  due_date: 'due_date', title: 'title', reference: 'reference', amount: 'amount',
-  quantity: 'quantity', state: 'state', updated_at: 'updated_at', natural_key: 'natural_key',
+  due_date: 'w.due_date', title: 'w.title', reference: 'w.reference', amount: 'w.amount',
+  quantity: 'w.quantity', state: stageOrder, stage: stageOrder, updated_at: 'w.updated_at', natural_key: 'w.natural_key',
 };
 
 export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts: ListOptions & { diagnose: true }): WorkItemList;
@@ -132,24 +140,27 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     params.push(needle, needle, needle);
   }
 
-  const column = SORTABLE[String(opts.sort || 'due_date')] || 'due_date';
+  const column = SORTABLE[String(opts.sort || 'due_date')] || SORTABLE.due_date;
   const direction = opts.direction === 'desc' ? 'DESC' : 'ASC';
   const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 500);
   const offset = Math.max(Number(opts.offset) || 0, 0);
 
   const clause = where.join(' AND ');
-  const total = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM work_items w WHERE ${clause}`).get(...params) as { n: number }).n;
+  // How many cases the filters find, and how many of them the reader holds.
+  const counted = ctx.db.prepare(`SELECT COUNT(*) AS n, COUNT(CASE WHEN w.claimed_by = ? THEN 1 END) AS mine FROM work_items w WHERE ${clause}`)
+    .get(user.id, ...params) as { n: number; mine: number };
+  const total = counted.n;
   // A project is named only to someone who may read it, so a link cannot show a project that has since moved away.
   const project = readableClause(ctx, scope, user.id, 'p', { memberReadable: true });
   const rows = ctx.db.prepare(
     `SELECT w.*, h.first_name || ' ' || h.last_name AS holder_name, hr.abbr AS holder_rank, p.name AS project_name
        FROM work_items w LEFT JOIN users h ON h.id = w.claimed_by LEFT JOIN ranks hr ON hr.id = h.rank_id
        LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND ${project.clause}
-      WHERE ${clause} ORDER BY (w.${column} IS NULL), w.${column} ${direction}, w.natural_key ASC LIMIT ? OFFSET ?`
+      WHERE ${clause} ORDER BY (${column} IS NULL), ${column} ${direction}, w.natural_key ASC LIMIT ? OFFSET ?`
   ).all(...project.params, ...params, limit, offset) as Array<WorkItemRow & Pick<WorkQueueEntry, 'holder_name' | 'holder_rank' | 'project_name'>>;
 
   const readings = opts.diagnose ? summariesFor(ctx, user, rows) : null;
-  return { total, limit, offset, items: rows.map((r) => (readings ? { ...hydrate(r), diagnosis: readings[r.id] ?? null } : hydrate(r))) };
+  return { total, held_by_me: counted.mine, limit, offset, items: rows.map((r) => (readings ? { ...hydrate(r), diagnosis: readings[r.id] ?? null } : hydrate(r))) };
 }
 
 export function itemDetail(ctx: AppContext, user: SessionUser, scope: Scope, id: string): WorkItemDetail {

@@ -7,15 +7,24 @@ export const SECTIONS = [
   { key: 'systems', title: 'Systems to inspect' },
   { key: 'calculations', title: 'Calculations' },
   { key: 'corrective_action', title: 'Corrective action' },
+  { key: 'documents', title: 'Supporting documents' },
   { key: 'approvals', title: 'Approvals' },
+  { key: 'downstream', title: 'Downstream effects' },
   { key: 'verification', title: 'Verification' },
   { key: 'resolution_criteria', title: 'Resolution criteria' },
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number]['key'];
 
-/** The sections guidance on file may speak to. The issue type is read from the case, never from guidance. */
-export const GUIDANCE_SECTIONS = SECTIONS.filter((s) => s.key !== 'issue_type').map((s) => s.key) as Array<Exclude<SectionKey, 'issue_type'>>;
-export type GuidanceSection = Exclude<SectionKey, 'issue_type'>;
+/**
+ * The sections only the engine writes. The issue type is read from the case, never from guidance; the supporting documents
+ * and downstream effects (ADR-0073) are not yet sections guidance on file may speak to, as migration 030's CHECK lists them.
+ */
+type EngineOnly = 'issue_type' | 'documents' | 'downstream';
+const ENGINE_ONLY = new Set<string>(['issue_type', 'documents', 'downstream']);
+
+/** The sections guidance on file may speak to. */
+export const GUIDANCE_SECTIONS = SECTIONS.filter((s) => !ENGINE_ONLY.has(s.key)).map((s) => s.key) as Array<Exclude<SectionKey, EngineOnly>>;
+export type GuidanceSection = Exclude<SectionKey, EngineOnly>;
 
 export const ISSUE_TYPES = [
   { key: 'umt', label: 'Unmatched transaction (UMT)', short: 'UMT', procedure: 'umt_four_stage', family: 'umt' },

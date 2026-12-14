@@ -66,6 +66,12 @@
       "migration": "050_maradmin_text",
       "recordedAt": "2026-12-11T15:11:00.554Z",
       "from": "build"
+    },
+    "51": {
+      "fingerprint": "1b9c4cd9c4c00e333b24b1a588cc8bf4ce4a7c94a7fe31c21dae6050f85e2155",
+      "migration": "051_diagnosis_feedback",
+      "recordedAt": "2026-12-14T11:16:39.581Z",
+      "from": "build"
     }
   }
 }
