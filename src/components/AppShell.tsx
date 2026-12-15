@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { installTelemetry, track } from '@/lib/telemetry';
 import { useQueryClient } from '@tanstack/react-query';
-import { pageFor, type NavPage } from '@/config/nav';
+import { movedTo, pageFor, type NavPage } from '@/config/nav';
 import { useMediaQuery } from '@/lib/utils';
 import { centerInStrip, isTextEntry, keepFocusClear, ownsKeys } from '@/lib/keyboard';
 import { pageTitle } from '@/lib/title';
@@ -44,7 +44,8 @@ function Shell() {
 
   useEffect(() => keepFocusClear(), []);
   useEffect(() => { installTelemetry(); track('session.started', { returning: document.referrer.includes(window.location.host) }); }, []);
-  useEffect(() => { track('surface.viewed', { surface: surfaceOf(location.pathname, location.search) }); }, [location.pathname, location.search]);
+  // An address that moves (an old link, a page that became a view of another) is counted where it lands, not twice.
+  useEffect(() => { if (!movedTo(location.pathname, location.search)) track('surface.viewed', { surface: surfaceOf(location.pathname, location.search) }); }, [location.pathname, location.search]);
   const navigate = useNavigate();
   const online = useOnline();
   const userId = identity?.user.id;

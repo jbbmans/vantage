@@ -5,7 +5,7 @@ import { ensureSetup, instanceDay, joinUnit, loginAs, registerAs, unique, OPERAT
 /**
  * A Marine's statistics (ADR-0051): a Statistics tab on their page, read only once it is opened, drawn from what they
  * shared with the reader's units, with the deployment's Privacy Act statement and the Statistics report to take away;
- * and one's own at Reports & Analytics, Statistics, private entries included.
+ * and one's own as Analysis's By month view (ADR-0081), private entries included, which a Marine's analysis does not offer.
  */
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
@@ -73,21 +73,32 @@ test('a leader opens a Marine’s Statistics tab: read once opened, what they sh
     await expect(page).toHaveURL(/[?&]period=last30/);
     await expect(page).toHaveURL(/[?&]tab=statistics/);
     await expect.poll(() => asked.at(-1)?.searchParams.get('period')).toBe('last30');
+
+    // Their statistics are here, on their page. Their analysis offers no By month view, even to an address asking for it.
+    await page.goto(`/reports/analysis?user=${marine.id}&view=month`);
+    const views = page.getByRole('tablist', { name: 'View', exact: true });
+    await expect(views.getByRole('tab', { name: 'Narrative' })).toHaveAttribute('aria-selected', 'true');
+    await expect(views.getByRole('tab', { name: 'By month' })).toHaveCount(0);
   } finally {
     await marine.context.close();
   }
 });
 
-test('a Marine’s own Statistics, from Reports & Analytics, count what they keep private too', async ({ page, browser }) => {
+test('a Marine’s own statistics, By month on Analysis, count what they keep private too', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);
   const marine = await marineWithEntries(page, browser);
   try {
     const own = marine.page;
     await own.goto('/reports');
-    await own.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Reports & Analytics pages' }).getByRole('link', { name: 'Statistics', exact: true }).click();
-    await expect(own).toHaveURL(/\/reports\/statistics$/);
-    await expect(own.getByRole('heading', { level: 1, name: 'Statistics' })).toBeVisible();
+    const reports = own.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Reports & Analytics pages' });
+    await expect(reports.getByRole('link', { name: 'Statistics', exact: true }), 'a view of Analysis now, not a page of its own').toHaveCount(0);
+    await reports.getByRole('link', { name: 'Analysis', exact: true }).click();
+    await expect(own).toHaveURL(/\/reports\/analysis$/);
+    const read = own.waitForRequest(/\/api\/statistics\?/);
+    await own.getByRole('tablist', { name: 'View', exact: true }).getByRole('tab', { name: 'By month' }).click();
+    await read;
+    await expect(own.getByRole('combobox', { name: 'Bullet style' }), 'how a report is written does not apply to counting the record').toHaveCount(0);
     const view = own.getByTestId('statistics');
     await expect(view.getByText('Your own record, private entries included.')).toBeVisible();
     const tiles = view.getByRole('region', { name: 'What did the record hold in the range?' });
@@ -114,6 +125,7 @@ test('a Marine’s own Statistics, from Reports & Analytics, count what they kee
     // runs on the range the figures show.
     const asking = own.waitForRequest(/\/api\/statistics\?/);
     await own.goto('/reports/statistics?period=quarter');
+    await expect(own).toHaveURL(/\/reports\/analysis\?view=month&period=quarter$/);
     const period = new URL((await asking).url()).searchParams.get('period');
     expect(period).not.toBe('quarter');
     await view.getByRole('button', { name: 'Export statistics' }).click();

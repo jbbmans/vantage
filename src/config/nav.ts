@@ -1,5 +1,5 @@
 import {
-  Award, BarChart3, Bell, ChartColumn, BookOpen, BookOpenCheck, Briefcase, Building2, CalendarRange, ClipboardList, Compass, FileClock, FilePen, FileText, FileWarning, FolderKanban,
+  Award, BarChart3, Bell, BookOpen, BookOpenCheck, Briefcase, Building2, CalendarRange, ClipboardList, Compass, FileClock, FilePen, FileText, FileWarning, FolderKanban,
   Gauge, GraduationCap, HeartPulse, History, IdCard, Inbox, KeyRound, LayoutDashboard, Library, LifeBuoy, ListChecks, Mail, MessagesSquare,
   NotebookPen, ScrollText, Settings2, ShieldCheck, Target, Timer, UserPlus, Users, UsersRound, Workflow,
   type LucideIcon,
@@ -121,7 +121,6 @@ export const GROUPS: NavGroup[] = [
     id: 'reports', label: 'Reports & Analytics', icon: FileText, key: 'p', hint: 'Evaluation input, and what the records show', pages: [
       { to: '/reports', end: true, label: 'Write a JEPES or FITREP report', icon: ClipboardList, hint: 'Built from the records it cites, with every saved version kept', keywords: 'packages package jepes fitrep evaluation report write' },
       { to: '/reports/analysis', label: 'Analysis', icon: BarChart3, hint: 'What your record shows, by period' },
-      { to: '/reports/statistics', label: 'Statistics', icon: ChartColumn, hint: 'Your own record over a range, month by month, with the Statistics report' },
       { to: '/reports/library', label: 'Report library', icon: Library, hint: 'Print or file any report: yours, a Marine’s, a unit’s' },
       { to: '/team/dashboard', label: 'Unit dashboard', icon: BarChart3, hint: 'The unit’s output, casework, duty, training and roster, in figures', when: { team: 'dashboard' } },
     ],
@@ -202,7 +201,7 @@ const TABS: Record<string, Record<string, string>> = {
   '/work': { '': '/work/queue', queue: '/work/queue', tasks: '/work/tasks', projects: '/work/projects', mail: '/work/correspondence' },
   '/record': { overview: '/record', entries: '/record/activities', drafts: '/record/drafts', contributions: '/record/contributions' },
   '/career': { plan: '/career', training: '/career/training', awards: '/career/awards', counseling: '/career/counseling', readiness: '/career/readiness', messages: '/maradmins' },
-  '/reports': { packages: '/reports', analysis: '/reports/analysis', statistics: '/reports/statistics', library: '/reports/library' },
+  '/reports': { packages: '/reports', analysis: '/reports/analysis', statistics: '/reports/analysis?view=month', library: '/reports/library' },
   '/team': { overview: '/team', workload: '/team/workload', roster: '/team/roster', dashboard: '/team/dashboard', invites: '/team/invitations', roles: '/team/roles', units: '/team/units', audit: '/team/access-log' },
 };
 
@@ -214,6 +213,8 @@ export const MOVED: Record<string, string> = {
   '/records': '/record/activities',
   '/readiness': '/career/readiness',
   '/assist': '/',
+  // Statistics is Analysis's By month view (ADR-0081).
+  '/reports/statistics': '/reports/analysis?view=month',
 };
 
 export function movedTo(pathname: string, search: string): string | null {
@@ -224,6 +225,11 @@ export function movedTo(pathname: string, search: string): string | null {
   if (!target && TABS[path] && (tab !== null || TABS[path][''])) target = TABS[path][tab ?? ''] ?? TABS[path][''] ?? path;
   if (!target) return null;
   params.delete('tab');
-  const rest = params.toString();
-  return `${target}${rest ? `?${rest}` : ''}`;
+  // A destination that is a view of a page (By month on Analysis) names it in its own query, which comes first.
+  const [to, own = ''] = target.split('?');
+  const out = new URLSearchParams(own);
+  const named = new Set(out.keys());
+  for (const [key, value] of params) if (!named.has(key)) out.append(key, value);
+  const rest = out.toString();
+  return `${to}${rest ? `?${rest}` : ''}`;
 }

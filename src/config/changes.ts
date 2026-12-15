@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'Statistics is now By month, on Analysis',
+    items: [
+      'Your statistics moved into Analysis: choose By month beside Narrative, Bullets, Period over period and Full analysis. They are the same figures over the period you choose, with Export statistics beside them, and the menu has one entry fewer.',
+      'Links and bookmarks to Statistics open By month. A Marine’s page keeps its Statistics tab for their leaders.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'The writing page says what it is for',
     items: [
       'Packages is now Write a JEPES or FITREP report, in the menu and at the top of the page. What you wrote there is unchanged, and searching for packages still finds it.',

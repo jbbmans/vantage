@@ -17,6 +17,9 @@ test('old addresses, from bookmarks, emails and notifications, land on the page 
     ['/activities', '/record/activities', 'Activities'],
     ['/records', '/record/activities', 'Activities'],
     ['/readiness', '/career/readiness', 'readiness'],
+    // Statistics, which is Analysis's By month view now (ADR-0081).
+    ['/reports/statistics', '/reports/analysis?view=month', 'By month'],
+    ['/reports?tab=statistics', '/reports/analysis?view=month', 'By month'],
     // The tabs, which are pages now. The rest of the query comes along.
     ['/work', '/work/queue', 'Queue'],
     ['/work?tab=mail&mail=contacts', '/work/correspondence?mail=contacts', 'Correspondence'],
@@ -86,7 +89,7 @@ test('the sidebar is the specification’s structure: each group lists its pages
   await page.goto('/team/roster');
   await listed(rail.getByRole('list', { name: 'Personnel pages' })).toEqual(['Overview', 'Roster', 'Workload']);
   await page.goto('/team/dashboard');
-  await listed(rail.getByRole('list', { name: 'Reports & Analytics pages' })).toEqual(['Write a JEPES or FITREP report', 'Analysis', 'Statistics', 'Report library', 'Unit dashboard']);
+  await listed(rail.getByRole('list', { name: 'Reports & Analytics pages' })).toEqual(['Write a JEPES or FITREP report', 'Analysis', 'Report library', 'Unit dashboard']);
   await page.goto('/team/roles');
   const admin = rail.getByRole('list', { name: 'Administration pages' });
   await listed(admin).toEqual(['Invitations', 'Roles', 'Units', 'Access log', 'Unit Manager console', 'Vantage Administrator console']);

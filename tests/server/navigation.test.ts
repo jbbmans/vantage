@@ -24,7 +24,7 @@ test('the menu is the specification’s top-level structure, with Help and Setti
   assert.deepEqual(pages('records'), ['Overview', 'Timeline', 'Activities', 'Awards', 'Counseling', 'Duty', 'Drafts', 'Contributions']);
   assert.deepEqual(pages('development'), ['Training', 'Career plan', 'Goals', 'Readiness', 'MARADMINs']);
   assert.deepEqual(pages('personnel'), ['Overview', 'Roster', 'Workload']);
-  assert.deepEqual(pages('reports'), ['Write a JEPES or FITREP report', 'Analysis', 'Statistics', 'Report library', 'Unit dashboard']);
+  assert.deepEqual(pages('reports'), ['Write a JEPES or FITREP report', 'Analysis', 'Report library', 'Unit dashboard']);
   assert.deepEqual(pages('admin'), ['Invitations', 'Roles', 'Units', 'Access log', 'Unit Manager console', 'Vantage Administrator console', 'Unit Manager console']);
 });
 
@@ -120,10 +120,15 @@ test('every old address still lands on a page in the menu, with its query kept',
     '/work': ['queue', 'tasks', 'projects', 'mail'],
     '/record': ['overview', 'entries', 'drafts', 'contributions'],
     '/career': ['plan', 'training', 'awards', 'counseling', 'readiness', 'messages'],
-    '/reports': ['packages', 'analysis'],
+    '/reports': ['packages', 'analysis', 'statistics'],
     '/team': ['overview', 'workload', 'roster', 'dashboard', 'invites', 'roles', 'units', 'audit'],
   };
   for (const [path, list] of Object.entries(tabs)) for (const tab of list) lands(path, `?tab=${tab}`);
   assert.equal(lands('/career', '?tab=awards&open=7'), '/career/awards?open=7');
+  // Statistics is Analysis's By month view (ADR-0081): the view comes first, the old address's own query after it.
+  assert.equal(lands('/reports/statistics'), '/reports/analysis?view=month');
+  assert.equal(lands('/reports/statistics', '?period=custom&from=2026-01-01&to=2026-03-31'), '/reports/analysis?view=month&period=custom&from=2026-01-01&to=2026-03-31');
+  assert.equal(lands('/reports', '?tab=statistics&period=last90'), '/reports/analysis?view=month&period=last90');
+  assert.equal(lands('/reports/statistics', '?view=bullets&tag=a&tag=b'), '/reports/analysis?view=month&tag=a&tag=b', 'the view is the destination’s; a repeated key keeps every value');
   assert.equal(movedTo('/career/awards', ''), null, 'a current address is not redirected');
 });

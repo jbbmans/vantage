@@ -229,7 +229,8 @@ each now has a surface of its own (`shared/usageSurfaces.ts`), to be read after 
 **Decided** (ADR-0081): nothing is removed. The unit administration pages become one component each, shown in the
 console and on the unit's pages; Statistics folds into Analysis as "By month"; Goals and the career plan stay, each
 pointing to the other; Correspondence and the résumé form stay; the writing page is "Write a JEPES or FITREP report".
-**Done:** the words and the two sentences. **Next:** Statistics into Analysis, then the administration components.
+**Done:** the words and the two sentences; Statistics as Analysis's By month view. **Next:** the administration
+components.
 
 ### 6. The manual
 
