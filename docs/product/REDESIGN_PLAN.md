@@ -230,8 +230,8 @@ each now has a surface of its own (`shared/usageSurfaces.ts`), to be read after 
 console and on the unit's pages; Statistics folds into Analysis as "By month"; Goals and the career plan stay, each
 pointing to the other; Correspondence and the résumé form stay; the writing page is "Write a JEPES or FITREP report".
 **Done:** the words and the two sentences; Statistics as Analysis's By month view; one roles component, one units
-component and one for invitations and join codes, each shared by a unit's page and the console. **Next:** the access
-log.
+component, one for invitations and join codes, and the console's audit trail drawing a unit's access log too, each
+shared by a unit's page and the console. Part 5 is complete.
 
 ### 6. The manual
 

@@ -31,17 +31,27 @@ const APPLY = 'audit-apply';
 /**
  * One audit trail, filtered and paged on the server so nothing older than a page is out of reach, and downloaded as a
  * file the server records (ADR-0011, ADR-0012). The Vantage Administrator console shows the platform's; the Unit Manager
- * console shows its Unit Instance's, with a unit filter. Either can be narrowed to one person's entries, what they did
- * and what was done about them, from a name in an entry or a link that carries `?person=`.
+ * console shows its Unit Instance's, with a unit filter; and a unit's Access log page shows that unit's own (ADR-0081).
+ * Any can be narrowed to one person's entries, what they did and what was done about them, from a name in an entry or a
+ * link that carries `?person=`.
  */
-export default function AuditTrail({ queryKey, load, exportUrl, fileStem, units, empty }: {
+export default function AuditTrail({ queryKey, load, exportUrl, fileStem = 'vantage-audit', units, empty, oneUnit = false, label = 'Audit entries, newest first', what = 'The audit trail' }: {
   queryKey: readonly unknown[];
   load: (filter: Partial<AuditFilter> & { limit: number; before?: number }) => Promise<AuditPage>;
-  exportUrl: (filter: Partial<AuditFilter>, format: 'csv' | 'json') => string;
-  fileStem: string;
+  /** The trail as a file the server records; without it no download is offered. */
+  exportUrl?: (filter: Partial<AuditFilter>, format: 'csv' | 'json') => string;
+  fileStem?: string;
   /** The units the trail can be narrowed to; none hides the filter. */
   units?: Array<{ id: string; name: string }>;
   empty: string;
+  /**
+   * One unit's own log (ADR-0081), as a unit's Access log page shows it: no unit column, and no address, which its
+   * readers are not told and the server neither returns nor matches.
+   */
+  oneUnit?: boolean;
+  /** What the table of entries is called, and what a failed read says could not load. */
+  label?: string;
+  what?: string;
 }) {
   const [draft, setDraft] = useState<AuditFilter>(NO_FILTER);
   const [filter, setFilter] = useState<AuditFilter>(NO_FILTER);
@@ -90,7 +100,7 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem, units,
   // The filter stays on screen while a page loads or fails, so focus stays put and Clear is always at hand.
   const form = (
     <form className="mb-3 flex flex-wrap items-end gap-2" onSubmit={apply} noValidate>
-      <Field label="Search" className="min-w-[12rem] flex-1"><Input id={SEARCH} placeholder={units ? 'Action, detail, name, username, IP or ID' : 'Action, detail, username, IP or ID'} value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} maxLength={80} /></Field>
+      <Field label="Search" className="min-w-[12rem] flex-1"><Input id={SEARCH} placeholder={units ? 'Action, detail, name, username, IP or ID' : oneUnit ? 'Action, detail, name, username or ID' : 'Action, detail, username, IP or ID'} value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} maxLength={80} /></Field>
       <Field label="Category" className="w-52"><Select aria-label="Category" value={draft.category || 'all'} onValueChange={(v) => setDraft({ ...draft, category: v === 'all' ? '' : v })} options={CATEGORY_OPTIONS} /></Field>
       <Field label="Action" className="w-52"><Select aria-label="Action" value={draft.action || 'all'} onValueChange={(v) => setDraft({ ...draft, action: v === 'all' ? '' : v })} options={[{ value: 'all', label: 'Every action' }, ...actions.map((a) => ({ value: a, label: humanize(a) }))]} /></Field>
       {units && <Field label="Unit" className="w-48"><Select aria-label="Unit" value={draft.unit || 'all'} onValueChange={(v) => setDraft({ ...draft, unit: v === 'all' ? '' : v })} options={[{ value: 'all', label: 'Every unit' }, ...units.map((u) => ({ value: u.id, label: u.name }))]} /></Field>}
@@ -104,7 +114,7 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem, units,
   if (trail.isPending) return <>{form}<Skeleton className="h-64" /></>;
   if (trail.isError && !trail.data) {
     if (fieldErrors?.from || fieldErrors?.to) return form;
-    return <>{form}<QueryFailure error={trail.error} onRetry={() => trail.refetch()} what="The audit trail" /></>;
+    return <>{form}<QueryFailure error={trail.error} onRetry={() => trail.refetch()} what={what} /></>;
   }
   const loadOlder = async () => {
     const before = rows.length;
@@ -114,6 +124,7 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem, units,
     if (added) window.requestAnimationFrame(() => document.getElementById(rowId(added.id))?.focus());
   };
   const download = async (format: 'csv' | 'json') => {
+    if (!exportUrl) return;
     setLoading(format);
     try { const name = await withSudo(() => api.downloadFile(exportUrl(sent, format), `${fileStem}.${format}`)); toast.success(`Downloaded ${name}. The download is in the audit trail.`); }
     catch (e) { toast.error(api.errorText(e)); } finally { setLoading(''); }
@@ -127,15 +138,17 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem, units,
         <span className="text-xs text-ink-3" role="status" aria-live="polite">{rows.length} shown{filtered ? ', filtered' : ''}, newest first</span>
         <span className="ml-auto flex flex-wrap gap-1">
           <Button size="sm" variant="ghost" onClick={() => trail.refetch()} loading={refreshing}><RefreshCw className="h-3.5 w-3.5" aria-hidden />Refresh</Button>
-          <Button size="sm" variant="ghost" onClick={() => download('csv')} loading={loading === 'csv'}><Download className="h-3.5 w-3.5" aria-hidden />Export CSV</Button>
-          <Button size="sm" variant="ghost" onClick={() => download('json')} loading={loading === 'json'}><Download className="h-3.5 w-3.5" aria-hidden />Export JSON</Button>
+          {exportUrl && <>
+            <Button size="sm" variant="ghost" onClick={() => download('csv')} loading={loading === 'csv'}><Download className="h-3.5 w-3.5" aria-hidden />Export CSV</Button>
+            <Button size="sm" variant="ghost" onClick={() => download('json')} loading={loading === 'json'}><Download className="h-3.5 w-3.5" aria-hidden />Export JSON</Button>
+          </>}
         </span>
       </div>
       {chain && !chain.ok && <p className="mb-3 text-sm text-bad">{chain.reason}. {units ? 'Tell Vantage support: the trail is kept for every Unit Instance at once.' : 'Restore from a backup taken before that point and investigate.'}</p>}
       {trail.isRefetchError && <p className="mb-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(trail.error)}</p>}
       <div className="card" style={{ overflow: 'hidden' }}>
         {!rows.length ? <EmptyState title="Nothing matches" description={!filtered ? empty : person && !Object.values(filter).some(Boolean) ? 'No entry in this trail is by or about this person.' : 'Try a wider date range, another category or another action.'} /> : (
-          <Table label="Audit entries, newest first" minWidth={900} head={<><th className="w-14">#</th><th className="w-40">When</th><th className="w-36">Actor</th><th className="w-44">Action and category</th><th className="w-32">Subject</th><th className="w-28">Unit</th><th>Detail</th><th className="w-28">IP</th></>}>
+          <Table label={label} minWidth={oneUnit ? 760 : 900} head={<><th className="w-14">#</th><th className="w-40">When</th><th className="w-36">Actor</th><th className="w-44">Action and category</th><th className="w-32">Subject</th>{!oneUnit && <th className="w-28">Unit</th>}<th>Detail</th>{!oneUnit && <th className="w-28">IP</th>}</>}>
             {rows.map((r) => (
               <tr key={r.id} id={rowId(r.id)} tabIndex={-1}>
                 <td className="fig text-xs text-ink-3">{r.seq}</td>
@@ -143,10 +156,10 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem, units,
                 <td className="text-xs">{who(r)}{r.actor_is_staff ? <Badge tone="warn" className="ml-1">Vantage staff</Badge> : null}{r.actor_id && r.actor_id !== person ? <ShowOnlyPerson name={who(r)} onPick={() => pick(r.actor_id!, who(r))} /> : null}</td>
                 <td className="text-xs text-ink">{humanize(r.action)}{r.entity ? <span className="text-ink-3"> · {r.entity}</span> : ''}<span className="block text-2xs text-ink-3">{categoryLabel(r.category)}</span></td>
                 <td className="text-xs">{subjectOf(r)}{r.subject_id && r.subject_id !== person ? <ShowOnlyPerson name={subjectOf(r)} onPick={() => pick(r.subject_id!, subjectOf(r))} /> : null}</td>
-                <td className="text-xs text-ink-3">{r.unit_id || ''}</td>
+                {!oneUnit && <td className="text-xs text-ink-3">{r.unit_id || ''}</td>}
                 {/* Wrapped in full, never cut to one line: a hash or an approval note is read here, by touch and keyboard too. */}
                 <td className="min-w-[14rem] text-xs text-ink-2 [overflow-wrap:anywhere]">{r.detail}</td>
-                <td className="fig text-2xs text-ink-3">{r.ip || ''}</td>
+                {!oneUnit && <td className="fig text-2xs text-ink-3">{r.ip || ''}</td>}
               </tr>
             ))}
           </Table>

@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-15',
+    title: 'Search and filter a unit’s access log',
+    items: [
+      'A unit’s Access log now works like the audit trail in the console: search it, pick an action, a category or dates, and narrow it to one person, then load older entries as before.',
+      'It shows everything recorded in the unit, and marks an entry made by Vantage support. Where someone signed in from is never shown there.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     title: 'Invite people from the console',
     items: [
       'The Unit Manager console has an Invitations page: choose a unit, then send a named invitation or make a join code for a formation, exactly as a unit leader does on the unit’s own Invitations page.',

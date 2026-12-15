@@ -630,6 +630,13 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   service's index, so its time is not hidden. An export names the filter by user id, never a name or a
   username. The unit access log keeps `unit_id = ?` on both branches, so entries filed under no unit stay out, and
   decides `VIEW_AUDIT` before anything is read.
+- **A unit's access log is the trail's own read, narrowed to the unit** (ADR-0081). `GET /api/org/units/:unitId/audit`
+  reads through `auditRows` with the Unit Instance trail's search, action, category, date and person filters, and the
+  page draws it with the same component as the Unit Manager console. Its readers hold `VIEW_AUDIT` in the unit, which
+  no Unit Instance role confers, and they are told less than an auditor: the trail carries no address and a search never
+  matches one, not even exactly (`hideAddresses`); a username Vantage made from a card is never returned or matched
+  (`hideCacUsernames`); there is no chain count and no file. The "Vantage staff" mark shows there as in the console, so
+  a leader sees when support acted in the unit.
 
 ## A Marine's statistics (ADR-0051)
 

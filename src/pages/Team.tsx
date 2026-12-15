@@ -20,7 +20,7 @@ import { Invitations } from '@/components/unitAdmin/Invitations';
 import { Roles } from './team/Roles';
 import { Units } from './team/Units';
 import { DASHBOARD_REPORTS, UnitDashboard, isDashboardShow } from './team/UnitDashboard';
-import { UnitAudit } from './team/UnitAudit';
+import { UnitAccessLog } from '@/components/unitAdmin/AccessLog';
 
 const TeamWorkload = lazy(() => import('./TeamWorkload'));
 
@@ -31,7 +31,7 @@ const SECTION_LEDES: Partial<Record<TeamSection, string>> = {
   dashboard: 'The unit’s output, casework, duty, training and roster, from shared records only. Select any figure to see the records it counts.',
   roles: 'What each role may do in this unit, and who holds it.',
   units: 'The teams in this command and how they nest.',
-  audit: 'Every time someone opened another Marine’s record here: who, whose, and when.',
+  audit: 'Everything recorded in this unit, newest first: who did what and about whom, from a record opened to a role changed.',
 };
 // The report each page prints as, laid out for paper and filed from the report library (ADR-0020).
 const SECTION_REPORTS: Partial<Record<TeamSection, ReportType>> = { dashboard: 'unit', workload: 'workload', roster: 'personnel' };
@@ -110,7 +110,7 @@ export default function Team({ section }: { section: TeamSection }) {
           {shown === 'units' && (team.isPending ? <Skeleton className="h-64" /> : team.error && !team.data ? <QueryFailure error={team.error} onRetry={() => team.refetch()} what="The units" />
             : <Units units={units} manageUnits={manageUnits} orgAdmin={Boolean(identity?.orgs?.some((o) => o.permissions.includes('org.units')))} roster={team.data?.roster || []} />)}
           {/* A link to one unit's log (?unit=) opens that log at once, before the view it also picks has been drawn. */}
-          {shown === 'audit' && <UnitAudit unitId={viewAudit.includes(linked) ? linked : viewAudit.includes(unit) ? unit : viewAudit[0]} />}
+          {shown === 'audit' && <UnitAccessLog unitId={viewAudit.includes(linked) ? linked : viewAudit.includes(unit) ? unit : viewAudit[0]} />}
         </>
       )}
       {unit && <MessageDialog open={messaging} onOpenChange={setMessaging} unitId={unit} unitLabel={viewLabel(view) || unitLabel(unit)} />}

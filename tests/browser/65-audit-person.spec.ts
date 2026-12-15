@@ -82,7 +82,7 @@ test('a link to a unit’s access log for one person opens it narrowed to them, 
   try {
     await page.goto(`/team/access-log?unit=${team.id}&person=${marine.id}`);
     await expect(page.getByRole('main').locator('.eyebrow').first(), 'the team’s log, not the view the leader was on').toContainText(short);
-    const table = page.getByRole('table', { name: 'Who has been reading records in this unit' });
+    const table = page.getByRole('table', { name: 'Entries in this unit, newest first' });
     const rows = table.locator('tbody tr');
     await expect(rows.filter({ hasText: 'View readiness' }).first()).toBeVisible();
     await expect(page.getByText(`Only ${marine.name}`)).toBeVisible();
@@ -91,13 +91,13 @@ test('a link to a unit’s access log for one person opens it narrowed to them, 
     await expect(rows.filter({ hasText: other.name })).toHaveCount(0);
     // The cells still read as the names alone.
     const read = rows.filter({ hasText: 'View readiness' }).first();
-    await expect(read.locator('td').nth(1)).toHaveText(/^(?:\S+ )?John Boletz$/);
-    await expect(read.locator('td').nth(3)).toHaveText(marine.name);
+    await expect(read.locator('td').nth(2)).toHaveText(/^(?:\S+ )?John Boletz(?:Vantage staff)?$/);
+    await expect(read.locator('td').nth(4)).toHaveText(marine.name);
     const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
     expect(serious(results.violations), '/team/access-log?person=').toEqual([]);
 
     await page.getByRole('button', { name: 'Show everyone' }).click();
-    await expect(page.locator('#unit-access-heading'), 'focus goes to the log’s heading, not the page body').toBeFocused();
+    await expect(page.getByRole('button', { name: 'Apply' }), 'focus goes to Apply, as in the console’s trail, not the page body').toBeFocused();
     await expect(rows.filter({ hasText: other.name }).first()).toBeVisible();
     await page.getByRole('button', { name: `Show only ${other.name}` }).first().click();
     await expect(page.getByText(`Only ${other.name}`)).toBeVisible();

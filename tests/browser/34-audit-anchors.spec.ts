@@ -95,12 +95,14 @@ test('the unit access log names who opened whose record, and pages back to the o
   const marine = await lookedAt(browser, page, 3);
   try {
     await page.goto('/team/access-log');
-    const table = page.getByRole('table', { name: 'Who has been reading records in this unit' });
+    // The unit's log is drawn as the console's trail is (ADR-0081): number, when, actor, action, subject, detail.
+    const table = page.getByRole('table', { name: 'Entries in this unit, newest first' });
     const read = table.locator('tbody tr').filter({ hasText: 'View readiness' }).filter({ hasText: marine.name }).first();
-    // By rank and name, or by name alone: another spec may have changed the seeded leader's rank.
-    await expect(read.locator('td').nth(1), 'who opened it').toHaveText(/^(?:\S+ )?John Boletz$/);
-    await expect(read.locator('td').nth(3), 'whose it was').toHaveText(marine.name);
-    await expect(table.locator('tbody tr td:nth-child(2)').filter({ hasText: /^system$/ }), 'every entry here has someone behind it').toHaveCount(0);
+    // By rank and name, or by name alone: another spec may have changed the seeded leader's rank. The seeded leader is
+    // also Vantage staff, which the log says, as the console's trail does.
+    await expect(read.locator('td').nth(2), 'who opened it').toHaveText(/^(?:\S+ )?John Boletz(?:Vantage staff)?$/);
+    await expect(read.locator('td').nth(4), 'whose it was').toHaveText(marine.name);
+    await expect(table.locator('tbody tr td:nth-child(3)').filter({ hasText: /^system$/ }), 'every entry here has someone behind it').toHaveCount(0);
 
     await smallPages(page, /\/api\/org\/units\/[^/]+\/audit/, 2);
     await page.reload();
@@ -159,7 +161,7 @@ test('an access log that cannot load says so, never that nobody looked (AUD-6)',
     await page.setViewportSize({ width: 390, height: 844 });
     await page.unroute(/\/api\/org\/units\/[^/]+\/audit/);
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByRole('table', { name: 'Who has been reading records in this unit' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Entries in this unit, newest first' })).toBeVisible();
     const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
     expect(serious(results.violations), '/team/access-log at 390px').toEqual([]);
   } finally { await marine.context.close(); }
