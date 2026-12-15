@@ -1,0 +1,150 @@
+name: ZAP scan
+
+# A dynamic security scan of the API with OWASP ZAP, which needs no paid plan and runs on a private repository as on a
+# public one. The demo build runs on the runner, in memory and signed in as its demo Marine, and ZAP works every route
+# the app serves (scripts/openapi.ts): passive rules on every answer, then its active rules for APIs. It runs weekly,
+# on demand, and on a pull request that changes the scan, so its minutes are spent where they tell something. Any
+# high-risk alert fails the job, as HawkScan's threshold did (stackhawk.yml); the rest are listed for review.
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/zap.yml
+      - scripts/scan-server.ts
+      - scripts/openapi.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: ZAP scan of the demo build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      APP_HOST: http://localhost:8799
+      VANTAGE_SCAN_PORT: '8799'
+      # ZAP 2.17.1, pinned by digest: a new image is a reviewed change to this line.
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The pages the app serves, so the scan reads the headers and policy a browser gets.
+      - run: npm run build
+      - name: Fetch ZAP
+        run: docker pull "$ZAP_IMAGE"
+      - name: Start the scan target
+        run: |
+          nohup node scripts/scan-server.ts > "$RUNNER_TEMP/target.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -fsS "$APP_HOST/api/health" > /dev/null 2>&1 && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/target.log"; exit 1
+      - name: Sign in to the demo
+        run: |
+          set -euo pipefail
+          cookie="$(curl -fsS -D - -o /dev/null -X POST -H 'x-vantage-client: 1' -H 'content-type: application/json' -d '{}' "$APP_HOST/api/demo/start" \
+            | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: \(vantage_session=[^;]*\).*/\1/p' | head -n 1)"
+          if [ -z "$cookie" ]; then echo "::error::The demo did not return a session."; exit 1; fi
+          echo "::add-mask::$cookie"
+          echo "SESSION_COOKIE=$cookie" >> "$GITHUB_ENV"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" "$APP_HOST/api/me")"
+          echo "Signed in: GET /api/me answers $code"
+          test "$code" = 200
+      - name: Write the route list
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/zap"
+          node scripts/openapi.ts "$RUNNER_TEMP/zap/routes.json"
+          # ZAP is told where the app answers. The routes that would end the scan's own session or replace its demo
+          # workspace are left out, as stackhawk.yml leaves them out of HawkScan.
+          jq --arg host "$APP_HOST" '.servers = [{url: $host}]
+            | .paths |= with_entries(select(.key | test("^/api/(auth/logout|demo/(start|persona|reset)|me/sessions)") | not))' \
+            "$RUNNER_TEMP/zap/routes.json" > "$RUNNER_TEMP/zap/openapi.json"
+          jq -r '"\(.paths | length) paths given to ZAP"' "$RUNNER_TEMP/zap/openapi.json"
+          # During the active scan nearly every attack is answered 400, 403 or 404, by design, and ZAP's response-code
+          # scripts raise an alert for each one: over 90,000 in a run, more than the report can be written from. They
+          # are switched off when the active scan starts and stay on for the plain requests of the import; a server
+          # error during the scan is read from the target's own log instead (the findings step).
+          cat > "$RUNNER_TEMP/zap/hooks.py" <<'EOF'
+          def zap_active_scan(zap, target, policy):
+              zap.script.disable('Alert_on_HTTP_Response_Code_Errors.js')
+              zap.script.disable('Alert_on_Unexpected_Content_Types.js')
+              return zap, target, policy
+          EOF
+          # The image runs as its own user, which writes the reports here.
+          chmod 777 "$RUNNER_TEMP/zap"
+      - name: Scan
+        run: |
+          # Every request carries the demo session's cookie and the header the app asks of its own client on a change,
+          # as in stackhawk.yml. The active rules attack the query string, the body and each segment of the path
+          # (scanner.injectable: ZAP's default 1 + 2 + 32, and 16 for the path): most of this API's input, its tables
+          # and ids, is in the path. The active scan stops after 55 minutes and any one rule after 5; -T bounds ZAP's
+          # start and the wait for its passive rules to 15 minutes, and -d logs the scan's progress.
+          options="-config replacer.full_list(0).description=session -config replacer.full_list(0).enabled=true"
+          options="$options -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Cookie"
+          options="$options -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=$SESSION_COOKIE"
+          options="$options -config replacer.full_list(1).description=client -config replacer.full_list(1).enabled=true"
+          options="$options -config replacer.full_list(1).matchtype=REQ_HEADER -config replacer.full_list(1).matchstr=x-vantage-client"
+          options="$options -config replacer.full_list(1).regex=false -config replacer.full_list(1).replacement=1"
+          options="$options -config scanner.injectable=51"
+          options="$options -config scanner.maxScanDurationInMins=55 -config scanner.maxRuleDurationInMins=5"
+          set +e
+          # -I: warnings do not fail the scan here; the next step decides from the report.
+          docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-api-scan.py -t openapi.json -f openapi -I -d -T 15 --hook /zap/wrk/hooks.py \
+            -J report.json -r report.html -w report.md -z "$options"
+          code=$?
+          set -e
+          echo "zap-api-scan.py exited $code"
+          exit "$code"
+      - name: The findings
+        if: always()
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/zap/report.json"
+          if [ ! -s "$report" ]; then echo "::error::ZAP wrote no report."; exit 1; fi
+          {
+            echo "### ZAP alerts"
+            echo
+            echo "| Risk | Alert | Rule | Instances |"
+            echo "|---|---|---|---|"
+            jq -r '[.site[]?.alerts[]?] | sort_by(-(.riskcode | tonumber), .name) | .[]
+              | "| \(.riskdesc) | \(.name) | \(.pluginid) | \(.count) |"' "$report"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Where each high or medium alert was raised, to read it without opening the report.
+          jq -r '.site[]?.alerts[]? | select(.riskcode == "3" or .riskcode == "2")
+            | "\(.riskdesc)\t\(.name) (\(.pluginid))", (.instances[]? | "\t\(.method) \(.uri)\(if (.param // "") != "" then " [\(.param)]" else "" end)")' \
+            "$report" | head -n 300
+          high="$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' "$report")"
+          # A request the server could not complete is logged by the app as an unhandled error, whatever ZAP made of it.
+          errors="$(grep -c 'Unhandled request error' "$RUNNER_TEMP/target.log" || true)"
+          echo "Unhandled server errors during the scan: $errors" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$errors" -gt 0 ]; then grep -A12 -m5 'Unhandled request error' "$RUNNER_TEMP/target.log" || true; fi
+          status=0
+          if [ "$high" -gt 0 ]; then echo "::error::ZAP reported $high high-risk alert(s)."; status=1; fi
+          if [ "$errors" -gt 0 ]; then echo "::error::The server could not complete $errors request(s) during the scan."; status=1; fi
+          exit "$status"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zap-results
+          path: |
+            ${{ runner.temp }}/zap/report.json
+            ${{ runner.temp }}/zap/report.html
+            ${{ runner.temp }}/zap/report.md
+            ${{ runner.temp }}/zap/openapi.json
+            ${{ runner.temp }}/target.log
+          if-no-files-found: ignore
+          retention-days: 30
