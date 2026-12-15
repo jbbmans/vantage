@@ -365,18 +365,18 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: 'reports',
     title: 'Reports',
-    outcome: 'You can write an evaluation package against the records it cites, save it as a revision, and print any report or take it as a file.',
+    outcome: 'You can write a JEPES or FITREP report against the records it cites, save it as a revision, and print any report or take it as a file.',
     pages: ['/reports', '/reports/library'],
     help: ['report-kinds', 'provenance', 'about-me'],
     keywords: 'report package jepes fitrep evaluation revision print pdf library cite export',
     steps: [
       {
-        title: 'Start a package', at: '/reports', anchor: 'package-new', control: 'New report',
+        title: 'Start a report', at: '/reports', anchor: 'package-new', control: 'New report',
         body: 'Choose New report, give it a title and the period it covers, and choose Start. Only records dated inside that period can be cited, and the period stays as you set it.',
       },
       {
         title: 'Choose the records it cites', at: '/reports', anchor: 'package-cite', control: 'Choose',
-        body: 'In the open package, Choose, beside the cited records, lists what you may cite: tick the ones it rests on and confirm. Only your activities, training, awards and final counselings dated inside its period are offered.',
+        body: 'In the open report, Choose, beside the cited records, lists what you may cite: tick the ones it rests on and confirm. Only your activities, training, awards and final counselings dated inside its period are offered.',
       },
       {
         title: 'Write against them', at: '/reports', anchor: 'package-section',

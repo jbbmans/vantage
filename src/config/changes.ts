@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-14',
+    title: 'The writing page says what it is for',
+    items: [
+      'Packages is now Write a JEPES or FITREP report, in the menu and at the top of the page. What you wrote there is unchanged, and searching for packages still finds it.',
+      'Goals and your career plan each say how they differ and link to the other. A goal is measured, and a leader may assign one; a career plan step is done or not, and only you see it.',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: 'Arrange Today',
     items: [
       'Choose Arrange on Today to hide the panels you do not use and move the rest within their column, such as putting Your record and development first. Your arrangement follows you to every device.',

@@ -78,18 +78,18 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
     <PageShell
       embedded={embedded}
       eyebrow={place.group}
-      title="Packages"
+      title="Write a JEPES or FITREP report"
       lede="Each saved version records which facts it was built from. Exporting hands over exactly what was reviewed."
       actions={<Button variant="primary" onClick={() => setCreating(true)} data-tutorial="package-new"><Plus className="h-4 w-4" />New report</Button>}
     >
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          {drafts.isPending ? <Skeleton className="h-40" /> : drafts.isError && !list.length ? <QueryFailure error={drafts.error} what="Your packages" onRetry={() => drafts.refetch()} /> : list.length === 0 ? (
+          {drafts.isPending ? <Skeleton className="h-40" /> : drafts.isError && !list.length ? <QueryFailure error={drafts.error} what="Your reports" onRetry={() => drafts.refetch()} /> : list.length === 0 ? (
             <div className="card"><EmptyState icon={FileText} title="No reports yet" description="Start one for the period you are reporting on, then pull in the records it should cite." action={<Button variant="primary" onClick={() => setCreating(true)}>New report</Button>} /></div>
           ) : (
             <>
-            <ul className="space-y-2" aria-label="Packages">
+            <ul className="space-y-2" aria-label="Reports">
               {list.map((d) => (
                 <li key={d.id}>
                   <button type="button" onClick={() => onOpen(d.id)} className="lift flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3.5 text-left shadow-card transition-colors hover:bg-surface-2">
@@ -115,12 +115,12 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
             </>
           )}
         </div>
-        {/* What a package is for, beside the list, so a first visit is not a blank page with one button. */}
+        {/* What a report is for, beside the list, so a first visit is not a blank page with one button. */}
         <aside className="card self-start p-5" aria-labelledby="package-how">
-          <h2 id="package-how" className="text-md font-semibold text-ink">How a package works</h2>
+          <h2 id="package-how" className="text-md font-semibold text-ink">How a report works</h2>
           <ol className="mt-3 space-y-3 text-sm text-ink-2">
             {[
-              ['Choose the period', 'and the records the package should cite.'],
+              ['Choose the period', 'and the records the report should cite.'],
               ['Write against them', 'with each line beside the entries it came from.'],
               ['Save a revision', 'Vantage re-reads every cited record as it saves, and asks you to read any that changed first.'],
               ['Export it', 'as a text file: exactly the revision that was reviewed, with the records it cites.'],

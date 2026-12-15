@@ -119,7 +119,7 @@ export const GROUPS: NavGroup[] = [
   },
   {
     id: 'reports', label: 'Reports & Analytics', icon: FileText, key: 'p', hint: 'Evaluation input, and what the records show', pages: [
-      { to: '/reports', end: true, label: 'Packages', icon: ClipboardList, hint: 'Write a JEPES or FITREP report against the records it cites' },
+      { to: '/reports', end: true, label: 'Write a JEPES or FITREP report', icon: ClipboardList, hint: 'Built from the records it cites, with every saved version kept', keywords: 'packages package jepes fitrep evaluation report write' },
       { to: '/reports/analysis', label: 'Analysis', icon: BarChart3, hint: 'What your record shows, by period' },
       { to: '/reports/statistics', label: 'Statistics', icon: ChartColumn, hint: 'Your own record over a range, month by month, with the Statistics report' },
       { to: '/reports/library', label: 'Report library', icon: Library, hint: 'Print or file any report: yours, a Marine’s, a unit’s' },

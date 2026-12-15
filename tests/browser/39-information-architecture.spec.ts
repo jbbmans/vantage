@@ -282,7 +282,7 @@ test('the keyboard reaches every group, and the shortcut list names only what a 
   for (const not of ['Go to Personnel', 'Go to Administration', 'Go to Unit Manager console', 'Switch view']) await expect(list.getByText(not, { exact: true }), not).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
-  for (const [key, path, heading] of [['c', /\/career\/training$/, 'Training'], ['r', /\/record$/, 'Your record'], ['h', /\/help$/, 'Field guide'], ['p', /\/reports$/, 'Packages']] as const) {
+  for (const [key, path, heading] of [['c', /\/career\/training$/, 'Training'], ['r', /\/record$/, 'Your record'], ['h', /\/help$/, 'Field guide'], ['p', /\/reports$/, 'Write a JEPES or FITREP report']] as const) {
     await page.keyboard.press('g');
     await page.keyboard.press(key);
     await expect(page, `G ${key.toUpperCase()}`).toHaveURL(path);
