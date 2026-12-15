@@ -21,7 +21,7 @@ test('the manual is under Help, a chapter at a time, each task in its eight part
   await expect(page).toHaveURL(/\/help\/manual$/);
   await expect(page.getByRole('heading', { name: 'Manual', level: 1 })).toBeVisible();
   const chapters = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Chapters', exact: true }) });
-  await expect(chapters.getByRole('link')).toHaveCount(9);
+  await expect(chapters.getByRole('link')).toHaveCount(12);
   await chapters.getByRole('link', { name: /Accessing Vantage/ }).click();
 
   await expect(page).toHaveURL(/\/help\/manual\/accessing$/);

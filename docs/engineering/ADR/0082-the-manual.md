@@ -34,7 +34,8 @@ drift from each other.
    them is invented. They are JPEG files of the 1280 by 800 screen under `public/manual/`, committed with the change
    that alters a screen they show.
 5. **Tests hold the manual to what it promises** (`tests/server/manual.test.ts`): every workflow has all eight parts,
-   each written out; every acronym is in the glossary and spelled out where its chapter first uses it; every menu path
+   each written out; every acronym is in the glossary and spelled out in the first sentence of its chapter that uses
+   it, a heading being free to use it before; every menu path
    it names in bold leads to a page, and its table of the menu lists every page the menu has; every picture exists, is
    shown, and is numbered in order; and the printed book holds every chapter, every workflow and the handling line on
    every page. A page added to the menu fails the tests until the manual lists it.

@@ -258,6 +258,51 @@ try {
   await m.getByRole('button', { name: 'Print', exact: true }).waitFor();
   await shot(m, 'report-library');
 
+  // Chapter 10: the narrative the Marine's entries draft, and a written report citing them.
+  await m.goto(`${base}/reports/analysis?view=narrative`);
+  const narrative = m.getByRole('heading', { name: 'Billet accomplishments' });
+  await narrative.waitFor();
+  await narrative.evaluate((el) => { el.scrollIntoView({ block: 'start' }); el.ownerDocument.defaultView?.scrollBy(0, -96); });
+  await shot(m, 'narrative');
+  await m.goto(`${base}/reports`);
+  await m.getByRole('button', { name: 'New report' }).first().click();
+  await m.getByRole('dialog').getByLabel('Title').fill('Fourth quarter evaluation input');
+  await m.getByRole('button', { name: 'Start' }).click();
+  await m.getByRole('button', { name: 'Choose records' }).first().click();
+  const picker = m.getByRole('dialog');
+  for (const box of (await picker.getByRole('checkbox').all()).slice(0, 3)) await box.check();
+  await picker.getByRole('button', { name: /^Use \d+ selected/ }).click();
+  await m.getByLabel('Mission accomplishment text').fill('Reconciled 18 aged unliquidated obligations and cleared the 120-day list, and prepared four MIPR acceptance packages, all accepted on first submission.');
+  await shot(m, 'report-studio');
+
+  // Chapter 11: a counseling the section lead writes for the Marine.
+  await l.goto(`${base}/team/roster`);
+  await l.getByRole('link', { name: 'Open LCpl Calloway' }).click();
+  await l.getByRole('button', { name: 'New counseling' }).click();
+  const form = l.getByRole('dialog');
+  await form.getByLabel('Date', { exact: true }).fill(day(1));
+  await form.getByLabel('Summary').fill('Reviewed the quarter’s reconciliation work and the open MIPR packages. Agreed to take the lead on the weekly ULO review.');
+  await form.getByLabel('Strengths').fill('Accurate, fast reconciliation; clear notes on every case.');
+  await form.getByLabel('Areas to improve').fill('Ask for help sooner when a case waits on another office.');
+  await form.getByLabel('Goals set').fill('Complete the next distance course by the end of the quarter.');
+  await shot(l, 'counseling');
+  await l.keyboard.press('Escape');
+
+  // Chapter 12: the unit's workload, and the Unit Manager console after the password is confirmed.
+  await l.goto(`${base}/team/workload`);
+  await l.getByText('Where open work stands').first().waitFor();
+  await shot(l, 'workload');
+  await l.goto(`${base}/console`);
+  // A sign-in in the last ten minutes counts as the confirmation; past that, the console asks for the password.
+  const asked = l.getByLabel('Current password');
+  await asked.or(l.getByText('Waiting on you').first()).first().waitFor();
+  if (await asked.isVisible()) {
+    await asked.fill(NEW_PASSWORD);
+    await l.getByRole('button', { name: 'Confirm', exact: true }).click();
+  }
+  await l.getByText('Waiting on you').first().waitFor();
+  await shot(l, 'console-overview');
+
   const missing = SCREENS.filter((s) => !taken.has(s.id)).map((s) => s.id);
   if (missing.length) throw new Error(`no way to take: ${missing.join(', ')}. Add each to scripts/manual-screens.ts.`);
   console.log(`${taken.size} pictures in public/manual/`);

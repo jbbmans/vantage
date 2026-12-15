@@ -137,6 +137,31 @@ export const SCREENS: readonly ManualScreen[] = [
     caption: 'Reports & Analytics, Unit dashboard: the Casework tab, counting the unit’s cases.',
     alt: 'The Unit dashboard of an invented unit on its Casework tab, with figures and charts of its cases.',
   },
+  {
+    id: 'narrative', file: 'narrative.jpg',
+    caption: 'Reports & Analytics, Analysis, Narrative: billet accomplishments drafted from the entries, with the choices that shape them.',
+    alt: 'The Narrative view of the Analysis page, with the drafted billet accomplishments and the Density, Format and Length choices above them.',
+  },
+  {
+    id: 'report-studio', file: 'report-studio.jpg',
+    caption: 'Reports & Analytics, Write a JEPES or FITREP report: a report’s sections beside the records it cites.',
+    alt: 'A written report with its Mission accomplishment section filled in, and the list of cited records beside it.',
+  },
+  {
+    id: 'counseling', file: 'counseling.jpg',
+    caption: 'A new counseling for a Marine: the date, type, summary, strengths, areas to improve and goals set.',
+    alt: 'The New counseling form for an invented Lance Corporal, filled in, with the Save draft and Share with Marine buttons.',
+  },
+  {
+    id: 'workload', file: 'workload.jpg',
+    caption: 'Personnel, Workload: where the unit’s open work stands, how old it is and who holds it.',
+    alt: 'The Workload page of an invented unit, with the state and age of its open work and the work waiting on others.',
+  },
+  {
+    id: 'console-overview', file: 'console-overview.jpg',
+    caption: 'The Unit Manager console’s Overview: what is waiting, the counts and trends, and the recent activity.',
+    alt: 'The Overview page of the Unit Manager console for an invented Unit Instance, with its tiles of counts and its menu of sections.',
+  },
 ];
 
 export const SCREEN_INDEX: ReadonlyMap<string, ManualScreen> = new Map(SCREENS.map((s) => [s.id, s]));

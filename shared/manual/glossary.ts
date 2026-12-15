@@ -37,6 +37,7 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
   { term: 'MCEN', expansion: 'Marine Corps Enterprise Network', meaning: 'The Marine Corps network. A deployment on it follows its rules for sessions, sign-in and banners.' },
   { term: 'MIPR', expansion: 'Military Interdepartmental Purchase Request', meaning: 'A request that moves funds to another military department or agency to buy goods or services.' },
   { term: 'MOS', expansion: 'military occupational specialty', meaning: 'A Marine’s job field, by its four-digit code. Vantage is built around MOS 3451.' },
+  { term: 'MRO', expansion: 'Marine reported on', meaning: 'The Marine a fitness report is written about.' },
   { term: 'NCO', expansion: 'noncommissioned officer', meaning: 'A Corporal or Sergeant (pay grades E-4 and E-5).' },
   { term: 'OCMT', expansion: 'open commitment', meaning: 'Funds set aside for a requisition that no obligation has covered yet.' },
   { term: 'OTO', expansion: 'outstanding travel order', meaning: 'A travel order whose obligation is not yet fully paid or closed.' },
@@ -54,6 +55,7 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
   { term: 'UDOU', expansion: 'undelivered order, unpaid', meaning: 'An order that is obligated but not yet delivered or paid.' },
   { term: 'ULO', expansion: 'unliquidated obligation', meaning: 'The part of an obligation that disbursements have not yet paid off.' },
   { term: 'UMT', expansion: 'unmatched transaction', meaning: 'A payment that did not match or post to the record it was meant for.' },
+  { term: 'UTC', expansion: 'Coordinated Universal Time', meaning: 'The world time standard, the same everywhere. Audit trails give their times in it, so entries from different time zones line up.' },
   { term: 'URL', expansion: 'uniform resource locator', meaning: 'A web address, such as the address of a page where evidence is kept.' },
 ];
 

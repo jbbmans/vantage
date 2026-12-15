@@ -56,12 +56,14 @@ test('every workflow is written in the eight parts, each of them filled in', () 
 test('every acronym is in the glossary, and each chapter spells one out where it first uses it', () => {
   for (const c of MANUAL) {
     const seen = new Set<string>();
+    // A heading may use an acronym, as manuals do; the first sentence that uses it spells it out.
+    const headings = new Set([c.title, ...c.sections.map((s) => s.title), ...workflowsOf([c]).map(({ workflow }) => workflow.title)]);
     for (const text of textsOf(c)) {
       const words = wordsOf(text);
       for (const a of acronymsIn(words)) {
         const entry = ACRONYM_INDEX.get(a);
         assert.ok(entry, `${c.id}: "${a}" is not in shared/manual/glossary.ts, in "${text}"`);
-        if (seen.has(a)) continue;
+        if (seen.has(a) || headings.has(text)) continue;
         seen.add(a);
         assert.ok(words.toLowerCase().includes(entry.expansion!.toLowerCase()), `${c.id}: the first "${a}" is spelled out (${entry.expansion}) in "${text}"`);
       }

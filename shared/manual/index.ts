@@ -8,13 +8,16 @@ import { RECORDS } from './chapters/records.ts';
 import { TRANSACTIONS } from './chapters/transactions.ts';
 import { DIAGNOSIS } from './chapters/diagnosis.ts';
 import { REPORTING } from './chapters/reporting.ts';
+import { EVALUATIONS } from './chapters/evaluations.ts';
+import { DOCUMENTATION } from './chapters/documentation.ts';
+import { DASHBOARDS } from './chapters/dashboards.ts';
 
 export * from './model.ts';
 export * from './glossary.ts';
 export * from './screens.ts';
 
 /** The manual's chapters, in their order (ADR-0082). The application and the PDF both draw this list. */
-export const MANUAL: readonly ManualChapter[] = [ACCESSING, INTERFACE, NAVIGATING, ROLES, MODULES, RECORDS, TRANSACTIONS, DIAGNOSIS, REPORTING];
+export const MANUAL: readonly ManualChapter[] = [ACCESSING, INTERFACE, NAVIGATING, ROLES, MODULES, RECORDS, TRANSACTIONS, DIAGNOSIS, REPORTING, EVALUATIONS, DOCUMENTATION, DASHBOARDS];
 
 export const MANUAL_TITLE = 'Vantage user manual';
 
