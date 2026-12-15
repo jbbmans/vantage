@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-15',
+    title: 'Roles read the same wherever you manage them',
+    items: [
+      'A unit’s Roles page and the console’s Unit roles page now show each role the same way, with what it allows and who holds it, and edit it in the same form.',
+      'Unit Managers grant and remove roles in the console; unit leaders grant them from a Marine’s row on the roster, as before.',
+    ],
+  },
+  {
     date: '2026-12-14',
     title: 'Statistics is now By month, on Analysis',
     items: [

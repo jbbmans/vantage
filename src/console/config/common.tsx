@@ -1,7 +1,5 @@
 import { Badge } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
-import { isoDay } from '@/lib/utils';
-import { calendarNow } from '@/lib/calendar';
 import type { OrgMember, OrgSummary, OrgUnit } from '@/lib/tenancy';
 import { useOrg } from '../sections';
 
@@ -27,8 +25,6 @@ export const useUnitMembers = (org: OrgSummary, unitId: string) => {
 };
 const unitLabel = (u: Pick<OrgUnit, 'name' | 'short_name'>) => u.short_name || u.name;
 export const unitName = (units: OrgUnit[], id: string) => { const u = units.find((x) => x.id === id); return u ? `${unitLabel(u)}${u.active ? '' : ' (archived)'}` : id; };
-/** Tomorrow on the viewer's own calendar: the earliest day a grant can end. */
-export const localTomorrow = () => { const d = calendarNow(); d.setDate(d.getDate() + 1); return isoDay(d); };
 export const NONE = '__none';
 
 /** Units in tree order, each with its depth: a command, then the units beneath it. */

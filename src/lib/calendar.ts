@@ -1,3 +1,5 @@
+import { isoDay } from '../../shared/metrics.ts';
+
 /**
  * Whose calendar the page counts days on. The zone a person chose (Settings, Profile) is set when who they are is read
  * (useIdentity); with none chosen it is this device's own, and the server counts their days there too, from the zone
@@ -20,3 +22,6 @@ export const calendarNow = (): Date => {
   } catch { /* an unknown zone */ }
   return new Date();
 };
+
+/** Tomorrow on the person's calendar: the earliest day a grant can end. */
+export const localTomorrow = (): string => { const d = calendarNow(); d.setDate(d.getDate() + 1); return isoDay(d); };
