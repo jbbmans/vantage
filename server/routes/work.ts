@@ -14,7 +14,11 @@ import {
 import {
   listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, recordAction,
   listViews, saveView, deleteView, getItem, readable, WORK_STATES, ACTION_KINDS,
+  deleteItems, deleteAllItems, restoreItem, restoreItems, listDeleted,
 } from '../services/work.ts';
+
+/** The most cases one delete names; clearing the whole queue asks for all instead. */
+const BULK_DELETE_LIMIT = 1000;
 import { recordEntry, changeStage, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
 import { validateExample, withdrawExample } from '../services/caseGuidance.ts';
 import { diagnosisFor } from '../services/caseDiagnosis.ts';
@@ -35,7 +39,7 @@ import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import type {
-  CaseEntryResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
+  CaseEntryResult, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
   SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow, WorkItemList, WorkView, WorkViewRow,
 } from '../../shared/api/work.ts';
 import type { Discussion } from '../../shared/workflowMessages.ts';
@@ -229,6 +233,33 @@ workRouter.post('/items/:id/claim', wrap((req, res) => {
 workRouter.post('/items/:id/release', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   res.json(releaseItem(req.ctx, req.user, scope, String(req.params.id), versionOf(req.body)) satisfies WorkItemView);
+}));
+
+// Deleting: chosen cases or every case in the reader's queue, each restorable for 30 days.
+const deleteSchema = z.object({ ids: z.array(z.string().min(1).max(64)).max(BULK_DELETE_LIMIT).optional(), all: z.literal(true).optional() })
+  .refine((b) => Boolean(b.all) !== Boolean(b.ids?.length), { message: 'Name the cases to delete, or ask for all of them.' });
+
+workRouter.post('/items/delete', wrap((req, res) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  const body = parse(deleteSchema, req.body);
+  const result = body.all ? deleteAllItems(req.ctx, req.user, scope, clientIp(req)) : deleteItems(req.ctx, req.user, scope, body.ids ?? [], clientIp(req));
+  res.json(result satisfies DeleteWorkResult);
+}));
+
+workRouter.post('/items/restore', wrap((req, res) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  const body = parse(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(BULK_DELETE_LIMIT) }), req.body);
+  res.json(restoreItems(req.ctx, req.user, scope, body.ids, clientIp(req)) satisfies RestoreWorkResult);
+}));
+
+workRouter.post('/items/:id/restore', wrap((req, res) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  res.json(restoreItem(req.ctx, req.user, scope, String(req.params.id), clientIp(req)) satisfies WorkItemRow);
+}));
+
+workRouter.get('/deleted', wrap((req, res) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  res.json({ items: listDeleted(req.ctx, req.user, scope) } satisfies { items: DeletedWorkEntry[] });
 }));
 
 const patchSchema = z.object({

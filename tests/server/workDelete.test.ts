@@ -1,0 +1,108 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startApp, enroll, type TestApp } from './helpers.ts';
+
+// Deleting work: a case leaves the queue and its page at once, can be restored for 30 days, and only whoever brought it in, or
+// may reassign work in its unit, can delete it: every Marine may close work, so closing is not enough. Clearing the queue
+// deletes every case the reader may delete.
+
+let app: TestApp;
+let op: { token: string; id: string; unitId: string };
+let avery: { token: string; id: string };
+
+before(async () => {
+  app = await startApp();
+  op = await app.setupOperator();
+  avery = await app.register('avery');
+  await enroll(app, op.token, 'G8', avery.id);
+  avery.token = (await app.login('avery')).body.token;
+});
+after(async () => { await app.close(); });
+
+const post = (token: string, path: string, body: unknown = {}) => app.call('POST', path, { token, body });
+const get = (token: string, path: string) => app.call('GET', path, { token });
+const listed = async (token: string) => ((await get(token, '/api/work/items?unit_id=G8')).body.items as Array<{ id: string }>).map((i) => i.id);
+
+async function makeCase(reference: string) {
+  const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: `Synthetic delete check ${reference}`, reference });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  return made.body.id as string;
+}
+
+test('a deleted case leaves the queue and its page, is listed as deleted, and comes back on restore', async () => {
+  const id = await makeCase('DEL-1');
+  const gone = await post(op.token, '/api/work/items/delete', { ids: [id] });
+  assert.equal(gone.status, 200, JSON.stringify(gone.body));
+  assert.deepEqual(gone.body, { deleted: [id], refused: [] });
+  assert.equal((await get(op.token, `/api/work/items/${id}`)).status, 404);
+  assert.ok(!(await listed(op.token)).includes(id));
+  const deleted = (await get(op.token, '/api/work/deleted')).body.items as Array<{ id: string; restorable_until: string }>;
+  assert.ok(deleted.some((d) => d.id === id && Date.parse(d.restorable_until) > Date.now()));
+
+  const back = await post(op.token, `/api/work/items/${id}/restore`);
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.equal((await get(op.token, `/api/work/items/${id}`)).status, 200);
+  assert.ok((await listed(op.token)).includes(id));
+  const trail = app.ctx.db.prepare("SELECT action FROM audit_log WHERE entity_id = ? AND action IN ('work_deleted', 'work_restored') ORDER BY seq").all(id) as Array<{ action: string }>;
+  assert.deepEqual(trail.map((t) => t.action), ['work_deleted', 'work_restored']);
+});
+
+test('a Marine who may close work, but did not bring this case in, cannot delete it, and is told why', async () => {
+  const id = await makeCase('DEL-2');
+  const refused = await post(avery.token, '/api/work/items/delete', { ids: [id] });
+  assert.equal(refused.status, 200, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body.deleted, []);
+  assert.equal(refused.body.refused[0].reason, 'Deleting it is not yours to do.');
+  assert.equal((await get(op.token, `/api/work/items/${id}`)).status, 200, 'the case is untouched');
+  // A case they brought in themselves (their own, not the unit's) is theirs to delete.
+  const own = await post(avery.token, '/api/work/items', { unit_id: 'G8', visibility: 'private', title: 'Synthetic delete check DEL-2b', reference: 'DEL-2b' });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  assert.deepEqual((await post(avery.token, '/api/work/items/delete', { ids: [own.body.id] })).body.deleted, [own.body.id]);
+});
+
+test('a case deleted more than 30 days ago cannot be restored', async () => {
+  const id = await makeCase('DEL-3');
+  await post(op.token, '/api/work/items/delete', { ids: [id] });
+  app.ctx.db.prepare('UPDATE work_items SET deleted_at = ? WHERE id = ?').run(new Date(Date.now() - 31 * 86_400_000).toISOString(), id);
+  const late = await post(op.token, `/api/work/items/${id}/restore`);
+  assert.equal(late.status, 409, JSON.stringify(late.body));
+  assert.ok(!((await get(op.token, '/api/work/deleted')).body.items as Array<{ id: string }>).some((d) => d.id === id), 'past the undo, it is not offered');
+});
+
+test('clearing the queue deletes every case the reader may delete', async () => {
+  const ids = [await makeCase('DEL-4'), await makeCase('DEL-5'), await makeCase('DEL-6')];
+  const cleared = await post(op.token, '/api/work/items/delete', { all: true });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.body));
+  for (const id of ids) assert.ok(cleared.body.deleted.includes(id));
+  assert.deepEqual(await listed(op.token), []);
+});
+
+test('a delete names its cases or asks for all, never neither', async () => {
+  assert.equal((await post(op.token, '/api/work/items/delete', {})).status, 400);
+  assert.equal((await post(op.token, '/api/work/items/delete', { ids: [] })).status, 400);
+});
+
+test('with VANTAGE_CLOSE_WITHOUT_PROOF, procedure work closes without its outcome verified; without it, it does not', async () => {
+  const { UMT_2WAY } = await import('../../shared/procedures.ts');
+  const make = async (on: TestApp, token: string, reference: string) => {
+    const made = await on.call('POST', '/api/work/items', { token, body: { unit_id: 'G8', title: '2-Way UMT', reference } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    await on.call('POST', `/api/work/items/${made.body.id}/procedure`, { token, body: { key: UMT_2WAY.key } });
+    await on.call('POST', `/api/work/items/${made.body.id}/claim`, { token, body: {} });
+    return made.body.id as string;
+  };
+  const strict = await make(app, op.token, 'PROOF-1');
+  const refused = await app.call('POST', `/api/work/items/${strict}/stage`, { token: op.token, body: { stage: 'resolved' } });
+  assert.equal(refused.status, 409, 'by default the outcome is verified first');
+
+  const easy = await startApp({ VANTAGE_CLOSE_WITHOUT_PROOF: 'true' });
+  try {
+    const owner = await easy.setupOperator();
+    const id = await make(easy, owner.token, 'PROOF-2');
+    const view = await easy.call('GET', `/api/work/items/${id}`, { token: owner.token });
+    assert.equal(view.body.case.resolution.proof_required, false);
+    const closed = await easy.call('POST', `/api/work/items/${id}/stage`, { token: owner.token, body: { stage: 'resolved' } });
+    assert.equal(closed.status, 200, JSON.stringify(closed.body));
+    assert.equal(closed.body.stage, 'resolved');
+  } finally { await easy.close(); }
+});

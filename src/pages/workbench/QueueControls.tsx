@@ -70,13 +70,14 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
   );
 }
 
-export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected }:
-  Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected'>) {
+export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete }:
+  Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected'> & { onDelete?: () => void }) {
   return (
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
       <span className="text-sm font-medium text-ink">{selected.size} selected</span>
       <Button variant="primary" onClick={() => { setBulkItems(rows.filter((row) => selected.has(row.id)).map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
       <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
+      {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
       <Button variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" />Clear</Button>
       {selected.size > BULK_WORK_LIMIT && <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} cases to update together.</p>}
     </div>

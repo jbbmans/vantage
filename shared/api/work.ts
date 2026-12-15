@@ -109,6 +109,17 @@ export interface WorkActionRow {
 /** POST /api/work/items/:id/actions: the action, the work after it, and the record entry drafted from it, if any. */
 export interface WorkActionResult { action: WorkActionRow; item: WorkItemView; activity_id: string | null; replayed: boolean }
 
+/** POST /api/work/items/delete: what was deleted, and what was refused with why. */
+export interface DeleteWorkResult { deleted: string[]; refused: Array<{ id: string; reason: string }> }
+/** POST /api/work/items/restore: what came back, and what could not with why. */
+export interface RestoreWorkResult { restored: string[]; refused: Array<{ id: string; reason: string }> }
+
+/** GET /api/work/deleted: a case deleted in the last 30 days that the reader may restore. */
+export interface DeletedWorkEntry {
+  id: string; reference: string | null; natural_key: string | null; title: string; amount: WorkItemView['amount']; unit_id: string | null;
+  deleted_at: string; restorable_until: string;
+}
+
 /** A saved arrangement of the workbench as stored, its filters JSON text. Saving one answers with it. */
 export interface WorkViewRow { id: string; user_id: string; unit_id: string | null; name: string; shared: number; config: string; created_at: string; updated_at: string }
 

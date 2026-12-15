@@ -97,6 +97,11 @@ export interface AppConfig {
   privacyActStatement: string | null;
   m365: { clientId: string; clientSecret: string; tenant: string; redirectUri: string; endpointOverride: string | null };
   selfRegistration: boolean;
+  /**
+   * Procedure work closes without its outcome verified (VANTAGE_CLOSE_WITHOUT_PROOF): Done is a click, as on any case. Off
+   * by default, and refused on MCEN, where procedure work closes on verified evidence.
+   */
+  closeWithoutProof: boolean;
   cac: CacConfig;
   audit: AuditConfig;
   security: SecurityConfig;
@@ -409,6 +414,7 @@ function mcenRefusals(env: NodeJS.ProcessEnv, values: { accessMode: string; emai
   if (values.emailProvider === 'smtp') { const smtp = smtpUrlProblem(env.SMTP_URL); if (smtp) problems.push(smtp); }
   if (values.emailProvider === 'smtp' && !values.allowedDomains) problems.push('VANTAGE_EMAIL_ALLOWED_DOMAINS: on MCEN mail goes only to the domains the enterprise names. List them, such as usmc.mil, mail.mil.');
   if (envBool(env, 'VANTAGE_SELF_REGISTRATION', false)) problems.push('VANTAGE_SELF_REGISTRATION=true: accounts come from invitations, the personnel roster or CAC provisioning.');
+  if (envBool(env, 'VANTAGE_CLOSE_WITHOUT_PROOF', false)) problems.push('VANTAGE_CLOSE_WITHOUT_PROOF=true: on MCEN procedure work closes only once its outcome is verified.');
   if ((env.VANTAGE_CONSENT_BANNER || '').trim().toLowerCase() === 'off') problems.push('VANTAGE_CONSENT_BANNER=off: a DoD information system shows the Notice and Consent Banner (dod, or custom text).');
   if (values.site !== values.app) problems.push('VANTAGE_SITE_URL / VANTAGE_PUBLIC_URL: MCEN serves no public site, so the site address is the application\'s. Leave both unset, or equal to VANTAGE_APP_URL.');
   return problems;
@@ -668,6 +674,7 @@ export function loadConfig(env = process.env): AppConfig {
     // A demo visitor is handed a synthetic person; nobody registers.
     // On MCEN nobody signs themselves up: accounts come from an invitation, the roster or CAC provisioning.
     selfRegistration: accessMode === 'demo' || deployment.profile === 'mcen' ? false : envBool(env, 'VANTAGE_SELF_REGISTRATION', true),
+    closeWithoutProof: envBool(env, 'VANTAGE_CLOSE_WITHOUT_PROOF', false),
     cac: readCacConfig(env, production),
     audit: readAuditConfig(env),
     security: readSecurityConfig(env, production, test, deployment.profile),

@@ -4,7 +4,7 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { FeedbackVerdict } from '../../../shared/caseDiagnosis';
 import type { DiagnosisFeedbackResponse } from '../../../shared/diagnosisFeedback';
 import type {
-  CaseEntryResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
+  CaseEntryResult, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
   WorkItemList, WorkView, WorkViewRow,
 } from '../../../shared/api/work';
 import { api, qs, request } from './client.ts';
@@ -41,6 +41,11 @@ const itemPath = (id: string) => `/work/items/${encodeURIComponent(id)}`;
 export const recordEntry = (id: string, body: Record<string, unknown>, idempotencyKey: string) =>
   request<CaseEntryResult>('POST', `${itemPath(id)}/entries`, body, { headers: { 'idempotency-key': idempotencyKey } });
 export const changeStage = (id: string, body: Record<string, unknown>) => api.post<WorkItemRow>(`${itemPath(id)}/stage`, body);
+/** Deletes the named cases, or every case in the reader's queue they may delete; each can be restored for 30 days. */
+export const deleteWorkItems = (body: { ids: string[] } | { all: true }) => api.post<DeleteWorkResult>('/work/items/delete', body);
+export const restoreWorkItem = (id: string) => api.post<WorkItemRow>(`${itemPath(id)}/restore`, {});
+export const restoreWorkItems = (ids: string[]) => api.post<RestoreWorkResult>('/work/items/restore', { ids });
+export const listDeletedWork = () => api.get<{ items: DeletedWorkEntry[] }>('/work/deleted');
 export const handOffWork = (id: string, body: Record<string, unknown>) => api.post<WorkItemRow>(`${itemPath(id)}/handoff`, body);
 export const calculateCase = (id: string, step?: string | null) => api.post<WorkEventRow>(`${itemPath(id)}/calculate`, step ? { step } : {});
 export const applyProcedure = (id: string, key: string) => api.post<WorkItemRow>(`${itemPath(id)}/procedure`, { key });

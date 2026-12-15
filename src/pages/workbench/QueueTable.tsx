@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Check, Hand } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Hand, Trash2 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui/primitives';
 import { DateText, dueIn } from '@/components/common';
 import { StageBadge } from '@/components/work';
@@ -12,9 +12,9 @@ import type { Queue } from './useQueue';
 
 export function QueueTable({
   scroller, head, prevPage, nextPage, list, onRowsKey, setScrollTop, total, query, setQuery, sortBy, first, windowed, below, cursor, selected, identity,
-  setCursorAt, openItem, toggleSelected, release, claim, done, rows, keysOn, paging, setPaging,
+  setCursorAt, openItem, toggleSelected, release, claim, done, canDelete, remove, rows, keysOn, paging, setPaging,
 }: Pick<Queue, 'scroller' | 'head' | 'prevPage' | 'nextPage' | 'list' | 'onRowsKey' | 'setScrollTop' | 'total' | 'query' | 'setQuery' | 'sortBy' | 'cursor'
-  | 'selected' | 'identity' | 'setCursorAt' | 'openItem' | 'toggleSelected' | 'release' | 'claim' | 'done' | 'rows' | 'keysOn' | 'paging' | 'setPaging'>
+  | 'selected' | 'identity' | 'setCursorAt' | 'openItem' | 'toggleSelected' | 'release' | 'claim' | 'done' | 'canDelete' | 'remove' | 'rows' | 'keysOn' | 'paging' | 'setPaging'>
   & { first: number; windowed: WorkItemListEntry[]; below: number }) {
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
@@ -40,7 +40,7 @@ export function QueueTable({
                   </th>
                 );
               })}
-              <th scope="col" className="w-40 px-3 py-2"><span className="sr-only">Actions</span></th>
+              <th scope="col" className="w-48 px-3 py-2"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -84,13 +84,14 @@ export function QueueTable({
                   </td>
                   <td className="fig w-28 px-3 text-right text-xs">{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
                   <td className="w-32 truncate px-3 text-xs text-ink-3">{row.claimed_by ? (mine ? 'You' : [row.holder_rank, row.holder_name].filter(Boolean).join(' ') || 'Someone else') : 'Nobody'}</td>
-                  <td className="w-40 px-3 text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="w-48 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                     <span className="inline-flex items-center justify-end gap-1">
                       {row.claimed_by
                         ? (mine && !isClosedRow(row) ? <Button size="sm" variant="ghost" onClick={() => release(row)}>Release</Button> : null)
                         : ['resolved', 'not_applicable'].includes(row.state) ? null
                         : <Button size="sm" variant="ghost" onClick={() => claim(row)}><Hand className="h-3.5 w-3.5" />Claim</Button>}
                       {!isClosedRow(row) && <Button size="sm" variant="default" aria-label={`Mark ${row.reference || row.natural_key} done`} onClick={() => done(row)}><Check className="h-3.5 w-3.5" aria-hidden />Done</Button>}
+                      {canDelete(row) && <Button size="sm" variant="ghost" title="Delete (restorable for 30 days)" aria-label={`Delete ${row.reference || row.natural_key}`} onClick={() => remove(row)}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>}
                     </span>
                   </td>
                 </tr>

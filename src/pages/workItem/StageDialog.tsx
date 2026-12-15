@@ -31,7 +31,9 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
   const needsCategory = stage === 'waiting';
   // The holder may take their own work back without saying why; anyone else says what needs correcting.
   const needsReason = stage === 'blocked' || (stage === 'not_applicable' && Boolean(procedure)) || (returning && !holding);
-  const blockedResolve = stage === 'resolved' && procedure && !resolution?.met?.ok;
+  // Where the deployment closes without proof, nothing waits on verification.
+  const proofNeeded = resolution?.proof_required !== false;
+  const blockedResolve = stage === 'resolved' && procedure && proofNeeded && !resolution?.met?.ok;
   // Where a second person resolves, whoever verified the outcome is told so here and not by a refusal after the click.
   const secondPerson = stage === 'resolved' && Boolean(procedure && resolution?.met?.ok && resolution.second_person.required && resolution.second_person.you_verified);
   const stillNeeded = [
@@ -46,7 +48,7 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={returning ? 'Return for correction' : `Move to ${label}`} size="sm"
       description={returning
         ? `It goes back to ${label}. ${holding ? 'You hold it, so saying what needs correcting is up to you.' : 'Its holder is told, and so is whoever asked for it to be verified.'}`
-        : stage === 'resolved' && procedure ? 'This work follows a procedure, so it resolves only once its outcome is verified.' : stage === 'waiting' ? 'Waiting time is tracked as elapsed time, never as work.' : stage === 'not_applicable' && procedure ? 'Closing procedure work as not applicable closes it without verifying it, so say why.' : undefined}
+        : stage === 'resolved' && procedure && proofNeeded ? 'This work follows a procedure, so it resolves only once its outcome is verified.' : stage === 'waiting' ? 'Waiting time is tracked as elapsed time, never as work.' : stage === 'not_applicable' && procedure ? 'Closing procedure work as not applicable closes it without verifying it, so say why.' : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(blockedResolve) || secondPerson || (needsCategory && !category) || (needsReason && !reason.trim()) || (verifying && askVerify && (!verifier || !note || noteTooLong))} onClick={async () => {
         setBusy(true);
         try { await api.changeStage(itemId, { stage, waiting_category: category || null, reason: reason.trim() || null, version }); }

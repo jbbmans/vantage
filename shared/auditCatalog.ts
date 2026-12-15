@@ -76,7 +76,7 @@ const USER = [
   // Forms saved to finish later, and discarded (ADR-0030); a draft sent is audited as the record or change it became.
   'save_draft', 'discard_draft',
   // Work, cases and correspondence.
-  'work_created', 'work_action', 'work_handed_off', 'work_closed', 'work_reopened', 'work_claim_expired',
+  'work_created', 'work_action', 'work_handed_off', 'work_closed', 'work_reopened', 'work_claim_expired', 'work_deleted', 'work_restored',
   'work_claim_released_on_departure', 'procedure_applied', 'procedure_migrated', 'upload_source', 'run_import',
   // A recommendation of a case's diagnosis accepted, rejected or corrected (ADR-0073).
   'diagnosis_feedback',

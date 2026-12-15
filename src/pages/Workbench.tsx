@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Inbox, Mail, RefreshCw, Upload } from 'lucide-react';
+import { History, Inbox, Mail, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Button, Input, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -19,6 +19,7 @@ import { QueueFilters, QueueToolbar, SelectionBar, WhoseWork } from './workbench
 import { QueueCards } from './workbench/QueueCards';
 import { QueueTable } from './workbench/QueueTable';
 import { SaveViewDialog } from './workbench/SaveViewDialog';
+import { DeletedDialog } from './workbench/DeletedDialog';
 
 export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const queue = useQueueQuery();
@@ -29,8 +30,12 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   } = queue;
   const {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
-    toggleSelected, copySelection, claim, release, done, onRowsKey,
+    toggleSelected, copySelection, claim, release, done, canDelete, remove, removeMany, onRowsKey,
   } = useQueueRows(queue);
+  // Deleting: one row, the selection, or every case in the queue, each restorable from Deleted for 30 days.
+  const [deletedOpen, setDeletedOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const canClear = rows.some((row) => canDelete(row));
 
   const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - WINDOW_OVERSCAN);
   const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT) + WINDOW_OVERSCAN * 2;
@@ -87,6 +92,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       actions={<>
         <Button onClick={() => setImporting(true)} data-tutorial="import-work"><Upload className="h-4 w-4" />Import work</Button>
         <Button onClick={refresh} aria-label="Refresh the queue"><RefreshCw className={cn('h-4 w-4', list.isFetching && 'animate-spin')} />Refresh</Button>
+        <Button variant="ghost" onClick={() => setDeletedOpen(true)}><History className="h-4 w-4" />Deleted</Button>
+        {canClear && <Button variant="danger" onClick={() => setClearing(true)}><Trash2 className="h-4 w-4" />Clear queue</Button>}
       </>}
     >
 
@@ -102,7 +109,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
 
       {selected.size > 0 && (
         <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection}
-          setSelected={setSelected} />
+          setSelected={setSelected} onDelete={rows.some((row) => selected.has(row.id) && canDelete(row)) ? () => removeMany([...selected]) : undefined} />
       )}
 
       {list.isPending ? (
@@ -128,7 +135,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
           {wide && (
             <QueueTable scroller={scroller} head={head} prevPage={prevPage} nextPage={nextPage} list={list} onRowsKey={onRowsKey} setScrollTop={setScrollTop}
               total={total} query={query} setQuery={setQuery} sortBy={sortBy} first={first} windowed={windowed} below={below} cursor={cursor} selected={selected}
-              identity={identity} setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} release={release} claim={claim} done={done} rows={rows}
+              identity={identity} setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} release={release} claim={claim} done={done} canDelete={canDelete} remove={remove} rows={rows}
               keysOn={keysOn} paging={paging} setPaging={setPaging} />
           )}
         </>
@@ -145,6 +152,14 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
         title="Delete this saved view?" body={activeView ? `“${activeView.name}” goes from your saved views${activeView.shared ? ' and from everyone it was shared with' : ''}. The work in it is not touched.` : ''}
         onConfirm={deleteActiveView}
       />
+
+      <ConfirmDialog
+        open={clearing} onOpenChange={setClearing} confirmLabel="Delete them"
+        title="Delete every case in the queue?"
+        body="Every case in your queue that is yours to delete goes to Deleted, where you can restore it for 30 days. Cases that are not yours to delete stay where they are."
+        onConfirm={() => removeMany('all')}
+      />
+      {deletedOpen && <DeletedDialog onClose={() => setDeletedOpen(false)} onRestored={refresh} />}
 
       <SaveViewDialog saveViewOpen={saveViewOpen} savingView={savingView} setSaveViewOpen={setSaveViewOpen} viewName={viewName} setViewName={setViewName}
         saveCurrentView={saveCurrentView} identity={identity} shareViewUnit={shareViewUnit} setShareViewUnit={setShareViewUnit} />

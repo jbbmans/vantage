@@ -1,4 +1,7 @@
-import { Hand, OctagonAlert, UserRoundPlus } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Hand, OctagonAlert, Trash2, UserRoundPlus } from 'lucide-react';
+import { useToast } from '@/components/ui/toast';
 import { Badge, Button } from '@/components/ui/primitives';
 import { DateText } from '@/components/common';
 import { StageBadge, elapsed, personName } from '@/components/work';
@@ -32,6 +35,7 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
           )}
           {!closed && c.permissions.hand_off && <Button onClick={() => setHandoffOpen(true)}><UserRoundPlus className="h-4 w-4" />{item.claimed_by ? 'Hand off' : 'Assign'}</Button>}
           {holding && !closed && <Button variant="ghost" loading={busy} onClick={() => run(() => api.releaseWorkItem(id, item.version), 'Released back to the queue.')}>Release</Button>}
+          {c.permissions.reassign && <DeleteCaseButton id={id} name={item.reference || item.natural_key || item.title} />}
           {(c.permissions.progress || c.permissions.resolve || c.permissions.claim) && (
             <StageButtons item={item} c={c} id={id} closed={closed} procedure={procedure} busy={busy || Boolean(stageOpen)} run={run} setStageOpen={setStageOpen} />
           )}
@@ -69,7 +73,8 @@ function StageButtons({ item, c, id, closed, procedure, busy, run, setStageOpen 
   };
   const move = (to: SimpleStage) => {
     if (busy || to === current) return;
-    if (to === 'done' && procedure) { setStageOpen('resolved'); return; }
+    // Procedure work that must close on evidence opens the dialog that says what is left; otherwise Done is one click.
+    if (to === 'done' && procedure && c.resolution?.proof_required !== false) { setStageOpen('resolved'); return; }
     void run(async () => {
       let version = item.version;
       if (to === 'working' && !item.claimed_by && c.permissions.claim) {
@@ -90,5 +95,28 @@ function StageButtons({ item, c, id, closed, procedure, busy, run, setStageOpen 
         </Button>
       ))}
     </div>
+  );
+}
+
+/** Deletes the case and goes back to the queue; the notice offers Undo, and Deleted keeps it restorable for 30 days. */
+function DeleteCaseButton({ id, name }: { id: string; name: string }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const undo = () => {
+    void api.restoreWorkItems([id])
+      .then((r) => { if (r.restored.length) { toast.success('Restored.'); navigate(`/work/items/${id}`); } else toast.error(r.refused[0]?.reason || 'It could not be restored.'); })
+      .catch((e) => toast.error(api.errorText(e)));
+  };
+  return (
+    <Button variant="ghost" loading={busy} title="Delete (restorable for 30 days)" onClick={async () => {
+      setBusy(true);
+      try {
+        const r = await api.deleteWorkItems({ ids: [id] });
+        if (!r.deleted.length) { toast.error(r.refused[0]?.reason || 'It was not deleted.'); setBusy(false); return; }
+        toast.success(`Deleted ${name}.`, { label: 'Undo', onClick: undo });
+        navigate('/work/queue');
+      } catch (e) { toast.error(api.errorText(e)); setBusy(false); }
+    }}><Trash2 className="h-4 w-4" />Delete</Button>
   );
 }

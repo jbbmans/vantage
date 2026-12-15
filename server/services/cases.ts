@@ -96,7 +96,8 @@ export interface ResolutionFacts { verifierId: string | null; selfResolved: bool
  * resolution says so on the case's history (the caller writes what this returns).
  */
 export function assertMayResolveCase(ctx: AppContext, row: CaseRow, user: Pick<SessionUser, 'id'>): ResolutionFacts {
-  if (!row.procedure_key) return { verifierId: null, selfResolved: false };
+  // A deployment that closes without proof (VANTAGE_CLOSE_WITHOUT_PROOF) closes procedure work as it closes any case.
+  if (!row.procedure_key || ctx.config.closeWithoutProof) return { verifierId: null, selfResolved: false };
   const pinned = procedureOf(row);
   const events = caseEventsOf(eventsFor(ctx, row.id));
   const met = resolutionMet(pinned.procedure, events);
@@ -133,6 +134,7 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
     met: resolutionMet(procedure, caseEvents),
     verified_by: verifiedBy,
     second_person: { required: secondPersonResolves(ctx, row), you_verified: Boolean(verifiedBy) && verifiedBy === user.id },
+    proof_required: !ctx.config.closeWithoutProof,
     self_resolved: stage === 'resolved' ? Boolean(selfResolved(procedure, caseEvents)?.self) : false,
   } : null;
   return {

@@ -10,12 +10,12 @@ import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
 import { notify } from './notifications.ts';
-import { whoActs } from './comments.ts';
+import { closeRequests, whoActs } from './comments.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
-import type { WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
+import type { DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
@@ -623,4 +623,79 @@ export function deleteView(ctx: AppContext, user: SessionUser, id: string) {
   if (!existing) throw notFound('No such view.');
   if (existing.user_id !== user.id) throw forbidden('That view belongs to someone else.');
   ctx.db.prepare('DELETE FROM work_views WHERE id = ?').run(id);
+}
+
+// Deleting work
+
+/** How long a deleted case can be restored: the queue's undo. After that it stays out of every list for good. */
+export const DELETE_UNDO_DAYS = 30;
+const undoCutoff = () => new Date(Date.now() - DELETE_UNDO_DAYS * 86_400_000).toISOString();
+const isUniqueClash = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? ''));
+
+/**
+ * Deletes cases. Each leaves every list and page at once and can be restored for DELETE_UNDO_DAYS; its sealed history is
+ * kept as it was. Deleting is close-out authority (whoever may resolve the case), each deletion is in the audit trail, and
+ * requests still open on a case close with it. A case the reader cannot see, or may not close, is refused and named.
+ */
+export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, ids: readonly string[], ip?: string): DeleteWorkResult {
+  const result: DeleteWorkResult = { deleted: [], refused: [] };
+  ctx.db.transaction(() => {
+    const at = now();
+    for (const id of [...new Set(ids)]) {
+      const row = getItem(ctx, id);
+      if (!row || !readable(scope, user, row)) { result.refused.push({ id, reason: 'No such case.' }); continue; }
+      if (!mayReassign(scope, user, row)) { result.refused.push({ id, reason: 'Deleting it is not yours to do.' }); continue; }
+      ctx.db.prepare('UPDATE work_items SET deleted_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, at, id);
+      closeRequests(ctx, 'work_items', id, user.id);
+      audit(ctx, { actor_id: user.id, action: 'work_deleted', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      result.deleted.push(id);
+    }
+  })();
+  return result;
+}
+
+/** Deletes every case in the reader's queue that they may delete: theirs, held by them, or shared with a unit they read. */
+export function deleteAllItems(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string): DeleteWorkResult {
+  const units = scope.unitIds;
+  const shared = units.length ? ` OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))` : '';
+  const ids = (ctx.db.prepare(`SELECT id FROM work_items WHERE deleted_at IS NULL AND (owner_id = ? OR claimed_by = ?${shared})`)
+    .all(user.id, user.id, ...units) as Array<{ id: string }>).map((r) => r.id);
+  const result = deleteItems(ctx, user, scope, ids, ip);
+  // Cases the reader may see but not delete stay in the queue; they are counted, not listed one by one.
+  return { deleted: result.deleted, refused: result.refused.filter((r) => r.reason !== 'No such case.') };
+}
+
+/** Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion. */
+export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
+  const row = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NOT NULL').get(id) as WorkItemRow | undefined;
+  if (!row || !readable(scope, user, row)) throw notFound('No such deleted case.');
+  if (!mayReassign(scope, user, row)) throw forbidden('Restoring it is not yours to do.');
+  if ((row.deleted_at ?? '') < undoCutoff()) throw conflict(`It was deleted more than ${DELETE_UNDO_DAYS} days ago, so it cannot be restored.`, 'restore_expired');
+  try {
+    ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
+  } catch (e) {
+    if (isUniqueClash(e)) throw conflict('The same sheet row is in the queue again as another case. Delete that one first, then restore this one.', 'duplicate');
+    throw e;
+  }
+  audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+  return getItem(ctx, id)!;
+}
+
+/** Restores several deleted cases at once (the undo after a delete), each on its own terms; one refused stops none of the rest. */
+export function restoreItems(ctx: AppContext, user: SessionUser, scope: Scope, ids: readonly string[], ip?: string): RestoreWorkResult {
+  const result: RestoreWorkResult = { restored: [], refused: [] };
+  for (const id of [...new Set(ids)]) {
+    try { restoreItem(ctx, user, scope, id, ip); result.restored.push(id); }
+    catch (e) { result.refused.push({ id, reason: (e as Error).message }); }
+  }
+  return result;
+}
+
+/** The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. */
+export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWorkEntry[] {
+  const rows = ctx.db.prepare('SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT 1000').all(undoCutoff()) as WorkItemRow[];
+  return rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r)).slice(0, 500).map((r) => ({
+    id: r.id, reference: r.reference, natural_key: r.natural_key, title: r.title, amount: r.amount, unit_id: r.unit_id, deleted_at: r.deleted_at!,
+    restorable_until: new Date(Date.parse(r.deleted_at!) + DELETE_UNDO_DAYS * 86_400_000).toISOString(),
+  }));
 }

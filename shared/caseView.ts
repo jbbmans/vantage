@@ -104,6 +104,8 @@ export interface CaseView {
     verified_by: string | null;
     /** Whether a second person resolves this case, and whether this reader is the one who verified it. */
     second_person: { required: boolean; you_verified: boolean };
+    /** Whether the outcome must be verified before the case closes; false where the deployment closes without proof. */
+    proof_required: boolean;
     /** The case stands resolved by the person who had verified its outcome. */
     self_resolved: boolean;
   } | null;

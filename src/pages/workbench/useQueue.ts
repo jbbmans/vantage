@@ -3,8 +3,9 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import type { SelectedWork } from '@/components/BulkWorkDialog';
-import type { WorkItemListEntry } from '../../../shared/api/work';
-import { useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from '@/lib/queries';
+import type { DeleteWorkResult, WorkItemListEntry } from '../../../shared/api/work';
+import { PERMISSIONS } from '../../../shared/permissions';
+import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useMediaQuery } from '@/lib/utils';
 import { isTextEntry, shortcutsOn } from '@/lib/keyboard';
@@ -78,9 +79,9 @@ export function useQueueQuery() {
   };
 }
 
-export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows }:
+export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity }:
   Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'query' | 'setQuery' | 'openItem' | 'importing' | 'saveViewOpen' | 'bulkOpen' | 'deletingView' | 'keysOn'
-    | 'wide' | 'list' | 'rows'>) {
+    | 'wide' | 'list' | 'rows' | 'identity'>) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // The keyboard cursor follows a case, not a row number, so a refresh that reorders or drops rows never leaves it on
   // somebody else's case. When its case leaves the list, it stays at the same place in the list.
@@ -171,6 +172,9 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
 
+  const clearSelection = useCallback(() => setSelected(new Set()), []);
+  const { canDelete, remove, removeMany } = useQueueDelete({ toast, identity, refresh, clearSelection });
+
   const release = useCallback(async (row: WorkItemListEntry) => {
     try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
@@ -237,8 +241,43 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
   };
   return {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
-    toggleSelected, copySelection, claim, release, done, onRowsKey,
+    toggleSelected, copySelection, claim, release, done, canDelete, remove, removeMany, onRowsKey,
   };
+}
+
+/** Deleting from the queue: a case, the selected cases or the whole queue, each restorable for 30 days. */
+function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'identity'> & { refresh: () => void; clearSelection: () => void }) {
+  // Deleting: whoever brought a case in, or may reassign work or manage records in its unit (the server holds the rule).
+  const canDelete = useCallback((row: Pick<WorkItemListEntry, 'owner_id' | 'unit_id'>) =>
+    row.owner_id === identity?.user.id || Boolean(row.unit_id && (can(identity, PERMISSIONS.REASSIGN_WORK, row.unit_id) || can(identity, PERMISSIONS.MANAGE_RECORDS, row.unit_id))), [identity]);
+
+  // A deleted case can be restored for 30 days, so deleting asks nothing first: its notice offers Undo instead.
+  const undoDelete = useCallback(async (ids: string[]) => {
+    try { const r = await api.restoreWorkItems(ids); toast.success(r.restored.length === 1 ? 'Restored.' : `Restored ${r.restored.length}.`); }
+    catch (e) { toast.error(api.errorText(e)); }
+    refresh();
+  }, [toast, refresh]);
+  const tellDeleted = useCallback((r: DeleteWorkResult, name?: string) => {
+    const n = r.deleted.length;
+    const kept = r.refused.length;
+    if (!n) { toast.error(r.refused[0]?.reason || 'Nothing was deleted.'); return; }
+    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${n} ${n === 1 ? 'case' : 'cases'}.`;
+    toast.success(`${said}${kept ? ` ${kept} ${kept === 1 ? 'is' : 'are'} not yours to delete.` : ''}`, { label: 'Undo', onClick: () => { void undoDelete(r.deleted); } });
+  }, [toast, undoDelete]);
+
+  const remove = useCallback(async (row: WorkItemListEntry) => {
+    try { tellDeleted(await api.deleteWorkItems({ ids: [row.id] }), row.reference || row.natural_key || row.title); }
+    catch (e) { toast.error(api.errorText(e)); }
+    refresh();
+  }, [tellDeleted, toast, refresh]);
+
+  /** The selected cases, or with 'all' every case in the reader's queue they may delete. */
+  const removeMany = useCallback(async (which: string[] | 'all') => {
+    try { tellDeleted(await api.deleteWorkItems(which === 'all' ? { all: true } : { ids: which })); clearSelection(); }
+    catch (e) { toast.error(api.errorText(e)); }
+    refresh();
+  }, [tellDeleted, toast, refresh, clearSelection]);
+  return { canDelete, remove, removeMany };
 }
 
 export type Queue = ReturnType<typeof useQueueQuery> & ReturnType<typeof useQueueRows>;
