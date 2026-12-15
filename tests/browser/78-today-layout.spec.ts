@@ -35,7 +35,7 @@ test('a Unit Manager lays out Today for the Unit Instance; a member sees it, arr
   try {
     await page.goto('/console/G8/today');
     await confirmSudoIfAsked(page);
-    await expect(page.getByRole('heading', { name: 'Today’s layout', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dashboard layout', level: 1 })).toBeVisible();
     await expect(page.getByText('This follows Vantage’s layout until you save one here.')).toBeVisible();
     const outcomes = page.getByRole('switch', { name: /^Outcomes you logged/ });
     await outcomes.click();

@@ -11,7 +11,7 @@ export const CHANGES: Change[] = [
     title: 'Arrange Today',
     items: [
       'Choose Arrange on Today to hide the panels you do not use and move the rest within their column, such as putting Your record and development first. Your arrangement follows you to every device.',
-      'Unit Managers can set the layout for everyone in the Unit Instance on the new Today page in the console, and Vantage Administrators can set one for the whole service. Yours comes first, and Arrange can go back to theirs at any time.',
+      'Unit Managers can set the layout for everyone in the Unit Instance on the new Dashboard layout page in the console, and Vantage Administrators can set one for the whole service. Yours comes first, and Arrange can go back to theirs at any time.',
     ],
   },
   {
