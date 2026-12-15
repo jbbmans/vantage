@@ -273,6 +273,14 @@ names settled. What remains ([LIMITATIONS.md](LIMITATIONS.md)), each marked by d
 The deployment and handoff notes ([HANDOFF.md](../engineering/HANDOFF.md)): the merge order, the five migrations,
 what to do after an upgrade, and how to keep the documents true. Next: the readiness gate.
 
+**Landed third: the readiness gate** ([READINESS_GATE.md](../engineering/READINESS_GATE.md)), run on the head of the
+close-out. Twelve items join the gate of 2026-11-19, one for each testing requirement of part 7, each with the tests
+that show it: administrator and Unit Manager permissions, isolation between Unit Instances and of the demonstration,
+configuration persistence, rollback and validation, JEPES and FITREP output, diagnosis, the manual and the data an
+upgrade keeps. On the candidate, 2,073 of 2,073 server tests and 379 of 379 browser tests passed, with lint, the type
+check, the build and the dependency audit. The engineering gate passes; operational release waits, as before, on owners
+outside the code. Part 7 is complete, and with it every part of the redesign.
+
 ## Order
 
 1. JEPES and FITREP writing.
