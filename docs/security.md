@@ -18,6 +18,9 @@
 
 ## Authorization
 
+[security/PERMISSIONS.md](security/PERMISSIONS.md) lists every permission of the three tiers, what each starting role
+holds, and every privileged route with who may call it. It is drawn from the code, and a test fails when it falls behind.
+
 - A user always reads and writes their own records.
 - Records have `visibility` of `private` or `unit`, and a `unit_id`. Only `unit` records in a unit where the reader holds `VIEW_RECORDS` are visible to others; `VIEW_MEMBER_DETAIL` opens a Marine's page; `MANAGE_RECORDS` edits shared entries; `COUNSEL` records counselings and award recommendations. A counseling is read on screen by that rule, and leaves Vantage as a document (its worksheet in print, its PDF, its export as a file) only for its Marine, its counselor and whoever may open that Marine's records (ADR-0027 §6a). An award keeps who recorded it (`recorded_by`), and a recommendation is never its subject's to edit, delete or move: its recorder changes it while it is shared with its unit and they hold `COUNSEL` there, and `MANAGE_RECORDS` applies as to any shared entry (ADR-0015).
 - Permissions are a bitmask on roles, and roles belong to one unit. Authority flows down the unit tree, never up: a role in a command carries into every team beneath it, one position above that team's own role of the same rank, so a command leader outranks a team leader in the team. A role in a team confers nothing in the command above it.
