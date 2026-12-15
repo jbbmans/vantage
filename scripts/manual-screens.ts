@@ -286,7 +286,11 @@ try {
   await form.getByLabel('Areas to improve').fill('Ask for help sooner when a case waits on another office.');
   await form.getByLabel('Goals set').fill('Complete the next distance course by the end of the quarter.');
   await shot(l, 'counseling');
-  await l.keyboard.press('Escape');
+  // Finalized, it reaches the Marine as a notice asking for the acknowledgement chapter 16 shows.
+  await form.getByRole('button', { name: 'Finalize', exact: true }).click();
+  const finalize = l.getByRole('alertdialog').or(l.getByRole('dialog', { name: 'Finalize this counseling?' }));
+  if (await finalize.isVisible().catch(() => false)) await finalize.getByRole('button', { name: 'Finalize', exact: true }).click();
+  await l.getByText('Finalized. The Marine is asked to acknowledge it.').first().waitFor();
 
   // Chapter 12: the unit's workload, and the Unit Manager console after the password is confirmed.
   await l.goto(`${base}/team/workload`);
@@ -327,6 +331,11 @@ try {
   }
   await o.getByText('People in the demonstration').first().waitFor();
   await shot(o, 'demonstration');
+
+  // Chapter 16: the Marine's notifications, after the unit's activity reached them.
+  await m.goto(`${base}/notifications`);
+  await m.getByRole('heading', { name: 'Notifications', level: 1 }).waitFor();
+  await shot(m, 'notifications-page');
 
   const missing = SCREENS.filter((s) => !taken.has(s.id)).map((s) => s.id);
   if (missing.length) throw new Error(`no way to take: ${missing.join(', ')}. Add each to scripts/manual-screens.ts.`);

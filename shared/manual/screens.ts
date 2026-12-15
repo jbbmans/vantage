@@ -177,6 +177,11 @@ export const SCREENS: readonly ManualScreen[] = [
     caption: 'The Vantage Administrator console, Demonstration: the demonstration instance, the people in it, and the form that adds more.',
     alt: 'The Demonstration page of the Vantage Administrator console, with the invented instance, the people added to it and their access dates.',
   },
+  {
+    id: 'notifications-page', file: 'notifications-page.jpg',
+    caption: 'Notifications: the notices for you, and the questions and review requests waiting on your answer.',
+    alt: 'The Notifications page of an invented Lance Corporal, with the Notices list and its Unread and All choices, and the Asked of you and You asked panels.',
+  },
 ];
 
 export const SCREEN_INDEX: ReadonlyMap<string, ManualScreen> = new Map(SCREENS.map((s) => [s.id, s]));

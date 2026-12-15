@@ -243,11 +243,13 @@ mistakes, troubleshooting and permissions. It is written last for each part, fro
 **Done so far:** the foundation (ADR-0082): the manual as typed data, whose workflows cannot leave out one of the eight
 parts; Help → Manual, a chapter a page, with a glossary; the PDF the server draws from the same words; the pictures,
 taken by `npm run manual:screens` from a demonstration instance, so everyone in them is invented; and tests that every
-acronym is spelled out, every menu path is real and every page in the menu is listed. Chapters 1 to 15 are written:
-accessing Vantage, the interface, navigating the workspace, roles and permissions, the financial management modules,
-creating and managing records, working with transactions, identifying and resolving transaction issues, the reporting
-tools, JEPES and FITREP assistance, documentation and supporting records, the administrative dashboards, configuring
-unit settings, managing users, and the demonstration environment. The last three follow.
+acronym is spelled out, every menu path is real and every page in the menu is listed. All eighteen chapters are
+written, in the order the part asks for: accessing Vantage, the interface, navigating the workspace, roles and
+permissions, the financial management modules, creating and managing records, working with transactions, identifying
+and resolving transaction issues, the reporting tools, JEPES and FITREP assistance, documentation and supporting
+records, the administrative dashboards, configuring unit settings, managing users, the demonstration environment,
+notifications and announcements, troubleshooting, and security and data handling. A test holds the eighteen in that
+order. Part 6 is done.
 
 ### 7. Quality
 
