@@ -105,15 +105,17 @@ back from its history (**Put back**).
 | How the writer writes | [NARRATIVE_WRITER.md](../product/NARRATIVE_WRITER.md) |
 | The security model as a whole | [security.md](../security.md) |
 
-## 6. Open decisions for the owner
+## 6. Decisions
+
+Decided by the owner on 2026-12-15: the repository is made private (its visibility is a setting only the owner
+changes); people outside the organization are offered the synthetic demonstration site; a counseling's review stays the
+Marine's; and who approves a support reset of an account that holds authority is left to MCEN's answer to I-31.
+
+Still open:
 
 1. Whether AI may draft evaluation text where a deployment has it on.
 2. Whether the manual is also wanted as a Word file.
 3. Whether Microsoft 365 mailbox connections are wanted on MCEN (I-22).
-4. Whether to rewrite the history and the frozen fixtures to remove the old samples, and whether the vision document
-   should name the command where the pilot runs.
-5. Whether people outside the organization get a demonstration instance on the service or the separate public
-   demonstration.
-6. Renewing the StackHawk plan, so the dynamic scan runs.
-7. The items the readiness gate lists as waiting on owners outside the code, starting with the decision to operate on
+4. Renewing the StackHawk plan, so the dynamic scan runs.
+5. The items the readiness gate lists as waiting on owners outside the code, starting with the decision to operate on
    MCEN.

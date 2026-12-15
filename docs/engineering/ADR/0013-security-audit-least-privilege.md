@@ -41,9 +41,10 @@ Two earlier decisions and one open question frame this ADR:
 - **"Until proven"** (2026-10-09). A Unit Manager gives an account they created or invited no role that reads
   records, and no Unit Instance role, until that account has signed in as its own person (section 8).
 - **Open: who approves a support takeover.** [ADR-0010](0010-vantage-administrator-and-unit-manager.md) left
-  this to this ADR, and the question put on 2026-10-09 has not been answered. Until it is decided, a second
-  staff member approves (**"Second staff member"**, section 5). If the decision goes another way, the change is
-  confined to `approversFor` and `decideApproval` in `server/services/credentialApprovals.ts`.
+  this to this ADR. On 2026-12-15 the product owner left it to MCEN's answer to infrastructure question I-31. Until
+  the ISSM answers, a second staff member approves (**"Second staff member"**, section 5). If the answer goes
+  another way, the change is confined to `approversFor` and `decideApproval` in
+  `server/services/credentialApprovals.ts`.
 
 ## Decision
 

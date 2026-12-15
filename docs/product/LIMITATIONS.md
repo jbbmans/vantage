@@ -35,8 +35,9 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
   sees the Unit Manager console and the unit as its leader does, but holds no platform role. Showing the Vantage
   Administrator console's pages over invented data is a later step. _Next work (ADR-0076)._
 - **A demonstration instance lives in the service's database,** kept apart by the wall between Unit Instances rather
-  than by a database of its own. For people outside the organization, the separate public demonstration
-  (`VANTAGE_ACCESS_MODE=demo`) has its own database and no accounts. _Owner's decision (ADR-0076); see RA-2._
+  than by a database of its own, so people outside the organization are offered the separate synthetic demonstration
+  site (`VANTAGE_ACCESS_MODE=demo`), which has its own database and no accounts. _By design (ADR-0076, decided
+  2026-12-15); see RA-2._
 - **"Restore default data" is a fresh copy:** a new instance from the invented data, with the same people and dates,
   and the old one archived whole. Nothing is deleted, because the trail is append-only. _By design._
 
@@ -91,7 +92,9 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
   has expired. _Owner's decision._
 - **SQLite only.** PostgreSQL is at stage 0: what stands in the way is counted (445 SQLite-only constructs) and held by
   lint, so the count only falls. _Next work (ADR-0069)._
-- **The old samples remain in the history and the frozen fixtures.** See RA-1. _Owner's decision._
+- **The old samples remain in the history and the frozen fixtures.** The owner decided on 2026-12-15 to make the
+  repository private, which takes them out of public view; the visibility change is the owner's to make. See RA-1.
+  _Owner's decision._
 - **Operational release** waits on the items only owners outside the code can close, listed in the
   [readiness gate](../engineering/READINESS_GATE.md): among them the decision to operate on MCEN, evidence from the
   intended host, and the sign-in policy. _Owner's decision._

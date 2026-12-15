@@ -2756,17 +2756,10 @@
     },
     {
       "id": "support-reset-approver",
-      "title": "Who approves a support reset of a sign-in: not yet decided",
-      "owner": "The product owner",
+      "title": "Who approves a support reset of a sign-in on an account that holds authority",
+      "owner": "MCEN, the ISSM (infrastructure question I-31)",
       "source": "ADR-0013",
-      "note": "Until it is decided, a second staff member approves."
-    },
-    {
-      "id": "counseling-review-step",
-      "title": "Which review step a counseling takes: not yet decided",
-      "owner": "The product owner",
-      "source": "ADR-0027",
-      "note": "Until it is decided, the review is the Marine’s."
+      "note": "The product owner left it to MCEN's answer on 2026-12-15. Until the ISSM answers, a second staff member approves."
     },
     {
       "id": "mcen-host-evidence",
@@ -2791,17 +2784,10 @@
     },
     {
       "id": "old-samples-in-history",
-      "title": "The old samples in the git history and the frozen database fixtures, and the vision document's statement of where the pilot runs",
-      "owner": "The repository owner",
+      "title": "Making the repository private, as the owner decided on 2026-12-15, so the old samples in the history and the frozen fixtures leave public view",
+      "owner": "The repository owner: a settings change only the owner makes",
       "source": "Security assessment RA-1",
-      "note": "Removing them from the history means rewriting every commit and force-pushing main, and clones and forks keep the old history. The fixtures are checked against their recorded hashes, which the upgrade tests rest on (ADR-0041)."
-    },
-    {
-      "id": "demo-for-outsiders",
-      "title": "Whether people outside the organization are given a demonstration instance on the service or the separate public demonstration",
-      "owner": "The product owner, with the system owner",
-      "source": "ADR-0076; security assessment RA-2",
-      "note": "A demonstration instance is kept apart by the wall between Unit Instances in the service's own database; the public demonstration has its own database and no accounts."
+      "note": "Settings, General, Change visibility on GitHub. Private, the history, the frozen fixtures (ADR-0041) and the vision document's line are no longer public; clones made before keep them. The CodeQL workflow then skips its analysis until GitHub Code Security is enabled, since CodeQL is free only for public repositories."
     },
     {
       "id": "ai-evaluation-text",
