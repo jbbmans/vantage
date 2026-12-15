@@ -11,8 +11,9 @@ import { ActivityTab } from './settings/ActivityTab';
 import { Appearance } from './settings/Appearance';
 import { NotificationsTab } from './settings/NotificationsTab';
 import { DataTab } from './settings/DataTab';
+import { SETTINGS_SECTIONS } from '@/config/settingsSections';
 
-const SECTIONS = [{ value: 'profile', label: 'Profile' }, { value: 'security', label: 'Security' }, { value: 'activity', label: 'Your activity' }, { value: 'appearance', label: 'Appearance' }, { value: 'notifications', label: 'Notifications' }, { value: 'data', label: 'Your data' }];
+const SECTIONS = SETTINGS_SECTIONS;
 
 export default function Settings() {
   const { data: identity } = useIdentity();

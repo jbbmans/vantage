@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, LifeBuoy, Search, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, LifeBuoy, Search, X } from 'lucide-react';
 import FindYourWay from '@/components/FindYourWay';
 import TutorialList, { searchTutorials } from '@/components/TutorialList';
 import { useTutorials } from '@/lib/tutorialContext';
@@ -62,6 +62,7 @@ export default function Help() {
       <PageHeader eyebrow={topic ? 'Field guide' : 'Help'} title={topic ? topic.title : 'Field guide'} lede={topic ? topic.lede : 'How Vantage works, and where everything is.'}>
         {topic && <Button variant="ghost" asChild><Link to="/help"><ArrowLeft className="h-4 w-4" />All topics</Link></Button>}
         {!topic && <Button variant="ghost" onClick={() => searchRef.current?.focus()}><Search className="h-4 w-4" />Search</Button>}
+        {!topic && <Button variant="ghost" asChild><Link to="/help/manual"><BookOpen className="h-4 w-4" aria-hidden />Manual</Link></Button>}
         {!demo && <Button variant="ghost" onClick={() => navigate('/support')}><LifeBuoy className="h-4 w-4" />Ask a person</Button>}
       </PageHeader>
 

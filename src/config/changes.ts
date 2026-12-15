@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-15',
+    title: 'A manual for every task',
+    items: [
+      'Help has a Manual: every task written the same way, from what it is for to who may do it, with pictures of the screens. The first chapters cover signing in, the parts of every page, and finding your way.',
+      'Download the whole manual as a PDF to print or train with. A glossary spells out every acronym it uses.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     title: 'Search and filter a unit’s access log',
     items: [
       'A unit’s Access log now works like the audit trail in the console: search it, pick an action, a category or dates, and narrow it to one person, then load older entries as before.',

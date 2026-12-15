@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  ACRONYMS, ACRONYM_INDEX, MANUAL, READER_LABELS, SCREENS, SCREEN_INDEX, WORKFLOW_PARTS,
+  acronymsIn, figuresOf, runsOf, screensOf, textsOf, wordsOf, workflowsOf,
+} from '../../shared/manual/index.ts';
+import { PROJECT_ROOT } from '../../server/config.ts';
+import { jpegSize, renderManualPdf } from '../../server/services/manualPdf.ts';
+import { pdfLayout, startApp } from './helpers.ts';
+
+// The manual (ADR-0082) is held to what an enterprise manual promises its reader: every task in the same eight parts,
+// no acronym left unexplained, every menu path it names real, every picture present, and the printed book the same as
+// the page. The menu and Settings are the web app's files, loaded by a path the type check does not follow.
+interface NavPage { label: string }
+interface NavGroup { label: string; pages: NavPage[] }
+const NAV = '../../src/config/nav.ts';
+const SETTINGS = '../../src/config/settingsSections.ts';
+const { GROUPS } = await import(NAV) as { GROUPS: NavGroup[] };
+const { SETTINGS_SECTIONS } = await import(SETTINGS) as { SETTINGS_SECTIONS: Array<{ label: string }> };
+
+/** A part written as a sentence: words, ending as a sentence ends. */
+const sentence = (s: string) => s.trim().length >= 6 && /[.?!]$/.test(s.trim());
+
+test('the chapters are numbered in order from 1, and every chapter, section and workflow id is used once', () => {
+  assert.deepEqual(MANUAL.map((c) => c.number), MANUAL.map((_, i) => i + 1));
+  const chapters = MANUAL.map((c) => c.id);
+  assert.equal(new Set(chapters).size, chapters.length, 'a chapter id twice');
+  for (const c of MANUAL) {
+    const sections = c.sections.map((s) => s.id);
+    assert.equal(new Set(sections).size, sections.length, `${c.id}: a section id twice`);
+    assert.ok(c.readers.length > 0 && c.readers.every((r) => r in READER_LABELS), `${c.id}: whom it is written for`);
+    assert.ok(sentence(c.summary), `${c.id}: its summary`);
+    for (const s of c.sections) for (const p of [...s.paragraphs, ...(s.points ?? [])]) assert.ok(sentence(p), `${c.id}/${s.id}: "${p}"`);
+  }
+  const workflows = workflowsOf().map((w) => w.workflow.id);
+  assert.equal(new Set(workflows).size, workflows.length, 'a workflow id twice');
+});
+
+test('every workflow is written in the eight parts, each of them filled in', () => {
+  assert.deepEqual(Object.values(WORKFLOW_PARTS), [
+    'Purpose', 'When to use it', 'Required information', 'Step-by-step instructions', 'Expected results', 'Common mistakes', 'Troubleshooting', 'Permissions',
+  ]);
+  assert.ok(workflowsOf().length > 0);
+  for (const { chapter, workflow: w } of workflowsOf()) {
+    const at = `${chapter.id}/${w.id}`;
+    for (const key of ['purpose', 'when', 'result', 'permissions'] as const) assert.ok(sentence(w[key]), `${at}: ${key}`);
+    assert.ok(w.needs.length > 0 && w.needs.every(sentence), `${at}: what it needs`);
+    assert.ok(w.steps.length >= 2 && w.steps.every((s) => sentence(s.text)), `${at}: two steps or more`);
+    assert.ok(w.mistakes.length > 0 && w.mistakes.every(sentence), `${at}: a common mistake`);
+    assert.ok(w.troubleshooting.length > 0 && w.troubleshooting.every((t) => sentence(t.problem) && sentence(t.fix)), `${at}: troubleshooting`);
+  }
+});
+
+test('every acronym is in the glossary, and each chapter spells one out where it first uses it', () => {
+  for (const c of MANUAL) {
+    const seen = new Set<string>();
+    for (const text of textsOf(c)) {
+      const words = wordsOf(text);
+      for (const a of acronymsIn(words)) {
+        const entry = ACRONYM_INDEX.get(a);
+        assert.ok(entry, `${c.id}: "${a}" is not in shared/manual/glossary.ts, in "${text}"`);
+        if (seen.has(a)) continue;
+        seen.add(a);
+        assert.ok(words.toLowerCase().includes(entry.expansion!.toLowerCase()), `${c.id}: the first "${a}" is spelled out (${entry.expansion}) in "${text}"`);
+      }
+    }
+  }
+  for (const text of [...SCREENS.flatMap((s) => [s.caption, s.alt]), ...Object.values(READER_LABELS)]) {
+    for (const a of acronymsIn(wordsOf(text))) assert.ok(ACRONYM_INDEX.has(a), `"${a}" in "${text}" is in the glossary`);
+  }
+  for (const a of ACRONYMS) assert.ok(a.expansion && sentence(a.meaning), `${a.term}: what it stands for and means`);
+  assert.equal(new Set(ACRONYMS.map((a) => a.term)).size, ACRONYMS.length, 'an acronym twice');
+});
+
+test('every menu path the manual names leads to a page, and its table of the menu lists every page there is', () => {
+  const places = new Map<string, Set<string>>(GROUPS.map((g) => [g.label, new Set(g.pages.map((p) => p.label))]));
+  places.set('Settings', new Set(SETTINGS_SECTIONS.map((s) => s.label)));
+  const leads = (path: string, where: string) => {
+    const [first, ...rest] = path.split(' → ');
+    assert.ok(places.has(first), `${where}: "${first}" is a group of the menu, or Settings`);
+    assert.equal(rest.length, 1, `${where}: "${path}" names a group and one page`);
+    assert.ok(places.get(first)!.has(rest[0]), `${where}: "${rest[0]}" is under ${first}`);
+  };
+  let named = 0;
+  for (const c of MANUAL) for (const text of textsOf(c)) for (const r of runsOf(text)) if (r.strong && r.text.includes(' → ')) { leads(r.text, c.id); named += 1; }
+  assert.ok(named > 0);
+  const listed = new Set<string>();
+  for (const c of MANUAL) for (const s of c.sections) {
+    if (s.table?.columns[0] !== 'Group' || s.table.columns[1] !== 'Page') continue;
+    for (const [group, page] of s.table.rows) { leads(`${group} → ${page}`, `${c.id}/${s.id}`); listed.add(`${group} → ${page}`); }
+  }
+  for (const g of GROUPS) for (const p of g.pages) assert.ok(listed.has(`${g.label} → ${p.label}`), `the manual's table of the menu lists ${g.label} → ${p.label}`);
+});
+
+test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
+  const shown = MANUAL.flatMap(screensOf);
+  for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
+  assert.deepEqual([...new Set(shown)].sort(), SCREENS.map((s) => s.id).sort(), 'every screen is shown somewhere');
+  assert.equal(new Set(SCREENS.map((s) => s.file)).size, SCREENS.length, 'a file twice');
+  for (const s of SCREENS) {
+    const file = join(PROJECT_ROOT, 'public', 'manual', s.file);
+    assert.ok(existsSync(file), `${s.file} is taken: npm run manual:screens`);
+    assert.deepEqual(jpegSize(readFileSync(file)), { width: 1280, height: 800 }, `${s.file} is a JPEG of the 1280 by 800 screen`);
+    assert.ok(statSync(file).size < 300_000, `${s.file} is under 300 KB`);
+    assert.ok(sentence(s.caption) && sentence(s.alt), `${s.id}: its caption and alternative text`);
+  }
+  for (const c of MANUAL) {
+    const numbers = [...figuresOf(c).values()];
+    assert.deepEqual(numbers, numbers.map((_, i) => `${c.number}-${i + 1}`), `${c.id}: its figures are numbered in order`);
+  }
+});
+
+test('the printed manual holds every chapter and every part of every workflow, the pictures and the glossary, under the handling line', async () => {
+  const pdf = await renderManualPdf({ marking: 'HANDLING LINE FOR THE TEST', version: '9.9.9' });
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  const pages = pdfLayout(pdf);
+  const text = pages.map((p) => p.runs.map((r) => r.text).join(' ')).join('\n');
+  const squeezed = text.replace(/\s+/g, ' ');
+  for (const c of MANUAL) assert.ok(squeezed.includes(c.title), c.title);
+  for (const { workflow } of workflowsOf()) assert.ok(squeezed.includes(workflow.title), workflow.title);
+  for (const name of Object.values(WORKFLOW_PARTS)) assert.ok(squeezed.includes(name.toUpperCase()), name);
+  assert.ok(squeezed.includes('Glossary') && squeezed.includes('Stands for'));
+  for (const [i, p] of pages.entries()) assert.equal(p.runs.filter((r) => r.text === 'HANDLING LINE FOR THE TEST').length, 2, `page ${i + 1}: the handling line at its top and foot`);
+  const pictures = pdf.toString('latin1').match(/\/Subtype \/Image/g) ?? [];
+  assert.ok(pictures.length >= SCREENS.length, `${pictures.length} pictures drawn`);
+  assert.ok(squeezed.includes('Settings › Security'), 'a path through the menu, with a mark the fonts print');
+});
+
+test('anyone signed in downloads the manual, and nobody signed out does', async () => {
+  const app = await startApp();
+  try {
+    assert.equal((await app.call('GET', '/api/manual.pdf', { binary: true })).status, 401);
+    await app.setupOperator();
+    const marine = await app.register('manualreader');
+    const res = await app.call('GET', '/api/manual.pdf', { token: marine.token, binary: true });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'application/pdf');
+    assert.equal(res.headers.get('content-disposition'), 'attachment; filename="vantage-manual.pdf"');
+    assert.equal(res.buffer!.subarray(0, 5).toString(), '%PDF-');
+    const again = await app.call('GET', '/api/manual.pdf', { token: marine.token, binary: true });
+    assert.ok(again.buffer!.equals(res.buffer!), 'drawn once, then the same book again');
+  } finally {
+    await app.close();
+  }
+});

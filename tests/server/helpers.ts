@@ -184,7 +184,7 @@ export interface PdfPart { type: string; kids: PdfPart[]; text: string; /** A he
 export interface PdfStructure { marked: boolean; lang: string | null; displayTitle: boolean; version: string; root: PdfPart | null; /** Every part, in reading order. */ parts: PdfPart[] }
 
 /** The bytes PDFKit writes for the characters of WinAnsi that Latin-1 does not hold. */
-const WIN_ANSI: Record<number, string> = { 0x80: '€', 0x85: '…', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '\u2014', 0x8a: 'Š', 0x9a: 'š', 0x8e: 'Ž', 0x9e: 'ž', 0x8c: 'Œ', 0x9c: 'œ', 0x9f: 'Ÿ' };
+const WIN_ANSI: Record<number, string> = { 0x80: '€', 0x85: '…', 0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '\u2014', 0x8a: 'Š', 0x9a: 'š', 0x8e: 'Ž', 0x9e: 'ž', 0x8c: 'Œ', 0x9c: 'œ', 0x9f: 'Ÿ', 0x8b: '‹', 0x9b: '›' };
 
 /**
  * What a PDF drawn by PDFKit puts on each page, in page order: every run of text with where it starts, and every

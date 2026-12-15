@@ -15,6 +15,8 @@ import { buildAnalysisReport } from '../services/analytics.ts';
 import { marineStatistics } from '../services/statistics.ts';
 import { renderAnalysisPdf } from '../services/analyticsPdf.ts';
 import { renderReportPdf } from '../services/pdf.ts';
+import { manualPdf } from '../services/manualPdf.ts';
+import { VERSION } from '../version.ts';
 import { comparePeriods } from '../../shared/delta.ts';
 import { DEFAULT_PERIOD, dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 import { rangeOfDays } from '../../shared/dateRange.ts';
@@ -453,6 +455,16 @@ miscRouter.put('/maradmins/:id/state', wrap((req, res) => {
   const savedAt = req.body?.saved === undefined ? existing?.saved_at || null : (req.body.saved ? now() : null);
   ctx.db.prepare('INSERT INTO maradmin_user_state (user_id, maradmin_id, read_at, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, maradmin_id) DO UPDATE SET read_at = excluded.read_at, saved_at = excluded.saved_at').run(req.user.id, id, readAt, savedAt);
   res.json({ ok: true, read_at: readAt, saved_at: savedAt } satisfies MaradminMark);
+}));
+
+// The manual as a book to print (ADR-0082): the words Help → Manual shows, under the deployment's handling line. It is
+// the same for everyone and holds no one's records, so it neither waits in the export line nor leaves an audit entry.
+miscRouter.get('/manual.pdf', wrap(async (req, res) => {
+  const pdf = await manualPdf(req.ctx.runtime.reportMarking, VERSION);
+  res.setHeader('content-type', 'application/pdf');
+  res.setHeader('content-disposition', 'attachment; filename="vantage-manual.pdf"');
+  res.setHeader('cache-control', 'private, no-store');
+  res.send(pdf);
 }));
 
 const humanStage = (w: { stage?: string | null; state?: string | null }) => String(w.stage || w.state || '').replace(/_/g, ' ');
