@@ -78,20 +78,21 @@ jobs:
         run: |
           # Every request carries the demo session's cookie and the header the app asks of its own client on a change,
           # as in stackhawk.yml. The active rules attack the query string, the body and each segment of the path
-          # (scanner.injectable 1 + 2 + 16): most of this API's input, its tables and ids, is in the path. The active
-          # scan stops after 50 minutes, and any one rule after 5.
+          # (scanner.injectable: ZAP's default 1 + 2 + 32, and 16 for the path): most of this API's input, its tables
+          # and ids, is in the path. The active scan stops after 40 minutes and any one rule after 4; -T bounds ZAP's
+          # start and the wait for its passive rules to 15 minutes, and -d logs the scan's progress.
           options="-config replacer.full_list(0).description=session -config replacer.full_list(0).enabled=true"
           options="$options -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Cookie"
           options="$options -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=$SESSION_COOKIE"
           options="$options -config replacer.full_list(1).description=client -config replacer.full_list(1).enabled=true"
           options="$options -config replacer.full_list(1).matchtype=REQ_HEADER -config replacer.full_list(1).matchstr=x-vantage-client"
           options="$options -config replacer.full_list(1).regex=false -config replacer.full_list(1).replacement=1"
-          options="$options -config scanner.injectable=19"
-          options="$options -config scanner.maxScanDurationInMins=50 -config scanner.maxRuleDurationInMins=5"
+          options="$options -config scanner.injectable=51"
+          options="$options -config scanner.maxScanDurationInMins=40 -config scanner.maxRuleDurationInMins=4"
           set +e
           # -I: warnings do not fail the scan here; the next step decides from the report.
           docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
-            zap-api-scan.py -t openapi.json -f openapi -I -J report.json -r report.html -w report.md -z "$options"
+            zap-api-scan.py -t openapi.json -f openapi -I -d -T 15 -J report.json -r report.html -w report.md -z "$options"
           code=$?
           set -e
           echo "zap-api-scan.py exited $code"
