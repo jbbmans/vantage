@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ACRONYMS, MANUAL, MANUAL_TITLE, SCREEN_INDEX, TERMS, WORKFLOW_PARTS, figuresOf, readersLine, runsOf,
-  type ManualChapter, type ManualSection, type ManualWorkflow, type Run,
+  type ManualChapter, type ManualSection, type ManualTable, type ManualWorkflow, type Run,
 } from '../../shared/manual/index.ts';
 import { PROJECT_ROOT } from '../config.ts';
 import { artifact, block, ensureRoom, figure, newPdf, part, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
@@ -135,11 +135,14 @@ function screen(doc: PDFKit.PDFDocument, id: string, at: { x: number; width: num
 function partOf(doc: PDFKit.PDFDocument, name: string, firstLine: string, draw: (x: number, width: number) => void) {
   const left = doc.page.margins.left; const width = textWidth(doc) - LABEL_W - GUTTER;
   ensureRoom(doc, Math.min(tall(doc, firstLine, width), 48) + 8);
+  const page = doc.page;
   const y = doc.y;
   block(doc, 'H4', () => kicker(doc, name, MUTED, { x: left, width: LABEL_W, lineGap: 1 }));
+  const labelEnd = doc.y;
   doc.y = y;
   draw(left + LABEL_W + GUTTER, width);
-  doc.y = Math.max(doc.y, y + 12) + 3;
+  // On its own page a part ends below its label as well as its text; a part that ran onto a new page ends where its text does.
+  doc.y = (doc.page === page ? Math.max(doc.y, labelEnd) : doc.y) + 3;
 }
 
 function workflow(doc: PDFKit.PDFDocument, w: ManualWorkflow, figures: Figures, image: Images) {
@@ -157,6 +160,12 @@ function workflow(doc: PDFKit.PDFDocument, w: ManualWorkflow, figures: Figures, 
   partOf(doc, WORKFLOW_PARTS.permissions, w.permissions, (x, width) => rich(doc, w.permissions, { x, width }));
 }
 
+/** A table column's share of the width, by how much its cells hold: a column of names stays narrow, a column of sentences is wide. */
+function share(t: ManualTable, k: number): number {
+  const mean = t.rows.reduce((sum, r) => sum + bare(r[k] ?? '').length, 0) / Math.max(t.rows.length, 1);
+  return Math.min(Math.max(mean / 24, 1), 4);
+}
+
 async function sectionOf(doc: PDFKit.PDFDocument, c: ManualChapter, s: ManualSection, n: number, figures: Figures, image: Images) {
   const left = doc.page.margins.left; const width = textWidth(doc);
   section(doc, { heading: `${c.number}.${n}  ${s.title}`, keep: 60 });
@@ -164,10 +173,10 @@ async function sectionOf(doc: PDFKit.PDFDocument, c: ManualChapter, s: ManualSec
   if (s.points?.length) list(doc, s.points, { x: left, width });
   if (s.screen) screen(doc, s.screen, { x: left, width }, figures.get(s.id) ?? '', image);
   if (s.table) {
-    const last = s.table.columns.length - 1;
+    const t = s.table;
     await table(doc, {
-      title: s.table.caption,
-      columns: s.table.columns.map((label, k) => ({ key: String(k), label, width: k === last ? 3 : 1.4 })),
+      title: t.caption,
+      columns: t.columns.map((label, k) => ({ key: String(k), label, width: share(t, k) })),
       rows: s.table.rows.map((r) => Object.fromEntries(r.map((cell, k) => [String(k), bare(cell)]))),
       empty: '', size: 8,
     });

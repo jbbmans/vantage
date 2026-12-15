@@ -210,6 +210,54 @@ try {
   await shot(l, 'role-editor');
   await l.keyboard.press('Escape');
 
+  // Chapters 7 and 8: a sheet of invented open balances imported for the unit, the queue it fills, one case and its diagnosis.
+  const sheet = [
+    ['Document Number', 'Description', 'Commitment', 'Obligation', 'Delivered', 'Disbursed', 'Due Date', 'Office'],
+    ['SYN-26-RC-0101', 'Office furniture, building 12', '14200.00', '14200.00', '0.00', '0.00', ahead(5), 'Budget section'],
+    ['SYN-26-RC-0102', 'Printer toner, second quarter', '2350.00', '2350.00', '2350.00', '0.00', ahead(9), 'Budget section'],
+    ['SYN-26-RC-0103', 'Course seats, financial management', '6800.00', '0.00', '0.00', '0.00', ahead(12), 'Budget section'],
+    ['SYN-26-RC-0104', 'Network switch maintenance', '9900.00', '9900.00', '9900.00', '7425.00', ahead(3), 'Budget section'],
+    ['SYN-26-RC-0105', 'Vehicle rental, field exercise', '3180.00', '3180.00', '0.00', '0.00', ahead(20), 'Budget section'],
+    ['SYN-26-RC-0106', 'Conference room displays', '11450.00', '11450.00', '11450.00', '0.00', ahead(14), 'Budget section'],
+  ].map((r) => r.map((c) => (c.includes(',') ? `"${c}"` : c)).join(',')).join('\n');
+  await l.goto(`${base}/work/queue`);
+  await l.getByRole('button', { name: 'Import work' }).first().click();
+  const wizard = l.getByRole('dialog');
+  await l.getByLabel('Spreadsheet to import').setInputFiles({ name: 'ULO-review-week-50 (synthetic).csv', mimeType: 'text/csv', buffer: Buffer.from(sheet) });
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByLabel('Which column identifies each row').waitFor();
+  await wizard.getByLabel('Put new rows under a procedure').click();
+  await l.getByRole('option', { name: 'Choose per row from its figures and text' }).click();
+  await shot(l, 'import-work');
+  await wizard.getByRole('button', { name: 'Preview' }).click();
+  await wizard.getByRole('button', { name: /^Import \d+ rows/ }).click();
+  await wizard.getByRole('button', { name: 'Open the queue' }).click();
+  await l.getByRole('link', { name: 'SYN-26-RC-0101' }).waitFor();
+  await shot(l, 'queue');
+  await l.getByRole('link', { name: 'SYN-26-RC-0101' }).click();
+  await l.getByRole('button', { name: 'Claim', exact: true }).first().click();
+  await l.getByText('Next step').first().waitFor();
+  // The claim's message closes by itself; the pictures show the page without it.
+  await l.getByText('It is yours. It is on your assigned list now.').waitFor({ state: 'hidden', timeout: 15_000 });
+  await shot(l, 'case');
+  await l.locator('#diagnosis').evaluate((el) => { el.scrollIntoView({ block: 'start' }); el.ownerDocument.defaultView?.scrollBy(0, -72); });
+  await shot(l, 'case-diagnosis');
+
+  // Chapter 9: the unit's casework in figures.
+  await l.goto(`${base}/team/dashboard`);
+  await l.getByRole('tab', { name: 'Casework' }).click();
+  await l.waitForTimeout(500);
+  await shot(l, 'unit-dashboard');
+
+  // Chapter 9: the Marine's analysis, and a report from the Report library.
+  await m.goto(`${base}/reports/analysis`);
+  await m.getByRole('heading', { name: 'JEPES input', level: 1 }).waitFor();
+  await shot(m, 'analysis');
+  await m.goto(`${base}/reports/library?type=individual&period=month`);
+  await m.getByRole('button', { name: 'Run report' }).click();
+  await m.getByRole('button', { name: 'Print', exact: true }).waitFor();
+  await shot(m, 'report-library');
+
   const missing = SCREENS.filter((s) => !taken.has(s.id)).map((s) => s.id);
   if (missing.length) throw new Error(`no way to take: ${missing.join(', ')}. Add each to scripts/manual-screens.ts.`);
   console.log(`${taken.size} pictures in public/manual/`);

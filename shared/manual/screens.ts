@@ -102,6 +102,41 @@ export const SCREENS: readonly ManualScreen[] = [
     caption: 'Settings, Security: the password, the authenticator app, passkeys and the devices signed in.',
     alt: 'The Security section of Settings with the Password, Authenticator app, Passkeys and Signed-in devices panels.',
   },
+  {
+    id: 'queue', file: 'queue.jpg',
+    caption: 'Work, Queue: cases imported from a spreadsheet, with their figures, stage, holder and due date.',
+    alt: 'The Queue page listing invented cases imported from a spreadsheet, with the filters above the list.',
+  },
+  {
+    id: 'case', file: 'case.jpg',
+    caption: 'A case’s page: its figures, who holds it, and the next step of its procedure.',
+    alt: 'An invented case’s page with its figures, its holder, and the Next step panel of the procedure it follows.',
+  },
+  {
+    id: 'case-diagnosis', file: 'case-diagnosis.jpg',
+    caption: 'A case’s diagnosis: its headings, its confidence with the reasons, and the next action.',
+    alt: 'The Diagnosis panel of an invented case, with its headings, the confidence and its reasons, and the next action.',
+  },
+  {
+    id: 'import-work', file: 'import-work.jpg',
+    caption: 'Import work: saying what each column of the spreadsheet holds.',
+    alt: 'The Import work from a spreadsheet dialog at its mapping step, with the identifying column chosen and a meaning given to each other column.',
+  },
+  {
+    id: 'analysis', file: 'analysis.jpg',
+    caption: 'Reports & Analytics, Analysis: a record read for a period, with its views and the buttons that export it.',
+    alt: 'The Analysis page of an invented Lance Corporal, with the period, evaluation system and view choices, and the analysis below them.',
+  },
+  {
+    id: 'report-library', file: 'report-library.jpg',
+    caption: 'Reports & Analytics, Report library: a report run and shown as it prints.',
+    alt: 'The Report library with a report chosen, its choices filled in, and the report shown below with its Print and Download buttons.',
+  },
+  {
+    id: 'unit-dashboard', file: 'unit-dashboard.jpg',
+    caption: 'Reports & Analytics, Unit dashboard: the Casework tab, counting the unit’s cases.',
+    alt: 'The Unit dashboard of an invented unit on its Casework tab, with figures and charts of its cases.',
+  },
 ];
 
 export const SCREEN_INDEX: ReadonlyMap<string, ManualScreen> = new Map(SCREENS.map((s) => [s.id, s]));
