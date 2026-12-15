@@ -21,14 +21,35 @@ import { copyToClipboard } from '@/lib/utils';
 import ReportAnalysis from './ReportAnalysis';
 import NarrativeStudio, { choicesToParams, editStateOf, keyPart, useNarrativeChoices } from '@/components/NarrativeStudio';
 import { usePlace } from '@/lib/place';
+import { track as trackEvent } from '@/lib/telemetry';
+import MarineStatisticsView from '@/components/MarineStatistics';
 import { BulletPackage } from './reports/BulletPackage';
 import { DeltaView } from './reports/DeltaView';
 
 const AUDITED_READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 /** Periods that end today and move with it. */
 const ROLLING_PERIODS = new Set(['last30', 'last90', 'last12', 'all']);
-type View = 'narrative' | 'bullets' | 'delta' | 'analysis';
-const VIEWS: readonly string[] = ['narrative', 'bullets', 'delta', 'analysis'];
+type View = 'narrative' | 'bullets' | 'delta' | 'analysis' | 'month';
+const VIEWS: readonly string[] = ['narrative', 'bullets', 'delta', 'analysis', 'month'];
+
+/**
+ * By month (ADR-0081): one's own record month by month, the Statistics report's figures. A leader reads a Marine's on the
+ * Marine's page, so a Marine's or a unit's analysis does not offer it and opens on the narrative. The Usage page counts it
+ * under Statistics, the page it replaced, however it was opened.
+ */
+const offeredView = (v: View, own: boolean): View => (v === 'month' && !own ? 'narrative' : v);
+function useByMonth(view: View): boolean {
+  const months = view === 'month';
+  useEffect(() => { if (months) trackEvent('surface.viewed', { surface: 'statistics' }); }, [months]);
+  return months;
+}
+
+/** What the page is for, in the view shown: the record counted month by month, or the evaluation input written from it. */
+const ledeFor = (months: boolean, fitrep: boolean, other: boolean) => (months
+  ? 'Your own record over the period, month by month, counted the way your reports count it.'
+  : fitrep
+    ? `MRO worksheet input built from ${other ? 'their shared' : 'your'} logged entries: the Section C draft, and the PME and Other blocks beside it. Copy each block, or export a PDF for the reporting senior.`
+    : `Billet accomplishments and a bullet package built from ${other ? 'their shared' : 'your'} logged entries. Copy them, or export a PDF to hand to the reporting senior.`);
 
 export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   const place = usePlace();
@@ -50,13 +71,15 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   // default (FITREP shorthand on a FITREP package, the full JEPES form on a JEPES one) whoever is reading it.
   const [picked, setStyle] = useState<'jepes' | 'fitrep' | 'resume' | ''>('');
   const [track, setTrack] = useState<Track | ''>('');
-  const opensOn = (): View => (VIEWS.includes(viewParam) ? viewParam as View : (prefs.reportView as View) || 'narrative');
+  const own = !subjectId && !unitParam;
+  const opensOn = (): View => offeredView(VIEWS.includes(viewParam) ? viewParam as View : (prefs.reportView as View) || 'narrative', own);
   // The view shown and the address (Marine and link view) it was chosen for. When the address changes the page opens on
   // the new one's view, except for the address a pick is moving to, whose view is the one just picked.
   const opened = `${subjectId}|${viewParam}`;
   const [shown, setShown] = useState<{ view: View; at: string; moving: string | null }>(() => ({ view: opensOn(), at: opened, moving: null }));
   if (shown.at !== opened) setShown({ view: opened === shown.moving ? shown.view : opensOn(), at: opened, moving: null });
-  const view = shown.view;
+  const view = offeredView(shown.view, own);
+  const months = useByMonth(view);
   const pick = (v: View) => {
     setShown((s) => ({ ...s, view: v, moving: viewParam ? `${subjectId}|` : null }));
     savePrefs.mutate({ reportView: v });
@@ -68,13 +91,13 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   const q = { ...periodQuery({ period, from, to, custom }), style: picked || undefined, track: track || undefined, limit, user_id: subjectId || undefined, unit_id: unitParam || undefined };
   // Reading a Marine's or a unit's report is audited and rebuilt from every entry in the period, so it is read when asked
   // for, not again on every focus; an edit to a record invalidates it.
-  const { data: report, isPending, error } = useQuery({ queryKey: keys.report(q), queryFn: () => api.report(q), ...AUDITED_READ });
+  const { data: report, isPending, error } = useQuery({ queryKey: keys.report(q), queryFn: () => api.report(q), enabled: !months, ...AUDITED_READ });
   const { data: delta, error: deltaError, refetch: refetchDelta } = useQuery({ queryKey: keys.delta(q), queryFn: () => api.reportDelta(q), enabled: view === 'delta', ...AUDITED_READ });
   const metricParams = useMemo(
     () => ({ ...metricsPeriod({ period, from, to, custom }), user_id: subjectId || undefined, unit_id: unitParam || undefined, scope: subjectId || unitParam ? undefined : 'me' }),
     [period, from, to, custom, subjectId, unitParam],
   );
-  const reportMetrics = useMetricsReport(metricParams);
+  const reportMetrics = useMetricsReport(metricParams, !months);
   // The Marine is named by the report itself, whoever's roster they are on. A report about another Marine names the units
   // it was drawn from.
   const other = Boolean(subjectId) && subjectId !== identity?.user.id;
@@ -117,10 +140,8 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
       embedded={embedded}
       eyebrow={place.group}
       title={subject ? `${meta.inputName} for ${subject.rank_abbr || ''} ${subject.last_name}` : meta.inputName}
-      lede={effectiveTrack === 'fitrep'
-        ? `MRO worksheet input built from ${other ? 'their shared' : 'your'} logged entries: the Section C draft, and the PME and Other blocks beside it. Copy each block, or export a PDF for the reporting senior.`
-        : `Billet accomplishments and a bullet package built from ${other ? 'their shared' : 'your'} logged entries. Copy them, or export a PDF to hand to the reporting senior.`}
-      actions={<>
+      lede={ledeFor(months, effectiveTrack === 'fitrep', other)}
+      actions={months ? undefined : <>
         <Button asChild><Link to={`/reports/library?${new URLSearchParams({ type: 'individual', ...periodQuery({ period, from, to, custom }), ...(track ? { track } : {}), ...(subjectId ? { subject: 'member', user_id: subjectId, ...(unitParam ? { unit_id: unitParam } : {}) } : { subject: 'self' }) })}`}><Printer className="h-4 w-4" aria-hidden />Print or file</Link></Button>
         <Button onClick={() => download('csv')}><Download className="h-4 w-4" />Export activities</Button>
         <Button onClick={() => download('analysis')}><FileDown className="h-4 w-4" />Export analysis PDF</Button>
@@ -130,13 +151,13 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
 
       <div className="card mb-4 flex flex-wrap items-center gap-2 p-3">
         <DateRangePicker value={range} ignored={range.ignored} className="w-44" onChange={(next) => { range.set(next); if (next.period !== CUSTOM_PERIOD) savePrefs.mutate({ reportPeriod: next.period }); }} />
-        <Select aria-label="Evaluation system" className="w-auto min-w-[10rem]" value={track || 'auto'} onValueChange={(v) => setTrack(v === 'auto' ? '' : (v as Track))} options={[{ value: 'auto', label: `By rank (${meta.name})` }, { value: 'jepes', label: 'JEPES' }, { value: 'fitrep', label: 'FITREP' }]} />
+        {!months && <><Select aria-label="Evaluation system" className="w-auto min-w-[10rem]" value={track || 'auto'} onValueChange={(v) => setTrack(v === 'auto' ? '' : (v as Track))} options={[{ value: 'auto', label: `By rank (${meta.name})` }, { value: 'jepes', label: 'JEPES' }, { value: 'fitrep', label: 'FITREP' }]} />
         <Select aria-label="Bullet style" className="w-36" value={style} onValueChange={(v) => setStyle(v as never)} options={[{ value: 'jepes', label: 'JEPES style' }, { value: 'fitrep', label: 'FITREP style' }, { value: 'resume', label: 'Résumé style' }]} />
-        <Select aria-label="Bullets per area" className="w-40" value={String(limit)} onValueChange={(v) => setLimit(Number(v))} options={[4, 8, 12, 20].map((n) => ({ value: String(n), label: `${n} per area` }))} />
-        <Segmented className="sm:ml-auto" label="View" value={view} onChange={pick} options={[{ value: 'narrative', label: 'Narrative' }, { value: 'bullets', label: 'Bullets' }, { value: 'delta', label: 'Period over period' }, { value: 'analysis', label: 'Full analysis', 'data-tutorial': 'analysis-full' }]} />
+        <Select aria-label="Bullets per area" className="w-40" value={String(limit)} onValueChange={(v) => setLimit(Number(v))} options={[4, 8, 12, 20].map((n) => ({ value: String(n), label: `${n} per area` }))} /></>}
+        <Segmented className="sm:ml-auto" label="View" value={view} onChange={pick} options={[{ value: 'narrative', label: 'Narrative' }, { value: 'bullets', label: 'Bullets' }, { value: 'delta', label: 'Period over period' }, { value: 'analysis', label: 'Full analysis', 'data-tutorial': 'analysis-full' }, ...(own ? [{ value: 'month' as const, label: 'By month' }] : [])]} />
       </div>
 
-      {isPending ? <Skeleton className="h-72" /> : error || !report ? <div className="card"><EmptyState title="Could not build the report" description={api.errorText(error)} /></div> : (
+      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : error || !report ? <div className="card"><EmptyState title="Could not build the report" description={api.errorText(error)} /></div> : (
         <>
           {drawnFrom.length > 0 && (
             <p className="mb-4 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">

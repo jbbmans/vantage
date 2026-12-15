@@ -8,7 +8,8 @@ import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, vi
 import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, type RoleRow } from '../services/org.ts';
 import { explainAccess } from '../services/explain.ts';
 import { audit } from '../services/audit.ts';
-import { auditQuery } from '../services/auditQuery.ts';
+import { auditActions, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import type { AuditPage } from '../../shared/auditCatalog.ts';
 import { notify } from '../services/notifications.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { consumeDraft, draftParam } from '../services/drafts.ts';
@@ -50,7 +51,7 @@ import type { Ok, SessionsRevoked } from '../../shared/api/common.ts';
 import type { ProfileSaved } from '../../shared/api/me.ts';
 import type {
   InviteCreated, InviteList, InviteListed, JoinCodeCreated, JoinCodeList, JoinCodePeek, JoinedWithCode, MemberMoved, MemberRemoved, MembershipSaved, ResponsibilityAdded, RoleGranted,
-  RoleUpdated, UnitAccessLogPage, UnitAccessRow, UnitDashboard, UnitOverview, WhyCan,
+  RoleUpdated, UnitDashboard, UnitOverview, WhyCan,
 } from '../../shared/api/org.ts';
 import type { InvitePayload } from '../../shared/api/auth.ts';
 
@@ -146,38 +147,37 @@ orgRouter.get('/units/:unitId/overview', wrap((req, res) => {
 }));
 
 /**
- * A unit's access log, newest first, a page at a time: `next` is the `before` of the page after it, null on the last.
- * Whether the reader may read it is decided before a single entry is read. `person` narrows it to one person's entries
- * in the unit, as the trails do (auditQuery).
+ * A unit's access log: its own slice of the audit trail, newest first, a page at a time (ADR-0081). It is read and filtered
+ * as the Unit Manager console reads the Unit Instance's (auditQuery), and drawn by the same component; `next` is the
+ * `before` of the page after it, null on the last, and `person` narrows it to one person's entries in the unit. Whether
+ * the reader may read it is decided before a single entry is read. Its readers hold View access log in the unit, not a
+ * Unit Instance role, so no address is carried and no EDIPI is shown. Only entries filed under the unit come in, so one
+ * filed under no unit, such as one about a private entry (ADR-0040), never does. At most 500 a page: a page joins two
+ * people to every entry.
  */
-const unitAuditQuery = auditQuery.pick({ before: true, person: true }).extend({ limit: z.coerce.number().int().min(1).max(500).optional() });
-const UNIT_AUDIT_COLUMNS = 'al.seq, al.id, al.action, al.entity, al.entity_id, al.detail, al.at, al.actor_id, al.subject_id, act.first_name AS actor_first, act.last_name AS actor_last, ar.abbr AS actor_rank, sub.first_name AS subject_first, sub.last_name AS subject_last';
-const UNIT_AUDIT_JOINS = 'LEFT JOIN users act ON act.id = al.actor_id LEFT JOIN ranks ar ON ar.id = act.rank_id LEFT JOIN users sub ON sub.id = al.subject_id';
+const unitAuditQuery = auditQuery.extend({ limit: z.coerce.number().int().min(1).max(500).optional() });
+const unitTrail = (unitId: string): AuditTrail => ({
+  where: 'al.unit_id = ?',
+  params: [unitId],
+  hideCacUsernames: true,
+  hideAddresses: true,
+  names: true,
+  columns: "u.first_name || ' ' || u.last_name AS actor_name, s.first_name || ' ' || s.last_name AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff",
+});
 orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
   const unitId = String(req.params.unitId);
   const scope = scopeFor(req.ctx, req.user, req);
   if (!getUnit(req.ctx, unitId)) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.VIEW_AUDIT, unitId)) throw forbidden('You cannot read the access log for that unit.');
-  // At most 500 a page: a page joins two people to every entry.
   const q = parse(unitAuditQuery, req.query);
   const limit = q.limit ?? 200;
-  const before = q.before ?? Number.MAX_SAFE_INTEGER;
-  // One person's entries: what they did and what was done about them, each branch newest first from its own index and
-  // merged, as the trails read one person (auditQuery). Both stay inside the unit, so an entry filed under no unit, such
-  // as one about a private entry (ADR-0040), never comes in. An id the unit's log holds nothing for is an empty page.
-  const rows = (q.person
-    ? req.ctx.db.prepare(`SELECT ${UNIT_AUDIT_COLUMNS}
-    FROM audit_log al INDEXED BY idx_audit_actor ${UNIT_AUDIT_JOINS}
-    WHERE al.unit_id = @unit AND al.actor_id = @person AND al.seq < @before
-    UNION ALL SELECT ${UNIT_AUDIT_COLUMNS}
-    FROM audit_log al INDEXED BY idx_audit_subject ${UNIT_AUDIT_JOINS}
-    WHERE al.unit_id = @unit AND al.subject_id = @person AND al.actor_id IS NOT @person AND al.seq < @before
-    ORDER BY seq DESC LIMIT @limit`).all({ unit: unitId, person: q.person, before, limit: limit + 1 })
-    : req.ctx.db.prepare(`SELECT ${UNIT_AUDIT_COLUMNS}
-    FROM audit_log al ${UNIT_AUDIT_JOINS}
-    WHERE al.unit_id = ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?`).all(unitId, before, limit + 1)) as UnitAccessRow[];
+  const trail = unitTrail(unitId);
+  const rows = auditRows(req.ctx, trail, q, limit + 1);
   const page = rows.slice(0, limit);
-  res.json({ unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies UnitAccessLogPage);
+  res.json({
+    unit_id: unitId, rows: page, next: rows.length > limit ? page.at(-1)!.seq : null, chain: null,
+    actions: carriesActionList(q) ? auditActions(req.ctx, trail) : null,
+  } satisfies AuditPage & { unit_id: string });
 }));
 
 orgRouter.get('/units/:unitId/export', wrap(async (req, res) => {

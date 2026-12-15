@@ -7,6 +7,53 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-15',
+    title: 'Search and filter a unit’s access log',
+    items: [
+      'A unit’s Access log now works like the audit trail in the console: search it, pick an action, a category or dates, and narrow it to one person, then load older entries as before.',
+      'It shows everything recorded in the unit, and marks an entry made by Vantage support. Where someone signed in from is never shown there.',
+    ],
+  },
+  {
+    date: '2026-12-15',
+    title: 'Invite people from the console',
+    items: [
+      'The Unit Manager console has an Invitations page: choose a unit, then send a named invitation or make a join code for a formation, exactly as a unit leader does on the unit’s own Invitations page.',
+    ],
+  },
+  {
+    date: '2026-12-15',
+    title: 'Units read the same wherever you manage them',
+    items: [
+      'A unit’s Units page and the console’s Units and teams page now show the same tree, with each unit’s leader, and make, move and archive units and teams in the same way. Both can show only the teams.',
+      'A unit leader still hands their unit to one of its members with Transfer; in the console a Unit Manager names any member with Set leader.',
+    ],
+  },
+  {
+    date: '2026-12-15',
+    title: 'Roles read the same wherever you manage them',
+    items: [
+      'A unit’s Roles page and the console’s Unit roles page now show each role the same way, with what it allows and who holds it, and edit it in the same form.',
+      'Unit Managers grant and remove roles in the console; unit leaders grant them from a Marine’s row on the roster, as before.',
+    ],
+  },
+  {
+    date: '2026-12-14',
+    title: 'Statistics is now By month, on Analysis',
+    items: [
+      'Your statistics moved into Analysis: choose By month beside Narrative, Bullets, Period over period and Full analysis. They are the same figures over the period you choose, with Export statistics beside them, and the menu has one entry fewer.',
+      'Links and bookmarks to Statistics open By month. A Marine’s page keeps its Statistics tab for their leaders.',
+    ],
+  },
+  {
+    date: '2026-12-14',
+    title: 'The writing page says what it is for',
+    items: [
+      'Packages is now Write a JEPES or FITREP report, in the menu and at the top of the page. What you wrote there is unchanged, and searching for packages still finds it.',
+      'Goals and your career plan each say how they differ and link to the other. A goal is measured, and a leader may assign one; a career plan step is done or not, and only you see it.',
+    ],
+  },
+  {
     date: '2026-12-14',
     title: 'Arrange Today',
     items: [

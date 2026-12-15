@@ -54,6 +54,11 @@ export interface AuditTrail {
    */
   hideCacUsernames?: boolean;
   /**
+   * Carry no address and never match one in a search, not even exactly: a unit's own log is read by roles that are not
+   * told where anyone signed in from (ADR-0081).
+   */
+  hideAddresses?: boolean;
+  /**
    * The index the trail is read through, where the planner could otherwise take one that walks more of the log: one
    * person's entries by `idx_audit_actor` or `idx_audit_subject`, newest first. SQLite refuses the read if it is missing.
    */
@@ -131,8 +136,8 @@ function filterSql(trail: AuditTrail, q: Omit<AuditQuery, 'limit'>) {
     // A trail that hides EDIPIs never matches one either: not a roster entry's, nor one an entry's words carry.
     const words = trail.hideCacUsernames ? `(lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\' AND coalesce(al.detail, '') NOT GLOB ${TEN_DIGITS_GLOB})` : `lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\'`;
     const entity = trail.hideCacUsernames ? "(al.entity_id = ? AND al.entity IS NOT 'personnel_roster')" : 'al.entity_id = ?';
-    where.push(`(lower(al.action) LIKE ? ESCAPE '\\' OR ${words} OR lower(coalesce(${username('u')}, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(${username('s')}, '')) LIKE ? ESCAPE '\\'${people.map((p) => ` OR ${p}`).join('')} OR ${entity} OR al.ip = ?)`);
-    params.push(like, like, like, like, ...people.map(() => like), q.q, q.q);
+    where.push(`(lower(al.action) LIKE ? ESCAPE '\\' OR ${words} OR lower(coalesce(${username('u')}, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(${username('s')}, '')) LIKE ? ESCAPE '\\'${people.map((p) => ` OR ${p}`).join('')} OR ${entity}${trail.hideAddresses ? '' : ' OR al.ip = ?'})`);
+    params.push(like, like, like, like, ...people.map(() => like), q.q, ...(trail.hideAddresses ? [] : [q.q]));
   }
   return { where: where.join(' AND '), params, username };
 }
@@ -155,6 +160,7 @@ export function auditRows(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery
   for (const row of rows) {
     row.category ??= auditCategoryOf(row.action);
     if (trail.hideCacUsernames) withoutEdipis(row);
+    if (trail.hideAddresses) row.ip = null;
   }
   return rows;
 }

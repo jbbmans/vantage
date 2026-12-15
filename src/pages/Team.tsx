@@ -16,12 +16,11 @@ import { groupFor } from '@/config/nav';
 import type { ReportType } from '../../shared/reportCatalog';
 import { Roster } from './team/Roster';
 import { MessageDialog } from './team/MessageDialog';
-import { Invites } from './team/Invites';
-import { JoinCodes } from './team/JoinCodes';
+import { Invitations } from '@/components/unitAdmin/Invitations';
 import { Roles } from './team/Roles';
 import { Units } from './team/Units';
 import { DASHBOARD_REPORTS, UnitDashboard, isDashboardShow } from './team/UnitDashboard';
-import { UnitAudit } from './team/UnitAudit';
+import { UnitAccessLog } from '@/components/unitAdmin/AccessLog';
 
 const TeamWorkload = lazy(() => import('./TeamWorkload'));
 
@@ -32,7 +31,7 @@ const SECTION_LEDES: Partial<Record<TeamSection, string>> = {
   dashboard: 'The unit’s output, casework, duty, training and roster, from shared records only. Select any figure to see the records it counts.',
   roles: 'What each role may do in this unit, and who holds it.',
   units: 'The teams in this command and how they nest.',
-  audit: 'Every time someone opened another Marine’s record here: who, whose, and when.',
+  audit: 'Everything recorded in this unit, newest first: who did what and about whom, from a record opened to a role changed.',
 };
 // The report each page prints as, laid out for paper and filed from the report library (ADR-0020).
 const SECTION_REPORTS: Partial<Record<TeamSection, ReportType>> = { dashboard: 'unit', workload: 'workload', roster: 'personnel' };
@@ -106,12 +105,12 @@ export default function Team({ section }: { section: TeamSection }) {
           {shown === 'workload' && unit && <Suspense fallback={<Skeleton className="h-64" />}><TeamWorkload unitId={unit} /></Suspense>}
           {shown === 'roster' && unit && <Roster key={unit} unit={unit} unitLabel={unitLabel} canManage={manageMembers.includes(unit)} subtree={subtree} moveTargets={views.filter((v) => manageMembers.includes(v.id)).map((v) => ({ id: v.id, depth: v.depth, label: v.teams ? `${v.short_name || v.name} (command element)` : v.short_name || v.name }))} />}
           {shown === 'dashboard' && unit && <UnitDashboard unitId={unit} unitLabel={unitLabel(unit)} canExport={can(identity, PERMISSIONS.EXPORT_DATA, unit)} canDetail={can(identity, PERMISSIONS.VIEW_MEMBER_DETAIL, unit)} />}
-          {shown === 'invites' && <><Invites unitId={manageMembers.includes(unit) ? unit : manageMembers[0]} unitLabel={unitLabel} /><JoinCodes unitId={manageMembers.includes(unit) ? unit : manageMembers[0]} unitLabel={unitLabel} /></>}
+          {shown === 'invites' && <Invitations unitId={manageMembers.includes(unit) ? unit : manageMembers[0]} unitLabel={unitLabel} />}
           {shown === 'roles' && <Roles unitId={unit} unitLabel={unitLabel} />}
           {shown === 'units' && (team.isPending ? <Skeleton className="h-64" /> : team.error && !team.data ? <QueryFailure error={team.error} onRetry={() => team.refetch()} what="The units" />
             : <Units units={units} manageUnits={manageUnits} orgAdmin={Boolean(identity?.orgs?.some((o) => o.permissions.includes('org.units')))} roster={team.data?.roster || []} />)}
           {/* A link to one unit's log (?unit=) opens that log at once, before the view it also picks has been drawn. */}
-          {shown === 'audit' && <UnitAudit unitId={viewAudit.includes(linked) ? linked : viewAudit.includes(unit) ? unit : viewAudit[0]} />}
+          {shown === 'audit' && <UnitAccessLog unitId={viewAudit.includes(linked) ? linked : viewAudit.includes(unit) ? unit : viewAudit[0]} />}
         </>
       )}
       {unit && <MessageDialog open={messaging} onOpenChange={setMessaging} unitId={unit} unitLabel={viewLabel(view) || unitLabel(unit)} />}

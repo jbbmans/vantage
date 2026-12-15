@@ -254,7 +254,7 @@ test('RPT-14: the package list shows 100 at a time, and the rest on Show more', 
     }));
   }
   await page.goto('/reports');
-  const list = page.getByRole('list', { name: 'Packages' });
+  const list = page.getByRole('list', { name: 'Reports', exact: true });
   await expect(list.getByRole('listitem')).toHaveCount(100);
   await expect(page.getByRole('status').filter({ hasText: 'Showing the 100 most recently changed.' })).toBeVisible();
   const more = page.getByRole('button', { name: 'Show more' });

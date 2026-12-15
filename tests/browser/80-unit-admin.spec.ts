@@ -1,0 +1,112 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { ensureSetup, confirmSudoIfAsked, loginAs, unique, OPERATOR } from './fixtures';
+
+/**
+ * The unit administration pages and the Unit Manager console draw each function with one component (ADR-0081), so the
+ * two cannot drift: a unit's Roles page and the console's Unit roles show the same roles of the same unit, with who holds
+ * each, and the console, for a Unit Manager who manages roles, grants and removes them.
+ */
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+
+const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
+async function axe(page: Page, where: string) {
+  await page.waitForLoadState('networkidle');
+  expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), where).toEqual([]);
+}
+/** Each role card on the page, by name: its name and its permissions. */
+const cards = async (page: Page) => (await page.getByRole('main').getByRole('article').evaluateAll((articles) => articles.map((a) => ({
+  name: a.getAttribute('aria-label') || '',
+  permissions: [...a.querySelectorAll('ul[aria-label$=" permissions"] li')].map((li) => li.textContent),
+})))).sort((a, b) => a.name.localeCompare(b.name));
+
+test('a unit’s roles are one component: its Roles page and the console show the same roles, with who holds each', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/team/roles');
+  const main = page.getByRole('main');
+  const snco = main.getByRole('article', { name: 'SNCO', exact: true });
+  await expect(snco).toBeVisible();
+  await expect(main.getByText(/^A unit role’s permissions apply in its unit and the units beneath it, never above it\./)).toBeVisible();
+  await expect(snco.getByText('Held by')).toBeVisible();
+  await expect(snco.getByRole('button', { name: 'Grant SNCO' }), 'roles are granted from the roster here').toHaveCount(0);
+  await expect(snco.getByRole('button', { name: 'Edit SNCO' })).toBeVisible();
+  const onUnitPage = await cards(page);
+  await axe(page, '/team/roles');
+
+  await page.goto('/console/G8/unit-roles');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'Unit roles', level: 1 })).toBeVisible();
+  const inConsole = main.getByRole('article', { name: 'SNCO', exact: true });
+  await expect(inConsole).toBeVisible();
+  expect(await cards(page), 'the same roles of the same unit, with the same permissions').toEqual(onUnitPage);
+  await expect(inConsole.getByText('Held by')).toBeVisible();
+  await expect(inConsole.getByRole('button', { name: 'Grant SNCO' })).toBeVisible();
+  await inConsole.getByRole('button', { name: 'Edit SNCO' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit SNCO' });
+  await expect(editor.getByRole('group', { name: 'Duty' }).getByRole('checkbox', { name: /^Approve own duty/ }), 'one editor: the same rule in both places').toBeDisabled();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await axe(page, '/console/G8/unit-roles');
+});
+
+test('units are one component: a team made on the Units page is in the console’s tree, and each place names a leader its own way', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/team/units');
+  const table = page.getByRole('table', { name: 'Units' });
+  await expect(table).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Transfer leadership of / }).first(), 'a leader hands a unit over here').toBeVisible();
+  await expect(page.getByRole('button', { name: /^Set leader for / })).toHaveCount(0);
+  const team = unique('Team');
+  await page.getByRole('button', { name: 'New team' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New team' });
+  await expect(dialog.getByLabel('Location'), 'this page reads a unit’s location, so it may set one').toBeVisible();
+  await dialog.getByLabel('Name', { exact: true }).fill(team);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `${team} created.` }).first()).toBeVisible();
+  await expect(table.getByRole('button', { name: `Edit ${team}` })).toBeVisible();
+  await axe(page, '/team/units');
+
+  await page.goto('/console/G8/units');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'Units and teams', level: 1 })).toBeVisible();
+  const tree = page.getByRole('table', { name: 'Units' });
+  await expect(tree.getByRole('row').filter({ hasText: `└ ${team}` })).toHaveCount(1);
+  await expect(tree.getByRole('columnheader', { name: 'Members' }), 'the console reads how many members each unit has').toBeVisible();
+  await expect(page.getByRole('button', { name: `Set leader for ${team}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Transfer leadership of / })).toHaveCount(0);
+  await page.getByRole('button', { name: `Edit ${team}` }).click();
+  await expect(page.getByRole('dialog', { name: `Edit ${team}` }).getByLabel('Location'), 'the console does not read locations, so it never sends one').toHaveCount(0);
+  await page.getByRole('dialog', { name: `Edit ${team}` }).getByRole('button', { name: 'Cancel' }).click();
+  // Put back as found: the team is archived from the console.
+  await page.getByRole('button', { name: `Archive ${team}` }).click();
+  await page.getByRole('alertdialog').or(page.getByRole('dialog')).filter({ hasText: `Archive ${team}?` }).getByRole('button', { name: 'Archive' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Unit archived.' }).first()).toBeVisible();
+});
+
+test('invitations are one component: a link made in the console is open on the unit’s own Invitations page', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/invitations');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'Invitations', level: 1 })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Unit' }), 'the console invites to any unit of the Unit Instance').toBeVisible();
+  const last = unique('Invitee');
+  await page.getByLabel('First name').fill('Avery');
+  await page.getByLabel('Last name').fill(last);
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await expect(page.locator('[data-invite-url]').first()).toContainText('/invite?token=');
+  await expect(page.getByRole('table', { name: 'Open invitations' }).getByRole('row').filter({ hasText: last })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Create join code' }), 'join codes come with it').toBeVisible();
+  await axe(page, '/console/G8/invitations');
+
+  await page.goto('/team/invitations');
+  const row = page.getByRole('table', { name: 'Open invitations' }).getByRole('row').filter({ hasText: last });
+  await expect(row).toHaveCount(1);
+  // Put back as found: revoked where a unit leader would.
+  const revoked = page.waitForResponse((r) => r.url().includes('/api/org/invites/') && r.request().method() === 'DELETE');
+  await row.getByRole('button', { name: 'Revoke' }).click();
+  expect((await revoked).status()).toBe(200);
+  // A link that can no longer be used stays listed until it would have expired, marked so.
+  await expect(row.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+  await expect(row.getByText('Used', { exact: true })).toBeVisible();
+});

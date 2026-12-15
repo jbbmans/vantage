@@ -1,7 +1,8 @@
 # Feature audit: what to keep, merge or remove
 
-**Status:** proposed, 2026-12-14. Part 5 of the platform redesign (`docs/product/REDESIGN_PLAN.md`). **Nothing is
-removed by this document.** Each item below waits for a decision, and nothing is taken out until its list is approved.
+**Status:** decided, 2026-12-14 ([ADR-0081](../engineering/ADR/0081-feature-audit-outcome.md)). Part 5 of the
+platform redesign (`docs/product/REDESIGN_PLAN.md`). **Nothing is removed by this document.** Each item below set out a
+proposal; what was decided is at the end, and nothing was chosen for removal.
 
 ## How to read it
 
@@ -211,3 +212,20 @@ Places where the same thing is called two names, to settle in the same pass:
 4. **Correspondence:** read the last 90 days of its figures and choose keep (and answer I-22) or remove.
 5. **Résumé form:** approve keeping it.
 6. **Words:** approve renaming the writing page's menu entry to match its description, or leave it.
+
+## What was decided
+
+On 2026-12-14, recorded in [ADR-0081](../engineering/ADR/0081-feature-audit-outcome.md):
+
+1. **Unit administration pages:** approved. Each function becomes one component, shown in the console and on the unit's
+   pages.
+2. **Statistics:** approved. It folds into Analysis as "By month"; the report and the Marine's tab stay.
+3. **Goals and the career plan:** approved. Both stay, each page says how it differs from the other and links to it, and
+   `career_plan` is read once it has counted for 30 days.
+4. **Correspondence:** kept. A Unit Instance can turn it off (ADR-0079); I-22 stays open.
+5. **Résumé form:** kept.
+6. **Words:** approved. The writing page is "Write a JEPES or FITREP report" in the menu and at the top of the page,
+   and what it holds is a report throughout. The other two notes under Words are left as they are.
+
+The specification's "films" name no feature chosen for removal, and the application does not show the word, so nothing
+changes for it.

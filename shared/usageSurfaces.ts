@@ -3,7 +3,8 @@
  * server that accepts, so a page is counted under the same name wherever it is counted. Each page the feature audit
  * weighs (docs/product/FEATURE_AUDIT.md) has a surface of its own, so its count answers the question asked of it:
  * Statistics apart from the writing studio, the unit dashboard and the unit administration pages apart from the rest of
- * Personnel, and the career plan apart from training, awards and counseling.
+ * Personnel, and the career plan apart from training, awards and counseling. Statistics is now Analysis's By month view
+ * (ADR-0081): the page counts it under `statistics` when it is shown, and its old address only redirects there.
  *
  * No schema library here: the app loads this with every page.
  */

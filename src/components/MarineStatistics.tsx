@@ -51,11 +51,16 @@ function Section({ section }: { section: StatisticsSection }) {
   );
 }
 
-export default function MarineStatisticsView({ userId, instances = [] }: {
+export default function MarineStatisticsView({ userId, instances = [], picker = true }: {
   /** The Marine, when it is not the reader. */
   userId?: string;
   /** The Unit Instances the reader may read the Marine in; a choice is offered when there is more than one. */
   instances?: StatisticsInstance[];
+  /**
+   * Whether it offers its own range. Analysis's By month view (ADR-0081) has the range in the page's own toolbar, which
+   * writes the same address this reads.
+   */
+  picker?: boolean;
 }) {
   const { data: identity } = useIdentity();
   const prefs = usePrefs();
@@ -80,7 +85,7 @@ export default function MarineStatisticsView({ userId, instances = [] }: {
   return (
     <div className="space-y-4" data-testid="statistics">
       <div className="flex flex-wrap items-end gap-3">
-        <DateRangePicker value={range} ignored={range.ignored} className="w-44" onChange={range.set} />
+        {picker && <DateRangePicker value={range} ignored={range.ignored} className="w-44" onChange={range.set} />}
         {userId && instances.length > 1 && (
           <Select aria-label="Unit Instance" className="w-56" value={unitId ?? ''} onValueChange={choose} options={instances.map((i) => ({ value: i.unitId, label: i.label }))} />
         )}

@@ -223,8 +223,15 @@ Statistics and the unit dashboard, which overlap; Goals beside the career plan's
 form. Nothing is removed until its list is approved. User-facing words are reviewed in the same pass.
 
 **Audited** (`docs/product/FEATURE_AUDIT.md`): each candidate with who reaches it, what it overlaps, everything that
-depends on it and a proposal, waiting for approval. The usage figures could not tell several candidates apart from the
-pages beside them; each now has a surface of its own (`shared/usageSurfaces.ts`), to be read after 30 days.
+depends on it and a proposal. The usage figures could not tell several candidates apart from the pages beside them;
+each now has a surface of its own (`shared/usageSurfaces.ts`), to be read after 30 days.
+
+**Decided** (ADR-0081): nothing is removed. The unit administration pages become one component each, shown in the
+console and on the unit's pages; Statistics folds into Analysis as "By month"; Goals and the career plan stay, each
+pointing to the other; Correspondence and the résumé form stay; the writing page is "Write a JEPES or FITREP report".
+**Done:** the words and the two sentences; Statistics as Analysis's By month view; one roles component, one units
+component, one for invitations and join codes, and the console's audit trail drawing a unit's access log too, each
+shared by a unit's page and the console. Part 5 is complete.
 
 ### 6. The manual
 
@@ -263,5 +270,6 @@ This is several weeks of work, not one sitting. Each step is usable when it merg
 
 1. ~~Where the demonstration database runs (part 2).~~ Decided: a demonstration instance on the service (ADR-0076).
 2. Whether AI may draft evaluation text where a deployment has it on (part 3).
-3. The list of features to remove, once the audit is done (part 5).
+3. ~~The list of features to remove, once the audit is done (part 5).~~ Decided: none; three merge or are renamed
+   (ADR-0081).
 4. Whether the manual is also wanted as a Word file.

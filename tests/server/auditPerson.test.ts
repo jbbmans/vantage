@@ -185,7 +185,7 @@ test('a unit’s access log filtered to a Marine holds only the unit’s entries
   assert.ok(instance.rows.some((r) => r.entity_id === privateId && r.unit_id === null));
 
   const nobody = await log('FISCAL', randomUUID());
-  assert.deepEqual(nobody, { unit_id: 'FISCAL', rows: [], next: null });
+  assert.deepEqual({ unit_id: nobody.unit_id, rows: nobody.rows, next: nobody.next }, { unit_id: 'FISCAL', rows: [], next: null });
   assert.deepEqual(await log('FISCAL', g1marine.id), nobody, 'a G-1 Marine in a G-8 unit’s log');
   assert.deepEqual(await log('FISCAL', g1lead.id), nobody, 'and G-1’s lead');
   const manpowerNobody = await log('MANPOWER', randomUUID(), g1lead.token);
@@ -345,4 +345,25 @@ test('an entry nobody wrote about a person, and one they wrote about themselves,
   const file = await get(op.token, `/api/orgs/G8/audit/export?format=json&person=${g8marine.id}`);
   assert.equal(file.status, 200);
   for (const id of [provisionedId, selfAboutId]) assert.equal((file.body.rows as Row[]).filter((r) => r.id === id).length, 1);
+});
+
+test('a unit’s access log carries no address and finds none, and is searched and filtered as the trails are (ADR-0081)', async () => {
+  const ip = '10.81.4.27';
+  audit(app.ctx, { actor_id: op.id, action: 'view_personnel', entity: 'user', entity_id: g8marine.id, subject_id: g8marine.id, unit_id: 'FISCAL', ip });
+  type Addressed = Omit<Page, 'rows'> & { rows: Array<Row & { ip: string | null }> };
+  const page = (await get(op.token, '/api/org/units/FISCAL/audit?limit=500')).body as Addressed & { unit_id: string };
+  assert.equal(page.unit_id, 'FISCAL');
+  assert.ok(page.rows.length > 0 && page.rows.every((r) => r.ip === null), 'no address on any entry');
+  assert.ok(page.actions?.includes('view_personnel'), 'the unit’s own actions, for the Action filter');
+  assert.equal(page.chain, null, 'the chain is the service’s, not a unit’s to report');
+  const byAddress = (await get(op.token, `/api/org/units/FISCAL/audit?q=${ip}`)).body as Page;
+  assert.deepEqual(byAddress.rows, [], 'not even the exact address finds the entry');
+  const instance = (await get(op.token, `/api/orgs/G8/audit?q=${ip}`)).body as Addressed;
+  assert.ok(instance.rows.some((r) => r.ip === ip), 'the Unit Instance’s trail, which its auditors read, still finds it');
+  const viewed = (await get(op.token, '/api/org/units/FISCAL/audit?action=view_personnel')).body as Page;
+  assert.ok(viewed.rows.length > 0 && viewed.rows.every((r) => r.action === 'view_personnel'), 'narrowed by action as the trail is');
+  const user = (await get(op.token, '/api/org/units/FISCAL/audit?category=user')).body as Page;
+  assert.ok(user.rows.every((r) => r.category === 'user'), 'and by category');
+  assert.equal((await get(op.token, '/api/org/units/FISCAL/audit?from=2026-03-02&to=2026-03-01')).status, 400, 'a range out of order is refused, as the trail refuses it');
+  assert.equal((await get(g1lead.token, '/api/org/units/FISCAL/audit?q=view')).status, 403, 'and nobody outside the unit’s chain reads it, filtered or not');
 });

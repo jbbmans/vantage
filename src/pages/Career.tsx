@@ -1,4 +1,5 @@
 import { lazy, Suspense, useId } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, Paperclip, ArrowRightLeft, Upload, Printer } from 'lucide-react';
 import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Segmented } from '@/components/ui/primitives';
 import { Figures, type Figure } from '@/components/ui/Figures';
@@ -20,6 +21,7 @@ import { TimeframeFields, TimeframeText, timeframeCheck, timeframeDraft } from '
 import { QueryFailure } from '@/components/QueryFailure';
 import { PagedFooter, RefreshFailed } from '@/components/PagedList';
 import { can } from '@/lib/queries';
+import { useModulesOff } from '@/lib/useNav';
 import * as api from '@/lib/api';
 import { TRAINING_TYPES, TRAINING_STATUS, AWARD_TYPES, AWARD_STATUS, AWARD_NAMES } from '../../shared/constants';
 import { formatDate, formatNumber } from '../../shared/metrics';
@@ -111,7 +113,7 @@ export type CareerSection = 'plan' | 'training' | 'awards' | 'counseling';
 
 const HEADINGS: Record<CareerSection, [string, string]> = {
   plan: ['Your career plan', 'Where you are headed, the next steps toward it, and what to finish before your next evaluation.'],
-  training: ['Training', 'PME, MarineNet courses, certifications and college. Hours here feed your training-hour goals, your analysis and your evaluation package.'],
+  training: ['Training', 'PME, MarineNet courses, certifications and college. Hours here feed your training-hour goals, your analysis and the JEPES and FITREP reports you write.'],
   awards: ['Awards', 'Recommendations in progress and awards presented, with the citation and who signed off.'],
   counseling: ['Counseling', 'Counselings you received and gave. Acknowledging one confirms you read it, not that you agree.'],
 };
@@ -129,6 +131,8 @@ export default function Career({ section }: { section: CareerSection }) {
     resumeTraining, resumeAward, settling, openFailed, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
     entries,
   } = useCareerPage(section);
+  // The career plan says how it differs from goals and points to them, unless the Unit Instance turned goals off (ADR-0081).
+  const goalsOn = !useModulesOff().has('goals');
   // A page's own figures, from its own list, once there is something to count (ADR-0066): an empty list says it itself.
   const figures: Figure[] = tab === 'training' && trainingTotals?.count
     ? [{ label: 'Training hours', value: formatNumber(trainingTotals.hours), hint: `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` }]
@@ -143,7 +147,7 @@ export default function Career({ section }: { section: CareerSection }) {
 
   return (
     <div className="page">
-      <PageHeader eyebrow={place.group} title={HEADINGS[tab][0]} lede={HEADINGS[tab][1]}>
+      <PageHeader eyebrow={place.group} title={HEADINGS[tab][0]} lede={tab === 'plan' && goalsOn ? <>{HEADINGS.plan[1]} Only you see it. A target with a figure, or one a leader assigns, goes in <Link to="/goals" className="link">Goals</Link>.</> : HEADINGS[tab][1]}>
         {tab === 'training' && <Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))} data-tutorial="training-new"><Plus className="h-4 w-4" />New training</Button>}
         {tab === 'awards' && <Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}><Plus className="h-4 w-4" />New award</Button>}
         {tab === 'counseling' && <Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}><Plus className="h-4 w-4" />New counseling</Button>}
@@ -162,7 +166,7 @@ export default function Career({ section }: { section: CareerSection }) {
         </section>
       )}
 
-      {tab === 'training' && (trainingList.isPending ? <Skeleton className="h-48" /> : trainingList.isError && !trainingList.data ? <QueryFailure error={trainingList.error} what="Your training" onRetry={() => trainingList.refetch()} /> : trainings.length === 0 && !trainingList.hasNextPage ? <div className="card"><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the evaluation package." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></div> : (
+      {tab === 'training' && (trainingList.isPending ? <Skeleton className="h-48" /> : trainingList.isError && !trainingList.data ? <QueryFailure error={trainingList.error} what="Your training" onRetry={() => trainingList.refetch()} /> : trainings.length === 0 && !trainingList.hasNextPage ? <div className="card"><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the JEPES and FITREP reports you write." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></div> : (
         <div className="card" style={{ overflow: 'hidden' }}><RefreshFailed list={trainingList} className="border-b border-line px-5 py-2" /><Table label="Training" minWidth={720} head={<><th className="w-32">When</th><th>Training</th><th className="w-28">Type</th><th className="w-20 text-right">Hours</th><th className="w-24">Evidence</th><th className="w-28">Status</th><th className="w-44"></th></>}>
           {trainings.map((t) => <tr key={t.id}><td className="text-xs"><TimeframeText table="trainings" row={t} /></td><td><button type="button" id={rowFocus(t.id)} className="text-left font-medium text-ink hover:underline" onClick={() => setView({ kind: 'training', row: t })} data-tutorial="training-open">{t.title}</button>{(t.provider || t.course_code) && <span className="block text-xs text-ink-3"><CourseCodeText row={t} />{t.course_code && t.provider ? ' · ' : ''}{t.provider}</span>}</td><td className="text-xs">{t.type === 'pme' ? 'PME' : humanize(t.type)}</td><td className="fig text-right text-xs">{t.hours ?? ''}</td><td className="text-xs">{evidenceCount(t.evidence_count)}</td><td><StatusBadge value={t.status} /></td><td className="text-right">{canMove(t) && <Button size="xs" variant="ghost" onClick={() => startMove('trainings', t)}>Move to…</Button>}{canEditRow(t) && <><Button size="xs" variant="ghost" onClick={() => setTraining(trainingDraft(t))} data-tutorial="training-edit">Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'trainings', row: t })}>Delete</Button></>}</td></tr>)}
         </Table>

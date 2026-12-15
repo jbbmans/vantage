@@ -175,7 +175,8 @@ test('one person’s entries in a trail and in a unit’s access log are read fr
   const unit = await preparing(app, () => get(op.token, `/api/org/units/G8/audit?limit=5&person=${marine.id}`));
   assert.equal(unit.result.status, 200);
   assert.ok(unit.result.body.rows.length > 0 && unit.result.body.rows.every((r: { actor_id: string; subject_id: string }) => r.actor_id === marine.id || r.subject_id === marine.id));
-  bothIndexes('unit log', plan(app, merged(unit.sql), { unit: 'G8', person: marine.id, before: 1e9, limit: 6 }));
+  // The unit's log is read as the trails are (ADR-0081): its own unit, then the person on each branch.
+  bothIndexes('unit log', plan(app, merged(unit.sql), 'G8', marine.id, 'G8', marine.id, marine.id, 6));
 });
 
 test('AUD-3: a Unit Instance without older entries is read by org_id alone, with the same rows as the wider predicate', async () => {
@@ -247,7 +248,7 @@ test('AUD-7: a Marine’s access log and a unit’s page back with before and ne
   for (const bad of ['limit=0', 'limit=1001', 'limit=x', 'before=-1', 'before=x']) assert.equal((await get(marine.token, `/api/me/audit?${bad}`)).status, 400, bad);
 
   const unitExpected = (app.ctx.db.prepare("SELECT seq FROM audit_log WHERE unit_id = 'G8' ORDER BY seq DESC").all() as Array<{ seq: number }>).map((r) => r.seq);
-  const unitPages: Array<{ rows: Array<{ seq: number; actor_first: string | null }>; next: number | null; unit_id: string }> = [];
+  const unitPages: Array<{ rows: Array<{ seq: number; actor_name: string | null }>; next: number | null; unit_id: string }> = [];
   before = null;
   do {
     const res = await get(op.token, `/api/org/units/G8/audit?limit=50${before ? `&before=${before}` : ''}`);
@@ -258,13 +259,17 @@ test('AUD-7: a Marine’s access log and a unit’s page back with before and ne
   assert.equal(unitPages[0].unit_id, 'G8');
   assert.deepEqual(unitPages.flatMap((p) => p.rows.map((r) => r.seq)), unitExpected);
   assert.equal(unitPages.at(-1)!.next, null);
-  assert.ok(unitPages[0].rows.some((r) => r.actor_first === 'John'), 'each entry names who did it');
+  assert.ok(unitPages[0].rows.some((r) => r.actor_name?.startsWith('John ')), 'each entry names who did it');
   const refused = await preparing(app, () => get(marine.token, '/api/org/units/G8/audit?limit=5&before=999999'));
   assert.equal(refused.result.status, 403);
-  assert.ok(!refused.sql.some((s) => s.includes('FROM audit_log al LEFT JOIN users act')), 'refused before a single entry is read');
+  assert.ok(!refused.sql.some((s) => s.includes('FROM audit_log al')), 'refused before a single entry is read');
   assert.equal((await get(op.token, '/api/org/units/G8/audit?limit=0')).status, 400);
   const unitSql = 'SELECT al.seq FROM audit_log al WHERE al.unit_id = ? AND al.seq < ? ORDER BY al.seq DESC LIMIT ?';
   assert.match(plan(app, unitSql, 'G8', 1e9, 51), /idx_audit_unit \(unit_id=\? AND seq<\?\)/);
+  // And the page back the route itself reads walks the unit's own index, never the trail.
+  const back = await preparing(app, () => get(op.token, `/api/org/units/G8/audit?limit=50&before=${1e9}`));
+  const read = back.sql.find((s) => s.includes('FROM audit_log al') && s.includes('(al.unit_id = ?)'))!;
+  assert.match(plan(app, read, 'G8', 1e9, 51), /idx_audit_unit \(unit_id=\? AND seq<\?\)/);
 });
 
 test('AUD-8: the personal export reads its trail newest first from two indexes, and says when it holds less than all of it', async () => {

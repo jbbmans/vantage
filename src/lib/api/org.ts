@@ -2,8 +2,10 @@ import type { Ok, SessionsRevoked } from '../../../shared/api/common';
 import type { ProfileSaved } from '../../../shared/api/me';
 import type {
   InviteCreated, InviteList, JoinCodeCreated, JoinCodeList, JoinCodePeek, JoinedWithCode, LeadershipTransferred, MemberMoved, MemberRemoved, MembershipSaved,
-  ResponsibilityAdded, RoleGranted, RoleUpdated, SupervisorCandidates, UnitAccessLogPage, UnitDashboard, UnitOverview, WhyCan,
+  ResponsibilityAdded, RoleGranted, RoleUpdated, SupervisorCandidates, UnitDashboard, UnitOverview, WhyCan,
 } from '../../../shared/api/org';
+import type { AuditPage } from '../../../shared/auditCatalog';
+import type { PlatformAuditFilter } from './platform';
 import type { TeamAudience, TeamMessageFileUpload, TeamMessageResult } from '../../../shared/teamMessages';
 import type { DirectoryResponse, MemberDetailResponse, PersonnelBulkResponse, PersonnelRecordResponse, PersonnelRosterResponse, Role, RolesResponse, TeamResponse, Unit } from '../../../shared/types';
 import type { AnalyticsResponse, AnalyticsSection, DrillResponse } from '../../../shared/unitAnalytics';
@@ -54,12 +56,11 @@ export const unitAnalytics = (id: string, section: AnalyticsSection, from: strin
   api.get<AnalyticsResponse>(`/org/units/${encodeURIComponent(id)}/analytics/${section}?${qs({ from, to })}`);
 export const unitAnalyticsDrill = (id: string, section: AnalyticsSection, q: { from: string; to: string; visual: string; key: string; series?: string | null }) =>
   api.get<DrillResponse>(`/org/units/${encodeURIComponent(id)}/analytics/${section}/drill?${qs({ from: q.from, to: q.to, visual: q.visual, key: q.key, series: q.series || undefined })}`);
-export type { UnitAccessRow } from '../../../shared/api/org';
-/** A unit's access log a page at a time; `person` narrows it to one person's entries in the unit, by their id. */
-export const unitAudit = (id: string, before?: number | null, person?: string) => {
-  const query = qs({ before: before || undefined, person });
-  return api.get<UnitAccessLogPage>(`/org/units/${encodeURIComponent(id)}/audit${query ? `?${query}` : ''}`);
-};
+/**
+ * A unit's access log a page at a time, filtered as the trails are (ADR-0081): `person` narrows it to one person's
+ * entries in the unit, by their id.
+ */
+export const unitAudit = (id: string, filter: PlatformAuditFilter = {}) => api.get<AuditPage>(`/org/units/${encodeURIComponent(id)}/audit?${qs({ ...filter })}`);
 /** A unit's shared records as one JSON file, the dates given or every date (ADR-0039), downloaded with downloadFile. */
 export const unitExportUrl = (id: string, range?: { from: string; to: string }) => `/api/org/units/${encodeURIComponent(id)}/export${range ? `?${qs(range)}` : ''}`;
 /** "Why can they?": every grant behind someone's authority, in the units the caller manages. */

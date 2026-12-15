@@ -1,6 +1,7 @@
 # ADR-0051 · One Statistics tab per Marine
 
-**Status:** accepted · **Date:** 2026-11-27 · **Builds on:** [ADR-0050](0050-reachable-statistics.md) (one subject rule,
+**Status:** accepted; one's own statistics are Analysis's By month view since [ADR-0081](0081-feature-audit-outcome.md)
+· **Date:** 2026-11-27 · **Builds on:** [ADR-0050](0050-reachable-statistics.md) (one subject rule,
 one Unit Instance's units at a time), [ADR-0038](0038-custom-date-ranges.md) (the one range rule),
 [ADR-0020](0020-reports-printable-output.md) (the Report library's files and checks), [ADR-0040](0040-security-fixes-for-later-features.md)
 §10 (last sign-in only to a leader who manages the Marine), [ADR-0010](0010-vantage-administrator-and-unit-manager.md)
