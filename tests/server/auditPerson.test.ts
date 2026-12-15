@@ -350,7 +350,7 @@ test('an entry nobody wrote about a person, and one they wrote about themselves,
 test('a unit’s access log carries no address and finds none, and is searched and filtered as the trails are (ADR-0081)', async () => {
   const ip = '10.81.4.27';
   audit(app.ctx, { actor_id: op.id, action: 'view_personnel', entity: 'user', entity_id: g8marine.id, subject_id: g8marine.id, unit_id: 'FISCAL', ip });
-  type Addressed = Page & { rows: Array<Row & { ip: string | null }> };
+  type Addressed = Omit<Page, 'rows'> & { rows: Array<Row & { ip: string | null }> };
   const page = (await get(op.token, '/api/org/units/FISCAL/audit?limit=500')).body as Addressed & { unit_id: string };
   assert.equal(page.unit_id, 'FISCAL');
   assert.ok(page.rows.length > 0 && page.rows.every((r) => r.ip === null), 'no address on any entry');
