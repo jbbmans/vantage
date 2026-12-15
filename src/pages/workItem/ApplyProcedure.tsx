@@ -10,7 +10,7 @@ import { AUTHORITY_LABEL, PROCEDURE_LIST, PROCEDURES } from '../../../shared/pro
  * Put a case under a procedure. With `current`, the case already follows one that an import chose from the words on the
  * row alone: applying the same one again confirms it, and choosing another replaces it (ADR-0022).
  */
-export function ApplyProcedure({ itemId, current, onDone }: { itemId: string; current?: string; onDone: () => void }) {
+export function ApplyProcedure({ itemId, current, onDone, simple = false }: { itemId: string; current?: string; onDone: () => void; simple?: boolean }) {
   const toast = useToast();
   const suggestion = useQuery({ queryKey: ['procedure-suggestion', itemId], queryFn: () => api.procedureSuggestion(itemId), staleTime: 60_000, enabled: !current });
   const [choice, setChoice] = useState('');
@@ -25,6 +25,17 @@ export function ApplyProcedure({ itemId, current, onDone }: { itemId: string; cu
     finally { setBusy(false); }
   };
   const suggested = !current && suggestion.data ? PROCEDURES[suggestion.data.key] : null;
+  // The short view asks nothing: it offers the procedure the row points to, in one click, or stays out of the way.
+  if (simple) {
+    if (!suggested) return null;
+    return (
+      <section className="card flex flex-wrap items-center gap-3 px-4 py-3" aria-label="Suggested procedure">
+        <Sparkles className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+        <p className="min-w-0 flex-1 text-sm text-ink-2">This looks like <span className="font-medium text-ink">{suggested.title}</span>. Use its checklist?</p>
+        <Button variant="primary" size="sm" loading={busy} onClick={apply}>Use it</Button>
+      </section>
+    );
+  }
   return (
     <section className="card overflow-hidden" aria-label={current ? 'Confirm the issue type' : 'Put this under a procedure'}>
       <div className="flex flex-wrap items-start gap-4 p-5">

@@ -20,6 +20,7 @@ import { QueueCards } from './workbench/QueueCards';
 import { QueueTable } from './workbench/QueueTable';
 import { SaveViewDialog } from './workbench/SaveViewDialog';
 import { DeletedDialog } from './workbench/DeletedDialog';
+import { QueuePreview } from './workbench/QueuePreview';
 
 export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const queue = useQueueQuery();
@@ -34,6 +35,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   } = useQueueRows(queue);
   // Deleting: one row, the selection, or every case in the queue, each restorable from Deleted for 30 days.
   const [deletedOpen, setDeletedOpen] = useState(false);
+  // A case looked at from the list, in a side panel, without leaving the queue.
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const canClear = rows.some((row) => canDelete(row));
 
@@ -136,7 +139,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
             <QueueTable scroller={scroller} head={head} prevPage={prevPage} nextPage={nextPage} list={list} onRowsKey={onRowsKey} setScrollTop={setScrollTop}
               total={total} query={query} setQuery={setQuery} sortBy={sortBy} first={first} windowed={windowed} below={below} cursor={cursor} selected={selected}
               identity={identity} setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} release={release} claim={claim} done={done} canDelete={canDelete} remove={remove} rows={rows}
-              keysOn={keysOn} paging={paging} setPaging={setPaging} />
+              keysOn={keysOn} paging={paging} setPaging={setPaging} preview={setPreviewId} />
           )}
         </>
       )}
@@ -160,6 +163,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
         onConfirm={() => removeMany('all')}
       />
       {deletedOpen && <DeletedDialog onClose={() => setDeletedOpen(false)} onRestored={refresh} />}
+      {previewId && <QueuePreview id={previewId} onClose={() => setPreviewId(null)} onOpen={(id) => { setPreviewId(null); openItem(id); }} />}
 
       <SaveViewDialog saveViewOpen={saveViewOpen} savingView={savingView} setSaveViewOpen={setSaveViewOpen} viewName={viewName} setViewName={setViewName}
         saveCurrentView={saveCurrentView} identity={identity} shareViewUnit={shareViewUnit} setShareViewUnit={setShareViewUnit} />

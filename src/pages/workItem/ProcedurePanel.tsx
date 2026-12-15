@@ -14,11 +14,11 @@ const STATUS_ICON: Record<string, React.ReactNode> = {
 };
 const STATUS_TEXT: Record<string, string> = { done: 'done', current: 'next', attention: 'needs attention', skipped: 'not needed', upcoming: 'to do', conditional: 'depends on a decision' };
 
-export function ProcedurePanel({ procedure, progress, active, resolution, onPick }: { procedure: Procedure & { pinned_version: string }; progress: { steps: Array<{ key: string; status: string; note: string | null }>; next: string | null }; active: string | null; resolution: CaseView['resolution']; onPick: (key: string) => void }) {
+export function ProcedurePanel({ procedure, progress, active, resolution, onPick, simple = false }: { simple?: boolean; procedure: Procedure & { pinned_version: string }; progress: { steps: Array<{ key: string; status: string; note: string | null }>; next: string | null }; active: string | null; resolution: CaseView['resolution']; onPick: (key: string) => void }) {
   const done = progress.steps.filter((s) => s.status === 'done').length;
   const counted = progress.steps.filter((s) => s.status !== 'skipped' && s.status !== 'conditional').length;
   return (
-    <Panel title="Procedure" subtitle={`${procedure.title} · v${procedure.pinned_version}`} bodyClassName="p-0">
+    <Panel title={simple ? 'Checklist' : 'Procedure'} subtitle={simple ? procedure.title : `${procedure.title} · v${procedure.pinned_version}`} bodyClassName="p-0">
       <div className="px-5 pb-1 pt-3">
         <div className="flex items-center justify-between text-2xs text-ink-3"><span>{done} of {counted} applicable steps done</span>{resolution?.met?.ok && <span className="font-medium text-good">Resolution condition met</span>}</div>
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3"><div className="h-full rounded-full bg-accent transition-[width] duration-700 [transition-timing-function:var(--ease-spring)]" style={{ width: `${counted ? (done / counted) * 100 : 0}%` }} /></div>
@@ -42,14 +42,14 @@ export function ProcedurePanel({ procedure, progress, active, resolution, onPick
           );
         })}
       </ol>
-      <details className="border-t border-line px-5 py-3 text-xs text-ink-3">
+      {!simple && <details className="border-t border-line px-5 py-3 text-xs text-ink-3">
         <summary className="cursor-pointer font-medium text-ink-2">Source: {AUTHORITY_LABEL[procedure.authority]}</summary>
         <p className="mt-2">{procedure.source}</p>
         {procedure.validated_by && <p className="mt-2">Validated by {procedure.validated_by.charAt(0).toLowerCase() + procedure.validated_by.slice(1)}{procedure.reviewed ? `, ${procedure.reviewed}` : ''}.</p>}
         {procedure.applies && <p className="mt-2">Applies to: {procedure.applies.charAt(0).toLowerCase() + procedure.applies.slice(1)}</p>}
         {procedure.references?.length ? <div className="mt-2 flex flex-wrap gap-1">{procedure.references.map((r) => <span key={r} className="cite">{r}</span>)}</div> : null}
         <ul className="mt-2 list-disc space-y-1 pl-4">{procedure.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
-      </details>
+      </details>}
     </Panel>
   );
 }

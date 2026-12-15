@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { wholeCaseView } from './fixtures';
 
 const PORT = 8798;
 const BASE = `http://localhost:${PORT}`;
@@ -51,6 +52,8 @@ test('the demo’s field guide sends nobody to Support, which the demo does not 
 });
 
 test('a Marine claims, researches, calculates, decides, hands off, and keeps a private draft', async ({ page }) => {
+  // The walk reads the history and keeps a draft from "Who worked this", both in the case's extended view.
+  await wholeCaseView(page);
   await page.goto('/work');
   await page.getByRole('button', { name: 'Open to claim', exact: true }).click();
   await page.getByText('SYN-26-P-0047').first().click();

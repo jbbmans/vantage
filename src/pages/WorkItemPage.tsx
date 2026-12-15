@@ -21,6 +21,7 @@ import { EntryComposer } from './workItem/EntryComposer';
 import { HistoryPanel } from './workItem/HistoryPanel';
 import { HandoffDialog } from './workItem/HandoffDialog';
 import { StageDialog } from './workItem/StageDialog';
+import { CaseKeyFacts, ExtendedViewSwitch, useCaseView } from './workItem/KeyFacts';
 
 /** The case's events in the shape the shared procedure rules read. */
 const toCaseEvents = (events: CaseEventView[]): CaseEvent[] => events.map((e, i) => ({ id: e.id, kind: e.kind, actor_id: e.actor_id, occurred_at: e.occurred_at, supersedes_id: e.supersedes_id, seq: i, body: { ...e.body, step: e.step ?? undefined } }));
@@ -29,6 +30,8 @@ export default function WorkItemPage() {
   const {
     id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run,
   } = useWorkItemPage();
+  // Short by default: what to do next, the sheet row and the work itself. Extended view adds everything else.
+  const [extended, setExtended] = useCaseView();
 
   if (detail.isPending) {
     return <div className="page space-y-3"><Skeleton className="h-6 w-40" /><Skeleton className="h-12 w-2/3" /><div className="grid gap-4 xl:grid-cols-[1fr_360px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;
@@ -62,6 +65,8 @@ export default function WorkItemPage() {
   // The lifecycle figures belong on every case read from them: a condition, and what is done with what is left of an obligation.
   const lifecycle = procedure?.family === 'normal_condition' || procedure?.family === 'obligation_lifecycle';
   const unavailable = c.procedure_unavailable;
+  // The short view's side column is the checklist (and a lifecycle's evidence); with neither, the page is one column.
+  const showAside = extended || Boolean(procedure && progress) || lifecycle;
 
   return (
     <div className="page">
@@ -80,10 +85,12 @@ export default function WorkItemPage() {
 
       {flagship && <SyntheticValues flagship={flagship} />}
 
+      <CaseKeyFacts detail={detail.data} me={me} />
+      <ExtendedViewSwitch extended={extended} setExtended={setExtended} />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className={showAside ? 'grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]' : 'grid grid-cols-1 gap-5'}>
         <div className="min-w-0 space-y-5">
-          {!holding && !closed && (
+          {extended && !holding && !closed && (
             <div className="card flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-ink-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/10 text-accent"><Info className="h-4 w-4" aria-hidden /></span>
               <span className="flex-1">{item.claimed_by ? `${personName(holder)} is working this. You can read everything; recording on it is theirs to do.` : 'Claim this to work it. It goes on your assigned list at once; claiming alone is not credit for anything.'}</span>
@@ -98,10 +105,10 @@ export default function WorkItemPage() {
             </div>
           )}
 
-          {!procedure && !c.procedure_unavailable && !closed && c.permissions.apply_procedure && <ApplyProcedure itemId={id} onDone={refresh} />}
-          {procedure && !closed && c.permissions.apply_procedure && c.diagnosis?.issue.applied && !c.diagnosis.issue.confirmed && <ApplyProcedure itemId={id} current={procedure.key} onDone={refresh} />}
+          {!procedure && !c.procedure_unavailable && !closed && c.permissions.apply_procedure && <ApplyProcedure itemId={id} onDone={refresh} simple={!extended} />}
+          {extended && procedure && !closed && c.permissions.apply_procedure && c.diagnosis?.issue.applied && !c.diagnosis.issue.confirmed && <ApplyProcedure itemId={id} current={procedure.key} onDone={refresh} />}
 
-          {procedure?.newer_version && !closed && c.permissions.apply_procedure && (
+          {extended && procedure?.newer_version && !closed && c.permissions.apply_procedure && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2/70 px-4 py-2.5 text-xs text-ink-2 ring-1 ring-inset ring-line">
               <GitBranch className="h-3.5 w-3.5 text-ink-3" aria-hidden />
               <span className="flex-1">This case runs v{procedure.pinned_version}, the version it began under. v{procedure.newer_version} is published{PROCEDURES[procedure.key]?.changes?.length ? `: ${PROCEDURES[procedure.key].changes!.join(' ')}` : '.'}</span>
@@ -130,23 +137,24 @@ export default function WorkItemPage() {
             />
           )}
 
+          {/* A calculation, once there is one, is the case's result, so the short view keeps it too. */}
           {c.latest_calculation && <CalculationPanel calc={c.latest_calculation} />}
 
-          <CaseDiagnosisPanel itemId={id} diagnosis={c.diagnosis} example={c.example} feedback={c.feedback} onChanged={refresh} />
+          {extended && <CaseDiagnosisPanel itemId={id} diagnosis={c.diagnosis} example={c.example} feedback={c.feedback} onChanged={refresh} />}
 
-          {procedure && <CaseBrief itemId={id} />}
+          {extended && procedure && <CaseBrief itemId={id} />}
 
           {!procedure && holding && !closed && <ActionForm itemId={id} item={item} onDone={refresh} />}
 
           {c.permissions.act && !closed && <EntryComposer itemId={id} procedure={procedure} onDone={refresh} />}
 
-          <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />
+          {extended && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
 
-          <Discussion host={{ kind: 'work', id }} />
+          {extended && <Discussion host={{ kind: 'work', id }} />}
         </div>
 
-        <CaseAside procedure={procedure} progress={progress} activeKey={activeKey} c={c} setFocusStep={setFocusStep} lifecycle={lifecycle} caseEvents={caseEvents}
-          me={me} iContributed={iContributed} id={id} qc={qc} toast={toast} navigate={navigate} source={source} item={item} />
+        {showAside && <CaseAside procedure={procedure} progress={progress} activeKey={activeKey} c={c} setFocusStep={setFocusStep} lifecycle={lifecycle} caseEvents={caseEvents}
+          me={me} iContributed={iContributed} id={id} qc={qc} toast={toast} navigate={navigate} source={source} item={item} extended={extended} />}
       </div>
 
       {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onClose={() => setHandoffOpen(false)} onDone={() => { setHandoffOpen(false); refresh(); }} />}

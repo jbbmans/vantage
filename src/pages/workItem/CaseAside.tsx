@@ -13,22 +13,24 @@ import { NO_VALUE } from '../../../shared/metrics';
 import { EvidencePanel } from './lifecycle';
 import { ProcedurePanel } from './ProcedurePanel';
 
-export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lifecycle, caseEvents, me, iContributed, id, qc, toast, navigate, source, item }: {
+export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lifecycle, caseEvents, me, iContributed, id, qc, toast, navigate, source, item, extended = true }: {
   procedure: CaseView['procedure'];
   progress: { steps: Array<{ key: string; status: string; note: string | null; evidence: string[] }>; next: string | null } | null;
   activeKey: string | null; c: CaseView; setFocusStep: (key: string | null) => void; lifecycle: boolean; caseEvents: CaseEvent[]; me: string | undefined;
   iContributed: boolean; id: string; qc: QueryClient; toast: ReturnType<typeof useToast>; navigate: NavigateFunction; source: WorkItemDetail['source'];
   item: WorkItemView;
+  /** False on the short view: the checklist only, since the key facts above already show the sheet row. */
+  extended?: boolean;
 }) {
   return (
     <aside className="space-y-5" aria-label="About this work">
       {procedure && progress && (
-        <ProcedurePanel procedure={procedure} progress={progress} active={activeKey} resolution={c.resolution} onPick={(k) => setFocusStep(k === progress.next ? null : k)} />
+        <ProcedurePanel procedure={procedure} progress={progress} active={activeKey} resolution={c.resolution} simple={!extended} onPick={(k) => setFocusStep(k === progress.next ? null : k)} />
       )}
 
       {lifecycle && <EvidencePanel events={caseEvents} />}
 
-      <Panel title="Who worked this" subtitle="Each person’s own entries. Nobody is credited with anyone else’s.">
+      {extended && <Panel title="Who worked this" subtitle="Each person’s own entries. Nobody is credited with anyone else’s.">
         {c.contributors.length === 0 ? <p className="text-sm text-ink-3">Nobody has recorded anything on this yet.</p> : (
           <ul className="space-y-3">
             {c.contributors.map((p) => (
@@ -53,9 +55,9 @@ export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lif
             catch (e) { toast.error(api.errorText(e)); }
           }}><PenLine className="h-4 w-4" />Prepare a private draft from my work</Button>
         )}
-      </Panel>
+      </Panel>}
 
-      {source && (
+      {extended && source && (
         <Panel title="Where this came from">
           <p className="flex items-start gap-2.5 text-sm text-ink-2"><FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" aria-hidden /><span><span className="font-medium text-ink">{source.filename}</span>, row {item.source_row}. The original file is kept unchanged.</span></p>
           {Object.keys(item.data || {}).length > 0 && (
@@ -71,7 +73,7 @@ export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lif
         </Panel>
       )}
 
-      <div className="card p-5"><ThreadsForItem itemId={id} /></div>
+      {extended && <div className="card p-5"><ThreadsForItem itemId={id} /></div>}
     </aside>
   );
 }

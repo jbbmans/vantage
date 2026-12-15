@@ -12,11 +12,20 @@ export async function ensureSetup(request: APIRequestContext) {
   await request.post('/api/auth/logout', { headers: H });
 }
 
+/**
+ * The case page is short by default; these tests read the whole case, as "Extended view" shows it. A test of the short
+ * view itself removes the choice again (tests/browser/84-case-page.spec.ts).
+ */
+export async function wholeCaseView(page: Page) {
+  await page.addInitScript(() => { try { localStorage.setItem('vantage.caseView', 'extended'); } catch { /* no storage */ } });
+}
+
 export async function loginAs(page: Page, username: string, password = PASSWORD) {
   const res = await page.request.post('/api/auth/login', { headers: H, data: { username, password } });
   expect(res.ok(), await res.text()).toBeTruthy();
   const body = await res.json();
   expect(body.ok, 'login needed MFA').toBeTruthy();
+  await wholeCaseView(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 }
@@ -24,6 +33,7 @@ export async function loginAs(page: Page, username: string, password = PASSWORD)
 export async function registerAs(page: Page, username: string, extra: Record<string, unknown> = {}) {
   const res = await page.request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: username.charAt(0).toUpperCase() + username.slice(1), last_name: 'Marine', rank_id: 'LCpl', ...extra } });
   expect(res.ok(), await res.text()).toBeTruthy();
+  await wholeCaseView(page);
   await page.goto('/');
 }
 
