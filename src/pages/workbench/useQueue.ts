@@ -164,6 +164,13 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
 
+  // Done from the list, without opening the case. The server still decides: resolving is a permission, and procedure work
+  // closes only once its outcome is verified, so a refusal says what is missing.
+  const done = useCallback(async (row: WorkItemListEntry) => {
+    try { await api.changeStage(row.id, { stage: 'resolved', version: row.version, waiting_category: null, reason: null }); toast.success(`${row.reference || row.natural_key} is done.`); refresh(); }
+    catch (e) { toast.error(api.errorText(e)); refresh(); }
+  }, [toast, refresh]);
+
   const release = useCallback(async (row: WorkItemListEntry) => {
     try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
@@ -230,7 +237,7 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
   };
   return {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
-    toggleSelected, copySelection, claim, release, onRowsKey,
+    toggleSelected, copySelection, claim, release, done, onRowsKey,
   };
 }
 

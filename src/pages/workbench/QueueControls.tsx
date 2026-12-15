@@ -12,7 +12,7 @@ export function WhoseWork({ query, setQuery }: Pick<Queue, 'query' | 'setQuery'>
         ['nobody', 'Open to claim', { active: true, claimed: 'nobody', state: '', overdue: false }],
         ['me', 'Mine', { active: true, claimed: 'me', state: '', overdue: false }],
         ['overdue', 'Overdue', { active: true, claimed: '', state: '', overdue: true }],
-        ['resolved', 'Resolved', { active: false, claimed: '', state: 'resolved', overdue: false }],
+        ['resolved', 'Done', { active: false, claimed: '', state: 'resolved', overdue: false }],
       ] as const).map(([key, label, patch]) => {
         const on = query.active === patch.active && query.claimed === patch.claimed && query.state === patch.state && query.overdue === patch.overdue;
         return <Button key={key} size="sm" variant={on ? 'primary' : 'default'} className="shrink-0" aria-pressed={on} onClick={() => setQuery((q) => ({ ...q, ...patch, offset: 0 }))}>{label}</Button>;
@@ -51,7 +51,7 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
   Pick<Queue, 'query' | 'setQuery' | 'identity' | 'setSearch' | 'setActiveViewId'>) {
   return (
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
-      <Select aria-label="State" className="w-40" value={query.state} onValueChange={(v) => setQuery((q) => ({ ...q, state: v, offset: 0 }))} options={STATES} />
+      <Select aria-label="Stage" className="w-40" value={query.state} onValueChange={(v) => setQuery((q) => ({ ...q, state: v, offset: 0 }))} options={STATES} />
       <Select
         aria-label="Who is holding it" className="w-44" value={query.claimed}
         onValueChange={(v) => setQuery((q) => ({ ...q, claimed: v, offset: 0 }))}

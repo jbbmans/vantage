@@ -1,11 +1,11 @@
 import { Hand, OctagonAlert, UserRoundPlus } from 'lucide-react';
-import { Badge, Button, Select } from '@/components/ui/primitives';
+import { Badge, Button } from '@/components/ui/primitives';
 import { DateText } from '@/components/common';
 import { StageBadge, elapsed, personName } from '@/components/work';
 import TutorialPrompt from '@/components/TutorialPrompt';
 import * as api from '@/lib/api';
 import { todayIso } from '@/lib/utils';
-import { STAGE_LABEL, type Stage } from '../../../shared/caseModel';
+import { SIMPLE_STAGES, SIMPLE_STAGE_LABEL, SIMPLE_TO_STAGE, simpleStageOf, type SimpleStage, type Stage } from '../../../shared/caseModel';
 import { formatCents } from '../../../shared/money';
 import type { CasePerson, CaseView, WorkItemDetail, WorkItemView } from '../../../shared/caseView';
 import { IntegrityBadge } from './IntegrityBadge';
@@ -32,15 +32,8 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
           )}
           {!closed && c.permissions.hand_off && <Button onClick={() => setHandoffOpen(true)}><UserRoundPlus className="h-4 w-4" />{item.claimed_by ? 'Hand off' : 'Assign'}</Button>}
           {holding && !closed && <Button variant="ghost" loading={busy} onClick={() => run(() => api.releaseWorkItem(id, item.version), 'Released back to the queue.')}>Release</Button>}
-          {(c.permissions.progress || c.permissions.resolve) && (
-            <Select
-              key={stageOpen || 'closed'}
-              aria-label="Move to stage" placeholder="Move to…" className="w-48" value=""
-              onValueChange={(v) => { if (v) setStageOpen(v as Stage); }}
-              options={(['researching', 'ready_for_action', 'waiting', 'blocked', 'verification_required', 'resolved', 'not_applicable'] as Stage[])
-                .filter((s) => s !== c.stage || s === 'waiting')
-                .map((s) => ({ value: s, label: STAGE_LABEL[s] }))}
-            />
+          {(c.permissions.progress || c.permissions.resolve || c.permissions.claim) && (
+            <StageButtons item={item} c={c} id={id} closed={closed} procedure={procedure} busy={busy || Boolean(stageOpen)} run={run} setStageOpen={setStageOpen} />
           )}
         </div>
       </div>
@@ -56,5 +49,46 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
       {/* A case draws its own header, not PageHeader, so it offers its tutorials itself (ADR-0034). */}
       <TutorialPrompt />
     </header>
+  );
+}
+
+/**
+ * Open, Working, Done: the three stages a person moves a case through, one click each. Working on a case is holding it,
+ * so an unclaimed case is claimed in the same click. Procedure work still closes on evidence, so Done on it opens the
+ * dialog that says what is left to verify.
+ */
+function StageButtons({ item, c, id, closed, procedure, busy, run, setStageOpen }: {
+  item: WorkItemView; c: CaseView; id: string; closed: boolean; procedure: CaseView['procedure']; busy: boolean;
+  run: ReturnType<typeof useWorkItemPage>['run']; setStageOpen: (stage: Stage | null) => void;
+}) {
+  const current = simpleStageOf(c.stage);
+  const allowed = (to: SimpleStage) => {
+    if (to === 'done' || closed) return c.permissions.resolve;
+    if (to === 'working') return c.permissions.progress || (c.permissions.claim && !item.claimed_by);
+    return c.permissions.progress;
+  };
+  const move = (to: SimpleStage) => {
+    if (busy || to === current) return;
+    if (to === 'done' && procedure) { setStageOpen('resolved'); return; }
+    void run(async () => {
+      let version = item.version;
+      if (to === 'working' && !item.claimed_by && c.permissions.claim) {
+        // Claiming starts the work: an open case is Working the moment it is held, with nothing more to move.
+        const claimed = await api.claimWorkItem(id, version);
+        if (simpleStageOf(claimed.stage || claimed.state) === 'working') return;
+        version = claimed.version;
+      }
+      await api.changeStage(id, { stage: SIMPLE_TO_STAGE[to], version, waiting_category: null, reason: null });
+    }, `Moved to ${SIMPLE_STAGE_LABEL[to]}.`);
+  };
+  return (
+    <div role="group" aria-label="Stage" className="inline-flex gap-1">
+      {SIMPLE_STAGES.map((s) => (
+        <Button key={s} size="sm" variant={s === current ? 'primary' : 'default'} aria-pressed={s === current}
+          disabled={s !== current && !allowed(s)} onClick={() => move(s)}>
+          {SIMPLE_STAGE_LABEL[s]}
+        </Button>
+      ))}
+    </div>
   );
 }

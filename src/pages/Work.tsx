@@ -1,4 +1,5 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useToast } from '@/components/ui/toast';
 import { Link } from 'react-router-dom';
 import { Plus, CheckCircle2, Circle, Clock, FolderKanban, ListTodo } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, EmptyState, Badge, Progress, Skeleton, NumberInput } from '@/components/ui/primitives';
@@ -22,8 +23,8 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
   const {
     navigate, toast, tab, showDone, setShowDone, projectFilter, setProjectFilter, today, taskList, tasks, moreTasks, projectList, projects, moreProjects,
     deleteTask, deleteProject, restoreTask, restoreProject, taskDraft, setTaskDraft, projectDraft, setProjectDraft, confirm, setConfirm, filterChoices, formChoices,
-    choicesNote, choicesCut, me, roster, nameOf, groups, groupCounts, toggle, newTask, taskFromDraft, resume, newProject, canAssign, canEditRow, canToggleRow,
-    newAssignee,
+    choicesNote, choicesCut, me, nameOf, groups, groupCounts, toggle, newTask, taskFromDraft, resume, newProject, canEditRow, canToggleRow,
+    newAssignee, assignable, quickAdd,
   } = useWorkPage(section);
 
   return (
@@ -41,6 +42,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
             <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show completed</label>
             {filterChoices.data?.more && <p id={choicesNote} className="text-xs text-ink-3">The project filter lists {choicesCut}.</p>}
           </div>
+          <QuickAddTask people={assignable} onAdd={quickAdd} />
           <DraftStrip kind="task" onContinue={resume.open} />
           {taskList.isPending ? <Skeleton className="h-40" /> : taskList.isError && !taskList.data ? <QueryFailure error={taskList.error} what="Your tasks" onRetry={() => taskList.refetch()} /> : tasks.length === 0 && !taskList.hasNextPage ? <div className="card"><EmptyState icon={ListTodo} title="No open tasks" description="Tasks are the things you owe. When one is done, log it as an activity so it counts." action={<Button variant="primary" onClick={() => newTask()}>New task</Button>} /></div> : (
             <div className="space-y-4">
@@ -50,7 +52,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
                   <header className="flex items-center gap-2 border-b border-line px-4 py-2"><span className={cn('badge-dot', tone === 'bad' ? 'bg-bad' : tone === 'warn' ? 'bg-warn' : tone === 'good' ? 'bg-good' : 'bg-line-strong')} /><h2 className="text-md font-semibold text-ink">{label}</h2><span className="fig text-xs text-ink-3">{groupCounts ? groupCounts[count] : list.length}</span></header>
                   <ul>{list.map((t) => (
                     <li key={t.id} className="row flex items-start gap-3 px-4 py-2.5">
-                      <button type="button" onClick={() => toggle(t)} disabled={!canToggleRow(t)} className="mt-0.5 text-ink-3 hover:text-good disabled:opacity-40" aria-label={t.status === 'completed' ? 'Reopen task' : 'Complete task'}>{t.status === 'completed' ? <CheckCircle2 className="h-5 w-5 text-good" /> : <Circle className="h-5 w-5" />}</button>
+                      <button type="button" onClick={() => toggle(t)} disabled={!canToggleRow(t)} title={t.status === 'completed' ? 'Reopen' : 'Mark done'} className="-m-1 mt-0 rounded-full p-1 text-ink-3 hover:bg-good/10 hover:text-good disabled:opacity-40" aria-label={t.status === 'completed' ? 'Reopen task' : 'Complete task'}>{t.status === 'completed' ? <CheckCircle2 className="h-5 w-5 text-good" /> : <Circle className="h-5 w-5" />}</button>
                       <div className="min-w-0 flex-1">
                         <Link id={taskFocus(t.id)} to={`/records/tasks/${t.id}`} className={cn('line-clamp-2 text-left text-sm font-medium text-ink hover:underline sm:line-clamp-1', t.status === 'completed' && 'line-through text-ink-3')}>{t.title}</Link>
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-3">
@@ -102,15 +104,23 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
           <>
             <Field label="Title" required error={errors.title}><Input autoFocus value={d.title} onChange={onText(set, 'title')} /></Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Status"><Select value={d.status} onValueChange={(v) => set('status', v)} options={WORK_STATUS.map((s) => ({ value: s, label: humanize(s) }))} /></Field>
-              <Field label="Priority"><Select value={d.priority} onValueChange={(v) => set('priority', v)} options={PRIORITIES.map((s) => ({ value: s, label: humanize(s) }))} /></Field>
               <Field label="Due" error={errors.due_date}><Input type="date" value={d.due_date} onChange={onText(set, 'due_date')} /></Field>
-              <Field label="Project" hint={formChoices.data?.more ? choicesCut : undefined}><Select value={d.project_id || '__none'} onValueChange={(v) => set('project_id', v === '__none' ? null : v)} options={[{ value: '__none', label: 'None' }, ...(formChoices.data?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} /></Field>
+              {/* Choosing a person is the whole assignment: the task is shared in a unit you both belong to. */}
+              {assignable.length > 0 && <Field label="For" error={errors.assignee_id}><Select value={d.assignee_id && d.assignee_id !== me ? d.assignee_id : '__me'}
+                onValueChange={(v) => { const to = assignable.find((a) => a.id === v); set('assignee_id', to ? to.id : null); if (to) { set('visibility', 'unit'); set('unit_id', to.unit); } }}
+                options={[{ value: '__me', label: 'Me' }, ...assignable.map((a) => ({ value: a.id, label: a.label })), ...(d.assignee_id && d.assignee_id !== me && !assignable.some((a) => a.id === d.assignee_id) ? [{ value: d.assignee_id, label: nameOf(d.assignee_id) }] : [])]} /></Field>}
             </div>
-            {canAssign && d.visibility === 'unit' && <Field label="Assign to" hint="members of the shared unit"><Select value={d.assignee_id || '__me'} onValueChange={(v) => set('assignee_id', v === '__me' ? null : v)} options={[{ value: '__me', label: 'Myself' }, ...roster.filter((r) => r.id !== me && r.memberships.some((m: any) => m.unit_id === d.unit_id)).map((r) => ({ value: r.id, label: `${r.rank_abbr || ''} ${r.last_name}, ${r.first_name}`.trim() }))]} /></Field>}
             <AssignmentNote to={newAssignee(d)} value={d.assignment_note} error={errors.assignment_note} onChange={(v) => set('assignment_note', v)} />
-            <Field label="Notes"><Textarea rows={3} value={d.notes} onChange={onText(set, 'notes')} /></Field>
-            <VisibilityPicker permission={PERMISSIONS.CREATE_SHARED_WORK} value={d.visibility} unitId={d.unit_id} onChange={(v) => { set('visibility', v.visibility); set('unit_id', v.unit_id ?? null); }} />
+            <Field label="Notes"><Textarea rows={2} value={d.notes} onChange={onText(set, 'notes')} /></Field>
+            <MoreOptions startOpen={Boolean(d.id && (d.project_id || d.priority !== 'medium' || (d.status !== 'planned' && d.status !== 'active')))}>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Status"><Select value={d.status} onValueChange={(v) => set('status', v)} options={WORK_STATUS.map((s) => ({ value: s, label: humanize(s) }))} /></Field>
+                <Field label="Priority"><Select value={d.priority} onValueChange={(v) => set('priority', v)} options={PRIORITIES.map((s) => ({ value: s, label: humanize(s) }))} /></Field>
+                <Field label="Project" hint={formChoices.data?.more ? choicesCut : undefined}><Select value={d.project_id || '__none'} onValueChange={(v) => set('project_id', v === '__none' ? null : v)} options={[{ value: '__none', label: 'None' }, ...(formChoices.data?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))]} /></Field>
+              </div>
+              {/* Making it private takes it back from whoever it was for: only a shared task is someone else's. */}
+              <VisibilityPicker permission={PERMISSIONS.CREATE_SHARED_WORK} value={d.visibility} unitId={d.unit_id} onChange={(v) => { set('visibility', v.visibility); set('unit_id', v.unit_id ?? null); if (v.visibility !== 'unit') set('assignee_id', null); }} />
+            </MoreOptions>
             {d.id && <div className="flex justify-end"><Button size="xs" variant="danger" onClick={() => { setConfirm({ store: 'tasks', row: d }); setTaskDraft(null); }}>Delete task</Button></div>}
           </>
         )} />
@@ -132,6 +142,47 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
         )} />
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} title={`Delete this ${confirm?.store === 'tasks' ? 'task' : 'project'}?`} body="It moves to the recycle bin for 30 days." onConfirm={async () => { try { const { store, row } = confirm!; await (store === 'tasks' ? deleteTask : deleteProject).mutateAsync(row.id); toast.success(store === 'tasks' ? 'Task deleted.' : 'Project deleted.', { label: 'Undo', onClick: () => (store === 'tasks' ? restoreTask : restoreProject).mutateAsync(row.id).then(() => toast.success('Restored.')).catch((e) => toast.error(api.errorText(e))) }); } catch (e) { toast.error(api.errorText(e)); } }} />
     </PageShell>
+  );
+}
+
+/** One line to add a task: what, for whom, by when. Enter adds it, and everything else takes the form's defaults. */
+function QuickAddTask({ people, onAdd }: { people: Array<{ id: string; label: string }>; onAdd: (q: { title: string; assignee: string | null; due: string }) => Promise<void> }) {
+  const toast = useToast();
+  const [title, setTitle] = useState('');
+  const [who, setWho] = useState('__me');
+  const [due, setDue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    try {
+      await onAdd({ title, assignee: who === '__me' ? null : who, due });
+      toast.success(who === '__me' ? 'Task added.' : `Task added for ${people.find((p) => p.id === who)?.label ?? 'them'}.`);
+      setTitle('');
+      setDue('');
+    } catch (err) { toast.error(api.errorText(err)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} aria-label="Add a task" className="card mb-3 flex flex-wrap items-center gap-2 p-2">
+      <Input aria-label="Task" placeholder="Add a task, then press Enter" value={title} onChange={(e) => setTitle(e.target.value)} className="min-w-[12rem] flex-1" />
+      {people.length > 0 && <Select aria-label="For" className="w-48" value={who} onValueChange={setWho} options={[{ value: '__me', label: 'Me' }, ...people.map((p) => ({ value: p.id, label: p.label }))]} />}
+      <Input type="date" aria-label="Due" className="w-40" value={due} onChange={(e) => setDue(e.target.value)} />
+      <Button type="submit" variant="primary" loading={busy} disabled={!title.trim()}><Plus className="h-4 w-4" />Add</Button>
+    </form>
+  );
+}
+
+/** The task fields most tasks never need, one click away. */
+function MoreOptions({ startOpen, children }: { startOpen: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  const id = useId();
+  return (
+    <div>
+      <Button size="xs" variant="ghost" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>{open ? 'Fewer options' : 'More options'}</Button>
+      {open && <div id={id} className="mt-2 space-y-3">{children}</div>}
+    </div>
   );
 }
 

@@ -436,10 +436,8 @@ test('closing a case shows what was asked on it closed in its Discussion at once
   const mine = entryFor(discussion, question);
   await expect(mine).toContainText('Open');
   await expect(mine.getByRole('button', { name: /^Withdraw/ })).toBeVisible();
-  await p.getByRole('combobox', { name: 'Move to stage' }).click();
-  await p.getByRole('option', { name: 'Not applicable', exact: true }).click();
-  await p.getByRole('dialog', { name: 'Move to not applicable' }).getByRole('button', { name: 'Move it' }).click();
-  await toast(p, 'Moved to not applicable.');
+  await p.getByRole('group', { name: 'Stage' }).getByRole('button', { name: 'Done', exact: true }).click();
+  await toast(p, 'Moved to Done.');
   await expect(mine).toContainText('Closed');
   await expect(mine.getByRole('button', { name: /^Withdraw/ }), 'nothing open is left to withdraw').toHaveCount(0);
   for (const c of [lead.context, asked.context]) await c.close();

@@ -2,16 +2,16 @@ import { isoDay, todayIso } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
 import { PROCEDURE_LIST } from '../../../shared/procedures';
 
+/** The queue's stage filter: the three stages people work in (Open, Working, Done), each a stored state. */
 export const STATES = [
-  { value: '', label: 'Any state' },
+  { value: '', label: 'Any stage' },
   { value: 'open', label: 'Open' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'waiting', label: 'Waiting' },
-  { value: 'resolved', label: 'Resolved' },
-  { value: 'not_applicable', label: 'Not applicable' },
+  { value: 'in_progress', label: 'Working' },
+  { value: 'resolved', label: 'Done' },
 ];
 
-export const STATE_LABEL: Record<string, string> = Object.fromEntries(STATES.filter((s) => s.value).map((s) => [s.value, s.label]));
+/** Every stored state by the stage people see it as, so a copied row reads as the screen does. */
+export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 'Working', waiting: 'Working', resolved: 'Done', not_applicable: 'Done' };
 
 export const COLUMNS = [
   { key: 'reference', label: 'Document', width: 'w-36' },

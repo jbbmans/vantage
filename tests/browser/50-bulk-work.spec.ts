@@ -130,13 +130,15 @@ test('a resolved case its holder still holds offers no Release in the queue', as
   expect(resolved.ok(), await resolved.text()).toBeTruthy();
   expect(await claimedBy(page, item.id)).toBeTruthy();
   await page.goto('/work/queue');
-  await page.getByRole('group', { name: 'Whose work' }).getByRole('button', { name: 'Resolved', exact: true }).click();
+  await page.getByRole('group', { name: 'Whose work' }).getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByLabel('Search the queue').fill(reference);
   await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(1);
   const row = page.getByRole('row').filter({ hasText: reference });
   await expect(row).toBeVisible();
   // The server refuses to release a closed case, so the queue does not offer it (the case page already did not).
   await expect(row.getByRole('button', { name: 'Release' })).toHaveCount(0);
+  // Nor Done: it already is.
+  await expect(row.getByRole('button', { name: /^Mark .* done$/ })).toHaveCount(0);
 });
 
 test('only the timed refresh is marked background, and the keyboard cursor stays on its case when rows shift', async ({ page }) => {

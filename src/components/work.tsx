@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Hourglass, OctagonAlert } from 'lucide-react';
 import { Badge, type Tone } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
-import { STAGE_LABEL, WAITING_LABEL, type Stage, type WaitingCategory } from '../../shared/caseModel';
+import { SIMPLE_STAGE_LABEL, STAGE_LABEL, WAITING_LABEL, simpleStageOf, type SimpleStage, type Stage, type WaitingCategory } from '../../shared/caseModel';
 import { cn, todayIso } from '@/lib/utils';
 import type { AssignedItem } from '../../shared/caseView';
 
@@ -18,10 +18,17 @@ export const STAGE_TONE: Record<Stage, Tone> = {
   not_applicable: 'neutral',
 };
 
+const SIMPLE_TONE: Record<SimpleStage, Tone> = { open: 'neutral', working: 'accent', done: 'good' };
+
+/**
+ * A case's stage as people see it: Open, Working or Done. The stored stage stays in the badge's title, so the detail a
+ * procedure or an import left (waiting on an invoice, say) is one hover away without a ninth label on every row.
+ */
 export function StageBadge({ stage, waiting, className }: { stage: string | null | undefined; waiting?: string | null; className?: string }) {
   const s = (stage || 'not_started') as Stage;
-  const label = s === 'waiting' && waiting ? `Waiting on ${WAITING_LABEL[waiting as WaitingCategory]?.toLowerCase() || waiting.replace(/_/g, ' ')}` : STAGE_LABEL[s] || s;
-  return <Badge tone={STAGE_TONE[s] || 'neutral'} className={className}>{label}</Badge>;
+  const simple = simpleStageOf(stage);
+  const detail = s === 'waiting' && waiting ? `Waiting on ${WAITING_LABEL[waiting as WaitingCategory]?.toLowerCase() || waiting.replace(/_/g, ' ')}` : STAGE_LABEL[s] || s;
+  return <Badge tone={SIMPLE_TONE[simple]} className={className} title={detail}>{SIMPLE_STAGE_LABEL[simple]}</Badge>;
 }
 
 export function elapsed(since: string | null | undefined): string {

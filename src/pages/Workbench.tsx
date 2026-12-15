@@ -29,7 +29,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   } = queue;
   const {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
-    toggleSelected, copySelection, claim, release, onRowsKey,
+    toggleSelected, copySelection, claim, release, done, onRowsKey,
   } = useQueueRows(queue);
 
   const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - WINDOW_OVERSCAN);
@@ -128,7 +128,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
           {wide && (
             <QueueTable scroller={scroller} head={head} prevPage={prevPage} nextPage={nextPage} list={list} onRowsKey={onRowsKey} setScrollTop={setScrollTop}
               total={total} query={query} setQuery={setQuery} sortBy={sortBy} first={first} windowed={windowed} below={below} cursor={cursor} selected={selected}
-              identity={identity} setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} release={release} claim={claim} rows={rows}
+              identity={identity} setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} release={release} claim={claim} done={done} rows={rows}
               keysOn={keysOn} paging={paging} setPaging={setPaging} />
           )}
         </>

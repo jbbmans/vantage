@@ -35,6 +35,23 @@ export const STATE_TO_STAGE: Record<string, Stage> = {
 export const CLOSED_STAGES = new Set<Stage>(['resolved', 'not_applicable']);
 
 /**
+ * The three stages people see and choose: Open, Working and Done. The stored stage keeps its detail for procedures, the
+ * case history and analytics; every working stage reads as Working, and both closed stages as Done.
+ */
+export const SIMPLE_STAGES = ['open', 'working', 'done'] as const;
+export type SimpleStage = (typeof SIMPLE_STAGES)[number];
+export const SIMPLE_STAGE_LABEL: Record<SimpleStage, string> = { open: 'Open', working: 'Working', done: 'Done' };
+/** The stored stage a choice moves a case to. */
+export const SIMPLE_TO_STAGE: Record<SimpleStage, Stage> = { open: 'not_started', working: 'researching', done: 'resolved' };
+
+/** The simple stage of a stored stage, or of a state where a row has no stage. */
+export function simpleStageOf(stageOrState: string | null | undefined): SimpleStage {
+  if (!stageOrState || stageOrState === 'not_started' || stageOrState === 'open') return 'open';
+  if (CLOSED_STAGES.has(stageOrState as Stage)) return 'done';
+  return 'working';
+}
+
+/**
  * What chose the procedure an import put a case under (kept on its `procedure_applied` entry): the person running the
  * import, the row's lifecycle figures, or only the words on the row. A person's own choice carries none, and a person
  * confirming an import's pick is a later entry with `confirms: true`.

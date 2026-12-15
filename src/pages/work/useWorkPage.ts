@@ -4,7 +4,7 @@ import { useToast } from '@/components/ui/toast';
 import { useResumeDraft } from '@/components/FormDrafts';
 import { useParam } from '@/components/common';
 import { usePagedRows } from '@/components/PagedList';
-import { can, unitsWith, useDeleteRecord, useRestoreRecord, useIdentity, useProjectChoices, useRecordPages, useTeam, useUpdateRecord, usePrefs } from '@/lib/queries';
+import { can, unitsWith, useCreateRecord, useDeleteRecord, useRestoreRecord, useIdentity, useProjectChoices, useRecordPages, useTeam, useUpdateRecord, usePrefs } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { PERMISSIONS } from '../../../shared/permissions';
 import { shortName, todayIso } from '@/lib/utils';
@@ -60,7 +60,7 @@ export function useWorkPage(section: 'tasks' | 'projects') {
   const choicesNote = useId();
   const choicesCut = `the ${formatNumber(RECORD_COUNTED)} projects changed most recently`;
   const me = identity?.user.id;
-  const roster: any[] = team?.roster || [];
+  const roster: any[] = useMemo(() => team?.roster || [], [team]);
   // A leader has the roster; anyone else has the names the row carries (who set it, who holds it).
   const nameOf = (id?: string | null, named?: string | null) => { if (!id) return ''; if (id === me) return 'Me'; const p = roster.find((r) => r.id === id); return p ? shortName(p) : named || 'a teammate'; };
 
@@ -79,6 +79,25 @@ export function useWorkPage(section: 'tasks' | 'projects') {
   const resume = useResumeDraft('task', (d) => setTaskDraft(taskFromDraft(d.payload)), { enabled: tab === 'tasks' });
   const newProject = () => setProjectDraft({ name: '', description: '', status: 'active', priority: 'medium', progress: 0, start_date: today, target_date: '', organization: '', visibility: prefs.defaultVisibility || 'private', unit_id: identity?.homeUnitId || null });
   const canAssign = unitsWith(identity, PERMISSIONS.CREATE_SHARED_WORK).length > 0;
+  // Whom a task can go to: anyone in a unit where the reader may post work, each with the unit the task is shared in, so
+  // choosing a person is the whole assignment (no visibility or unit to set first).
+  const assignable = useMemo(() => roster.flatMap((r) => {
+    if (r.id === me) return [];
+    const unit = (r.memberships || []).map((m: { unit_id: string }) => m.unit_id).find((u: string) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, u));
+    return unit ? [{ id: String(r.id), label: `${r.rank_abbr || ''} ${r.last_name}, ${r.first_name}`.trim(), unit: String(unit) }] : [];
+  }), [roster, me, identity]);
+  const createTask = useCreateRecord('tasks');
+  // One line: a title, who it is for, and when it is due. Everything else takes the form's defaults.
+  const quickAdd = async ({ title, assignee, due }: { title: string; assignee: string | null; due: string }) => {
+    const to = assignee ? assignable.find((a) => a.id === assignee) : null;
+    await createTask.mutateAsync({
+      ...blankTask(),
+      title: title.trim(),
+      ...(due ? { due_date: due } : {}),
+      assignee_id: to ? to.id : null,
+      ...(to ? { visibility: 'unit', unit_id: to.unit } : {}),
+    });
+  };
   const canEditRow = (r: any) => r.user_id === me || can(identity, PERMISSIONS.MANAGE_RECORDS, r.unit_id);
   const canToggleRow = (r: any) => canEditRow(r) || (r.assignee_id === me && r.visibility === 'unit');
   // Whom the form assigns the task to, by name, when that is someone else and not who the task already had: the only time
@@ -92,6 +111,6 @@ export function useWorkPage(section: 'tasks' | 'projects') {
     navigate, toast, tab, showDone, setShowDone, projectFilter, setProjectFilter, today, taskList, tasks, moreTasks, projectList, projects, moreProjects,
     deleteTask, deleteProject, restoreTask, restoreProject, taskDraft, setTaskDraft, projectDraft, setProjectDraft, confirm, setConfirm, filterChoices, formChoices,
     choicesNote, choicesCut, me, roster, nameOf, groups, groupCounts, toggle, newTask, taskFromDraft, resume, newProject, canAssign, canEditRow, canToggleRow,
-    newAssignee,
+    newAssignee, assignable, quickAdd,
   };
 }
