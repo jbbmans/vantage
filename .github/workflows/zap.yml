@@ -72,6 +72,16 @@ jobs:
             | .paths |= with_entries(select(.key | test("^/api/(auth/logout|demo/(start|persona|reset)|me/sessions)") | not))' \
             "$RUNNER_TEMP/zap/routes.json" > "$RUNNER_TEMP/zap/openapi.json"
           jq -r '"\(.paths | length) paths given to ZAP"' "$RUNNER_TEMP/zap/openapi.json"
+          # During the active scan nearly every attack is answered 400, 403 or 404, by design, and ZAP's response-code
+          # scripts raise an alert for each one: over 90,000 in a run, more than the report can be written from. They
+          # are switched off when the active scan starts and stay on for the plain requests of the import; a server
+          # error during the scan is read from the target's own log instead (the findings step).
+          cat > "$RUNNER_TEMP/zap/hooks.py" <<'EOF'
+          def zap_active_scan(zap, target, policy):
+              zap.script.disable('Alert_on_HTTP_Response_Code_Errors.js')
+              zap.script.disable('Alert_on_Unexpected_Content_Types.js')
+              return zap, target, policy
+          EOF
           # The image runs as its own user, which writes the reports here.
           chmod 777 "$RUNNER_TEMP/zap"
       - name: Scan
@@ -79,7 +89,7 @@ jobs:
           # Every request carries the demo session's cookie and the header the app asks of its own client on a change,
           # as in stackhawk.yml. The active rules attack the query string, the body and each segment of the path
           # (scanner.injectable: ZAP's default 1 + 2 + 32, and 16 for the path): most of this API's input, its tables
-          # and ids, is in the path. The active scan stops after 40 minutes and any one rule after 4; -T bounds ZAP's
+          # and ids, is in the path. The active scan stops after 55 minutes and any one rule after 5; -T bounds ZAP's
           # start and the wait for its passive rules to 15 minutes, and -d logs the scan's progress.
           options="-config replacer.full_list(0).description=session -config replacer.full_list(0).enabled=true"
           options="$options -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Cookie"
@@ -88,11 +98,12 @@ jobs:
           options="$options -config replacer.full_list(1).matchtype=REQ_HEADER -config replacer.full_list(1).matchstr=x-vantage-client"
           options="$options -config replacer.full_list(1).regex=false -config replacer.full_list(1).replacement=1"
           options="$options -config scanner.injectable=51"
-          options="$options -config scanner.maxScanDurationInMins=40 -config scanner.maxRuleDurationInMins=4"
+          options="$options -config scanner.maxScanDurationInMins=55 -config scanner.maxRuleDurationInMins=5"
           set +e
           # -I: warnings do not fail the scan here; the next step decides from the report.
           docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
-            zap-api-scan.py -t openapi.json -f openapi -I -d -T 15 -J report.json -r report.html -w report.md -z "$options"
+            zap-api-scan.py -t openapi.json -f openapi -I -d -T 15 --hook /zap/wrk/hooks.py \
+            -J report.json -r report.html -w report.md -z "$options"
           code=$?
           set -e
           echo "zap-api-scan.py exited $code"
@@ -116,7 +127,14 @@ jobs:
             | "\(.riskdesc)\t\(.name) (\(.pluginid))", (.instances[]? | "\t\(.method) \(.uri)\(if (.param // "") != "" then " [\(.param)]" else "" end)")' \
             "$report" | head -n 300
           high="$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' "$report")"
-          if [ "$high" -gt 0 ]; then echo "::error::ZAP reported $high high-risk alert(s)."; exit 1; fi
+          # A request the server could not complete is logged by the app as an unhandled error, whatever ZAP made of it.
+          errors="$(grep -c 'Unhandled request error' "$RUNNER_TEMP/target.log" || true)"
+          echo "Unhandled server errors during the scan: $errors" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$errors" -gt 0 ]; then grep -A12 -m5 'Unhandled request error' "$RUNNER_TEMP/target.log" || true; fi
+          status=0
+          if [ "$high" -gt 0 ]; then echo "::error::ZAP reported $high high-risk alert(s)."; status=1; fi
+          if [ "$errors" -gt 0 ]; then echo "::error::The server could not complete $errors request(s) during the scan."; status=1; fi
+          exit "$status"
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
