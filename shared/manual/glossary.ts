@@ -45,6 +45,7 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
   { term: 'PFT', expansion: 'Physical Fitness Test', meaning: 'The Marine Corps physical test of general fitness, scored each year.' },
   { term: 'PIN', expansion: 'personal identification number', meaning: 'The number that unlocks a CAC’s certificates. Vantage never asks for it; the browser does.' },
   { term: 'PME', expansion: 'professional military education', meaning: 'The courses a Marine completes for each grade, such as the Corporals Course.' },
+  { term: 'PNG', expansion: 'Portable Network Graphics', meaning: 'An image file format that keeps sharp edges and transparent backgrounds. A Unit Instance’s mark is a PNG file.' },
   { term: 'QR', expansion: 'Quick Response', meaning: 'A QR code is a square barcode that a phone’s camera reads.' },
   { term: 'SME', expansion: 'subject matter expert', meaning: 'A person whose experience in a field is relied on to explain or check how its work is done.' },
   { term: 'SNCO', expansion: 'staff noncommissioned officer', meaning: 'A Staff Sergeant or above (pay grades E-6 to E-9).' },

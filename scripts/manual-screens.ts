@@ -303,6 +303,31 @@ try {
   await l.getByText('Waiting on you').first().waitFor();
   await shot(l, 'console-overview');
 
+  // Chapters 13 and 14: the console's modules, and the unit's invitations and join codes.
+  await l.goto(`${base}/console/${instance.orgId}/modules`);
+  await l.getByText('Correspondence', { exact: true }).first().waitFor();
+  await shot(l, 'console-modules');
+  await l.goto(`${base}/team/invitations`);
+  await l.getByRole('button', { name: 'Create join code' }).first().waitFor();
+  await shot(l, 'invitations');
+
+  // Chapter 15: the operator's Demonstration page, after signing in and confirming the password.
+  const o = await newPage();
+  await agree(o);
+  await o.getByLabel('Username', { exact: true }).fill('rowan.ellis');
+  await o.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await o.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await o.getByRole('heading', { name: 'Today', level: 1 }).waitFor();
+  await o.goto(`${base}/admin/demo`);
+  const confirmAdmin = o.getByLabel('Current password');
+  await confirmAdmin.or(o.getByText('People in the demonstration').first()).first().waitFor();
+  if (await confirmAdmin.isVisible()) {
+    await confirmAdmin.fill(PASSWORD);
+    await o.getByRole('button', { name: 'Confirm', exact: true }).click();
+  }
+  await o.getByText('People in the demonstration').first().waitFor();
+  await shot(o, 'demonstration');
+
   const missing = SCREENS.filter((s) => !taken.has(s.id)).map((s) => s.id);
   if (missing.length) throw new Error(`no way to take: ${missing.join(', ')}. Add each to scripts/manual-screens.ts.`);
   console.log(`${taken.size} pictures in public/manual/`);

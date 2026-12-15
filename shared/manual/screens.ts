@@ -162,6 +162,21 @@ export const SCREENS: readonly ManualScreen[] = [
     caption: 'The Unit Manager console’s Overview: what is waiting, the counts and trends, and the recent activity.',
     alt: 'The Overview page of the Unit Manager console for an invented Unit Instance, with its tiles of counts and its menu of sections.',
   },
+  {
+    id: 'console-modules', file: 'console-modules.jpg',
+    caption: 'The Unit Manager console, Modules: each module on, off, or following what the service chose.',
+    alt: 'The Modules page of the Unit Manager console, listing each module with its On, Off and Follow choices.',
+  },
+  {
+    id: 'invitations', file: 'invitations.jpg',
+    caption: 'Administration, Invitations: a link for one person, and a join code for a formation.',
+    alt: 'The Invitations page with the form to invite one person and the join codes panel beneath it.',
+  },
+  {
+    id: 'demonstration', file: 'demonstration.jpg',
+    caption: 'The Vantage Administrator console, Demonstration: the demonstration instance, the people in it, and the form that adds more.',
+    alt: 'The Demonstration page of the Vantage Administrator console, with the invented instance, the people added to it and their access dates.',
+  },
 ];
 
 export const SCREEN_INDEX: ReadonlyMap<string, ManualScreen> = new Map(SCREENS.map((s) => [s.id, s]));
