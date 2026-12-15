@@ -88,8 +88,10 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 
 ## The service as a whole
 
-- **No dynamic scan.** HawkScan runs on GitHub with the repository's key, but StackHawk refuses it because the plan
-  has expired. _Owner's decision._
+- **The dynamic scan attacks no field inside a request body.** OWASP ZAP scans every API route of the demo build
+  weekly, signed in, and attacks paths, query strings and bodies; the route list does not describe the bodies, so ZAP
+  sends each one empty. Every write checks its body against a schema on the server. See the
+  [dynamic scan record](../security/DYNAMIC_SCAN.md). _Next work: describe the bodies in the route list._
 - **No static analysis while the repository is private.** CodeQL is free only for public repositories, so once the
   repository is private its workflow skips the analysis unless GitHub Code Security is enabled. Every result at
   `c315f2e` is recorded with its reason in the [static analysis register](../security/STATIC_ANALYSIS.md).

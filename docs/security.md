@@ -3,7 +3,8 @@
 What the platform redesign added is assessed control by control in
 [security/REDESIGN_ASSESSMENT.md](security/REDESIGN_ASSESSMENT.md), with its findings. Every result of CodeQL's
 extended security queries is recorded with what was done about it in
-[security/STATIC_ANALYSIS.md](security/STATIC_ANALYSIS.md).
+[security/STATIC_ANALYSIS.md](security/STATIC_ANALYSIS.md), and the weekly OWASP ZAP scan of the API in
+[security/DYNAMIC_SCAN.md](security/DYNAMIC_SCAN.md).
 
 ## Identities and sessions
 
