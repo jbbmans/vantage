@@ -257,6 +257,12 @@ Each part lands as its own pull requests, each with server tests for permissions
 flow, and the full suites run before it is offered. The close-out adds the security assessment, the permissions
 document, the list of what was removed, the limitations, the deployment notes, and a new readiness gate.
 
+**Landed first: the permissions document** (`docs/security/PERMISSIONS.md`). Drawn from the three catalogues and the
+privileged route inventory by `scripts/permissions-doc.ts`: every permission with what each starting role, Unit Instance
+role and platform role holds, the rules that hold whatever the role, Vantage access, and all 152 privileged routes with
+who may call each, whether it asks the person to confirm it is them, and what it writes to the trail. A test fails while
+the document differs from what the code draws.
+
 ## Order
 
 1. JEPES and FITREP writing.
