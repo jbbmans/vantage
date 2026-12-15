@@ -71,7 +71,7 @@ test('the Unit Manager console lists its pages under categories, and a phone sho
 
   const sections = page.getByRole('navigation', { name: 'Sections' });
   const listed: Array<[string, string[]]> = [
-    ['People and units', ['People', 'Units and teams', 'Billets', 'Unit roles']],
+    ['People and units', ['People', 'Invitations', 'Units and teams', 'Billets', 'Unit roles']],
     ['Work', ['Work and reports', 'Duty', 'Training', 'Error reports', 'Case guidance']],
     ['Configuration', ['Settings', 'Announcements', 'Branding', 'Modules', 'Dashboard layout']],
     ['Data', ['Imports and exports', 'Personnel feed', 'Retention']],

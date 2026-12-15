@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, ArrowLeftRight, Blocks, BookCheck, LayoutDashboard, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, Palette, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Archive, ArrowLeftRight, Blocks, BookCheck, LayoutDashboard, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, Palette, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, UserPlus, Users } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, inCategory, type ConsoleSection } from '@/components/ConsoleFrame';
 import { lazyNamed } from '@/lib/later';
 import { Select } from '@/components/ui/primitives';
@@ -21,7 +21,7 @@ const Sections = {
   Operations: lazyNamed(sections, 'Operations'), Settings: lazyNamed(sections, 'Settings'), Announcements: lazyNamed(sections, 'Announcements'),
 };
 const Config = {
-  UnitsAndTeams: lazyNamed(configuration, 'UnitsAndTeams'), Billets: lazyNamed(configuration, 'Billets'), UnitRoles: lazyNamed(configuration, 'UnitRoles'),
+  UnitsAndTeams: lazyNamed(configuration, 'UnitsAndTeams'), Invitations: lazyNamed(configuration, 'Invitations'), Billets: lazyNamed(configuration, 'Billets'), UnitRoles: lazyNamed(configuration, 'UnitRoles'),
   Duty: lazyNamed(configuration, 'Duty'), Training: lazyNamed(configuration, 'Training'), ErrorReportTypes: lazyNamed(configuration, 'ErrorReportTypes'),
   WorkAndReports: lazyNamed(configuration, 'WorkAndReports'), ImportsExports: lazyNamed(configuration, 'ImportsExports'), EnterpriseControlsPanel: lazyNamed(configuration, 'EnterpriseControlsPanel'),
 };
@@ -49,6 +49,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
     { path: '', label: 'Overview', icon: Gauge, title: org.name, lede: 'Your Unit Instance at a glance: its people, units, roster feed, holds and anything waiting on you.', render: () => <Sections.Overview orgId={id} /> },
     ...inCategory('People and units', [
       { path: 'people', label: 'People', icon: Users, title: 'People', lede: 'Everyone in the Unit Instance, the Unit Instance roles they hold, and why each person can do what they can.', render: () => <Sections.People org={org} />, hidden: !(can('org.members') || can('org.owners') || can('org.roles')) },
+      { path: 'invitations', label: 'Invitations', icon: UserPlus, title: 'Invitations', lede: 'Invite someone to a unit by a link that works for seven days, or enroll a formation with one join code.', render: () => <Config.Invitations org={org} />, hidden: !can('org.members') },
       { path: 'units', label: 'Units and teams', icon: Building2, title: 'Units and teams', lede: 'Every unit and team in the Unit Instance, where it sits and who leads it.', render: () => <Config.UnitsAndTeams org={org} /> },
       { path: 'billets', label: 'Billets', icon: ClipboardList, title: 'Billets', lede: 'The billets your units staff, who holds each one, and which are vacant.', render: () => <Config.Billets org={org} /> },
       { path: 'unit-roles', label: 'Unit roles', icon: Shield, title: 'Unit roles', lede: 'The roles in each unit, what they allow there, and who holds them.', render: () => <Config.UnitRoles org={org} />, hidden: !(can('org.roles') || can('org.members') || can('org.owners')) },
@@ -81,7 +82,7 @@ function sectionsFor(org: OrgSummary): ConsoleSection[] {
   ];
 }
 
-const SECTION_PATHS = new Set(['people', 'units', 'billets', 'unit-roles', 'duty', 'training', 'error-reports', 'case-guidance', 'announcements', 'branding', 'modules', 'today', 'work', 'data', 'personnel', 'retention', 'access', 'privacy', 'audit', 'operations', 'settings']);
+const SECTION_PATHS = new Set(['people', 'invitations', 'units', 'billets', 'unit-roles', 'duty', 'training', 'error-reports', 'case-guidance', 'announcements', 'branding', 'modules', 'today', 'work', 'data', 'personnel', 'retention', 'access', 'privacy', 'audit', 'operations', 'settings']);
 const STORE = 'vantage.console.org';
 
 function OrgConsole({ identity }: { identity: Identity }) {

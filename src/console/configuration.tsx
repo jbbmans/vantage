@@ -5,6 +5,7 @@
  */
 
 export { UnitsAndTeams } from './config/UnitsAndTeams';
+export { Invitations } from './config/Invitations';
 export { Billets } from './config/Billets';
 export { UnitRoles } from './config/UnitRoles';
 export { Duty } from './config/Duty';

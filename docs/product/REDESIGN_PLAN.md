@@ -229,8 +229,9 @@ each now has a surface of its own (`shared/usageSurfaces.ts`), to be read after 
 **Decided** (ADR-0081): nothing is removed. The unit administration pages become one component each, shown in the
 console and on the unit's pages; Statistics folds into Analysis as "By month"; Goals and the career plan stay, each
 pointing to the other; Correspondence and the résumé form stay; the writing page is "Write a JEPES or FITREP report".
-**Done:** the words and the two sentences; Statistics as Analysis's By month view; one roles component and one units
-component, each shared by a unit's page and the console. **Next:** invitations and join codes, then the access log.
+**Done:** the words and the two sentences; Statistics as Analysis's By month view; one roles component, one units
+component and one for invitations and join codes, each shared by a unit's page and the console. **Next:** the access
+log.
 
 ### 6. The manual
 

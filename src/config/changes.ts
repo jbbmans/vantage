@@ -8,6 +8,13 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-15',
+    title: 'Invite people from the console',
+    items: [
+      'The Unit Manager console has an Invitations page: choose a unit, then send a named invitation or make a join code for a formation, exactly as a unit leader does on the unit’s own Invitations page.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     title: 'Units read the same wherever you manage them',
     items: [
       'A unit’s Units page and the console’s Units and teams page now show the same tree, with each unit’s leader, and make, move and archive units and teams in the same way. Both can show only the teams.',

@@ -83,3 +83,30 @@ test('units are one component: a team made on the Units page is in the consoleâ€
   await page.getByRole('alertdialog').or(page.getByRole('dialog')).filter({ hasText: `Archive ${team}?` }).getByRole('button', { name: 'Archive' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Unit archived.' }).first()).toBeVisible();
 });
+
+test('invitations are one component: a link made in the console is open on the unitâ€™s own Invitations page', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/invitations');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'Invitations', level: 1 })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Unit' }), 'the console invites to any unit of the Unit Instance').toBeVisible();
+  const last = unique('Invitee');
+  await page.getByLabel('First name').fill('Avery');
+  await page.getByLabel('Last name').fill(last);
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await expect(page.locator('[data-invite-url]').first()).toContainText('/invite?token=');
+  await expect(page.getByRole('table', { name: 'Open invitations' }).getByRole('row').filter({ hasText: last })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Create join code' }), 'join codes come with it').toBeVisible();
+  await axe(page, '/console/G8/invitations');
+
+  await page.goto('/team/invitations');
+  const row = page.getByRole('table', { name: 'Open invitations' }).getByRole('row').filter({ hasText: last });
+  await expect(row).toHaveCount(1);
+  // Put back as found: revoked where a unit leader would.
+  const revoked = page.waitForResponse((r) => r.url().includes('/api/org/invites/') && r.request().method() === 'DELETE');
+  await row.getByRole('button', { name: 'Revoke' }).click();
+  expect((await revoked).status()).toBe(200);
+  // A link that can no longer be used stays listed until it would have expired, marked so.
+  await expect(row.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+  await expect(row.getByText('Used', { exact: true })).toBeVisible();
+});
