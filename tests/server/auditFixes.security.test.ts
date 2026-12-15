@@ -102,6 +102,8 @@ test('the email sanitizer and its text rendering answer in linear time', () => {
     assert.ok(performance.now() - started < 1500, `${html.slice(0, 8)}… took ${Math.round(performance.now() - started)} ms`);
   }
   assert.equal(htmlToText('<p>Before</p><script>steal()</script><style>p{}</style><p>After &amp; more<br>next</p>'), 'Before\n\nAfter & more\nnext');
+  // Decoded once: a message that spells out an entity keeps it, rather than turning it into the character.
+  assert.equal(htmlToText('<p>Type &amp;lt;b&amp;gt; for bold, &amp;amp; for an ampersand</p>'), 'Type &lt;b&gt; for bold, &amp; for an ampersand');
 });
 
 test('behind Cloudflare the visitor’s address is used, but only when Cloudflare is the peer', () => {

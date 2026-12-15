@@ -116,9 +116,10 @@ export function parseRoster(text: string, maxRows = 200_000): ParseResult {
     if (parsed.length > maxRows) throw badRequest(`That roster has more than ${maxRows.toLocaleString()} rows.`);
     parsed.forEach((entry, i) => {
       const obj = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
-      const lower: Record<string, unknown> = {};
+      // No prototype, so a key named __proto__ is a column like any other, never a source of every field.
+      const lower: Record<string, unknown> = Object.create(null);
       for (const [k, v] of Object.entries(obj)) lower[k.trim().toLowerCase()] = v;
-      take((field) => { for (const name of ALIASES[field]) if (name in lower) return lower[name]; return null; }, i + 1);
+      take((field) => { for (const name of ALIASES[field]) if (Object.hasOwn(lower, name)) return lower[name]; return null; }, i + 1);
     });
     return { rows, rejected };
   }

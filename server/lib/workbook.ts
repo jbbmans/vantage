@@ -182,7 +182,7 @@ export function readWorkbook(buf: Buffer, limits: WorkbookLimits = {}): Workbook
   const notes: string[] = [];
   if ([...parts.keys()].some((n) => /vbaProject\.bin$/i.test(n))) notes.push('This workbook contains macros. Vantage read its cell values and did not open the macro code.');
   if (parts.has('xl/externalLinks/externalLink1.xml') || [...parts.keys()].some((n) => n.startsWith('xl/externalLinks/'))) notes.push('This workbook links to other files. Vantage read only the values saved inside it and followed no link.');
-  if ([...parts.keys()].some((n) => /queryTable|connections\.xml$/i.test(n))) notes.push('This workbook holds a saved data connection. Vantage did not run it.');
+  if ([...parts.keys()].some((n) => /queryTable/i.test(n) || /connections\.xml$/i.test(n))) notes.push('This workbook holds a saved data connection. Vantage did not run it.');
 
   const workbookXml = text('xl/workbook.xml');
   if (!workbookXml) throw new WorkbookError('This file is not an Excel workbook.');

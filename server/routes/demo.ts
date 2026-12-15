@@ -11,6 +11,7 @@ import { buildInventory } from '../services/privacyInventory.ts';
 import { verifyAllCases } from '../services/caseSeal.ts';
 import { createWorkspace, demoStatus, workspaceOf, purgeWorkspace, sampleSheet, type Persona } from '../services/demo.ts';
 import type { DemoGovernance } from '../../shared/api/demo.ts';
+import type { AppContext } from '../context.ts';
 
 export const demoRouter = Router();
 
@@ -63,13 +64,27 @@ demoRouter.post('/reset', requireAuth, wrapOutsideTransaction((req, res) => {
  * governs can still be shown: the privacy inventory is derived from the schema, so it says nothing about any visitor.
  */
 demoRouter.get('/governance', requireAuth, wrap((req, res) => {
-  const inventory = buildInventory(req.ctx);
-  res.json({
-    inventory: { ...inventory, tables: inventory.tables.map((t) => ({ ...t, rows: null })) },
-    caseHistories: verifyAllCases(req.ctx).ok,
-    auditChain: verifyAuditChain(req.ctx).ok,
-  } satisfies DemoGovernance);
+  res.json(demoGovernance(req.ctx));
 }));
+
+/**
+ * The governance page's answer, worked out at most once a minute. Its checks walk every case history and the whole audit
+ * trail, and anyone may start a demo, so working them out for every request would let one visitor keep the server busy.
+ * Nothing in the answer belongs to a visitor, so every visitor shares it.
+ */
+let governance: { ctx: AppContext; at: number; body: DemoGovernance } | null = null;
+export const GOVERNANCE_FRESH_MS = 60_000;
+export function demoGovernance(ctx: AppContext, nowMs = Date.now()): DemoGovernance {
+  if (governance && governance.ctx === ctx && nowMs - governance.at < GOVERNANCE_FRESH_MS) return governance.body;
+  const inventory = buildInventory(ctx);
+  const body = {
+    inventory: { ...inventory, tables: inventory.tables.map((t) => ({ ...t, rows: null })) },
+    caseHistories: verifyAllCases(ctx).ok,
+    auditChain: verifyAuditChain(ctx).ok,
+  } satisfies DemoGovernance;
+  governance = { ctx, at: nowMs, body };
+  return body;
+}
 
 /** The synthetic sheet a section lead can import, to watch a tasker arrive. */
 demoRouter.get('/sample.csv', requireAuth, wrap((_req, res) => {

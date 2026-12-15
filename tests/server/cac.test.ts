@@ -33,6 +33,14 @@ test('a DoD certificate yields its EDIPI, and the identity never comes from the 
   assert.ok(id.policies.includes('2.16.840.1.101.3.2.1.3.13'), 'policy OIDs are read from the DER');
 });
 
+test('a certificate a proxy wrote on one line reads the same with spaces around its breaks, and a run of spaces costs only its length', () => {
+  const oneLine = USER.trim().split('\n').join(' \\n  ');
+  assert.equal(identityFromPem(oneLine, base).edipi, '1234567890');
+  const started = performance.now();
+  assert.throws(() => identityFromPem(`x${' '.repeat(50_000)}x`, base));
+  assert.ok(performance.now() - started < 500, `took ${Math.round(performance.now() - started)} ms`);
+});
+
 test('a certificate whose CN and SAN name different people is refused', () => {
   assert.throws(() => identityFromPem(MISMATCH, base), (e: CacError) => e.code === 'cac_ambiguous');
 });

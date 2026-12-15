@@ -98,6 +98,7 @@ back from its history (**Put back**).
 | The decisions | [ADR-0073](ADR/0073-diagnosis-confidence-actions-and-feedback.md) to [ADR-0082](ADR/0082-the-manual.md) |
 | Every permission, role and privileged route | [PERMISSIONS.md](../security/PERMISSIONS.md) |
 | The security assessment | [REDESIGN_ASSESSMENT.md](../security/REDESIGN_ASSESSMENT.md) |
+| Each static-analysis result and what was done about it | [STATIC_ANALYSIS.md](../security/STATIC_ANALYSIS.md) |
 | What was removed or consolidated | [REMOVED_AND_CONSOLIDATED.md](../product/REMOVED_AND_CONSOLIDATED.md) |
 | What remains | [LIMITATIONS.md](../product/LIMITATIONS.md) |
 | The automated test results | [READINESS_GATE.md](READINESS_GATE.md) |

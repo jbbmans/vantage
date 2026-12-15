@@ -35,7 +35,9 @@ For each change, the server code and its decision record were read for four ques
 checked before it is kept, what is written to the trail, and whether anything crosses from one Unit Instance to
 another. Each answer was checked against the tests that hold it. The repository was searched for personal data. The
 checks recorded in the readiness gate were run on the candidate: the server suite, the browser suite, the type check,
-lint, the build and the dependency audit. CodeQL runs on every pull request on GitHub.
+lint, the build and the dependency audit. CodeQL runs on every pull request on GitHub. Its extended queries found 202
+results on the main branch at `c315f2e`: 7 were fixed, and each of the others is recorded with its reason in
+[STATIC_ANALYSIS.md](STATIC_ANALYSIS.md).
 
 Not done: a dynamic scan (StackHawk refuses the HawkScan job: its plan has expired), a test by a third party, and a review
 on the intended Marine Corps Enterprise Network (MCEN) host.
