@@ -263,6 +263,16 @@ role and platform role holds, the rules that hold whatever the role, Vantage acc
 who may call each, whether it asks the person to confirm it is them, and what it writes to the trail. A test fails while
 the document differs from what the code draws.
 
+**Landed second: the close-out documents.** The security assessment
+([REDESIGN_ASSESSMENT.md](../security/REDESIGN_ASSESSMENT.md)): each control the redesign added, how the
+implementation requirements are held, with the tests that hold them, and five findings, none critical or high. The one
+medium, a real person and command used as sample data in the public repository, was fixed before it (#198); the
+history and the frozen fixtures that still hold them are the owner's decision. What was removed and consolidated
+([REMOVED_AND_CONSOLIDATED.md](REMOVED_AND_CONSOLIDATED.md)): nothing removed, five functions consolidated, three
+names settled. What remains ([LIMITATIONS.md](LIMITATIONS.md)), each marked by design, owner's decision or next work.
+The deployment and handoff notes ([HANDOFF.md](../engineering/HANDOFF.md)): the merge order, the five migrations,
+what to do after an upgrade, and how to keep the documents true. Next: the readiness gate.
+
 ## Order
 
 1. JEPES and FITREP writing.
@@ -280,7 +290,9 @@ This is several weeks of work, not one sitting. Each step is usable when it merg
 - **Scope.** The consoles hold 44 working sections. The new frame moves them without rewriting what they do.
 - **Publish and restore** touch every setting. The registry lands first, with tests, before any page is redrawn.
 - **AI on MCEN.** Whether the gateway may be used for evaluation text is a policy answer this plan does not assume.
-- **Demo isolation** rests on a separate database. Any design that puts demo rows beside real ones is refused.
+- **Demo isolation** rested on a separate database. The owner decided otherwise (ADR-0076): a demonstration instance
+  is a Unit Instance on the service, kept apart by the wall between Unit Instances, and the separate public
+  demonstration stays for people outside the organization (security assessment, RA-2).
 - **Branding** is bounded so that no administrator can break contrast or inject markup.
 
 ## Still to decide
