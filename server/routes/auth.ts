@@ -24,6 +24,7 @@ import { RESET_SUBJECT, resetMessage } from '../services/mailMessages.ts';
 import { newId, now } from '../lib/ids.ts';
 import { claimUnit, addMember, guardSelfReach, mayCarryRole } from '../services/org.ts';
 import { scopeFor, seatedOrgRole } from '../authz/scope.ts';
+import { teamConsoleUnits } from '../../shared/teamConsole.ts';
 import { slug } from '../lib/ids.ts';
 import type { Request, Response } from 'express';
 import type { AppContext } from '../context.ts';
@@ -68,10 +69,11 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
   if (!faces.has('app') && (faces.has('console') || faces.has('admin'))) {
     const staff = Boolean(ctx.db.prepare('SELECT 1 FROM platform_roles WHERE user_id = ? LIMIT 1').get(user.id));
     const orgRole = Boolean(ctx.db.prepare(`SELECT 1 FROM org_roles r WHERE r.user_id = ? AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} LIMIT 1`).get(user.id, now()));
-    const allowed = (faces.has('admin') && staff) || (faces.has('console') && orgRole);
+    const teamLead = faces.has('console') && ctx.config.accessMode !== 'demo' && teamConsoleUnits(scopeFor(ctx, user)).length > 0;
+    const allowed = (faces.has('admin') && staff) || (faces.has('console') && (orgRole || teamLead));
     if (!allowed) {
       audit(ctx, { actor_id: user.id, action: 'console_sign_in_refused', ip: clientIp(req), detail: method });
-      throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit Manager console is for the people who run a Unit Instance on Vantage. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
+      throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
     }
   }
   assertStaffSignInFactor(ctx, user.id, method, action);

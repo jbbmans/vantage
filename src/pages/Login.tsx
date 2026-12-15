@@ -32,7 +32,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
 
   const heading: Record<Mode, [string, string, string]> = {
     login: variant === 'admin' ? ['Vantage Administrator console', 'Sign in', 'For Vantage staff. Commands sign in to the app or their Unit Manager console.']
-      : owners ? ['Unit Manager console', 'Sign in', 'For the people who run a Unit Instance on Vantage. Everyone else signs in to the app.'] : ['Welcome back', 'Sign in', 'Continue to your Vantage workspace.'],
+      : owners ? ['Unit Manager console', 'Sign in', 'For authorized Unit Instance managers and Fire Team Leaders. Everyone else signs in to the app.'] : ['Welcome back', 'Sign in', 'Continue to your Vantage workspace.'],
     mfa: ['Secure sign-in', 'Second step', 'Enter the six-digit code from your authenticator app, or a recovery code.'],
     setup: ['First launch', 'Set up Vantage', 'Create the first Lead Vantage Administrator account and the first Unit Instance. This only happens once.'],
     register: ['Join Vantage', 'Create your account', 'Then join your unit with a join code or invitation from your leader.'],

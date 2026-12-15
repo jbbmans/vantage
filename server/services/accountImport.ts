@@ -11,6 +11,8 @@ import { audit } from './audit.ts';
 import { isPlainEmail } from '../../shared/emailAddress.ts';
 import type { AccountImport, AccountPlan, PlannedAccount } from '../../shared/api/orgs.ts';
 
+import { isFireTeamLeaderBillet } from '../../shared/teamConsole.ts';
+
 export const MAX_ACCOUNT_ROWS = 500;
 
 type Field = 'rank' | 'first_name' | 'last_name' | 'command' | 'team' | 'username' | 'email' | 'password' | 'role' | 'billet';
@@ -143,7 +145,10 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
     const rankId = rankFor(ctx, v.rank);
     if (v.rank && !rankId) warnings.push(`“${v.rank}” is not a rank Vantage knows, so none is set.`);
 
-    const role = roleFor(v.role);
+    const inferredLeader = !v.role && Boolean(v.team) && isFireTeamLeaderBillet(v.billet);
+    const role = roleFor(inferredLeader ? 'Fire Team Leader' : v.role);
+    if (inferredLeader) warnings.push('Fire Team Leader role proposed from billet; the approved import grants it only in the named team, subject to normal authorization checks.');
+    if (isFireTeamLeaderBillet(v.billet) && (!v.team || !role || !['fire-team-leader', 'snco', 'sncoic'].includes(role.key))) warnings.push('Fire Team Leader billet requires a named team and a matching leadership role before team console access is available.');
     if (!role) problems.push(`“${v.role}” is not a role. Use one of: ${ROLE_TEMPLATE.filter((r) => !r.owner).map((r) => r.name).join(', ')}.`);
     else if (role.key === 'unit-leader') problems.push('Unit Leader goes with ownership of the unit and cannot be imported.');
 
@@ -163,7 +168,7 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
       line, username, name: `${v.last_name}, ${v.first_name}`.trim(), rank_id: rankId, email, command, team,
       role: role?.label || v.role, billet: v.billet || null,
       status: problems.length ? 'error' : exists ? 'exists' : 'create',
-      problems, warnings: exists && !problems.length ? ['An account with this username already exists; it is left as it is. Invite its owner with a join code instead.'] : warnings,
+      problems, warnings: exists && !problems.length ? [...warnings, 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.'] : warnings,
       generated_password: !v.password,
     });
   }
@@ -267,7 +272,7 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
       if (teamId) addMember(ctx, id, teamId, { invitedBy: actor.id, primary: !commandId, billet: a.billet, reason: 'account_import' });
       if (!commandId && !teamId) addMember(ctx, id, rootId, { invitedBy: actor.id, primary: true, billet: a.billet, reason: 'account_import' });
       if (unitId) {
-        const role = roleFor(v.role);
+        const role = roleFor(a.role);
         const unitRole = role && role.key !== 'marine'
           ? ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ?').get(`${unitId}:${role.key}`.slice(0, 120)) as { id: string; name: string; permissions: number } | undefined
           : undefined;
