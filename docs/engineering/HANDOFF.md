@@ -19,8 +19,8 @@ before it is in.
 | 5 | #200 | This handoff, the security assessment, the removed and consolidated features, and the limitations. |
 | 6 | The readiness gate's pull request | The gate run on the candidate, with its test results. |
 
-Two checks fail on these pull requests by design. **Commit identity** fails because the commits are made as Claude
-(noreply@anthropic.com); to put them under your own name before merging, run
+Two checks fail on these pull requests by design. **Commit identity** fails because the commits are not made under
+the repository owner's name; to put them under your own name before merging, run
 `git rebase origin/main --exec "git commit --amend --reset-author --no-edit"` on the branch, then
 `git push --force-with-lease`. **HawkScan** fails because there is no StackHawk key for this environment.
 
