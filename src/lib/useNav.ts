@@ -3,6 +3,7 @@ import { FOOTER, GROUPS, HEADER_PAGES, HOME, type NavGroup, type NavPage, type R
 import { teamSections, type TeamSection } from '@/lib/teamAccess';
 import { useIdentity } from '@/lib/queries';
 import { useView } from '@/lib/view';
+import { teamConsoleUnits } from '../../shared/teamConsole';
 import { MENU_GROUP_IDS, modulesOffFor, type MenuGroupId, type ModuleId } from '../../shared/modules';
 
 /** The modules left out for this person (ADR-0079): their own Unit Instance's choice where it made one, else the service's. */
@@ -37,7 +38,7 @@ export function useNav(): { groups: NavGroup[]; footer: NavPage[]; visibleNav: N
     if (when.notDemo && identity?.demo) return false;
     if (when.demo && !identity?.demo) return false;
     if (when.unit && !identity?.views?.length) return false;
-    if (when.orgRole && !identity?.orgs?.some((o) => o.status === 'active' && o.permissions.includes('org.view'))) return false;
+    if (when.orgRole && !(identity && (identity.orgs.some((o) => o.status === 'active' && o.permissions.includes('org.view')) || teamConsoleUnits(identity).length))) return false;
     if (when.staff && !identity?.platform?.roles.length) return false;
     if (when.maradmins && !identity?.instance.maradminsEnabled) return false;
     if (when.team && !teams.has(when.team)) return false;
@@ -48,8 +49,8 @@ export function useNav(): { groups: NavGroup[]; footer: NavPage[]; visibleNav: N
   const groups = useMemo(() => {
     const place = placeIn(order);
     return [...GROUPS].sort((a, b) => place(a) - place(b))
-      .filter((g) => allowed(g.when)).map((g) => ({ ...g, pages: g.pages.filter((p) => allowed(p.when)) })).filter((g) => g.pages.length);
-  }, [allowed, order]);
+      .filter((g) => allowed(g.when)).map((g) => ({ ...g, pages: g.pages.filter((p) => allowed(p.when)).map((p) => p.to === '/console' && identity && !identity.orgs.some((o) => o.status === 'active' && o.permissions.includes('org.view')) ? { ...p, label: 'Team console', hint: 'Manage your assigned fire team' } : p) })).filter((g) => g.pages.length);
+  }, [allowed, order, identity]);
   const footer = useMemo(() => FOOTER.filter((p) => allowed(p.when)), [allowed]);
   const header = useMemo(() => HEADER_PAGES.filter((p) => allowed(p.when)), [allowed]);
   /** Every page offered, titled with its group where the label alone is ambiguous ("Overview"). */

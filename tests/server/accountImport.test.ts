@@ -143,3 +143,11 @@ test('a generated passphrase draws each word and its digits uniformly: every dra
   assert.equal(new Set(PASSPHRASE_WORDS).size, PASSPHRASE_WORDS.length);
   for (let i = 0; i < 50; i++) assert.match(passphrase(), /^[a-z]+-[a-z]+-[a-z]+-[1-9]\d{3}$/);
 });
+
+test('a named team leader with a blank role gets a visible proposed team role', async () => {
+  const sample = 'Rank,First Name,Last Name,Command,Team,Username,Role,Billet\nCpl,Team,Leader,Test Command,Alpha Cell,lead.preview,,Fire Team Leader';
+  const r = await app.call('POST', '/api/orgs/G8/accounts/import', { token: op.token, raw: Buffer.from(sample), headers: csv });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.accounts[0].role, 'Fire Team Leader');
+  assert.match(r.body.accounts[0].warnings.join(' '), /proposed from billet/);
+});

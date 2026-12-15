@@ -10,6 +10,8 @@ import type { OrgSummary } from '@/lib/tenancy';
 import { remaining } from '@/lib/tenancy';
 import { ORG_ROLES, type OrgPermission } from '../../shared/permissions';
 import Overview from './home';
+import { teamConsoleUnits } from '../../shared/teamConsole';
+import TeamConsole from './TeamConsole';
 
 // The home draws with the console; every other page loads its code when it is opened (ConsoleFrame shows a placeholder).
 const sections = () => import('./sections');
@@ -114,7 +116,7 @@ function OrgConsole({ identity }: { identity: Identity }) {
       headerLabel={<>{current.name} · {roleLabel}{current.expiresAt ? ` until ${new Date(current.expiresAt).toLocaleDateString()}` : ''}</>}
       sections={sectionsFor(current)}
       prefix={`/${current.id}`}
-      context={switcher}
+      context={<>{switcher}{teamConsoleUnits(identity).length > 0 && <button type="button" onClick={() => navigate('/_team')} className="nav-item w-full">Open Team console</button>}</>}
       banner={<>
         {access && <p className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-ink lg:px-8">You hold Vantage access into a Unit Instance, ending {remaining(identity.vantageAccess[0].expiresAt)}. <a className="link" href={adminHref('/access')}>Manage it</a></p>}
         {/* The service's announcements and this Unit Instance's own (ADR-0053). */}
@@ -126,6 +128,14 @@ function OrgConsole({ identity }: { identity: Identity }) {
   );
 }
 
+function ConsoleChoice({ identity }: { identity: Identity }) {
+  const location = useLocation();
+  const teams = teamConsoleUnits(identity);
+  const isTeam = location.pathname === '/_team' || location.pathname.startsWith('/_team/');
+  if (isTeam || !consoleOrgs(identity).length) return <TeamConsole identity={identity} teams={identity.demo ? [] : teams} hasInstanceConsole={consoleOrgs(identity).length > 0} />;
+  return <OrgConsole identity={identity} />;
+}
+
 export default function ConsoleApp() {
   return (
     <ConsoleFrame
@@ -134,10 +144,10 @@ export default function ConsoleApp() {
       documentTitle="Unit Manager console · Vantage"
       loaderLabel="Opening the Unit Manager console…"
       variant="console"
-      admits={(identity) => consoleOrgs(identity).length > 0}
-      denied={{ title: 'This is the Unit Manager console', description: 'It is for the Unit Managers, Records Officers and Unit Auditors of a Unit Instance on Vantage. Your work is in the app; your leader can tell you who your Unit Managers are.' }}
+      admits={(identity) => consoleOrgs(identity).length > 0 || (!identity.demo && teamConsoleUnits(identity).length > 0)}
+      denied={{ title: 'This is the Unit Manager console', description: 'It is for authorized Unit Instance roles and Fire Team Leaders. Your work is in the app; your leader can tell you who your Unit Managers are.' }}
     >
-      {(identity) => <OrgConsole identity={identity} />}
+      {(identity) => <ConsoleChoice identity={identity} />}
     </ConsoleFrame>
   );
 }
