@@ -2,9 +2,10 @@ import { type ReactNode } from 'react';
 import { Field, Select, NumberInput, Switch } from '@/components/ui/primitives';
 import { fitnessClass } from '../../../shared/jepes';
 import { MARK_NAMES } from '../../../shared/jepesEstimate';
-import { RIFLE_QUALS, MCMAP_BELTS, DEGREES, PME_STATUS } from '../../../shared/constants';
+import { MCMAP_BELTS, DEGREES, PME_STATUS } from '../../../shared/constants';
 import { humanize } from '@/lib/utils';
 import { INSTRUCTOR_BELTS } from './common';
+import { ArqFields } from './ArqFields';
 import type { useReadinessPage } from './useReadinessPage';
 
 type Props = Pick<ReturnType<typeof useReadinessPage>, 'form' | 'set' | 'bonuses' | 'est'>;
@@ -25,8 +26,7 @@ export function JepesFigures({ form, set, bonuses, est }: Props) {
   return (
     <div className="space-y-4">
       {group('Warfighting', <>
-        {num('rifle_score', 'Rifle score', '0 to 350, as MOL lists it', 'Not entered')}
-        <Field label="Rifle qualification"><Select value={form.rifle_qual || ''} onValueChange={set('rifle_qual')} options={RIFLE_QUALS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
+        <ArqFields form={form} set={set} />
         <Field label="MCMAP belt"><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
         {INSTRUCTOR_BELTS.has(form.mcmap_belt) && <div className="col-span-2 sm:col-span-3">{flag('mcmap_instructor', `Certified Martial Arts Instructor at ${form.mcmap_belt} belt`)}</div>}
       </>)}

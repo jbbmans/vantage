@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { canonical, versioned } from '../../shared/versioned.ts';
 import {
-  JEPES_BONUS, JEPES_MCMAP_TABLES, JEPES_MENTAL_AGILITY, JEPES_SCORE_TABLES, JEPES_TABLES, JEPES_WORKSHEET, MCMAP_CODES, SCORE_SCALE,
+  JEPES_ARQ_TABLE, JEPES_BONUS, JEPES_MCMAP_TABLES, JEPES_MENTAL_AGILITY, JEPES_SCORE_TABLES, JEPES_TABLES, JEPES_WORKSHEET, MCMAP_CODES, SCORE_SCALE,
 } from '../../shared/jepesTables.ts';
-import { JEPES_READINESS_COLUMNS, estimateJepes, formatMark, jepesGrade, jepesLevers, mcmapCode, openReason, roundHalfUp, totalArithmetic, type JepesEstimate } from '../../shared/jepesEstimate.ts';
+import { JEPES_READINESS_COLUMNS, arqClassRange, arqQualification, arqValue, estimateJepes, rifleClassFor, formatMark, jepesGrade, jepesLevers, mcmapCode, openReason, roundHalfUp, totalArithmetic, type JepesEstimate } from '../../shared/jepesEstimate.ts';
 import { readinessSchema } from '../../shared/schemas.ts';
 import { READINESS_COLUMNS } from '../../shared/recordTransfer.ts';
 import { startApp, enroll, type TestApp } from './helpers.ts';
@@ -24,6 +24,8 @@ const exact = (n: number) => ({ low: n, high: n });
 /** Each released version as it was released. Changing one is refused here: a change is a new version, never an edit. */
 const RELEASED: Record<string, string> = {
   'mco-1616.1-tables-3-4': 'dfadc93b8919e17a282f95e570462185e522bd64b33ef70ec82407e73680a11c',
+  'mco-1616.1-tables-3-4-arq': '54bbc6e2defe9336cba08f42de12ddfeb72ee05caffb56ce87a688888495476e',
+  'arq-jepes-v27aug21': '70b2af0e3bb067f277de760a3fdc17625c43bc3feb01af4c330a9072114ff599',
   'mco-1616.1-tables-1-2': 'c18526dc453741464b5cf9945362da9acb352a51e6e7e9bf101b90b514a75da1',
   'mco-1616.1-worksheet': 'f899676c00d2cd1990d78493004d93327d2705a766a5f35385d78f2a884adab2',
   'mco-1616.1-line-3': 'f26b0b79ec7a7f1fadc70a1eb0686967159fc7f6b293a769d8aff7b77872d646',
@@ -50,7 +52,7 @@ test('a versioned table is frozen, dated in order, cited, and picks the version 
     assert.ok(Object.isFrozen(table.versions));
     for (const v of table.versions) {
       assert.ok(Object.isFrozen(v) && Object.isFrozen(v.data) && Object.isFrozen(v.cites), `${v.id} is frozen`);
-      assert.ok(v.cites.every((c) => c.url.startsWith('https://www.marines.mil/')), `${v.id} cites the published source`);
+      assert.ok(v.cites.every((c) => /^https:\/\/www\.([a-z]+\.)?marines\.mil\//.test(c.url)), `${v.id} cites the published source, on a marines.mil site`);
     }
   }
   const rows = JEPES_SCORE_TABLES.versions[0].data.lcpl.pft;
@@ -68,6 +70,12 @@ test('a versioned table is frozen, dated in order, cited, and picks the version 
   assert.equal(JEPES_MENTAL_AGILITY.inForce('2021-07-29')?.id, 'maradmin-367-21');
   assert.equal(JEPES_BONUS.inForce('2021-12-06')?.id, 'mco-1616.1-line-5');
   assert.equal(JEPES_BONUS.inForce(TODAY)?.id, 'maradmin-695-21');
+  // The ARQ replaced the 350-point course on 1 October 2021 (MARADMIN 082/21).
+  assert.equal(JEPES_ARQ_TABLE.inForce('2021-09-30'), null);
+  assert.equal(JEPES_ARQ_TABLE.inForce('2021-10-01')?.id, 'arq-jepes-v27aug21');
+  assert.equal(JEPES_SCORE_TABLES.inForce('2021-09-30')?.id, 'mco-1616.1-tables-3-4');
+  assert.equal(JEPES_SCORE_TABLES.inForce(TODAY)?.id, 'mco-1616.1-tables-3-4-arq');
+  assert.deepEqual(JEPES_SCORE_TABLES.versions[1].data, JEPES_SCORE_TABLES.versions[0].data, 'the numbers did not change, only the note on the rifle');
   assert.throws(() => JEPES_BONUS.inForce('24 Nov 2026'), /YYYY-MM-DD/);
   assert.throws(() => estimateJepes({}, { on: '2021-01-31' }), /JEPES began on 2021-02-01/);
 });
@@ -119,7 +127,7 @@ test('Tables 1 and 2 read the MCTFS belt codes, and a belt above a table takes i
 
 /** A Lance Corporal's figures, worked below by hand. */
 const LCPL = {
-  rank_grade: 'E-3', rifle_score: 310, mcmap_belt: 'Grey', pft_score: 250, cft_score: 280,
+  rank_grade: 'E-3', rifle_destroys: 30, rifle_drills: 2, mcmap_belt: 'Grey', pft_score: 250, cft_score: 280,
   ceus: 25, degree: 'associate', courses_in_service: 2, courses_in_grade: 3, mos_qual_points: 30,
   cmd_mos: 4.2, cmd_leadership: 4.0, cmd_character: 4.4, recruiting_referrals: 1,
 };
@@ -129,10 +137,10 @@ test('a Lance Corporal worked through the worksheet line by line', () => {
   assert.equal(est.grade, 'lcpl');
   assert.ok(est.applies && est.exact);
   assert.deepEqual(est.blanks, []);
-  // Line 1: rifle 310 is 55 on Table 3; Grey is 67 on Table 1; 122 x 1.25 = 152.5, rounded up to 153.
-  assert.deepEqual([line(est, 'rifle_score').value, line(est, 'mcmap_belt').value], [exact(55), exact(67)]);
-  assert.deepEqual(pillar(est, 'warfighting').points, exact(153));
-  assert.equal(pillar(est, 'warfighting').arithmetic, 'Line 1c: 55 + 67 = 122. Line 1d: 122 × 1.25 = 152.5, rounded to 153.');
+  // Line 1: 30 destroys with 2 drill types is 56 on the ARQ table; Grey is 67 on Table 1; 123 x 1.25 = 153.75, 154.
+  assert.deepEqual([line(est, 'rifle_destroys').value, line(est, 'mcmap_belt').value], [exact(56), exact(67)]);
+  assert.deepEqual(pillar(est, 'warfighting').points, exact(154));
+  assert.equal(pillar(est, 'warfighting').arithmetic, 'Line 1c: 56 + 67 = 123. Line 1d: 123 × 1.25 = 153.75, rounded to 154.');
   // Line 2: PFT 250 is 59, CFT 280 is 69; 128 x 1.25 = 160.
   assert.deepEqual(pillar(est, 'physical').points, exact(160));
   // Line 3 under MARADMIN 367/21: MarineNet 25, one associate 10, two courses in service 10, three in grade 15, MOS
@@ -145,22 +153,23 @@ test('a Lance Corporal worked through the worksheet line by line', () => {
   // Line 5: one referral who enlisted, 20.
   assert.deepEqual(pillar(est, 'bonus').points, exact(20));
   // Line 6a: 153 + 160 + 113 + 210 + 20.
-  assert.deepEqual(est.total, exact(656));
-  assert.equal(totalArithmetic(est), 'Line 6a: 153 + 160 + 113 + 210 + 20 = 656, of 1,000.');
-  assert.match(line(est, 'rifle_score').reason, /Rifle 310 is value 55 on Table 3/);
-  assert.equal(line(est, 'rifle_score').cite.where, 'Appendix B, Table 3, p. B-8');
-  assert.deepEqual(est.versions.map((v) => v.id), ['mco-1616.1-tables-3-4', 'mco-1616.1-tables-1-2', 'mco-1616.1-worksheet', 'maradmin-367-21', 'maradmin-695-21']);
+  assert.deepEqual(est.total, exact(657));
+  assert.equal(totalArithmetic(est), 'Line 6a: 154 + 160 + 113 + 210 + 20 = 657, of 1,000.');
+  assert.equal(line(est, 'rifle_destroys').reason, '30 destroys with 2 drill types is Marksman, value 56 on the ARQ table.');
+  assert.match(line(est, 'rifle_destroys').cite.source, /ARQ Rifle Score, All Ranks E-4 and Below \(v27Aug21\)/);
+  assert.ok(est.versions.some((v) => v.id === 'arq-jepes-v27aug21'), 'the estimate names the ARQ table it read');
+  assert.deepEqual(est.versions.map((v) => v.id), ['mco-1616.1-tables-3-4-arq', 'mco-1616.1-tables-1-2', 'mco-1616.1-worksheet', 'maradmin-367-21', 'maradmin-695-21', 'arq-jepes-v27aug21']);
 });
 
 test('a Corporal worked through the worksheet, with the bonus held to 100', () => {
   const est = estimateJepes({
-    rank_grade: 'E-4', rifle_score: 300, mcmap_belt: 'Brown', pft_score: 265, cft_score: 290,
+    rank_grade: 'E-4', rifle_destroys: 16, rifle_drills: 2, mcmap_belt: 'Brown', pft_score: 265, cft_score: 290,
     ceus: 40, degree: 'bachelor', courses_in_service: 5, courses_in_grade: 1, mos_qual_points: 70,
     cmd_mos: 4.5, cmd_leadership: 4.3, cmd_character: 4.6,
     bonus_security_forces: 1, bonus_reserve_affiliation: 1, recruiting_referrals: 1,
   }, { on: TODAY });
   assert.equal(est.grade, 'cpl');
-  // Line 1: rifle 300 is 23 on Table 4, Brown is 83 on Table 2; 106 x 1.25 = 132.5, rounded up to 133.
+  // Line 1: 16 destroys with 2 drill types is 23 on the ARQ table, Brown is 83 on Table 2; 106 x 1.25 = 132.5, so 133.
   assert.deepEqual(pillar(est, 'warfighting').points, exact(133));
   // Line 2: PFT 265 is 68, CFT 290 is 74; 142 x 1.25 = 177.5, rounded up to 178.
   assert.deepEqual(pillar(est, 'physical').points, exact(178));
@@ -178,7 +187,10 @@ test('a Corporal worked through the worksheet, with the bonus held to 100', () =
 });
 
 test('before MARADMIN 367/21 the order’s own Mental Agility applies, and before the reserve message there is no affiliation bonus', () => {
-  const est = estimateJepes(LCPL, { on: '2021-03-01' });
+  const est = estimateJepes({ ...LCPL, rifle_score: 310 }, { on: '2021-03-01' });
+  // Before the ARQ, the rifle line reads the 0 to 350 score: 310 is 55 on Table 3, and Line 1 is 153.
+  assert.deepEqual(line(est, 'rifle_score').value, exact(55));
+  assert.ok(!est.versions.some((v) => v.id === 'arq-jepes-v27aug21'), 'no ARQ table before 1 October 2021');
   // MarineNet 25, one associate 20, two courses in service 20, three in grade 30; no MOS qualification line yet.
   assert.deepEqual(pillar(est, 'mental').lines.map((l) => [l.key, l.value.low]), [['ceus', 25], ['degree', 20], ['courses_in_service', 20], ['courses_in_grade', 30]]);
   // 95 x 1.25 = 118.75, rounded to 119.
@@ -199,13 +211,13 @@ test('the reserve affiliation incentive is for an eligible Corporal: 50 at E-4, 
   assert.deepEqual(at().value, { low: 0, high: 50 });
   assert.match(at().reason, /0 to 50 until your rank is set/);
   // The Lance Corporal's 656 is the same whether or not the switch was left on.
-  assert.deepEqual(estimateJepes({ ...LCPL, bonus_reserve_affiliation: 1 }, { on: TODAY }).total, exact(656));
+  assert.deepEqual(estimateJepes({ ...LCPL, bonus_reserve_affiliation: 1 }, { on: TODAY }).total, exact(657));
 });
 
 test('rounding is half up, as the order says 200.5 is 201, and every cap holds', () => {
   assert.deepEqual([roundHalfUp(200.5), roundHalfUp(200.49), roundHalfUp(152.5), roundHalfUp(605 / 3), roundHalfUp(122 * 1.25)], [201, 200, 153, 202, 153]);
   const most = estimateJepes({
-    rank_grade: 'E-3', rifle_score: 350, mcmap_belt: 'Black 3rd', pft_score: 300, cft_score: 300,
+    rank_grade: 'E-3', rifle_destroys: 50, rifle_drills: 3, mcmap_belt: 'Black 3rd', pft_score: 300, cft_score: 300,
     ceus: 400, degree: 'master', courses_in_service: 99, courses_in_grade: 99, mos_qual_points: 100,
     cmd_mos: 5, cmd_leadership: 5, cmd_character: 5,
     bonus_di_school: 1, bonus_recruiter_school: 1, bonus_msg_school: 1, bonus_security_forces: 1, recruiting_referrals: 9,
@@ -224,7 +236,7 @@ test('a blank figure is its line’s whole range, a missing rank reads both tabl
   assert.ok(!blank.exact);
   // Every line open: 250 + 250 + (40 + 20 + 20 + 100) x 1.25 + 250, with no degree and no bonus.
   assert.deepEqual(blank.total, { low: 0, high: 975 });
-  assert.deepEqual(blank.blanks.sort(), ['ceus', 'cft_score', 'cmd_character', 'cmd_leadership', 'cmd_mos', 'courses_in_grade', 'courses_in_service', 'mcmap_belt', 'mos_qual_points', 'pft_score', 'rifle_score']);
+  assert.deepEqual(blank.blanks.sort(), ['ceus', 'cft_score', 'cmd_character', 'cmd_leadership', 'cmd_mos', 'courses_in_grade', 'courses_in_service', 'mcmap_belt', 'mos_qual_points', 'pft_score', 'rifle_destroys', 'rifle_drills']);
   assert.match(totalArithmetic(blank), /0 to 975 of 1,000 until the blank figures are entered/);
   // With every figure entered and no rank, what is left open is the rank, and the words say so.
   const { rank_grade: _rank, ...unranked } = LCPL;
@@ -235,7 +247,9 @@ test('a blank figure is its line’s whole range, a missing rank reads both tabl
   assert.match(totalArithmetic(open), /until your rank is set\.?$/);
   assert.match(pillar(open, 'warfighting').arithmetic, /until your rank is set, since the Lance Corporal and Corporal tables differ/);
   assert.doesNotMatch(pillar(open, 'warfighting').arithmetic, /every line is entered/);
-  const noRank = line(estimateJepes({ rifle_score: 310 }, { on: TODAY }), 'rifle_score');
+  // One ARQ table for every grade: the rifle needs no rank.
+  assert.deepEqual(line(estimateJepes({ rifle_destroys: 43, rifle_drills: 2 }, { on: TODAY }), 'rifle_destroys').value, exact(94));
+  const noRank = line(estimateJepes({ rifle_score: 310 }, { on: '2021-03-01' }), 'rifle_score');
   assert.deepEqual(noRank.value, { low: 43, high: 55 });
   assert.match(noRank.reason, /55 on Table 3 and 43 on Table 4; your rank picks the table/);
   // Spaces, a stray comma or a blank are nothing typed, never a 0.
@@ -247,7 +261,7 @@ test('a blank figure is its line’s whole range, a missing rank reads both tabl
 });
 
 test('levers: blank figures first, then each step by the points it adds, and each step is the difference of two estimates', () => {
-  const inputs = { rank_grade: 'E-3', rifle_score: 280, mcmap_belt: 'Tan', pft_score: 230, ceus: 10, cmd_mos: 3.8, cmd_leadership: 4.2, cmd_character: 4.0 };
+  const inputs = { rank_grade: 'E-3', rifle_destroys: 15, rifle_drills: 1, mcmap_belt: 'Tan', pft_score: 230, ceus: 10, cmd_mos: 3.8, cmd_leadership: 4.2, cmd_character: 4.0 };
   const levers = jepesLevers(inputs, { on: TODAY });
   const now = estimateJepes(inputs, { on: TODAY }).total.low;
   const order = levers.map((l) => (l.kind === 'data' ? 0 : l.points === null ? 2 : 1));
@@ -262,14 +276,19 @@ test('levers: blank figures first, then each step by the points it adds, and eac
   assert.deepEqual(new Set(levers.filter((l) => l.kind === 'data').map((l) => l.input)), new Set(['cft_score', 'courses_in_grade', 'courses_in_service', 'mos_qual_points']));
   const belt = levers.find((l) => l.id === 'mcmap')!;
   assert.equal(belt.title, 'Advance to Grey belt');
-  // Rifle 280 is 10 on Table 3: (10 + 67) x 1.25 = 96.25 is 96, against (10 + 33) x 1.25 = 53.75, 54.
+  // 15 destroys with 1 drill type is 10: (10 + 67) x 1.25 = 96.25 is 96, against (10 + 33) x 1.25 = 53.75, 54.
   assert.equal(belt.points, 96 - 54, 'Tan 33 to Grey 67 on Table 1');
   assert.equal(levers.find((l) => l.id === 'command-input')!.title, 'Raise your MOS / Mission Accomplishment average from 3.8 to 4.3');
-  // A step that ten more points of score would not move goes to the next score that does.
+  // The table is flat in places: 16 and 17 destroys are still 10, so the step goes to 18, the first that moves the total.
   const rifle = levers.find((l) => l.id === 'rifle')!;
+  assert.equal(rifle.title, 'Raise your ARQ destroys from 15 to 18');
   assert.ok((rifle.points ?? 0) > 0, 'the rifle step adds points');
-  // Below 250 every rifle score is 0, so ten more points moves nothing; the step goes to 250, the first that does.
-  assert.match(jepesLevers({ ...inputs, rifle_score: 200 }, { on: TODAY }).find((l) => l.id === 'rifle')!.title, /from 200 to 250/);
+  assert.equal(levers.find((l) => l.id === 'rifle-drills')!.title, 'Pass 2 drill types on your next ARQ');
+  // Below 15 destroys every ARQ is unqualified, 0; the step goes to 15, the first that counts.
+  assert.match(jepesLevers({ ...inputs, rifle_destroys: 10 }, { on: TODAY }).find((l) => l.id === 'rifle')!.title, /from 10 to 15/);
+  assert.equal(jepesLevers({ ...inputs, rifle_destroys: 50, rifle_drills: 3 }, { on: TODAY }).some((l) => l.id.startsWith('rifle')), false, 'nothing above 100');
+  const blankRifle = jepesLevers({ ...inputs, rifle_destroys: null, rifle_drills: null }, { on: TODAY }).find((l) => l.input === 'rifle_destroys')!;
+  assert.equal(blankRifle.title, 'Enter your ARQ destroys and drill types');
 });
 
 test('command marks read as typed, to the places the Marine gave, and the step never passes 5.0', () => {
@@ -280,6 +299,43 @@ test('command marks read as typed, to the places the Marine gave, and the step n
   assert.match(line(estimateJepes(marks(4.333), { on: TODAY }), 'cmd_mos').reason, /Average 4\.333 × 50 = 216\.65/);
 });
 
+test('the ARQ table: every destroy count from 15 to 50 for each drill type, with its printed rows, and the class by MCO 3574.2M', () => {
+  const t = JEPES_ARQ_TABLE.versions[0].data;
+  for (const k of [1, 2, 3] as const) {
+    assert.equal(t.values[k].length, t.maxDestroys - t.minDestroys + 1, `${k} drill types: one value per destroy count`);
+    for (let i = 1; i < t.values[k].length; i++) assert.ok(t.values[k][i] >= t.values[k][i - 1], `${k} drill types: never falls with more destroys`);
+  }
+  // Rows read straight off the table: (destroys, drill types) value.
+  const rows: Array<[number, number, number, string]> = [
+    [15, 1, 10, 'Marksman'], [25, 1, 16, 'Marksman'], [43, 1, 54, 'Marksman'], [50, 1, 57, 'Marksman'], [30, 2, 56, 'Marksman'], [31, 2, 59, 'Sharpshooter'],
+    [43, 2, 94, 'Sharpshooter'], [50, 2, 94, 'Sharpshooter'], [23, 3, 40, 'Marksman'], [26, 3, 48, 'Marksman'], [30, 3, 57, 'Marksman'],
+    [42, 3, 93, 'Sharpshooter'], [43, 3, 96, 'Expert'], [44, 3, 97, 'Expert'], [48, 3, 100, 'Expert'], [50, 3, 100, 'Expert'],
+  ];
+  for (const [d, k, value, qual] of rows) assert.deepEqual([arqValue(d, k), arqQualification(d, k)], [value, qual], `(${d},${k})`);
+  // (0,0) to (50,0), and (0,1) to (14,3): unqualified, 0.
+  for (const [d, k] of [[0, 0], [50, 0], [14, 1], [14, 3], [0, 3]]) assert.deepEqual([arqValue(d, k), arqQualification(d, k)], [0, 'Unqualified'], `(${d},${k})`);
+  // A class alone spans its rows: Marksman 10 to 57, Sharpshooter 59 to 94, Expert 96 to 100.
+  assert.deepEqual(['Unqualified', 'Marksman', 'Sharpshooter', 'Expert', 'Purple'].map((q) => arqClassRange(q)), [exact(0), { low: 10, high: 57 }, { low: 59, high: 94 }, { low: 96, high: 100 }, null]);
+  assert.deepEqual([rifleClassFor(43, 3), rifleClassFor('31', '2'), rifleClassFor(43, null), rifleClassFor('', 2)], ['Expert', 'Sharpshooter', null, null]);
+
+  const at = (inputs: Record<string, unknown>) => line(estimateJepes({ rank_grade: 'E-3', ...inputs }, { on: TODAY }), 'rifle_destroys');
+  assert.deepEqual(at({ rifle_qual: 'Sharpshooter' }).value, { low: 59, high: 94 }, 'the class alone narrows the line');
+  assert.equal(at({ rifle_qual: 'Sharpshooter' }).entered, false);
+  assert.deepEqual(at({ rifle_destroys: 43 }).value, { low: 0, high: 96 }, 'destroys alone span the drill types');
+  assert.deepEqual(at({ rifle_drills: 2 }).value, { low: 0, high: 94 }, 'drill types alone span the destroys');
+  assert.deepEqual(at({ rifle_destroys: 60, rifle_drills: 5 }).value, exact(100), 'a figure past the table reads its top');
+});
+
+test('saving destroys and drill types sets the class from them, and a class alone stays as entered', async () => {
+  const me = await app.register('arqclass');
+  const put = (body: Record<string, unknown>) => app.call('PUT', '/api/me/readiness', { token: me.token, body });
+  assert.equal((await put({ rifle_qual: 'Expert' })).body.rifle_qual, 'Expert', 'a class alone is the Marine’s word');
+  assert.equal((await put({ rifle_destroys: 33 })).body.rifle_qual, 'Expert', 'one figure is not enough to change it');
+  const both = await put({ rifle_drills: 2, rifle_qual: 'Expert' });
+  assert.deepEqual([both.body.rifle_destroys, both.body.rifle_drills, both.body.rifle_qual], [33, 2, 'Sharpshooter'], 'with both figures the class follows them, whatever was sent');
+  assert.equal((await put({ rifle_drills: 3, rifle_destroys: 43 })).body.rifle_qual, 'Expert');
+});
+
 test('the readiness record, the import columns and the schema carry every figure the estimate reads', () => {
   const shape = Object.keys(readinessSchema.shape);
   const columns = READINESS_COLUMNS.map((c) => c.key);
@@ -287,8 +343,9 @@ test('the readiness record, the import columns and the schema carry every figure
     assert.ok(shape.includes(key), `${key} is saved`);
     assert.ok(columns.includes(key), `${key} is in the spreadsheet columns`);
   }
-  assert.deepEqual(readinessSchema.parse({ rifle_score: '310', mcmap_instructor: true, bonus_msg_school: 0, courses_in_grade: ' ' }), { rifle_score: 310, mcmap_instructor: 1, bonus_msg_school: 0, courses_in_grade: null });
-  for (const bad of [{ rifle_score: 351 }, { rifle_score: 310.5 }, { mos_qual_points: 101 }, { associate_degrees: -1 }, { bonus_di_school: 2 }]) assert.throws(() => readinessSchema.parse(bad), JSON.stringify(bad));
+  assert.deepEqual(readinessSchema.parse({ rifle_destroys: '43', rifle_drills: '2', mcmap_instructor: true, bonus_msg_school: 0, courses_in_grade: ' ' }), { rifle_destroys: 43, rifle_drills: 2, mcmap_instructor: 1, bonus_msg_school: 0, courses_in_grade: null });
+  for (const bad of [{ rifle_destroys: 51 }, { rifle_destroys: 43.5 }, { rifle_drills: 4 }, { rifle_drills: -1 }, { mos_qual_points: 101 }, { associate_degrees: -1 }, { bonus_di_school: 2 }]) assert.throws(() => readinessSchema.parse(bad), JSON.stringify(bad));
+  assert.equal(Object.hasOwn(readinessSchema.shape, 'rifle_score'), false, 'the 0 to 350 score is no longer asked for');
 });
 
 let app: TestApp;
@@ -315,14 +372,16 @@ test('the Marine saves the figures; a leader who sees their readiness reads them
   for (const [key, value] of Object.entries(figures)) assert.equal(saved.body[key], value, key);
   assert.equal(saved.body.rank_grade, 'E-3');
   // The same estimate on the server's figures as on the page.
-  assert.deepEqual(estimateJepes(saved.body, { on: TODAY }).total, exact(656));
-  assert.equal((await app.call('PUT', '/api/me/readiness', { token: marine.token, body: { rifle_score: 351 } })).status, 400);
+  assert.deepEqual(estimateJepes(saved.body, { on: TODAY }).total, exact(657));
+  assert.equal(saved.body.rifle_qual, 'Marksman', 'the class follows from 30 destroys and 2 drill types');
+  assert.equal((await app.call('PUT', '/api/me/readiness', { token: marine.token, body: { rifle_destroys: 51 } })).status, 400);
+  assert.equal((await app.call('PUT', '/api/me/readiness', { token: marine.token, body: { rifle_drills: 4 } })).status, 400);
   assert.equal((await app.call('PUT', '/api/me/readiness', { token: marine.token, body: { bonus_di_school: 'yes' } })).status, 400);
 
   const before = (app.ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'view_readiness' AND actor_id = ? AND subject_id = ?`).get(leader.id, marine.id) as { n: number }).n;
   const read = await app.call('GET', `/api/me/readiness/${marine.id}`, { token: leader.token });
   assert.equal(read.status, 200);
-  assert.equal(read.body.rifle_score, 310);
+  assert.deepEqual([read.body.rifle_destroys, read.body.rifle_drills, read.body.rifle_qual], [30, 2, 'Marksman']);
   assert.equal(read.body.mos_qual_points, 30);
   const after = (app.ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'view_readiness' AND actor_id = ? AND subject_id = ?`).get(leader.id, marine.id) as { n: number }).n;
   assert.equal(after, before + 1, 'a leader’s read is audited');

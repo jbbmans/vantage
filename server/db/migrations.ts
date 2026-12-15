@@ -727,6 +727,24 @@ export const MIGRATIONS: Migration[] = [
     // the previous build.
     run: () => {},
   },
+  {
+    id: 56,
+    name: '056_arq_rifle',
+    // The rifle as the Annual Rifle Qualification scores it: the destroys (0 to 50) and the drill types passed (0 to 3),
+    // which a JEPES estimate reads off the ARQ table. Two columns, each added empty with its range checked; the 0 to 350
+    // score stays as it was and no row is changed. Each is added only while missing, so a rerun does nothing. Rolled
+    // back by restoring the pre-upgrade copy with the previous build.
+    run: (db) => {
+      const have = columnsOf(db, 'readiness');
+      for (const [column, definition] of ARQ_RIFLE_COLUMNS) if (!have.has(column)) db.exec(`ALTER TABLE readiness ADD COLUMN ${column} ${definition}`);
+    },
+  },
+];
+
+/** The readiness columns migration 056 adds, as schema.sql declares them, so a new and an upgraded database match. */
+const ARQ_RIFLE_COLUMNS: ReadonlyArray<readonly [string, string]> = [
+  ['rifle_destroys', 'INTEGER CHECK (rifle_destroys IS NULL OR rifle_destroys BETWEEN 0 AND 50)'],
+  ['rifle_drills', 'INTEGER CHECK (rifle_drills IS NULL OR rifle_drills BETWEEN 0 AND 3)'],
 ];
 
 /** The columns migration 050 adds, as schema.sql declares them, so a new and an upgraded database match. */

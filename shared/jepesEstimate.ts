@@ -1,7 +1,7 @@
 import { MCMAP_BELTS } from './constants.ts';
 import {
-  JEPES_BONUS, JEPES_GRADE_LABEL, JEPES_MCMAP_TABLES, JEPES_MENTAL_AGILITY, JEPES_SCORE_TABLES, JEPES_TABLES, JEPES_WORKSHEET,
-  MCMAP_CODES, SCORE_SCALE, type BonusKey, type JepesGrade, type McmapCode, type McmapRow, type ScoreBand, type ScoreKey,
+  JEPES_ARQ_TABLE, JEPES_BONUS, JEPES_GRADE_LABEL, JEPES_MCMAP_TABLES, JEPES_MENTAL_AGILITY, JEPES_SCORE_TABLES, JEPES_WORKSHEET,
+  MCMAP_CODES, SCORE_SCALE, type ArqTable, type BonusKey, type JepesGrade, type McmapCode, type McmapRow, type ScoreBand, type ScoreKey,
 } from './jepesTables.ts';
 import type { Citation } from './versioned.ts';
 
@@ -58,9 +58,12 @@ export interface JepesEstimate {
 /** The readiness figures the estimate reads, as saved or as typed. */
 export type JepesInputs = Record<string, unknown>;
 
-/** The readiness columns kept for the estimate alone (migration 044), beside the figures readiness already kept. */
+/**
+ * The readiness columns kept for the estimate alone (migrations 044 and 056), beside the figures readiness already kept.
+ * The rifle is an ARQ, its destroys and drill types; the 0 to 350 score it replaced is no longer asked for.
+ */
 export const JEPES_READINESS_COLUMNS = [
-  'rifle_score', 'mcmap_instructor', 'associate_degrees', 'courses_in_service', 'courses_in_grade', 'mos_qual_points',
+  'rifle_destroys', 'rifle_drills', 'mcmap_instructor', 'associate_degrees', 'courses_in_service', 'courses_in_grade', 'mos_qual_points',
   'bonus_di_school', 'bonus_recruiter_school', 'bonus_msg_school', 'bonus_combat_instructor', 'bonus_security_forces',
   'bonus_reserve_affiliation', 'recruiting_referrals',
 ] as const;
@@ -132,6 +135,39 @@ function bandValue(bands: readonly ScoreBand[], score: number): number {
   return bands.find(([lo, hi]) => s >= lo && s <= hi)?.[2] ?? 0;
 }
 
+/** The ARQ table as now published, for reading an ARQ outside an estimate (the class a form shows, say). */
+const ARQ_NOW: ArqTable = JEPES_ARQ_TABLE.versions[JEPES_ARQ_TABLE.versions.length - 1].data;
+const clampWhole = (n: number, max: number) => Math.min(Math.max(Math.floor(n), 0), max);
+
+/** The JEPES value of an ARQ, from its destroys (0 to 50) and drill types passed (0 to 3); unqualified is 0. */
+export function arqValue(destroys: number, drillTypes: number, table: ArqTable = ARQ_NOW): number {
+  const d = clampWhole(destroys, table.maxDestroys);
+  const t = clampWhole(drillTypes, table.maxDrillTypes);
+  if (d < table.minDestroys || t < 1) return 0;
+  return table.values[t as 1 | 2 | 3][d - table.minDestroys];
+}
+
+/** The class an ARQ earns (MCO 3574.2M): the highest whose destroys and drill types were both reached. */
+export function arqQualification(destroys: number, drillTypes: number, table: ArqTable = ARQ_NOW): 'Expert' | 'Sharpshooter' | 'Marksman' | 'Unqualified' {
+  const d = clampWhole(destroys, table.maxDestroys);
+  const t = clampWhole(drillTypes, table.maxDrillTypes);
+  return table.classes.find((c) => d >= c.destroys && t >= c.drillTypes)?.qual ?? 'Unqualified';
+}
+
+/** The values a class spans on the ARQ table, for a Marine who knows the class but not the two figures. */
+export function arqClassRange(qual: string, table: ArqTable = ARQ_NOW): Range | null {
+  const values: number[] = [];
+  for (let t = 0; t <= table.maxDrillTypes; t++) for (let d = 0; d <= table.maxDestroys; d++) if (arqQualification(d, t, table) === qual) values.push(arqValue(d, t, table));
+  return values.length ? span(Math.min(...values), Math.max(...values)) : null;
+}
+
+/** The class two saved ARQ figures give, or null while either is blank: then the class stays as the Marine entered it. */
+export function rifleClassFor(destroys: unknown, drillTypes: unknown): ReturnType<typeof arqQualification> | null {
+  const d = num(destroys);
+  const t = num(drillTypes);
+  return d === null || t === null ? null : arqQualification(d, t);
+}
+
 const TABLE_NAME: Record<JepesGrade, { score: string; mcmap: string; scorePage: string }> = {
   lcpl: { score: 'Table 3', mcmap: 'Table 1', scorePage: 'p. B-8' },
   cpl: { score: 'Table 4', mcmap: 'Table 2', scorePage: 'p. B-9' },
@@ -157,6 +193,8 @@ export function estimateJepes(inputs: JepesInputs = {}, opts: EstimateOptions = 
   const sheet = versionOf(JEPES_WORKSHEET).data;
   const mental = versionOf(JEPES_MENTAL_AGILITY);
   const bonus = versionOf(JEPES_BONUS);
+  // From 1 October 2021 the rifle is an ARQ; before it, the 0 to 350 score Tables 3 and 4 read.
+  const arq = JEPES_ARQ_TABLE.inForce(on);
   const blanks: string[] = [];
   const order = (where: string): Citation => ({ ...scores.cites[0], where });
 
@@ -174,6 +212,42 @@ export function estimateJepes(inputs: JepesInputs = {}, opts: EstimateOptions = 
       ? `${label} ${fmt(score)} is value ${values[0]} on ${TABLE_NAME[grade].score} (${JEPES_GRADE_LABEL[grade]}).`
       : `${label} ${fmt(score)} is value ${values[0]} on Table 3 and ${values[1]} on Table 4; your rank picks the table.`;
     return { key: inputKey, line, label, shown: fmt(score), entered: true, value, max: 100, cite: order(page), reason };
+  };
+
+  // Line 1a. An ARQ is two figures, read together off the ARQ table. With one of them blank the line spans what the
+  // other could be; with both blank, the class if it was entered, or the whole table.
+  const rifleLine = (): JepesLine => {
+    if (!arq) return scoreLine('rifle', 'rifle_score', '1a', 'Rifle');
+    const t = arq.data;
+    const base = { key: 'rifle_destroys', line: '1a', label: 'Rifle (ARQ)', max: 100, cite: arq.cites[0] };
+    const destroysIn = num(inputs.rifle_destroys);
+    const drillsIn = num(inputs.rifle_drills);
+    const d = destroysIn === null ? null : clampWhole(destroysIn, t.maxDestroys);
+    const k = drillsIn === null ? null : clampWhole(drillsIn, t.maxDrillTypes);
+    const types = (n: number) => `${n} drill type${n === 1 ? '' : 's'}`;
+    if (d !== null && k !== null) {
+      const value = arqValue(d, k, t);
+      return { ...base, shown: `${d} destroys, ${types(k)}`, entered: true, value: exact(value), reason: `${d} destroys with ${types(k)} is ${arqQualification(d, k, t)}, value ${value} on the ARQ table.` };
+    }
+    if (d === null) blanks.push('rifle_destroys');
+    if (k === null) blanks.push('rifle_drills');
+    const every = (top: number) => Array.from({ length: top + 1 }, (_, i) => i);
+    const over = (ds: number[], ks: number[]) => {
+      const vs = ds.flatMap((x) => ks.map((y) => arqValue(x, y, t)));
+      return span(Math.min(...vs), Math.max(...vs));
+    };
+    if (d !== null) {
+      const value = over([d], every(t.maxDrillTypes));
+      return { ...base, shown: `${d} destroys`, entered: false, value, reason: `${d} destroys is ${show(value)}, by the drill types passed. Enter those (0 to ${t.maxDrillTypes}) to read one value.` };
+    }
+    if (k !== null) {
+      const value = over(every(t.maxDestroys), [k]);
+      return { ...base, shown: types(k), entered: false, value, reason: `${types(k)} is ${show(value)}, by the destroys. Enter those (0 to ${t.maxDestroys}) to read one value.` };
+    }
+    const qual = String(inputs.rifle_qual ?? '').trim();
+    const byClass = qual ? arqClassRange(qual, t) : null;
+    if (byClass) return { ...base, shown: qual, entered: false, value: byClass, reason: `${qual} is ${show(byClass)} on the ARQ table. Enter your destroys and drill types to read one value.` };
+    return { ...base, shown: null, entered: false, value: span(0, 100), reason: `Not entered, so 0 to 100. Enter your ARQ destroys (0 to ${t.maxDestroys}) and the drill types you passed (0 to ${t.maxDrillTypes}).` };
   };
 
   const mcmapLine = (): JepesLine => {
@@ -213,7 +287,7 @@ export function estimateJepes(inputs: JepesInputs = {}, opts: EstimateOptions = 
   };
 
   // Line 1: Warfighting.
-  const warfighting = pillar('warfighting', 'Warfighting', [scoreLine('rifle', 'rifle_score', '1a', 'Rifle'), mcmapLine()], '1c', '1d');
+  const warfighting = pillar('warfighting', 'Warfighting', [rifleLine(), mcmapLine()], '1c', '1d');
   // Line 2: Physical Toughness.
   const physical = pillar('physical', 'Physical Toughness', [scoreLine('pft', 'pft_score', '2a', 'PFT'), scoreLine('cft', 'cft_score', '2b', 'CFT')], '2c', '2d');
 
@@ -313,10 +387,15 @@ export function estimateJepes(inputs: JepesInputs = {}, opts: EstimateOptions = 
   const pillars = [warfighting, physical, mentalPillar, commandPillar, bonusPillar];
   const raw = pillars.reduce((acc, p) => add(acc, p.points), exact(0));
   const total = span(Math.min(sheet.totalCap, raw.low), Math.min(sheet.totalCap, raw.high));
-  const used = [scores, mcmap, versionOf(JEPES_WORKSHEET), mental, bonus];
+  type Used = readonly [string, { id: string; effective_from: string; cites: readonly Citation[]; notes?: readonly string[] }];
+  const used: Used[] = [
+    [JEPES_SCORE_TABLES.name, scores], [JEPES_MCMAP_TABLES.name, mcmap], [JEPES_WORKSHEET.name, versionOf(JEPES_WORKSHEET)],
+    [JEPES_MENTAL_AGILITY.name, mental], [JEPES_BONUS.name, bonus],
+  ];
+  if (arq) used.push([JEPES_ARQ_TABLE.name, arq]);
   return {
     on, grade, gradeLabel: grade ? JEPES_GRADE_LABEL[grade] : 'Rank not set', applies,
-    versions: used.map((v, i) => ({ table: JEPES_TABLES[i].name, id: v.id, effective_from: v.effective_from, cites: v.cites, notes: v.notes ?? [] })),
+    versions: used.map(([table, v]) => ({ table, id: v.id, effective_from: v.effective_from, cites: v.cites, notes: v.notes ?? [] })),
     pillars, total, max: sheet.totalCap, exact: isExact(total), blanks,
   };
 }
@@ -383,8 +462,30 @@ export function jepesLevers(inputs: JepesInputs = {}, opts: EstimateOptions = {}
     out.push({ ...rest, points, upTo, kind: 'points', change: next });
   };
 
+  // The rifle: an ARQ from 1 October 2021, its destroys and drill types; before it, the 0 to 350 score.
+  const arqTable = JEPES_ARQ_TABLE.inForce(on)?.data;
+  if (arqTable) {
+    const destroys = num(inputs.rifle_destroys);
+    const drills = num(inputs.rifle_drills);
+    const best = { rifle_destroys: arqTable.maxDestroys, rifle_drills: arqTable.maxDrillTypes };
+    const classes = 'Marksman takes 15 destroys and one drill type, Sharpshooter 31 and two, Expert 43 and all three.';
+    if (destroys === null && drills === null) blank('rifle_destroys', 'ARQ destroys and drill types', best, { rifle_destroys: 0, rifle_drills: 0 }, `From your last ARQ: the destroys (0 to ${arqTable.maxDestroys}) and the drill types you passed (0 to ${arqTable.maxDrillTypes}). Your class follows from them.`, 'Warfighting');
+    else if (destroys === null) blank('rifle_destroys', 'ARQ destroys', { rifle_destroys: arqTable.maxDestroys }, { rifle_destroys: 0 }, `From your last ARQ, 0 to ${arqTable.maxDestroys}.`, 'Warfighting');
+    else if (drills === null) blank('rifle_drills', 'ARQ drill types', { rifle_drills: arqTable.maxDrillTypes }, { rifle_drills: 0 }, `The drill types you passed on your last ARQ, 0 to ${arqTable.maxDrillTypes}.`, 'Warfighting');
+    else {
+      const d = clampWhole(destroys, arqTable.maxDestroys);
+      const k = clampWhole(drills, arqTable.maxDrillTypes);
+      if (k < arqTable.maxDrillTypes) {
+        step({ id: 'rifle-drills', input: 'rifle_drills', title: k === 0 ? 'Pass a drill type on your next ARQ' : `Pass ${k + 1} drill types on your next ARQ`, detail: `A class needs its drill types as well as its destroys. ${classes}`, effort: 'medium', category: 'Warfighting', next: { rifle_drills: k + 1 }, best });
+      }
+      // The fewest more destroys that move the value; the table is flat in places, so the next one may be several away.
+      let next: number | null = null;
+      for (let s = d + 1; s <= arqTable.maxDestroys; s++) if (gain({ rifle_destroys: s }) > 0) { next = s; break; }
+      if (next !== null) step({ id: 'rifle', input: 'rifle_destroys', title: `Raise your ARQ destroys from ${d} to ${next}`, detail: `A destroy is a hit in the face or chest zone. ${classes}`, effort: 'medium', category: 'Warfighting', next: { rifle_destroys: next }, best });
+    }
+  }
   for (const [id, key, label, scale, detail, category] of [
-    ['rifle', 'rifle_score', 'rifle score', SCORE_SCALE.rifle, 'The value rises with the score band by band; the next band is often a few points away.', 'Warfighting'],
+    ...(arqTable ? [] : [['rifle', 'rifle_score', 'rifle score', SCORE_SCALE.rifle, 'The value rises with the score band by band; the next band is often a few points away.', 'Warfighting'] as const]),
     ['pft', 'pft_score', 'PFT', SCORE_SCALE.pft, 'The run is almost always the binding constraint.', 'Physical'],
     ['cft', 'cft_score', 'CFT', SCORE_SCALE.cft, 'Movement-to-contact and maneuver-under-fire respond to sprint intervals and rehearsing the course, not to more time under the bar.', 'Physical'],
   ] as const) {

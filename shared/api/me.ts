@@ -123,7 +123,7 @@ export type Readiness = {
   ceus: number | null; college_credits: number | null; degree: string | null; pme_complete: string | null;
   cmd_character: number | null; cmd_mos: number | null; cmd_leadership: number | null; fitrep_period_end: string | null;
   /** What a JEPES estimate reads beyond the figures above (ADR-0046). */
-  rifle_score: number | null; mcmap_instructor: number | null; associate_degrees: number | null; courses_in_service: number | null;
+  rifle_destroys: number | null; rifle_drills: number | null; mcmap_instructor: number | null; associate_degrees: number | null; courses_in_service: number | null;
   courses_in_grade: number | null; mos_qual_points: number | null; bonus_di_school: number | null; bonus_recruiter_school: number | null;
   bonus_msg_school: number | null; bonus_combat_instructor: number | null; bonus_security_forces: number | null;
   bonus_reserve_affiliation: number | null; recruiting_referrals: number | null;

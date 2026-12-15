@@ -231,7 +231,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
       user_id: 'identifier', pft_score: 'performance', cft_score: 'performance', rifle_qual: 'performance', mcmap_belt: 'performance',
       ceus: 'employment', college_credits: 'employment', degree: 'employment', pme_complete: 'employment', cmd_character: 'performance',
       cmd_mos: 'performance', cmd_leadership: 'performance', fitrep_period_end: 'employment', updated_at: 'technical',
-      rifle_score: 'performance', mcmap_instructor: 'performance', associate_degrees: 'employment', courses_in_service: 'employment',
+      rifle_score: 'performance', rifle_destroys: 'performance', rifle_drills: 'performance', mcmap_instructor: 'performance', associate_degrees: 'employment', courses_in_service: 'employment',
       courses_in_grade: 'employment', mos_qual_points: 'performance', bonus_di_school: 'employment', bonus_recruiter_school: 'employment',
       bonus_msg_school: 'employment', bonus_combat_instructor: 'employment', bonus_security_forces: 'employment',
       bonus_reserve_affiliation: 'employment', recruiting_referrals: 'employment',

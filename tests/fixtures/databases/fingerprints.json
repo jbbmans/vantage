@@ -96,6 +96,12 @@
       "migration": "055_brand_marks",
       "recordedAt": "2026-12-14T17:47:15.056Z",
       "from": "build"
+    },
+    "56": {
+      "fingerprint": "db62370de2efdcb955021de1025c878c4e6a1c956d173f5b7cd9d8d013a38ada",
+      "migration": "056_arq_rifle",
+      "recordedAt": "2026-12-15T19:46:48.297Z",
+      "from": "build"
     }
   }
 }

@@ -296,7 +296,9 @@ export const readinessSchema = z.object({
   cmd_leadership: optNumber(0, 5),
   fitrep_period_end: optDate,
   // What a JEPES estimate reads beyond the figures above (ADR-0046), each as MOL or MCTIMS shows it.
-  rifle_score: optNumber(0, 350, true),
+  // The rifle is an ARQ: its destroys and the drill types passed. Its class follows from them (MCO 3574.2M).
+  rifle_destroys: optNumber(0, 50, true),
+  rifle_drills: optNumber(0, 3, true),
   mcmap_instructor: optFlag,
   associate_degrees: optNumber(0, 9, true),
   courses_in_service: optNumber(0, 99, true),

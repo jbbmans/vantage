@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS readiness (
   cmd_leadership    REAL,
   fitrep_period_end TEXT,
   rifle_score               INTEGER CHECK (rifle_score IS NULL OR rifle_score BETWEEN 0 AND 350),
+  rifle_destroys            INTEGER CHECK (rifle_destroys IS NULL OR rifle_destroys BETWEEN 0 AND 50),
+  rifle_drills              INTEGER CHECK (rifle_drills IS NULL OR rifle_drills BETWEEN 0 AND 3),
   mcmap_instructor          INTEGER CHECK (mcmap_instructor IS NULL OR mcmap_instructor IN (0, 1)),
   associate_degrees         INTEGER CHECK (associate_degrees IS NULL OR associate_degrees BETWEEN 0 AND 9),
   courses_in_service        INTEGER CHECK (courses_in_service IS NULL OR courses_in_service BETWEEN 0 AND 99),

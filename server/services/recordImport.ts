@@ -26,6 +26,7 @@ import { DUTY_REVIEW_COLUMNS } from '../../shared/dutyReview.ts';
 import { formatDate } from '../../shared/metrics.ts';
 import { parseDelimited, MAX_IMPORT_COLUMNS } from '../../shared/csv.ts';
 import { BLANK_IS_ZERO, prefsSchema, profileSchema, readinessSchema, type RecordTable } from '../../shared/schemas.ts';
+import { rifleClassFor } from '../../shared/jepesEstimate.ts';
 import { careerProfileSchema, careerStepSchema } from '../../shared/recordSchemas.ts';
 import { screenImport } from '../../shared/duplicates.ts';
 import { cleanCourseCode } from '../../shared/courses.ts';
@@ -956,6 +957,18 @@ function profileChanges(ctx: AppContext, user: SessionUser, source: Source, plan
     // Only the fields readiness has: a file names its own keys, and "constructor" is not one of them.
     const value = decide(k, Object.hasOwn(readinessSchema.shape, k) ? (readinessSchema.shape as Record<string, z.ZodType>)[k] : undefined, readiness[k], v);
     if (value !== undefined) readinessSet[k] = value;
+  }
+  // An ARQ's class follows from the destroys and drill types it will keep (MCO 3574.2M), whatever the file's class said.
+  const rifleClass = rifleClassFor(readinessSet.rifle_destroys ?? readiness.rifle_destroys, readinessSet.rifle_drills ?? readiness.rifle_drills);
+  if (rifleClass) {
+    const stale = changes.findIndex((c) => c.field === 'rifle_qual');
+    if (stale >= 0) changes.splice(stale, 1);
+    delete readinessSet.rifle_qual;
+    const was = readiness.rifle_qual == null || readiness.rifle_qual === '' ? null : str(readiness.rifle_qual);
+    if (was !== rifleClass) {
+      readinessSet.rifle_qual = rifleClass;
+      changes.push({ field: 'rifle_qual', label: PROFILE_LABELS.rifle_qual ?? 'rifle_qual', current: was, incoming: rifleClass, action: was === null ? 'fill' : 'replace', reason: 'From the destroys and drill types.' });
+    }
   }
   const careerSet: Row = {};
   for (const [k, v] of Object.entries(source.profile.career ?? {})) {

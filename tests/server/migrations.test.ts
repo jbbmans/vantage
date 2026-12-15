@@ -1324,6 +1324,34 @@ test('045 adds the fitness reports a Marine received, empty, private by default,
   } finally { cleanup(); }
 });
 
+test('056 adds the ARQ destroys and drill types to readiness, empty, each held to its range, and changes no row', () => {
+  const at = '2026-12-15T12:00:00.000Z';
+  const added = ['rifle_destroys', 'rifle_drills'];
+  const { path, cleanup } = atVersion(55, (db) => {
+    for (const column of added) db.exec(`ALTER TABLE readiness DROP COLUMN ${column}`);
+    db.prepare("INSERT INTO users (id, username, email, password_hash, first_name, last_name, created_at, updated_at) VALUES ('u1', 'u1', 'u1@example.mil', 'x', 'Una', 'One', ?, ?)").run(at, at);
+    db.prepare("INSERT INTO readiness (user_id, rifle_qual, rifle_score, updated_at) VALUES ('u1', 'Expert', 320, ?)").run(at);
+  });
+  try {
+    const raw = new Database(path, { readonly: true });
+    const before = raw.prepare('SELECT * FROM readiness ORDER BY user_id').all();
+    raw.close();
+    const db = openDatabase(path);
+    assert.ok(migrationHistory(db).some((m) => m.id === 56 && m.name === '056_arq_rifle'));
+    const after = db.prepare('SELECT * FROM readiness ORDER BY user_id').all() as Array<Record<string, unknown>>;
+    assert.deepEqual(after.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !added.includes(k)))), before, 'every value already kept, the 0 to 350 score with them');
+    assert.deepEqual(added.map((k) => after[0][k]), [null, null], 'nothing is guessed from the old score');
+    for (const [column, bad] of [['rifle_destroys', 51], ['rifle_destroys', -1], ['rifle_drills', 4]] as const) {
+      assert.throws(() => db.prepare(`UPDATE readiness SET ${column} = ? WHERE user_id = 'u1'`).run(bad), /CHECK/, `${column} refuses ${bad}`);
+    }
+    const version = () => Number(db.pragma('schema_version', { simple: true }));
+    const was = version();
+    db.transaction(() => BUILD_MIGRATIONS.find((m) => m.id === 56)!.run(db))();
+    assert.equal(version(), was, 'nothing added the second time');
+    db.close();
+  } finally { cleanup(); }
+});
+
 test('046 adds the kept team messages, empty, each held as it was sent, removed with what it carried', () => {
   const at = '2026-11-26T12:00:00.000Z';
   const { path, cleanup } = atVersion(45, (db) => {

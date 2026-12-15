@@ -17,10 +17,11 @@ async function choose(page: Page, name: string, option: string) {
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
-/** The figures of tests/server/jepesEstimate.test.ts's Lance Corporal, worked there by hand to 656. */
+/** The figures of tests/server/jepesEstimate.test.ts's Lance Corporal, worked there by hand to 657. */
 async function enterFigures(page: Page) {
   const fill = (label: string, value: string) => page.getByLabel(label, { exact: true }).fill(value);
-  await fill('Rifle score', '310');
+  await fill('Rifle destroys', '30');
+  await fill('Drill types passed', '2');
   await choose(page, 'MCMAP belt', 'Grey');
   await fill('PFT', '250');
   await fill('CFT', '280');
@@ -55,15 +56,16 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await expect(page.getByRole('switch', { name: /Reserve affiliation incentive/ })).toHaveCount(0);
 
   await enterFigures(page);
-  await expect(estimate.locator('.text-3xl')).toHaveText('656');
+  await expect(estimate.locator('.text-3xl')).toHaveText('657');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Readiness saved.')).toBeVisible();
 
   await estimate.getByText('Warfighting', { exact: true }).click();
-  await expect(estimate).toContainText('Rifle 310 is value 55 on Table 3 (Lance Corporal and below).');
-  await expect(estimate).toContainText('Line 1d: 122 × 1.25 = 152.5, rounded to 153.');
-  await expect(estimate.getByRole('link', { name: /MCO 1616.1 \(25 Nov 2020\), Appendix B, Table 3, p\. B-8/ })).toHaveAttribute('href', /marines\.mil/);
-  await expect(estimate).toContainText('Line 6a: 153 + 160 + 113 + 210 + 20 = 656, of 1,000.');
+  await expect(estimate).toContainText('30 destroys with 2 drill types is Marksman, value 56 on the ARQ table.');
+  await expect(page.getByLabel('Rifle qualification', { exact: true })).toHaveValue('Marksman');
+  await expect(estimate).toContainText('Line 1d: 123 × 1.25 = 153.75, rounded to 154.');
+  await expect(estimate.getByRole('link', { name: /ARQ Rifle Score, All Ranks E-4 and Below \(v27Aug21\)/ }).first()).toHaveAttribute('href', /marines\.mil/);
+  await expect(estimate).toContainText('Line 6a: 154 + 160 + 113 + 210 + 20 = 657, of 1,000.');
   await estimate.getByText(/The tables this estimate reads/).click();
   await expect(estimate).toContainText('maradmin-367-21');
 
@@ -77,8 +79,8 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await steps.getByRole('button', { name: /^Try it in the what-if: Advance to Green belt/ }).click();
   const result = whatIf.locator('[aria-live="polite"]');
   await expect(result).toBeFocused();
-  // Grey 67 to Green 100 on Table 1: (55 + 100) x 1.25 = 193.75, 194, against 153.
-  await expect(result).toHaveText('With these changes: 697 of 1,000, 41 more than now.');
+  // Grey 67 to Green 100 on Table 1: (56 + 100) x 1.25 = 195, against 154.
+  await expect(result).toHaveText('With these changes: 698 of 1,000, 41 more than now.');
   await expect(whatIf).toContainText('Warfighting');
   await whatIf.getByLabel('What if: PFT', { exact: true }).fill('300');
   await expect(result).toContainText('more than now');
@@ -91,7 +93,7 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 
   await page.reload();
-  await expect(panel(page, 'Your JEPES estimate').locator('.text-3xl')).toHaveText('656');
+  await expect(panel(page, 'Your JEPES estimate').locator('.text-3xl')).toHaveText('657');
   await expect(panel(page, 'What if').locator('[aria-live="polite"]')).toHaveText(/Type a figure above/);
 
   const me = await (await page.request.get('/api/me')).json();
@@ -106,6 +108,6 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await page.getByRole('tab', { name: 'Overview' }).click();
   const theirs = panel(page, 'JEPES estimate');
   await expect(theirs).toContainText('From the figures the Marine entered');
-  await expect(theirs.locator('.text-3xl')).toHaveText('656');
+  await expect(theirs.locator('.text-3xl')).toHaveText('657');
   await expect(theirs).toContainText('The score of record is the one on MOL.');
 });

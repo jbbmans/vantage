@@ -7,7 +7,7 @@ import { MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
 import { EVIDENCE_LEVELS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
 import { STRENGTH_MAX } from '../../shared/writer/strength';
 import { EVAL_REFERENCES, EVAL_VERIFIED, REC_KINDS } from '../../shared/evalRefs';
-import { RIFLE_QUALS, MCMAP_BELTS, DEGREES, PME_STATUS } from '../../shared/constants';
+import { MCMAP_BELTS, DEGREES, PME_STATUS } from '../../shared/constants';
 import { FITREP_SECTIONS } from '../../shared/evaluationTracks';
 import { EstimateBreakdown, EstimateSources, EstimateTotal, showRange, totalText } from '@/components/JepesEstimate';
 import { humanize } from '@/lib/utils';
@@ -15,10 +15,12 @@ import { ComingReport, MyFitnessReports } from '@/components/FitrepStanding';
 import { INSTRUCTOR_BELTS } from './readiness/common';
 import { useReadinessPage } from './readiness/useReadinessPage';
 import { JepesFigures } from './readiness/JepesFigures';
+import { ArqFields } from './readiness/ArqFields';
 
 /** The figures a what-if can change: the ones the levers move. */
 const WHAT_IF: Array<{ key: string; label: string; kind: 'number' | 'belt' | 'degree'; hint?: string }> = [
-  { key: 'rifle_score', label: 'Rifle score', kind: 'number', hint: '0 to 350' },
+  { key: 'rifle_destroys', label: 'ARQ destroys', kind: 'number', hint: '0 to 50' },
+  { key: 'rifle_drills', label: 'ARQ drill types', kind: 'number', hint: '0 to 3' },
   { key: 'mcmap_belt', label: 'MCMAP belt', kind: 'belt' },
   { key: 'pft_score', label: 'PFT', kind: 'number', hint: '0 to 300' },
   { key: 'cft_score', label: 'CFT', kind: 'number', hint: '0 to 300' },
@@ -80,7 +82,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <Field label="PFT" hint={fitnessClass(form.pft_score) || undefined}><NumberInput value={form.pft_score || ''} onChange={(e) => set('pft_score')(e.target.value)} placeholder="0-300" /></Field>
                 <Field label="CFT" hint={fitnessClass(form.cft_score) || undefined}><NumberInput value={form.cft_score || ''} onChange={(e) => set('cft_score')(e.target.value)} placeholder="0-300" /></Field>
-                <Field label="Rifle (ARQ)"><Select value={form.rifle_qual || ''} onValueChange={set('rifle_qual')} options={RIFLE_QUALS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
+                <ArqFields form={form} set={set} />
                 <Field label="MCMAP belt"><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
                 <Field label="PME for grade"><Select value={form.pme_complete || ''} onValueChange={set('pme_complete')} options={PME_STATUS.map((r) => ({ value: r, label: humanize(r) }))} placeholder="Not entered" /></Field>
                 <div>

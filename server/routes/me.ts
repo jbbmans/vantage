@@ -31,7 +31,7 @@ import { unitSettingsOf } from '../services/unitConfig.ts';
 import { buildPersonalExport, buildPersonalExportCsv, buildPersonalExportWorkbook, buildPersonalExportZip } from '../services/personalExport.ts';
 import { cancelImport, commitImport, getImport, listImports, planImport, stageImport, undoImport } from '../services/recordImport.ts';
 import { CATEGORY_KEYS } from '../../shared/recordTransfer.ts';
-import { JEPES_READINESS_COLUMNS } from '../../shared/jepesEstimate.ts';
+import { JEPES_READINESS_COLUMNS, rifleClassFor } from '../../shared/jepesEstimate.ts';
 import { listOwnReports, listSharedReports, removeReport, saveReport, updateReport } from '../services/fitnessReports.ts';
 import { demoStatus } from '../services/demo.ts';
 import { listNotices, markAllRead } from '../services/notifications.ts';
@@ -388,7 +388,10 @@ meRouter.get('/readiness', wrap((req, res) => res.json(req.ctx.db.prepare(READIN
 meRouter.put('/readiness', wrap((req, res) => {
   const ctx = req.ctx;
   const body = parse(readinessSchema, req.body);
-  const entries = Object.entries(body).filter(([, v]) => v !== undefined);
+  // An ARQ's class follows from its destroys and drill types (MCO 3574.2M): with both known, the class is set from them.
+  const kept = ctx.db.prepare('SELECT rifle_destroys, rifle_drills FROM readiness WHERE user_id = ?').get(req.user.id) as { rifle_destroys: number | null; rifle_drills: number | null } | undefined;
+  const rifleClass = rifleClassFor(body.rifle_destroys !== undefined ? body.rifle_destroys : kept?.rifle_destroys, body.rifle_drills !== undefined ? body.rifle_drills : kept?.rifle_drills);
+  const entries = Object.entries({ ...body, ...(rifleClass ? { rifle_qual: rifleClass } : {}) }).filter(([, v]) => v !== undefined);
   ctx.db.prepare('INSERT OR IGNORE INTO readiness (user_id, updated_at) VALUES (?, ?)').run(req.user.id, now());
   if (entries.length) ctx.db.prepare(`UPDATE readiness SET ${entries.map(([k]) => `${k} = ?`).join(', ')}, updated_at = ? WHERE user_id = ?`).run(...entries.map(([, v]) => v), now(), req.user.id);
   res.json((ctx.db.prepare(READINESS_SELECT).get(req.user.id) as Readiness) satisfies Readiness);
