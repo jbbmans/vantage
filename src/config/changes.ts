@@ -8,6 +8,14 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-15',
+    title: 'Units read the same wherever you manage them',
+    items: [
+      'A unit’s Units page and the console’s Units and teams page now show the same tree, with each unit’s leader, and make, move and archive units and teams in the same way. Both can show only the teams.',
+      'A unit leader still hands their unit to one of its members with Transfer; in the console a Unit Manager names any member with Set leader.',
+    ],
+  },
+  {
+    date: '2026-12-15',
     title: 'Roles read the same wherever you manage them',
     items: [
       'A unit’s Roles page and the console’s Unit roles page now show each role the same way, with what it allows and who holds it, and edit it in the same form.',

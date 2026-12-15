@@ -27,18 +27,7 @@ const unitLabel = (u: Pick<OrgUnit, 'name' | 'short_name'>) => u.short_name || u
 export const unitName = (units: OrgUnit[], id: string) => { const u = units.find((x) => x.id === id); return u ? `${unitLabel(u)}${u.active ? '' : ' (archived)'}` : id; };
 export const NONE = '__none';
 
-/** Units in tree order, each with its depth: a command, then the units beneath it. */
-export function treeOf(units: OrgUnit[]): Array<OrgUnit & { depth: number }> {
-  const known = new Set(units.map((u) => u.id));
-  const out: Array<OrgUnit & { depth: number }> = [];
-  const seen = new Set<string>();
-  const walk = (parent: string | null, depth: number) => {
-    units.filter((u) => (parent === null ? !u.parent_id || !known.has(u.parent_id) : u.parent_id === parent)).sort((a, b) => a.name.localeCompare(b.name))
-      .forEach((u) => { if (!seen.has(u.id)) { seen.add(u.id); out.push({ ...u, depth }); walk(u.id, depth + 1); } });
-  };
-  walk(null, 0);
-  return out;
-}
-export const unitOptions = (units: OrgUnit[]) => treeOf(units).map((u) => ({ value: u.id, label: `${'· '.repeat(u.depth)}${unitLabel(u)}` }));
+/** Units in tree order, and as choices for a select: shared with the unit pages (ADR-0081). */
+export { treeOf, unitOptions } from '@/lib/unitTree';
 
 export const StatusBadge = ({ active }: { active: number }) => (active ? <Badge tone="good">In use</Badge> : <Badge tone="neutral">Retired</Badge>);

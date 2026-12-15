@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, loginAs, unique, OPERATOR } from './fixtures';
 
 /**
  * The unit administration pages and the Unit Manager console draw each function with one component (ADR-0081), so the
@@ -48,4 +48,38 @@ test('a unit’s roles are one component: its Roles page and the console show th
   await expect(editor.getByRole('group', { name: 'Duty' }).getByRole('checkbox', { name: /^Approve own duty/ }), 'one editor: the same rule in both places').toBeDisabled();
   await editor.getByRole('button', { name: 'Cancel' }).click();
   await axe(page, '/console/G8/unit-roles');
+});
+
+test('units are one component: a team made on the Units page is in the console’s tree, and each place names a leader its own way', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/team/units');
+  const table = page.getByRole('table', { name: 'Units' });
+  await expect(table).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Transfer leadership of / }).first(), 'a leader hands a unit over here').toBeVisible();
+  await expect(page.getByRole('button', { name: /^Set leader for / })).toHaveCount(0);
+  const team = unique('Team');
+  await page.getByRole('button', { name: 'New team' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New team' });
+  await expect(dialog.getByLabel('Location'), 'this page reads a unit’s location, so it may set one').toBeVisible();
+  await dialog.getByLabel('Name', { exact: true }).fill(team);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `${team} created.` }).first()).toBeVisible();
+  await expect(table.getByRole('button', { name: `Edit ${team}` })).toBeVisible();
+  await axe(page, '/team/units');
+
+  await page.goto('/console/G8/units');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'Units and teams', level: 1 })).toBeVisible();
+  const tree = page.getByRole('table', { name: 'Units' });
+  await expect(tree.getByRole('row').filter({ hasText: `└ ${team}` })).toHaveCount(1);
+  await expect(tree.getByRole('columnheader', { name: 'Members' }), 'the console reads how many members each unit has').toBeVisible();
+  await expect(page.getByRole('button', { name: `Set leader for ${team}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Transfer leadership of / })).toHaveCount(0);
+  await page.getByRole('button', { name: `Edit ${team}` }).click();
+  await expect(page.getByRole('dialog', { name: `Edit ${team}` }).getByLabel('Location'), 'the console does not read locations, so it never sends one').toHaveCount(0);
+  await page.getByRole('dialog', { name: `Edit ${team}` }).getByRole('button', { name: 'Cancel' }).click();
+  // Put back as found: the team is archived from the console.
+  await page.getByRole('button', { name: `Archive ${team}` }).click();
+  await page.getByRole('alertdialog').or(page.getByRole('dialog')).filter({ hasText: `Archive ${team}?` }).getByRole('button', { name: 'Archive' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Unit archived.' }).first()).toBeVisible();
 });
