@@ -76,10 +76,17 @@ jobs:
           # scripts raise an alert for each one: over 90,000 in a run, more than the report can be written from. They
           # are switched off when the active scan starts and stay on for the plain requests of the import; a server
           # error during the scan is read from the target's own log instead (the findings step).
+          # The scripts are found by name, which differs between ZAP releases; finding neither stops the scan at once
+          # rather than after the job's time runs out.
           cat > "$RUNNER_TEMP/zap/hooks.py" <<'EOF'
           def zap_active_scan(zap, target, policy):
-              zap.script.disable('Alert_on_HTTP_Response_Code_Errors.js')
-              zap.script.disable('Alert_on_Unexpected_Content_Types.js')
+              names = [s.get('name', '') for s in zap.script.list_scripts]
+              wanted = [n for n in names if 'responsecode' in n.lower().replace('_', '') or 'unexpectedcontent' in n.lower().replace('_', '')]
+              if not wanted:
+                  raise RuntimeError('No response-code script to switch off among: %s' % names)
+              for name in wanted:
+                  zap.script.disable(name)
+              print('Switched off for the active scan: %s' % ', '.join(wanted))
               return zap, target, policy
           EOF
           # The image runs as its own user, which writes the reports here.
