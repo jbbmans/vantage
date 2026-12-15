@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp } from './helpers.ts';
+import { parseRoster } from '../../server/services/personnel.ts';
 
 const ROSTER = `DoD ID,Last,First,MI,Grade,PMOS,EAS,RUC,Status
 1234567890,Bolger,Evan,B,Sgt,3451,2027-06-30,G8,Active
@@ -101,6 +102,15 @@ test('a row without a usable EDIPI is rejected with its line, never guessed at',
     assert.equal(res.body.plan.counts.creates, 1);
     assert.match(res.body.plan.rejected[0].reason, /ten-digit/);
   } finally { await app.close(); }
+});
+
+test('a JSON roster reads each row from its own columns; a key named __proto__ supplies nothing', () => {
+  const parsed = parseRoster(JSON.stringify([
+    { 'DoD ID': '1234567890', Last: 'Bolger', First: 'Evan', Grade: 'Sgt' },
+    JSON.parse('{"__proto__": {"edipi": "9876543210", "last": "Hidden", "first": "Row"}}'),
+  ]));
+  assert.deepEqual(parsed.rows.map((r) => [r.edipi, r.last_name, r.rank_id]), [['1234567890', 'Bolger', 'Sgt']]);
+  assert.deepEqual(parsed.rejected, [{ line: 2, reason: 'no EDIPI column value' }]);
 });
 
 test('two accounts cannot claim one EDIPI', async () => {

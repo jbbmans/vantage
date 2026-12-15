@@ -80,7 +80,8 @@ function categoryFor(ctx: AppContext, entry: AuditEntry): AuditCategory | null {
   if (ctx.config.test) throw new Error(`The audit action "${entry.action}" is not in shared/auditCatalog.ts. Add it there with its category.`);
   if (!uncatalogued.has(entry.action)) {
     uncatalogued.add(entry.action);
-    console.warn(`Audit action "${entry.action}" has no category in shared/auditCatalog.ts; it is recorded without one.`);
+    // Escaped, so an action holding a line break cannot write a second line into the service's log.
+    console.warn(`Audit action ${JSON.stringify(entry.action)} has no category in shared/auditCatalog.ts; it is recorded without one.`);
   }
   return null;
 }

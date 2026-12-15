@@ -32,10 +32,20 @@ function secretMatches(presented: string, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+/**
+ * A PEM a proxy wrote on one header line, its line breaks as the two characters backslash and n, given its line breaks
+ * back, with the spaces around each. Split rather than matched with a pattern: one that takes the spaces on either side
+ * backtracks over a long run of them, so a crafted header would cost time in the square of its length.
+ */
+function unescapeNewlines(text: string): string {
+  const parts = text.split('\\n');
+  return parts.map((p, i) => (i > 0 ? p.trimStart() : p)).map((p, i) => (i < parts.length - 1 ? p.trimEnd() : p)).join('\n');
+}
+
 function normalizePem(raw: string): string {
   let text = raw.trim();
   if (text.includes('%')) { try { text = decodeURIComponent(text); } catch { /* leave as-is */ } }
-  text = text.replace(/\s*\\n\s*/g, '\n');
+  text = unescapeNewlines(text);
   if (text.includes('BEGIN CERTIFICATE')) return text.replace(/\r/g, '');
   // Bare base64 body: wrap it back into PEM so X509Certificate can read it.
   const body = text.replace(/[^A-Za-z0-9+/=]/g, '');

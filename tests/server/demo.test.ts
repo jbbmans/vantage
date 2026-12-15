@@ -7,6 +7,7 @@ import { loadConfig } from '../../server/config.ts';
 import { createContext } from '../../server/app.ts';
 import { verifyAuditChain } from '../../server/services/audit.ts';
 import { purgeExpired } from '../../server/services/demo.ts';
+import { demoGovernance, GOVERNANCE_FRESH_MS } from '../../server/routes/demo.ts';
 import { startApp, type TestApp } from './helpers.ts';
 
 const DEMO = { VANTAGE_ACCESS_MODE: 'demo' };
@@ -57,6 +58,23 @@ test('on an accounts instance the demo does not exist', async () => {
     assert.equal((await app.call('POST', '/api/demo/start', { headers: H })).status, 404);
     assert.equal((await app.call('GET', '/api/demo/status')).status, 404);
     assert.equal((await app.call('GET', '/api/auth/setup')).body.accessMode, 'accounts');
+  } finally { await app.close(); }
+});
+
+test('the governance tour is worked out at most once a minute and shared, so no visitor can keep the server busy with it', async () => {
+  const app = await startApp(DEMO);
+  try {
+    const { token } = await start(app);
+    const shown = await app.call('GET', '/api/demo/governance', { token });
+    assert.equal(shown.status, 200);
+    assert.equal(shown.body.auditChain, true);
+    const at = Date.now();
+    const first = demoGovernance(app.ctx, at);
+    assert.deepEqual(first, shown.body, 'the page and the call give the same answer');
+    assert.strictEqual(demoGovernance(app.ctx, at + 1000), first, 'within the minute, the answer already worked out');
+    const later = demoGovernance(app.ctx, at + GOVERNANCE_FRESH_MS);
+    assert.notStrictEqual(later, first, 'a minute on, worked out again');
+    assert.deepEqual({ ...later, inventory: { ...later.inventory, generatedAt: '' } }, { ...first, inventory: { ...first.inventory, generatedAt: '' } }, 'the same answer, drawn again');
   } finally { await app.close(); }
 });
 

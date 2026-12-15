@@ -172,13 +172,14 @@ export function htmlToText(html: string, limits: { maxBytes?: number } = {}): st
     else if (closing && (tag === 'tr' || tag === 'li')) out += '\n';
     else out += ' ';
   }
+  // &amp; is read last, so a message that says "&lt;" in so many characters keeps saying it.
   return out
     .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
     .replace(/[ \t]+/g, ' ')
     .replace(/[ \t]*\n[ \t]*/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

@@ -90,6 +90,10 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 
 - **No dynamic scan.** HawkScan runs on GitHub with the repository's key, but StackHawk refuses it because the plan
   has expired. _Owner's decision._
+- **No static analysis while the repository is private.** CodeQL is free only for public repositories, so once the
+  repository is private its workflow skips the analysis unless GitHub Code Security is enabled. Every result at
+  `c315f2e` is recorded with its reason in the [static analysis register](../security/STATIC_ANALYSIS.md).
+  _Owner's decision._
 - **SQLite only.** PostgreSQL is at stage 0: what stands in the way is counted (445 SQLite-only constructs) and held by
   lint, so the count only falls. _Next work (ADR-0069)._
 - **The old samples remain in the history and the frozen fixtures.** The owner decided on 2026-12-15 to make the

@@ -69,3 +69,22 @@ test('the service worker keeps only the application as its offline copy, whoever
   invalidateUserSessions(app.ctx, me.user.id);
   await isApp(await installKeeps(`vantage_session=${session}`), 'a browser holding an ended session');
 });
+
+test('the service worker takes over early only when a page of this site asks', () => {
+  const listeners = new Map<string, (event: { origin: string; data: unknown }) => void>();
+  let takeovers = 0;
+  const worker = {
+    addEventListener: (type: string, fn: (event: { origin: string; data: unknown }) => void) => listeners.set(type, fn),
+    skipWaiting: async () => { takeovers += 1; },
+    clients: { claim: async () => undefined },
+    location: { origin: 'https://vantage.example' },
+  };
+  new Function('self', 'caches', 'fetch', readFileSync(join(PROJECT_ROOT, 'public/sw.js'), 'utf8'))(worker, {}, fetch);
+  const message = listeners.get('message')!;
+  message({ origin: 'https://elsewhere.example', data: 'skip-waiting' });
+  assert.equal(takeovers, 0, 'another site is ignored');
+  message({ origin: 'https://vantage.example', data: 'something else' });
+  assert.equal(takeovers, 0, 'only the one request is understood');
+  message({ origin: 'https://vantage.example', data: 'skip-waiting' });
+  assert.equal(takeovers, 1, 'a page of this site is heard');
+});

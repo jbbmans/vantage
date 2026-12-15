@@ -256,6 +256,8 @@ test('in service an uncatalogued action is still recorded, without a category, s
     const rows = ctx.db.prepare("SELECT action, category FROM audit_log WHERE action <> 'schema_migrated' ORDER BY seq").all() as Array<{ action: string; category: string | null }>;
     assert.deepEqual(rows.map((r) => r.category), [null, null, 'enterprise']);
     assert.equal(warnings.filter((w) => w.includes('from_a_newer_build')).length, 1, 'warned once per action, not on every entry');
+    audit(ctx, { action: 'two\nlines' });
+    assert.ok(warnings.some((w) => w.includes('"two\\nlines"')) && warnings.every((w) => !w.includes('\n')), 'an action is escaped, so it writes one line of the log');
     // An entry with no category hashes as every entry did before categories, with or without an organization.
     assert.equal(verifyAuditChain(ctx).ok, true);
   } finally {

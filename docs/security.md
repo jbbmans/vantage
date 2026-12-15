@@ -1,7 +1,9 @@
 # Security model
 
 What the platform redesign added is assessed control by control in
-[security/REDESIGN_ASSESSMENT.md](security/REDESIGN_ASSESSMENT.md), with its findings.
+[security/REDESIGN_ASSESSMENT.md](security/REDESIGN_ASSESSMENT.md), with its findings. Every result of CodeQL's
+extended security queries is recorded with what was done about it in
+[security/STATIC_ANALYSIS.md](security/STATIC_ANALYSIS.md).
 
 ## Identities and sessions
 
