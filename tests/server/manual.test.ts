@@ -23,6 +23,17 @@ const { SETTINGS_SECTIONS } = await import(SETTINGS) as { SETTINGS_SECTIONS: Arr
 /** A part written as a sentence: words, ending as a sentence ends. */
 const sentence = (s: string) => s.trim().length >= 6 && /[.?!]$/.test(s.trim());
 
+test('the manual holds the eighteen chapters the redesign asks for, in its order', () => {
+  assert.deepEqual(MANUAL.map((c) => c.title), [
+    'Accessing Vantage', 'Understanding the interface', 'Navigating the workspace', 'User roles and permissions',
+    'Financial management modules', 'Creating and managing records', 'Working with transactions',
+    'Identifying and resolving transaction issues', 'Reporting tools', 'Using JEPES and FITREP assistance',
+    'Managing documentation and supporting records', 'Using administrative dashboards', 'Configuring unit settings',
+    'Managing users', 'Using the demonstration environment', 'Understanding notifications and announcements',
+    'Troubleshooting common problems', 'Following security and data-handling requirements',
+  ]);
+});
+
 test('the chapters are numbered in order from 1, and every chapter, section and workflow id is used once', () => {
   assert.deepEqual(MANUAL.map((c) => c.number), MANUAL.map((_, i) => i + 1));
   const chapters = MANUAL.map((c) => c.id);

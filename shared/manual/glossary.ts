@@ -83,8 +83,8 @@ export const GLOSSARY: readonly GlossaryEntry[] = [...ACRONYMS, ...TERMS];
 /** The acronyms, by how the manual writes them. */
 export const ACRONYM_INDEX: ReadonlyMap<string, GlossaryEntry> = new Map(ACRONYMS.map((a) => [a.term, a]));
 
-/** Names written with two capitals that are names, not acronyms, such as the language JSON is named after. */
-const NAMES: ReadonlySet<string> = new Set(['JavaScript']);
+/** Names written with two capitals that are names, not acronyms: the language JSON is named after, and the ZIP file format. */
+const NAMES: ReadonlySet<string> = new Set(['JavaScript', 'ZIP']);
 
 /**
  * The acronyms a sentence uses: words of two capitals or more, such as CAC, DoD or LCpl, with a plural "s" taken off.

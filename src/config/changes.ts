@@ -10,7 +10,7 @@ export const CHANGES: Change[] = [
     date: '2026-12-15',
     title: 'A manual for every task',
     items: [
-      'Help has a Manual: every task written the same way, from what it is for to who may do it, with pictures of the screens. Its first chapters cover signing in, the parts of every page, finding your way, roles and permissions, the financial management modules, your records, working transactions in the queue, diagnosing and resolving them, the reporting tools, JEPES and FITREP input, training, awards, counseling and duty records, the dashboards leaders and administrators use, configuring a Unit Instance, managing users, and the demonstration environment.',
+      'Help has a Manual: every task written the same way, from what it is for to who may do it, with pictures of the screens. Its eighteen chapters cover signing in, the parts of every page, finding your way, roles and permissions, the financial management modules, your records, working transactions in the queue, diagnosing and resolving them, the reporting tools, JEPES and FITREP input, training, awards, counseling and duty records, the dashboards leaders and administrators use, configuring a Unit Instance, managing users, the demonstration environment, notifications and announcements, troubleshooting, and security and data handling.',
       'Download the whole manual as a PDF to print or train with. A glossary spells out every acronym it uses.',
     ],
   },
