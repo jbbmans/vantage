@@ -34,7 +34,7 @@ before(async () => {
 
   // A second organization, set up by Vantage with its own first owner.
   g1lead = await app.register('gonelead');
-  const made = await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id });
+  const made = await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   g1lead.token = await login('gonelead');
 

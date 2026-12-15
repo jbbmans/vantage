@@ -21,10 +21,10 @@ test('a Vantage Administrator provisions a Unit Instance and its first Unit Mana
     const lead = await app.register('gonelead');
     assert.throws(() => provisioningActor(app.ctx, 'gonelead'), /not a Vantage Administrator/);
     assert.throws(() => provisioningActor(app.ctx, 'nobody'), /No active account/);
-    const actor = provisioningActor(app.ctx, 'boletz');
+    const actor = provisioningActor(app.ctx, 'bolger');
     assert.equal(actor.id, op.id);
 
-    const manifest = { name: 'MARFORRES G-1', code: 'G1', short_name: 'G-1', manager: 'gonelead' };
+    const manifest = { name: 'Example Command G-1', code: 'G1', short_name: 'G-1', manager: 'gonelead' };
     const before = count(app, 'SELECT COUNT(*) AS n FROM audit_log');
     const dry = provisionUnitInstance(app.ctx, actor, manifest, { dryRun: true });
     assert.deepEqual([dry.action, dry.manager], ['would_create', 'would_name']);
@@ -41,17 +41,17 @@ test('a Vantage Administrator provisions a Unit Instance and its first Unit Mana
     assert.deepEqual([again.action, again.manager], ['exists', 'already_manager']);
     assert.equal(count(app, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'unit_instance_provisioned'"), 1, 'running it again changes nothing');
 
-    assert.throws(() => provisionUnitInstance(app.ctx, actor, { ...manifest, name: 'MARFORRES G-One' }), /exists as "MARFORRES G-1"/);
+    assert.throws(() => provisionUnitInstance(app.ctx, actor, { ...manifest, name: 'Example Command G-One' }), /exists as "Example Command G-1"/);
     assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'G-3', manager: 'ghost' }), /No active account matches the manager "ghost"/);
     assert.equal(count(app, "SELECT COUNT(*) AS n FROM organizations WHERE name = 'G-3'"), 0, 'a refused run leaves nothing half made');
     assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'G-4', owner_user_id: lead.id }), /Unrecognized key/);
 
     // A Unit Instance with no manager gets its first from a later run; one with managers names its own.
-    const bare = provisionUnitInstance(app.ctx, actor, { name: 'MARFORRES G-4', code: 'G4' });
+    const bare = provisionUnitInstance(app.ctx, actor, { name: 'Example Command G-4', code: 'G4' });
     assert.deepEqual([bare.action, bare.manager], ['created', 'none']);
-    assert.equal(provisionUnitInstance(app.ctx, actor, { name: 'MARFORRES G-4', code: 'G4', manager: 'gonelead' }).manager, 'named');
+    assert.equal(provisionUnitInstance(app.ctx, actor, { name: 'Example Command G-4', code: 'G4', manager: 'gonelead' }).manager, 'named');
     await app.register('second');
-    assert.equal(provisionUnitInstance(app.ctx, actor, { name: 'MARFORRES G-4', code: 'G4', manager: 'second' }).manager, 'has_managers');
+    assert.equal(provisionUnitInstance(app.ctx, actor, { name: 'Example Command G-4', code: 'G4', manager: 'second' }).manager, 'has_managers');
   } finally { await app.close(); }
 });
 
@@ -59,8 +59,8 @@ test('a dedicated deployment provisions no second Unit Instance', async () => {
   const app = await startApp({ VANTAGE_TOPOLOGY: 'dedicated' });
   try {
     await app.setupOperator();
-    const actor = provisioningActor(app.ctx, 'boletz');
-    assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'MARFORRES G-1', code: 'G1' }, { dryRun: true }), /dedicated to one Unit Instance/);
+    const actor = provisioningActor(app.ctx, 'bolger');
+    assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'Example Command G-1', code: 'G1' }, { dryRun: true }), /dedicated to one Unit Instance/);
     assert.equal(provisionUnitInstance(app.ctx, actor, { name: 'G-8 Comptroller', code: 'G8' }).action, 'exists', 'its own Unit Instance is reported as it is');
   } finally { await app.close(); }
 });
@@ -84,21 +84,21 @@ test('the provisioning script runs a manifest as a named administrator, and only
   const dir = mkdtempSync(join(tmpdir(), 'vantage-provision-'));
   const db = join(dir, 'vantage.db');
   const manifest = join(dir, 'g1.json');
-  writeFileSync(manifest, JSON.stringify({ name: 'MARFORRES G-1', code: 'G1', manager: 'gonelead' }));
+  writeFileSync(manifest, JSON.stringify({ name: 'Example Command G-1', code: 'G1', manager: 'gonelead' }));
   const app = await startApp({ VANTAGE_DB: db });
   try {
     await app.setupOperator();
     await app.register('gonelead');
-    const refused = await run(db, ['--by', 'boletz', manifest]);
+    const refused = await run(db, ['--by', 'bolger', manifest]);
     assert.notEqual(refused.status, 0, 'VANTAGE_PROVISION=1 is required');
     assert.notEqual((await run(db, [manifest], { VANTAGE_PROVISION: '1' })).status, 0, 'the administrator is required');
     const notAdmin = await run(db, ['--by', 'gonelead', manifest], { VANTAGE_PROVISION: '1' });
     assert.notEqual(notAdmin.status, 0);
     assert.match(notAdmin.stderr, /not a Vantage Administrator/);
-    const dry = await run(db, ['--by', 'boletz', manifest, '--dry-run'], { VANTAGE_PROVISION: '1' });
+    const dry = await run(db, ['--by', 'bolger', manifest, '--dry-run'], { VANTAGE_PROVISION: '1' });
     assert.equal(dry.status, 0, dry.stderr);
     assert.equal(JSON.parse(dry.stdout).action, 'would_create');
-    const done = await run(db, ['--by', 'boletz', manifest], { VANTAGE_PROVISION: '1' });
+    const done = await run(db, ['--by', 'bolger', manifest], { VANTAGE_PROVISION: '1' });
     assert.equal(done.status, 0, done.stderr);
     assert.deepEqual([JSON.parse(done.stdout).action, JSON.parse(done.stdout).manager], ['created', 'named']);
     assert.equal(count(app, "SELECT COUNT(*) AS n FROM organizations WHERE id = 'G1'"), 1, 'the running server sees it');

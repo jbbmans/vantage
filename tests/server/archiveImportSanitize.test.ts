@@ -12,7 +12,7 @@ test('an archive whose stored email HTML was altered is imported with that HTML 
   try {
     const op = await source.setupOperator();
     const sent = await source.call('POST', '/api/correspondence/messages/import', {
-      token: op.token, raw: eml(['From: ap@vendor.com', 'To: boletz@example.mil', 'Subject: Invoice 4471', 'Message-ID: <i4471@vendor.com>'], 'Please see attached.'),
+      token: op.token, raw: eml(['From: ap@vendor.com', 'To: bolger@example.mil', 'Subject: Invoice 4471', 'Message-ID: <i4471@vendor.com>'], 'Please see attached.'),
       headers: { 'content-type': 'message/rfc822', 'x-unit-id': 'G8', 'x-visibility': 'unit' },
     });
     assert.equal(sent.status, 201, JSON.stringify(sent.body));

@@ -412,7 +412,7 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   await page.getByRole('row').filter({ hasText: `Sergeants Course ${tag}` }).getByRole('button', { name: `Sergeants Course ${tag}` }).click();
   const mine = page.getByRole('dialog', { name: `Sergeants Course ${tag}` });
   // By rank and name, or by name alone: another spec may have left the seeded leader with no rank.
-  await expect(mine.getByRole('listitem').filter({ hasText: 'graduation-roster.pdf' })).toContainText(/added by (?:\S+ )?Boletz/);
+  await expect(mine.getByRole('listitem').filter({ hasText: 'graduation-roster.pdf' })).toContainText(/added by (?:\S+ )?Bolger/);
   await expect(mine.getByRole('listitem').filter({ hasText: 'sergeants-course.pdf' })).toContainText('Completion certificate, verified against the roster');
   await lead.context.close();
 });

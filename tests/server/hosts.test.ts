@@ -26,7 +26,7 @@ async function at(host: string, method: string, path: string, opts: { token?: st
 
 before(async () => {
   app = await startApp({ VANTAGE_SITE_URL: `http://${SITE}`, VANTAGE_APP_URL: `http://${APP}`, VANTAGE_CONSOLE_URL: `http://${CONSOLE}`, TRUST_PROXY: 'true' });
-  const setup = await at(APP, 'POST', '/api/auth/setup', { body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', unit_name: 'G-8 Comptroller', unit_short_name: 'G8', email: 'boletz@example.mil' } });
+  const setup = await at(APP, 'POST', '/api/auth/setup', { body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8', email: 'bolger@example.mil' } });
   assert.equal(setup.status, 200, JSON.stringify(setup.body));
   operator = setup.body.token;
   const reg = await at(APP, 'POST', '/api/auth/register', { body: { username: 'rivera', password: PASSWORD, first_name: 'Ana', last_name: 'Rivera' } });
@@ -87,7 +87,7 @@ test('the console is for Unit Managers only, on its own host, and answers only t
   assert.equal(refused.body.code, 'console_owners_only');
   assert.match(refused.body.error, /secure\.vantage\.test/, 'and is told where to go instead');
 
-  const signedIn = await at(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'boletz', password: PASSWORD } });
+  const signedIn = await at(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
   const token = signedIn.body.token;
   assert.equal((await at(CONSOLE, 'GET', '/api/me', { token })).status, 200);
@@ -123,7 +123,7 @@ test('a name the deployment does not use sends visitors to the right host', asyn
 });
 
 test('links in email point at the application', async () => {
-  await at(APP, 'POST', '/api/auth/forgot', { body: { identifier: 'boletz' } });
+  await at(APP, 'POST', '/api/auth/forgot', { body: { identifier: 'bolger' } });
   const mail = app.ctx.mailer.outbox.at(-1);
   assert.ok(mail, 'a reset was sent');
   assert.match(mail.text, /http:\/\/secure\.vantage\.test\/reset\?token=/);
@@ -140,7 +140,7 @@ test('with a host of its own, the Vantage Administrator console is the only face
     return { status: res.status, location: res.headers.get('location'), text, body };
   };
   try {
-    const setup = await call(APP, 'POST', '/api/auth/setup', { body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
+    const setup = await call(APP, 'POST', '/api/auth/setup', { body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
     assert.equal(setup.status, 200, JSON.stringify(setup.body));
     // An organization owner who is not Vantage staff.
     await call(APP, 'POST', '/api/auth/register', { body: { username: 'owner2', password: PASSWORD, first_name: 'Org', last_name: 'Owner' } });
@@ -154,7 +154,7 @@ test('with a host of its own, the Vantage Administrator console is the only face
     assert.equal((await call(ADMIN, 'GET', '/admin/orgs')).location, `http://${ADMIN}/orgs`, 'its own host serves it at the root');
     const refused = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'owner2', password: PASSWORD } });
     assert.equal(refused.status, 403, 'an organization owner is not Vantage staff');
-    const staff = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'boletz', password: PASSWORD } });
+    const staff = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } });
     assert.equal(staff.status, 200, JSON.stringify(staff.body));
     assert.equal((await call(ADMIN, 'GET', '/api/platform/overview', { token: staff.body.token })).status, 200);
     assert.equal((await call(ADMIN, 'GET', '/api/orgs/G8/overview', { token: staff.body.token })).status, 404, 'the Vantage Administrator console does not answer for an organization');

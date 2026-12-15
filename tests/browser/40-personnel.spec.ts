@@ -61,17 +61,17 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
   await dialog.getByLabel('Billet').fill(title);
   const supervisor = dialog.getByRole('combobox', { name: 'Supervisor' });
-  await supervisor.fill('Bolet');
+  await supervisor.fill('Bolge');
   await expect(supervisor).toHaveAttribute('aria-expanded', 'true');
   await expect(dialog.getByRole('status').filter({ hasText: /^1 person to choose from\.$/ })).toBeAttached();
-  await dialog.getByRole('option', { name: /Boletz/ }).click();
-  await expect(dialog.getByLabel('Supervisor')).toHaveValue(/Boletz/);
+  await dialog.getByRole('option', { name: /Bolger/ }).click();
+  await expect(dialog.getByLabel('Supervisor')).toHaveValue(/Bolger/);
   await dialog.getByLabel('Checked in').fill('2026-10-01');
   await dialog.getByLabel('Why (optional)').fill('Reported aboard');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await toast(page, 'Billet, supervisor and check-in saved');
   await expect(rowA).toContainText(title);
-  await expect(rowA).toContainText('Boletz');
+  await expect(rowA).toContainText('Bolger');
   await page.waitForLoadState('networkidle');
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'roster').toEqual([]);
 
@@ -110,7 +110,7 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   releaseRecords();
   // Each count is of what the reader may see, as the server counts it.
   await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
-  await expect(page.getByRole('list', { name: /Leadership chain/ })).toContainText('Boletz');
+  await expect(page.getByRole('list', { name: /Leadership chain/ })).toContainText('Bolger');
   const history = page.getByRole('list', { name: 'History' });
   await expect(history).toContainText('Supervisor set to');
   await expect(history).toContainText('“Reported aboard”');

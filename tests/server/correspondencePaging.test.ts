@@ -81,7 +81,7 @@ before(async () => {
   peer = { id: p.id, token: (await app.login('cppeer')).body.token };
   outsider = await app.register('cpoutsider');
   const lead = await app.register('cpg1lead');
-  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id } })).status, 201);
+  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id } })).status, 201);
   g1 = { id: lead.id, token: (await app.login('cpg1lead')).body.token };
 
   const ctx = app.ctx;

@@ -72,7 +72,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', marine.id);
   marine.token = await login(app, 'opsmarine2');
   g1lead = await app.register('opsg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login(app, 'opsg1lead');
 });
 after(async () => { await app.close(); });
@@ -131,7 +131,7 @@ test('backup freshness is each Unit Instance’s: whether the newest backup hold
 
   // A Unit Instance created after the newest backup is in no backup yet.
   const lead = await app.register('opsg2lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-2', code: 'G2', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-2', code: 'G2', owner_user_id: lead.id })).status, 201);
   const g2 = instanceOperations(app.ctx, { service, orgId: 'G2' })[0];
   assert.equal(g2.backup.state, 'not_yet');
   assert.equal(g2.backup.changesSince, null);
@@ -407,26 +407,26 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal((await live.call('POST', '/api/orgs/G8/roles', { token: owner.token, body: { user_id: later.id, role: 'admin' } })).status, 201);
 
     // Refused while the service has the database open.
-    const busy = restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', ...reason]);
+    const busy = restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', ...reason]);
     assert.equal(busy.status, 1);
     assert.match(busy.stderr, /Stop Vantage/);
     await shut();
 
-    assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', ...reason], {}).stderr, /Refusing: this replaces the whole database/, 'without VANTAGE_RESTORE=1');
-    assert.match(restore(['--from', backupFile, '--by', 'boletz', ...reason]).stderr, /Refusing/, 'without the word that says so');
-    assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', '--reason', 'oops']).stderr, /--reason is required/);
-    assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', ...reason, '--chnage', 'INC-1']).stderr, /Unexpected argument "--chnage"/, 'a misspelt option is never dropped quietly');
+    assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', ...reason], {}).stderr, /Refusing: this replaces the whole database/, 'without VANTAGE_RESTORE=1');
+    assert.match(restore(['--from', backupFile, '--by', 'bolger', ...reason]).stderr, /Refusing/, 'without the word that says so');
+    assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', '--reason', 'oops']).stderr, /--reason is required/);
+    assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', ...reason, '--chnage', 'INC-1']).stderr, /Unexpected argument "--chnage"/, 'a misspelt option is never dropped quietly');
     assert.match(restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'filevadmin', ...reason]).stderr, /not an active Lead Vantage Administrator/, 'a Vantage Administrator does not authorize one');
-    assert.match(restore(['REPLACE-DATABASE', '--from', join(dir, 'missing.db'), '--by', 'boletz', ...reason]).stderr, /No backup at/);
+    assert.match(restore(['REPLACE-DATABASE', '--from', join(dir, 'missing.db'), '--by', 'bolger', ...reason]).stderr, /No backup at/);
 
     const count = () => { const db = new Database(path, { readonly: true }); try { return (db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n; } finally { db.close(); } };
     const liveCount = count();
-    const dry = restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', ...reason, '--dry-run']);
+    const dry = restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', ...reason, '--dry-run']);
     assert.equal(dry.status, 0, dry.stderr);
     assert.match(dry.stdout, /dry run/i);
     assert.equal(count(), liveCount, 'a dry run replaces nothing');
 
-    const ran = restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', ...reason, '--change', 'INC-4471']);
+    const ran = restore(['REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', ...reason, '--change', 'INC-4471']);
     assert.equal(ran.status, 0, ran.stderr);
     assert.ok(readdirSync(dir).some((f) => /^vantage-before-restore-.*\.db$/.test(f)), 'the database it replaced is kept beside it');
     assert.ok(!readdirSync(dir).some((f) => f.startsWith('.vantage-restore-')), 'no temporary copy is left');
@@ -434,7 +434,7 @@ test('npm run restore is privileged, checked and audited; a database put back by
     const back = await reopen();
     const [record] = restoreHistory(back.ctx.db);
     assert.equal(record.method, 'script');
-    assert.equal(record.by!.username, 'boletz');
+    assert.equal(record.by!.username, 'bolger');
     assert.equal(record.change, 'INC-4471');
     assert.equal(record.sameDatabase, true);
     assert.equal(record.restored.seq, backedUp);
@@ -445,12 +445,12 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal((back.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'everyone signed in before is signed out');
     const restored = entries(back, 'database_restored');
     assert.deepEqual(restored.map((e) => e.org_id), [null, 'G8']);
-    assert.match(restored[0].detail, /Authorized by John Boletz \(boletz\), run as .* under INC-4471: Ransomware on the host/);
+    assert.match(restored[0].detail, /Authorized by Evan Bolger \(bolger\), run as .* under INC-4471: Ransomware on the host/);
     assert.equal(restored[0].actor_id, owner.id);
     assert.ok(notes(back, owner.id, '/admin/data').some((n) => n.title === 'The restore you authorized is in place'));
     assert.equal(notes(back, owner.id, '/console/operations').length, 1, 'G-8’s Lead Unit Manager is told');
 
-    const token = await login(back, 'boletz');
+    const token = await login(back, 'bolger');
     const recovery = (await back.call('GET', '/api/platform/recovery', { token })).body;
     assert.equal(recovery.restores.history[0].method, 'script');
     assert.equal(recovery.restores.lineage.kept, true);

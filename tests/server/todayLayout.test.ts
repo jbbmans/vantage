@@ -51,7 +51,7 @@ before(async () => {
   const o = await app.register('layoutsider');
   outsider = { id: o.id, token: await login('layoutsider') };
   const lead = await app.register('layg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   g1lead = { id: lead.id, token: await login('layg1lead') };
 });
 after(async () => { await app.close(); });

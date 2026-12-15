@@ -159,7 +159,7 @@ test('auto-provisioning creates an account only for someone the roster lists', a
     await app.setupOperator();
     const at = new Date().toISOString();
     app.ctx.db.prepare(`INSERT INTO personnel_roster (org_id, edipi, last_name, first_name, rank_id, status, source, row_hash, synced_at, created_at, updated_at)
-                        VALUES ('G8','1234567890','Boletz','John','Cpl','active','MCTFS','h',?,?,?)`).run(at, at, at);
+                        VALUES ('G8','1234567890','Bolger','Evan','Cpl','active','MCTFS','h',?,?,?)`).run(at, at, at);
 
     const ok = await app.call('POST', '/api/auth/cac', { headers: asProxy(USER) });
     assert.equal(ok.status, 200, 'on the roster: provisioned and signed in');

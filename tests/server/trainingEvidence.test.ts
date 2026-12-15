@@ -115,7 +115,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', nguyen.id, 'nco');
   await enroll(app, op.token, 'G8', reyes.id, 'snco');
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   // Enrollment revokes sessions so the new authority is picked up.
   diaz.token = await login('diaz');
   nguyen.token = await login('nguyen');

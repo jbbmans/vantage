@@ -315,7 +315,7 @@ function routeSheet(name: string, headers: string[], plan: ImportPlan, byFile: b
   return { table: 'skip', routedBy: 'none', preset: null };
 }
 
-/** A file name's words, for a file named like an export ("vantage-boletz-awards-2026-10-28.csv"). */
+/** A file name's words, for a file named like an export ("vantage-bolger-awards-2026-10-28.csv"). */
 function fileRoute(filename: string): RouteTarget | null {
   const stem = filename.replace(/\.[a-z]+$/i, '');
   // A name the export made ends in its category and the day: that is read first, since the username before it may be a

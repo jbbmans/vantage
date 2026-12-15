@@ -44,7 +44,7 @@ before(async () => {
   alpha = await person('alpha', 'G8');
   charlie = await person('charlie', 'G8', 'nco');
   g1lead = await person('gonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('gonelead');
   g1member = await person('gonemember');
   await enroll(app, g1lead.token, 'G1', g1member.id);
@@ -101,8 +101,8 @@ test('a form is kept loosely but within bounds, and an empty one is not kept', a
   const assigned = await save(chen, { kind: 'task', payload: { title: 'Ask the G1', assignee_id: g1member.id, visibility: 'unit', unit_id: 'G1' } });
   assert.equal(assigned.status, 201);
   // Their name is "LCpl Gonemember Marine" (helpers.register); neither it nor their unit is looked up.
-  assert.doesNotMatch(JSON.stringify(assigned.body), /gonemember|MARFORRES G-1/i, 'no name or place is looked up for an id in the form');
-  assert.doesNotMatch(JSON.stringify((await get(chen.token, '/api/drafts')).body), /gonemember|MARFORRES G-1/i, 'nor in Drafts');
+  assert.doesNotMatch(JSON.stringify(assigned.body), /gonemember|Example Command G-1/i, 'no name or place is looked up for an id in the form');
+  assert.doesNotMatch(JSON.stringify((await get(chen.token, '/api/drafts')).body), /gonemember|Example Command G-1/i, 'nor in Drafts');
   const refused = await send(chen, '/api/records/tasks', assigned.body, { title: 'Ask the G1', assignee_id: g1member.id, visibility: 'unit', unit_id: 'G1' });
   assert.equal(refused.status, 403, JSON.stringify(refused.body));
   assert.ok(draftRow(assigned.body.id), 'a refused send leaves the draft as it was');

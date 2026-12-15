@@ -7,7 +7,7 @@ test('the personnel console plans a roster before it applies one', async ({ page
   await page.goto('/operator?tab=personnel');
 
   await expect(page.getByRole('heading', { name: 'Load a roster extract' })).toBeVisible();
-  await page.getByLabel('Extract').fill('DoD ID,Last,First,Grade\n1234567890,Boletz,John,Sgt\n9876543210,Rivera,Ana,LCpl');
+  await page.getByLabel('Extract').fill('DoD ID,Last,First,Grade\n1234567890,Bolger,Evan,Sgt\n9876543210,Rivera,Ana,LCpl');
   await page.getByRole('button', { name: 'See what would change' }).click();
 
   await expect(page.getByRole('heading', { name: 'What this extract would do' })).toBeVisible();

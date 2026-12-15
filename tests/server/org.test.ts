@@ -132,7 +132,7 @@ test('membership management respects hierarchy and freezes records on removal', 
   const dir = await app.call('GET', '/api/org/directory?unit_id=G8&q=oth', { token: sn });
   assert.equal(dir.status, 200);
   assert.ok(!dir.body.results.some((r: any) => r.id === other.id), 'an account the SNCOIC does not lead joins by invitation');
-  const opDir = await app.call('GET', '/api/org/directory?unit_id=G8&q=oth', { token: (await app.login('boletz')).body.token });
+  const opDir = await app.call('GET', '/api/org/directory?unit_id=G8&q=oth', { token: (await app.login('bolger')).body.token });
   assert.ok(!opDir.body.results.some((r: any) => r.id === other.id), 'nobody, an organization owner included, pulls in an account they do not lead: it joins by invitation');
   assert.equal((await app.call('GET', '/api/org/directory?unit_id=G8&q=oth', { token: m })).status, 403);
   const billet = await app.call('PUT', `/api/org/units/G8/members/${marine.id}`, { token: sn, body: { billet: 'Fiscal Clerk' } });
@@ -215,7 +215,7 @@ test('audit log and export are permission-gated and chain-verified', async () =>
 });
 
 test('operator console: runtime settings, users, lifecycle, export/import, backup', async () => {
-  const opToken = (await app.login('boletz')).body.token;
+  const opToken = (await app.login('bolger')).body.token;
   assert.equal((await app.call('GET', '/api/platform/overview', { token: (await app.login('sncoic')).body.token })).status, 403);
   const overview = await app.call('GET', '/api/platform/overview', { token: opToken });
   assert.equal(overview.status, 200);
@@ -270,7 +270,7 @@ test('operator console: runtime settings, users, lifecycle, export/import, backu
 });
 
 test('instance import restores an archive into a fresh instance', async () => {
-  const opToken = (await app.login('boletz')).body.token;
+  const opToken = (await app.login('bolger')).body.token;
   const archive = (await app.call('GET', '/api/platform/export', { token: opToken })).body;
   const fresh = await startApp();
   try {
@@ -297,7 +297,7 @@ test('private counselings never reach the unit dashboard', async () => {
 });
 
 test('operator lifecycle actions require a fresh password confirmation', async () => {
-  const opToken = (await app.login('boletz')).body.token;
+  const opToken = (await app.login('bolger')).body.token;
   app.ctx.db.prepare('UPDATE sessions SET sudo_until = NULL').run();
   const stale = await app.call('POST', `/api/platform/accounts/${other.id}/logout`, { token: opToken });
   assert.equal(stale.status, 403);
@@ -308,7 +308,7 @@ test('operator lifecycle actions require a fresh password confirmation', async (
 });
 
 test('reassigning a unit leader from the owner console strips the former leader', async () => {
-  const opToken = (await app.login('boletz')).body.token;
+  const opToken = (await app.login('bolger')).body.token;
   const unit = await app.call('POST', '/api/org/units', { token: opToken, body: { name: 'Disbursing', short_name: 'DISB', parent_id: op.unitId } });
   assert.equal(unit.status, 201, JSON.stringify(unit.body));
   const unitId = unit.body.id;
@@ -318,7 +318,7 @@ test('reassigning a unit leader from the owner console strips the former leader'
   assert.equal((await app.call('POST', `/api/orgs/G8/units/${unitId}/leader`, { token: opToken, body: { user_id: sncoic.id } })).status, 200);
   const sncoicToken = (await app.login('sncoic')).body.token;
   assert.ok((await app.call('GET', '/api/me', { token: sncoicToken })).body.ownedUnitIds.includes(unitId));
-  const opAgain = (await app.login('boletz')).body.token;
+  const opAgain = (await app.login('bolger')).body.token;
   await app.call('POST', '/api/auth/sudo', { token: opAgain, body: { password: PASSWORD } });
   assert.equal((await app.call('POST', `/api/orgs/G8/units/${unitId}/leader`, { token: opAgain, body: { user_id: nco.id } })).status, 200);
   const sncoicAfter = (await app.login('sncoic')).body.token;
@@ -330,7 +330,7 @@ test('reassigning a unit leader from the owner console strips the former leader'
 });
 
 test('an invitation survives a rejected first attempt', async () => {
-  const opToken = (await app.login('boletz')).body.token;
+  const opToken = (await app.login('bolger')).body.token;
   const invite = await app.call('POST', `/api/org/units/${op.unitId}/invites`, { token: opToken, body: { first_name: 'Pat', last_name: 'Reyes' } });
   assert.equal(invite.status, 201, JSON.stringify(invite.body));
   const token = new URL(invite.body.url).searchParams.get('token')!;
@@ -344,7 +344,7 @@ test('an invitation survives a rejected first attempt', async () => {
 });
 
 test('removing a member returns their assigned unit work to its author', async () => {
-  const opToken = (await app.login('boletz')).body.token;
+  const opToken = (await app.login('bolger')).body.token;
   await app.call('POST', '/api/auth/sudo', { token: opToken, body: { password: PASSWORD } });
   const marineToken = (await app.login('marine')).body.token;
   const task = await app.call('POST', '/api/records/tasks', { token: opToken, body: { title: 'Assigned before departure', visibility: 'unit', unit_id: op.unitId, assignee_id: marine.id } });
@@ -358,7 +358,7 @@ test('removing a member returns their assigned unit work to its author', async (
 });
 
 test('an owner can redefine the money metric, value types, and categories; forms, validation, and totals follow', async () => {
-  const opToken = (await app.login('boletz')).body.token as string;
+  const opToken = (await app.login('bolger')).body.token as string;
   const custom = {
     currency_label: 'Funds', currency_symbol: '€',
     value_types: [

@@ -40,11 +40,11 @@ test('a password hashed with scrypt by an earlier version still signs in, and is
     await app.setupOperator();
     const salt = randomBytes(16);
     const legacy = `scrypt$16384$8$1$${salt.toString('base64')}$${scryptSync(PASSWORD, salt, 64, { N: 16384, r: 8, p: 1 }).toString('base64')}`;
-    app.ctx.db.prepare("UPDATE users SET password_hash = ? WHERE username = 'boletz'").run(legacy);
-    assert.equal((await app.login('boletz')).status, 200);
-    const hash = (app.ctx.db.prepare("SELECT password_hash FROM users WHERE username = 'boletz'").get() as { password_hash: string }).password_hash;
+    app.ctx.db.prepare("UPDATE users SET password_hash = ? WHERE username = 'bolger'").run(legacy);
+    assert.equal((await app.login('bolger')).status, 200);
+    const hash = (app.ctx.db.prepare("SELECT password_hash FROM users WHERE username = 'bolger'").get() as { password_hash: string }).password_hash;
     assert.match(hash, /^pbkdf2-sha256\$/);
-    assert.equal((await app.login('boletz')).status, 200, 'and the new hash signs in');
+    assert.equal((await app.login('bolger')).status, 200, 'and the new hash signs in');
   } finally { await app.close(); }
 });
 
@@ -53,13 +53,13 @@ test('with the DoD banner on, the notice is served and no session is granted unt
   try {
     const setup = await app.call('GET', '/api/auth/setup');
     assert.equal(setup.body.consent, DOD_CONSENT_BANNER);
-    const first = await app.call('POST', '/api/auth/setup', { body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', unit_name: 'G-8', unit_short_name: 'G8' } });
+    const first = await app.call('POST', '/api/auth/setup', { body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', unit_name: 'G-8', unit_short_name: 'G8' } });
     assert.equal(first.status, 403);
     assert.equal(first.body.code, 'consent_required');
-    const accepted = await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', unit_name: 'G-8', unit_short_name: 'G8' } });
+    const accepted = await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', unit_name: 'G-8', unit_short_name: 'G8' } });
     assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
-    assert.equal((await app.login('boletz')).status, 403, 'sign-in without accepting is refused');
-    assert.equal((await app.call('POST', '/api/auth/login', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD } })).status, 200);
+    assert.equal((await app.login('bolger')).status, 403, 'sign-in without accepting is refused');
+    assert.equal((await app.call('POST', '/api/auth/login', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: PASSWORD } })).status, 200);
   } finally { await app.close(); }
   await assert.rejects(startApp({ VANTAGE_CONSENT_BANNER: 'custom' }), /VANTAGE_CONSENT_TEXT/);
   const off = await startApp();

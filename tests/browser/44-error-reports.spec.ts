@@ -31,13 +31,13 @@ const HEAD = 'Document,Line,Description,Error,Amount,Owner,Status,Opened,Office'
 /** What each column of HEAD holds, for a report filed through the API. */
 const COLUMNS = { Document: 'reference', Line: 'keep', Description: 'description', Error: 'category', Amount: 'amount', Owner: 'owner', Status: 'status', Opened: 'opened', Office: 'unit' };
 const LAST_WEEK = [HEAD,
-  `B-101,1,Obligation not liquidated,Unmatched,"1,000.00",John Boletz,Open,${day(60)},G8`,
+  `B-101,1,Obligation not liquidated,Unmatched,"1,000.00",Evan Bolger,Open,${day(60)},G8`,
   'B-102,1,Duplicate invoice,Duplicate,250.50,,In research,,G8',
   'B-103,1,Overage,Overage,10.00,,Closed,,G8',
 ].join('\n');
 /** B-101 is still open, for less; B-102 is resolved; B-103 is open again; B-104 is new. */
 const THIS_WEEK = [HEAD,
-  `B-101,1,Obligation not liquidated,Unmatched,900.00,John Boletz,Open,${day(60)},G8`,
+  `B-101,1,Obligation not liquidated,Unmatched,900.00,Evan Bolger,Open,${day(60)},G8`,
   'B-103,1,Overage,Overage,10.00,,Open,,G8',
   'B-104,1,New sync error,Sync,40.00,,Open,,G8',
 ].join('\n');
@@ -197,7 +197,7 @@ test('a leader files two weeks of a ULO report, reads what changed, and opens th
   await expect(reopened).toBeHidden();
   await expect(overage).toBeFocused();
   await groupBy.getByRole('tab', { name: 'Marine' }).click();
-  await expect(page.getByRole('button', { name: /^Still open for .*Boletz.*: 1\. Show the rows$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Still open for .*Bolger.*: 1\. Show the rows$/ })).toBeVisible();
   await groupBy.getByRole('tab', { name: 'Unit or office' }).click();
   await expect(page.getByRole('button', { name: 'Open on this report for G8: 3. Show the rows'})).toBeVisible();
 

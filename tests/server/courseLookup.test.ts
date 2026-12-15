@@ -71,7 +71,7 @@ before(async () => {
   marine = await app.register('coursemarine'); await enroll(app, op.token, 'G8', marine.id); marine.token = await login('coursemarine');
   other = await app.register('courseother'); await enroll(app, op.token, 'G8', other.id); other.token = await login('courseother');
   g1lead = await app.register('courseg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('courseg1lead');
 });
 after(async () => { await app.close(); });
@@ -101,7 +101,7 @@ test('only Vantage Administrators with Platform settings register a source, with
   const made = await post(op.token, '/api/platform/course-sources', SOURCE);
   assert.equal(made.status, 201, JSON.stringify(made.body));
   source = made.body.id;
-  assert.equal(made.body.recorded_by_name.includes('Boletz'), true);
+  assert.equal(made.body.recorded_by_name.includes('Bolger'), true);
   assert.equal(made.body.current, null);
   assert.equal((await post(admin.token, '/api/platform/course-sources', { ...SOURCE, name: 'marinenet COURSE catalog' })).status, 409, 'two sources in use never share a name');
   assert.equal(entries('course_source_registered').length, 1);

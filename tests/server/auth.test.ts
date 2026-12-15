@@ -26,24 +26,24 @@ test('setup runs once and makes the first account a platform owner who owns and 
 });
 
 test('login rejects bad credentials uniformly, and three consecutive failures lock the account in the database', async () => {
-  const bad = await app.login('boletz', 'wrong-password-value');
+  const bad = await app.login('bolger', 'wrong-password-value');
   assert.equal(bad.status, 401);
   const nobody = await app.login('nobody', 'wrong-password-value');
   assert.equal(nobody.status, 401);
   assert.equal(bad.body.error, nobody.body.error);
-  assert.equal((await app.login('boletz', 'wrong-password-value')).status, 401);
-  const third = await app.login('boletz', 'wrong-password-value');
+  assert.equal((await app.login('bolger', 'wrong-password-value')).status, 401);
+  const third = await app.login('bolger', 'wrong-password-value');
   assert.equal(third.status, 429);
   assert.equal(third.body.code, 'account_locked');
-  const locked = await app.login('boletz');
+  const locked = await app.login('bolger');
   assert.equal(locked.status, 429, 'the right password does not open a locked account');
   assert.match(locked.body.error, /locked/);
   resetLimiters();
-  assert.equal((await app.login('boletz')).status, 429, 'the lock is in the database, so a restart does not lift it');
+  assert.equal((await app.login('bolger')).status, 429, 'the lock is in the database, so a restart does not lift it');
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'login_lockout'").get(), 'the lockout is audited');
-  app.ctx.db.prepare("UPDATE users SET locked_until = '2000-01-01T00:00:00.000Z' WHERE username = 'boletz'").run();
-  assert.equal((await app.login('boletz')).status, 200, 'and it lapses');
-  assert.equal((app.ctx.db.prepare("SELECT failed_sign_ins FROM users WHERE username = 'boletz'").get() as { failed_sign_ins: number }).failed_sign_ins, 0);
+  app.ctx.db.prepare("UPDATE users SET locked_until = '2000-01-01T00:00:00.000Z' WHERE username = 'bolger'").run();
+  assert.equal((await app.login('bolger')).status, 200, 'and it lapses');
+  assert.equal((app.ctx.db.prepare("SELECT failed_sign_ins FROM users WHERE username = 'bolger'").get() as { failed_sign_ins: number }).failed_sign_ins, 0);
 });
 
 test('unauthenticated and CSRF-missing requests are rejected', async () => {
@@ -53,7 +53,7 @@ test('unauthenticated and CSRF-missing requests are rejected', async () => {
 });
 
 test('cookie sessions require the client header for writes', async () => {
-  const login = await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'boletz', password: PASSWORD }) });
+  const login = await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bolger', password: PASSWORD }) });
   const cookie = login.headers.get('set-cookie')!.split(';')[0];
   const noHeader = await fetch(`${app.base}/api/records/activities`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ title: 'x' }) });
   assert.equal(noHeader.status, 403);
@@ -65,7 +65,7 @@ test('cookie sessions require the client header for writes', async () => {
 });
 
 const signInCookies = async () => {
-  const res = await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'boletz', password: PASSWORD }) });
+  const res = await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bolger', password: PASSWORD }) });
   assert.equal(res.status, 200);
   return Object.fromEntries(res.headers.getSetCookie().map((c) => c.split(';')[0].split('=') as [string, string]));
 };

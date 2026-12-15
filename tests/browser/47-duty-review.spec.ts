@@ -141,13 +141,13 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await mineB.getByRole('button', { name: 'View' }).click();
   const returned = page.getByRole('dialog', { name: B });
   await expect(returned).toContainText('Give the time you were relieved, not the scheduled end.');
-  await expect(returned.getByRole('region', { name: 'Review history' })).toContainText(/Returned for correction by (\S+ )?Boletz/);
+  await expect(returned.getByRole('region', { name: 'Review history' })).toContainText(/Returned for correction by (\S+ )?Bolger/);
   const itsReview = returned.getByRole('region', { name: 'Its review' });
   await expect(itsReview.getByRole('button', { name: 'Send back as it is' })).toBeVisible();
   expect(await axe(page), 'a returned duty').toEqual([]);
   await itsReview.getByRole('button', { name: 'Correct it' }).click();
   const correcting = page.getByRole('dialog', { name: 'Correct this duty' });
-  await expect(correcting.getByRole('region', { name: /Returned for correction by (\S+ )?Boletz/ })).toContainText('Give the time you were relieved');
+  await expect(correcting.getByRole('region', { name: /Returned for correction by (\S+ )?Bolger/ })).toContainText('Give the time you were relieved');
   await correcting.getByLabel('End time').fill('1700');
   expect(await axe(page), 'the correction form').toEqual([]);
   await correcting.getByRole('button', { name: 'Save and send back' }).click();
@@ -193,7 +193,7 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await expect(approvedB).toContainText('override');
   await approvedB.getByRole('button', { name: 'View' }).click();
   const final = page.getByRole('dialog', { name: B });
-  await expect(final).toContainText(/set apart from the calculated points by (\S+ )?Boletz/);
+  await expect(final).toContainText(/set apart from the calculated points by (\S+ )?Bolger/);
   await expect(final).toContainText('One hour of it was on the roster.');
   await expect(final).toContainText('stays as it was decided unless a reviewer reopens it');
   await expect(final.getByRole('button', { name: /Edit|Correct|Approve|Reopen|Change points/ })).toHaveCount(0);

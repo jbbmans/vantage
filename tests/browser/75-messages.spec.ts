@@ -27,7 +27,7 @@ test('a Vantage Administrator writes the sign-in message, and the sign-in page s
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   try {
     await page.getByRole('button', { name: 'Edit sign-in message' }).click();
-    await page.getByRole('textbox', { name: 'Sign-in message' }).fill('For MARFORRES staff.\nHelp: the G-8 help desk.');
+    await page.getByRole('textbox', { name: 'Sign-in message' }).fill('For Example Command staff.\nHelp: the G-8 help desk.');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await toast(page, 'Sign-in message saved.');
     await expect(page.locator('[data-setting="Sign-in message"]').getByText('Help: the G-8 help desk.')).toBeVisible();
@@ -38,7 +38,7 @@ test('a Vantage Administrator writes the sign-in message, and the sign-in page s
     await expect(visitor.getByRole('textbox', { name: 'Username' })).toBeVisible();
     const shown = visitor.locator('[data-sign-in-message]');
     await expect(shown).toBeVisible();
-    expect(await shown.innerText(), 'its line break kept').toBe('For MARFORRES staff.\nHelp: the G-8 help desk.');
+    expect(await shown.innerText(), 'its line break kept').toBe('For Example Command staff.\nHelp: the G-8 help desk.');
     await axe(visitor, 'the sign-in page with a sign-in message');
   } finally {
     await page.request.put('/api/platform/runtime', { headers: H, data: { signInMessage: '' } });

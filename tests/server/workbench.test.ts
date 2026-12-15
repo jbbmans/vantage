@@ -284,7 +284,7 @@ test('a unit can let somebody work cases without letting them close one', async 
   });
   assert.equal(stripped.status, 200, JSON.stringify(stripped.body));
   const worker = (await app.login('alex')).body.token;
-  const leader = (await app.login('boletz')).body.token;
+  const leader = (await app.login('bolger')).body.token;
 
   try {
     const row = await freshRow(leader, 'Clear the obligation nobody has touched');
@@ -312,10 +312,10 @@ test('a unit can let somebody work cases without letting them close one', async 
     assert.equal(byLeader.body.state, 'resolved');
   } finally {
     await app.call('PUT', '/api/org/roles/G8:marine', {
-      token: (await app.login('boletz')).body.token,
+      token: (await app.login('bolger')).body.token,
       body: { permissions: PERMISSIONS.VIEW_UNIT | PERMISSIONS.CLAIM_WORK | PERMISSIONS.RESOLVE_WORK },
     });
-    op.token = (await app.login('boletz')).body.token;
+    op.token = (await app.login('bolger')).body.token;
     alex.token = (await app.login('alex')).body.token;
     bree.token = (await app.login('bree')).body.token;
   }

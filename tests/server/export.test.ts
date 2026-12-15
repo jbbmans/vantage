@@ -24,7 +24,7 @@ test('the personal export carries every dataset the Marine owns and none of thei
   assert.equal(json.status, 200, JSON.stringify(json.body).slice(0, 300));
   const archive = json.body;
   assert.equal(archive.format, 'vantage-personal/1');
-  assert.equal(archive.profile.username, 'boletz');
+  assert.equal(archive.profile.username, 'bolger');
   assert.equal(archive.profile.rank?.abbr, 'Cpl');
   assert.ok(archive.memberships.some((m: { unit_id: string }) => m.unit_id === 'G8'));
   assert.ok(archive.roles.some((r: { key: string; permission_names: string[] }) => r.key === 'unit-leader' && r.permission_names.includes('ADMINISTRATOR')));

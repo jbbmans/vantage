@@ -462,7 +462,7 @@ test('a leader’s award recommendation is the recorder’s and the chain’s to
   assert.ok(theirList);
   assert.equal(theirList.recorder_name, undefined, 'the recorder is not told their own name');
   // A leader who corrects shared records still may.
-  const managerEdit = await put(nguyen.token, `/api/records/awards/${rec.id}`, { approving_authority: 'CG, MARFORRES', version: recorderEdit.body.version });
+  const managerEdit = await put(nguyen.token, `/api/records/awards/${rec.id}`, { approving_authority: 'CG, Example Command', version: recorderEdit.body.version });
   assert.equal(managerEdit.status, 200, JSON.stringify(managerEdit.body));
   // Without Counsel members in the unit, the recorder no longer may.
   const role = app.ctx.db.prepare("SELECT * FROM member_roles WHERE user_id = ? AND role_id = 'G8:fire-team-leader'").get(diaz.id) as Record<string, unknown>;

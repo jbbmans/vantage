@@ -295,7 +295,7 @@ test('a leader who archives the unit only they belong to leaves no notice that i
 test('the separation-of-duties report lists every crossing, for Vantage staff who read the audit trail', async () => {
   // A Unit Manager in a second Unit Instance as well.
   const g1lead = await app.register('lpgonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   addMember(app.ctx, um.id, 'G1', { invitedBy: g1lead.id });
   assert.equal((await post(await login('lpgonelead'), '/api/orgs/G1/roles', { user_id: um.id, role: 'admin' })).status, 201);
   um.token = await login('lpunitmgr'); // a new role signs them out

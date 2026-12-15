@@ -47,7 +47,7 @@ test('quick log extraction sends only the text, honors model choice, and returns
   assert.equal(call.auth, 'Bearer test-key-123');
   assert.equal(call.body.model, 'model-alt');
   assert.ok(JSON.stringify(call.body.messages[1]).includes('Reconciled 30 ULOs'));
-  assert.ok(!JSON.stringify(call.body).includes('boletz'));
+  assert.ok(!JSON.stringify(call.body).includes('bolger'));
   const unknownModel = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'quick_log', input: { text: 'x' }, model: 'not-allowed' } });
   assert.equal(unknownModel.body.model, 'model-fast');
 });
@@ -58,7 +58,7 @@ test('record-driven workflows exclude names and private fields; command brief ne
   assert.equal(review.status, 200);
   const sent = JSON.stringify(mock.calls.at(-1)!.body);
   assert.ok(sent.includes('Secret notes test'));
-  assert.ok(!sent.includes('DO NOT SEND') && !sent.includes('secret.example') && !sent.includes('Boletz'));
+  assert.ok(!sent.includes('DO NOT SEND') && !sent.includes('secret.example') && !sent.includes('Bolger'));
   const brief = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'command_brief', input: { unit_id: 'G8' } } });
   assert.equal(brief.status, 200);
   const marine = await app.register('lowly');

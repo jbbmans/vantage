@@ -61,7 +61,7 @@ before(async () => {
   plain = await app.register('plain'); await enroll(app, op.token, 'G8', plain.id); plain.token = await login('plain');
   fiscal = await app.register('fiscal'); await enroll(app, op.token, 'FISCAL', fiscal.id, 'nco'); fiscal.token = await login('fiscal');
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
 });
 after(async () => { await app.close(); });

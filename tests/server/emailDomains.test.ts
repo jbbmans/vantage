@@ -136,7 +136,7 @@ test('a team message counts who is outside the list, before and after, and email
 
 test('a password reset to an address outside the list issues no link and answers exactly as one that was sent', async () => {
   const marine = await app.register('resetoutside', { email: 'reset.outside@gmail.com' });
-  const insideAnswer = await app.call('POST', '/api/auth/forgot', { body: { identifier: 'boletz' } });
+  const insideAnswer = await app.call('POST', '/api/auth/forgot', { body: { identifier: 'bolger' } });
   const before = tokens('reset', marine.id);
   const answer = await app.call('POST', '/api/auth/forgot', { body: { identifier: 'resetoutside' } });
   assert.equal(answer.status, insideAnswer.status);
@@ -152,14 +152,14 @@ test('a password reset to an address outside the list issues no link and answers
 
 test('changing to an address outside the list is refused on the field, before any link is made', async () => {
   const before = tokens('email_change');
-  const res = await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'boletz@gmail.com' } });
+  const res = await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'bolger@gmail.com' } });
   assert.equal(res.status, 400);
   assert.match(res.body.error, REASON);
   assert.match(res.body.fieldErrors.email, REASON);
   assert.equal(tokens('email_change'), before);
   assert.equal(lastRefusal().detail, 'email_change; gmail.com is not on the allowed domains');
   assert.equal(lastRefusal().actor_id, op.id);
-  assert.equal((await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'boletz@fleet.navy.mil' } })).status, 200);
+  assert.equal((await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'bolger@fleet.navy.mil' } })).status, 200);
 });
 
 test('an invitation to an address outside the list is still made, and the leader is told why it was not emailed', async () => {
@@ -286,7 +286,7 @@ test('an address field and the mailer read an address by one rule, and the maile
   // The field says so itself, before the mailer is asked, so nothing is logged or audited for it.
   const logged = (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM email_log WHERE status = 'refused'").get() as { n: number }).n;
   const audited = refusals().length;
-  const changed = await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'boletz@example.mil.' } });
+  const changed = await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'bolger@example.mil.' } });
   assert.equal(changed.status, 400);
   assert.equal(changed.body.fieldErrors?.email, 'Not a valid email.');
   assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM email_log WHERE status = 'refused'").get() as { n: number }).n, logged);

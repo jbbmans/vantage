@@ -299,7 +299,7 @@ test('a leader emails the team: one copy each, replies to the leader, and everyo
   assert.equal(got.length, 1);
   assert.deepEqual(got[0].to, ['with.mail@example.test'], 'each Marine gets their own copy');
   assert.match(got[0].data, /^Subject: \[G8\] Close-out Friday/m);
-  assert.match(got[0].data, /^Reply-To: boletz@example\.mil/m, 'replies reach the leader, not the instance');
+  assert.match(got[0].data, /^Reply-To: bolger@example\.mil/m, 'replies reach the leader, not the instance');
   assert.equal(verifyDkim(got[0].data, dkimKey(app.ctx.db, app.ctx.config).publicKey).ok, true);
   const notes = app.ctx.db.prepare("SELECT user_id FROM notifications WHERE title = 'G8: Close-out Friday'").all() as Array<{ user_id: string }>;
   assert.deepEqual(new Set(notes.map((n) => n.user_id)), new Set([withEmail.id, noEmail.id]));

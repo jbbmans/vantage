@@ -55,7 +55,7 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   const login = async (username: string, password = PASSWORD) => call('POST', '/api/auth/login', { body: { username, password } });
 
   const setupOperator = async () => {
-    const res = await call('POST', '/api/auth/setup', { body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', mos: '3451', email: 'boletz@example.mil', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
+    const res = await call('POST', '/api/auth/setup', { body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', mos: '3451', email: 'bolger@example.mil', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
     if (res.status !== 200) throw new Error(`setup failed: ${res.status} ${JSON.stringify(res.body)}`);
     const me = await call('GET', '/api/me', { token: res.body.token });
     return { token: res.body.token as string, id: me.body.user.id as string, unitId: 'G8' };

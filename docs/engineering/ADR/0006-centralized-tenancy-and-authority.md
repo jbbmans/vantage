@@ -17,7 +17,7 @@ people. Neither should be able to do the other's job by default.
 ### Tenancy
 
 - **An organization is the tenant.** Typically it is a command or a staff section (for example,
-  "MARFORRES G-8").
+  "Example Command G-8").
   - It owns a tree of units, their shared work, their roster feed, retention schedules, legal holds and
     audit trail.
   - Every unit belongs to exactly one organization (`units.org_id`). The organization's root unit is the

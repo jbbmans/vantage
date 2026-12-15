@@ -63,7 +63,7 @@ before(async () => {
   staff.auditor = await staffMember('vauditor', 'auditor');
   // A second Unit Instance, with its own Lead Unit Manager.
   g1lead = await app.register('gonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('gonelead');
 });
 after(async () => { await app.close(); });
@@ -217,11 +217,11 @@ test('a Unit Manager cannot elevate themselves through any door', async () => {
 
 test('a Vantage Administrator never names themselves a Lead Unit Manager, and founds nothing they then run', async () => {
   const va = staff.admin!;
-  const self = await post(va.token, '/api/platform/orgs', { name: 'MARFORRES G-2', code: 'G2', owner_user_id: va.id });
+  const self = await post(va.token, '/api/platform/orgs', { name: 'Example Command G-2', code: 'G2', owner_user_id: va.id });
   assert.equal(self.status, 403);
   assert.equal(self.body.code, 'self_grant');
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM organizations WHERE id = 'G2'").get(), undefined, 'nothing was made');
-  assert.equal((await post(va.token, '/api/platform/orgs', { name: 'MARFORRES G-2', code: 'G2' })).status, 201);
+  assert.equal((await post(va.token, '/api/platform/orgs', { name: 'Example Command G-2', code: 'G2' })).status, 201);
   assert.equal((await post(va.token, '/api/platform/orgs/G2/owner', { user_id: va.id })).body.code, 'self_grant');
   assert.equal((await get(va.token, '/api/orgs/G2/overview')).status, 404, 'creating one gives its creator no role in it');
 
@@ -237,7 +237,7 @@ test('a Vantage Administrator never names themselves a Lead Unit Manager, and fo
 
   // From a manifest too, dry run included, and nothing is made.
   for (const dryRun of [true, false]) {
-    assert.throws(() => provisionUnitInstance(app.ctx, { id: va.id }, { name: 'MARFORRES G-3', code: 'G3', manager: 'vadmin' }, { dryRun }), /never names themselves/);
+    assert.throws(() => provisionUnitInstance(app.ctx, { id: va.id }, { name: 'Example Command G-3', code: 'G3', manager: 'vadmin' }, { dryRun }), /never names themselves/);
   }
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM organizations WHERE id = 'G3'").get(), undefined);
 
@@ -436,7 +436,7 @@ test('your own invitation is no way into a role that reads records, and a founde
 
 test('a Vantage Administrator naming a Lead Unit Manager for a led top unit seats them as a member, recorded as an assignment', async () => {
   const leader = await app.register('g4leader');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-4', code: 'G4', owner_user_id: leader.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-4', code: 'G4', owner_user_id: leader.id })).status, 201);
   // Its Lead Unit Manager is gone (a role left from before ADR-0010 being cleared, say), but its top unit is still led.
   app.ctx.db.prepare("DELETE FROM org_roles WHERE org_id = 'G4'").run();
   const outsider = await app.register('g4named');
@@ -488,7 +488,7 @@ test('a leader the roster separated by mistake leads again on restore, unless a 
   app.ctx.db.prepare("UPDATE users SET edipi = '5550002004' WHERE id = ?").run(leader.id);
   assert.equal((await post(op.token, '/api/org/units', { name: 'Feed Cell', code: 'FDLC', parent_id: 'G8' })).status, 201);
   assert.equal((await post(op.token, '/api/orgs/G8/units/FDLC/leader', { user_id: leader.id })).status, 200);
-  op.token = await login('boletz'); // handing on the unit they made signed them out
+  op.token = await login('bolger'); // handing on the unit they made signed them out
   const row = (edipi: string, last: string, status: string) => `${edipi},${last},Pat,,Sgt,3451,2028-01-31,G8,${status}`;
   const extract = (status: string) => [row('5550002001', 'Lead', 'Active'), row('5550002002', 'Manager', 'Active'), row('5550002004', 'Leader', status)];
   const ownerOf = () => (app.ctx.db.prepare("SELECT owner_user_id FROM units WHERE id = 'FDLC'").get() as { owner_user_id: string | null }).owner_user_id;

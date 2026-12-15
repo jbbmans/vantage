@@ -81,7 +81,7 @@ The export still holds only the exporter's own data: their records, and the name
    `VANTAGE_RECORD_IMPORT_STAGED_HOURS` (24) loses its bytes to the hourly prune.
 2. **Detect.** A Vantage export (JSON or ZIP, personal or one record), an Excel workbook, or a CSV.
 3. **Map.** A Vantage export maps itself. A spreadsheet's sheet is routed by its name ("Awards", "PME", "Volunteer"),
-   a CSV by its file name ("vantage-boletz-awards-….csv"), else by a Record Type column per row, else by its headers;
+   a CSV by its file name ("vantage-bolger-awards-….csv"), else by a Record Type column per row, else by its headers;
    the person can change any of it, and each column. A sheet named for a kind (Education, Certifications, PME,
    Volunteer, Duty) presets that kind.
 4. **Validate.** Every row runs through the same `createRecord` and `updateRecord` a form uses, inside a transaction

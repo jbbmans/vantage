@@ -134,7 +134,7 @@ test('reset emails to one account are capped however many connections ask', asyn
   resetLimiters();
   const before = app.ctx.mailer.outbox.filter((m) => m.kind === 'reset').length;
   for (let i = 0; i < 6; i += 1) {
-    const r = await app.call('POST', '/api/auth/forgot', { body: { identifier: 'boletz' } });
+    const r = await app.call('POST', '/api/auth/forgot', { body: { identifier: 'bolger' } });
     assert.equal(r.status, 200, 'the response never reveals the cap');
   }
   await new Promise((r) => setTimeout(r, 50));

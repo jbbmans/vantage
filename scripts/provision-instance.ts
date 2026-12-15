@@ -8,7 +8,7 @@ import { provisionUnitInstance, provisioningActor } from '../server/services/pro
  *
  *   VANTAGE_PROVISION=1 node scripts/provision-instance.ts --by <administrator> <manifest.json> [--dry-run]
  *
- * The manifest: {"name": "MARFORRES G-1", "code": "G1", "short_name": "G-1", "manager": "<username or DoD ID>"}.
+ * The manifest: {"name": "Example Command G-1", "code": "G1", "short_name": "G-1", "manager": "<username or DoD ID>"}.
  * Running it again changes nothing that is already true; --dry-run says what it would do and writes nothing.
  */
 if (process.env.VANTAGE_PROVISION !== '1') { console.error('Refusing: set VANTAGE_PROVISION=1 for this one invocation.'); process.exit(1); }

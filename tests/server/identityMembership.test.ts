@@ -46,7 +46,7 @@ before(async () => {
   op = await app.setupOperator();
 
   g1lead = await app.register('g1lead', { email: 'g1lead@example.mil' });
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
 
   for (const [token, body] of [
@@ -360,7 +360,7 @@ test('where only a card signs in, every password path is closed: reset, invitati
       const res = await cac.call('POST', path, { body, token });
       assert.deepEqual([res.status, res.body?.code], [403, 'cac_required'], path);
     };
-    await refused('/api/auth/forgot', { identifier: 'boletz' });
+    await refused('/api/auth/forgot', { identifier: 'bolger' });
     await refused('/api/auth/reset', { token: 'x'.repeat(40), password: PASSWORD });
     const invite = await cac.call('POST', '/api/org/units/G8/invites', { token: owner.token, body: { email: 'new.marine@example.mil' } });
     assert.equal(invite.status, 201);
@@ -370,7 +370,7 @@ test('where only a card signs in, every password path is closed: reset, invitati
     assert.equal(cac.ctx.db.prepare("SELECT 1 FROM tokens WHERE kind = 'reset'").get(), undefined, 'no reset link was issued');
     assert.equal(signInMethods(cac.ctx.config).password, false);
     // A passkey is not another way in, and none can be added (register: c06-passkey-accepted-under-exclusive-modes).
-    await refused('/api/auth/passkey/options', { username: 'boletz' });
+    await refused('/api/auth/passkey/options', { username: 'bolger' });
     await refused('/api/auth/passkey/verify', { key: 'k', response: {} });
     assert.equal(signInMethods(cac.ctx.config).passkey, false);
   } finally { await cac.close(); }

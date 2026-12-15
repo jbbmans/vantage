@@ -795,7 +795,7 @@ test('two set-ups sent together make one owner: the count is taken again with th
 test('a reset link sent several times at once sets one password and costs one hash: it is spent once the hash is ready', async () => {
   await atFullStrength(async (strong) => {
     const owner = await strong.setupOperator();
-    assert.equal((await strong.call('POST', '/api/auth/forgot', { body: { identifier: 'boletz' } })).status, 200);
+    assert.equal((await strong.call('POST', '/api/auth/forgot', { body: { identifier: 'bolger' } })).status, 200);
     const mail = strong.ctx.mailer.outbox.find((m) => m.kind === 'reset');
     assert.ok(mail, 'the reset email is sent');
     const link = decodeURIComponent(/token=([^\s&"]+)/.exec(mail.text)![1]);
@@ -828,20 +828,20 @@ test('an import decides again once its passwords are hashed: a refusal then writ
     const fctx = fresh.ctx;
     const owner = currentSessionUser(fctx, (fctx.db.prepare('SELECT id FROM users').get() as { id: string }).id)!;
     const row = (line: number, username: string): RosterRow => ({ line, values: { rank: 'Cpl', first_name: 'Pat', last_name: `Row${line}`, command: '', team: '', username, email: '', password: '', role: 'Marine', billet: '' } });
-    const rows = [row(2, 'import.one'), row(3, 'import.two'), row(4, 'boletz')];
+    const rows = [row(2, 'import.one'), row(3, 'import.two'), row(4, 'bolger')];
     const users = () => (fctx.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
     const before = users();
 
     await assert.rejects(applyAccounts(fctx, owner, 'G8', rows, 'test', { stillAllowed: () => { throw new Error('access changed'); } }), /access changed/);
     assert.equal(users(), before, 'nothing is written when the importer may no longer import');
 
-    // boletz is taken, so that row was not hashed; freed meanwhile, it would now be created without a password.
+    // bolger is taken, so that row was not hashed; freed meanwhile, it would now be created without a password.
     await assert.rejects(
-      applyAccounts(fctx, owner, 'G8', rows, 'test', { stillAllowed: () => { fctx.db.prepare("UPDATE users SET username = 'boletz.renamed' WHERE username = 'boletz'").run(); return owner; } }),
+      applyAccounts(fctx, owner, 'G8', rows, 'test', { stillAllowed: () => { fctx.db.prepare("UPDATE users SET username = 'bolger.renamed' WHERE username = 'bolger'").run(); return owner; } }),
       (error: Error & { code?: string }) => error.code === 'import_changed',
     );
     assert.equal(users(), before);
-    fctx.db.prepare("UPDATE users SET username = 'boletz' WHERE username = 'boletz.renamed'").run();
+    fctx.db.prepare("UPDATE users SET username = 'bolger' WHERE username = 'bolger.renamed'").run();
 
     // A row created meanwhile is left as it is, and its generated password is not handed out.
     const result = await applyAccounts(fctx, owner, 'G8', rows, 'test', {
@@ -901,11 +901,11 @@ test('an invitation answer that cannot succeed costs no hash, and one link costs
       refusals.push({ why, status: result.status, ms });
     };
     for (let i = 0; i < 3; i += 1) {
-      await refused('username taken', () => accept(link, { username: 'boletz' }));
+      await refused('username taken', () => accept(link, { username: 'bolger' }));
       await refused('unknown rank', () => accept(link, { rank_id: 'zzz' }));
       // A link sent to no address takes the one its holder gives, which no other account may have.
-      await refused('address in use', () => accept(link, { email: 'BOLETZ@example.mil' }));
-      await refused('invited address has an account', () => accept(invitation('boletz@example.mil')));
+      await refused('address in use', () => accept(link, { email: 'BOLGER@example.mil' }));
+      await refused('invited address has an account', () => accept(invitation('bolger@example.mil')));
     }
     assert.deepEqual(refusals.map((r) => r.status), Array(3).fill([400, 400, 400, 409]).flat());
     for (const r of refusals) assert.ok(r.ms < hashMs / 2, `${r.why}: refused in ${Math.round(r.ms)} ms; one hash takes ${Math.round(hashMs)} ms`);
@@ -941,7 +941,7 @@ test('an account import asks again for the session, its confirmation and the per
     const roster = (tag: string) => Buffer.from(['Rank,First Name,Last Name,L2 Command,Fire Team,Username,Email,Temporary Password,Role,Billet',
       ...Array.from({ length: 24 }, (_, i) => `Cpl,Avery${i},Stone${i},Recheck Command,Team ${i % 3},${tag}${i},,QuartzHarborLane${i}!,Marine,`)].join('\n'));
     const imported = (tag: string) => db.prepare('SELECT COUNT(*) FROM users WHERE username LIKE ?').pluck().get(`${tag}%`) as number;
-    const signIn = async () => { const res = await strong.login('boletz'); assert.equal(res.status, 200); return res.body.token as string; };
+    const signIn = async () => { const res = await strong.login('bolger'); assert.equal(res.status, 200); return res.body.token as string; };
     // Each import starts, and while it is hashing something changes; the answer comes only after the hashes.
     const attempt = (token: string, tag: string, change: () => void) => timed(async () => {
       const answer = strong.call('POST', '/api/orgs/G8/accounts/import?apply=1', { token, raw: roster(tag), headers: { 'content-type': 'text/csv', 'x-vantage-filename': 'roster.csv' } });

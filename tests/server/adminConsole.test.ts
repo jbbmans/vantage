@@ -145,7 +145,7 @@ test('backups taken on the server and through the browser are recorded, and an o
     assert.equal(download.status, 200);
     const ops = await fileApp.call('GET', '/api/platform/operations', { token: owner.token });
     assert.equal(ops.body.backups.last.method, 'browser');
-    assert.equal(ops.body.backups.last.by, 'John Boletz');
+    assert.equal(ops.body.backups.last.by, 'Evan Bolger');
     assert.equal(ops.body.backups.history.length, 2);
     const support = await staffMember(fileApp, owner.token, 'filesupport', 'support');
     const seen = await fileApp.call('GET', '/api/platform/operations', { token: support.token });
@@ -256,18 +256,18 @@ test('feature flags say who changed them; a locked flag cannot be turned on and 
   const flags = (await get(staff.auditor!.token, '/api/platform/flags')).body;
   const attachments = flags.runtime.find((f: { key: string }) => f.key === 'attachmentsEnabled');
   assert.equal(attachments.on, false);
-  assert.equal(attachments.changedBy, 'John Boletz');
+  assert.equal(attachments.changedBy, 'Evan Bolger');
   // Text that mentions a flag's name is not a change to it.
   const organizationName = app.ctx.runtime.organizationName;
   assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.admin!.token, body: { organizationName: 'attachmentsEnabled: true, aiEnabled: true' } })).status, 200);
   const again = (await get(staff.auditor!.token, '/api/platform/flags')).body.runtime.find((f: { key: string }) => f.key === 'attachmentsEnabled');
-  assert.equal(again.changedBy, 'John Boletz', 'the name is not shown as a change to the flag');
+  assert.equal(again.changedBy, 'Evan Bolger', 'the name is not shown as a change to the flag');
   // A save that sends a flag at the value it already has does not change it.
   assert.equal((await app.call('PUT', '/api/platform/runtime', { token: staff.admin!.token, body: { attachmentsEnabled: false, organizationName: 'Sent with the form' } })).status, 200);
   const sent = app.ctx.db.prepare("SELECT entity_id, detail FROM audit_log WHERE action = 'edit_configuration' ORDER BY seq DESC LIMIT 1").get() as { entity_id: string; detail: string };
   assert.equal(sent.entity_id, 'organizationName');
   assert.equal(sent.detail, 'organizationName: "attachmentsEnabled: true, aiEnabled: tru…" → "Sent with the form"', 'only what changed is recorded, text cut to 40 characters');
-  assert.equal((await get(staff.auditor!.token, '/api/platform/flags')).body.runtime.find((f: { key: string }) => f.key === 'attachmentsEnabled').changedBy, 'John Boletz');
+  assert.equal((await get(staff.auditor!.token, '/api/platform/flags')).body.runtime.find((f: { key: string }) => f.key === 'attachmentsEnabled').changedBy, 'Evan Bolger');
   await app.call('PUT', '/api/platform/runtime', { token: op.token, body: { organizationName } });
   assert.ok(flags.runtime.find((f: { key: string }) => f.key === 'aiEnabled').blockedBy, 'AI cannot run without a model key');
   assert.ok(flags.environment.some((f: { key: string }) => f.key === 'browserBackups'));
@@ -276,7 +276,7 @@ test('feature flags say who changed them; a locked flag cannot be turned on and 
 
   const mcen = await startApp({ VANTAGE_DEPLOYMENT_PROFILE: 'mcen', VANTAGE_SELF_REGISTRATION: '' });
   try {
-    const setup = await mcen.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
+    const setup = await mcen.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
     const report = (await mcen.call('GET', '/api/platform/flags', { token: setup.body.token })).body;
     for (const key of ['selfRegistration', 'selfServiceUnits']) {
       const flag = report.runtime.find((f: { key: string }) => f.key === key);
@@ -318,7 +318,7 @@ test('sign-in health reads the revocation lists and CAs from their files, and fa
   assert.equal(report.lockout.lockedNow, 1);
   assert.equal(report.cac.mode, 'off');
   const text = JSON.stringify(report);
-  for (const name of ['lockme', 'opsmarine', 'boletz', 'vadmin']) assert.ok(!text.includes(name), `${name} is not named`);
+  for (const name of ['lockme', 'opsmarine', 'bolger', 'vadmin']) assert.ok(!text.includes(name), `${name} is not named`);
   assert.equal((await post(op.token, '/api/platform/sign-in-health/oidc-check')).body.code, 'oidc_off');
   assert.equal((await post(staff.auditor!.token, '/api/platform/sign-in-health/oidc-check')).status, 403, 'reaching out to the provider is for the staff who configure the service');
 });

@@ -25,8 +25,8 @@ test('setup still signs the first owner in, but a later password-only sign-in is
   try {
     const op = await app.setupOperator();
     assert.ok(op.token, 'setup opens a session so the owner can add a factor');
-    assert.deepEqual(staffWithoutFactor(app.ctx), ['boletz']);
-    const refused = await app.login('boletz');
+    assert.deepEqual(staffWithoutFactor(app.ctx), ['bolger']);
+    const refused = await app.login('bolger');
     assert.equal(refused.status, 403, JSON.stringify(refused.body));
     assert.equal(refused.body.code, 'second_factor_required');
     const sessions = (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(op.id) as { n: number }).n;
@@ -49,7 +49,7 @@ test('staff with TOTP are asked for it and get in with it', async () => {
     const op = await app.setupOperator();
     const { secret, step } = await enableTotp(app, op.token);
     assert.deepEqual(staffWithoutFactor(app.ctx), []);
-    const pending = await app.login('boletz');
+    const pending = await app.login('bolger');
     assert.equal(pending.status, 200);
     assert.equal(pending.body.mfa, 'totp');
     const done = await app.call('POST', '/api/auth/login/mfa', { body: { challenge: pending.body.challenge, code: totpCode(secret, step + 1) } });
@@ -79,7 +79,7 @@ test('a passkey-only staff account cannot fall back to its password', async () =
   try {
     const op = await app.setupOperator();
     addPasskey(app, op.id);
-    const refused = await app.login('boletz');
+    const refused = await app.login('bolger');
     assert.equal(refused.status, 403);
     assert.equal(refused.body.code, 'second_factor_required');
     assert.match(refused.body.error, /passkey/);
@@ -91,11 +91,11 @@ test('a recovered account with a temporary password gets one sign-in to change i
   try {
     const op = await app.setupOperator();
     app.ctx.db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(op.id);
-    const once = await app.login('boletz');
+    const once = await app.login('bolger');
     assert.equal(once.status, 200, JSON.stringify(once.body));
     assert.equal(once.body.mustChangePassword, true);
     app.ctx.db.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').run(op.id);
-    assert.equal((await app.login('boletz')).status, 403, 'once the password is changed, a factor is required again');
+    assert.equal((await app.login('bolger')).status, 403, 'once the password is changed, a factor is required again');
   } finally { await app.close(); }
 });
 
@@ -103,7 +103,7 @@ test('the check is off when the recovery setting turns it off', async () => {
   const app = await startApp({ VANTAGE_STAFF_SECOND_FACTOR: 'false' });
   try {
     const op = await app.setupOperator();
-    assert.equal((await app.login('boletz')).status, 200);
+    assert.equal((await app.login('bolger')).status, 200);
     await enableTotp(app, op.token);
     assert.equal((await app.call('POST', '/api/me/mfa/totp/disable', { token: op.token })).status, 200);
   } finally { await app.close(); }

@@ -349,7 +349,7 @@ test('on a duty, Ask for review offers only who may decide it, and the decision 
   await reviewer.click();
   await discussion.getByLabel('What should they review', { exact: true }).fill(words);
   await discussion.getByRole('button', { name: 'Ask for review', exact: true }).click();
-  await expect(discussion.getByRole('status').filter({ hasText: /^Asked .*Boletz\. They are told/ })).toBeVisible();
+  await expect(discussion.getByRole('status').filter({ hasText: /^Asked .*Bolger\. They are told/ })).toBeVisible();
   await expect(entryFor(discussion, words)).toContainText('Open');
 
   const l = lead.page;

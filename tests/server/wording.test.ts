@@ -66,8 +66,8 @@ test('references to how the work was organised are found, and a person named in 
     '// A key is a key (Codex, PR #77); written with Claude.',
     "// No block (John's decision of 2026-10-11); role only (John, 2026-11-10), as John asked.",
     '// John’s card said so; John’s standing instruction is to wait.',
-    "const operator = { first_name: 'John', last_name: 'Boletz' }; // a task 3 in lower case is prose",
-    "const extract = 'DoD ID,Last,First,1234567890,Boletz,John';",
+    "const operator = { first_name: 'John', last_name: 'Bolger' }; // a task 3 in lower case is prose",
+    "const extract = 'DoD ID,Last,First,1234567890,Bolger,John';",
   ].join('\n')).map((f) => f.match);
   assert.deepEqual(found, ['Task 17', 'Tasks 7-8', 'VANTAGE_CLAUDE_MASTER', 'Codex', 'Claude', "John's decision", '(John,', 'as John asked', 'John’s card', 'John’s standing instruction']);
 });

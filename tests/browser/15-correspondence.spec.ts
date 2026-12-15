@@ -5,7 +5,7 @@ test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await
 
 const EML = [
   'From: "Dana Rowe" <dana.rowe@dfas.mil>',
-  'To: boletz@example.mil',
+  'To: bolger@example.mil',
   'Subject: RE: Aged obligation review',
   'Date: Mon, 12 May 2025 09:14:00 -0400',
   'Message-ID: <8f31c0e4-review@dfas.mil>',

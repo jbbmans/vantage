@@ -96,7 +96,7 @@ before(async () => {
   b = await app.register('rlb0', { last_name: 'Bravo' });
   await enroll(app, op.token, 'RLB', b.id);
   const lead = await app.register('rlg1lead');
-  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id } })).status, 201);
+  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id } })).status, 201);
   g1 = { id: lead.id, token: (await app.login('rlg1lead')).body.token };
 
   // Activities: section Alpha's shared entries, newest first with ties on the day and the moment, entries with no day,

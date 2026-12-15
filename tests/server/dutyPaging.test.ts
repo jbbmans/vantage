@@ -83,7 +83,7 @@ before(async () => {
   b = await app.register('pgb0', { last_name: 'Bravo' });
   await enroll(app, op.token, 'PGB', b.id);
   const lead = await app.register('pgg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   g1 = { id: lead.id, token: (await app.login('pgg1lead')).body.token };
   const type = db.prepare('INSERT INTO duty_types (id, org_id, code, name, description, active, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, 1, ?, ?)');
   type.run('pg-g8', 'G8', 'DNCO', 'Duty NCO', at, at);

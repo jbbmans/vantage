@@ -19,7 +19,7 @@ test('the legacy public profile will not run outside production, where it would 
 });
 
 test('a username reserved for a configured owner cannot be registered by anyone else', async () => {
-  const app = await startApp({ VANTAGE_PLATFORM_OWNERS: 'boletz,reserved-lead' });
+  const app = await startApp({ VANTAGE_PLATFORM_OWNERS: 'bolger,reserved-lead' });
   try {
     await app.setupOperator();
     const taken = await app.call('POST', '/api/auth/register', { body: { username: 'Reserved-Lead', password: 'a-long-enough-password-1', first_name: 'Pat', last_name: 'Doe' } });

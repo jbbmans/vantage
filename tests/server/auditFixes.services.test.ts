@@ -54,7 +54,7 @@ test('B3: an `addr (Comment Name)` sender is the address, named by the comment',
 
 test('B22: the same .eml imported twice is one thread, and a reply joins the thread it answers', async () => {
   const send = (raw: Buffer) => app.call('POST', '/api/correspondence/messages/import', { token: op.token, raw, headers: { 'content-type': 'message/rfc822', 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
-  const original = eml(['From: "Vendor" <ap@vendor.com>', 'To: boletz@example.mil', 'Subject: Invoice 4471', 'Message-ID: <inv4471@vendor.com>', 'Date: Fri, 2 Oct 2026 10:00:00 -0400'], 'Please see attached.');
+  const original = eml(['From: "Vendor" <ap@vendor.com>', 'To: bolger@example.mil', 'Subject: Invoice 4471', 'Message-ID: <inv4471@vendor.com>', 'Date: Fri, 2 Oct 2026 10:00:00 -0400'], 'Please see attached.');
   const first = await send(original);
   assert.equal(first.status, 201, JSON.stringify(first.body));
   assert.equal(first.body.created, true);
@@ -64,7 +64,7 @@ test('B22: the same .eml imported twice is one thread, and a reply joins the thr
   assert.equal(again.body.created, false);
   assert.equal(again.body.thread.id, first.body.thread.id);
 
-  const reply = eml(['From: "Vendor" <ap@vendor.com>', 'To: boletz@example.mil', 'Subject: Re: Invoice 4471', 'Message-ID: <inv4471-2@vendor.com>',
+  const reply = eml(['From: "Vendor" <ap@vendor.com>', 'To: bolger@example.mil', 'Subject: Re: Invoice 4471', 'Message-ID: <inv4471-2@vendor.com>',
     'In-Reply-To: <inv4471@vendor.com>', 'References: <inv4471@vendor.com>', 'Date: Sat, 3 Oct 2026 10:00:00 -0400'], 'Paid.');
   const joined = await send(reply);
   assert.equal(joined.status, 201, JSON.stringify(joined.body));
