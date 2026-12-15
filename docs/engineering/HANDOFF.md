@@ -22,8 +22,9 @@ before it is in.
 Two checks fail on these pull requests by design. **Commit identity** fails because the commits are not made under
 the repository owner's name; to put them under your own name before merging, run
 `git rebase origin/main --exec "git commit --amend --reset-author --no-edit"` on the branch, then
-`git push --force-with-lease`. **HawkScan** fails because StackHawk refuses the scan: the plan for this repository has
-expired (402 Payment Required).
+`git push --force-with-lease`. **HawkScan** failed because StackHawk refuses the scan: the plan for this repository has
+expired (402 Payment Required). It now runs only where the repository variable `VANTAGE_HAWKSCAN` is `true`, and the
+free OWASP ZAP scan (`.github/workflows/zap.yml`) is the dynamic scan.
 
 ## 2. What an upgrade does
 
@@ -99,6 +100,7 @@ back from its history (**Put back**).
 | Every permission, role and privileged route | [PERMISSIONS.md](../security/PERMISSIONS.md) |
 | The security assessment | [REDESIGN_ASSESSMENT.md](../security/REDESIGN_ASSESSMENT.md) |
 | Each static-analysis result and what was done about it | [STATIC_ANALYSIS.md](../security/STATIC_ANALYSIS.md) |
+| The dynamic scan, how it runs and what it found | [DYNAMIC_SCAN.md](../security/DYNAMIC_SCAN.md) |
 | What was removed or consolidated | [REMOVED_AND_CONSOLIDATED.md](../product/REMOVED_AND_CONSOLIDATED.md) |
 | What remains | [LIMITATIONS.md](../product/LIMITATIONS.md) |
 | The automated test results | [READINESS_GATE.md](READINESS_GATE.md) |
@@ -117,6 +119,5 @@ Still open:
 1. Whether AI may draft evaluation text where a deployment has it on.
 2. Whether the manual is also wanted as a Word file.
 3. Whether Microsoft 365 mailbox connections are wanted on MCEN (I-22).
-4. Renewing the StackHawk plan, so the dynamic scan runs.
-5. The items the readiness gate lists as waiting on owners outside the code, starting with the decision to operate on
+4. The items the readiness gate lists as waiting on owners outside the code, starting with the decision to operate on
    MCEN.

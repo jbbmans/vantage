@@ -5,7 +5,7 @@ _Production readiness gate of 2026-12-15, after the platform redesign (ADR-0037)
 ## Verdict
 
 - **Engineering gate: PASS.** No critical or high defect is open, every gate item is shown or owned outside the code, and every required check passed on the candidate.
-- **Operational release: NOT READY.** This gate never decides it. It waits on 11 items only an owner outside the code can close (below), and on the responsible authority's decision to operate.
+- **Operational release: NOT READY.** This gate never decides it. It waits on 10 items only an owner outside the code can close (below), and on the responsible authority's decision to operate.
 
 ## Candidate
 
@@ -28,7 +28,8 @@ _Production readiness gate of 2026-12-15, after the platform redesign (ADR-0037)
 | The register checks out and READINESS_GATE.md is drawn from it | `node scripts/readiness-gate.ts` | Yes | Pass | `a99965b` | Also run, with tests/server/readinessGate.test.ts, on the commit that records these results. |
 | Dependency audit | `npm audit` | Yes | Pass | `a99965b` | 0 vulnerabilities in the container, among 510 dependencies; Dependencies and SBOM passed on GitHub Actions. |
 | Code scanning (CodeQL) | `.github/workflows/codeql.yml` | No | Pass | `a99965b` | Analyze for JavaScript and TypeScript and for the workflows passed on GitHub Actions, with no new alert on the pull request. |
-| Dynamic scan (HawkScan) | `.github/workflows/hawkscan.yml` | No | Not run | `a99965b` | The job ran on GitHub Actions and stopped before scanning: StackHawk answered 402 Payment Required, the plan has expired (dynamic-scan). |
+| Dynamic scan (HawkScan) | `.github/workflows/hawkscan.yml` | No | Not run | `f49fc48` | Skipped: since StackHawk's plan expired (402 Payment Required), the job runs only where the repository variable VANTAGE_HAWKSCAN is true. The ZAP scan (zap) is the dynamic scan. |
+| Dynamic scan (OWASP ZAP) | `.github/workflows/zap.yml` | No | Pass | `f49fc48` | On GitHub Actions, run 49614935149: the demo build signed in, 406 paths, 344,101 requests from 21 active rules, none of which raised an alert, and no unhandled server error in the app's log. One low alert (file downloads are not JSON) and three informational, each explained in docs/security/DYNAMIC_SCAN.md. |
 | GitHub Actions on the pull request | `.github/workflows/ci.yml, codeql.yml, hawkscan.yml` | No | Fail | `a99965b` | Every job passed but two that fail by design: CI's Commit identity (commit-identity) and HawkScan of the demo build (hawkscan). Read for the lint, type check, build, server, browser, audit and CodeQL rows. |
 
 ## Gate items
@@ -192,7 +193,6 @@ _Production readiness gate of 2026-12-15, after the platform redesign (ADR-0037)
 | Item | Owner | Source | Note |
 |---|---|---|---|
 | The sign-in method and assurance policy for MCEN: which methods an instance accepts and what step-up must prove (`sign-in-method-policy`) | The service’s sign-in owner (MCEN identity) | Security review C06, C07 | The product owner set the strictest reading on 2026-12-09: under an exclusive mode every other method, and password step-up, is refused (c06-passkey-accepted-under-exclusive-modes, fixed). The service’s sign-in owner may set a policy that differs; Vantage follows it. |
-| A dynamic application scan (HawkScan) of the candidate (`dynamic-scan`) | The repository owner: a StackHawk plan for this repository | Project setup; security assessment RA-5 | At the gate of 2026-11-19 HAWK_API_KEY was not set. The key was added on 2026-11-24 and the job runs on GitHub from every pushed branch (.github/workflows/hawkscan.yml), but StackHawk now refuses it with 402 Payment Required: the plan has expired. The scan waits on the plan being renewed. |
 | Static-analysis results, each fixed or recorded with its reason, and the record reviewed (`code-scanning-alerts`) | The ISSM, with the security package | ADR-0025; security review §8; docs/security/STATIC_ANALYSIS.md | Done on the code side for main at c315f2e (2026-12-15): CodeQL's extended queries found 202 results; 7 were fixed in code and the other 195 are recorded with their reasons in docs/security/STATIC_ANALYSIS.md. GitHub's alert list held only the default queries' share. Once the repository is private, GitHub shows no code-scanning alerts without Code Security, so the register is the record. What remains is the ISSM's review of it. |
 | An approved MCeLE course source for the course lookup (`mcele-source`) | The product owner, with the training office | ADR-0029 | Until a source is named, no catalog is loaded and every course value is entered by hand (ADR-0029 §1). |
 | Who approves a support reset of a sign-in on an account that holds authority (`support-reset-approver`) | MCEN, the ISSM (infrastructure question I-31) | ADR-0013 | The product owner left it to MCEN's answer on 2026-12-15. Until the ISSM answers, a second staff member approves. |

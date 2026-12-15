@@ -2734,13 +2734,6 @@
       "note": "The product owner set the strictest reading on 2026-12-09: under an exclusive mode every other method, and password step-up, is refused (c06-passkey-accepted-under-exclusive-modes, fixed). The service’s sign-in owner may set a policy that differs; Vantage follows it."
     },
     {
-      "id": "dynamic-scan",
-      "title": "A dynamic application scan (HawkScan) of the candidate",
-      "owner": "The repository owner: a StackHawk plan for this repository",
-      "source": "Project setup; security assessment RA-5",
-      "note": "At the gate of 2026-11-19 HAWK_API_KEY was not set. The key was added on 2026-11-24 and the job runs on GitHub from every pushed branch (.github/workflows/hawkscan.yml), but StackHawk now refuses it with 402 Payment Required: the plan has expired. The scan waits on the plan being renewed."
-    },
-    {
       "id": "code-scanning-alerts",
       "title": "Static-analysis results, each fixed or recorded with its reason, and the record reviewed",
       "owner": "The ISSM, with the security package",
@@ -2901,8 +2894,17 @@
       "command": ".github/workflows/hawkscan.yml",
       "required": false,
       "result": "not-run",
-      "on": "a99965b",
-      "detail": "The job ran on GitHub Actions and stopped before scanning: StackHawk answered 402 Payment Required, the plan has expired (dynamic-scan)."
+      "on": "f49fc48",
+      "detail": "Skipped: since StackHawk's plan expired (402 Payment Required), the job runs only where the repository variable VANTAGE_HAWKSCAN is true. The ZAP scan (zap) is the dynamic scan."
+    },
+    {
+      "id": "zap",
+      "title": "Dynamic scan (OWASP ZAP)",
+      "command": ".github/workflows/zap.yml",
+      "required": false,
+      "result": "pass",
+      "on": "f49fc48",
+      "detail": "On GitHub Actions, run 49614935149: the demo build signed in, 406 paths, 344,101 requests from 21 active rules, none of which raised an alert, and no unhandled server error in the app's log. One low alert (file downloads are not JSON) and three informational, each explained in docs/security/DYNAMIC_SCAN.md."
     },
     {
       "id": "ci",
