@@ -48,6 +48,7 @@ const Settings = lazy(() => import('@/pages/Settings'));
 const AcceptInvitation = lazy(() => import('@/pages/AcceptInvitation'));
 const DemoGovernance = lazy(() => import('@/pages/DemoGovernance'));
 const Help = lazy(() => import('@/pages/Help'));
+const Manual = lazy(() => import('@/pages/Manual'));
 const Support = lazy(() => import('@/pages/Support'));
 const Reference = lazy(() => import('@/pages/Reference'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
@@ -283,6 +284,8 @@ function AppRoutes() {
         <Route path="console/*" element={<ToConsole />} />
         <Route path="admin/*" element={<ToAdmin />} />
         <Route path="help" element={<D><Help /></D>} />
+        <Route path="help/manual" element={<D><Manual /></D>} />
+        <Route path="help/manual/:chapter" element={<D><Manual /></D>} />
         <Route path="support" element={identity.data.demo ? <NotFound /> : <D><Support /></D>} />
         <Route path="support/:id" element={identity.data.demo ? <NotFound /> : <D><Support /></D>} />
         {Object.keys(MOVED).map((from) => (

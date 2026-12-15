@@ -52,7 +52,7 @@ export function part<T>(doc: PDFKit.PDFDocument, type: 'Table' | 'TR' | 'Sect' |
  * A part that holds text: a heading, a cell of a table. Every text `draw` draws is its content. Text drawn outside any
  * such part is a paragraph of its own. A header cell names the column under it (`scope`).
  */
-export function block<T>(doc: PDFKit.PDFDocument, type: 'H1' | 'H2' | 'H3' | 'P' | 'TH' | 'TD' | 'LBody' | 'Caption', draw: () => T): T {
+export function block<T>(doc: PDFKit.PDFDocument, type: 'H1' | 'H2' | 'H3' | 'H4' | 'P' | 'TH' | 'TD' | 'LBody' | 'Caption', draw: () => T): T {
   const t = TAGS.get(doc);
   if (!t || t.quiet) return draw();
   const el = doc.struct(type);

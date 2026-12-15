@@ -147,7 +147,7 @@ test('every page in the sidebar opens without an error boundary, headed as the m
     ['/team/dashboard', 'Reports & Analytics', 'Unit dashboard'],
     ['/team/invitations', 'Administration', 'Invitations'], ['/team/roles', 'Administration', 'Roles'], ['/team/units', 'Administration', 'Units'],
     ['/team/access-log', 'Administration', 'Access log'],
-    ['/help', 'Help', 'Field guide'], ['/support', 'Help', 'Support'], ['/settings', null, 'Settings'],
+    ['/help', 'Help', 'Field guide'], ['/help/manual', 'Help', 'Manual'], ['/support', 'Help', 'Support'], ['/settings', null, 'Settings'],
   ];
   for (const [path, group, heading] of pages) {
     await page.goto(path);

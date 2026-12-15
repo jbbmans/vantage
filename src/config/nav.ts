@@ -140,6 +140,7 @@ export const GROUPS: NavGroup[] = [
   {
     id: 'help', label: 'Help', icon: LifeBuoy, key: 'h', hint: 'How Vantage works, and a person to ask', foot: true, pages: [
       { to: '/help', label: 'Field guide', icon: BookOpenCheck, hint: 'How Vantage works, and where everything is' },
+      { to: '/help/manual', label: 'Manual', icon: BookOpen, hint: 'Every task in Vantage, step by step, and the book to print', keywords: 'manual handbook guide instructions procedures how to step by step pdf print sop' },
       { to: '/support', label: 'Support', icon: LifeBuoy, hint: 'Ask a person', when: { notDemo: true } },
     ],
   },

@@ -357,6 +357,7 @@ function transferRoutes() {
 /** Matched by the scan, and not a file of anyone's data. */
 const NOT_TRANSFERS: Record<string, string> = {
   'GET /api/demo/sample.csv': 'a made-up sample for the demo, no one’s data',
+  'GET /api/manual.pdf': 'the user manual, the same for everyone, no one’s data',
   'POST /api/correspondence/connectors/:id/sync': 'reads a connected mailbox; no file comes in',
   'POST /api/platform/maradmins/sync': 'fetches public MARADMINs',
 };
