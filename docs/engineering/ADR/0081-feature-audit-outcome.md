@@ -14,7 +14,10 @@ depends on it and a proposal. This record is the decision on each.
 
 1. **The unit administration pages keep what they do and become one component each.** Invitations and join codes,
    Roles, Units and the Access log are each drawn by one component, shown in the Unit Manager console for the Unit
-   Instance and on the unit's own pages for one unit. Nothing they do is lost.
+   Instance and on the unit's own pages for one unit. Nothing they do is lost. Each place keeps its own authority:
+   a Unit Manager names any member to lead a unit, where a leader hands the unit to one of its members; and the Access
+   log is the console's audit trail narrowed to the unit, read through the same filters by those who hold View access
+   log there, never with an address or an EDIPI (`docs/security.md`).
 2. **Statistics folds into Analysis** as a By month view. `/reports/statistics` keeps working and opens that view, and
    the menu loses its entry. The Statistics report in the Report library and the Marine's Statistics tab stay.
 3. **Goals and the career plan both stay.** Each page says in a sentence how it differs from the other and links to it,
