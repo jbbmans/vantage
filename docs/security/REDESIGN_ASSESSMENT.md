@@ -36,7 +36,7 @@ another. Each answer was checked against the tests that hold it. The repository 
 checks recorded in the readiness gate were run on the candidate: the server suite, the browser suite, the type check,
 lint, the build and the dependency audit. CodeQL runs on every pull request on GitHub.
 
-Not done: a dynamic scan (HawkScan needs a StackHawk key for this environment), a test by a third party, and a review
+Not done: a dynamic scan (StackHawk refuses the HawkScan job: its plan has expired), a test by a third party, and a review
 on the intended Marine Corps Enterprise Network (MCEN) host.
 
 ## The implementation requirements
@@ -174,7 +174,7 @@ Part 7 of the specification lists what the work must hold to while it is built.
 | RA-2 | Demonstration instances share the service's database | Low | Accepted by the owner's decision (ADR-0076) |
 | RA-3 | The "until proven" rule is waived in demonstration instances | Low | Accepted, by design |
 | RA-4 | A module switch is not access control | Informational | Documented |
-| RA-5 | No dynamic scan of the candidate | Informational | Waits on a StackHawk key |
+| RA-5 | No dynamic scan of the candidate | Informational | Waits on the StackHawk plan being renewed |
 
 **RA-1. Personal data as sample data.** The repository is public. Its test operator and setup helper named a real
 person, with an email address and, beside them, a real rank, occupational specialty and staff section; the console's
@@ -210,9 +210,10 @@ demonstration. A demonstration instance is for demonstrating, and should not be 
 its pages, and the server keeps answering for its records, so a link from a notification still opens one. Who may read
 records is decided by roles. The manual's chapter on unit settings says so.
 
-**RA-5. No dynamic scan.** HawkScan is configured (`stackhawk.yml`) and runs on GitHub, but without a StackHawk key for
-this environment it cannot report, so its check fails on every pull request. This was already an item for the owner in
-the readiness gate of 2026-11-19 and remains one.
+**RA-5. No dynamic scan.** HawkScan is configured (`stackhawk.yml`) and runs on GitHub from every pushed branch with
+the repository's key, but StackHawk refuses it (402 Payment Required: the plan has expired), so the scan never starts
+and its check fails on every pull request. The readiness gate of 2026-11-19 waited on a key; the key was added on
+2026-11-24, and the scan now waits on the plan being renewed.
 
 ## Decisions for the owner
 
@@ -221,5 +222,5 @@ the readiness gate of 2026-11-19 and remains one.
 3. Whether people outside the organization are given a demonstration instance on the service or the separate public
    demonstration (RA-2).
 4. Whether AI may draft evaluation text where a deployment has it on (the plan's open question 2).
-5. A StackHawk key, so the dynamic scan can run (RA-5).
+5. Renewing the StackHawk plan, so the dynamic scan can run (RA-5).
 6. Whether Microsoft 365 mailbox connections are wanted on MCEN (I-22).

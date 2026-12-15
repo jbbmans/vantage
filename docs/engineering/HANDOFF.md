@@ -22,7 +22,8 @@ before it is in.
 Two checks fail on these pull requests by design. **Commit identity** fails because the commits are not made under
 the repository owner's name; to put them under your own name before merging, run
 `git rebase origin/main --exec "git commit --amend --reset-author --no-edit"` on the branch, then
-`git push --force-with-lease`. **HawkScan** fails because there is no StackHawk key for this environment.
+`git push --force-with-lease`. **HawkScan** fails because StackHawk refuses the scan: the plan for this repository has
+expired (402 Payment Required).
 
 ## 2. What an upgrade does
 
@@ -113,6 +114,6 @@ back from its history (**Put back**).
    should name the command where the pilot runs.
 5. Whether people outside the organization get a demonstration instance on the service or the separate public
    demonstration.
-6. A StackHawk key for the dynamic scan.
+6. Renewing the StackHawk plan, so the dynamic scan runs.
 7. The items the readiness gate lists as waiting on owners outside the code, starting with the decision to operate on
    MCEN.
