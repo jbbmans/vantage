@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Archive, ArrowLeftRight, Blocks, BookCheck, LayoutDashboard, Building2, ClipboardList, FileWarning, Gauge, GraduationCap, HeartPulse, IdCard, KeyRound, Megaphone, Palette, ScrollText, Settings2, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, UserPlus, Users } from 'lucide-react';
 import { ConsoleFrame, ConsoleLayout, inCategory, type ConsoleSection } from '@/components/ConsoleFrame';
@@ -11,7 +11,7 @@ import { remaining } from '@/lib/tenancy';
 import { ORG_ROLES, type OrgPermission } from '../../shared/permissions';
 import Overview from './home';
 import { teamConsoleUnits } from '../../shared/teamConsole';
-import TeamConsole from './TeamConsole';
+const TeamConsole = lazy(() => import('./TeamConsole'));
 
 // The home draws with the console; every other page loads its code when it is opened (ConsoleFrame shows a placeholder).
 const sections = () => import('./sections');
@@ -132,7 +132,7 @@ function ConsoleChoice({ identity }: { identity: Identity }) {
   const location = useLocation();
   const teams = teamConsoleUnits(identity);
   const isTeam = location.pathname === '/_team' || location.pathname.startsWith('/_team/');
-  if (isTeam || !consoleOrgs(identity).length) return <TeamConsole identity={identity} teams={identity.demo ? [] : teams} hasInstanceConsole={consoleOrgs(identity).length > 0} />;
+  if (isTeam || !consoleOrgs(identity).length) return <Suspense fallback={<p className="p-6 text-ink-3">Opening Team console…</p>}><TeamConsole identity={identity} teams={identity.demo ? [] : teams} hasInstanceConsole={consoleOrgs(identity).length > 0} /></Suspense>;
   return <OrgConsole identity={identity} />;
 }
 
