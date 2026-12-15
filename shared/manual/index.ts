@@ -2,13 +2,16 @@ import { EVERY_READER, READER_LABELS, type ManualChapter, type ManualReader, typ
 import { ACCESSING } from './chapters/accessing.ts';
 import { INTERFACE } from './chapters/interface.ts';
 import { NAVIGATING } from './chapters/navigating.ts';
+import { ROLES } from './chapters/roles.ts';
+import { MODULES } from './chapters/modules.ts';
+import { RECORDS } from './chapters/records.ts';
 
 export * from './model.ts';
 export * from './glossary.ts';
 export * from './screens.ts';
 
 /** The manual's chapters, in their order (ADR-0082). The application and the PDF both draw this list. */
-export const MANUAL: readonly ManualChapter[] = [ACCESSING, INTERFACE, NAVIGATING];
+export const MANUAL: readonly ManualChapter[] = [ACCESSING, INTERFACE, NAVIGATING, ROLES, MODULES, RECORDS];
 
 export const MANUAL_TITLE = 'Vantage user manual';
 

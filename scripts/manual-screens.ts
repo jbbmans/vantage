@@ -157,6 +157,38 @@ try {
   await m.getByRole('heading', { name: 'Field guide', level: 1 }).waitFor();
   await shot(m, 'field-guide');
 
+  // Chapters 5 and 6: tasks, the reference, Quick Log reading a sentence, and an entry's own page.
+  const ahead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  for (const task of [
+    { title: 'Answer the mid-year review tasker', status: 'active', priority: 'high', due_date: ahead(3) },
+    { title: 'Collect receiving reports for open MIPRs', status: 'planned', priority: 'medium', due_date: ahead(9) },
+    { title: 'Brief the ULO aging trend at the staff meeting', status: 'waiting', priority: 'low', due_date: ahead(14) },
+  ]) {
+    const res = await m.request.post(`${base}/api/records/tasks`, { headers: { 'x-vantage-client': '1' }, data: task });
+    if (!res.ok()) throw new Error(`a task: ${res.status()} ${await res.text()}`);
+  }
+  await m.goto(`${base}/work/tasks`);
+  await m.getByText('Answer the mid-year review tasker').waitFor();
+  await shot(m, 'tasks');
+  await m.goto(`${base}/reference`);
+  await m.getByText('Diagnose a balance').waitFor();
+  await shot(m, 'reference');
+  await m.goto(`${base}/`);
+  await m.getByRole('heading', { name: 'Today', level: 1 }).waitFor();
+  await m.getByRole('button', { name: 'Log activity' }).first().click();
+  await m.getByLabel('What did you do?').fill('Reconciled 22 ULOs totaling $48,350 in DAI yesterday, clearing the 120-day list');
+  await m.getByLabel('Result').waitFor();
+  await m.waitForTimeout(800);
+  await shot(m, 'quick-log');
+  await m.keyboard.press('Escape');
+  const listed = await (await m.request.get(`${base}/api/records/activities`, { headers: { 'x-vantage-client': '1' } })).json() as unknown;
+  const rows = (Array.isArray(listed) ? listed : ((listed as { items?: unknown[]; rows?: unknown[] }).items ?? (listed as { rows?: unknown[] }).rows ?? [])) as Array<{ id: string; title: string }>;
+  const entry = rows.find((a) => a.title.startsWith('Reconciled aged'));
+  if (!entry) throw new Error('the entry to show is not listed');
+  await m.goto(`${base}/records/${entry.id}`);
+  await m.getByRole('heading', { name: 'Reconciled aged unliquidated obligations' }).waitFor();
+  await shot(m, 'entry');
+
   // The section lead, who also runs the demonstration instance: Today with the leader's menu, and the list of views.
   const l = await newPage();
   await firstSignIn(l, lead);
@@ -166,6 +198,17 @@ try {
   await l.getByRole('button', { name: /Switch view/ }).click();
   await l.getByRole('listbox', { name: 'Views' }).or(l.getByText('Views', { exact: true })).first().waitFor();
   await shot(l, 'view-switcher');
+  await l.keyboard.press('Escape');
+
+  // Chapter 4: the unit's roles, and the form for a new one.
+  await l.goto(`${base}/team/roles`);
+  await l.getByRole('button', { name: 'New role' }).waitFor();
+  await shot(l, 'roles-page');
+  await l.getByRole('button', { name: 'New role' }).click();
+  await l.getByLabel('Name', { exact: true }).fill('Budget lead');
+  await l.getByLabel('Description').fill('Posts tasking and reviews duty for the budget team.');
+  await shot(l, 'role-editor');
+  await l.keyboard.press('Escape');
 
   const missing = SCREENS.filter((s) => !taken.has(s.id)).map((s) => s.id);
   if (missing.length) throw new Error(`no way to take: ${missing.join(', ')}. Add each to scripts/manual-screens.ts.`);

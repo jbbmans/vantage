@@ -68,6 +68,36 @@ export const SCREENS: readonly ManualScreen[] = [
     alt: 'The Profile section of Settings showing the Units panel and the Join with a code box with its Continue button.',
   },
   {
+    id: 'roles-page', file: 'roles-page.jpg',
+    caption: 'Administration, Roles: each role of the unit in view, what it carries, and who holds it.',
+    alt: 'The Roles page for an invented section, listing its roles with their permissions, who holds each, and the Grant and Edit buttons.',
+  },
+  {
+    id: 'role-editor', file: 'role-editor.jpg',
+    caption: 'A new role: its name, position and description, a standard role to start from, and each permission in its group.',
+    alt: 'The new role form with Name, Color, Position and Description fields, the Start from choices and the permission checkboxes.',
+  },
+  {
+    id: 'tasks', file: 'tasks.jpg',
+    caption: 'Work, Tasks: what is in flight and what is due, with the circle that completes each task.',
+    alt: 'The Tasks page listing an invented Marine’s open tasks with their priority and due dates.',
+  },
+  {
+    id: 'reference', file: 'reference.jpg',
+    caption: 'Work, Reference: the desk reference, opened on its Diagnose tab.',
+    alt: 'The Reference page with its tabs and the Diagnose a balance form.',
+  },
+  {
+    id: 'quick-log', file: 'quick-log.jpg',
+    caption: 'Log activity: a sentence written the way it would be said, and the fields Vantage read from it.',
+    alt: 'The Log activity panel with a typed sentence about reconciling obligations and the Date, Category, Action amount, Transaction value and Result fields filled in from it.',
+  },
+  {
+    id: 'entry', file: 'entry.jpg',
+    caption: 'An entry’s page: its details, how it reads as a bullet, its evidence and files, and the buttons that change it.',
+    alt: 'An invented activity’s page showing its details, the bullet preview, the Attachments panel, and the Edit, Move to and Delete buttons.',
+  },
+  {
     id: 'settings-security', file: 'settings-security.jpg',
     caption: 'Settings, Security: the password, the authenticator app, passkeys and the devices signed in.',
     alt: 'The Security section of Settings with the Password, Authenticator app, Passkeys and Signed-in devices panels.',

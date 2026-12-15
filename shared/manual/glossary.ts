@@ -26,6 +26,7 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
   { term: 'FY', expansion: 'fiscal year', meaning: 'The federal government’s budget year, from 1 October to 30 September.' },
   { term: 'IP', expansion: 'Internet Protocol', meaning: 'An IP address is the network address a request came from. The access logs record it.' },
   { term: 'JEPES', expansion: 'Junior Enlisted Performance Evaluation System', meaning: 'The evaluation system for Privates through Corporals (pay grades E-1 to E-4).' },
+  { term: 'KSD', expansion: 'key supporting documentation', meaning: 'The documents that connect evidence to a financial event, such as an invoice or a receiving report.' },
   { term: 'LCpl', expansion: 'Lance Corporal', meaning: 'The enlisted rank at pay grade E-3.' },
   { term: 'MARADMIN', expansion: 'Marine Administrative Message', meaning: 'An administrative message the Marine Corps publishes to every command.' },
   { term: 'MCEN', expansion: 'Marine Corps Enterprise Network', meaning: 'The Marine Corps network. A deployment on it follows its rules for sessions, sign-in and banners.' },
@@ -42,6 +43,8 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
   { term: 'SSgt', expansion: 'Staff Sergeant', meaning: 'The enlisted rank at pay grade E-6.' },
   { term: 'SSO', expansion: 'single sign-on', meaning: 'Signing in through an organization’s own identity service instead of a Vantage password, where a deployment offers it.' },
   { term: 'ULO', expansion: 'unliquidated obligation', meaning: 'The part of an obligation that disbursements have not yet paid off.' },
+  { term: 'UMT', expansion: 'unmatched transaction', meaning: 'A payment that did not match or post to the record it was meant for.' },
+  { term: 'URL', expansion: 'uniform resource locator', meaning: 'A web address, such as the address of a page where evidence is kept.' },
 ];
 
 /** Terms Vantage gives a meaning of its own, in the order a newcomer meets them. */
