@@ -15,7 +15,7 @@ export const MAIL_SAMPLES: Record<string, MailMessage> = {
   invite: inviteMessage({ inviter: 'SSgt Blake Rivers', unitName: 'G-8 Comptroller', unitShortName: 'G8', url: `${origin}/invite?token=sample-invite`, origin }),
   test: testMessage({ appUrl: origin, provider: 'smtp', from: 'Vantage <no-reply@vantage.example.mil>', sentAt: 'Nov 24, 2026, 9:00 AM EST', origin }),
   sign_in: signInMessage({
-    greeting: 'SSgt Stone', username: 'avery.stone', returning: false, senderName: 'Cpl John Boletz', unitName: 'G-8 Comptroller',
+    greeting: 'SSgt Stone', username: 'avery.stone', returning: false, senderName: 'Cpl Evan Bolger', unitName: 'G-8 Comptroller',
     host: 'vantage.example.mil', url: `${origin}/reset?token=sample-sign-in`, expires: 'in 72 hours, on Nov 27 at 9:00 AM', origin,
   }),
   team_message: teamMessage({

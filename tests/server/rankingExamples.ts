@@ -88,7 +88,7 @@ export const REPEATS: Array<{ why: string; a: EntryInput; b: EntryInput; same: b
   { why: 'one dated, one not', a: MIPR, b: { ...MIPR, date: null }, same: false },
 ];
 
-/** John's case: 100 OCMTs over ten entries, said once, as one total. */
+/** One Marine's case: 100 OCMTs over ten entries, said once, as one total. */
 export const OCMT_COUNTS = [12, 8, 15, 5, 10, 9, 11, 7, 13, 10];
 export const ocmtEntries = (area = M): Array<EntryInput & { id: string }> => OCMT_COUNTS.map((n, i) => ({
   id: `ocmt${i}`, title: `Cleared ${n} OCMTs in DAI`, quantity: n, unit_label: 'OCMTs', dollar_amount: 1000 * n + 250 * i, dollar_type: 'reconciled',

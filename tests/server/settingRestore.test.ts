@@ -55,7 +55,7 @@ before(async () => {
   manager = await orgRoleHolder('rsmanager', 'admin');
   records = await orgRoleHolder('rsrecords', 'records');
   g1lead = await app.register('rsgonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('rsgonelead');
 });
 after(async () => { await app.close(); });

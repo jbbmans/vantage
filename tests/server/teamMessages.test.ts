@@ -313,7 +313,7 @@ test('a copy a stopped send never emailed is recorded at the next start as not d
   const db = app.ctx.db;
   const orgId = (db.prepare("SELECT org_id FROM units WHERE id = 'G8'").get() as { org_id: string }).org_id;
   const id = newId();
-  db.prepare("INSERT INTO team_messages (id, org_id, unit_id, sender_id, sender_name, unit_label, unit_name, subject, body, marking, created_at) VALUES (?, ?, 'G8', ?, 'Cpl John Boletz', 'G8', 'G-8 Comptroller', 'Stopped part way', 'Words.', 'CUI', ?)").run(id, orgId, op.id, new Date().toISOString());
+  db.prepare("INSERT INTO team_messages (id, org_id, unit_id, sender_id, sender_name, unit_label, unit_name, subject, body, marking, created_at) VALUES (?, ?, 'G8', ?, 'Cpl Evan Bolger', 'G8', 'G-8 Comptroller', 'Stopped part way', 'Words.', 'CUI', ?)").run(id, orgId, op.id, new Date().toISOString());
   db.prepare("INSERT INTO team_message_recipients (message_id, user_id, org_id, delivery) VALUES (?, ?, ?, 'emailed'), (?, ?, ?, 'pending')").run(id, inside.id, orgId, id, noEmail.id, orgId);
   assert.equal(settleInterruptedTeamSends(app.ctx), 1);
   const rows = Object.fromEntries((db.prepare('SELECT user_id, delivery FROM team_message_recipients WHERE message_id = ?').all(id) as Array<{ user_id: string; delivery: string }>).map((r) => [r.user_id, r.delivery]));
@@ -341,7 +341,7 @@ test('a send that loses the hourly count while its files are scanned is refused 
 });
 
 test('a sender signed out while the files are scanned sends nothing, and the hourly count stays', async () => {
-  const second = (await app.login('boletz')).body.token as string;
+  const second = (await app.login('bolger')).body.token as string;
   const gate = clamd.gate();
   const hour = limiters.teamMail.peek(op.id);
   const pending = send(second, { subject: 'Signed out mid-scan', body: 'See attached.', files: [FILES[0]], confirmFiles: true });
@@ -426,7 +426,7 @@ test('a team message is kept 180 days, then removed with its files and recipient
   const old = new Date(Date.now() - 181 * 86_400_000).toISOString();
   const seed = (label: string, recipient: string) => {
     const id = newId();
-    db.prepare("INSERT INTO team_messages (id, org_id, unit_id, sender_id, sender_name, unit_label, unit_name, subject, body, marking, created_at) VALUES (?, ?, 'G8', ?, 'Cpl John Boletz', 'G8', 'G-8 Comptroller', ?, 'Old words.', 'CUI', ?)").run(id, orgId, op.id, label, old);
+    db.prepare("INSERT INTO team_messages (id, org_id, unit_id, sender_id, sender_name, unit_label, unit_name, subject, body, marking, created_at) VALUES (?, ?, 'G8', ?, 'Cpl Evan Bolger', 'G8', 'G-8 Comptroller', ?, 'Old words.', 'CUI', ?)").run(id, orgId, op.id, label, old);
     db.prepare("INSERT INTO team_message_recipients (message_id, user_id, org_id, delivery) VALUES (?, ?, ?, 'app_only')").run(id, recipient, orgId);
     db.prepare("INSERT INTO team_message_files (id, message_id, org_id, position, original_name, mime_type, size_bytes, sha256, scan_status, scanner, content, created_at) VALUES (?, ?, ?, 1, 'old.csv', 'text/csv', ?, ?, 'clean', 'clamd', ?, ?)").run(newId(), id, orgId, CSV.length, 'a'.repeat(64), CSV, old);
     return id;

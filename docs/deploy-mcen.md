@@ -154,7 +154,7 @@ Adding a unit never needs a source change.
 
     ```sh
     cat > g1.json <<'JSON'
-    {"name": "MARFORRES G-1", "code": "G1", "short_name": "G-1", "manager": "<username or 10-digit DoD ID>"}
+    {"name": "Example Command G-1", "code": "G1", "short_name": "G-1", "manager": "<username or 10-digit DoD ID>"}
     JSON
     VANTAGE_PROVISION=1 node scripts/provision-instance.ts --by <administrator> g1.json --dry-run
     VANTAGE_PROVISION=1 node scripts/provision-instance.ts --by <administrator> g1.json

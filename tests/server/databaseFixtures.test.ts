@@ -118,7 +118,9 @@ test('an upgrade keeps a checked, private copy first, with every row, and leaves
       try {
         const verified = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'upgrade_verified' ORDER BY seq DESC").get() as { detail: string };
         assert.match(verified.detail, new RegExp(`schema ${entry.schema} to ${SCHEMA_VERSION}.*copied first to vantage-before-upgrade-${entry.schema}-to-${SCHEMA_VERSION}-`));
-        const lead = await app.login('boletz', PASSWORD);
+        // The first account is the one the scenario set up, named by that build's helpers: a frozen fixture keeps it.
+        const { username } = app.ctx.db.prepare('SELECT username FROM users ORDER BY rowid LIMIT 1').get() as { username: string };
+        const lead = await app.login(username, PASSWORD);
         assert.equal(lead.status, 200, JSON.stringify(lead.body));
         const alpha = await app.login('alpha', PASSWORD);
         assert.equal(alpha.status, 200);

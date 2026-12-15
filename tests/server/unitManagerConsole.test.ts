@@ -44,7 +44,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', marine.id);
   marine.token = await login('cfgmarine');
   g1lead = await app.register('cfgg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('cfgg1lead');
   // A section beneath G8, created the way the console creates one.
   const section = await post(org.admin!.token, '/api/org/units', { name: 'Budget Section', short_name: 'BUD', echelon: 'section', parent_id: 'G8' });
@@ -388,7 +388,7 @@ test('a billet or requirement whose unit was archived keeps it, can be corrected
 
 test('the standard duty list skips a type the Unit Instance already has under its own code', async () => {
   const fresh = await app.register('cfgstdlead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-3', code: 'G3', owner_user_id: fresh.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-3', code: 'G3', owner_user_id: fresh.id })).status, 201);
   const lead = await login('cfgstdlead');
   const own = await post(lead, '/api/orgs/G3/duty-types', { name: 'Barracks Duty' });
   assert.equal(own.status, 201, JSON.stringify(own.body));

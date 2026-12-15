@@ -43,7 +43,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', marine.id);
   marine.token = await login(app, 'scalemarine');
   g1lead = await app.register('scaleg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login(app, 'scaleg1lead');
 });
 after(async () => { await app.close(); });
@@ -259,7 +259,7 @@ test('AUD-7: a Marine’s access log and a unit’s page back with before and ne
   assert.equal(unitPages[0].unit_id, 'G8');
   assert.deepEqual(unitPages.flatMap((p) => p.rows.map((r) => r.seq)), unitExpected);
   assert.equal(unitPages.at(-1)!.next, null);
-  assert.ok(unitPages[0].rows.some((r) => r.actor_name?.startsWith('John ')), 'each entry names who did it');
+  assert.ok(unitPages[0].rows.some((r) => r.actor_name?.startsWith('Evan ')), 'each entry names who did it');
   const refused = await preparing(app, () => get(marine.token, '/api/org/units/G8/audit?limit=5&before=999999'));
   assert.equal(refused.result.status, 403);
   assert.ok(!refused.sql.some((s) => s.includes('FROM audit_log al')), 'refused before a single entry is read');

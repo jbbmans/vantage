@@ -41,7 +41,7 @@ before(async () => {
   records = await orgRoleHolder('scorerec', 'records');
   auditor = await orgRoleHolder('scoreaud', 'auditor');
   const lead = await app.register('scoreg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   g1lead = { id: lead.id, token: await login('scoreg1lead') };
   assert.equal((await post(um.token, '/api/orgs/G8/duty-types/standard')).status, 200);
   const listed = await call('GET', um.token, '/api/orgs/G8/configuration');

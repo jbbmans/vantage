@@ -213,7 +213,7 @@ test('a sync stores nothing from a page Microsoft answers after the session ende
   const before = { threads: threads(), place: place(), audits: syncedAudits() };
 
   // The session that asked is ended while Microsoft answers.
-  const second = await app.login('boletz');
+  const second = await app.login('bolger');
   assert.equal(second.status, 200, JSON.stringify(second.body));
   const ended = await heldSync(second.body.token, { visibility: 'private' }, () => {
     app.ctx.db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionDigest(second.body.token));

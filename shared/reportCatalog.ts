@@ -375,7 +375,7 @@ export interface ReportDocument {
   format: typeof REPORT_FORMAT;
   type: ReportType;
   title: string;
-  /** Whom or what it is about: "Cpl John Boletz", "G-8 Comptroller and 2 units beneath it". */
+  /** Whom or what it is about: "Cpl Evan Bolger", "G-8 Comptroller and 2 units beneath it". */
   about: string;
   unit: string | null;
   period: { from: string | null; to: string | null; label: string } | null;

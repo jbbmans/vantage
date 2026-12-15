@@ -56,7 +56,7 @@ test('starting over from the shell erases everything in place, then creates the 
     assert.ok(readdirSync(dir).some((f) => f.startsWith('vantage-before-start-over-')), 'a backup is kept beside the database');
 
     assert.equal((await app.call('GET', '/api/me', { token: op.token })).status, 401, 'every earlier session is gone, without a restart');
-    assert.equal((await app.login('boletz', PASSWORD)).status, 401);
+    assert.equal((await app.login('bolger', PASSWORD)).status, 401);
     assert.equal((await app.login('oldmarine', PASSWORD)).status, 401);
     const admin = await app.login('vantage.admin', ADMIN_PASSWORD);
     assert.equal(admin.status, 200);

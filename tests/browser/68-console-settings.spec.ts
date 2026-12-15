@@ -57,7 +57,7 @@ test('the settings, announcements and limits pages open with no serious accessib
 test('a setting is changed in place, and its change shows who made it and the value before and after', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const before = (await (await page.request.get('/api/platform/overview', { headers: H })).json()).runtime.organizationName ?? '';
-  const name = unique('Marine Forces Reserve ');
+  const name = unique('Example Command ');
   try {
     await open(page, '/admin/settings', 'Platform settings');
     const edit = page.getByRole('button', { name: 'Edit organization name' });

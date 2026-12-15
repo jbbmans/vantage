@@ -62,7 +62,7 @@ before(async () => {
   app = await startApp();
   op = await app.setupOperator();
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
   // A leader in both Unit Instances, and a Marine who serves in both.
   reyes = await app.register('reyes');

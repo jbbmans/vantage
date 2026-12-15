@@ -121,7 +121,7 @@ before(async () => {
   sorter = await person('sorter', { rank_id: 'LCpl', last_name: 'Sort' });
   gone = await person('gone', { rank_id: 'Cpl', last_name: 'Gone' }, 'nco');
   const lead = await app.register('g1lead', { rank_id: 'Maj', last_name: 'Lead' });
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   g1lead = { id: lead.id, token: await login('g1lead') };
   const member = await app.register('g1member', { rank_id: 'Cpl', last_name: 'Member' });
   await enroll(app, g1lead.token, 'G1', member.id);
@@ -711,7 +711,7 @@ test('a Unit Instance that signs someone out or changes their CAC link names its
   const titled = (title: string) => storedFor(g1member.id).filter((n) => n.title === title).at(-1);
   const out = await post(g1lead.token, `/api/orgs/G1/members/${g1member.id}/logout`);
   assert.equal(out.status, 200, JSON.stringify(out.body));
-  assert.equal(titled('MARFORRES G-1 signed you out everywhere')?.org_id, 'G1');
+  assert.equal(titled('Example Command G-1 signed you out everywhere')?.org_id, 'G1');
   const linked = await post(g1lead.token, '/api/orgs/G1/personnel/link', { user_id: g1member.id, edipi: '1234567890' });
   assert.equal(linked.status, 200, JSON.stringify(linked.body));
   assert.equal(titled('A CAC was linked to your account')?.org_id, 'G1');

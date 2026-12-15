@@ -41,7 +41,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', other.id);
   other.token = await login('okafor');
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
 });
 after(async () => { await app.close(); });
@@ -351,14 +351,14 @@ test('§14 round trip: a representative account, exported and imported into a cl
     assert.deepEqual([award.status, award.period_start, award.date, award.submitted_at], ['submitted', '2025-01-01', '2026-06-30', '2026-07-01'], 'approval state and period');
     const mast = there('awards').find((x) => x.name === 'Meritorious Mast')!;
     assert.equal(mast.status, 'recommended');
-    assert.match(mast.recommending_official, /Boletz/, 'who recommended it, by name');
+    assert.match(mast.recommending_official, /Bolger/, 'who recommended it, by name');
     const pme = there('trainings').find((x) => x.title === 'Sergeants Course')!;
     assert.deepEqual([pme.type, pme.date, pme.end_date, pme.hours], ['pme', '2026-03-01', '2026-04-15', 240]);
     const cert = there('trainings').find((x) => x.title === 'CDFM')!;
     assert.deepEqual([cert.ongoing, cert.end_date, cert.status], [1, null, 'in_progress'], 'still going');
     const c = there('counselings')[0];
     assert.deepEqual([c.type, c.date, c.follow_up_date, c.strengths], ['quarterly', '2026-07-01', '2026-10-01', 'Accuracy']);
-    assert.match(c.counselor_name, /Boletz/, 'the counselor, by name, as the file says');
+    assert.match(c.counselor_name, /Bolger/, 'the counselor, by name, as the file says');
     const cleared = there('activities').find((x) => x.title === 'Cleared 30 ULOs')!;
     assert.deepEqual([cleared.date, cleared.end_date, cleared.quantity, cleared.dollar_amount], ['2026-08-20', '2026-08-22', 30, 1118.38]);
     assert.match(cleared.fingerprint, /^work:import:/, 'still FM work drawn from a case, under its own mark');
@@ -376,7 +376,7 @@ test('§14 round trip: a representative account, exported and imported into a cl
     assert.equal((clean.ctx.db.prepare('SELECT military_goal FROM career_profiles WHERE user_id = ?').get(me.id) as { military_goal: string }).military_goal, 'Make SSgt');
     assert.deepEqual({ ...clean.ctx.db.prepare('SELECT pft_score, cft_score, rifle_qual FROM readiness WHERE user_id = ?').get(me.id) as object }, { pft_score: 270, cft_score: 285, rifle_qual: 'Expert' });
     const page = await clean.call('GET', `/api/records/counselings/${c.id}`, { token });
-    assert.match(page.body.imported?.author ?? '', /Boletz/);
+    assert.match(page.body.imported?.author ?? '', /Bolger/);
 
     const twice = await clean.call('POST', '/api/me/imports', { token, raw: exported.buffer!, headers: { 'content-type': 'application/zip', 'x-filename': 'vantage-mercer.zip' } });
     assert.equal(twice.body.counts.new, 0, JSON.stringify(twice.body.rows.filter((x: { outcome: string }) => x.outcome === 'new').map((x: { title: string; as: string }) => `${x.as}:${x.title}`)));

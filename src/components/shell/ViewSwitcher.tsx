@@ -48,7 +48,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
     <div className="mx-2 mb-2">
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger asChild>
-          {/* Named by the words it shows (WCAG 2.5.3, label in name): "Viewing G8, Marine Forces Reserve. Switch view". */}
+          {/* Named by the words it shows (WCAG 2.5.3, label in name): "Viewing G8, Example Command. Switch view". */}
           <button ref={trigger} type="button" aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
             className="group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active data-[state=open]:bg-rail-active">
             <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>

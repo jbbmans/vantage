@@ -12,7 +12,7 @@ test('first visit runs setup, lands on the dashboard, and can sign out and back 
   await page.getByLabel('Last name').fill(OPERATOR.last_name);
   await page.getByLabel('MOS').fill('3451');
   await page.getByLabel('Username').fill(OPERATOR.username);
-  await page.getByLabel('Email').fill('boletz@example.mil');
+  await page.getByLabel('Email').fill('bolger@example.mil');
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByLabel('First unit').fill(OPERATOR.unit_name);
   await page.getByLabel('Short name').fill(OPERATOR.unit_short_name);

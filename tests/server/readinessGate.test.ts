@@ -82,7 +82,7 @@ before(async () => {
   app.ctx.db.prepare('UPDATE users SET totp_enabled = 0 WHERE id = ?').run(vadmin.id);
 
   g1lead = await app.register('gateg1lead', { last_name: 'Jones', rank_id: 'Maj' });
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('gateg1lead');
   g1marine = await app.register('gateg1marine', { last_name: 'King', rank_id: 'LCpl' });
   await enroll(app, g1lead.token, 'G1', g1marine.id);

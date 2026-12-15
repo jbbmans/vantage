@@ -61,7 +61,7 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
             <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="MCTFS" />
           </Field>
           <Field label="Extract" hint={`${text.split('\n').filter(Boolean).length.toLocaleString()} lines`}>
-            <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="DoD ID,Last,First,Grade,PMOS,EAS,RUC&#10;1234567890,Boletz,John,Sgt,3451,2027-06-30,G8" className="font-mono text-xs" />
+            <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="DoD ID,Last,First,Grade,PMOS,EAS,RUC&#10;1234567890,Bolger,Evan,Sgt,3451,2027-06-30,G8" className="font-mono text-xs" />
           </Field>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">

@@ -57,7 +57,7 @@ before(async () => {
   snco = await app.register('snco'); await enroll(app, op.token, 'G8', snco.id, 'snco'); snco.token = await login('snco');
   marine = await app.register('rifleman'); await enroll(app, op.token, 'FISCAL', marine.id); marine.token = await login('rifleman');
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
 
   const day = today();
@@ -125,7 +125,7 @@ test('every report runs, and is one document with its title, subject, period, fi
     assert.equal(doc.title, spec.title);
     assert.ok(doc.about, `${type} says whom it is about`);
     assert.equal(doc.marking, 'Working paper', 'the default handling line until a Vantage Administrator sets one');
-    assert.ok(doc.generated.on && doc.generated.by.includes('Boletz'), `${type} says when and by whom`);
+    assert.ok(doc.generated.on && doc.generated.by.includes('Bolger'), `${type} says when and by whom`);
     assert.ok(doc.sections.length, `${type} has sections`);
     assert.ok(primaryTable(doc), `${type} has a table a CSV can hold`);
     assert.equal(Boolean(doc.period), Boolean(spec.period), `${type} is dated exactly when it has a period`);
@@ -434,8 +434,8 @@ test('the handling line is the enterprise’s, on every page and file', async ()
 test('a long table prints over pages with its header again on each, and nothing cut off', async () => {
   const rows = Array.from({ length: 160 }, (_, i) => ({ date: '2026-10-01', title: `Entry ${i + 1} ${'with a long outcome that wraps '.repeat(i % 3 + 1)}`, value: i * 10 }));
   const doc: ReportDocument = {
-    format: REPORT_FORMAT, type: 'activity', title: 'Activity', about: 'Cpl John Boletz', unit: 'G-8 Comptroller',
-    period: { from: '2026-07-01', to: '2026-10-29', label: 'Last 90 days' }, generated: { at: new Date().toISOString(), on: '2026-10-29', by: 'Cpl John Boletz' },
+    format: REPORT_FORMAT, type: 'activity', title: 'Activity', about: 'Cpl Evan Bolger', unit: 'G-8 Comptroller',
+    period: { from: '2026-07-01', to: '2026-10-29', label: 'Last 90 days' }, generated: { at: new Date().toISOString(), on: '2026-10-29', by: 'Cpl Evan Bolger' },
     filters: [{ label: 'Period', value: 'Last 90 days' }], marking: 'Working paper', currency: '$', summary: [{ label: 'Entries', value: 160, kind: 'number' }],
     sections: [{ id: 'all', heading: 'Every activity', tables: [{ id: 'all', title: 'Activities', columns: [{ key: 'date', label: 'Date', kind: 'date', width: 9 }, { key: 'title', label: 'Activity', width: 40 }, { key: 'value', label: 'Dollars', kind: 'money', width: 10 }], rows, total: 160, empty: 'None.' }] }],
     notes: ['Drawn from your own records.'], primary: 'all',

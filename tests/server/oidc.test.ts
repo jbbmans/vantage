@@ -82,7 +82,7 @@ async function signIn(app: TestApp, idp: Idp, claims: (nonce: string) => Record<
 
 const claimsFor = (issuer: string, extra: Record<string, unknown> = {}) => (nonce: string) => {
   const t = Math.floor(Date.now() / 1000);
-  return { iss: issuer, aud: 'vantage-test', sub: 'subject-boletz', nonce, iat: t, nbf: t, exp: t + 600, email: 'boletz@example.mil', name: 'John Boletz', ...extra };
+  return { iss: issuer, aud: 'vantage-test', sub: 'subject-bolger', nonce, iat: t, nbf: t, exp: t + 600, email: 'bolger@example.mil', name: 'Evan Bolger', ...extra };
 };
 
 const env = (issuer: string, more: Record<string, string> = {}) => ({ VANTAGE_OIDC_ISSUER: issuer, VANTAGE_OIDC_CLIENT_ID: 'vantage-test', VANTAGE_OIDC_CLIENT_SECRET: 'provider-secret', VANTAGE_OIDC_TRUST_EMAIL: 'true', TRUST_PROXY: 'true', ...more });
@@ -110,11 +110,11 @@ test('an organization sign-in links the existing account by email the first time
     assert.equal(first.callback!.headers.get('location'), '/work/queue', 'back to where the person was going');
     const me = await fetch(`${app.base}/api/me`, { headers: { cookie: cookieOf(first.callback!) } });
     assert.equal(me.status, 200);
-    assert.equal(((await me.json()) as { user: { username: string } }).user.username, 'boletz');
+    assert.equal(((await me.json()) as { user: { username: string } }).user.username, 'bolger');
     assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'oidc_linked'").get());
 
     // The provider changes the person's address; the link holds by subject.
-    const second = await signIn(app, idp, claimsFor(idp.issuer, { email: 'john.boletz@example.mil' }));
+    const second = await signIn(app, idp, claimsFor(idp.issuer, { email: 'evan.bolger@example.mil' }));
     assert.equal(second.callback!.headers.get('location'), '/');
     assert.ok(cookieOf(second.callback!).includes('vantage_session='));
 
@@ -257,12 +257,12 @@ test('exclusive organization sign-in turns passwords and self-registration off; 
   const idp = await provider();
   const app = await startApp(env(idp.issuer, { VANTAGE_OIDC_EXCLUSIVE: 'true', VANTAGE_CONSENT_BANNER: 'dod' }));
   try {
-    const setup = await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', email: 'boletz@example.mil', unit_name: 'G-8', unit_short_name: 'G8' } });
+    const setup = await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', email: 'bolger@example.mil', unit_name: 'G-8', unit_short_name: 'G8' } });
     assert.equal(setup.status, 200);
     const status = await app.call('GET', '/api/auth/setup');
     assert.equal(status.body.sso.exclusive, true);
     assert.equal(status.body.selfRegistration, false);
-    const password = await app.call('POST', '/api/auth/login', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD } });
+    const password = await app.call('POST', '/api/auth/login', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: PASSWORD } });
     assert.equal(password.status, 403);
     assert.equal(password.body.code, 'oidc_required');
 
@@ -291,8 +291,8 @@ test('with roster provisioning, a Marine on the roster with no account gets one 
     // The provider asserted the EDIPI, which proves it as a card would (ADR-0009): only Vantage support moves it now.
     assert.ok((app.ctx.db.prepare("SELECT edipi_verified_at FROM users WHERE edipi = '1234567890'").get() as { edipi_verified_at: string | null }).edipi_verified_at);
     // Someone whose provider address another account already holds still gets in, without the address.
-    app.ctx.db.prepare(`INSERT INTO personnel_roster (org_id, edipi, last_name, first_name, rank_id, mos, status, source, row_hash, synced_at, created_at, updated_at) VALUES ('G8', '1234567891', 'Boletz', 'Jay', 'Pvt', '3451', 'active', 'test', 'h2', ?, ?, ?)`).run(at, at, at);
-    const shared = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'jay', email: 'boletz@example.mil', edipi: '1234567891' }));
+    app.ctx.db.prepare(`INSERT INTO personnel_roster (org_id, edipi, last_name, first_name, rank_id, mos, status, source, row_hash, synced_at, created_at, updated_at) VALUES ('G8', '1234567891', 'Bolger', 'Jay', 'Pvt', '3451', 'active', 'test', 'h2', ?, ?, ?)`).run(at, at, at);
+    const shared = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'jay', email: 'bolger@example.mil', edipi: '1234567891' }));
     assert.equal(shared.callback!.headers.get('location'), '/');
     assert.equal((app.ctx.db.prepare("SELECT email FROM users WHERE edipi = '1234567891'").get() as { email: string | null }).email, null);
     const nobody = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'x', email: 'x@example.mil', edipi: '9999999999' }));
@@ -445,7 +445,7 @@ test('over HTTPS the binding is a __Host- cookie; a return on another face is re
   const app = await startApp(env(idp.issuer, { VANTAGE_APP_URL: `https://${APP}`, VANTAGE_CONSOLE_URL: `https://${CONSOLE}`, VANTAGE_SITE_URL: '', TRUST_PROXY: 'true' }));
   const on = (host: string) => ({ 'x-forwarded-host': host, 'x-forwarded-proto': 'https' });
   try {
-    const setup = await app.call('POST', '/api/auth/setup', { headers: on(APP), body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', email: 'boletz@example.mil', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
+    const setup = await app.call('POST', '/api/auth/setup', { headers: on(APP), body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', email: 'bolger@example.mil', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
     assert.equal(setup.status, 200, JSON.stringify(setup.body));
     const started = await begin(app, idp, claimsFor(idp.issuer), { headers: on(APP) });
     assert.match(started.jar, /^__Host-vantage_oidc=/);
@@ -496,7 +496,7 @@ test('where the provider is the only way in, a passkey and a password confirm no
     await app.setupOperator();
     // No passkey signs in, and none is offered (register: c06-passkey-accepted-under-exclusive-modes).
     for (const path of ['/api/auth/passkey/options', '/api/auth/passkey/verify']) {
-      const res = await app.call('POST', path, { body: { username: 'boletz', key: 'k', response: {} } });
+      const res = await app.call('POST', path, { body: { username: 'bolger', key: 'k', response: {} } });
       assert.deepEqual([res.status, res.body?.code], [403, 'oidc_required'], path);
     }
     const signed = await signIn(app, idp, claimsFor(idp.issuer));
@@ -526,7 +526,7 @@ test('confirming through the provider does not ask a signed-in person to accept 
   const idp = await provider();
   const app = await startApp(env(idp.issuer, { VANTAGE_OIDC_EXCLUSIVE: 'true', VANTAGE_CONSENT_BANNER: 'dod' }));
   try {
-    assert.equal((await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', email: 'boletz@example.mil', unit_name: 'G-8', unit_short_name: 'G8' } })).status, 200);
+    assert.equal((await app.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', email: 'bolger@example.mil', unit_name: 'G-8', unit_short_name: 'G8' } })).status, 200);
     const signed = await signIn(app, idp, claimsFor(idp.issuer), { query: '?consent=1' });
     const cookie = cookieOf(signed.callback!);
     const start = (headers: Record<string, string>) => fetch(`${app.base}/api/auth/oidc/start?reauth=1`, { redirect: 'manual', headers: { ...canonicalHost(app), ...headers } });

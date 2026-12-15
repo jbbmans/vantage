@@ -63,7 +63,7 @@ before(async () => {
   op = await app.setupOperator();
 
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
 
   assert.equal((await post(op.token, '/api/org/units', { name: 'G8 Fiscal', short_name: 'FISCAL', code: 'fiscal', parent_id: 'G8' })).status, 201);
@@ -283,7 +283,7 @@ test('the Marine’s page counts what their Analysis counts, for a leader in one
   assert.equal(page.status, 200, JSON.stringify(page.body));
   assert.deepEqual(page.body.detailUnits, ['FISCAL', 'BUDGET']);
   assert.deepEqual(page.body.detailInstances, [{ org_id: 'G8', org_name: 'G8', units: [{ id: 'FISCAL', name: 'G8 Fiscal', short_name: 'FISCAL' }, { id: 'BUDGET', name: 'G8 Budget', short_name: 'BUDGET' }] }]);
-  assert.doesNotMatch(JSON.stringify(page.body), /MANPOWER|G1 Manpower|MARFORRES/, 'a leader in G8 is not told where else Dual serves');
+  assert.doesNotMatch(JSON.stringify(page.body), /MANPOWER|G1 Manpower|Example Command/, 'a leader in G8 is not told where else Dual serves');
 
   // The page's link opens the Analysis through its first unit, which reads the page's units: the counts agree.
   const analysis = await get(op.token, `/api/reports/analysis?${q({ user_id: dual.id, unit_id: page.body.detailUnits[0], period: 'all' })}`);
@@ -300,7 +300,7 @@ test('the Marine’s page counts what their Analysis counts, for a leader in one
   const both = await get(reyes.token, `/api/org/team/${dual.id}`);
   assert.equal(both.status, 200, JSON.stringify(both.body));
   // Each is named as its button names it: by its short name, or by its name when it has none (G1 was given none).
-  assert.deepEqual(both.body.detailInstances.map((i: { org_id: string; org_name: string | null; units: Array<{ id: string }> }) => [i.org_id, i.org_name, i.units.map((u) => u.id)]), [['G8', 'G8', ['FISCAL', 'BUDGET']], ['G1', 'MARFORRES G-1', ['MANPOWER']]]);
+  assert.deepEqual(both.body.detailInstances.map((i: { org_id: string; org_name: string | null; units: Array<{ id: string }> }) => [i.org_id, i.org_name, i.units.map((u) => u.id)]), [['G8', 'G8', ['FISCAL', 'BUDGET']], ['G1', 'Example Command G-1', ['MANPOWER']]]);
 });
 
 test('a read about another Marine is in the access log of every unit it read, and of no other', async () => {

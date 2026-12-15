@@ -84,7 +84,7 @@ audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
    and also checks who authorized it, still with the service running:
    ```
    VANTAGE_DB=/data/vantage.db VANTAGE_RESTORE=1 node scripts/restore.ts REPLACE-DATABASE \
-     --from /backups/vantage-2026-10-14.db --by boletz --reason "Ransomware on the host; back to last night" \
+     --from /backups/vantage-2026-10-14.db --by bolger --reason "Ransomware on the host; back to last night" \
      --change INC-4471 --dry-run
    ```
    It refuses a backup that fails its check or no longer matches its `.sha256`, one that does not verify under this
@@ -275,7 +275,7 @@ Rank,First Name,Last Name,L2 Command,Fire Team,Username,Email,Temporary Password
 ...one line per person...
 ROSTER
 VANTAGE_START_OVER=1 VANTAGE_ADMIN_PASSWORD='<owner password>' node scripts/start-over.ts ERASE-EVERYTHING \
-  --unit "Marine Forces Reserve" --short MARFORRES --roster /tmp/roster.csv
+  --unit "Example Command" --short EXCMD --roster /tmp/roster.csv
 rm /tmp/roster.csv
 ```
 

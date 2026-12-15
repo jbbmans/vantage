@@ -181,8 +181,8 @@ test('each of the seven, sent through its own route or service, arrives in the o
   await enroll(app, op.token, 'G8', member.id);
 
   const calls: Array<[string, string, unknown, string?]> = [
-    ['reset', '/api/auth/forgot', { identifier: 'boletz' }],
-    ['email_change', '/api/me/email/verify', { email: 'boletz.new@example.mil' }, op.token],
+    ['reset', '/api/auth/forgot', { identifier: 'bolger' }],
+    ['email_change', '/api/me/email/verify', { email: 'bolger.new@example.mil' }, op.token],
     ['invite', '/api/org/units/G8/invites', { email: 'invitee@example.mil', first_name: 'Ira', last_name: 'Vance' }, op.token],
     ['test', '/api/platform/email/test', {}, op.token],
     ['sign_in', '/api/orgs/G8/accounts/sign-in-details', { userIds: [dana] }, op.token],

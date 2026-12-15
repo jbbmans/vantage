@@ -148,8 +148,8 @@ test('duty, training and personnel each answer their questions, in both themes a
   await page.getByRole('button', { name: /^On the roster: \d+\. Show the \d+ Marines?$/ }).click();
   const roster = page.getByRole('dialog', { name: 'On the roster' });
   // One's own row is listed and not linked: one's own record is not opened from a roster.
-  await expect(roster.getByText(/Boletz/).first()).toBeVisible();
-  await expect(roster.getByRole('link', { name: /Boletz/ })).toHaveCount(0);
+  await expect(roster.getByText(/Bolger/).first()).toBeVisible();
+  await expect(roster.getByRole('link', { name: /Bolger/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   for (const [show, tab] of [['duty', 'Duty'], ['training', 'Training'], ['personnel', 'Personnel']] as const) {

@@ -91,7 +91,7 @@ test('a link to a unit’s access log for one person opens it narrowed to them, 
     await expect(rows.filter({ hasText: other.name })).toHaveCount(0);
     // The cells still read as the names alone.
     const read = rows.filter({ hasText: 'View readiness' }).first();
-    await expect(read.locator('td').nth(2)).toHaveText(/^(?:\S+ )?John Boletz(?:Vantage staff)?$/);
+    await expect(read.locator('td').nth(2)).toHaveText(/^(?:\S+ )?Evan Bolger(?:Vantage staff)?$/);
     await expect(read.locator('td').nth(4)).toHaveText(marine.name);
     const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
     expect(serious(results.violations), '/team/access-log?person=').toEqual([]);

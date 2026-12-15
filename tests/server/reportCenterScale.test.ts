@@ -229,7 +229,7 @@ test('RPT-6: a 5,000-row PDF lets other work run while it draws, and draws the s
   }));
   const doc: ReportDocument = {
     format: REPORT_FORMAT, type: 'activity', title: 'Activity', about: 'G-8 Comptroller', unit: 'G-8 Comptroller',
-    period: { from: '2026-07-01', to: '2026-10-29', label: 'Last 90 days' }, generated: { at: '2026-10-29T00:00:00.000Z', on: '2026-10-29', by: 'Cpl John Boletz' },
+    period: { from: '2026-07-01', to: '2026-10-29', label: 'Last 90 days' }, generated: { at: '2026-10-29T00:00:00.000Z', on: '2026-10-29', by: 'Cpl Evan Bolger' },
     filters: [{ label: 'Period', value: 'Last 90 days' }], marking: 'Working paper', currency: '$', summary: [{ label: 'Entries', value: REPORT_ROW_LIMIT, kind: 'number' }],
     sections: [{ id: 'all', heading: 'Every activity', tables: [{ id: 'all', title: 'Activities', columns: [
       { key: 'date', label: 'Date', kind: 'date', width: 9 }, { key: 'end_date', label: 'End date', kind: 'date', width: 9 }, { key: 'owner', label: 'Marine', width: 16 }, { key: 'title', label: 'Activity', width: 28 },

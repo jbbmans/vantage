@@ -42,7 +42,7 @@ test('a second-factor route never creates a session if its password challenge wa
     const start = await app.call('POST', '/api/me/mfa/totp/start', { token: op.token });
     const step = Math.floor(Date.now() / 30000);
     assert.equal((await app.call('POST', '/api/me/mfa/totp/confirm', { token: op.token, body: { code: totpCode(start.body.secret, step) } })).status, 200);
-    const pending = await app.login('boletz');
+    const pending = await app.login('bolger');
     const before = (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
     const hook = spendAfterLookup(app, 'login_mfa');
     try {
@@ -66,7 +66,7 @@ test('a recovery code or authenticator step is not used up when the sign-in chal
     const lastStep = () => (app.ctx.db.prepare('SELECT totp_last_step AS s FROM users WHERE id = ?').get(op.id) as { s: number | null }).s;
 
     for (const code of [recovery, totpCode(start.body.secret, step + 1)]) {
-      const pending = await app.login('boletz');
+      const pending = await app.login('bolger');
       const stepBefore = lastStep();
       const hook = spendAfterLookup(app, 'login_mfa');
       try {
@@ -77,7 +77,7 @@ test('a recovery code or authenticator step is not used up when the sign-in chal
       assert.equal(lastStep(), stepBefore);
     }
     // The same recovery code still signs in once there is a live challenge.
-    const pending = await app.login('boletz');
+    const pending = await app.login('bolger');
     const signedIn = await app.call('POST', '/api/auth/login/mfa', { body: { challenge: pending.body.challenge, code: recovery } });
     assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
     assert.equal(usedCodes(), 1);
@@ -93,7 +93,7 @@ test('email confirmation never changes the account when the token was spent afte
     try {
       const result = await app.call('POST', '/api/me/email/confirm', { token: op.token, body: { token: pending.token } });
       assert.equal(result.status, 400);
-      assert.equal((app.ctx.db.prepare('SELECT email FROM users WHERE id = ?').get(op.id) as { email: string }).email, 'boletz@example.mil');
+      assert.equal((app.ctx.db.prepare('SELECT email FROM users WHERE id = ?').get(op.id) as { email: string }).email, 'bolger@example.mil');
     } finally { hook.mock.restore(); }
   } finally { await app.close(); }
 });
@@ -118,7 +118,7 @@ test('registration challenges cannot be substituted for sign-in challenges, and 
   const app = await startApp();
   try {
     const op = await app.setupOperator();
-    await registrationOptions(app.ctx, { id: op.id, username: 'boletz', first_name: 'John', last_name: 'Boletz' });
+    await registrationOptions(app.ctx, { id: op.id, username: 'bolger', first_name: 'Evan', last_name: 'Bolger' });
     await assert.rejects(completeAuthentication(app.ctx, invalidCredential, `reg:${op.id}`), /timed out/);
     assert.equal(passkeyChallengeCount(app.ctx), 1, 'wrong-purpose consumption leaves registration intact');
     const pending = await authenticationOptions(app.ctx);

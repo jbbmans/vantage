@@ -451,7 +451,7 @@ test('an archive is taken only by a fresh instance: one account, one Unit Instan
     const archive = (await source.call('GET', '/api/platform/export', { token: sourceOp.token })).body;
     for (const [what, prepare] of [
       ['a training on file', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/records/trainings', { token, body: { title: 'Annual training', date: day(-5) } })).status, 201); }],
-      ['a second Unit Instance', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/platform/orgs', { token, body: { name: 'MARFORRES G-1', code: 'G1' } })).status, 201); }],
+      ['a second Unit Instance', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/platform/orgs', { token, body: { name: 'Example Command G-1', code: 'G1' } })).status, 201); }],
     ] as const) {
       const busy = await startApp();
       try {
@@ -480,7 +480,7 @@ test('an archive sealed under another secret, from before archives said so, is r
       const res = await fresh.call('POST', '/api/platform/import', { token: freshOp.token, body: archive });
       assert.equal(res.status, 400, res.text.slice(0, 200));
       assert.equal((fresh.ctx.db.prepare('SELECT COUNT(*) AS n FROM activities').get() as { n: number }).n, 0, 'nothing came in');
-      assert.equal((fresh.ctx.db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'boletz'").get() as { n: number }).n, 1, 'its own account is still there');
+      assert.equal((fresh.ctx.db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'bolger'").get() as { n: number }).n, 1, 'its own account is still there');
       assert.equal((await fresh.call('POST', '/api/records/activities', { token: freshOp.token, body: { title: 'Still running', date: day(-1) } })).status, 201, 'and it carries on');
       assert.equal(verifyAuditChain(fresh.ctx).ok, true, 'with its own trail intact');
     } finally { await fresh.close(); }
@@ -543,7 +543,7 @@ test('a restore across a secret change seals the stored secrets again, so the se
     execFileSync(process.execPath, ['scripts/backup.ts', backupFile], { env: { ...env, VANTAGE_SECRET: OLD }, stdio: 'pipe' });
     await live.close();
 
-    const ran = spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', backupFile, '--by', 'boletz', '--reason', 'Host rebuilt under the new secret'],
+    const ran = spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', '--reason', 'Host rebuilt under the new secret'],
       { env: { ...env, VANTAGE_RESTORE: '1', VANTAGE_SECRET: NEW, VANTAGE_SECRET_PREVIOUS: OLD }, encoding: 'utf8' });
     assert.equal(ran.status, 0, ran.stderr);
     const db = new Database(path, { readonly: true });
@@ -669,7 +669,7 @@ test('a Unit Manager who has not confirmed it is them names no unit leader and r
 
     // The Unit Leader acts on the chain of command, unconfirmed: enrolling and removing a Marine in the unit they lead.
     // Handing DISB on ended their sessions, so they sign in again first.
-    lead.token = (await app.login('boletz')).body.token;
+    lead.token = (await app.login('bolger')).body.token;
     unconfirm(lead.id);
     const enrolled = await post(lead.token, '/api/org/units/G8/members', { user_id: other.id, role_id: 'G8:nco' });
     assert.ok(enrolled.status === 201 || enrolled.status === 200, JSON.stringify(enrolled.body));
@@ -767,7 +767,7 @@ test('a Unit Leader is not asked to rename the unit they lead, and is asked to e
     const renamed = await app.call('PUT', '/api/org/units/DISB', { token: manager.token, body: { name: 'Disbursing Office', parent_id: 'G8' } });
     assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
     // Moving it under a unit they reach only as a Unit Manager asks.
-    lead.token = (await app.login('boletz')).body.token;
+    lead.token = (await app.login('bolger')).body.token;
     const tmp = await post(lead.token, '/api/org/units', { name: 'Temporary', short_name: 'TMP', code: 'tmp', parent_id: 'G8' });
     assert.equal(tmp.status, 201, JSON.stringify(tmp.body));
     const under = await app.call('PUT', '/api/org/units/DISB', { token: manager.token, body: { name: 'Disbursing Office', parent_id: tmp.body.id } });
@@ -843,7 +843,7 @@ test('signing out one session from the sessions list is in the trail under its i
   const app = await startApp();
   try {
     const lead = await app.setupOperator();
-    const second = (await app.login('boletz')).body.token as string;
+    const second = (await app.login('bolger')).body.token as string;
     const list = (await app.call('GET', '/api/me/sessions', { token: second })).body.sessions as Array<{ id: string; current: boolean }>;
     const other = list.find((s) => !s.current)!.id;
     const mine = list.find((s) => s.current)!.id;
@@ -872,9 +872,9 @@ test('a session the limit pushes out, one that runs out on a request and one the
     const lead = await app.setupOperator();
     const ids = () => (app.ctx.db.prepare('SELECT id FROM sessions WHERE user_id = ? ORDER BY created_at').all(lead.id) as Array<{ id: string }>).map((s) => s.id);
     const first = ids()[0];
-    const second = (await app.login('boletz')).body.token as string;
+    const second = (await app.login('bolger')).body.token as string;
     assert.equal(ids().length, 2);
-    const third = (await app.login('boletz')).body.token as string;
+    const third = (await app.login('bolger')).body.token as string;
     assert.ok(!ids().includes(first), 'the oldest session went');
     const ended = (action: string) => app.ctx.db.prepare('SELECT actor_id, entity, entity_id, subject_id, detail FROM audit_log WHERE action = ? ORDER BY seq').all(action) as Array<Record<string, string | null>>;
     assert.deepEqual(ended('session_evicted'), [{ actor_id: null, entity: 'sessions', entity_id: first.slice(0, 12), subject_id: lead.id, detail: 'limit of 2 sessions' }]);
@@ -894,7 +894,7 @@ test('a session the limit pushes out, one that runs out on a request and one the
     assert.equal((await app.call('GET', '/api/me', { token: third })).status, 401);
     assert.equal(ended('session_expired').length, 2);
     // Found only after both deadlines passed, it is put down to the one it passed first.
-    const fourth = (await app.login('boletz')).body.token as string;
+    const fourth = (await app.login('bolger')).body.token as string;
     const fourthId = ids().find((s) => s !== thirdId && s !== secondId)!;
     app.ctx.db.prepare('UPDATE sessions SET expires_at = ?, absolute_expires_at = ? WHERE id = ?').run(new Date(Date.now() - 120_000).toISOString(), new Date(Date.now() - 60_000).toISOString(), fourthId);
     assert.equal((await app.call('GET', '/api/me', { token: fourth })).status, 401);
@@ -1091,7 +1091,7 @@ test('a backup that names no database is this one’s only when the trail here h
     unnamed.close();
 
     const env = { ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: live, VANTAGE_SECRET: 'test-secret-test-secret-test-secret-1234', VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false', VANTAGE_RESTORE: '1' };
-    const restore = (from: string, ...extra: string[]) => spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', from, '--by', 'boletz', '--reason', 'Checking which database a backup is of', ...extra], { env, encoding: 'utf8' });
+    const restore = (from: string, ...extra: string[]) => spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', from, '--by', 'bolger', '--reason', 'Checking which database a backup is of', ...extra], { env, encoding: 'utf8' });
     const refused = restore(other);
     assert.notEqual(refused.status, 0, refused.stdout);
     assert.match(refused.stderr, /another Vantage database than the one here/);

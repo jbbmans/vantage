@@ -82,7 +82,7 @@ async function spoolsLeftAfter() {
 before(async () => {
   app = await startApp({ VANTAGE_REGISTRATIONS_PER_15_MINUTES: '100' });
   const setup = await app.setupOperator();
-  op = { id: setup.id, token: await login('boletz') };
+  op = { id: setup.id, token: await login('bolger') };
   marine = await app.register('lanemarine');
   await enroll(app, op.token, 'G8', marine.id);
   marine.token = await login('lanemarine');
@@ -151,7 +151,7 @@ test('a download whose session ended while it waited is refused as a new request
     assert.equal(refused.status, 401, route);
     assert.equal(refused.headers.get('content-disposition'), null, `${route} carries no file`);
     assert.equal(audited(action), before, `${route}: nothing audited as exported`);
-    op.token = await login('boletz');
+    op.token = await login('bolger');
   }
 });
 
@@ -166,7 +166,7 @@ test('a confirmation that lapsed, or a console permission taken away, while a do
     const refused = await asked;
     assert.equal(refused.status, 403, path);
     assert.equal(JSON.parse(refused.buffer!.toString('utf8')).code, 'sudo_required', path);
-    op.token = await login('boletz');
+    op.token = await login('bolger');
   }
 
   // A Unit Manager whose Unit Instance role ends while the roster waits: no roster.
@@ -251,7 +251,7 @@ test('a session, confirmation or console permission that ends while a file is dr
     assert.equal(JSON.parse(refused.buffer!.toString('utf8')).code, code, what);
     assert.equal(refused.headers.get('content-disposition'), null, `${what}: no file`);
     assert.equal(audited('platform_audit_exported'), before, `${what}: nothing audited as exported`);
-    op.token = await login('boletz');
+    op.token = await login('bolger');
   }
 
   // A Unit Manager whose Unit Instance role ends while the trail is drawn: no trail.

@@ -22,7 +22,7 @@ test('under the device-bound profile a synced passkey registered earlier no long
   try {
     const op = await app.setupOperator();
     app.ctx.db.prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, device_type, backed_up, name, created_at) VALUES ('synced-key', ?, x'00', 0, '[]', 'multiDevice', 1, 'Phone', '2026-11-01')").run(op.id);
-    const options = await app.call('POST', '/api/auth/passkey/options', { body: { username: 'boletz' } });
+    const options = await app.call('POST', '/api/auth/passkey/options', { body: { username: 'bolger' } });
     const verify = await app.call('POST', '/api/auth/passkey/verify', { body: { key: options.body.key, response: { id: 'synced-key', rawId: 'synced-key', type: 'public-key', response: {}, clientExtensionResults: {} } } });
     assert.deepEqual([verify.status, verify.body.code], [401, 'passkey_failed']);
     assert.match(verify.body.error, /stays on the device/);
@@ -35,8 +35,8 @@ test('removing a passkey ends the other sessions a passkey opened, and keeps the
     const op = await app.setupOperator();
     app.ctx.db.prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, device_type, backed_up, name, created_at) VALUES ('lost-key', ?, x'00', 0, '[]', 'singleDevice', 0, 'Lost key', '2026-11-01')").run(op.id);
     // A session the lost passkey opened somewhere else, and one a password opened.
-    const elsewhere = await app.login('boletz');
-    const byPassword = await app.login('boletz');
+    const elsewhere = await app.login('bolger');
+    const byPassword = await app.login('bolger');
     const ids = (app.ctx.db.prepare('SELECT id FROM sessions WHERE user_id = ? ORDER BY rowid').all(op.id) as Array<{ id: string }>).map((s) => s.id);
     app.ctx.db.prepare("UPDATE sessions SET method = 'passkey' WHERE id = ?").run(ids[ids.length - 2]);
     assert.equal((await app.call('GET', '/api/me', { token: elsewhere.body.token })).status, 200);

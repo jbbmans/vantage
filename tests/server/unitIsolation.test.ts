@@ -37,7 +37,7 @@ before(async () => {
   op = await app.setupOperator();
 
   g1lead = await app.register('g1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('g1lead');
 
   // A team under each command, so a leader has somewhere below them in both instances.
@@ -691,7 +691,7 @@ test('a personnel feed gives back the primary unit it moved, and never reaches s
   try {
     const owner = await other.setupOperator();
     const lead = await other.register('lead');
-    assert.equal((await other.call('POST', '/api/platform/orgs', { token: owner.token, body: { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id } })).status, 201);
+    assert.equal((await other.call('POST', '/api/platform/orgs', { token: owner.token, body: { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id } })).status, 201);
     const leadToken = (await other.login('lead')).body.token as string;
     assert.equal((await other.call('POST', '/api/org/units', { token: owner.token, body: { name: 'G8 Fiscal', short_name: 'FISCAL', code: 'fiscal', parent_id: 'G8' } })).status, 201);
     assert.equal((await other.call('POST', '/api/org/units', { token: leadToken, body: { name: 'G1 Manpower', short_name: 'MANPOWER', code: 'manpower', parent_id: 'G1' } })).status, 201);

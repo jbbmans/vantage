@@ -1,13 +1,13 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
-export const OPERATOR = { username: 'boletz', first_name: 'John', last_name: 'Boletz', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
+export const OPERATOR = { username: 'bolger', first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
 const H = { 'x-vantage-client': '1' };
 
 export async function ensureSetup(request: APIRequestContext) {
   const status = await (await request.get('/api/auth/setup')).json();
   if (!status.needsSetup) return;
-  const res = await request.post('/api/auth/setup', { headers: H, data: { ...OPERATOR, password: PASSWORD, rank_id: 'Cpl', mos: '3451', email: 'boletz@example.mil' } });
+  const res = await request.post('/api/auth/setup', { headers: H, data: { ...OPERATOR, password: PASSWORD, rank_id: 'Cpl', mos: '3451', email: 'bolger@example.mil' } });
   expect(res.ok(), await res.text()).toBeTruthy();
   await request.post('/api/auth/logout', { headers: H });
 }

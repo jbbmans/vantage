@@ -96,7 +96,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', okafor.id);
   for (const [name, who] of [['rvreyes', reyes], ['rvdiaz', diaz], ['rvnguyen', nguyen], ['rvtop', top], ['rvokafor', okafor]] as const) who.token = await login(name);
   const lead = await app.register('rvg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   g1lead = { id: lead.id, token: await login('rvg1lead') };
 
   const at = '2025-12-20T00:00:00.000Z';

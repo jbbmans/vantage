@@ -202,9 +202,9 @@ test('an Outlook .msg is recognised so the message can say what to do instead', 
 });
 
 test('address parsing handles a comma inside a display name', () => {
-  const parsed = parseAddresses('"Boletz, John" <john@example.mil>, plain@example.mil');
+  const parsed = parseAddresses('"Bolger, Evan" <evan@example.mil>, plain@example.mil');
   assert.deepEqual(parsed, [
-    { name: 'Boletz, John', email: 'john@example.mil' },
+    { name: 'Bolger, Evan', email: 'evan@example.mil' },
     { name: null, email: 'plain@example.mil' },
   ]);
 });

@@ -10,6 +10,6 @@ test('the complete export downloads as a zip from Settings → Your data', async
   await page.getByRole('button', { name: 'Everything (ZIP)' }).click();
   await confirmSudoIfAsked(page);
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^vantage-boletz-\d{4}-\d{2}-\d{2}\.zip$/);
-  await expect(page.getByText(/Downloaded vantage-boletz/)).toBeVisible();
+  expect(file.suggestedFilename()).toMatch(/^vantage-bolger-\d{4}-\d{2}-\d{2}\.zip$/);
+  await expect(page.getByText(/Downloaded vantage-bolger/)).toBeVisible();
 });

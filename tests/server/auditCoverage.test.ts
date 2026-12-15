@@ -66,7 +66,7 @@ test('anchoring writes the chain’s head into the chain, and the integrity view
   assert.equal(view.body.head.count, view.body.audit.count);
   assert.deepEqual(
     { seq: view.body.lastAnchor.seq, hash: view.body.lastAnchor.hash, count: view.body.lastAnchor.count, by: view.body.lastAnchor.by },
-    { seq: res.body.audit.seq, hash: res.body.audit.hash, count: res.body.audit.count, by: 'John Boletz' },
+    { seq: res.body.audit.seq, hash: res.body.audit.hash, count: res.body.audit.count, by: 'Evan Bolger' },
   );
 });
 
@@ -394,10 +394,10 @@ test('a restore names who ran it: the actor when the archive holds their account
       assert.equal(entry.category, 'enterprise');
       if (keepImporter) {
         assert.equal(entry.actor_id, importer.id);
-        assert.match(entry.detail, new RegExp(`^by boletz \\(${importer.id}\\);`));
+        assert.match(entry.detail, new RegExp(`^by bolger \\(${importer.id}\\);`));
       } else {
         assert.equal(entry.actor_id, null);
-        assert.match(entry.detail, new RegExp(`^by boletz \\(${importer.id}\\), whose account the archive does not hold;`));
+        assert.match(entry.detail, new RegExp(`^by bolger \\(${importer.id}\\), whose account the archive does not hold;`));
       }
       assert.equal(verifyAuditChain(fresh.ctx).ok, true);
     } finally { await fresh.close(); }

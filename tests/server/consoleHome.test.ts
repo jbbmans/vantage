@@ -65,7 +65,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', marine.id);
   marine.token = await login('homemarine');
   g1lead = await app.register('homeg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('homeg1lead');
 });
 after(async () => { await app.close(); clamd.close(); });
@@ -218,7 +218,7 @@ test('"Waiting on you" follows the permissions the reader holds, in the Unit Ins
   app.ctx.db.prepare("UPDATE access_grants SET status = 'withdrawn' WHERE id IN (?, ?)").run(own.body.id, old.body.id);
 
   // A Unit Instance with nobody to lead it waits on the staff who name Lead Unit Managers, and is flagged on its tile.
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-4', code: 'G4' })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-4', code: 'G4' })).status, 201);
   const home = (await get(staff.admin!.token, '/api/platform/home')).body;
   assert.equal(home.waiting.find((w: Item) => w.id === 'leaderless')?.count, 1);
   assert.ok(home.instances.find((t: { id: string }) => t.id === 'G4').health.alerts.some((a: { id: string }) => a.id === 'leaders'));

@@ -838,7 +838,7 @@ test('a backup copy or a course catalog that waited leaves or is staged only for
   const realBackup = db.backup.bind(on.ctx.db);
   try {
     const op = await on.setupOperator();
-    const fresh = async () => (await on.login('boletz')).body.token as string;
+    const fresh = async () => (await on.login('bolger')).body.token as string;
     const copies = () => readdirSync(tmpdir()).filter((f) => f.startsWith('vantage-backup-')).length;
     const backups = () => audited(on, 'backup');
     /** A backup on `token` whose copying is held while `meanwhile` runs. */

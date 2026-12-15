@@ -52,7 +52,7 @@ before(async () => {
   assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: manager.id, role: 'admin' })).status, 201);
   manager.token = await login('umanager');
   g1lead = await person('gonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('gonelead');
   g1member = await person('gonemember');
   await enroll(app, g1lead.token, 'G1', g1member.id);
@@ -456,8 +456,8 @@ test('the personal export carries the personnel record, its responsibilities and
   const g8 = archive.memberships.find((m: any) => m.unit_id === 'G8');
   assert.equal(g8.billet_id, billetId); assert.equal(g8.assignment_start, '2026-10-01');
   assert.deepEqual(archive.personnel.records.map((r: any) => [r.org_id, r.supervisor, r.checked_in_on]), [['G8', 'charlie', '2026-10-15']]);
-  assert.ok(archive.personnel.responsibilities.some((r: any) => r.title === 'Voting Assistance Officer' && r.assigned_by === 'boletz'));
-  assert.ok(archive.personnel.history.some((e: any) => e.field === 'supervisor' && e.actor === 'boletz' && e.reason === 'PCS orders'));
+  assert.ok(archive.personnel.responsibilities.some((r: any) => r.title === 'Voting Assistance Officer' && r.assigned_by === 'bolger'));
+  assert.ok(archive.personnel.history.some((e: any) => e.field === 'supervisor' && e.actor === 'bolger' && e.reason === 'PCS orders'));
   assert.equal(archive.counts.personnel_history, archive.personnel.history.length);
   const zip = await app.call('GET', '/api/me/export?format=zip', { token: alpha.token, binary: true });
   assert.equal(zip.status, 200);
@@ -489,7 +489,7 @@ test('rows from teams the reader cannot see never crowd the reader’s own out o
   // Juliet takes over Disbursing, which signs out its former leader.
   claimUnit(app.ctx, dsb, juliet.id);
   juliet.token = await login('juliet');
-  op.token = await login('boletz');
+  op.token = await login('bolger');
   const kilo = await person('kilo', bud);
   await enroll(app, op.token, dsb, kilo.id);
   // One change in Disbursing, then more in Budget than a history shows, all of them newer.

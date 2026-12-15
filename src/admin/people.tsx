@@ -88,10 +88,10 @@ export function Organizations() {
       <Dialog open={creating} onOpenChange={setCreating} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
         <div className="space-y-3">
-          <Field label="Name" required><Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="MARFORRES G-8 Comptroller" maxLength={120} /></Field>
+          <Field label="Name" required><Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Example Command G-8 Comptroller" maxLength={120} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Short name"><Input value={draft.short_name} onChange={(e) => setDraft({ ...draft, short_name: e.target.value })} placeholder="G-8" maxLength={40} /></Field>
-            <Field label="Code" hint="letters and digits; from the name if blank"><Input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} placeholder="MFR-G8" maxLength={40} /></Field>
+            <Field label="Code" hint="letters and digits; from the name if blank"><Input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} placeholder="EXC-G8" maxLength={40} /></Field>
           </div>
           <AccountPicker label="First Lead Unit Manager" value={owner} onChange={setOwner} />
           <p className="text-xs text-ink-3">Name the person the command designated, never yourself. You hold no role in it; the command’s own people run it.</p>

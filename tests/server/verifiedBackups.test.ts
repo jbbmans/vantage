@@ -30,6 +30,8 @@ const runAsync = promisify(execFile);
 const entries = (app: TestApp, action: string) => app.ctx.db.prepare('SELECT detail FROM audit_log WHERE action = ? ORDER BY seq').all(action) as Array<{ detail: string }>;
 const filesIn = (dir: string) => readdirSync(dir).sort();
 const readDb = <T>(file: string, read: (db: Database.Database) => T): T => { const d = new Database(file, { readonly: true, fileMustExist: true }); try { return read(d); } finally { d.close(); } };
+/** The account a frozen fixture's scenario set up first, named as that build's helpers named it: a fixture is never rewritten. */
+const ownerOf = (file: string) => readDb(file, (d) => (d.prepare('SELECT username FROM users ORDER BY rowid LIMIT 1').get() as { username: string }).username);
 
 async function staffMember(app: TestApp, ownerToken: string, username: string, role: string) {
   const person = await app.register(username);
@@ -184,7 +186,7 @@ test('a damaged backup is reported as such, and the drill and the restore refuse
     // The restore itself refuses each, with the service stopped.
     await app.close();
     for (const c of cases) {
-      const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', c.file, '--by', 'boletz', '--reason', 'Testing a damaged backup is refused'], envFor(path, { VANTAGE_RESTORE: '1' }));
+      const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', c.file, '--by', 'bolger', '--reason', 'Testing a damaged backup is refused'], envFor(path, { VANTAGE_RESTORE: '1' }));
       assert.equal(ran.status, 1, `${c.name}: ${ran.stdout}`);
       assert.match(ran.stderr, c.says, c.name);
       assert.ok(!readdirSync(dir).some((f) => f.startsWith('vantage-before-restore-')), 'nothing was replaced, so nothing was kept');
@@ -258,22 +260,22 @@ test('a restore drill passes beside the running service, replaces nothing, write
     assert.match(entry.detail, new RegExp(`^A restore drill of nightly\\.db \\(SHA-256 ${sha}\\) passed at .*: restored into a scratch copy, opened and checked, the trail verifying over \\d+ entries; restoring it would undo \\d+ audit entries`));
 
     // The dry run of a restore is the same drill, and needs the service stopped no more than the drill does.
-    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', dest, '--by', 'boletz', '--reason', 'Rehearsing before the host move', '--dry-run'], envFor(path, { VANTAGE_RESTORE: '1' }));
+    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', dest, '--by', 'bolger', '--reason', 'Rehearsing before the host move', '--dry-run'], envFor(path, { VANTAGE_RESTORE: '1' }));
     assert.equal(dry.status, 0, dry.stderr);
-    assert.match(dry.stdout, /Authorized by boletz: Rehearsing before the host move/);
+    assert.match(dry.stdout, /Authorized by bolger: Rehearsing before the host move/);
     assert.match(dry.stdout, /Dry run: nothing was replaced\./);
     assert.equal(drillHistory(app.ctx.db).at(-1)!.kind, 'dry_run');
-    assert.equal(drillHistory(app.ctx.db).at(-1)!.by, 'boletz');
+    assert.equal(drillHistory(app.ctx.db).at(-1)!.by, 'bolger');
     const recovery = await app.call('GET', '/api/platform/recovery', { token: owner.token });
     assert.equal(recovery.status, 200);
     assert.deepEqual(recovery.body.backups.drills.map((d: { kind: string; ok: boolean }) => [d.kind, d.ok]), [['dry_run', true], ['drill', true]]);
 
     // A real restore still waits for the service to stop, and keeps what it replaces with its SHA-256.
-    const busy = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', dest, '--by', 'boletz', '--reason', 'Going back to last night'], envFor(path, { VANTAGE_RESTORE: '1' }));
+    const busy = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', dest, '--by', 'bolger', '--reason', 'Going back to last night'], envFor(path, { VANTAGE_RESTORE: '1' }));
     assert.equal(busy.status, 1);
     assert.match(busy.stderr, /Stop Vantage/);
     await app.close();
-    const restored = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', dest, '--by', 'boletz', '--reason', 'Going back to last night'], envFor(path, { VANTAGE_RESTORE: '1' }));
+    const restored = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', dest, '--by', 'bolger', '--reason', 'Going back to last night'], envFor(path, { VANTAGE_RESTORE: '1' }));
     assert.equal(restored.status, 0, restored.stderr);
     const safety = readdirSync(dir).find((f) => /^vantage-before-restore-.*\.db$/.test(f))!;
     assert.equal(readFileSync(join(dir, `${safety}.sha256`), 'utf8'), `${sha256File(join(dir, safety))}  ${safety}\n`);
@@ -296,7 +298,7 @@ test('a drill upgrades an older backup as the next start would, and a backup of 
     assert.equal(record.sameDatabase, false);
     assert.ok(!readdirSync(dir).some((f) => f.startsWith('.vantage-drill-') || f.startsWith('vantage-before-upgrade-')), 'the scratch copy is upgraded with no copy of its own, and removed');
     // The dry run of a restore refuses another database's backup, as the restore does.
-    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', old, '--by', 'boletz', '--reason', 'Rehearsing an old backup', '--dry-run'], envFor(path, { VANTAGE_RESTORE: '1' }));
+    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', old, '--by', 'bolger', '--reason', 'Rehearsing an old backup', '--dry-run'], envFor(path, { VANTAGE_RESTORE: '1' }));
     assert.equal(dry.status, 1);
     assert.match(dry.stderr, /another Vantage database than the one here/);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
@@ -386,11 +388,11 @@ test('a dry run refused for who authorized it is audited but tells no one the ba
     assert.ok(told.length > 0, 'a drill that failed is told');
     assert.ok(told.every((n) => n.title === 'A restore drill of other.db failed'), JSON.stringify(told));
 
-    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', nightly, '--by', 'boletz', '--reason', 'Rehearsing before the host move', '--dry-run'], envFor(path, { VANTAGE_RESTORE: '1' }));
+    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', nightly, '--by', 'bolger', '--reason', 'Rehearsing before the host move', '--dry-run'], envFor(path, { VANTAGE_RESTORE: '1' }));
     assert.equal(dry.status, 0, dry.stderr);
     const full = await app.call('GET', '/api/platform/operations', { token: owner.token });
     assert.equal(full.status, 200);
-    assert.ok(full.body.backups.drills.some((d: { by: string | null; hostUser: string | null }) => d.by === 'boletz' && d.hostUser));
+    assert.ok(full.body.backups.drills.some((d: { by: string | null; hostUser: string | null }) => d.by === 'bolger' && d.hostUser));
     const support = await staffMember(app, owner.token, 'drillsupport', 'support');
     const seen = await app.call('GET', '/api/platform/operations', { token: support.token });
     assert.equal(seen.status, 200);
@@ -460,6 +462,7 @@ test('a drill and a dry run work against a database from before organizations, i
   try {
     const live = join(dir, 'vantage.db');
     copyFileSync(join(FIXTURE_DIR, 'v5.0.0.db'), live);
+    const owner = ownerOf(live);
     const nightly = join(dir, 'nightly.db');
     const taken = run(['scripts/backup.ts', nightly], envFor(live));
     assert.equal(taken.status, 0, taken.stderr);
@@ -467,9 +470,9 @@ test('a drill and a dry run work against a database from before organizations, i
     assert.equal(drill.status, 0, drill.stderr);
     assert.match(drill.stdout, /Would undo: {3}0 audit entries after the backup/);
     assert.ok(!readdirSync(dir).some((f) => f.startsWith('.vantage-drill-')), 'no scratch copy is left');
-    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', nightly, '--by', 'boletz', '--reason', 'Rehearsing before the upgrade', '--dry-run'], envFor(live, { VANTAGE_RESTORE: '1' }));
+    const dry = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', nightly, '--by', owner, '--reason', 'Rehearsing before the upgrade', '--dry-run'], envFor(live, { VANTAGE_RESTORE: '1' }));
     assert.equal(dry.status, 0, dry.stderr);
-    assert.match(dry.stdout, /Authorized by boletz: Rehearsing before the upgrade/);
+    assert.ok(dry.stdout.includes(`Authorized by ${owner}: Rehearsing before the upgrade`), dry.stdout);
     assert.deepEqual(readDb(live, (d) => drillHistory(d).map((r) => [r.kind, r.ok, r.sameDatabase])), [['drill', true, true], ['dry_run', true, true]]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -495,13 +498,14 @@ test('a restore over a database whose accounts cannot be read is authorized by t
   try {
     const live = join(dir, 'vantage.db');
     copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
+    const owner = ownerOf(live);
     const good = join(dir, 'good.db');
     assert.equal(run(['scripts/backup.ts', good], envFor(live)).status, 0);
     // A change to someone's authority after the backup, which a restore undoes and lists by whom it was about.
     const later = new Database(live);
     try {
       const columns = (later.prepare('PRAGMA table_info(audit_log)').all() as Array<{ name: string }>).map((c) => c.name);
-      const pick = columns.map((c) => (c === 'seq' ? 'seq + 1' : c === 'id' ? 'lower(hex(randomblob(16)))' : c === 'action' ? "'grant_role'" : c === 'subject_id' ? "(SELECT id FROM users WHERE username = 'boletz')" : c));
+      const pick = columns.map((c) => (c === 'seq' ? 'seq + 1' : c === 'id' ? 'lower(hex(randomblob(16)))' : c === 'action' ? "'grant_role'" : c === 'subject_id' ? '(SELECT id FROM users ORDER BY rowid LIMIT 1)' : c));
       later.prepare(`INSERT INTO audit_log (${columns.join(', ')}) SELECT ${pick.join(', ')} FROM audit_log ORDER BY seq DESC LIMIT 1`).run();
     } finally { later.close(); }
     // The accounts table's first page no longer says what kind of page it is: SQLite opens the file and cannot read the accounts.
@@ -516,14 +520,14 @@ test('a restore over a database whose accounts cannot be read is authorized by t
     assert.match(stranger.stderr, /nobody is not an active Lead Vantage Administrator in the backup/);
     assert.ok(!readdirSync(dir).some((f) => f.startsWith('vantage-before-restore-')));
 
-    const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', good, '--by', 'boletz', ...reason], env);
+    const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', good, '--by', owner, ...reason], env);
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stdout, /The accounts in .* cannot be read \(.*\), so the backup's Lead Vantage Administrators authorize this\./);
-    assert.match(ran.stdout, /Authorized by boletz: Going back past a damaged accounts table/);
+    assert.ok(ran.stdout.includes(`Authorized by ${owner}: Going back past a damaged accounts table`), ran.stdout);
     assert.match(ran.stdout, /Undoes: {3}1 audit entries after the backup, in 1 Unit Instances; 1 of them change accounts, authority or holds/);
     const safety = readdirSync(dir).find((f) => /^vantage-before-restore-.*\.db$/.test(f))!;
     assert.equal(readFileSync(join(dir, `${safety}.sha256`), 'utf8'), `${sha256File(join(dir, safety))}  ${safety}\n`);
-    assert.equal(readDb(live, (d) => (d.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'boletz'").get() as { n: number }).n), 1, 'the accounts read again');
+    assert.equal(readDb(live, (d) => (d.prepare('SELECT COUNT(*) AS n FROM users WHERE username = ?').get(owner) as { n: number }).n), 1, 'the accounts read again');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -566,6 +570,7 @@ test('a stop while a restore copies the database it replaces, byte by byte, remo
   try {
     const live = join(dir, 'vantage.db');
     copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
+    const owner = ownerOf(live);
     const good = join(dir, 'good.db');
     assert.equal(run(['scripts/backup.ts', good], envFor(live)).status, 0);
     const before = sha256File(live);
@@ -576,7 +581,7 @@ const Database = createRequire(${JSON.stringify(join(process.cwd(), 'package.jso
 Database.prototype.backup = function () { process.kill(process.pid, 'SIGINT'); return Promise.reject(new Error('the online copy failed')); };
 `);
     const env = envFor(live, { VANTAGE_RESTORE: '1', NODE_OPTIONS: `--import=${pathToFileURL(plant).href}` });
-    const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', good, '--by', 'boletz', '--reason', 'Stopped while the safety copy is drawn'], env);
+    const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', good, '--by', owner, '--reason', 'Stopped while the safety copy is drawn'], env);
     assert.equal(ran.status, 1, ran.stdout);
     assert.match(ran.stderr, /The restore was interrupted \(SIGINT\) while the database it replaces was being copied\.\nNothing was replaced\./);
     assert.equal(sha256File(live), before, 'the live database is as it was');

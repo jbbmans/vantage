@@ -64,7 +64,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', marine.id);
   marine.token = await login('setmarine');
   g1lead = await app.register('setgonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id })).status, 201);
   g1lead.token = await login('setgonelead');
 });
 after(async () => { await app.close(); });
@@ -82,7 +82,7 @@ test('a platform setting change keeps who, when, and the whole value before and 
   assert.equal(change.label, 'Display name');
   assert.equal(change.before, was);
   assert.equal(change.after, 'G-8 Vantage');
-  assert.equal(change.actor, 'John Boletz');
+  assert.equal(change.actor, 'Evan Bolger');
   assert.ok(Date.parse(change.at) >= at - 1000 && Date.parse(change.at) <= Date.now() + 1000);
 
   const rows = count("SELECT COUNT(*) AS n FROM setting_changes WHERE setting = 'displayName'");
@@ -125,13 +125,13 @@ test('a history row is never changed, and older changes are reached a page at a 
 });
 
 test('a Unit Instance keeps its own history, read by its console roles and nobody else', async () => {
-  assert.equal((await patch(manager.token, '/api/orgs/G8', { name: 'G-8 Comptroller, MARFORRES' })).status, 200);
+  assert.equal((await patch(manager.token, '/api/orgs/G8', { name: 'G-8 Comptroller, Example Command' })).status, 200);
   assert.equal((await patch(manager.token, '/api/orgs/G8/configuration/settings', { work: { claimExpiryHours: 48 } })).status, 200);
   assert.equal((await patch(op.token, '/api/orgs/G8', { settings: { vantageAccess: 'notify' } })).status, 200);
   const history = await get(records.token, '/api/orgs/G8/settings/history');
   assert.equal(history.status, 200);
   const by = (setting: string) => history.body.changes.find((c: { setting: string }) => c.setting === setting);
-  assert.deepEqual([by('name').before, by('name').after, by('name').actor], ['G-8 Comptroller', 'G-8 Comptroller, MARFORRES', 'Setmanager Marine']);
+  assert.deepEqual([by('name').before, by('name').after, by('name').actor], ['G-8 Comptroller', 'G-8 Comptroller, Example Command', 'Setmanager Marine']);
   assert.equal(by('claimExpiryHours').after, 48);
   assert.notEqual(by('claimExpiryHours').before, 48);
   assert.deepEqual([by('vantageAccess').before, by('vantageAccess').after], ['approval', 'notify']);
@@ -255,7 +255,7 @@ test('a security-relevant limit changes only once a second Vantage Administrator
   assert.equal((await get(await login('setidle'), '/api/me')).status, 200);
 
   const change = (await get(op.token, '/api/platform/settings/history?setting=limits.idleMinutes')).body.changes[0];
-  assert.deepEqual([change.before, change.after, change.actor, change.approvedBy], [null, 10, 'John Boletz', 'Setadmin Marine']);
+  assert.deepEqual([change.before, change.after, change.actor, change.approvedBy], [null, 10, 'Evan Bolger', 'Setadmin Marine']);
   assert.equal((await put(op.token, '/api/platform/limits/idleMinutes', { value: 10, approvalId: id })).body.changed, false, 'saving what is set changes nothing');
   assert.equal(count("SELECT COUNT(*) AS n FROM limit_approvals WHERE id = ? AND status = 'used'", id), 1);
   for (const action of ['limit_change_requested', 'limit_change_approved', 'limit_changed']) {

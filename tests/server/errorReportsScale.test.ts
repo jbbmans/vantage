@@ -160,7 +160,7 @@ before(async () => {
   ocmt = types.find((t) => t.code === 'OCMT')!.id;
   assert.equal((await app.call('POST', '/api/org/units', { token: op.token, body: { name: 'G8 Fiscal', short_name: 'FISCAL', code: 'fiscal', parent_id: 'G8' } })).status, 201);
   const g1lead = await app.register('g1lead');
-  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'MARFORRES G-1', code: 'G1', owner_user_id: g1lead.id } })).status, 201);
+  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-1', code: 'G1', owner_user_id: g1lead.id } })).status, 201);
   g1ulo = errorReportTypesOf(app.ctx, 'G1').find((t) => t.code === 'ULO')!.id;
   g8 = seriesReports('g8', 7);
   seed('G8', 'G8', ulo, g8);
@@ -325,7 +325,7 @@ test('the overview lists each series’ counts and its latest two standing repor
     const list = groups.get(`${s.unit_id}/${s.type_id}`)!;
     const kept = list.filter((r) => !r.withdrawn_at);
     assert.deepEqual([s.reports, s.withdrawn, s.latest?.id ?? null, s.previous?.id ?? null], [kept.length, list.length - kept.length, kept.at(-1)?.id ?? null, kept.at(-2)?.id ?? null], `${s.unit_id} ${s.code}`);
-    if (s.latest) assert.equal(s.latest.filed_by, 'Cpl John Boletz');
+    if (s.latest) assert.equal(s.latest.filed_by, 'Cpl Evan Bolger');
   }
   assert.deepEqual(overview.series.map((s) => s.unit_id), ['G8', 'G8', 'FISCAL'], 'the unit’s own series first');
   const seriesOf = (unit: string, type: string) => overview.series.find((s) => s.unit_id === unit && s.type_id === type)!;

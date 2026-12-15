@@ -64,7 +64,7 @@ before(async () => {
   await enroll(app, op.token, 'G8', okafor.id);
   for (const [name, who] of [['reyes', reyes], ['dutydiaz', diaz], ['dutynguyen', nguyen], ['dutyokafor', okafor]] as const) who.token = await login(name);
   const lead = await app.register('dutyg1lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   g1lead = { id: lead.id, token: await login('dutyg1lead') };
 
   // Duty types and scoring versions as a Unit Manager would have set them up, dated in the past so past duty is scored
@@ -578,7 +578,7 @@ test('an activity in no unit carries nobody else’s comments from one Unit Inst
 
 test('a configuration file’s scoring versions never reach back over duty already stood in an instance that had none', async () => {
   const lead = await app.register('dutyg3lead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-3', code: 'G3', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-3', code: 'G3', owner_user_id: lead.id })).status, 201);
   const token = await login('dutyg3lead');
   const at = '2025-12-01T00:00:00.000Z';
   app.ctx.db.prepare("INSERT INTO duty_types (id, org_id, code, name, description, active, created_at, updated_at) VALUES ('dr-g3-dnco', 'G3', 'DNCO', 'G-3 Duty NCO', NULL, 1, ?, ?)").run(at, at);
@@ -672,7 +672,7 @@ test('one’s own duty reported across two Unit Instances is read against each i
   const tables = report.body.sections.flatMap((s: { tables: Array<Record<string, any>> }) => s.tables) as Array<Record<string, any>>;
   const stood = tables.find((t) => t.id === 'stood')!;
   assert.ok(stood.columns.some((c: { key: string }) => c.key === 'instance'), 'each duty says its Unit Instance');
-  assert.ok(stood.rows.some((r: Record<string, unknown>) => r.instance === 'MARFORRES G-1' && r.points === 9), JSON.stringify(stood.rows));
+  assert.ok(stood.rows.some((r: Record<string, unknown>) => r.instance === 'Example Command G-1' && r.points === 9), JSON.stringify(stood.rows));
   assert.ok(tables.some((t) => t.id === 'types') && tables.some((t) => t.id === 'types_G1'), 'G-8’s scoring, and G-1’s beside it');
   assert.ok(tables.find((t) => t.id === 'versions_G1')!.rows.length >= 1);
   assert.deepEqual(['types_G1', 'versions_G1'].map((id) => tables.find((t) => t.id === id)!.title), ['Duty types (G1)', 'Scoring versions (G1)'], 'a workbook sheet says whose it is');
@@ -721,7 +721,7 @@ test('one’s own duty reported across two Unit Instances is read against each i
   const left = await get(okafor.token, `/api/report-center/run?${new URLSearchParams({ type: 'duty', subject: 'self', period: 'all' })}`);
   assert.equal(left.status, 200, JSON.stringify(left.body).slice(0, 300));
   const leftTables = left.body.sections.flatMap((s: { tables: Array<Record<string, any>> }) => s.tables) as Array<Record<string, any>>;
-  assert.ok(leftTables.find((t) => t.id === 'stood')!.rows.some((r: Record<string, unknown>) => r.instance === 'MARFORRES G-1' && r.version === 1));
+  assert.ok(leftTables.find((t) => t.id === 'stood')!.rows.some((r: Record<string, unknown>) => r.instance === 'Example Command G-1' && r.version === 1));
   assert.deepEqual(leftTables.filter((t) => /_G1$/.test(t.id)), [], 'none of G-1’s configuration');
   assert.ok(!JSON.stringify(left.body).includes('Later watch'));
   assert.ok(left.body.notes.some((n: string) => /no longer serve in/.test(n)));

@@ -147,7 +147,7 @@ test('a notice that fails after a server error does not hide the error that stop
 
 test('a hand-off across two Unit Instances sends each person one summary for each, under its own', async () => {
   const lead = await app.register('bulkgonelead');
-  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'MARFORRES G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-1', code: 'G1', owner_user_id: lead.id })).status, 201);
   const leadToken = (await app.login('bulkgonelead')).body.token as string;
   await enroll(app, leadToken, 'G1', first.id); await enroll(app, leadToken, 'G1', next.id);
   const made = await post(leadToken, '/api/work/items', { unit_id: 'G1', title: 'Synthetic bulk test', reference: `SYN-${crypto.randomUUID()}` });

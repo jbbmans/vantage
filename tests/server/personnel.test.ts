@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp } from './helpers.ts';
 
 const ROSTER = `DoD ID,Last,First,MI,Grade,PMOS,EAS,RUC,Status
-1234567890,Boletz,John,B,Sgt,3451,2027-06-30,G8,Active
+1234567890,Bolger,Evan,B,Sgt,3451,2027-06-30,G8,Active
 9876543210,Rivera,Ana,,LCpl,0311,2026-11-01,G8,Active`;
 
 const post = (app: any, token: string, body: string, qs = '') =>
@@ -64,7 +64,7 @@ test('an extract that would empty the roster is refused until it is confirmed', 
     const op = await app.setupOperator();
     await post(app, op.token, ROSTER, '&apply=1');
 
-    const shrunk = 'DoD ID,Last,First,Grade\n1234567890,Boletz,John,Sgt';
+    const shrunk = 'DoD ID,Last,First,Grade\n1234567890,Bolger,Evan,Sgt';
     const refused = await post(app, op.token, shrunk, '&apply=1');
     assert.equal(refused.status, 400);
     assert.equal(refused.body.code, 'mass_separation');
@@ -85,7 +85,7 @@ test('separation deactivates the account but never deletes the record', async ()
     await app.call('POST', '/api/records/activities', { token: member.token, body: { title: 'Their work', date: '2026-09-01', category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment' } });
     await post(app, op.token, ROSTER, '&apply=1');
 
-    await post(app, op.token, 'DoD ID,Last,First,Grade\n1234567890,Boletz,John,Sgt', '&apply=1&confirm_separations=1');
+    await post(app, op.token, 'DoD ID,Last,First,Grade\n1234567890,Bolger,Evan,Sgt', '&apply=1&confirm_separations=1');
     const user = app.ctx.db.prepare('SELECT active FROM users WHERE id = ?').get(member.id) as { active: number };
     assert.equal(user.active, 0, 'the account is deactivated');
     assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM activities WHERE user_id = ?').get(member.id) as { n: number }).n, 1, 'their record survives');
@@ -130,7 +130,7 @@ test('an extract that writes ranks and dates its own way updates the account ins
   try {
     const op = await app.setupOperator();
     app.ctx.db.prepare("UPDATE users SET edipi = '1234567890', rank_id = 'Cpl' WHERE id = ?").run(op.id);
-    const extract = `EDIPI,Last,First,Rank,EAS\n1234567890,Boletz,John,SGT,06/30/2027\n9876543210,Rivera,Ana,E-8,someday\n`;
+    const extract = `EDIPI,Last,First,Rank,EAS\n1234567890,Bolger,Evan,SGT,06/30/2027\n9876543210,Rivera,Ana,E-8,someday\n`;
     const applied = await post(app, op.token, extract, '&apply=1');
     assert.equal(applied.status, 200, `an upper-case rank used to fail the whole sync with ${applied.status}`);
     const me = (await app.call('GET', '/api/me', { token: op.token })).body.user;

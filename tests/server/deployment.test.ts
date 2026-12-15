@@ -99,7 +99,7 @@ const MCEN_TEST = { VANTAGE_DEPLOYMENT_PROFILE: 'mcen', VANTAGE_SELF_REGISTRATIO
 const consent = { 'x-vantage-consent': '1' };
 const setup = (app: Awaited<ReturnType<typeof startApp>>) => app.call('POST', '/api/auth/setup', {
   headers: consent,
-  body: { username: 'boletz', password: PASSWORD, first_name: 'John', last_name: 'Boletz', rank_id: 'Cpl', mos: '3451', email: 'boletz@example.mil', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' },
+  body: { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', mos: '3451', email: 'bolger@example.mil', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' },
 });
 
 test('on MCEN there is no public site: / is the application, and nothing is published or indexable', async () => {
@@ -179,7 +179,7 @@ test('a dedicated deployment holds one Unit Instance, whichever path tries to fo
   const app = await startApp({ VANTAGE_TOPOLOGY: 'dedicated' });
   try {
     const op = await app.setupOperator();
-    const viaAdmin = await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'MARFORRES G-1', code: 'G1' } });
+    const viaAdmin = await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-1', code: 'G1' } });
     assert.equal(viaAdmin.status, 409);
     assert.equal(viaAdmin.body.code, 'dedicated_topology');
     const viaTopUnit = await app.call('POST', '/api/org/units', { token: op.token, body: { name: 'Second Command', code: 'SECOND' } });
@@ -199,11 +199,11 @@ test('a database that already holds several Unit Instances will not start as ded
   const app = await startApp();
   try {
     const op = await app.setupOperator();
-    assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'MARFORRES G-1', code: 'G1' } })).status, 201);
+    assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-1', code: 'G1' } })).status, 201);
     assert.throws(() => installTopologyGuard(app.ctx.db, { ...app.ctx.config.deployment, topology: 'dedicated' }), /holds 2 Unit Instances/);
     // Shared again: the guard is gone, and a third is founded as before.
     installTopologyGuard(app.ctx.db, app.ctx.config.deployment);
-    assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'MARFORRES G-3', code: 'G3' } })).status, 201);
+    assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-3', code: 'G3' } })).status, 201);
 
     // Nor can an archive of a shared deployment be restored into a dedicated one: the import is refused whole.
     const archive = exportInstance(app.ctx) as Parameters<typeof importInstance>[1];

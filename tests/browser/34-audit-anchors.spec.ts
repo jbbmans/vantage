@@ -32,7 +32,7 @@ test('the audit trail page shows the chain’s head and last anchor, and checks 
   await expect(panel.getByRole('heading', { name: 'Current head' })).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'Last anchor' })).toBeVisible();
   await expect(panel.getByText(kept.hash).first(), 'the last anchor names the head it wrote').toBeVisible();
-  await expect(panel.getByText(/by John Boletz/)).toBeVisible();
+  await expect(panel.getByText(/by Evan Bolger/)).toBeVisible();
 
   const form = page.getByRole('form', { name: 'Check a kept anchor' });
   // Refused before it is sent: a hash is 64 hexadecimal characters.
@@ -100,7 +100,7 @@ test('the unit access log names who opened whose record, and pages back to the o
     const read = table.locator('tbody tr').filter({ hasText: 'View readiness' }).filter({ hasText: marine.name }).first();
     // By rank and name, or by name alone: another spec may have changed the seeded leader's rank. The seeded leader is
     // also Vantage staff, which the log says, as the console's trail does.
-    await expect(read.locator('td').nth(2), 'who opened it').toHaveText(/^(?:\S+ )?John Boletz(?:Vantage staff)?$/);
+    await expect(read.locator('td').nth(2), 'who opened it').toHaveText(/^(?:\S+ )?Evan Bolger(?:Vantage staff)?$/);
     await expect(read.locator('td').nth(4), 'whose it was').toHaveText(marine.name);
     await expect(table.locator('tbody tr td:nth-child(3)').filter({ hasText: /^system$/ }), 'every entry here has someone behind it').toHaveCount(0);
 
@@ -125,7 +125,7 @@ test('a Marine pages back through who has looked at their record, on a phone too
     const table = own.getByRole('table', { name: 'Who has looked at your record' });
     const rows = table.locator('tbody tr');
     await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText(/(?:\S+ )?Boletz/);
+    await expect(rows.first()).toContainText(/(?:\S+ )?Bolger/);
     await expect(rows.first()).toContainText('View readiness');
     const more = own.getByRole('button', { name: 'Load older' });
     await more.click();
