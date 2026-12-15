@@ -1,5 +1,8 @@
 # Security model
 
+What the platform redesign added is assessed control by control in
+[security/REDESIGN_ASSESSMENT.md](security/REDESIGN_ASSESSMENT.md), with its findings.
+
 ## Identities and sessions
 
 - Usernames plus a 15-character-minimum password, checked against common patterns, hashed with PBKDF2-HMAC-SHA256 (600,000 iterations by default, `VANTAGE_PBKDF2_ITERATIONS`, at least 210,000 in production), the FIPS 140 approved choice. Hashes made with scrypt by earlier versions still verify and are replaced the next time the person signs in. Verification runs off the event loop.
