@@ -77,13 +77,16 @@ jobs:
       - name: Scan
         run: |
           # Every request carries the demo session's cookie and the header the app asks of its own client on a change,
-          # as in stackhawk.yml. The active scan stops after 50 minutes, and any one rule after 5.
+          # as in stackhawk.yml. The active rules attack the query string, the body and each segment of the path
+          # (scanner.injectable 1 + 2 + 16): most of this API's input, its tables and ids, is in the path. The active
+          # scan stops after 50 minutes, and any one rule after 5.
           options="-config replacer.full_list(0).description=session -config replacer.full_list(0).enabled=true"
           options="$options -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Cookie"
           options="$options -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=$SESSION_COOKIE"
           options="$options -config replacer.full_list(1).description=client -config replacer.full_list(1).enabled=true"
           options="$options -config replacer.full_list(1).matchtype=REQ_HEADER -config replacer.full_list(1).matchstr=x-vantage-client"
           options="$options -config replacer.full_list(1).regex=false -config replacer.full_list(1).replacement=1"
+          options="$options -config scanner.injectable=19"
           options="$options -config scanner.maxScanDurationInMins=50 -config scanner.maxRuleDurationInMins=5"
           set +e
           # -I: warnings do not fail the scan here; the next step decides from the report.
