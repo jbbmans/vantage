@@ -25,6 +25,7 @@ test('a demonstration instance is made, a person is added in one step, sees only
   await page.goto('/admin/demo');
   await confirmSudoIfAsked(page);
   await expect(page.getByRole('heading', { name: 'Demonstration', level: 1 })).toBeVisible();
+  await expect(page.getByText(/For people outside your organization, offer the synthetic demonstration site instead/), 'people outside it are offered the synthetic site (ADR-0076)').toBeVisible();
   // The suite shares one server: make one only if none is there yet.
   const make = page.getByRole('button', { name: 'Make a demonstration instance' });
   if (await make.isVisible()) {

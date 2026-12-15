@@ -49,7 +49,7 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
     ...inCategory('Unit Instances', [
       { path: 'orgs', label: 'Unit Instances', icon: Building2, title: 'Unit Instances', lede: 'Every command on Vantage, its Lead Unit Managers and its state. What is inside one is its own.', render: () => <Organizations />, hidden: !can('platform.view') },
       { path: 'instances', label: 'Instance operations', icon: Layers, title: 'Unit Instance operations', lede: 'Each Unit Instance’s version, schema, last upgrade and whether it kept its rows, health, backup freshness, restores and withheld features.', render: () => <InstanceOperationsPage />, hidden: !can('platform.view') },
-      { path: 'demo', label: 'Demonstration', icon: Presentation, title: 'Demonstration', lede: 'A Unit Instance of invented Marines, work and records, and the people you add to see it, each until a date.', render: () => <Demonstration />, hidden: !can('platform.orgs') },
+      { path: 'demo', label: 'Demonstration', icon: Presentation, title: 'Demonstration', lede: 'A Unit Instance of invented Marines, work and records, and the people you add to see it, each until a date. For people outside your organization, offer the synthetic demonstration site instead: it has a database of its own and no accounts.', render: () => <Demonstration />, hidden: !can('platform.orgs') },
       { path: 'access', label: 'Vantage access', icon: KeyRound, title: 'Vantage access', lede: 'Read-only, time-limited looks inside a Unit Instance, each one approved by its Lead Unit Managers.', render: () => <Access />, hidden: !can('platform.view') },
     ]),
     ...inCategory('People and sign-in', [

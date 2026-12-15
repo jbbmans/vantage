@@ -75,3 +75,7 @@ all in the enterprise trail and naming the instance. A temporary password is in 
   no platform role, and the service's own console stays the service's. Showing the Vantage Administrator console's pages
   over invented data is a later step.
 - The invented people are accounts in the service's database, never signed in, named in `demo_people`.
+- **Who is offered which (decided 2026-12-15, the product owner).** People outside the organization are offered the
+  synthetic demonstration site (`VANTAGE_ACCESS_MODE=demo`), which has a database of its own and no accounts; a
+  demonstration instance is for people within it. The Demonstration page and the manual's chapter on the demonstration
+  environment say so.

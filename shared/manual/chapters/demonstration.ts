@@ -13,6 +13,7 @@ export const DEMONSTRATION: ManualChapter = {
       paragraphs: [
         'A demonstration instance is a Unit Instance filled with invented people, work and records, walled off from every other Unit Instance. Its invented people never sign in. A Vantage Administrator makes it and adds real people to it, each with their own account and an end date. Each sees the demonstration and nothing else through it, works in it as a Marine, a leader or a Lead Unit Manager would, and keeps their account when their access ends.',
         'Some organizations also run a synthetic demonstration site, a separate deployment of Vantage with no sign-in, where anyone may look around as a Marine or a section lead. Everything there is invented, and changes last only a set number of hours. It is never run on the Marine Corps Enterprise Network (MCEN).',
+        'Offer people outside your organization the synthetic demonstration site, not a demonstration instance. The site has a database of its own and no accounts, so nothing on your deployment is within its reach; a demonstration instance gives each person an account on your deployment, walled off from its real records.',
       ],
       table: {
         caption: 'What each person in a demonstration instance may do',
@@ -54,7 +55,7 @@ export const DEMONSTRATION: ManualChapter = {
           id: 'add-demo-people',
           title: 'Add people to the demonstration',
           purpose: 'Let someone use the demonstration, for a set time, with the access they need.',
-          when: 'Before a briefing, a trial by a command that is considering Vantage, or a training class.',
+          when: 'Before a briefing, a trial within your organization, or a training class. For people outside your organization, offer the synthetic demonstration site instead.',
           needs: ['Each person’s rank, first and last name and email address, the access they need, and for how many days.'],
           steps: [
             { text: 'On the **Demonstration** page, under **Add people**, enter each person’s **Rank**, which is optional, **First name**, **Last name** and **Email**. Select **Add another person** for more.' },

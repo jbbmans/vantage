@@ -267,9 +267,9 @@ violation and no foreign-key error (`tests/server/migrations.test.ts`).
 
 ## Decided, and defaults that can be changed
 
-- **Open: which review step a counseling takes.** Until it is decided, the default in force is the one built: **the
-  review is the Marine's**. If the answer is "A senior reviews it too", a reviewer step is
-  added between review and final; if "No review step", share and take back are removed and drafts go straight to final.
+- **Decided (2026-12-15, the product owner): the review is the Marine's.** A counseling is shared with its Marine to read
+  and answer, and its counselor finalizes it; no senior reviewer step is added. This was the default already built, so
+  nothing changes.
 - **A manager may amend** a unit-shared counseling, as they could correct it before.
 - **Particulars are kept at finalization** and not refreshed.
 
@@ -286,7 +286,7 @@ violation and no foreign-key error (`tests/server/migrations.test.ts`).
 
 ## Not done here
 
-- A senior reviewer step (the open decision above).
+- A senior reviewer step: decided against on 2026-12-15 (above).
 - Electronic signature. The worksheet keeps the figure's two signature lines for paper; CAC signing is not built.
 - Checking the worksheet's layout against the printed figure (above), and any USMC or MCEN marking beyond the instance's
   configured report marking.

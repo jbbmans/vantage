@@ -10,11 +10,12 @@ security model as a whole is [docs/security.md](../security.md), every permissio
 
 - **No critical or high finding is open.** One medium finding was fixed in the close-out: a real person and a real
   command used as sample data in the public repository (RA-1). What remains of it, in the history and in the frozen
-  database fixtures, is the owner's decision.
+  database fixtures, leaves public view once the repository is private, as the owner decided on 2026-12-15.
 - **Every control the redesign added is enforced on the server** and held by named tests, listed below. No page
   hides a button as its only control.
-- **What the owner accepts or decides:** demonstration instances share the service's database (RA-2); a module
-  switch is not access control (RA-4); the dynamic scan has not been run (RA-5). The
+- **What the owner accepts or decides:** demonstration instances share the service's database, so people outside the
+  organization are offered the separate synthetic site (RA-2); a module switch is not access control (RA-4); the
+  dynamic scan has not been run (RA-5). The
   [limitations](../product/LIMITATIONS.md) list what the redesign did not build.
 
 ## Scope and method
@@ -170,8 +171,8 @@ Part 7 of the specification lists what the work must hold to while it is built.
 
 | ID | Finding | Severity | Status |
 |---|---|---|---|
-| RA-1 | Personal data as sample data in a public repository | Medium | Fixed in the code; history and frozen fixtures are the owner's decision |
-| RA-2 | Demonstration instances share the service's database | Low | Accepted by the owner's decision (ADR-0076) |
+| RA-1 | Personal data as sample data in a public repository | Medium | Fixed in the code; the repository is to be made private (owner, 2026-12-15) |
+| RA-2 | Demonstration instances share the service's database | Low | Accepted (ADR-0076); people outside the organization get the synthetic site (owner, 2026-12-15) |
 | RA-3 | The "until proven" rule is waived in demonstration instances | Low | Accepted, by design |
 | RA-4 | A module switch is not access control | Informational | Documented |
 | RA-5 | No dynamic scan of the candidate | Informational | Waits on the StackHawk plan being renewed |
@@ -191,16 +192,19 @@ samples:
 - the vision document's statement of where the pilot is likely to run, which is the owner's statement rather than a
   sample.
 
-Each is the owner's decision. The authorship lines (`NOTICE`, `PROVENANCE.json` and the package's author) name the
-author on purpose and stay.
+On 2026-12-15 the owner decided to make the repository private, which takes all three out of public view; clones made
+before then keep them. Changing the repository's visibility is a settings change only the owner makes. The authorship
+lines (`NOTICE`, `PROVENANCE.json` and the package's author) name the author on purpose and stay. While the repository
+is private, the CodeQL workflow skips its analysis unless GitHub Code Security is enabled for it, since CodeQL is free
+only for public repositories.
 
 **RA-2. Demonstration instances share the service's database.** The plan first required a separate database for any
 demonstration. The owner decided instead that a demonstration is a Unit Instance on the service, with people added to
 it under their own accounts. Its isolation is therefore the wall between Unit Instances, which the isolation tests
 probe by id in path, query and body. A defect in that wall would reach real data from a demonstration account, as it
-would from any other Unit Instance. For people outside the organization, the separate public demonstration
-(`VANTAGE_ACCESS_MODE=demo`) is the safer choice: its own database, no accounts, and a server that refuses to start on a
-database that holds real accounts.
+would from any other Unit Instance. So, as the owner decided on 2026-12-15, people outside the organization are offered
+the separate synthetic demonstration site (`VANTAGE_ACCESS_MODE=demo`) instead: its own database, no accounts, and a
+server that refuses to start on a database that holds real accounts. The Demonstration page and the manual say so.
 
 **RA-3. The "until proven" waiver.** In a demonstration instance, a role that reads records may be given to an account
 its granter just made. The records are invented, so this exposes nothing, unless someone types real work into a
@@ -217,10 +221,16 @@ and its check fails on every pull request. The readiness gate of 2026-11-19 wait
 
 ## Decisions for the owner
 
-1. Whether to rewrite the history and the frozen fixtures to remove the old samples (RA-1).
-2. Whether the vision document should name the command where the pilot runs (RA-1).
-3. Whether people outside the organization are given a demonstration instance on the service or the separate public
-   demonstration (RA-2).
-4. Whether AI may draft evaluation text where a deployment has it on (the plan's open question 2).
-5. Renewing the StackHawk plan, so the dynamic scan can run (RA-5).
-6. Whether Microsoft 365 mailbox connections are wanted on MCEN (I-22).
+Decided on 2026-12-15:
+
+1. The repository is made private, which also covers the frozen fixtures and the vision document's line (RA-1).
+2. People outside the organization are offered the synthetic demonstration site (RA-2, ADR-0076).
+3. A counseling's review stays the Marine's, with no senior reviewer step (ADR-0027).
+4. Who approves a support reset of an account that holds authority is left to MCEN's answer to I-31; until then a second
+   staff member approves (ADR-0013).
+
+Still open:
+
+1. Whether AI may draft evaluation text where a deployment has it on (the plan's open question 2).
+2. Renewing the StackHawk plan, so the dynamic scan can run (RA-5).
+3. Whether Microsoft 365 mailbox connections are wanted on MCEN (I-22).
