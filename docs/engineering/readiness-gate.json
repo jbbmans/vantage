@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "task": "Production readiness gate of 2026-11-19 (ADR-0037)",
+  "task": "Production readiness gate of 2026-12-15, after the platform redesign (ADR-0037)",
   "candidate": {
-    "base": "d24c45f",
-    "branch": "PR #86, merged as d292c0e",
-    "runtime": "Node 22 in a Linux cloud container, 4 CPUs",
-    "note": "The fixes this gate made are on the branch, each with the test that fails without it. The checks ran on the branch head named in each row."
+    "base": "05d91e8",
+    "branch": "PRs #186 to #200 on main, head a99965b",
+    "runtime": "Node 22 in a Linux cloud container, 2 CPUs; the browser suite and CodeQL on GitHub Actions",
+    "note": "The redesign, merged and open, with the close-out. The checks ran on the commits named in each row; this gate's own commit changes only the register, this summary and the plan's line for it. It carries the gate of 2026-11-19 forward: its items, defects and owners stand, every item's tests ran again on the candidate, and the twelve items after rollback-recovery are the redesign specification's testing requirements."
   },
   "items": [
     {
@@ -1010,6 +1010,193 @@
           "test": "the backup script refuses a copy that fails its check, removes it, and says the live database fails too"
         }
       ]
+    },
+    {
+      "id": "redesign-administrator-permissions",
+      "title": "Each Vantage Administrator page the redesign added refuses anyone without its permission, and every change on it is in the trail",
+      "source": "Redesign specification part 7, administrator permissions; ADR-0074 to ADR-0080",
+      "roles": ["Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/privilegedRoutes.test.ts", "test": "an ordinary member is refused on every listed route, and nothing changes but the record of the refusals" },
+        { "file": "tests/server/privilegedRoutes.test.ts", "test": "each entry names the permission and step-up the source applies" },
+        { "file": "tests/server/settingRestore.test.ts", "test": "a Vantage Administrator puts a service setting back through the same checks as a typed one" },
+        { "file": "tests/server/settingDrafts.test.ts", "test": "the service’s drafts: an administrator drafts and publishes, support reads, and a security control is never drafted" },
+        { "file": "tests/server/demoInstances.test.ts", "test": "only into a demonstration instance, by whoever manages Unit Instances, with the checks a form needs" },
+        { "file": "tests/server/branding.test.ts", "test": "the service’s mark: uploaded by a Vantage Administrator, served to anyone as an image and nothing else" },
+        { "file": "tests/server/messages.test.ts", "test": "the sign-in message: set by a Vantage Administrator, kept tidy, shown before sign-in, and cleared by a blank" },
+        { "file": "tests/server/modules.test.ts", "test": "the service: modules left out for everyone who follows it, and the menu’s order, each with a history, a draft and a way back" },
+        { "file": "tests/server/todayLayout.test.ts", "test": "the service: a layout for everyone else, checked, with a history, a draft and a way back" }
+      ]
+    },
+    {
+      "id": "redesign-unit-manager-permissions",
+      "title": "A Unit Manager configures their own Unit Instance (settings, drafts, branding, modules, layout, welcome message, case guidance) and nothing beyond it",
+      "source": "Redesign specification part 7, Unit Owner permissions; ADR-0073 to ADR-0080",
+      "roles": ["Unit Manager"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/settingRestore.test.ts", "test": "a Unit Manager puts the name back as a change of its own, kept in the history and the trail" },
+        { "file": "tests/server/settingRestore.test.ts", "test": "who may put a setting back is the setting’s own rule" },
+        { "file": "tests/server/settingDrafts.test.ts", "test": "each setting keeps its own permission: who reads, drafts, publishes and discards" },
+        { "file": "tests/server/branding.test.ts", "test": "a Unit Instance’s brand: set by its Unit Managers, seen by its members, put back and drafted like any setting" },
+        { "file": "tests/server/modules.test.ts", "test": "a Unit Instance: its own choices for its own people, checked, in its trail and history, and only for its Unit Managers" },
+        { "file": "tests/server/todayLayout.test.ts", "test": "a Unit Instance: a layout for its own people, checked, in its trail and history, and only for its Unit Managers" },
+        { "file": "tests/server/messages.test.ts", "test": "a welcome message: set by a Unit Manager, read by the Unit Instance’s members on Today, and by no one outside it" },
+        { "file": "tests/server/caseDiagnosis.test.ts", "test": "a Unit Manager puts the command’s SOPs on file; nobody else does, and nothing on file is ever edited or removed" }
+      ]
+    },
+    {
+      "id": "redesign-cross-instance-isolation",
+      "title": "What the redesign keeps for one Unit Instance (drafts, histories, marks, welcome messages, diagnosis feedback) stays in it",
+      "source": "Redesign specification part 7, cross-unit isolation; ADR-0006, ADR-0008",
+      "roles": ["Marine", "Unit Manager", "Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/settingDrafts.test.ts", "test": "drafts stay in their Unit Instance" },
+        { "file": "tests/server/settingRestore.test.ts", "test": "a history holds only its own changes, and an announcement is never put back" },
+        { "file": "tests/server/branding.test.ts", "test": "a Unit Instance’s mark: uploaded by its Unit Managers, seen by its own people and Vantage staff only" },
+        { "file": "tests/server/messages.test.ts", "test": "a welcome message: set by a Unit Manager, read by the Unit Instance’s members on Today, and by no one outside it" },
+        { "file": "tests/server/caseDiagnosis.test.ts", "test": "feedback on a recommendation is given by those who work the case, reaches the next case of its kind as a lead, and a Unit Manager puts it on file" },
+        { "file": "tests/server/unitIsolation.test.ts", "test": "IDs cannot be manipulated to cross boundaries" },
+        { "file": "tests/server/unitIsolation.test.ts", "test": "the database keeps the boundary when code is bypassed" }
+      ]
+    },
+    {
+      "id": "demonstration-isolation",
+      "title": "A demonstration holds only invented data, the people added see it and nothing else, and their access ends when ended or on its date",
+      "source": "Redesign specification parts 2 and 7, demonstration environment isolation; ADR-0076",
+      "roles": ["Marine", "Unit Manager", "Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/demoInstances.test.ts", "test": "a Vantage Administrator makes a demonstration instance of invented people and work; its invented people never sign in" },
+        { "file": "tests/server/demoInstances.test.ts", "test": "adding a person makes an ordinary account with a temporary password, and they see the demonstration and nothing else" },
+        { "file": "tests/server/demoInstances.test.ts", "test": "access ends when it is ended or on its date, and the account stays the person’s" },
+        { "file": "tests/server/demoInstances.test.ts", "test": "activity is counts of actions and sign-ins, day by day, and nothing anyone wrote" },
+        { "file": "tests/server/demoInstances.test.ts", "test": "a fresh copy starts again from the invented data with the same people, and archives the old one whole" },
+        { "file": "tests/server/demo.test.ts", "test": "a demo server refuses a database with real accounts, and an accounts server refuses a demo database" },
+        { "file": "tests/server/demo.test.ts", "test": "visitors cannot see or touch each other’s workspaces" },
+        { "file": "tests/browser/73-demonstration.spec.ts", "test": "a demonstration instance is made, a person is added in one step, sees only it, and their access is ended (ADR-0076)" }
+      ],
+      "note": "A demonstration instance is kept apart by the wall between Unit Instances in the service's own database, by the owner's decision; the public demonstration has a database of its own (demo-for-outsiders)."
+    },
+    {
+      "id": "configuration-persistence",
+      "title": "A configuration change is kept once saved or published, with its value before and after, who made it and when",
+      "source": "Redesign specification part 7, configuration persistence; ADR-0053, ADR-0074, ADR-0075",
+      "roles": ["Unit Manager", "Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/settingDrafts.test.ts", "test": "two drafted changes are in force only once published, then both are, each in its history and the trail" },
+        { "file": "tests/server/modules.test.ts", "test": "a Unit Instance’s choices are drafted, published and put back, and kept when its other settings change" },
+        { "file": "tests/server/messages.test.ts", "test": "the welcome messages a person hid are kept with their own settings, twenty at most" },
+        { "file": "tests/server/branding.test.ts", "test": "a person’s own appearance follows their Unit Instance’s until they choose, and a null goes back to following" },
+        { "file": "tests/browser/68-console-settings.spec.ts", "test": "a setting is changed in place, and its change shows who made it and the value before and after" }
+      ]
+    },
+    {
+      "id": "configuration-rollback",
+      "title": "A configuration change is put back as a change of its own, and a publish refused part way puts nothing in force",
+      "source": "Redesign specification part 7, configuration rollback; ADR-0074, ADR-0075",
+      "roles": ["Unit Manager", "Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/settingRestore.test.ts", "test": "the registry names every setting the history keeps, and what may come back" },
+        { "file": "tests/server/settingRestore.test.ts", "test": "a Unit Manager puts the name back as a change of its own, kept in the history and the trail" },
+        { "file": "tests/server/settingDrafts.test.ts", "test": "a publish refused part way puts nothing in force, the settings in memory included, and keeps the drafts" },
+        { "file": "tests/server/settingDrafts.test.ts", "test": "a draft its setting moved past is refused at publish, and none of the others goes in force" },
+        { "file": "tests/server/messages.test.ts", "test": "a welcome message is drafted, published, put back, and removed by a blank one" },
+        { "file": "tests/browser/68-console-settings.spec.ts", "test": "a setting is put back from its history as a change of its own, in either console (ADR-0074)" }
+      ]
+    },
+    {
+      "id": "configuration-validation",
+      "title": "Every configuration change is checked before it is kept: a draft as a typed value, branding from fixed choices, a mark as a whole PNG, a message as plain text",
+      "source": "Redesign specification parts 1 and 7, validate all configuration changes; ADR-0075, ADR-0077 to ADR-0080",
+      "roles": ["Unit Manager", "Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/settingDrafts.test.ts", "test": "a draft is checked as a typed value is; a value it already holds, an announcement or an unknown setting is nothing to draft" },
+        { "file": "tests/server/branding.test.ts", "test": "a mark is a whole PNG of a sensible size and shape, checked before it is kept" },
+        { "file": "tests/server/branding.test.ts", "test": "an upload’s bytes are read only from a raw body, by its type, and copied" },
+        { "file": "tests/server/modules.test.ts", "test": "the shared rules: choices and lists are kept tidy, the nearest choice wins, and Vantage’s order is kept as none" },
+        { "file": "tests/server/todayLayout.test.ts", "test": "the shared rules: a layout is kept tidy and complete, the nearest whole layout wins, and a panel moves only within its part" },
+        { "file": "tests/server/messages.test.ts", "test": "the sign-in message: set by a Vantage Administrator, kept tidy, shown before sign-in, and cleared by a blank" }
+      ]
+    },
+    {
+      "id": "jepes-output",
+      "title": "JEPES input follows MCO 1616.1: a heading per command input line, every entry accounted for, the same work said once, and no figure the ledger cannot trace",
+      "source": "Redesign specification parts 3 and 7, JEPES output quality; docs/product/NARRATIVE_WRITER.md",
+      "roles": ["Marine", "NCO/SNCO"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/writer.test.ts", "test": "bullets follow MCO 1616.1 Appendix E: a heading per command input line, a dash, a verb, the result" },
+        { "file": "tests/server/writer.test.ts", "test": "the same work is always one total, said once, and the outcome it keeps is one that was stated" },
+        { "file": "tests/server/writer.test.ts", "test": "required annual training is held back with the rule, and can still be kept" },
+        { "file": "tests/server/themes.test.ts", "test": "across seeded records, with every offer taken and with statements grouped by hand, no entry is said twice and no figure is one the ledger cannot trace" },
+        { "file": "tests/server/versions.test.ts", "test": "three statements that open with the same verb are a finding; leading one with its outcome answers it" },
+        { "file": "tests/server/sources.test.ts", "test": "across seeded records every entry has one answer, and the answers agree with the text" },
+        { "file": "tests/server/ledger.test.ts", "test": "across 240 texts from seeded records, in both formats and densities, the writer states no figure the ledger cannot trace" }
+      ]
+    },
+    {
+      "id": "fitrep-output",
+      "title": "FITREP input is drafted as Section C reads: dash bullets section by section within 1,232 characters, results rather than judgments, and every figure traced",
+      "source": "Redesign specification parts 3 and 7, FITREP output quality; NAVMC 10835; docs/product/NARRATIVE_WRITER.md",
+      "roles": ["NCO/SNCO", "Unit Leader"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/writer.test.ts", "test": "FITREP input is drafted as Section C reads: one list of dash bullets, section by section, at 1,232 characters" },
+        { "file": "tests/server/writer.test.ts", "test": "a FITREP entry is read for the attribute it evidences, and an untagged one sits in that attribute’s section" },
+        { "file": "tests/server/writer.test.ts", "test": "ratings, clichés, predictions and the reporting senior’s judgments are flagged, with what each rests on" },
+        { "file": "tests/server/ledger.test.ts", "test": "across 240 texts from seeded records, in both formats and densities, the writer states no figure the ledger cannot trace" },
+        { "file": "tests/server/ledger.test.ts", "test": "a figure typed by hand that nothing in the record gives is named, and one the record gives is not" }
+      ]
+    },
+    {
+      "id": "diagnosis-confidence-and-feedback",
+      "title": "Every diagnosis states its confidence and the kind of action with their reasons, and feedback reaches the next case without ever becoming policy by repetition",
+      "source": "Redesign specification parts 4 and 7, transaction diagnosis accuracy; ADR-0073",
+      "roles": ["NCO/SNCO", "Unit Leader", "Unit Manager"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/caseDiagnosisEngine.test.ts", "test": "every action step of every procedure version names its kind of action, from the fixed set" },
+        { "file": "tests/server/caseDiagnosisEngine.test.ts", "test": "confidence says how far the reading goes and why, and the next action is research until a person decides the cause" },
+        { "file": "tests/server/caseDiagnosisEngine.test.ts", "test": "each correction names its kind of action, and the documents and effects follow the decided cause, all from cited sources" },
+        { "file": "tests/server/caseDiagnosisEngine.test.ts", "test": "feedback from earlier cases sits beside the same recommendation, a correction ranks just above inference, and repetition never raises it" },
+        { "file": "tests/server/caseDiagnosis.test.ts", "test": "feedback on a recommendation is given by those who work the case, reaches the next case of its kind as a lead, and a Unit Manager puts it on file" },
+        { "file": "tests/browser/45-case-diagnosis.spec.ts", "test": "a recommendation is accepted, rejected or corrected, the next case sees the correction as a lead, and a Unit Manager puts it on file" }
+      ]
+    },
+    {
+      "id": "manual-accuracy",
+      "title": "The manual describes the build it ships with: eighteen chapters, every workflow in eight parts, every menu path real, every acronym spelled out, every picture taken from the application",
+      "source": "Redesign specification parts 6 and 7, SOP accuracy; ADR-0082",
+      "roles": ["Marine", "Supervisor", "NCO/SNCO", "Unit Leader", "Unit Manager", "Vantage Administrator"],
+      "status": "partly",
+      "evidence": [
+        { "file": "tests/server/manual.test.ts", "test": "the manual holds the eighteen chapters the redesign asks for, in its order" },
+        { "file": "tests/server/manual.test.ts", "test": "every workflow is written in the eight parts, each of them filled in" },
+        { "file": "tests/server/manual.test.ts", "test": "every acronym is in the glossary, and each chapter spells one out where it first uses it" },
+        { "file": "tests/server/manual.test.ts", "test": "every menu path the manual names leads to a page, and its table of the menu lists every page there is" },
+        { "file": "tests/server/manual.test.ts", "test": "every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown" },
+        { "file": "tests/server/manual.test.ts", "test": "the printed manual holds every chapter and every part of every workflow, the pictures and the glossary, under the handling line" },
+        { "file": "tests/browser/81-manual.spec.ts", "test": "the manual is under Help, a chapter at a time, each task in its eight parts with its pictures" }
+      ],
+      "note": "The tests hold the manual's structure, menu paths, Settings sections and pictures to the build. That each step says what the screen does was checked by reading the code as each chapter was written; a person working through the tasks on the application is the check that remains."
+    },
+    {
+      "id": "redesign-preserves-data",
+      "title": "The redesign's five migrations upgrade every older database with no row lost and its trail intact, and every old address still lands",
+      "source": "Redesign specification part 7, preserve existing operational data and backward compatibility; ADR-0041",
+      "roles": ["Vantage Administrator"],
+      "status": "proven",
+      "evidence": [
+        { "file": "tests/server/databaseFixtures.test.ts", "test": "an upgrade keeps a checked, private copy first, with every row, and leaves the data and the trail as they were" },
+        { "file": "tests/server/navigation.test.ts", "test": "every old address still lands on a page in the menu, with its query kept" }
+      ],
+      "note": "Fixtures frozen at schemas 50 to 54 stand just before each of migrations 051 to 055."
     }
   ],
   "defects": [
@@ -2525,6 +2712,17 @@
         }
       ],
       "note": "Found reading the statistics code. Fixed (ADR-0040): an entry about a private entry is filed under its Unit Instance and no unit, decided as it is written: a record or case, and a workbook, import, contact, thread, message, report draft, revision or saved report kept private. Each end of a move is filed as its own row was, under its own unit, and a shared end names a private one by its type alone. An edit into another Unit Instance is filed in the one it left as the entry was there. A counseling a leader writes keeps its unit. Entries written before keep their unit, since the trail is sealed."
+    },
+    {
+      "id": "sample-data-names-a-real-person",
+      "title": "The test operator, the setup helper, console placeholders and documentation examples named a real person and a real command, in a public repository",
+      "severity": "medium",
+      "area": "Privacy",
+      "status": "fixed",
+      "evidence": [
+        { "file": "tests/server/samplePeople.test.ts", "test": "the author is named only as the author: samples, fixtures, placeholders and examples use invented people" }
+      ],
+      "note": "Found writing the manual (security assessment RA-1). Fixed in #198: every text file names invented people and an invented command. The git history, the frozen database fixtures and the vision document's statement of where the pilot runs still hold them (old-samples-in-history)."
     }
   ],
   "external": [
@@ -2538,9 +2736,9 @@
     {
       "id": "dynamic-scan",
       "title": "A dynamic application scan (HawkScan) of the candidate",
-      "owner": "The repository owner: a StackHawk API key for this environment",
-      "source": "Project setup",
-      "note": "At this gate HAWK_API_KEY was not set, so no scan had run. The key was added on 2026-11-24: the scan now runs on GitHub from every pushed branch (.github/workflows/hawkscan.yml), and the next gate reads the candidate’s result there."
+      "owner": "The repository owner: a StackHawk plan for this repository",
+      "source": "Project setup; security assessment RA-5",
+      "note": "At the gate of 2026-11-19 HAWK_API_KEY was not set. The key was added on 2026-11-24 and the job runs on GitHub from every pushed branch (.github/workflows/hawkscan.yml), but StackHawk now refuses it with 402 Payment Required: the plan has expired. The scan waits on the plan being renewed."
     },
     {
       "id": "code-scanning-alerts",
@@ -2590,17 +2788,54 @@
       "owner": "The authorizing official",
       "source": "Security review",
       "note": "This gate informs that decision and never makes it."
+    },
+    {
+      "id": "old-samples-in-history",
+      "title": "The old samples in the git history and the frozen database fixtures, and the vision document's statement of where the pilot runs",
+      "owner": "The repository owner",
+      "source": "Security assessment RA-1",
+      "note": "Removing them from the history means rewriting every commit and force-pushing main, and clones and forks keep the old history. The fixtures are checked against their recorded hashes, which the upgrade tests rest on (ADR-0041)."
+    },
+    {
+      "id": "demo-for-outsiders",
+      "title": "Whether people outside the organization are given a demonstration instance on the service or the separate public demonstration",
+      "owner": "The product owner, with the system owner",
+      "source": "ADR-0076; security assessment RA-2",
+      "note": "A demonstration instance is kept apart by the wall between Unit Instances in the service's own database; the public demonstration has its own database and no accounts."
+    },
+    {
+      "id": "ai-evaluation-text",
+      "title": "Whether AI may draft evaluation text where a deployment has it on",
+      "owner": "The product owner, with MCEN policy",
+      "source": "Redesign plan, open question 2",
+      "note": "Until it is decided, the writer writes no words an entry does not hold; with AI off it is whole."
+    },
+    {
+      "id": "mailbox-connections",
+      "title": "Whether Microsoft 365 mailbox connections are wanted on MCEN",
+      "owner": "The product owner, with MCEN",
+      "source": "I-22 (docs/engineering/INFRASTRUCTURE_QUESTIONS.md); ADR-0081",
+      "note": "Until it is answered, they stay unwired, and Correspondence works without them."
     }
   ],
   "checks": [
     {
       "id": "lint",
-      "title": "Lint and the any budget",
+      "title": "Lint: ESLint, and the any, SQL dialect and wording budgets",
       "command": "npm run lint",
       "required": true,
       "result": "pass",
-      "on": "65e6bd5",
-      "detail": "Clean, there and on 507ca1d. The any budget is at its limits: 168 in src, 4 in server, 3 in shared."
+      "on": "a99965b",
+      "detail": "Passed on GitHub Actions (Lint, typecheck, server tests, build), which fetches no origin/main, so its last step reads no range of commits. In the container each step passed but that one: ESLint clean; the any budget 46 in src (6 under), 1 in server and 2 in shared; 445 of 445 SQLite-only constructs; no wording finding. The commit identity step is the next check."
+    },
+    {
+      "id": "commit-identity",
+      "title": "Every commit is authored and committed by a person",
+      "command": "node scripts/commit-identity.ts --local",
+      "required": false,
+      "result": "fail",
+      "on": "a99965b",
+      "detail": "Fails by design until the owner puts the stack's commits under their own name before merging, as each pull request says how. The Commit identity job on GitHub fails for the same reason."
     },
     {
       "id": "typecheck",
@@ -2608,8 +2843,8 @@
       "command": "npm run typecheck",
       "required": true,
       "result": "pass",
-      "on": "65e6bd5",
-      "detail": "Server, web and browser tests, there and on 507ca1d."
+      "on": "a99965b",
+      "detail": "Server, web and browser tests, in the container and on GitHub Actions."
     },
     {
       "id": "build",
@@ -2617,8 +2852,8 @@
       "command": "npm run build",
       "required": true,
       "result": "pass",
-      "on": "507ca1d",
-      "detail": "The only later change to code, 65e6bd5, is to scripts/readiness-gate.ts and its test, which the build does not include."
+      "on": "a99965b",
+      "detail": "On GitHub Actions, and in the container on 2f164cc: the only later change, a99965b, is to three documents, which the build does not include."
     },
     {
       "id": "server-suite",
@@ -2626,17 +2861,26 @@
       "command": "npm test",
       "required": true,
       "result": "pass",
-      "on": "65e6bd5",
-      "detail": "1,317 of 1,317 (4 min), there and on 507ca1d. The baseline on d24c45f was 1,278."
+      "on": "a99965b",
+      "detail": "2,073 of 2,073 on GitHub Actions (7.9 min), and 2,073 of 2,073 in the container on 2f164cc (10.4 min), whose only later change is to three documents. The gate of 2026-11-19 ran 1,317."
     },
     {
       "id": "browser-suite",
       "title": "End-to-end browser suite",
-      "command": "npx playwright test --trace off",
+      "command": "npm run test:browser",
       "required": true,
       "result": "pass",
-      "on": "507ca1d",
-      "detail": "267 of 267 in the cloud container (30.8 min), also 267 of 267 on b08fe21. The only later change to code, 65e6bd5, is to the gate script and its test, which no browser test reaches. The run on d69f042 failed one test, spec 33’s Unit Auditor test, which found stale-page-load-clears-new-sign-in; it was fixed in b08fe21."
+      "on": "a99965b",
+      "detail": "379 of 379 on GitHub Actions (36.2 min), every spec of the redesign among them. The gate of 2026-11-19 ran 267."
+    },
+    {
+      "id": "permissions-document",
+      "title": "PERMISSIONS.md is what the code draws",
+      "command": "node scripts/permissions-doc.ts",
+      "required": true,
+      "result": "pass",
+      "on": "a99965b",
+      "detail": "49 permissions and 152 privileged routes, also held by tests/server/permissionsDoc.test.ts in the server suite."
     },
     {
       "id": "register",
@@ -2644,7 +2888,7 @@
       "command": "node scripts/readiness-gate.ts",
       "required": true,
       "result": "pass",
-      "on": "65e6bd5",
+      "on": "a99965b",
       "detail": "Also run, with tests/server/readinessGate.test.ts, on the commit that records these results."
     },
     {
@@ -2653,26 +2897,35 @@
       "command": "npm audit",
       "required": true,
       "result": "pass",
-      "on": "507ca1d",
-      "detail": "0 vulnerabilities."
+      "on": "a99965b",
+      "detail": "0 vulnerabilities in the container, among 510 dependencies; Dependencies and SBOM passed on GitHub Actions."
+    },
+    {
+      "id": "codeql",
+      "title": "Code scanning (CodeQL)",
+      "command": ".github/workflows/codeql.yml",
+      "required": false,
+      "result": "pass",
+      "on": "a99965b",
+      "detail": "Analyze for JavaScript and TypeScript and for the workflows passed on GitHub Actions, with no new alert on the pull request."
     },
     {
       "id": "hawkscan",
       "title": "Dynamic scan (HawkScan)",
-      "command": "hawk scan",
+      "command": ".github/workflows/hawkscan.yml",
       "required": false,
       "result": "not-run",
-      "on": "none",
-      "detail": "Not run for this gate’s candidate: there was no StackHawk API key then (dynamic-scan). Since 2026-11-24 it runs on GitHub from every pushed branch, and the next gate reads it there."
+      "on": "a99965b",
+      "detail": "The job ran on GitHub Actions and stopped before scanning: StackHawk answered 402 Payment Required, the plan has expired (dynamic-scan)."
     },
     {
       "id": "ci",
       "title": "GitHub Actions on the pull request",
-      "command": ".github/workflows/ci.yml",
+      "command": ".github/workflows/ci.yml, codeql.yml, hawkscan.yml",
       "required": false,
-      "result": "not-run",
-      "on": "none",
-      "detail": "Not read for this gate: CI results were not used for its checks. Its browser job also stops at 25 minutes, and the suite needs about 31, so the suite ran in the container instead."
+      "result": "fail",
+      "on": "a99965b",
+      "detail": "Every job passed but two that fail by design: CI's Commit identity (commit-identity) and HawkScan of the demo build (hawkscan). Read for the lint, type check, build, server, browser, audit and CodeQL rows."
     }
   ]
 }
