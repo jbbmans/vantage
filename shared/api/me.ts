@@ -63,6 +63,8 @@ export interface Identity {
   views: UnitView[]; defaultViewId: string | null;
   permissions: Record<string, number>; positions: Record<string, number>;
   roles: Array<{ unit_id: string; id: string; name: string; color: string | null; position: number; permissions: number }>;
+  /** A team-only console is available without a Unit Instance role. */
+  teamConsoleOnly?: boolean;
   canLead: boolean; manageableUnits: string[]; counselUnits: string[]; exportUnits: string[];
   orgs: OrgSummary[];
   platform: { roles: PlatformRole[]; permissions: PlatformPermission[] };

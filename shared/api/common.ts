@@ -26,7 +26,7 @@ export interface UnitExplanation { unitId: string; unitName: string; permissions
  * A row the file could not be read into, with why. A spreadsheet import's preview and an error report's filing both
  * send it.
  */
-export interface Rejection { source_row: number; reason: string; value?: string }
+export interface Rejection { source_row: number; reason: string; value?: string; field_warning?: boolean }
 
 /** An access log a page at a time, newest first: `next` is the `before` of the page after it, null on the last. */
 export interface AccessLogPage<Row> { rows: Row[]; next: number | null }

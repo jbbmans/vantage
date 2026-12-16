@@ -7,7 +7,7 @@ export function DoneStep({ job }: { job: ImportJobResult }) {
     <div className="space-y-3">
       <p className="flex items-center gap-2 text-sm text-good"><Check className="h-4 w-4" />{formatNumber(job.inserted_rows)} new, {formatNumber(job.updated_rows)} updated, {formatNumber(job.unchanged_rows)} already matched.</p>
       {(job.procedures_applied ?? 0) > 0 && <p className="text-sm text-ink-2">{formatNumber(job.procedures_applied)} new {job.procedures_applied === 1 ? 'case follows' : 'cases follow'} a procedure, with the sheet’s figures already on them.</p>}
-      {job.rejected_rows > 0 && <p className="text-sm text-warn">{formatNumber(job.rejected_rows)} rows were refused. They are listed on this import in your history.</p>}
+      {job.rejected_rows > 0 && <p className="text-sm text-warn">{formatNumber(job.rejected_rows)} issues recorded. Check the import history for skipped rows and field warnings.</p>}
       <p className="text-xs text-ink-3">The original file is kept exactly as uploaded, so this import can be repeated or checked later.</p>
     </div>
   );

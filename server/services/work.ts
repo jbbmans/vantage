@@ -13,7 +13,7 @@ import { notify } from './notifications.ts';
 import { closeRequests, whoActs } from './comments.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
-import { STAGES, STATE_TO_STAGE, type Stage } from '../../shared/caseModel.ts';
+import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
 import type { DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
@@ -21,7 +21,7 @@ import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
 import { UNIT_SETTING_LIMITS, normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { replayedWorkRequest, workRequestKey, type WorkRequest } from './workRequests.ts';
-import { roundMoney } from '../../shared/money.ts';
+import { parseMoney, roundMoney } from '../../shared/money.ts';
 
 export type { WorkItemRow };
 
@@ -80,6 +80,7 @@ export interface ListOptions {
   unitId?: string | null;
   state?: string | null;
   stage?: string | null;
+  simpleStage?: SimpleStage;
   active?: boolean;
   claimed?: 'me' | 'anyone' | 'nobody' | null;
   projectId?: string | null;
@@ -126,6 +127,10 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
   if (opts.unitId) { where.push('w.unit_id = ?'); params.push(opts.unitId); }
   if (opts.state) { where.push('w.state = ?'); params.push(opts.state); }
   if (opts.stage) { where.push('w.stage = ?'); params.push(opts.stage); }
+  // Keep exact state and stage filters for API readers. The queue groups the same states as its badges.
+  if (opts.simpleStage === 'open') where.push("w.state = 'open'");
+  if (opts.simpleStage === 'working') where.push("w.state IN ('in_progress', 'waiting')");
+  if (opts.simpleStage === 'done') where.push("w.state IN ('resolved', 'not_applicable')");
   if (opts.active) where.push("w.state NOT IN ('resolved', 'not_applicable')");
   if (opts.projectId) { where.push('w.project_id = ?'); params.push(opts.projectId); }
   if (opts.procedure === 'none') where.push('w.procedure_key IS NULL');
@@ -136,8 +141,13 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
   if (opts.dueBefore) { where.push('w.due_date IS NOT NULL AND w.due_date <= ?'); params.push(opts.dueBefore); }
   if (opts.q && opts.q.trim()) {
     const needle = `%${opts.q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
-    where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(w.natural_key) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\')");
+    // A pasted dollar figure is an exact amount match, alongside the existing literal identifier search.
+    const input = opts.q.trim().replace(/^−/, '-');
+    const money = /^(?:[-+]?[\d$,(]|USD)/i.test(input) && /[.$,()]/.test(input) ? parseMoney(input) : null;
+    const amount = money?.ok ? ' OR w.amount = ?' : '';
+    where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(w.natural_key) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\'" + amount + ")");
     params.push(needle, needle, needle);
+    if (money?.ok) params.push(money.cents / 100);
   }
 
   const column = SORTABLE[String(opts.sort || 'due_date')] || SORTABLE.due_date;
@@ -156,7 +166,7 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     `SELECT w.*, h.first_name || ' ' || h.last_name AS holder_name, hr.abbr AS holder_rank, p.name AS project_name
        FROM work_items w LEFT JOIN users h ON h.id = w.claimed_by LEFT JOIN ranks hr ON hr.id = h.rank_id
        LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND ${project.clause}
-      WHERE ${clause} ORDER BY (${column} IS NULL), ${column} ${direction}, w.natural_key ASC LIMIT ? OFFSET ?`
+      WHERE ${clause} ORDER BY (${column} IS NULL), ${column} ${direction}, w.natural_key ASC, w.id ASC LIMIT ? OFFSET ?`
   ).all(...project.params, ...params, limit, offset) as Array<WorkItemRow & Pick<WorkQueueEntry, 'holder_name' | 'holder_rank' | 'project_name'>>;
 
   const readings = opts.diagnose ? summariesFor(ctx, user, rows) : null;

@@ -2,8 +2,9 @@ import { isoDay, todayIso } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
 import { PROCEDURE_LIST } from '../../../shared/procedures';
 
-/** The queue's stage filter: the three stages people work in (Open, Working, Done), each a stored state. */
+/** The queue's stage filter: the three stages people work in (Open, Working, Done), using the stored names of older saved views. */
 export const STATES = [
+  { value: 'active', label: 'All active stages' },
   { value: '', label: 'Any stage' },
   { value: 'open', label: 'Open' },
   { value: 'in_progress', label: 'Working' },
@@ -16,10 +17,10 @@ export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 
 export const COLUMNS = [
   { key: 'reference', label: 'Document', width: 'w-36' },
   { key: 'title', label: 'What it is', width: '' },
-  { key: 'state', label: 'Stage', width: 'w-40' },
+  { key: 'state', label: 'Stage', width: 'w-24' },
   { key: 'due_date', label: 'Due', width: 'w-28' },
   { key: 'amount', label: 'Amount', width: 'w-28' },
-  { key: 'claimed', label: 'Held by', width: 'w-32' },
+  { key: 'claimed', label: 'Held by', width: 'w-24' },
 ];
 
 export const ROW_HEIGHT = 52;

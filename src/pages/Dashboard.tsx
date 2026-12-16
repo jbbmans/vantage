@@ -1,7 +1,7 @@
-import { Fragment, Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Inbox, LayoutGrid } from 'lucide-react';
-import { Button, PageHeader, Panel } from '@/components/ui/primitives';
+import { Button, PageHeader, Panel, Skeleton } from '@/components/ui/primitives';
 import { WorkRow } from '@/components/work';
 import {
   useAssignedWork, useCareer, useDrafts, useDutySummary, useIdentity, useMyRequests, useReadiness, useRecordFirstPage, useRecordSummary, useTrack,
@@ -13,7 +13,7 @@ import { cn, todayIso } from '@/lib/utils';
 import { effectiveTodayLayout, panelsIn, type TodayPanelId, type TodayZone } from '../../shared/todayLayout';
 import { useView } from '@/lib/view';
 import { useModulesOff } from '@/lib/useNav';
-import { UnitPulse } from '@/components/UnitOverview';
+import { lazyNamed } from '@/lib/later';
 import GettingStarted from '@/components/GettingStarted';
 import { Welcome } from './dashboard/Welcome';
 import { NeedsYou, type Cut } from './dashboard/NeedsYou';
@@ -23,8 +23,13 @@ import { AvailableWork } from './dashboard/AvailableWork';
 import { PickUp } from './dashboard/PickUp';
 import { Changes } from './dashboard/Changes';
 import { PersonalPanel } from './dashboard/PersonalPanel';
-import { SectionDetail, SectionFigures } from './dashboard/SectionFigures';
-import { Outcomes } from './dashboard/Outcomes';
+
+// Load the chart and unit modules only for a layout and a reader that can use them.
+const section = () => import('./dashboard/SectionFigures');
+const SectionDetail = lazyNamed(section, 'SectionDetail');
+const SectionFigures = lazyNamed(section, 'SectionFigures');
+const UnitPulse = lazyNamed(() => import('@/components/UnitOverview'), 'UnitPulse');
+const Outcomes = lazyNamed(() => import('./dashboard/Outcomes'), 'Outcomes');
 
 /**
  * What Today reads of the lists: the person's own open tasks and own active goals, as many as one page holds. Both come
@@ -134,7 +139,7 @@ export default function Dashboard() {
     unit: view && (leader ? <SectionDetail key={view.id} unitId={view.id} /> : <div className="mt-6"><UnitPulse key={view.id} unitId={view.id} /></div>),
     outcomes: <Outcomes />,
   };
-  const place = (zone: TodayZone) => panelsIn(layout, zone).map((id) => <Fragment key={id}>{panels[id]}</Fragment>);
+  const place = (zone: TodayZone) => panelsIn(layout, zone).map((id) => <Suspense key={id} fallback={<Skeleton className="h-32" />}>{panels[id]}</Suspense>);
 
   return (
     <div className="page">

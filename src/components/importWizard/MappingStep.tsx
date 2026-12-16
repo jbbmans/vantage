@@ -1,4 +1,5 @@
 import { Badge, Field, Select } from '@/components/ui/primitives';
+import { assignWorkColumn } from '../../../shared/workColumns';
 import { NO_VALUE } from '../../../shared/metrics';
 import { PROCEDURES, PROCEDURE_LIST } from '../../../shared/procedures';
 import type { useImportWizard } from './useImportWizard';
@@ -35,13 +36,13 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
   return (
     <div className="space-y-4">
       <Field label="Which column identifies each row" hint="This is how a reimport recognises the same piece of work. It is taken exactly as written.">
-        <Select value={keyColumn} onValueChange={setKeyColumn} options={headers.map((h) => ({ value: h, label: h }))} />
+        <Select value={keyColumn} onValueChange={(v) => { setKeyColumn(v); if (v === keyColumn2) setKeyColumn2(''); }} options={headers.map((h) => ({ value: h, label: h }))} />
       </Field>
       <Field label="And, if one column is not enough" hint="For a sheet that repeats the first identifier on several lines, such as a document number with a line number, or another report keyed by the same document number.">
         <Select aria-label="Second identifying column" value={keyColumn2 || 'none'} onValueChange={(v) => setKeyColumn2(v === 'none' ? '' : v)}
           options={[{ value: 'none', label: 'No second column' }, ...headers.filter((h) => h !== keyColumn).map((h) => ({ value: h, label: h }))]} />
       </Field>
-      <div className="overflow-hidden rounded-md border border-line">
+      <div className="overflow-x-auto rounded-md border border-line">
         <table className="w-full text-sm">
           <thead className="bg-surface-2">
             <tr><th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-ink-2">Column</th><th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-ink-2">Means</th><th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-ink-2">First value</th></tr>
@@ -54,7 +55,7 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
                   <Select
                     aria-label={`What ${h} means`} className="w-52"
                     value={mapping[h] || 'keep'}
-                    onValueChange={(v) => setMapping((m) => ({ ...m, [h]: v }))}
+                    onValueChange={(v) => setMapping((m) => assignWorkColumn(m, h, v))}
                     options={FIELD_OPTIONS}
                   />
                 </td>
@@ -64,7 +65,7 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-ink-3">Anything you do not map is still kept with the row, so nothing in your spreadsheet is lost.</p>
+      <p className="text-xs text-ink-3">Each field takes one column. Choosing a different column keeps the previous one with the source row. Only ignored columns are left out.</p>
       <Field label="Put new rows under a procedure" hint="Optional. Each case is pinned to the procedure version current now, and you are recorded as having applied it.">
         <Select value={procedure} onValueChange={setProcedure} options={PROCEDURE_OPTIONS} />
       </Field>

@@ -29,7 +29,8 @@ export function QueueToolbar({
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
       <div className="relative min-w-[12rem] flex-1">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
-        <Input aria-label="Search the queue" className="pl-8" placeholder="Identifier, title or reference" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input aria-label="Search the queue" className="pl-8 pr-9" maxLength={200} placeholder="Document, title or $ amount" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {search && <Button size="icon-sm" variant="ghost" aria-label="Clear queue search" className="absolute right-1 top-1" onClick={() => setSearch('')}><X className="h-4 w-4" /></Button>}
       </div>
       <Button variant={showFilters ? 'primary' : 'default'} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}><Filter className="h-4 w-4" />Filter</Button>
       {views.data && views.data.length > 0 && (
@@ -51,7 +52,10 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
   Pick<Queue, 'query' | 'setQuery' | 'identity' | 'setSearch' | 'setActiveViewId'>) {
   return (
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
-      <Select aria-label="Stage" className="w-40" value={query.state} onValueChange={(v) => setQuery((q) => ({ ...q, state: v, offset: 0 }))} options={STATES} />
+      <Select aria-label="Stage" className="w-44" value={query.state || (query.active ? 'active' : '')}
+        onValueChange={(v) => setQuery((q) => ({
+          ...q, state: v === 'active' ? '' : v, active: v !== 'resolved' && v !== '', overdue: v !== 'resolved' && v !== '' && q.overdue, offset: 0,
+        }))} options={STATES} />
       <Select
         aria-label="Who is holding it" className="w-44" value={query.claimed}
         onValueChange={(v) => setQuery((q) => ({ ...q, claimed: v, offset: 0 }))}

@@ -25,6 +25,7 @@ import { notSentMessage } from '../services/email.ts';
 import { newId, now } from '../lib/ids.ts';
 import { ancestorIds, orgSummaries, viewsFor } from '../services/org.ts';
 import { PERMISSION_LIST } from '../../shared/permissions.ts';
+import { teamConsoleUnits } from '../../shared/teamConsole.ts';
 import type { OrgResponse, Rank, Role, Unit } from '../../shared/types.ts';
 import { composeDigest, sendDigest } from '../services/digest.ts';
 import { unitSettingsOf } from '../services/unitConfig.ts';
@@ -101,6 +102,7 @@ meRouter.get('/', wrap((req, res) => {
     positions: scope.positions,
     roles: scope.roles,
     canLead: scope.readableUnitIds.length > 0,
+    teamConsoleOnly: ctx.config.accessMode !== 'demo' && teamConsoleUnits(scope).length > 0 && !Object.values(scope.orgs).some((o) => o.permissions.includes('org.view')),
     // The three tiers (ADR-0006): the organizations this person runs, and the platform roles of Vantage staff.
     orgs: orgSummaries(ctx, scope),
     platform: { roles: req.user.platform, permissions: req.user.platformPermissions },

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { guessWorkColumns, headingProblem, workHeaders } from '../../../shared/workColumns';
 import { track } from '@/lib/telemetry';
 import { useToast } from '@/components/ui/toast';
 import { can, useIdentity } from '@/lib/queries';
@@ -41,18 +42,21 @@ export function useImportWizard() {
   }, []);
 
   const sheet = useMemo(() => (inspection?.sheets || []).find((s) => s.name === sheetName) || inspection?.sheets?.[0], [inspection, sheetName]);
-  const headers: string[] = useMemo(() => {
-    const row = sheet?.sample?.[headerRow - 1] || [];
-    return row.map((h: string, i: number) => (h || '').trim() || `Column ${i + 1}`);
-  }, [sheet, headerRow]);
+  const heading = sheet?.sample?.[headerRow - 1];
+  const headerError = !sheet ? 'Choose a sheet.' : !Number.isInteger(headerRow) || headerRow < 1 || !heading
+    ? 'Choose a row from the sample below.' : headingProblem(heading);
+  const headers = useMemo(() => workHeaders(heading ?? []), [heading]);
+  const lastMapping = useRef('');
 
   // The demo's own synthetic sheet, so a leader can watch a tasker arrive without a real file to hand.
   const takeSample = async () => {
+    setBusy(true);
     try {
       const res = await fetch('/api/demo/sample.csv', { credentials: 'same-origin' });
       if (!res.ok) throw new Error('The sample sheet could not be fetched.');
       await pick(new File([await res.blob()], 'FY26-Q4-UMT-batch-2 (synthetic).csv', { type: 'text/csv' }));
     } catch (e) { toast.error(api.errorText(e)); }
+    finally { setBusy(false); }
   };
   const pick = async (file: File) => {
     setBusy(true);
@@ -61,6 +65,7 @@ export function useImportWizard() {
       setSource(uploaded);
       const detail = await api.inspectSource(uploaded.id);
       setInspection(detail);
+      setHeaderRow(1);
       setSheetName(detail.sheets[0]?.name || '');
       setStep('sheet');
     } catch (e) { toast.error(api.errorText(e)); }
@@ -68,26 +73,17 @@ export function useImportWizard() {
   };
 
   const toMapping = () => {
-    const guessed: Record<string, string> = {};
-    for (const h of headers) {
-      const l = h.toLowerCase();
-      if (/commit/.test(l)) guessed[h] = 'commitment';
-      else if (/oblig/.test(l)) guessed[h] = 'obligation';
-      else if (/expens|deliver|receipt|accrual/.test(l)) guessed[h] = 'delivered';
-      else if (/disburs|paid|payment/.test(l)) guessed[h] = 'paid';
-      else if (/method|purchase type|vehicle/.test(l)) guessed[h] = 'purchase_method';
-      else if (/error|reject|message|reason/.test(l)) guessed[h] = 'error_text';
-      else if (/^(document|doc|id|number|no\.?|key|reference|ref)\b/.test(l)) guessed[h] = 'reference';
-      else if (/desc|title|subject|summary|what/.test(l)) guessed[h] = 'title';
-      else if (/due|deadline|suspense/.test(l)) guessed[h] = 'due_date';
-      else if (/amount|value|dollar|cost|balance/.test(l)) guessed[h] = 'amount';
-      else if (/type|category|fund/.test(l)) guessed[h] = 'amount_type';
-      else if (/status|state/.test(l)) guessed[h] = 'state';
-      else if (/count|qty|quantity/.test(l)) guessed[h] = 'quantity';
-      else guessed[h] = 'keep';
+    if (headerError || !sheet || !source) return;
+    const selection = JSON.stringify([source.id, sheet.name, headerRow]);
+    if (selection !== lastMapping.current) {
+      const guessed = guessWorkColumns(headers);
+      setMapping(guessed);
+      setKeyColumn(headers.find((h) => guessed[h] === 'reference') || headers[0] || '');
+      setKeyColumn2('');
+      setProcedure('none');
+      lastMapping.current = selection;
     }
-    setMapping(guessed);
-    setKeyColumn(headers.find((h) => guessed[h] === 'reference') || headers[0] || '');
+    setPreview(null);
     setStep('mapping');
   };
 
@@ -135,6 +131,6 @@ export function useImportWizard() {
 
   return {
     identity, fileInput, step, setStep, busy, source, inspection, setSheetName, headerRow, setHeaderRow, keyColumn, setKeyColumn, keyColumn2, setKeyColumn2,
-    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, takeSample, pick, toMapping, runPreview, run,
+    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run,
   };
 }

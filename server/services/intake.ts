@@ -27,6 +27,7 @@ import { formatFileSize } from '../../shared/attachments.ts';
 import type {
   ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
 } from '../../shared/api/work.ts';
+import { headingProblem, workHeaders } from '../../shared/workColumns.ts';
 import type { Rejection } from '../../shared/api/common.ts';
 import { roundMoney } from '../../shared/money.ts';
 
@@ -340,7 +341,9 @@ export function parseDate(value: string): string | null {
 
 export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: NormalizedRow[]; rejections: Rejection[]; headers: string[] } {
   const headerIndex = Math.max(0, plan.header_row - 1);
-  const headers = (rows[headerIndex] || []).map((h, i) => (h || '').trim() || `Column ${i + 1}`);
+  const problem = headingProblem(rows[headerIndex]);
+  if (problem) throw badRequest(problem);
+  const headers = workHeaders(rows[headerIndex]);
   const columnOf = (name: string) => headers.indexOf(name);
   const keyIndexes = plan.key_columns.map(columnOf);
   if (!plan.key_columns.length) throw badRequest('Choose at least one column that identifies each row, so a reimport can recognise it.');
@@ -384,10 +387,10 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     const title = (fields.title || keyParts.join(' / ')).slice(0, 300);
     const state = fields.state ? (STATE_WORDS[fields.state.toLowerCase()] || (VALID_STATES.has(fields.state) ? fields.state : 'open')) : 'open';
     const amount = fields.amount ? roundMoney(parseNumber(fields.amount)) : null;
-    if (fields.amount && amount == null) rejections.push({ source_row: sourceRow, value: fields.amount, reason: 'The amount on this row is not a number Vantage can read. It was imported without a value.' });
+    if (fields.amount && amount == null) rejections.push({ source_row: sourceRow, value: fields.amount, field_warning: true, reason: 'Unreadable amount. The amount field will be blank.' });
     const quantity = fields.quantity ? parseNumber(fields.quantity) : null;
     const dueDate = fields.due_date ? parseDate(fields.due_date) : null;
-    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, reason: 'The due date on this row is not a date Vantage can read. It was imported without one.' });
+    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, field_warning: true, reason: 'Unreadable due date. The due date field will be blank.' });
 
     const normalized: Omit<NormalizedRow, 'row_hash'> = {
       source_row: sourceRow,

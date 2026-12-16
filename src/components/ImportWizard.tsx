@@ -15,9 +15,10 @@ export { SamplePreview } from './importWizard/SamplePreview';
 export default function ImportWizard({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const {
     identity, fileInput, step, setStep, busy, source, inspection, setSheetName, headerRow, setHeaderRow, keyColumn, setKeyColumn, keyColumn2, setKeyColumn2,
-    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, takeSample, pick, toMapping, runPreview, run,
+    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run,
   } = useImportWizard();
 
+  const changes = (preview?.will_insert.length ?? 0) + (preview?.will_update.length ?? 0);
   const titles: Record<Step, string> = {
     file: 'Import work from a spreadsheet',
     sheet: 'Which sheet, and where do the headings sit?',
@@ -28,25 +29,27 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
 
   return (
     <Dialog
-      open onOpenChange={(o) => { if (!o) onClose(); }}
+      open onOpenChange={(o) => { if (!o && !busy) { if (step === 'done') onImported(); else onClose(); } }}
       title={titles[step]}
       size="lg"
       description={step === 'file' ? 'Vantage reads .xlsx workbooks and delimited text. The original file is kept unchanged and read again on every reimport.' : undefined}
       footer={
-        step === 'file' ? <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        : step === 'sheet' ? <><Button variant="ghost" onClick={() => setStep('file')}>Back</Button><Button variant="primary" disabled={!sheet} onClick={toMapping}>Next<ArrowRight className="h-4 w-4" /></Button></>
-        : step === 'mapping' ? <><Button variant="ghost" onClick={() => setStep('sheet')}>Back</Button><Button variant="primary" loading={busy} disabled={!keyColumn} onClick={runPreview}>Preview<ArrowRight className="h-4 w-4" /></Button></>
-        : step === 'preview' ? <><Button variant="ghost" onClick={() => setStep('mapping')}>Back</Button><Button variant="primary" loading={busy} onClick={run}><Check className="h-4 w-4" />Import {formatNumber((preview?.will_insert.length || 0) + (preview?.will_update.length || 0))} rows</Button></>
+        step === 'file' ? <Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+        : step === 'sheet' ? <><Button variant="ghost" disabled={busy} onClick={() => setStep('file')}>Back</Button><Button variant="primary" disabled={Boolean(headerError)} onClick={toMapping}>Next<ArrowRight className="h-4 w-4" /></Button></>
+        : step === 'mapping' ? <><Button variant="ghost" disabled={busy} onClick={() => setStep('sheet')}>Back</Button><Button variant="primary" loading={busy} disabled={busy || !keyColumn || !headers.includes(keyColumn)} onClick={runPreview}>Preview<ArrowRight className="h-4 w-4" /></Button></>
+        : step === 'preview' ? <><Button variant="ghost" disabled={busy} onClick={() => setStep('mapping')}>Back</Button>{changes
+          ? <Button variant="primary" loading={busy} disabled={busy} onClick={run}><Check className="h-4 w-4" />Import {formatNumber(changes)} {changes === 1 ? 'row' : 'rows'}</Button>
+          : <Button variant="primary" onClick={onClose}>Close</Button>}</>
         : <Button variant="primary" onClick={onImported}>Open the queue</Button>
       }
     >
       {step === 'file' && <FileStep postable={postable} unitId={unitId} setUnitId={setUnitId} fileInput={fileInput} busy={busy} pick={pick} identity={identity} takeSample={takeSample} />}
 
-      {step === 'sheet' && inspection && <SheetStep source={source} inspection={inspection} sheet={sheet} setSheetName={setSheetName} headerRow={headerRow} setHeaderRow={setHeaderRow} />}
+      {step === 'sheet' && inspection && <SheetStep source={source} inspection={inspection} sheet={sheet} headerError={headerError} setSheetName={setSheetName} headerRow={headerRow} setHeaderRow={setHeaderRow} />}
 
       {step === 'mapping' && (
-        <MappingStep keyColumn={keyColumn} setKeyColumn={setKeyColumn} keyColumn2={keyColumn2} setKeyColumn2={setKeyColumn2} headers={headers} mapping={mapping}
-          setMapping={setMapping} sheet={sheet} headerRow={headerRow} procedure={procedure} setProcedure={setProcedure} />
+        <div inert={busy}><MappingStep keyColumn={keyColumn} setKeyColumn={setKeyColumn} keyColumn2={keyColumn2} setKeyColumn2={setKeyColumn2} headers={headers} mapping={mapping}
+          setMapping={setMapping} sheet={sheet} headerRow={headerRow} procedure={procedure} setProcedure={setProcedure} /></div>
       )}
 
       {step === 'preview' && preview && <PreviewStep preview={preview} />}
