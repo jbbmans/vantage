@@ -9,11 +9,12 @@ import type { Identity } from '@/lib/queries';
 import type { OrgSummary } from '@/lib/tenancy';
 import { remaining } from '@/lib/tenancy';
 import { ORG_ROLES, type OrgPermission } from '../../shared/permissions';
-import Overview from './home';
+
 import { teamConsoleUnits } from '../../shared/teamConsole';
 const TeamConsole = lazy(() => import('./TeamConsole'));
+const Overview = lazy(() => import('./home'));
 
-// The home draws with the console; every other page loads its code when it is opened (ConsoleFrame shows a placeholder).
+// Each page loads its code when it is opened (ConsoleFrame shows a placeholder).
 const sections = () => import('./sections');
 const configuration = () => import('./configuration');
 const governance = () => import('@/components/GovernanceConsole');
