@@ -35,3 +35,14 @@ test('blank headings, repeated names and collisions with generated names are cau
   assert.equal(headingProblem([' SDN ', '', 'Value']), undefined);
   for (const row of [undefined, [], [' ', ''], ['SDN', ' SDN '], ['Column 2', '']]) assert.ok(headingProblem(row));
 });
+
+test('the sample UMT headers match the built-in import, with Office kept as a source column', () => {
+  const sample = ['Document Number', 'Condition', 'UMT Amount', 'Due Date', 'Office'];
+  assert.deepEqual(guessWorkColumns(sample), {
+    'Document Number': 'reference', Condition: 'title', 'UMT Amount': 'amount', 'Due Date': 'due_date', Office: 'keep',
+  });
+  const mixed = guessWorkColumns([...sample, 'Amount', 'Description']);
+  assert.equal(mixed.Amount, 'amount');
+  assert.equal(mixed['UMT Amount'], 'keep');
+  assert.equal(mixed.Description, 'title');
+});

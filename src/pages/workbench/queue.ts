@@ -4,6 +4,7 @@ import { PROCEDURE_LIST } from '../../../shared/procedures';
 
 /** The queue's stage filter: the three stages people work in (Open, Working, Done), using the stored names of older saved views. */
 export const STATES = [
+  { value: 'active', label: 'All active stages' },
   { value: '', label: 'Any stage' },
   { value: 'open', label: 'Open' },
   { value: 'in_progress', label: 'Working' },

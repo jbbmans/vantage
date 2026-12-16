@@ -38,7 +38,7 @@ export function doThisNext(detail: WorkItemDetail, me: string | undefined): { ti
   const step = c.procedure && c.progress?.next ? c.procedure.steps.find((s) => s.key === c.progress?.next) : null;
   const holding = Boolean(me && item.claimed_by === me);
   if (!item.claimed_by && !c.permissions.claim) return { title: 'Unassigned', detail: 'Someone with claim access can pick up this case.' };
-  if (!item.claimed_by) return { title: 'Press Working to take it', detail: step ? `Then start with: ${step.title}.` : 'Then work it, add a note of what you did, and press Done.' };
+  if (!item.claimed_by) return { title: 'Press Working to take it', detail: step ? `Then start with: ${step.title}.` : c.permissions.resolve ? 'Then work it, add a note of what you did, and press Done.' : 'Record what you did, then ask someone with close access to mark it Done.' };
   if (!holding) return { title: `${personName(c.people[item.claimed_by] ?? null)} is working this`, detail: 'You can read everything here.' };
   if (step) return { title: step.title, detail: [step.help.what, step.help.system && `In ${step.help.system}.`].filter(Boolean).join(' ') };
   if (c.resolution?.proof_required && !c.resolution.met.ok) {

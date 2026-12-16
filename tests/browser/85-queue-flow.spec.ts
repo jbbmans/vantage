@@ -51,3 +51,32 @@ test('a phone can page past 200, preview a case and return to the first page', a
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(page.getByText(/Showing 1 to 1 of 201/)).toBeVisible();
 });
+
+test('an imported Working case can be claimed and its amount stays optional', async ({ page }) => {
+  const reference = unique('QUEUE-UMT-');
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Import work' }).first().click();
+  const dialog = page.getByRole('dialog');
+  const csv = ['Document Number,Condition,UMT Amount,Due Date,Office,Status', reference + ',Synthetic balance check,221.35,2026-06-01,Desk,Waiting'].join('\n');
+  await page.getByLabel('Spreadsheet to import').setInputFiles({ name: 'queue-umt.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByLabel('What UMT Amount means')).toContainText('Value');
+  await dialog.getByLabel('What Office means').click();
+  await page.getByRole('option', { name: 'Of what', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByLabel('What Office means')).toContainText('Of what');
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await dialog.getByRole('button', { name: 'Import 1 row' }).click();
+  await dialog.getByRole('button', { name: 'Open the queue' }).click();
+  await page.getByLabel('Search the queue').fill(reference);
+  await page.getByRole('link', { name: reference, exact: true }).click();
+  const stage = page.getByRole('group', { name: 'Stage', exact: true });
+  const working = stage.getByRole('button', { name: 'Working', exact: true });
+  await expect(working).toHaveAttribute('aria-pressed', 'true');
+  await working.click();
+  const form = page.getByRole('region', { name: 'What did you do?' });
+  await expect(form.getByLabel(/moved$/)).toHaveValue('');
+  await form.getByRole('button', { name: /Use sheet amount/ }).click();
+  await expect(form.getByLabel(/moved$/)).toHaveValue('221.35');
+});

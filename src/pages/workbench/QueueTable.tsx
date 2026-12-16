@@ -22,7 +22,7 @@ export function QueueTable({
       <div ref={scroller} role="region" aria-label="Work queue rows" tabIndex={0} aria-busy={list.isPlaceholderData || undefined}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onKeyDown={onRowsKey}
         className="max-h-[60vh] overflow-auto [scroll-padding-top:2.5rem]">
-        <table className={cn('w-full min-w-[960px] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
+        <table className={cn('w-full min-w-[1072px] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
           <caption className="sr-only">Work queue</caption>
           <thead ref={head} className="sticky top-0 z-10 bg-surface-2">
             <tr aria-rowindex={1}>
@@ -87,7 +87,7 @@ export function QueueTable({
                   <td className={cn('w-28 px-3 text-xs', isOverdue(row) ? 'font-medium text-bad' : 'text-ink-3')}>
                     <DateText value={row.due_date} fallback={NO_VALUE} />{(() => { const near = dueIn(row.due_date, isClosedRow(row)); return near ? <span className={cn('block whitespace-nowrap text-2xs', near.days >= 0 && near.days <= 1 && 'font-medium text-warn')}>{near.words}</span> : null; })()}
                   </td>
-                  <td className="fig w-28 px-3 text-right text-xs">{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
+                  <td className="fig w-28 break-all px-2 text-right text-xs">{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
                   <td className="w-24 truncate px-3 text-xs text-ink-3">{row.claimed_by ? (mine ? 'You' : [row.holder_rank, row.holder_name].filter(Boolean).join(' ') || 'Someone else') : 'Nobody'}</td>
                   <td className="w-64 px-2 text-right" onClick={(e) => e.stopPropagation()}>
                     <RowActions row={row} tools={tools} />

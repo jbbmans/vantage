@@ -52,7 +52,10 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
   Pick<Queue, 'query' | 'setQuery' | 'identity' | 'setSearch' | 'setActiveViewId'>) {
   return (
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
-      <Select aria-label="Stage" className="w-40" value={query.state} onValueChange={(v) => setQuery((q) => ({ ...q, state: v, active: v !== 'resolved' && (v !== '' || q.overdue), overdue: v !== 'resolved' && q.overdue, offset: 0 }))} options={STATES} />
+      <Select aria-label="Stage" className="w-44" value={query.state || (query.active ? 'active' : '')}
+        onValueChange={(v) => setQuery((q) => ({
+          ...q, state: v === 'active' ? '' : v, active: v !== 'resolved' && v !== '', overdue: v !== 'resolved' && v !== '' && q.overdue, offset: 0,
+        }))} options={STATES} />
       <Select
         aria-label="Who is holding it" className="w-44" value={query.claimed}
         onValueChange={(v) => setQuery((q) => ({ ...q, claimed: v, offset: 0 }))}
