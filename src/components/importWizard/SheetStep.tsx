@@ -6,9 +6,9 @@ import { ScanNotice } from './ScanNotice';
 import { SamplePreview } from './SamplePreview';
 import type { useImportWizard } from './useImportWizard';
 
-type Props = Pick<ReturnType<typeof useImportWizard>, 'source' | 'sheet' | 'setSheetName' | 'headerRow' | 'setHeaderRow'> & { inspection: SourceInspection };
+type Props = Pick<ReturnType<typeof useImportWizard>, 'source' | 'sheet' | 'setSheetName' | 'headerRow' | 'setHeaderRow' | 'headerError'> & { inspection: SourceInspection };
 
-export function SheetStep({ source, inspection, sheet, setSheetName, headerRow, setHeaderRow }: Props) {
+export function SheetStep({ source, inspection, sheet, setSheetName, headerRow, setHeaderRow, headerError }: Props) {
   return (
     <div className="space-y-4">
       <ScanNotice source={source} />
@@ -19,10 +19,10 @@ export function SheetStep({ source, inspection, sheet, setSheetName, headerRow, 
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Sheet">
-          <Select value={sheet?.name || ''} onValueChange={setSheetName} options={inspection.sheets.map((s) => ({ value: s.name, label: `${s.name} (${formatNumber(s.rows)} rows)` }))} />
+          <Select value={sheet?.name || ''} onValueChange={(v) => { if (v !== sheet?.name) { setSheetName(v); setHeaderRow(1); } }} options={inspection.sheets.map((s) => ({ value: s.name, label: `${s.name} (${formatNumber(s.rows)} rows)` }))} />
         </Field>
-        <Field label="Heading row" hint="The row that names the columns.">
-          <NumberInput value={String(headerRow)} min={1} max={20} onChange={(e) => setHeaderRow(Math.max(1, Number(e.target.value) || 1))} />
+        <Field label="Heading row" hint="The row that names the columns." error={headerError}>
+          <NumberInput value={headerRow ? String(headerRow) : ''} min={1} max={sheet?.sample.length || 20} onChange={(e) => setHeaderRow(Number(e.target.value) || 0)} />
         </Field>
       </div>
       {sheet?.truncated && <p className="text-xs text-warn">This sheet is larger than Vantage reads in one pass. Only the first rows are shown and imported.</p>}

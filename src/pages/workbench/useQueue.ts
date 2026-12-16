@@ -9,7 +9,11 @@ import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from
 import * as api from '@/lib/api';
 import { useMediaQuery } from '@/lib/utils';
 import { isTextEntry, shortcutsOn } from '@/lib/keyboard';
-import { DEFAULT_QUERY, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, yesterday, type Query } from './queue';
+import { DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, yesterday, type Query } from './queue';
+
+interface QueueReturn {
+  query: Query; activeViewId: string | null; showFilters: boolean; id: string; top: number; pageY: number;
+}
 
 export function useQueueQuery() {
   const toast = useToast();
@@ -17,18 +21,20 @@ export function useQueueQuery() {
   const { data: identity } = useIdentity();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [query, setQuery] = useState<Query>(() => ({
+  const location = useLocation();
+  // Keep case searches in this signed-in tab's query cache only, out of addresses and durable storage.
+  const key = ['queue-return', identity?.user.id, location.key];
+  const [back] = useState(() => qc.getQueryData<QueueReturn>(key));
+  const [query, setQuery] = useState<Query>(() => back?.query ?? ({
     ...DEFAULT_QUERY,
     claimed: ['me', 'nobody', 'anyone'].includes(searchParams.get('claimed') || '') ? String(searchParams.get('claimed')) : '',
     procedure: PROCEDURE_FILTER.some((o) => o.value && o.value === searchParams.get('procedure')) ? String(searchParams.get('procedure')) : '',
     overdue: searchParams.get('overdue') === '1',
   }));
-  const [search, setSearch] = useState('');
-  const openItem = useCallback((id: string) => navigate(`/work/items/${id}`), [navigate]);
+  const [search, setSearch] = useState(query.q);
   // ?import=1 (⌘K's "Import work") opens the import, on arrival or while already here, and Back, which takes the mark
   // away, closes it. Closing it takes only that mark off the address, so the queue's own filters stay; when ⌘K added the
   // mark here, closing goes back instead, so the queue is not left twice in the history and Back leaves it.
-  const location = useLocation();
   const [importing, setImportingState] = useState(() => searchParams.get('import') === '1');
   const askedToImport = searchParams.get('import') === '1';
   useEffect(() => { setImportingState(askedToImport); }, [askedToImport]);
@@ -47,9 +53,14 @@ export function useQueueQuery() {
   const [savingView, setSavingView] = useState(false);
   const [shareViewUnit, setShareViewUnit] = useState('');
   const [viewName, setViewName] = useState('');
-  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const [activeViewId, setActiveViewId] = useState<string | null>(back?.activeViewId ?? null);
   const [deletingView, setDeletingView] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(back?.showFilters ?? false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const openItem = (id: string) => {
+    qc.setQueryData<QueueReturn>(key, { query, activeViewId, showFilters, id, top: scroller.current?.scrollTop ?? 0, pageY: window.scrollY });
+    navigate(`/work/items/${id}`, { state: { fromQueue: true } });
+  };
   const keysOn = shortcutsOn(usePrefs());
   // One layout or the other, never both in the DOM at once.
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -60,7 +71,8 @@ export function useQueueQuery() {
   }, [search]);
 
   const params = useMemo(() => ({
-    state: query.state || undefined, active: query.active && !query.state ? '1' : undefined, claimed: query.claimed || undefined, q: query.q || undefined,
+    simple_stage: query.state === 'in_progress' ? 'working' : query.state === 'resolved' ? 'done' : undefined,
+    state: query.state === 'in_progress' || query.state === 'resolved' ? undefined : query.state || undefined, active: query.active && !query.state ? '1' : undefined, claimed: query.claimed || undefined, q: query.q || undefined,
     unit_id: query.unit_id || undefined, procedure: query.procedure || undefined, sort: query.sort, direction: query.direction,
     limit: query.limit, offset: query.offset, due_before: query.overdue ? yesterday() : undefined,
   }), [query]);
@@ -72,36 +84,38 @@ export function useQueueQuery() {
   const rows = useMemo(() => list.data?.items || [], [list.data]);
   const total = list.data?.total ?? 0;
   const held = list.data?.held_by_me ?? 0;
+  // Finishing or removing the last item on a page moves back to the last non-empty page.
+  useEffect(() => {
+    if (!list.isSuccess || list.isPlaceholderData || query.offset === 0 || query.offset < total) return;
+    setQuery((q) => ({ ...q, offset: Math.floor(Math.max(0, total - 1) / q.limit) * q.limit }));
+  }, [list.isSuccess, list.isPlaceholderData, query.offset, total]);
   return {
     toast, qc, identity, query, setQuery, search, setSearch, openItem, importing, setImporting, saveViewOpen, setSaveViewOpen, bulkOpen, setBulkOpen, bulkItems,
     setBulkItems, savingView, setSavingView, shareViewUnit, setShareViewUnit, viewName, setViewName, activeViewId, setActiveViewId, deletingView, setDeletingView,
-    showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held,
+    showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held, scroller, back,
   };
 }
 
-export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity }:
-  Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'query' | 'setQuery' | 'openItem' | 'importing' | 'saveViewOpen' | 'bulkOpen' | 'deletingView' | 'keysOn'
-    | 'wide' | 'list' | 'rows' | 'identity'>) {
+export function useQueueRows({ toast, qc, query, setQuery, search, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity, back, scroller }:
+  Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'query' | 'setQuery' | 'search' | 'openItem' | 'importing' | 'saveViewOpen' | 'bulkOpen' | 'deletingView' | 'keysOn'
+    | 'wide' | 'list' | 'rows' | 'identity' | 'back' | 'scroller'>) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // The keyboard cursor follows a case, not a row number, so a refresh that reorders or drops rows never leaves it on
   // somebody else's case. When its case leaves the list, it stays at the same place in the list.
   const [cursorAt, setCursorAt] = useState<{ id: string | null; index: number }>({ id: null, index: 0 });
-  const scroller = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLTableSectionElement>(null);
   const prevPage = useRef<HTMLButtonElement>(null);
   const nextPage = useRef<HTMLButtonElement>(null);
   const [paging, setPaging] = useState<'prev' | 'next' | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  const [scrollTop, setScrollTop] = useState(back?.top ?? 0);
   const [viewportHeight, setViewportHeight] = useState(600);
   const cursor = useMemo(() => cursorIndex(cursorAt, rows), [cursorAt, rows]);
 
-  const refresh = useCallback(() => invalidateWork(qc), [qc]);
-
-  useEffect(() => {
-    setCursorAt({ id: null, index: 0 }); setSelected(new Set());
-    if (scroller.current) scroller.current.scrollTop = 0;
-    setScrollTop(0);
-  }, [query]);
+  const refresh = useCallback(() => {
+    invalidateWork(qc);
+    for (const key of ['work-item', 'work-deleted', 'dashboard']) void qc.invalidateQueries({ queryKey: [key] });
+  }, [qc]);
+  useQueuePosition({ back, query, rows, scroller, list }, setCursorAt, setSelected, setScrollTop);
 
   useEffect(() => {
     if (!rows.length) return;
@@ -130,7 +144,7 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [gridShown]);
+  }, [gridShown, scroller]);
 
   // A page arrived. The pager button pressed keeps focus; if it can go no further (the first or last page), focus moves
   // to the other one rather than falling to the page.
@@ -139,7 +153,12 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
     setPaging(null);
     const [from, to] = paging === 'next' ? [nextPage.current, prevPage.current] : [prevPage.current, nextPage.current];
     if (from?.disabled && (document.activeElement === from || document.activeElement === document.body)) to?.focus();
-  }, [paging, list.isPlaceholderData, rows]);
+    if (!wide && rows.length) {
+      const first = document.querySelector<HTMLElement>('[data-queue-index="0"]');
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: 'center' });
+    }
+  }, [paging, list.isPlaceholderData, rows, wide]);
 
   const sortBy = (key: string) => setQuery((q) => ({ ...q, sort: key, direction: q.sort === key && q.direction === 'asc' ? 'desc' : 'asc', offset: 0 }));
 
@@ -160,6 +179,9 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
     } catch { toast.error('The browser would not let Vantage write to the clipboard.'); }
   }, [selected, rows, cursor, toast]);
 
+  const { busyIds, once } = useRowLock();
+  const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
+  const canResolve = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.RESOLVE_WORK, row.unit_id);
   const claim = useCallback(async (row: WorkItemListEntry) => {
     try { await api.claimWorkItem(row.id, row.version); toast.success(`You picked up ${row.reference || row.natural_key}. It is on your assigned list now.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
@@ -213,7 +235,7 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
   // (WCAG 2.1.4): a stray key elsewhere on the page, or a word said to speech input, claims nothing.
   const onRowsKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (!keysOn || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTextEntry(target)) return;
+    if (list.isPlaceholderData || search !== query.q || !keysOn || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTextEntry(target)) return;
     // Enter and Space on a focused link, button or checkbox do what that control does, not what the cursor row does.
     const control = target !== event.currentTarget && Boolean(target.closest('button, a[href], input, [role="button"], [role="link"], [role="checkbox"]'));
     const inRow = Boolean(target.closest('tr[data-index]'));
@@ -237,12 +259,62 @@ export function useQueueRows({ toast, qc, query, setQuery, openItem, importing, 
     else if (event.key === 'k' || event.key === 'ArrowUp') move(-1);
     else if (event.key === ' ' && !control) { event.preventDefault(); if (rows[cursor]) toggleSelected(rows[cursor].id); }
     else if (event.key === 'Enter' && !control) { event.preventDefault(); if (rows[cursor]) openItem(rows[cursor].id); }
-    else if (event.key === 'c') { event.preventDefault(); if (rows[cursor]) void claim(rows[cursor]); }
+    else if (event.key === 'c') { event.preventDefault(); const row = rows[cursor]; if (!event.repeat && row && !row.claimed_by && !isClosedRow(row) && canClaim(row)) void once(row, claim); }
   };
   return {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
-    toggleSelected, copySelection, claim, release, done, canDelete, remove, removeMany, onRowsKey,
+    toggleSelected, copySelection, busyIds, canClaim, canResolve, canDelete, removeMany, onRowsKey,
+    claim: (row: WorkItemListEntry) => once(row, claim), release: (row: WorkItemListEntry) => once(row, release),
+    done: (row: WorkItemListEntry) => once(row, done), remove: (row: WorkItemListEntry) => once(row, remove),
   };
+}
+
+function useQueuePosition(
+  { back, query, rows, scroller, list }: Pick<ReturnType<typeof useQueueQuery>, 'back' | 'query' | 'rows' | 'scroller' | 'list'>,
+  setCursorAt: (at: { id: string | null; index: number }) => void, setSelected: (ids: Set<string>) => void, setScrollTop: (top: number) => void,
+) {
+  const restoring = useRef(Boolean(back));
+
+  useEffect(() => {
+    if (back && query === back.query) return;
+    restoring.current = false;
+    setCursorAt({ id: null, index: 0 }); setSelected(new Set());
+    if (scroller.current) scroller.current.scrollTop = 0;
+    setScrollTop(0);
+  }, [query, back, scroller, setCursorAt, setSelected, setScrollTop]);
+
+  useEffect(() => {
+    if (!back || !restoring.current || !rows.length || list.isPlaceholderData) return;
+    const frame = requestAnimationFrame(() => {
+      restoring.current = false;
+      const index = rows.findIndex((r) => r.id === back.id);
+      const el = scroller.current;
+      if (el) {
+        el.scrollTop = back.top;
+        setScrollTop(el.scrollTop);
+      }
+      window.scrollTo(0, back.pageY);
+      if (index >= 0) {
+        setCursorAt({ id: back.id, index });
+        document.querySelector<HTMLElement>(`[data-queue-index="${index}"]`)?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [back, rows, list.isPlaceholderData, scroller, setCursorAt, setScrollTop]);
+}
+
+// A held key and a double tap must not submit the same version twice.
+function useRowLock() {
+  const locks = useRef(new Set<string>());
+  const [busyIds, setBusyIds] = useState(new Set<string>());
+  const once = async (row: WorkItemListEntry, action: (r: WorkItemListEntry) => Promise<void>) => {
+    if (locks.current.has(row.id)) return;
+    locks.current.add(row.id);
+    setBusyIds(new Set(locks.current));
+    try { await action(row); }
+    finally { locks.current.delete(row.id); setBusyIds(new Set(locks.current)); }
+  };
+  return { busyIds, once };
 }
 
 /** Deleting from the queue: a case, the selected cases or the whole queue, each restorable for 30 days. */
@@ -253,7 +325,11 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
 
   // A deleted case can be restored for 30 days, so deleting asks nothing first: its notice offers Undo instead.
   const undoDelete = useCallback(async (ids: string[]) => {
-    try { const r = await api.restoreWorkItems(ids); toast.success(r.restored.length === 1 ? 'Restored.' : `Restored ${r.restored.length}.`); }
+    try {
+      const r = await api.restoreWorkItems(ids);
+      if (r.restored.length) toast.success(r.restored.length === 1 ? 'Restored.' : `Restored ${r.restored.length}.`);
+      if (r.refused.length) toast.error(r.refused[0].reason);
+    }
     catch (e) { toast.error(api.errorText(e)); }
     refresh();
   }, [toast, refresh]);

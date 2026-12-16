@@ -1,0 +1,37 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { assignWorkColumn, guessWorkColumns, headingProblem, workHeaders } from '../../shared/workColumns.ts';
+
+test('a document identifier wins over metadata, other keys and figures regardless of column order', () => {
+  const headings = ['ID', 'Account', 'Document Date', 'Document Type', 'Obligation Number', 'Fund Code', 'Undelivered Orders', 'LOA', 'SDN', 'Balance', 'Amount', 'Amount Type'];
+  for (const headers of [headings, [...headings].reverse()]) {
+    const mapping = guessWorkColumns(headers);
+    assert.equal(mapping.SDN, 'reference');
+    assert.equal(mapping.Amount, 'amount');
+    assert.equal(mapping['Amount Type'], 'amount_type');
+    for (const h of headings.filter((h) => !['SDN', 'Amount', 'Amount Type'].includes(h))) assert.equal(mapping[h], 'keep', h);
+  }
+  for (const h of ['Document #', 'Obligation Number', 'Standard Document Number (SDN)', 'DCN', 'PIID', 'Doc_No.']) {
+    assert.equal(guessWorkColumns([h])[h], 'reference', h);
+  }
+});
+
+test('plain spreadsheets and lifecycle amounts keep their meanings', () => {
+  const fields = guessWorkColumns(['Document', 'Description', 'Due', 'Amount', 'Type', 'Status', 'Commitment Amount', 'Obligated', 'Delivered', 'Paid', 'Qty']);
+  assert.deepEqual(Object.values(fields), ['reference', 'title', 'due_date', 'amount', 'amount_type', 'state', 'commitment', 'obligation', 'delivered', 'paid', 'quantity']);
+  assert.equal(guessWorkColumns(['Suspense Date'])['Suspense Date'], 'due_date');
+});
+
+test('remapping a figure keeps the old source column and allows many ignored columns', () => {
+  const mapping = guessWorkColumns(['Amount', 'Balance', 'Account']);
+  const moved = assignWorkColumn(mapping, 'Balance', 'amount');
+  assert.deepEqual(moved, { Amount: 'keep', Balance: 'amount', Account: 'keep' });
+  assert.equal(mapping.Amount, 'amount');
+  assert.deepEqual(assignWorkColumn(assignWorkColumn(moved, 'Amount', 'ignore'), 'Account', 'ignore'), { Amount: 'ignore', Balance: 'amount', Account: 'ignore' });
+});
+
+test('blank headings, repeated names and collisions with generated names are caught before import', () => {
+  assert.deepEqual(workHeaders([' SDN ', '', 'Value']), ['SDN', 'Column 2', 'Value']);
+  assert.equal(headingProblem([' SDN ', '', 'Value']), undefined);
+  for (const row of [undefined, [], [' ', ''], ['SDN', ' SDN '], ['Column 2', '']]) assert.ok(headingProblem(row));
+});

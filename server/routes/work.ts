@@ -28,7 +28,7 @@ import { listComments, addRequest, answerRequest, withdrawRequest, listSpeakers 
 import { exampleSchema, retireSchema } from '../../shared/caseGuidance.ts';
 import { teamWorkload, parseWindow } from '../services/record.ts';
 import { PROCEDURES, PROCEDURE_LIST, PROCEDURE_VERSIONS, suggestProcedure } from '../../shared/procedures.ts';
-import { STAGES } from '../../shared/caseModel.ts';
+import { SIMPLE_STAGES, STAGES } from '../../shared/caseModel.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { isoDate } from '../../shared/schemas.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
@@ -138,6 +138,7 @@ const listSchema = z.object({
   unit_id: z.string().max(64).optional(),
   state: z.enum(WORK_STATES).optional(),
   stage: z.enum(STAGES).optional(),
+  simple_stage: z.enum(SIMPLE_STAGES).optional(),
   active: z.enum(['1', 'true']).optional(),
   claimed: z.enum(['me', 'anyone', 'nobody']).optional(),
   q: z.string().max(200).optional(),
@@ -155,7 +156,7 @@ workRouter.get('/items', wrap((req, res) => {
   const q = parse(listSchema, req.query);
   const scope = scopeFor(req.ctx, req.user, req);
   res.json(listItems(req.ctx, req.user, scope, {
-    unitId: q.unit_id ?? null, state: q.state ?? null, stage: q.stage ?? null, active: Boolean(q.active), claimed: q.claimed ?? null, q: q.q ?? null, projectId: q.project_id ?? null,
+    unitId: q.unit_id ?? null, state: q.state ?? null, stage: q.stage ?? null, simpleStage: q.simple_stage, active: Boolean(q.active), claimed: q.claimed ?? null, q: q.q ?? null, projectId: q.project_id ?? null,
     procedure: q.procedure ?? null,
     dueBefore: q.due_before ?? null, sort: q.sort ?? null, direction: q.direction, limit: q.limit, offset: q.offset, diagnose: true,
   }) satisfies WorkItemList);

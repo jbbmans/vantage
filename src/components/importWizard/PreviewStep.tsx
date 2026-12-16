@@ -12,7 +12,7 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
           ['New', preview.will_insert.length, 'accent'],
           ['Updated', preview.will_update.length, 'accent'],
           ['Unchanged', preview.unchanged, 'neutral'],
-          ['Refused', preview.rejections.length, preview.rejections.length ? 'warn' : 'neutral'],
+          ['Issues', preview.rejections.length, preview.rejections.length ? 'warn' : 'neutral'],
         ].map(([label, value, tone]) => (
           <div key={String(label)} className={cn('rounded-md border px-3 py-2', tone === 'warn' ? 'border-warn/40 bg-warn/5' : 'border-line')}>
             <p className="eyebrow">{label}</p>
@@ -48,7 +48,7 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
 
       {preview.unchanged > 0 && preview.will_insert.length === 0 && preview.will_update.length === 0 && (
         <p className="rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink-2">
-          Everything in this file is already here, unchanged. Importing it will do nothing, which is the right answer.
+          No rows to add or update. Matching rows are unchanged.
         </p>
       )}
 
@@ -60,11 +60,12 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
 
       {preview.rejections.length > 0 && (
         <div>
-          <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><ShieldAlert className="h-4 w-4 text-warn" />Rows Vantage will not import</h3>
+          <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><ShieldAlert className="h-4 w-4 text-warn" />Rows to check</h3>
+          {preview.rejections.length > 50 && <p className="text-xs text-ink-2">Showing the first 50 issues.</p>}
           <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
             {preview.rejections.slice(0, 50).map((r, i) => (
               <li key={`${r.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5">
-                <span className="font-medium text-ink">Row {r.source_row}{r.value ? `: ${r.value}` : ''}</span>
+                <span className="font-medium text-ink">{r.field_warning ? 'Field warning' : 'Skipped'} · Row {r.source_row}{r.value ? `: ${r.value}` : ''}</span>
                 <span className="block text-ink-3">{r.reason}</span>
               </li>
             ))}

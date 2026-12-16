@@ -2,14 +2,16 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Hand } from 'lucide-react';
 import { EmptyState, Panel, Skeleton } from '@/components/ui/primitives';
+import { QueryFailure } from '@/components/QueryFailure';
 import { WorkRow } from '@/components/work';
 import * as api from '@/lib/api';
 import type { Stage } from '../../../shared/caseModel';
 
 /** Work nobody holds yet. Someone who holds nothing is told where to start; someone who does sees it only when there is some. */
 export function AvailableWork({ holding }: { holding: boolean }) {
-  const list = useQuery({ queryKey: ['work-items', { claimed: 'nobody', state: 'open', limit: 5 }], queryFn: () => api.listWorkItems({ claimed: 'nobody', state: 'open', sort: 'due_date', limit: 5 }), staleTime: 15_000 });
+  const list = useQuery({ queryKey: ['work-items', { claimed: 'nobody', active: '1', limit: 5 }], queryFn: () => api.listWorkItems({ claimed: 'nobody', active: '1', sort: 'due_date', limit: 5 }), staleTime: 15_000 });
   const rows = list.data?.items || [];
+  if (list.isError && !list.data) return <QueryFailure what="Unassigned work" error={list.error} onRetry={() => list.refetch()} />;
   if (holding && !rows.length) return null;
   return (
     <Panel title="Open to claim" subtitle="Unassigned work in your units, soonest due first" padded={false}

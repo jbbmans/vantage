@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, GitBranch, Info, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { personName } from '@/components/work';
@@ -31,6 +31,7 @@ export default function WorkItemPage() {
     id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run,
   } = useWorkItemPage();
   // Short by default: what to do next, the sheet row and the work itself. Extended view adds everything else.
+  const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
   const [extended, setExtended] = useCaseView();
 
   if (detail.isPending) {
@@ -43,7 +44,7 @@ export default function WorkItemPage() {
         icon={status === 403 ? Lock : Info}
         title={status === 403 ? 'This work is not yours to open' : status === 404 ? 'This work item is not here' : 'This work item could not load'}
         description={status === 403 ? 'It belongs to a unit you are not in, or it was never shared with you.' : api.errorText(detail.error)}
-        action={<><Button onClick={() => navigate('/work')}>Back to Work</Button>{status !== 403 && status !== 404 && <Button variant="primary" onClick={() => detail.refetch()}>Try again</Button>}</>}
+        action={<><Button onClick={() => fromQueue ? navigate(-1) : navigate('/work')}>Back to Work</Button>{status !== 403 && status !== 404 && <Button variant="primary" onClick={() => detail.refetch()}>Try again</Button>}</>}
       /></div></div>
     );
   }
@@ -70,7 +71,9 @@ export default function WorkItemPage() {
 
   return (
     <div className="page">
-      <Link to="/work" className="mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />Work</Link>
+      <Link to={fromQueue ? '/work/queue' : '/work'} onClick={(e) => {
+        if (fromQueue && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navigate(-1); }
+      }} className="mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />{fromQueue ? 'Back to queue' : 'Work'}</Link>
 
       <CaseHeader project={project} item={item} procedure={procedure} c={c} id={id} closed={closed} holding={holding} holder={holder} busy={busy} run={run}
         setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} />
@@ -144,7 +147,7 @@ export default function WorkItemPage() {
 
           {extended && procedure && <CaseBrief itemId={id} />}
 
-          {!procedure && holding && !closed && <ActionForm itemId={id} item={item} onDone={refresh} />}
+          {!procedure && holding && !closed && <ActionForm key={id} canResolve={c.permissions.resolve} itemId={id} item={item} onDone={refresh} />}
 
           {c.permissions.act && !closed && <EntryComposer itemId={id} procedure={procedure} onDone={refresh} />}
 

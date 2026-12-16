@@ -296,3 +296,44 @@ test('a source’s filename is cleaned before it is stored, listed or written to
   assert.equal(kept.filename, 'activities.csv');
 });
 
+
+test('queue stage totals include waiting and N/A, and pasted amounts stay inside the readable scope', async () => {
+  const { job } = await importCsv(op.token, [
+    'Document,Description,Due,Amount,Type,Status',
+    'QS-3451-A,First,,1234.50,saved,Waiting',
+    'QS-3451-B,Second,,1234.51,saved,In progress',
+    'QS-3451-C,Third,,,,Resolved',
+    'QS-3451-D,Fourth,,,,N/A',
+    'QS-3451-E,Fifth,,,,Open',
+  ].join('\n'), {}, 'queue-stages.csv');
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  const list = async (query: string, token = op.token) => {
+    const result = await app.call('GET', '/api/work/items?' + query, { token });
+    assert.equal(result.status, 200);
+    return result.body;
+  };
+  const working = await list('q=QS-3451&simple_stage=working');
+  assert.equal(working.total, 2);
+  assert.equal(working.held_by_me, 0);
+  assert.deepEqual(working.items.map((r: { state: string }) => r.state).sort(), ['in_progress', 'waiting']);
+  assert.equal((await list('q=QS-3451&simple_stage=done')).total, 2);
+  assert.equal((await list('q=QS-3451&simple_stage=open')).total, 1);
+  assert.equal((await list('q=QS-3451&state=resolved')).total, 1);
+  assert.equal((await list('q=QS-3451&active=1')).total, 3);
+  const amount = 'q=' + encodeURIComponent('$1,234.50');
+  const match = await list(amount);
+  assert.equal(match.total, 1);
+  assert.equal(match.items[0].reference, 'QS-3451-A');
+  assert.equal((await list(amount, outsider.token)).total, 0);
+});
+
+test('duplicate source headings stop import and bad field values are warnings on retained rows', async () => {
+  const bad = await importCsv(op.token, 'Document,Amount, Amount \nQS-3452-A,25,10', {}, 'duplicate.csv');
+  assert.equal(bad.job.status, 400);
+  const { job } = await importCsv(op.token, 'Document,Amount,Due\nQS-3452-B,oops,no-date\nQS-3452-B,25,2026-05-10', {}, 'warnings.csv');
+  assert.equal(job.status, 201);
+  assert.equal(job.body.inserted_rows, 1);
+  const issues: { field_warning?: boolean }[] = JSON.parse(job.body.rejections);
+  assert.equal(issues.filter((i) => i.field_warning).length, 2);
+  assert.equal(issues.filter((i) => !i.field_warning).length, 1);
+});

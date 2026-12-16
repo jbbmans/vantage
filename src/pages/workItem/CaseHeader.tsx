@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { invalidateWork } from '@/lib/queries';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Hand, OctagonAlert, Trash2, UserRoundPlus } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { Badge, Button } from '@/components/ui/primitives';
@@ -72,7 +74,7 @@ function StageButtons({ item, c, id, closed, procedure, busy, run, setStageOpen 
     return c.permissions.progress;
   };
   const move = (to: SimpleStage) => {
-    if (busy || to === current) return;
+    if (busy || !allowed(to) || (to === current && !(to === 'working' && !item.claimed_by && c.permissions.claim))) return;
     // Procedure work that must close on evidence opens the dialog that says what is left; otherwise Done is one click.
     if (to === 'done' && procedure && c.resolution?.proof_required !== false) { setStageOpen('resolved'); return; }
     void run(async () => {
@@ -90,7 +92,7 @@ function StageButtons({ item, c, id, closed, procedure, busy, run, setStageOpen 
     <div role="group" aria-label="Stage" className="inline-flex gap-1">
       {SIMPLE_STAGES.map((s) => (
         <Button key={s} size="sm" variant={s === current ? 'primary' : 'default'} aria-pressed={s === current}
-          disabled={s !== current && !allowed(s)} onClick={() => move(s)}>
+          disabled={busy || !allowed(s) || (s === current && !(s === 'working' && !item.claimed_by && c.permissions.claim))} onClick={() => move(s)}>
           {SIMPLE_STAGE_LABEL[s]}
         </Button>
       ))}
@@ -102,10 +104,16 @@ function StageButtons({ item, c, id, closed, procedure, busy, run, setStageOpen 
 function DeleteCaseButton({ id, name }: { id: string; name: string }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
+  const qc = useQueryClient();
+  const refresh = () => {
+    invalidateWork(qc, id);
+    void qc.invalidateQueries({ queryKey: ['work-deleted'] });
+  };
   const [busy, setBusy] = useState(false);
   const undo = () => {
     void api.restoreWorkItems([id])
-      .then((r) => { if (r.restored.length) { toast.success('Restored.'); navigate(`/work/items/${id}`); } else toast.error(r.refused[0]?.reason || 'It could not be restored.'); })
+      .then((r) => { if (r.restored.length) { refresh(); toast.success('Restored.'); navigate(`/work/items/${id}`); } else toast.error(r.refused[0]?.reason || 'It could not be restored.'); })
       .catch((e) => toast.error(api.errorText(e)));
   };
   return (
@@ -115,7 +123,9 @@ function DeleteCaseButton({ id, name }: { id: string; name: string }) {
         const r = await api.deleteWorkItems({ ids: [id] });
         if (!r.deleted.length) { toast.error(r.refused[0]?.reason || 'It was not deleted.'); setBusy(false); return; }
         toast.success(`Deleted ${name}.`, { label: 'Undo', onClick: undo });
-        navigate('/work/queue');
+        if (fromQueue) navigate(-1);
+        else navigate('/work/queue', { replace: true });
+        refresh();
       } catch (e) { toast.error(api.errorText(e)); setBusy(false); }
     }}><Trash2 className="h-4 w-4" />Delete</Button>
   );
