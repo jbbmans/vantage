@@ -12,7 +12,7 @@ import { ORG_ROLES, type OrgPermission } from '../../shared/permissions';
 
 import { teamConsoleUnits } from '../../shared/teamConsole';
 const TeamConsole = lazy(() => import('./TeamConsole'));
-const Overview = lazy(() => import('./home'));
+import Overview from './home';
 
 // Each page loads its code when it is opened (ConsoleFrame shows a placeholder).
 const sections = () => import('./sections');

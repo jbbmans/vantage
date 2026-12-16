@@ -248,8 +248,8 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
         // The header stays at the top of the scroller, over the first rows' place.
         const header = head.current?.offsetHeight ?? 0;
         const top = next * ROW_HEIGHT;
-        if (top < el.scrollTop) el.scrollTop = top;
-        else if (header + top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = header + top + ROW_HEIGHT - el.clientHeight;
+        if (top < el.scrollTop) el.scrollTo({ top });
+        else if (header + top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTo({ top: header + top + ROW_HEIGHT - el.clientHeight });
       }
       setCursorAt({ id: rows[next]?.id ?? null, index: next });
       // With focus on a row, focus goes with the cursor, so Enter on it opens the row the cursor is on.
@@ -279,7 +279,7 @@ function useQueuePosition(
     if (back && query === back.query) return;
     restoring.current = false;
     setCursorAt({ id: null, index: 0 }); setSelected(new Set());
-    if (scroller.current) scroller.current.scrollTop = 0;
+    scroller.current?.scrollTo({ top: 0 });
     setScrollTop(0);
   }, [query, back, scroller, setCursorAt, setSelected, setScrollTop]);
 
@@ -290,7 +290,7 @@ function useQueuePosition(
       const index = rows.findIndex((r) => r.id === back.id);
       const el = scroller.current;
       if (el) {
-        el.scrollTop = back.top;
+        el.scrollTo({ top: back.top });
         setScrollTop(el.scrollTop);
       }
       window.scrollTo(0, back.pageY);
