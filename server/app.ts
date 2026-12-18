@@ -69,6 +69,7 @@ import { maintenanceNotice } from './services/maintenance.ts';
 import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance } from './services/maintenanceSchedule.ts';
 import { auditMigrations, recordRelease, trackedJob, type ByHand } from './services/operations.ts';
 import { takeScheduledBackup } from './services/scheduledBackup.ts';
+import { tallyNotFound } from './lib/notFoundTally.ts';
 import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, writeLineage } from './services/recovery.ts';
 import { plural } from '../shared/metrics.ts';
 export { loadRuntime };
@@ -330,6 +331,8 @@ export function createApp(ctx: AppContext) {
   app.set('trust proxy', trustProxySetting(config.trustProxy));
   app.set('etag', false);
   app.use(attachContext(ctx));
+  // Which addresses end in 404, by path alone, for the console's Health page (the host keeps no request log).
+  app.use(tallyNotFound);
 
   // Pages talk to this server only, every console included: GenAI.mil takes no calls from a page (it refuses the CORS
   // preflight), so the server asks it and the gateway never appears in connect-src.

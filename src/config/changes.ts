@@ -28,6 +28,7 @@ export const CHANGES: Change[] = [
       'Essentials only asks before it turns every module off, and names the unit it reaches.',
       'A hand-off with no note says “No reason given” in the case history.',
       'While a window is open, messages show at the top of the screen, clear of its buttons.',
+      'Editing a role folds its position and colour away, as they rarely change.',
     ],
   },
   {

@@ -122,7 +122,7 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
   } catch (error) {
     // Each case commits on its own, so the cases applied before an infrastructure error stay applied and their people are
     // told. A notice that then fails too must not replace the error that stopped the run.
-    try { tell(); } catch {}
+    try { tell(); } catch (noticeError) { console.error('Bulk work: telling the people whose cases changed failed too:', (noticeError as Error).message); }
     throw error;
   }
   tell();

@@ -120,11 +120,16 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
         footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!editing?.name.trim()} onClick={save}><Save className="h-4 w-4" />Save role</Button></>}>
         {editing && (
           <div className="space-y-3">
-            <div className="grid grid-cols-[1fr_auto_auto] gap-3">
-              <Field label="Name" required><Input value={editing.name} maxLength={60} disabled={fixed(editing)} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
+            <Field label="Name" required><Input value={editing.name} maxLength={60} disabled={fixed(editing)} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
+            {/* Position and colour are rarely changed, so they wait under a fold: a new role takes the next position down. */}
+            <details className="rounded-md border border-line px-3 py-2">
+              <summary className="cursor-pointer text-sm font-medium text-ink">Position and colour</summary>
+              <p className="mt-1 text-xs text-ink-3">A role manages the roles below its position. Leave it as it is unless the order is wrong.</p>
+              <div className="mt-2 flex flex-wrap gap-3">
               <Field label="Position" hint={position == null ? '0 to 99' : `0 to ${Math.max(0, position - 1)}`}><NumberInput min={0} max={99} className="w-20" value={editing.position} onChange={(e) => setEditing({ ...editing, position: Number(e.target.value) })} /></Field>
               <Field label="Color"><input type="color" className="h-9 w-12 cursor-pointer rounded-md border border-line bg-surface" value={editing.color} onChange={(e) => setEditing({ ...editing, color: e.target.value })} aria-label="Role color" /></Field>
-            </div>
+              </div>
+            </details>
             <Field label="Description"><Textarea rows={2} maxLength={300} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></Field>
             <div className="flex flex-wrap gap-1.5"><span className="text-xs text-ink-3">Start from:</span>{ROLE_TEMPLATE.filter((t) => !t.owner).map((t) => <button key={t.key} type="button" className="rounded-full border border-line px-2 py-0.5 text-2xs hover:border-line-strong" onClick={() => setEditing({ ...editing, permissions: t.permissions })}>{t.name}</button>)}</div>
             {groups.map((g) => (

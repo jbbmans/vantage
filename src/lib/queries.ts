@@ -375,8 +375,9 @@ export function unitName(identity: Identity | undefined, unitId?: string | null,
 }
 
 export async function signOutEverywhere() {
-  try { await api.revokeOtherSessions(); } catch {}
-  try { await api.logout(); } catch {}
+  // Signing out goes ahead even when the server cannot be reached; what failed is said in the console, not hidden.
+  try { await api.revokeOtherSessions(); } catch (e) { console.warn('Other sessions were not ended; they end at their own time limit:', (e as Error).message); }
+  try { await api.logout(); } catch (e) { console.warn('The server did not confirm the sign-out; this browser is signed out:', (e as Error).message); }
   queryClient.clear();
   api.announceSignedOut('chosen');
 }

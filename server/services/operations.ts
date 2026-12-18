@@ -17,6 +17,7 @@ import { upgradeHistory } from '../db/upgrades.ts';
 import { signInChecks } from './signInHealth.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
 import type { HealthCheck, HealthStatus } from '../../shared/consoleHome.ts';
+import { notFoundTally } from '../lib/notFoundTally.ts';
 import type { BackupStatus, HealthReport, JobRun, JobState, JobStatus, MigrationStatus, Release, SavedRun, VersionStatus } from '../../shared/api/platform.ts';
 
 /**
@@ -428,11 +429,23 @@ function restoreCheck(ctx: AppContext, at: number): HealthCheck | null {
   return { id: 'restore', label: 'Restore', status: 'info', summary: `Restored on ${last.at.slice(0, 10)}${last.method === 'archive' ? ' from a service archive' : ' from a backup'}${last.lost ? `; ${last.lost.entries} audit entries after it were undone` : ''}.` };
 }
 
+/**
+ * Which addresses were answered 404 since the start, most often first, so a run of them can be traced to a scanner, an
+ * old link or a missing file. A note, never a warning: on a public address most are probes for software it does not run.
+ */
+function notFoundCheck(): HealthCheck | null {
+  const tally = notFoundTally();
+  if (!tally.total) return null;
+  const top = tally.top.map((t) => `${t.path} (${formatCount(t.count)})`).join(', ');
+  return { id: 'not_found', label: 'Not found', status: 'info', summary: `${formatCount(tally.total)} answered 404 since ${tally.since.slice(0, 16).replace('T', ' ')} UTC. Most often: ${top}${tally.other ? `; ${formatCount(tally.other)} more at other addresses` : ''}.` };
+}
+const formatCount = (n: number) => n.toLocaleString('en-US');
+
 /** Every check, worst first, and the service's status: the worst of them. Informational notes never lower it. */
 export function healthReport(ctx: AppContext, at = Date.now(), { chain }: { chain?: ChainCheck } = {}): HealthReport {
   const checks = [
     databaseCheck(ctx), diskCheck(ctx), schemaCheck(ctx), upgradeCheck(ctx), ...auditChecks(ctx, chain), backupCheck(ctx, at), restoreCheck(ctx, at), emailCheck(ctx, at),
-    jobsCheck(ctx, at), upkeepCheck(ctx, at), ...signInChecks(ctx, at), maintenanceCheck(ctx, at), ...instanceChecks(ctx),
+    jobsCheck(ctx, at), upkeepCheck(ctx, at), ...signInChecks(ctx, at), maintenanceCheck(ctx, at), ...instanceChecks(ctx), notFoundCheck(),
   ].filter((c): c is HealthCheck => Boolean(c));
   const rank: Record<HealthStatus, number> = { fail: 0, warn: 1, info: 2, ok: 3 };
   const memory = process.memoryUsage();

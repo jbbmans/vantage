@@ -433,7 +433,7 @@ miscRouter.get('/maradmins', wrap(async (req, res) => {
   const cached = (ctx.db.prepare('SELECT COUNT(*) AS n FROM maradmins').get() as { n: number }).n > 0;
   if (ctx.runtime.maradminsEnabled) {
     if (!cached || req.query.wait === '1') { try { await syncMaradmins(ctx); } catch (e) { syncError = (e as Error).message; } }
-    else syncMaradmins(ctx).catch(() => {});
+    else syncMaradmins(ctx).catch((e: Error) => console.warn('MARADMIN feed refresh failed; the saved list is shown:', e.message));
   }
   const rows = listMaradmins(ctx, req.user);
   res.json({ rows, sync: { ...maradminSyncState(ctx), error: syncError } } satisfies MaradminList);

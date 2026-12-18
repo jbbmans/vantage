@@ -12,6 +12,7 @@ import { loadRuntime, startSchedulers } from '../../server/app.ts';
 import { backupHistory, recordBackup } from '../../server/services/backupLog.ts';
 import { backupStatus, clearJobs, healthReport, jobStatus, migrationStatus, recordRelease, releaseHistory, trackedJob, versionStatus } from '../../server/services/operations.ts';
 import { signInHealth } from '../../server/services/signInHealth.ts';
+import { countedPath, notFoundTally, resetNotFoundTally } from '../../server/lib/notFoundTally.ts';
 import { audit } from '../../server/services/audit.ts';
 import type { AppContext } from '../../server/context.ts';
 
@@ -471,4 +472,22 @@ test('one failed email in a day is a warning on Health, naming the kinds that fa
     assert.equal(email().status, 'warn', 'five sent do not hide the one reset link that did not go');
     assert.match(email().summary, /5 sent, 1 failed\. Failed: 1 reset\./);
   } finally { await mail.close(); }
+});
+
+test('Health names the addresses answered 404, by path alone, with ids folded, as a note that never lowers the status', async () => {
+  const probe = await startApp();
+  try {
+    resetNotFoundTally();
+    for (let i = 0; i < 3; i++) await fetch(`${probe.base}/wp-login.php?redirect=${i}`);
+    // A script an old tab still asks for after a deploy: the kind of 404 worth knowing about.
+    await fetch(`${probe.base}/assets/2024/index-Gone.js`);
+    const tally = notFoundTally();
+    assert.ok(tally.top.some((t) => t.path === '/wp-login.php' && t.count === 3), JSON.stringify(tally));
+    assert.ok(tally.top.some((t) => t.path === '/assets/:n/index-Gone.js'), JSON.stringify(tally));
+    assert.ok(!JSON.stringify(tally).includes('redirect='), 'no query is kept');
+    const check = healthReport(probe.ctx).checks.find((c) => c.id === 'not_found')!;
+    assert.equal(check.status, 'info');
+    assert.match(check.summary, /Most often: \/wp-login\.php \(3\)/);
+    assert.equal(countedPath('/api/work/items/0f8fad5b-d9cb-469f-a165-70867728950e/stage'), '/api/work/items/:id/stage');
+  } finally { await probe.close(); }
 });

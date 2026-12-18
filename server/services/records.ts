@@ -745,6 +745,8 @@ export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: Sess
     if (twin) throw conflict(`An identical live entry already exists (“${twin.title}”). Delete that one first, or leave this copy to purge.`, 'duplicate', { duplicate_id: twin.id });
   }
   const deletedAt = String(row.deleted_at);
+  // The route already refuses a name that is not a record table; said again here, where the name goes into the SQL.
+  if (!RECORD_TABLE_NAMES.includes(table)) throw notFound('No such record type.');
   ctx.db.transaction(() => {
     ctx.db.prepare(`UPDATE ${table} SET deleted_at = NULL, updated_at = ? WHERE id = ?`).run(now(), id);
     // Back as it was: the requests its deletion closed can be answered again, so they are open again.
