@@ -35,7 +35,7 @@ import { notifyStaff } from '../services/notifications.ts';
 import { now } from '../lib/ids.ts';
 import { zonedDay, zonedNow } from '../lib/clock.ts';
 import { listItems } from '../services/work.ts';
-import { zoneOf } from '../lib/zone.ts';
+import { todayOf, zoneOf } from '../lib/zone.ts';
 import { lookupCourse } from '../services/courses.ts';
 import { COURSE_CODE_MAX, cleanCourseCode, type CourseLookup } from '../../shared/courses.ts';
 import type { Comparison } from '../../shared/delta.ts';
@@ -393,7 +393,7 @@ miscRouter.get('/reports/csv', wrap(async (req, res) => {
       const rows = (req.ctx.db.prepare(`SELECT * FROM activities WHERE ${where} AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC`).all(...params, ...period.params) as Array<Record<string, unknown>>).map((r) => hydrate(r, 'activities')!);
       await spool.write(`\uFEFF${rowsToCsv(rows.map(activityToCsvRow), ACTIVITY_CSV_COLUMNS.map((c) => c.header))}`);
       return {
-        filename: `vantage-activities-${now().slice(0, 10)}.csv`, contentType: 'text/csv; charset=utf-8',
+        filename: `vantage-activities-${todayOf(req.ctx, turn.user)}.csv`, contentType: 'text/csv; charset=utf-8',
         stillHeld: (after) => stillReportable(req.ctx, after, userId, unitIds, { exporting: true }),
         audit: () => { auditRead(); audit(req.ctx, { actor_id: req.user.id, action: 'export_csv', entity: 'activities', subject_id: userId !== req.user.id ? userId : null, unit_id: unitId, detail: `${rows.length} rows; ${bounds ? bounds.label : 'All time'}`, ip: clientIp(req) }); },
       };

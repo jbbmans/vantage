@@ -4,6 +4,7 @@ import { startApp, enroll, type TestApp } from './helpers.ts';
 import { ORG_ROLES, ORG_ROLE_KEYS, type OrgRole } from '../../shared/permissions.ts';
 import { DEFAULT_UNIT_SETTINGS, STANDARD_DUTY_TYPES, UNIT_CONFIG_FORMAT, UNIT_SETTING_LIMITS, normalizeUnitSettings } from '../../shared/unitConfig.ts';
 import { releaseStaleClaims } from '../../server/services/work.ts';
+import { zonedDay } from '../../server/lib/clock.ts';
 
 /**
  * The Unit Manager console (ADR-0012): unit-scoped configuration that a Unit Instance's own Unit Managers run
@@ -227,6 +228,16 @@ test('the roster export lists units, billets and roles for a spreadsheet, with n
   assert.doesNotMatch(res.text, /1234567890|@example\.mil/);
   assert.ok(!lines.some((l) => l.includes('cfgg1lead')), 'only this Unit Instance’s members');
   assert.equal(lastAudit('organization_roster_exported')!.org_id, 'G8');
+});
+
+test('a download is named for the day of the person who asked for it, not the server’s UTC day', async () => {
+  // A zone whose calendar day is not UTC's right now: half a day behind it in the UTC morning, most of a day ahead after.
+  const zone = new Date().getUTCHours() < 12 ? 'Etc/GMT+12' : 'Pacific/Kiritimati';
+  const theirs = zonedDay(zone);
+  assert.notEqual(theirs, new Date().toISOString().slice(0, 10));
+  const res = await app.call('GET', '/api/orgs/G8/roster.csv', { token: org.admin!.token, headers: { 'x-vantage-zone': zone } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-disposition') || '', new RegExp(`filename="vantage-g8-roster-${theirs}\\.csv"`));
 });
 
 test('the audit trail filters by action, unit and words on the server, pages back, and exports what it shows', async () => {

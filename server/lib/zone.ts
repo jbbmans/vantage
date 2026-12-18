@@ -1,5 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { isTimeZone } from '../../shared/schemas.ts';
+import { zonedDay } from './clock.ts';
 
 /**
  * Whose calendar decides "today". A person may set their own timezone; a reserve unit's Marines live in every US
@@ -10,6 +11,12 @@ export const zoneOf = (ctx: AppContext, user?: { timezone?: string | null; devic
   user?.timezone && isTimeZone(user.timezone) ? user.timezone
     : user?.deviceZone && isTimeZone(user.deviceZone) ? user.deviceZone
       : ctx.config.timezone;
+
+/**
+ * Today as the person asking counts it. A file they download is named for this day: from seven in the evening Central
+ * the UTC date is already tomorrow, and a file named for tomorrow is filed under the wrong day.
+ */
+export const todayOf = (ctx: AppContext, user?: { timezone?: string | null; deviceZone?: string | null } | null): string => zonedDay(zoneOf(ctx, user));
 
 // A zone's name as the IANA database writes it ("America/Chicago", "Etc/GMT+5", "UTC"): no offsets, nothing longer.
 const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]{0,30}(?:\/[A-Za-z0-9_+-]{1,30}){0,2}$/;

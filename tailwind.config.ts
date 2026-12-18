@@ -47,9 +47,10 @@ export default {
         serif: ['"Iowan Old Style"', 'Charter', '"Bitstream Charter"', '"Sitka Text"', 'Cambria', 'Georgia', '"Times New Roman"', 'serif'],
       },
       // Body text is 14px (ADR-0066): read at arm's length on a desk monitor and on a phone, a step up from the 13px the
-      // application began with. Each smaller step is a pixel under the one above; a caption never goes below 11px.
+      // application began with. Each smaller step is a pixel under the one above; a caption never goes below 12px, so
+      // the smallest step is the size of xs, set apart by its spacing.
       fontSize: {
-        '2xs': ['11px', { lineHeight: '15px', letterSpacing: '0.01em' }],
+        '2xs': ['12px', { lineHeight: '16px', letterSpacing: '0.01em' }],
         xs: ['12px', { lineHeight: '17px' }],
         sm: ['13px', { lineHeight: '19px' }],
         base: ['14px', { lineHeight: '21px' }],

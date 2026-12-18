@@ -48,6 +48,8 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
               {Boolean(e.body.note || e.body.rationale || (e.body.text && !['note', 'finding', 'question'].includes(e.kind)) || e.body.reason) && (
                 <span className="mt-0.5 block text-ink-2">“{String(e.body.note || e.body.rationale || e.body.text || e.body.reason)}”</span>
               )}
+              {/* The note on a hand-off is optional, so its absence is said where the reason would stand. */}
+              {e.kind === 'handed_off' && !String(e.body.note ?? '').trim() && <span className="mt-0.5 block text-xs italic text-ink-3">No reason given</span>}
               <span className="mt-1 flex flex-wrap items-center gap-1.5">
                 {Boolean(e.body.source) && e.kind === 'observation' && <Badge tone={e.body.source === 'source_file' ? 'neutral' : 'info'}>{e.body.source === 'source_file' ? 'From the imported sheet' : 'Read by hand'}</Badge>}
                 {typeof e.body.reference === 'string' && e.body.reference && <Badge>{e.body.reference}</Badge>}

@@ -457,3 +457,18 @@ test('a service archive brings the data and leaves this host its own schema, mig
     assert.equal(backupStatus(fresh.ctx).state, 'never', 'a backup of the old host is not one of this database');
   } finally { await fresh.close(); }
 });
+
+test('one failed email in a day is a warning on Health, naming the kinds that failed, however many were sent', async () => {
+  const mail = await startApp();
+  try {
+    const email = () => healthReport(mail.ctx).checks.find((c) => c.id === 'email')!;
+    const at = new Date().toISOString();
+    const logged = (status: string, kind: string) => mail.ctx.db.prepare('INSERT INTO email_log (id, user_id, to_address, kind, subject, status, error, created_at, org_id) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, NULL)')
+      .run(`log-${Math.random().toString(36).slice(2)}`, 'ssgt.reyes@example.mil', kind, 'Synthetic', status, status === 'failed' ? 'Resend returned 422' : null, at);
+    for (let i = 0; i < 5; i++) logged('sent', 'digest');
+    assert.equal(email().status, 'ok');
+    logged('failed', 'reset');
+    assert.equal(email().status, 'warn', 'five sent do not hide the one reset link that did not go');
+    assert.match(email().summary, /5 sent, 1 failed\. Failed: 1 reset\./);
+  } finally { await mail.close(); }
+});

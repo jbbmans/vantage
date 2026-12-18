@@ -224,8 +224,19 @@ try {
   await l.getByRole('button', { name: 'Import work' }).first().click();
   const wizard = l.getByRole('dialog');
   await l.getByLabel('Spreadsheet to import').setInputFiles({ name: 'ULO-review-week-50 (synthetic).csv', mimeType: 'text/csv', buffer: Buffer.from(sheet) });
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  await wizard.getByLabel('Which column identifies each row').waitFor();
+  // A sheet Vantage reads by itself opens on its preview; the manual's picture is the column step, one link away. A
+  // sheet that needs the questions still opens on the first of them.
+  const readAlone = wizard.getByRole('button', { name: 'Change how it is read' });
+  const firstQuestion = wizard.getByRole('button', { name: 'Next' });
+  await readAlone.or(firstQuestion).first().waitFor();
+  if (await readAlone.isVisible()) await readAlone.click();
+  // From there, Next past the step that asks which row holds the headings, to the columns.
+  const columns = wizard.getByLabel('Which column identifies each row');
+  for (let step = 0; step < 3 && !(await columns.isVisible()); step++) {
+    await firstQuestion.click();
+    await columns.or(firstQuestion).first().waitFor();
+  }
+  await columns.waitFor();
   await wizard.getByLabel('Put new rows under a procedure').click();
   await l.getByRole('option', { name: 'Choose per row from its figures and text' }).click();
   await shot(l, 'import-work');
@@ -240,6 +251,10 @@ try {
   // The claim's message closes by itself; the pictures show the page without it.
   await l.getByText('It is yours. It is on your assigned list now.').waitFor({ state: 'hidden', timeout: 15_000 });
   await shot(l, 'case');
+  // The case opens short; its diagnosis and history are in the whole case, which a person opens once and keeps.
+  await l.evaluate(() => { try { localStorage.setItem('vantage.caseView', 'extended'); } catch { /* no storage */ } });
+  await l.reload();
+  await l.getByText('Next step').first().waitFor();
   await l.locator('#diagnosis').evaluate((el) => { el.scrollIntoView({ block: 'start' }); el.ownerDocument.defaultView?.scrollBy(0, -72); });
   await shot(l, 'case-diagnosis');
 

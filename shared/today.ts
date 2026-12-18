@@ -25,7 +25,11 @@ export const NEED_TIERS: readonly NeedTier[] = ['overdue', 'asked', 'soon', 'hol
 /** Due within this many days, counting today, is soon. */
 export const SOON_DAYS = 14;
 
-export interface NeedTask { id: string; title: string; notes?: string | null; status: string; priority?: string | null; due_date: string | null; user_id?: string | null; assignee_id?: string | null }
+export interface NeedTask {
+  id: string; title: string; notes?: string | null; status: string; priority?: string | null; due_date: string | null; user_id?: string | null; assignee_id?: string | null;
+  /** The row's version, which checking the task off from Today sends back with the change. */
+  version?: number;
+}
 export interface NeedStep { id: string; title: string; status: string; due_date: string | null }
 
 interface Base { key: string; tier: NeedTier }

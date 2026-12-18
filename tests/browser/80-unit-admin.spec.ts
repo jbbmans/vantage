@@ -30,7 +30,7 @@ test('a unit’s roles are one component: its Roles page and the console show th
   await expect(snco).toBeVisible();
   await expect(main.getByText(/^A unit role’s permissions apply in its unit and the units beneath it, never above it\./)).toBeVisible();
   await expect(snco.getByText('Held by')).toBeVisible();
-  await expect(snco.getByRole('button', { name: 'Grant SNCO' }), 'roles are granted from the roster here').toHaveCount(0);
+  await expect(snco.getByRole('button', { name: 'Add person to SNCO' }), 'a leader who manages roles grants one on the role itself').toBeVisible();
   await expect(snco.getByRole('button', { name: 'Edit SNCO' })).toBeVisible();
   const onUnitPage = await cards(page);
   await axe(page, '/team/roles');
@@ -42,7 +42,7 @@ test('a unit’s roles are one component: its Roles page and the console show th
   await expect(inConsole).toBeVisible();
   expect(await cards(page), 'the same roles of the same unit, with the same permissions').toEqual(onUnitPage);
   await expect(inConsole.getByText('Held by')).toBeVisible();
-  await expect(inConsole.getByRole('button', { name: 'Grant SNCO' })).toBeVisible();
+  await expect(inConsole.getByRole('button', { name: 'Add person to SNCO' })).toBeVisible();
   await inConsole.getByRole('button', { name: 'Edit SNCO' }).click();
   const editor = page.getByRole('dialog', { name: 'Edit SNCO' });
   await expect(editor.getByRole('group', { name: 'Duty' }).getByRole('checkbox', { name: /^Approve own duty/ }), 'one editor: the same rule in both places').toBeDisabled();

@@ -20,6 +20,8 @@ export function useWorkItemPage() {
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [stageOpen, setStageOpen] = useState<Stage | null>(null);
   const [busy, setBusy] = useState(false);
+  // The case a step was last recorded on in this visit: its next step then opens ready to type in.
+  const [recordedOn, setRecordedOn] = useState<string | null>(null);
 
   // Closing a case closes what was asked on it, so its Discussion is read again with the case.
   const refresh = () => { invalidateWork(qc, id); void qc.invalidateQueries({ queryKey: discussionKey({ kind: 'work', id }) }); };
@@ -29,5 +31,5 @@ export function useWorkItemPage() {
     catch (e) { toast.error(api.errorText(e)); refresh(); return false; }
     finally { setBusy(false); }
   };
-  return { id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run };
+  return { id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, recordedOn, setRecordedOn };
 }

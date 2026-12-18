@@ -36,6 +36,18 @@ function dayMonth(day: string, month: string, year4: string | undefined, year2: 
   return startOfDay(latest(d, now, Boolean(year4 || year2)));
 }
 
+/**
+ * "30 Nov 26": a year of two digits and no apostrophe, straight after a day and month. It is read as a year only where
+ * it closes its clause and names one of the last few years. Before a word it is a count ("on 30 Sep 14 UDOs closed"),
+ * and an older or later number is not a year an entry for work already done would carry.
+ */
+function bareYear(rest: string, now: Date): { year: string; text: string } | null {
+  const found = /^(\s+(\d{2}))(?=\s*(?:[.,;:)]|$))/.exec(rest);
+  if (!found) return null;
+  const year = 2000 + Number(found[2]);
+  return year <= now.getFullYear() && year >= now.getFullYear() - 3 ? { year: found[2], text: found[1] } : null;
+}
+
 function parseWhen(text: string, now: Date): { date: Date; matched: string | null } {
   const lower = text.toLowerCase();
   if (/\byesterday\b/.test(lower)) return { date: startOfDay(subDays(now, 1)), matched: 'yesterday' };
@@ -44,8 +56,9 @@ function parseWhen(text: string, now: Date): { date: Date; matched: string | nul
   const daysAgo = lower.match(/\b(\d{1,2})\s+days?\s+ago\b/);
   if (daysAgo) return { date: startOfDay(subDays(now, parseInt(daysAgo[1], 10))), matched: daysAgo[0] };
   const dmy = text.match(DAY_FIRST);
-  const dmyDate = dmy && dayMonth(dmy[1], dmy[2], dmy[3], dmy[4], now);
-  if (dmy && dmyDate) return { date: dmyDate, matched: dmy[0] };
+  const bare = dmy && !dmy[3] && !dmy[4] ? bareYear(text.slice((dmy.index ?? 0) + dmy[0].length), now) : null;
+  const dmyDate = dmy && dayMonth(dmy[1], dmy[2], dmy[3], dmy[4] ?? bare?.year, now);
+  if (dmy && dmyDate) return { date: dmyDate, matched: dmy[0] + (bare?.text ?? '') };
   // "Sep 30", "September 30", "Sept. 30, 2026": how most US users write a date.
   const mdy = text.match(MONTH_FIRST);
   // Lowercase "march" and "may" are words before they are months: "led a road march 2 hours" is two hours, not March 2.
@@ -117,6 +130,8 @@ export function parseQuickLog(text = '', now = new Date()): ParsedQuickLog {
   for (const dm of dollarMatches) { scan += raw.slice(at, dm.index) + ' '.repeat(dm[0].length); at = dm.index + dm[0].length; }
   scan += raw.slice(at);
   if (when.matched) scan = scan.replace(new RegExp(escapeRe(when.matched), 'i'), (s) => ' '.repeat(s.length));
+  // "3 of 5 NULOs", "2 out of the 9 claims": the first figure is what was done, the second out of how many.
+  scan = scan.replace(/\b(\d+(?:,\d{3})*(?:\.\d+)?)(\s+(?:out\s+)?of\s+(?:the\s+)?\d+(?:,\d{3})*(?:\.\d+)?)(?=\s+[A-Za-z])/gi, (_whole, done: string, outOf: string) => done + ' '.repeat(outOf.length));
 
   const quantities: Array<{ value: number; unit: string }> = [];
   const pattern = /\b(\d+(?:,\d{3})*(?:\.\d+)?)\s+([A-Za-z][A-Za-z-]*(?:\s+[A-Za-z][A-Za-z-]*)?)/g;
@@ -152,7 +167,8 @@ export function parseQuickLog(text = '', now = new Date()): ParsedQuickLog {
   let title = raw;
   // The date leaves the title with the word that introduced it: "…in DAI on Sep 30" is "…in DAI", not "…in DAI on".
   if (when.matched) title = title.replace(new RegExp(`\\s*(?:\\b(?:on|dated|as of)\\s+)?\\b${escapeRe(when.matched)}\\b\\s*`, 'i'), ' ').trim();
-  title = title.replace(/\s+/g, ' ').replace(/[,;]\s*$/, '');
+  // The date's place is closed up, so "…the colonel on 3 Dec." is "…the colonel." and not "…the colonel ."
+  title = title.replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').replace(/[,;]\s*$/, '');
   let result: string | null = null;
   const outcome = RESULT_CLAUSE.exec(title);
   if (outcome && outcome.index >= 8) {

@@ -14,7 +14,7 @@ import {
 import {
   listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, recordAction,
   listViews, saveView, deleteView, getItem, readable, WORK_STATES, ACTION_KINDS,
-  deleteItems, deleteAllItems, restoreItem, restoreItems, listDeleted,
+  deleteItems, deleteAllItems, restoreItem, restoreItems, listDeleted, clearQueuePreview, readableItem,
 } from '../services/work.ts';
 
 /** The most cases one delete names; clearing the whole queue asks for all instead. */
@@ -39,7 +39,7 @@ import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import type {
-  CaseEntryResult, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
+  CaseEntryResult, ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
   SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow, WorkItemList, WorkView, WorkViewRow,
 } from '../../shared/api/work.ts';
 import type { Discussion } from '../../shared/workflowMessages.ts';
@@ -263,6 +263,12 @@ workRouter.get('/deleted', wrap((req, res) => {
   res.json({ items: listDeleted(req.ctx, req.user, scope) } satisfies { items: DeletedWorkEntry[] });
 }));
 
+// What "delete every case in the queue" would take, for the question that is asked before it does.
+workRouter.get('/clearable', wrap((req, res) => {
+  const scope = scopeFor(req.ctx, req.user, req);
+  res.json(clearQueuePreview(req.ctx, req.user, scope) satisfies ClearQueuePreview);
+}));
+
 const patchSchema = z.object({
   state: z.enum(WORK_STATES).optional(),
   acknowledge_source_change: z.boolean().optional(),
@@ -335,8 +341,11 @@ workRouter.get('/items/:id/suggestion', wrap((req, res) => {
   res.json(suggestProcedure(detail.item.title, detail.item.reference, ...Object.values(data || {})) satisfies ProcedureSuggestion);
 }));
 
+// The three writes below ask first whether the person may open the case at all, so one who may not is refused before
+// the body is read, and learns nothing of its fields from the answer.
 workRouter.post('/items/:id/entries', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
+  readableItem(req.ctx, req.user, scope, String(req.params.id));
   const key = req.get('idempotency-key') ? String(req.get('idempotency-key')).slice(0, 120) : null;
   const result = recordEntry(req.ctx, req.user, scope, String(req.params.id), req.body, key);
   res.status(result.replayed ? 200 : 201).json(result satisfies CaseEntryResult);
@@ -344,6 +353,7 @@ workRouter.post('/items/:id/entries', wrap((req, res) => {
 
 workRouter.post('/items/:id/stage', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
+  readableItem(req.ctx, req.user, scope, String(req.params.id));
   res.json(changeStage(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
 }));
 
@@ -354,6 +364,7 @@ workRouter.get('/items/:id/handoff-candidates', wrap((req, res) => {
 
 workRouter.post('/items/:id/handoff', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
+  readableItem(req.ctx, req.user, scope, String(req.params.id));
   res.json(handOff(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
 }));
 

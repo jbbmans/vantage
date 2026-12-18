@@ -1,6 +1,5 @@
 import { ArrowRight, Fingerprint, LockKeyhole, Moon, ShieldCheck, Sun } from 'lucide-react';
 import Logo from '@/components/Logo';
-import { VERSION } from '@/lib/version';
 import { LINKS, appHref, siteHref } from '@/lib/links';
 import type { LoginState } from './useLoginState';
 
@@ -47,8 +46,7 @@ export function TrustLine() {
       <a href={siteHref('/security')}><ShieldCheck /> How it is secured</a>
       <i />
       <a href={siteHref('/privacy')}>Privacy</a>
-      <i />
-      <span>Vantage v{VERSION}</span>
+      {/* No version before sign-in: /api/health keeps it back from strangers too. Signed in, it is in the page's foot. */}
     </div>
   );
 }

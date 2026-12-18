@@ -30,6 +30,16 @@ test('a spreadsheet is imported through the wizard, and the preview is shown bef
 
   await page.getByLabel('Spreadsheet to import').setInputFiles({ name: 'queue.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
 
+  // A sheet Vantage can read by itself goes straight to the preview, which says how it was read and whether the file
+  // was scanned, and writes nothing yet.
+  const read = dialog.getByRole('note', { name: 'How this sheet was read' });
+  await expect(read).toContainText('Document identifies each row');
+  await expect(read.getByRole('list', { name: 'What each column was read as' })).toContainText('Description: What the work is');
+  await expect(dialog.getByText(/no malware scanner is configured/i)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /Import 3 rows/ })).toBeVisible();
+
+  // The two steps it skipped are one click away, for a sheet it read wrongly.
+  await read.getByRole('button', { name: 'Change how it is read' }).click();
   await expect(dialog.getByText(/no malware scanner is configured/i)).toBeVisible();
   await expect(dialog.getByLabel('Heading row')).toHaveValue('1');
   await dialog.getByRole('button', { name: 'Next' }).click();

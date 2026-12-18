@@ -472,3 +472,28 @@ test('an entry typed with one day is that day, as every entry before 026 was', a
   const listed = (await get(rivera.token, `/api/records/activities?from=${today()}&to=${today()}`)).body as Array<{ id: string }>;
   assert.ok(listed.some((r) => r.id === entry.id));
 });
+
+test('an activity is work already done: one dated in the future is refused, on its date field, and tomorrow is let through', async () => {
+  const dayFrom = (n: number) => { const d = new Date(`${today()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  // The rule itself, for a person whose day is given.
+  assert.equal(timeframeProblems('activities', { date: '2026-12-18' }, '2026-12-18'), null);
+  assert.equal(timeframeProblems('activities', { date: '2026-12-19' }, '2026-12-18'), null, 'a day ahead is a zone’s difference, not the future');
+  assert.deepEqual(timeframeProblems('activities', { date: '2026-12-20' }, '2026-12-18'), { fieldErrors: { date: 'Not in the future.' }, message: 'That date is in the future. An activity records work already done: plan work to come as a task.' });
+  assert.equal(timeframeProblems('activities', { date: '2027-12-18' }, null), null, 'with no day to judge by, nothing is judged');
+  assert.equal(timeframeProblems('trainings', { date: '2030-01-01' }, '2026-12-18'), null, 'a course can be scheduled ahead');
+  assert.equal(timeframeProblems('activities', { date: '2026-12-01', end_date: '2027-01-15' }, '2026-12-18'), null, 'work begun can run on past today');
+
+  // Through the API: a year typed wrong is caught as the entry is made.
+  const wrongYear = await post(rivera.token, '/api/records/activities', { title: 'Reconciled the ULO list', date: dayFrom(365) });
+  assert.equal(wrongYear.status, 400, JSON.stringify(wrongYear.body));
+  assert.deepEqual(wrongYear.body.fieldErrors, { date: 'Not in the future.' });
+  const tomorrow = await made(rivera.token, 'activities', { title: 'Stood duty across midnight', date: dayFrom(1) });
+  // An edit that moves the date into the future is refused; one that leaves the dates alone is not asked about them.
+  const moved = await edit(rivera.token, 'activities', tomorrow.id, { date: dayFrom(40) });
+  assert.equal(moved.status, 400, JSON.stringify(moved.body));
+  app.ctx.db.prepare('UPDATE activities SET date = ? WHERE id = ?').run(dayFrom(400), tomorrow.id);
+  const renamed = await edit(rivera.token, 'activities', tomorrow.id, { title: 'Stood duty over the new year' });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+  // A task is where work to come goes, and takes any day.
+  await made(rivera.token, 'tasks', { title: 'Reconcile next quarter’s list', due_date: dayFrom(90) });
+});

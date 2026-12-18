@@ -292,8 +292,10 @@ test('work cannot be handed to someone who could not pick it up, nor by someone 
   assert.equal(toOutsider.status, 400);
   const byChen = await post(chen.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: 'mine now' });
   assert.equal(byChen.status, 403);
+  // A note is worth writing and never required: the hand-off goes through without one, and the history holds none.
   const noNote = await post(avery.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: '' });
-  assert.equal(noNote.status, 400, 'a handoff says what the next person needs to know');
+  assert.equal(noNote.status, 200, 'a handoff does not wait for a note');
+  assert.equal(noNote.body.claimed_by, chen.id);
 });
 
 test('an outsider can neither open the case nor write to it, whatever id they send', async () => {

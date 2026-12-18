@@ -20,7 +20,7 @@ const schema = z.object({
 });
 export function parseBulkWork(body: unknown): BulkWorkInput {
   const input = parse(schema, body);
-  if (input.action === 'assign' && (!input.to_user_id || !input.note)) throw badRequest('Choose a Marine and say what they need to know.');
+  if (input.action === 'assign' && !input.to_user_id) throw badRequest('Choose a Marine to assign this to.');
   return input;
 }
 const resultOf = (results: BulkWorkResult[]): BulkWorkResponse => ({ results, succeeded: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length });

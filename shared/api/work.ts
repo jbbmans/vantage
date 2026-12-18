@@ -64,6 +64,8 @@ export interface PreviewResult {
   readings: PreviewReading[];
   unchanged: number;
   rejections: Rejection[];
+  /** Said once where every value of a mapped column went unread (all the due dates, say): what it holds, and what is read. */
+  column_warnings: string[];
   notes: string[];
 }
 
@@ -113,6 +115,17 @@ export interface WorkActionResult { action: WorkActionRow; item: WorkItemView; a
 export interface DeleteWorkResult { deleted: string[]; refused: Array<{ id: string; reason: string }> }
 /** POST /api/work/items/restore: what came back, and what could not with why. */
 export interface RestoreWorkResult { restored: string[]; refused: Array<{ id: string; reason: string }> }
+/** GET /api/work/clearable: what deleting every case in the reader's queue would take, read before they confirm it. */
+export interface ClearQueuePreview {
+  /** Cases that would be deleted. */
+  count: number;
+  /** Of those, the ones closed already. */
+  closed: number;
+  /** Cases the reader sees that would stay, because deleting them is not theirs to do. */
+  kept: number;
+  /** Of those deleted, open work in somebody else's hands, by holder, most first. Each holder is told when it goes. */
+  held_by_others: Array<{ user_id: string; name: string; count: number }>;
+}
 
 /** GET /api/work/deleted: a case deleted in the last 30 days that the reader may restore. */
 export interface DeletedWorkEntry {

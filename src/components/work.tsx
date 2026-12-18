@@ -46,12 +46,16 @@ export const personName = (p: { name: string; rank?: string | null } | undefined
 export type WorkRowItem = Pick<AssignedItem, 'id' | 'title' | 'reference' | 'natural_key' | 'due_date' | 'stage'>
   & Partial<Pick<AssignedItem, 'waiting_category' | 'waiting_since' | 'blocked_reason' | 'next_step'>>;
 
-export function WorkRow({ item, showNext = true, trailing }: { item: WorkRowItem; showNext?: boolean; trailing?: React.ReactNode }) {
+export function WorkRow({ item, showNext = true, trailing, action }: {
+  item: WorkRowItem; showNext?: boolean; trailing?: React.ReactNode;
+  /** A button for the one move the row offers without opening it (Claim, Done). It sits beside the link, never inside it. */
+  action?: React.ReactNode;
+}) {
   const overdue = item.due_date && item.due_date < todayIso() && !['resolved', 'not_applicable'].includes(item.stage);
   return (
-    <li>
+    <li className={action ? 'flex items-center' : undefined}>
       {/* On a phone the due date goes under the title instead of beside it, so the title gets the width. */}
-      <Link to={`/work/items/${item.id}`} className="group flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3">
+      <Link to={`/work/items/${item.id}`} className={cn('group flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3', Boolean(action) && 'min-w-0 flex-1')}>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="fig text-sm font-semibold text-ink">{item.reference || item.natural_key}</span>
@@ -74,6 +78,7 @@ export function WorkRow({ item, showNext = true, trailing }: { item: WorkRowItem
           {trailing}
         </span>
       </Link>
+      {action && <span className="shrink-0 pr-3">{action}</span>}
     </li>
   );
 }

@@ -73,7 +73,7 @@ function Figure({ label, value, definition, to }: { label: string; value: number
       <p className="flex items-start justify-between gap-2 text-sm font-medium text-ink-2">
         <Link to={to} className="after:absolute after:inset-0 after:content-['']">{label}</Link>
         <Tooltip content={definition}>
-          <button type="button" className="relative z-10 -m-1 rounded p-1 text-ink-3 hover:text-ink" aria-label={`What counts as ${label.toLowerCase()}: ${definition}`}><Info className="h-3.5 w-3.5" /></button>
+          <button type="button" className="relative z-10 -m-1 inline-flex h-6 w-6 items-center justify-center rounded text-ink-3 hover:text-ink" aria-label={`What counts as ${label.toLowerCase()}: ${definition}`}><Info className="h-3.5 w-3.5" /></button>
         </Tooltip>
       </p>
       <p className="stat-value mt-3">{value ?? '–'}</p>

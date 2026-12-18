@@ -58,6 +58,8 @@ test('signing out empties the queue on this device, so the next person cannot re
   await expect.poll(queued).toBe(1);
   await page.getByRole('button', { name: /Account menu|account/i }).first().click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(/login|\/$/);
+  // Signed out is when the sign-in page shows, which is after the server has answered and the queue was emptied. The
+  // address says nothing: Today is at "/" too, so a check on it passed while the sign-out was still on its way.
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   expect(await queued()).toBe(0);
 });

@@ -23,6 +23,7 @@ import { explainAccess } from '../services/explain.ts';
 import { currentSessionUser, invalidateUserSessions, liveSession } from '../auth/sessions.ts';
 import { unlockAccount } from '../auth/lockout.ts';
 import { now } from '../lib/ids.ts';
+import { todayOf } from '../lib/zone.ts';
 import { notify } from '../services/notifications.ts';
 import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
 import { membershipHistory } from '../services/membership.ts';
@@ -606,7 +607,7 @@ orgsRouter.get('/:orgId/audit/export', inOrg('org.audit'), wrap(async (req, res)
     draw: async (spool) => {
       const rows = await drawAuditFile(req.ctx, trail, q, spool, { format, columns: ORG_AUDIT_CSV_COLUMNS, head: { exportedAt: now(), organization: { id: org.id, name: org.name }, filter: q } });
       return {
-        filename: `vantage-${org.slug.toLowerCase()}-audit-${now().slice(0, 10)}.${format}`,
+        filename: `vantage-${org.slug.toLowerCase()}-audit-${todayOf(req.ctx, req.user)}.${format}`,
         contentType: format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'organization_audit_exported', entity: 'audit_log', org_id: org.id, detail: `${rows} rows as ${format}${filter ? `; ${filter}` : ''}`, ip: ip(req) }),
       };
@@ -621,7 +622,7 @@ orgsRouter.get('/:orgId/export', inOrg('org.export'), wrap(async (req, res) => {
     draw: async (spool) => {
       await spool.write(JSON.stringify(exportOrganization(req.ctx, org.id)));
       return {
-        filename: `vantage-${org.slug.toLowerCase()}-${now().slice(0, 10)}.json`, contentType: 'application/json; charset=utf-8',
+        filename: `vantage-${org.slug.toLowerCase()}-${todayOf(req.ctx, req.user)}.json`, contentType: 'application/json; charset=utf-8',
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'organization_export', entity: 'organization', entity_id: org.id, org_id: org.id, ip: ip(req) }),
       };
     },
@@ -651,7 +652,7 @@ orgsRouter.get('/:orgId/roster.csv', inOrg('org.export'), wrap(async (req, res) 
       });
       await spool.write(rowsToCsv(rows, ['last_name', 'first_name', 'rank', 'username', 'status', 'unit_id', 'unit', 'billet', 'primary', 'unit_roles', 'unit_instance_roles']));
       return {
-        filename: `vantage-${org.slug.toLowerCase()}-roster-${now().slice(0, 10)}.csv`, contentType: 'text/csv; charset=utf-8',
+        filename: `vantage-${org.slug.toLowerCase()}-roster-${todayOf(req.ctx, req.user)}.csv`, contentType: 'text/csv; charset=utf-8',
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'organization_roster_exported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${rows.length} rows`, ip: ip(req) }),
       };
     },
@@ -775,7 +776,7 @@ orgsRouter.get('/:orgId/configuration/export', inOrg('org.export'), wrap(async (
       const out = exportUnitConfiguration(req.ctx, org.id);
       await spool.write(JSON.stringify(out));
       return {
-        filename: `vantage-${org.slug.toLowerCase()}-configuration-${now().slice(0, 10)}.json`, contentType: 'application/json; charset=utf-8',
+        filename: `vantage-${org.slug.toLowerCase()}-configuration-${todayOf(req.ctx, req.user)}.json`, contentType: 'application/json; charset=utf-8',
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'unit_configuration_exported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${out.billets.length} billets, ${out.dutyTypes.length} duty types, ${out.trainingRequirements.length} training requirements, ${out.errorReportTypes?.length ?? 0} error report types, ${out.scoringPolicies?.length ?? 0} duty scoring versions`, ip: ip(req) }),
       };
     },

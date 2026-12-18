@@ -170,7 +170,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
       <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-r border-line bg-rail lg:flex" aria-label={railLabel}>
         <div className="flex h-[60px] shrink-0 items-center gap-2 px-5">
           <Logo size={24} />
-          <span className="whitespace-nowrap rounded-md bg-rail-active px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-ink-2">{badge}</span>
+          <span className="whitespace-nowrap rounded-md bg-rail-active px-1.5 py-0.5 text-xs font-semibold leading-tight text-ink-2">{badge}</span>
         </div>
         {context && <div className="px-2 pb-2">{context}</div>}
         {/* Each category under its name, as a hosting control panel lists its pages; the overview, in none, heads them. */}

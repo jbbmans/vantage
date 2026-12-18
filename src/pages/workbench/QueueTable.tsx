@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Badge } from '@/components/ui/primitives';
@@ -8,25 +9,44 @@ import { formatDollarsExact, NO_VALUE } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { PROCEDURES } from '../../../shared/procedures';
 import { COLUMNS, ROW_HEIGHT, isClosedRow, isOverdue, selectLabel } from './queue';
-import { RowActions, type RowTools } from './RowActions';
+import { Holder, RowActions, type RowTools } from './RowActions';
 import type { Queue } from './useQueue';
 
+/**
+ * Ticks every row on the page, or clears them: the quick way to copy a page out, or to hand a page of work to one person.
+ * Its name does not begin with "Select", which is how each row's own box is named.
+ */
+function PageCheckbox({ rows, selected, toggleSelected }: { rows: WorkItemListEntry[]; selected: Set<string>; toggleSelected: (id: string) => void }) {
+  const chosen = rows.filter((r) => selected.has(r.id)).length;
+  const all = rows.length > 0 && chosen === rows.length;
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (box.current) box.current.indeterminate = chosen > 0 && !all; }, [chosen, all]);
+  return (
+    <input ref={box} type="checkbox" checked={all} disabled={!rows.length} aria-label="Every row on this page" title={all ? 'Clear every row on this page' : 'Select every row on this page'}
+      // With all of them ticked the click clears them; otherwise it ticks the ones that are not.
+      onChange={() => { for (const r of rows) if (selected.has(r.id) === all) toggleSelected(r.id); }} />
+  );
+}
+
 export function QueueTable({
-  scroller, head, list, onRowsKey, setScrollTop, total, query, sortBy, first, windowed, below, cursor, selected, identity,
-  setCursorAt, openItem, toggleSelected, tools,
+  scroller, head, list, onRowsKey, setScrollTop, total, query, sortBy, first, windowed, below, cursor, selected,
+  setCursorAt, openItem, toggleSelected, tools, rowHeight = ROW_HEIGHT,
 }: Pick<Queue, 'scroller' | 'head' | 'list' | 'onRowsKey' | 'setScrollTop' | 'total' | 'query' | 'sortBy' | 'cursor'
-  | 'selected' | 'identity' | 'setCursorAt' | 'openItem' | 'toggleSelected'>
-  & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools }) {
+  | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected'>
+  & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools; rowHeight?: number }) {
+  // A compact row is one line: the title is cut to one, and the days-left line under the due date is left out.
+  const compact = rowHeight < ROW_HEIGHT;
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
       <div ref={scroller} role="region" aria-label="Work queue rows" tabIndex={0} aria-busy={list.isPlaceholderData || undefined}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onKeyDown={onRowsKey}
-        className="max-h-[60vh] overflow-auto [scroll-padding-top:2.5rem]">
-        <table className={cn('w-full min-w-[1072px] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
+        // As tall as the window allows once the page is scrolled to it, so a short laptop screen shows every row it has room for.
+        className="max-h-[max(60vh,calc(100dvh-10rem))] overflow-auto [scroll-padding-top:2.5rem]">
+        <table className={cn('w-full min-w-[1040px] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
           <caption className="sr-only">Work queue</caption>
           <thead ref={head} className="sticky top-0 z-10 bg-surface-2">
             <tr aria-rowindex={1}>
-              <th scope="col" className="w-10 px-3 py-2"><span className="sr-only">Select work</span></th>
+              <th scope="col" className="w-9 px-2.5 py-2"><span className="sr-only">Select work</span><PageCheckbox rows={list.data?.items ?? []} selected={selected} toggleSelected={toggleSelected} /></th>
               {COLUMNS.map((c) => {
                 const sorted = query.sort === c.key;
                 return (
@@ -41,41 +61,41 @@ export function QueueTable({
                   </th>
                 );
               })}
-              <th scope="col" className="w-64 px-2 py-2"><span className="sr-only">Actions</span></th>
+              <th scope="col" className="w-[13.5rem] px-2 py-2"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody inert={tools.stale}>
-            {first > 0 && <tr aria-hidden="true" style={{ height: first * ROW_HEIGHT }}><td colSpan={COLUMNS.length + 2} className="p-0" /></tr>}
+            {first > 0 && <tr aria-hidden="true" style={{ height: first * rowHeight }}><td colSpan={COLUMNS.length + 2} className="p-0" /></tr>}
             {windowed.map((row, i) => {
               const index = first + i;
               const isCursor = index === cursor;
               const isSelected = selected.has(row.id);
-              const mine = row.claimed_by === identity?.user.id;
               return (
                 <tr
                   key={row.id}
                   data-index={index}
                   aria-rowindex={query.offset + index + 2}
-                  style={{ height: ROW_HEIGHT }}
+                  style={{ height: rowHeight }}
                   // Focus on any of the row's controls puts the cursor on it, so the keys act on the row in focus.
                   onFocus={() => { if (!isCursor) setCursorAt({ id: row.id, index }); }}
                   onClick={(e) => { if ((e.target as HTMLElement).closest('a[href], button, input, label')) return; setCursorAt({ id: row.id, index }); openItem(row.id); }}
                   className={cn('cursor-pointer border-b border-line transition-colors', isSelected && 'bg-accent/5', isCursor && 'outline outline-2 -outline-offset-2 outline-accent', !isSelected && 'hover:bg-surface-2')}
                 >
-                  <td className="w-10 px-3" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} aria-label={selectLabel(row)} />
+                  <td className="p-0" onClick={(e) => e.stopPropagation()}>
+                    {/* The whole cell answers the click, not only the 16px box (WCAG 2.5.8). */}
+                    <label className="tick-area" style={{ minWidth: 0, ...(compact ? { minHeight: rowHeight } : {}) }}><input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} aria-label={selectLabel(row)} /></label>
                   </td>
-                  <td className="fig w-36 px-3 text-xs font-semibold text-ink-2">
+                  <td className="fig pl-3 pr-1 text-xs font-semibold text-ink-2">
                     {/* A link a keyboard reaches with Tab, and a screen reader lists, opens the case; the row's click is for a mouse. */}
                     <Link data-queue-index={index} title={row.reference || row.natural_key} to={`/work/items/${row.id}`}
                       onClick={(e) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                         e.preventDefault(); openItem(row.id);
-                      }} className="block truncate rounded-sm hover:text-ink hover:underline">{row.reference || row.natural_key}</Link>
+                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{row.reference || row.natural_key}</Link>
                   </td>
                   <td className="px-3 text-ink" title={row.diagnosis ? `${row.title}\n${row.diagnosis.headline}` : row.title}>
                     {/* Two lines, not one: rows of the same report differ at the end of the title, which a single line cut off. */}
-                    <span className="line-clamp-2 text-[13px] leading-snug">
+                    <span className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'text-[13px] leading-snug')}>
                       {row.procedure_key && PROCEDURES[row.procedure_key] && <Badge tone="accent" className="mr-2">{PROCEDURES[row.procedure_key].short}</Badge>}
                       {/* The case diagnoser's reading of a case no procedure is applied to yet (ADR-0022): a lead, not a label. */}
                       {!row.procedure_key && row.diagnosis?.issue && <Badge className="mr-2" title={row.diagnosis.headline}>Reads as {row.diagnosis.issue}</Badge>}
@@ -83,19 +103,20 @@ export function QueueTable({
                       {row.source_changed_at && <Badge tone="warn" className="ml-2">Source changed</Badge>}
                     </span>
                   </td>
-                  <td className="w-24 truncate px-3"><StageBadge stage={row.stage || row.state} waiting={row.waiting_category} /></td>
-                  <td className={cn('w-28 px-3 text-xs', isOverdue(row) ? 'font-medium text-bad' : 'text-ink-3')}>
-                    <DateText value={row.due_date} fallback={NO_VALUE} />{(() => { const near = dueIn(row.due_date, isClosedRow(row)); return near ? <span className={cn('block whitespace-nowrap text-2xs', near.days >= 0 && near.days <= 1 && 'font-medium text-warn')}>{near.words}</span> : null; })()}
+                  <td className="truncate px-3"><StageBadge stage={row.stage || row.state} waiting={row.waiting_category} /></td>
+                  <td className={cn('px-3 text-xs', isOverdue(row) ? 'font-medium text-bad' : 'text-ink-3')}>
+                    <DateText value={row.due_date} fallback={NO_VALUE} />{(() => { const near = dueIn(row.due_date, isClosedRow(row)); return near ? <span className={cn(compact ? 'sr-only' : 'block whitespace-nowrap text-2xs', near.days >= 0 && near.days <= 1 && 'font-medium text-warn')}>{near.words}</span> : null; })()}
                   </td>
-                  <td className="fig w-28 break-all px-2 text-right text-xs">{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
-                  <td className="w-24 truncate px-3 text-xs text-ink-3">{row.claimed_by ? (mine ? 'You' : [row.holder_rank, row.holder_name].filter(Boolean).join(' ') || 'Someone else') : 'Nobody'}</td>
-                  <td className="w-64 px-2 text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="fig break-all px-2 text-right text-xs">{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
+                  {/* A click on the name, or in its menu, is not a click on the row: it must not open the case. */}
+                  <td className="px-1.5 text-xs" onClick={(e) => e.stopPropagation()}><Holder row={row} tools={tools} /></td>
+                  <td className="px-2 text-right" onClick={(e) => e.stopPropagation()}>
                     <RowActions row={row} tools={tools} />
                   </td>
                 </tr>
               );
             })}
-            {below > 0 && <tr aria-hidden="true" style={{ height: below * ROW_HEIGHT }}><td colSpan={COLUMNS.length + 2} className="p-0" /></tr>}
+            {below > 0 && <tr aria-hidden="true" style={{ height: below * rowHeight }}><td colSpan={COLUMNS.length + 2} className="p-0" /></tr>}
           </tbody>
         </table>
       </div>

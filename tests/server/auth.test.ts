@@ -64,6 +64,32 @@ test('cookie sessions require the client header for writes', async () => {
   assert.equal((await fetch(`${app.base}/api/me`, { headers: { cookie } })).status, 401);
 });
 
+test('a write from another site is refused even with the client header, and one from this site or a script is not', async () => {
+  const login = await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bolger', password: PASSWORD }) });
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  let n = 0;
+  // Each entry its own title, so none is refused as a repeat of the one before.
+  const write = (extra: Record<string, string>) => fetch(`${app.base}/api/records/activities`, { method: 'POST', headers: { 'content-type': 'application/json', cookie, 'x-vantage-client': '1', ...extra }, body: JSON.stringify({ title: `Checked where change ${++n} came from` }) });
+  for (const [why, extra] of [
+    ['a browser that says another site sent it', { 'sec-fetch-site': 'cross-site' }],
+    ['an older browser whose Origin is another host', { origin: 'https://evil.example' }],
+    ['an Origin of null, a sandboxed page', { origin: 'null' }],
+  ] as const) {
+    const res = await write(extra);
+    assert.equal(res.status, 403, why);
+    assert.equal(((await res.json()) as { code: string }).code, 'csrf', why);
+  }
+  const host = new URL(app.base).host;
+  for (const [why, extra] of [
+    ['this site, as a browser says', { 'sec-fetch-site': 'same-origin' }],
+    ['this host, as an older browser says', { origin: `http://${host}` }],
+    ['a script that says neither', {}],
+  ] as const) assert.equal((await write(extra)).status, 201, why);
+  // A read is not a change, wherever it comes from.
+  assert.equal((await fetch(`${app.base}/api/me`, { headers: { cookie, 'sec-fetch-site': 'cross-site' } })).status, 200);
+  await fetch(`${app.base}/api/auth/logout`, { method: 'POST', headers: { cookie, 'x-vantage-client': '1' } });
+});
+
 const signInCookies = async () => {
   const res = await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bolger', password: PASSWORD }) });
   assert.equal(res.status, 200);

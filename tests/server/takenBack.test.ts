@@ -1,0 +1,242 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startApp, enroll, type TestApp } from './helpers.ts';
+
+/**
+ * What a delete or a close ends comes back when it is taken back. Restoring a deleted record or case opens again the
+ * requests its deletion closed, and the Undo of a close does the same for that close. Whoever held open work that was
+ * deleted is told, once however many cases went, and is not left with that news once all of it is back. Clear queue says
+ * what it would take before it takes it.
+ */
+
+type Who = { token: string; id: string };
+let app: TestApp;
+/** Leads G-8. */
+let op: Who;
+/** An SNCO of G-8: asks the questions here. */
+let sato: Who;
+/** A Marine of G-8 with no role: holds the work. */
+let mills: Who;
+
+before(async () => {
+  app = await startApp();
+  op = await app.setupOperator();
+  sato = await app.register('sato', { first_name: 'Kei', last_name: 'Sato', rank_id: 'SSgt' });
+  mills = await app.register('mills', { first_name: 'Ada', last_name: 'Mills', rank_id: 'LCpl' });
+  await enroll(app, op.token, 'G8', sato.id, 'snco');
+  await enroll(app, op.token, 'G8', mills.id);
+  sato.token = (await app.login('sato')).body.token;
+  mills.token = (await app.login('mills')).body.token;
+});
+after(async () => { await app.close(); });
+
+const get = (token: string, path: string) => app.call('GET', path, { token });
+const post = (token: string, path: string, body: unknown = {}) => app.call('POST', path, { token, body });
+const ok = <T extends { status: number; body: any }>(res: T, status = 200) => { assert.equal(res.status, status, JSON.stringify(res.body)); return res.body; };
+const request = (id: string) => app.ctx.db.prepare('SELECT state, closed_at, closed_by FROM comments WHERE id = ?').get(id) as { state: string; closed_at: string | null; closed_by: string | null };
+const item = (id: string) => app.ctx.db.prepare('SELECT * FROM work_items WHERE id = ?').get(id) as Record<string, any>;
+const notices = (userId: string) => app.ctx.db.prepare('SELECT id, kind, title, dedupe_key, read_at, entity_id FROM notifications WHERE user_id = ? ORDER BY created_at, id').all(userId) as Array<{ id: string; kind: string; title: string; dedupe_key: string | null; read_at: string | null; entity_id: string | null }>;
+const told = (userId: string, title: RegExp) => notices(userId).filter((n) => title.test(n.title));
+const asks = (userId: string, requestId: string) => notices(userId).filter((n) => n.dedupe_key === `request:${requestId}`);
+const audited = (entityId: string, action: string) => app.ctx.db.prepare('SELECT detail FROM audit_log WHERE entity_id = ? AND action = ? ORDER BY seq').all(entityId, action) as Array<{ detail: string | null }>;
+
+let made = 0;
+async function unitCase(holder?: Who) {
+  made += 1;
+  const c = ok(await post(op.token, '/api/work/items', { unit_id: 'G8', title: `Synthetic take-back check ${made}`, reference: `TB-${made}`, visibility: 'unit' }), 201) as { id: string };
+  if (holder) ok(await post(holder.token, `/api/work/items/${c.id}/claim`, {}));
+  return c.id;
+}
+const stage = (token: string, id: string, body: Record<string, unknown>) => post(token, `/api/work/items/${id}/stage`, { version: item(id).version, ...body });
+
+test('restoring a deleted record opens again the question its deletion closed, and leaves an answered one answered', async () => {
+  const task = ok(await post(sato.token, '/api/records/tasks', { title: 'Reconcile batch 1', visibility: 'unit', unit_id: 'G8' }), 201) as { id: string };
+  const base = `/api/records/tasks/${task.id}`;
+  const question = ok(await post(sato.token, `${base}/requests`, { kind: 'clarification_request', addressee_id: op.id, body: 'Is this one still needed?' }), 201) as { id: string };
+  const review = ok(await post(sato.token, `${base}/requests`, { kind: 'review_request', addressee_id: op.id, body: 'Check the total, please.' }), 201) as { id: string };
+  ok(await post(op.token, `${base}/requests/${review.id}/answer`, { outcome: 'looks_right' }));
+  assert.equal(asks(op.id, question.id).length, 1);
+
+  ok(await app.call('DELETE', base, { token: sato.token }));
+  assert.equal(request(question.id).state, 'closed');
+  assert.equal(asks(op.id, question.id).length, 0, 'the unread notice of it is taken back');
+
+  ok(await post(sato.token, `${base}/restore`));
+  assert.deepEqual(request(question.id), { state: 'open', closed_at: null, closed_by: null });
+  assert.equal(asks(op.id, question.id).length, 1, 'the person asked is asked again');
+  assert.equal(request(review.id).state, 'looks_right', 'what was answered stays answered');
+  assert.match(String(audited(task.id, 'request_reopened')[0]?.detail), new RegExp(`^1 reopened with its workflow: comment ${question.id}$`));
+  // It can be answered again.
+  ok(await post(op.token, `${base}/requests/${question.id}/answer`, { body: 'Yes, keep it.' }));
+  assert.equal(request(question.id).state, 'answered');
+});
+
+test('restoring a deleted case opens again the question its deletion closed', async () => {
+  const id = await unitCase();
+  const question = ok(await post(sato.token, `/api/work/items/${id}/requests`, { kind: 'clarification_request', addressee_id: op.id, body: 'Which mod is the total from?' }), 201) as { id: string };
+  // A notice already read stays where it is: the question comes back without a second one.
+  app.ctx.db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND dedupe_key = ?').run(new Date().toISOString(), op.id, `request:${question.id}`);
+
+  ok(await post(sato.token, '/api/work/items/delete', { ids: [id] }));
+  assert.equal(request(question.id).state, 'closed');
+  ok(await post(sato.token, '/api/work/items/restore', { ids: [id] }));
+  assert.equal(request(question.id).state, 'open');
+  assert.equal(asks(op.id, question.id).length, 1);
+  const mine = ok(await get(op.token, '/api/me/requests')) as { asked_of_you: Array<{ id: string }> };
+  assert.ok(mine.asked_of_you.some((r) => r.id === question.id), 'it is asked of them again');
+});
+
+test('whoever held open work that was deleted is told once, and not left with the news once all of it is back', async () => {
+  const ids = [await unitCase(mills), await unitCase(mills), await unitCase(mills)];
+  const before = told(mills.id, /deleted/).length;
+  ok(await post(op.token, '/api/work/items/delete', { ids }));
+  const news = told(mills.id, /deleted/).slice(before);
+  assert.deepEqual(news.map((n) => n.title), ['Evan Bolger deleted 3 cases you held']);
+  assert.equal(news[0].kind, 'work_moved');
+  assert.equal(news[0].entity_id, null, 'it names no case: a deleted case cannot be opened');
+
+  // Two of the three come back: the news still stands for the third.
+  ok(await post(op.token, '/api/work/items/restore', { ids: ids.slice(0, 2) }));
+  assert.equal(told(mills.id, /deleted 3 cases/).length, 1);
+  // The last one back, and the news they had not read is gone.
+  ok(await post(op.token, '/api/work/items/restore', { ids: ids.slice(2) }));
+  assert.equal(told(mills.id, /deleted 3 cases/).length, 0);
+  assert.equal(told(mills.id, /restored/).length, 0, 'nobody is told about what they never heard went');
+  for (const id of ids) assert.equal(item(id).claimed_by, mills.id, 'each is back in the same hands');
+});
+
+test('a holder who had read that their work was deleted is told when it is back', async () => {
+  const id = await unitCase(mills);
+  ok(await post(op.token, '/api/work/items/delete', { ids: [id] }));
+  const news = told(mills.id, /deleted a case you held/);
+  assert.equal(news.length, 1);
+  app.ctx.db.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(new Date().toISOString(), news[0].id);
+  ok(await post(op.token, `/api/work/items/${id}/restore`));
+  assert.deepEqual(told(mills.id, /restored/).map((n) => n.title), ['Evan Bolger restored the work you held']);
+});
+
+test('nobody is told about their own deletion, or about closed work that went', async () => {
+  const own = await unitCase(mills);
+  const closed = await unitCase(mills);
+  ok(await stage(mills.token, closed, { stage: 'resolved' }));
+  const before = notices(mills.id).length;
+  // Mills brought neither case in, so cannot delete them; the leader deletes the closed one.
+  ok(await post(op.token, '/api/work/items/delete', { ids: [closed] }));
+  assert.equal(notices(mills.id).length, before, 'closed work is nobody’s open work');
+  // A case the leader holds, deleted by the leader.
+  const mine = await unitCase(op);
+  const leaderBefore = notices(op.id).length;
+  ok(await post(op.token, '/api/work/items/delete', { ids: [mine, own] }));
+  assert.equal(notices(op.id).length, leaderBefore);
+  assert.equal(told(mills.id, /deleted a case you held/).length >= 1, true);
+});
+
+test('Clear queue says what it would take before it takes it: how many, how many closed, and whose open work', async () => {
+  // Start from an empty queue, so the counts are this test's own.
+  ok(await post(op.token, '/api/work/items/delete', { all: true }));
+  const held = [await unitCase(mills), await unitCase(mills)];
+  const satos = await unitCase(sato);
+  const unheld = await unitCase();
+  const done = await unitCase(mills);
+  ok(await stage(mills.token, done, { stage: 'resolved' }));
+  const privateToMills = ok(await post(mills.token, '/api/work/items', { title: 'Synthetic take-back check, private', reference: 'TB-PRIVATE', visibility: 'private' }), 201) as { id: string };
+
+  const leader = ok(await get(op.token, '/api/work/clearable'));
+  assert.deepEqual(leader, {
+    count: 5, closed: 1, kept: 0,
+    held_by_others: [{ user_id: mills.id, name: 'LCpl Ada Mills', count: 2 }, { user_id: sato.id, name: 'SSgt Kei Sato', count: 1 }],
+  });
+  // A Marine with no role sees the unit's cases and may delete only what she brought in herself.
+  const marine = ok(await get(mills.token, '/api/work/clearable'));
+  assert.deepEqual(marine, { count: 1, closed: 0, kept: 5, held_by_others: [] });
+  // Asking changes nothing.
+  for (const id of [...held, satos, unheld, done, privateToMills.id]) assert.equal(item(id).deleted_at, null);
+
+  // And it is what clearing then takes.
+  const cleared = ok(await post(op.token, '/api/work/items/delete', { all: true })) as { deleted: string[] };
+  assert.deepEqual([...cleared.deleted].sort(), [...held, satos, unheld, done].sort());
+  assert.equal(told(mills.id, /deleted 2 cases you held/).length, 1);
+  assert.equal(told(sato.id, /deleted a case you held/).length, 1);
+  assert.equal((await get(sato.token, '/api/work/clearable')).status, 200);
+});
+
+test('the Undo of a close takes it back whole: its question is open again and its holder is not told', async () => {
+  const id = await unitCase(mills);
+  const question = ok(await post(sato.token, `/api/work/items/${id}/requests`, { kind: 'clarification_request', addressee_id: mills.id, body: 'Is the amount the award total?' }), 201) as { id: string };
+  const from = item(id).stage as string;
+  ok(await stage(op.token, id, { stage: 'resolved' }));
+  assert.equal(request(question.id).state, 'closed');
+  assert.equal(told(mills.id, /marked work you held resolved/).length, 1);
+  assert.equal(asks(mills.id, question.id).length, 0);
+
+  const undone = ok(await stage(op.token, id, { stage: from, undo: true }));
+  assert.equal(undone.stage, from);
+  assert.equal(request(question.id).state, 'open');
+  assert.equal(asks(mills.id, question.id).length, 1, 'the person asked is asked again');
+  assert.equal(told(mills.id, /marked work you held resolved/).length, 0, 'the news they had not read is gone');
+  assert.equal(audited(id, 'work_reopened').at(-1)?.detail, `${from}; close undone`);
+  assert.equal(item(id).claimed_by, mills.id);
+});
+
+test('a reopening that is not an undo, or is somebody else’s, or goes to another stage, leaves the closed question closed', async () => {
+  const plain = await unitCase(mills);
+  const q1 = ok(await post(sato.token, `/api/work/items/${plain}/requests`, { kind: 'clarification_request', addressee_id: mills.id, body: 'Still open?' }), 201) as { id: string };
+  const from = item(plain).stage as string;
+  ok(await stage(op.token, plain, { stage: 'resolved' }));
+  ok(await stage(op.token, plain, { stage: from }));
+  assert.equal(request(q1.id).state, 'closed', 'a plain reopening is a new decision');
+
+  const others = await unitCase(mills);
+  const q2 = ok(await post(sato.token, `/api/work/items/${others}/requests`, { kind: 'clarification_request', addressee_id: mills.id, body: 'Still open?' }), 201) as { id: string };
+  ok(await stage(op.token, others, { stage: 'resolved' }));
+  ok(await stage(sato.token, others, { stage: from, undo: true }));
+  assert.equal(request(q2.id).state, 'closed', 'only whoever closed it undoes the close');
+
+  const elsewhere = await unitCase(mills);
+  const q3 = ok(await post(sato.token, `/api/work/items/${elsewhere}/requests`, { kind: 'clarification_request', addressee_id: mills.id, body: 'Still open?' }), 201) as { id: string };
+  ok(await stage(op.token, elsewhere, { stage: 'resolved' }));
+  const other = from === 'researching' ? 'ready_for_action' : 'researching';
+  ok(await stage(op.token, elsewhere, { stage: other, undo: true }));
+  assert.equal(request(q3.id).state, 'closed', 'an undo goes back to where the case was');
+});
+
+test('the Undo of a close is for moments after it: later, the reopening is a plain one', async (t) => {
+  const id = await unitCase(mills);
+  const question = ok(await post(sato.token, `/api/work/items/${id}/requests`, { kind: 'clarification_request', addressee_id: mills.id, body: 'Still open?' }), 201) as { id: string };
+  const from = item(id).stage as string;
+  ok(await stage(op.token, id, { stage: 'resolved' }));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 60_000 });
+  try {
+    ok(await stage(op.token, id, { stage: from, undo: true }));
+  } finally { t.mock.timers.reset(); }
+  assert.equal(item(id).stage, from, 'the case is reopened all the same');
+  assert.equal(request(question.id).state, 'closed');
+});
+
+test('a case that was waiting when it was closed has waited since when it did, once the close is undone', async () => {
+  const id = await unitCase(mills);
+  ok(await stage(mills.token, id, { stage: 'waiting', waiting_category: 'approval' }));
+  const since = '2026-12-01T15:00:00.000Z';
+  app.ctx.db.prepare('UPDATE work_items SET waiting_since = ? WHERE id = ?').run(since, id);
+  ok(await stage(op.token, id, { stage: 'resolved' }));
+  assert.equal(item(id).waiting_since, null);
+  const undone = ok(await stage(op.token, id, { stage: 'waiting', waiting_category: 'approval', undo: true }));
+  assert.equal(undone.stage, 'waiting');
+  assert.equal(item(id).waiting_category, 'approval');
+  assert.equal(item(id).waiting_since, since);
+});
+
+test('a person who may not open a case is refused before the body is read, so the answer names none of its fields', async () => {
+  const outsider = await app.register('outsider', { first_name: 'Lee', last_name: 'Ortiz', rank_id: 'Cpl' });
+  const id = await unitCase();
+  for (const path of ['stage', 'handoff', 'entries']) {
+    // An empty body would have been answered with the fields it lacks; now the case is unavailable first.
+    const res = await post(outsider.token, `/api/work/items/${id}/${path}`, {});
+    assert.equal(res.status, 403, `${path}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.body.fieldErrors, undefined, path);
+    assert.doesNotMatch(JSON.stringify(res.body), /stage|version|to_user_id|kind/, path);
+  }
+  // Someone who may open it still hears what is wrong with the body.
+  const own = await post(op.token, `/api/work/items/${id}/stage`, {});
+  assert.equal(own.status, 400, JSON.stringify(own.body));
+});

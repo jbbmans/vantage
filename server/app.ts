@@ -16,6 +16,7 @@ import { databaseUpkeepTick, describeUpkeep, runDatabaseUpkeep, stopDatabaseUpke
 import { countDays } from './services/dailyCounts.ts';
 import { hostPlan, facesOf, linksMeta, type Face, type HostPlan } from './lib/hosts.ts';
 import { clientIp, sendError, trustProxySetting } from './lib/http.ts';
+import { precompressed, sendDocument } from './lib/compress.ts';
 import { VERSION } from './version.ts';
 import { authRouter, restoreSignedInMarker } from './routes/auth.ts';
 import { meRouter } from './routes/me.ts';
@@ -67,6 +68,7 @@ import { applyRuntimeLocks, installTopologyGuard } from './services/deployment.t
 import { maintenanceNotice } from './services/maintenance.ts';
 import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance } from './services/maintenanceSchedule.ts';
 import { auditMigrations, recordRelease, trackedJob, type ByHand } from './services/operations.ts';
+import { takeScheduledBackup } from './services/scheduledBackup.ts';
 import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, writeLineage } from './services/recovery.ts';
 import { plural } from '../shared/metrics.ts';
 export { loadRuntime };
@@ -506,7 +508,8 @@ export function createApp(ctx: AppContext) {
     // Without a public site there is nothing to map or describe, and its prerendered page is not served either.
     if (!publicSite) app.get(/^\/(?:sitemap\.xml|llms\.txt|public\.html)$/, (_req, res) => res.status(404).type('html').send(NOT_FOUND_HTML));
     app.get(/^\/(?:sitemap\.xml|llms\.txt)$/, (req, res, next) => (facesOf(res).has('site') ? next() : res.redirect(301, hosts.url('site', req.path))));
-    app.use('/assets', express.static(join(distDir, 'assets'), { immutable: true, maxAge: '1y', index: false }));
+    // The build leaves a Brotli and a gzip copy beside each script and style; a browser that takes one gets it.
+    app.use('/assets', precompressed(join(distDir, 'assets')), express.static(join(distDir, 'assets'), { immutable: true, maxAge: '1y', index: false }));
     app.use(express.static(distDir, { index: false, maxAge: '1h', setHeaders: (res, path) => {
       const req = (res as unknown as { req: Request }).req;
       if (path.endsWith('sw.js')) { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('CDN-Cache-Control', 'no-store'); }
@@ -532,7 +535,7 @@ export function createApp(ctx: AppContext) {
       const faces = facesOf(res);
       const path = req.path;
       const query = req.originalUrl.slice(req.path.length);
-      const page = (html: string) => res.type('html').send(html);
+      const page = (html: string) => sendDocument(req, res, html);
 
       // The Vantage Administrator console, for Vantage staff: the whole of a host of its own, or /admin on a shared one.
       const adminPath = ADMIN_PATH.test(path);
@@ -645,6 +648,11 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
     }, {}),
     job('lineage', 'Database lineage', 60_000, () => (writeLineage(ctx) ? 'Lineage brought up to date.' : 'Nothing new to write.'), {}),
   ];
+  // A backup on the service's own schedule, where VANTAGE_BACKUP_DIR names a place for it. It looks each hour, and from
+  // 15 minutes after a start, whether one is due by the age of the newest copy there, so a host that restarts often
+  // neither misses one nor takes one at every start.
+  const backups = ctx.config.operations.scheduledBackups;
+  if (backups && !ctx.config.test) jobs.push(job('scheduled_backup', 'Scheduled backup', 60 * 60_000, () => takeScheduledBackup(ctx), {}, 15 * 60_000));
   // The database checked for damage, its statistics refreshed and its log emptied, on a thread of its own (ADR-0042). By
   // hand it runs whether due or not, never during maintenance and never beside a run already going.
   if (ctx.db.name !== ':memory:') {

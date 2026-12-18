@@ -16,6 +16,8 @@ import { useModulesOff } from '@/lib/useNav';
 import { lazyNamed } from '@/lib/later';
 import GettingStarted from '@/components/GettingStarted';
 import { Welcome } from './dashboard/Welcome';
+import { JoinUnit } from '@/components/JoinUnit';
+import { StartHere } from './dashboard/StartHere';
 import { NeedsYou, type Cut } from './dashboard/NeedsYou';
 import { NeedItem } from './dashboard/NeedItem';
 import { REQUESTS_LISTED, RequestGroup, SubHead } from './dashboard/RequestGroup';
@@ -147,6 +149,16 @@ export default function Dashboard() {
         <Button variant="ghost" onClick={() => setArranging(true)}><LayoutGrid className="h-4 w-4" aria-hidden />Arrange</Button>
         <Button onClick={() => navigate('/work/queue')}><Inbox className="h-4 w-4" />Find work</Button>
       </PageHeader>
+
+      {/* Before anything else on the page: what a person can do here, in three or four plain choices. */}
+      <StartHere leader={leader} />
+
+      {/* A person in no unit yet sees first how to join one, not only in Settings. */}
+      {identity && identity.memberships.length === 0 && (
+        <Panel title="Join your unit" subtitle="Your work, your team and your taskers arrive once you are in a unit.">
+          <JoinUnit className="mt-0 border-t-0 pt-0" heading="Type the join code your leader gave you" />
+        </Panel>
+      )}
 
       {place('top')}
 

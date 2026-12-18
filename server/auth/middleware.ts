@@ -11,6 +11,19 @@ import { requestZone } from '../lib/zone.ts';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/**
+ * A change sent by a page on another site. The client header and the SameSite cookie already stop one in a current
+ * browser; this is the third check. A browser says where a request came from in Sec-Fetch-Site, and an older one in
+ * Origin, whose host must then be this one. A request with neither (a script, a test) is judged by the other checks.
+ */
+export function fromAnotherSite(req: Request): boolean {
+  const site = req.get('sec-fetch-site');
+  if (site) return site === 'cross-site';
+  const origin = req.get('origin');
+  if (!origin || origin === 'null') return Boolean(origin);
+  try { return new URL(origin).hostname !== req.hostname; } catch { return true; }
+}
+
 export function attachContext(ctx: AppContext) {
   return (req: Request, _res: Response, next: NextFunction) => { req.ctx = ctx; next(); };
 }
@@ -28,6 +41,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   const resolved = resolveSession(ctx, token, { touch: req.get('x-vantage-background') !== '1' });
   if (!resolved) return next(unauthorized());
   if (!bearer && !SAFE.has(req.method) && !req.get('x-vantage-client')) return next(new HttpError(403, 'Request rejected: missing client header.', 'csrf'));
+  if (!bearer && !SAFE.has(req.method) && fromAnotherSite(req)) return next(new HttpError(403, 'Request rejected: it came from another site.', 'csrf'));
   if (!SAFE.has(req.method)) {
     const limited = limiters.mutations.limited(resolved.user.id, limitOf(ctx, 'changesPer15Minutes'));
     if (limited) return next(new HttpError(429, 'Too many changes in a short period. Try again later.', 'mutation_throttled', { retryAfter: limited.retryAfter }));

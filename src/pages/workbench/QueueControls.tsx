@@ -1,6 +1,7 @@
-import { Bookmark, ClipboardCopy, Filter, Search, Trash2, X } from 'lucide-react';
+import { Bookmark, ChevronDown, ClipboardCopy, Filter, Search, Trash2, UserRoundPlus, X } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui/primitives';
 import { BULK_WORK_LIMIT } from '../../../shared/bulkWork';
+import { AssignMenu } from './AssignMenu';
 import { DEFAULT_QUERY, PROCEDURE_FILTER, STATES } from './queue';
 import type { Queue } from './useQueue';
 
@@ -74,12 +75,20 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
   );
 }
 
-export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete }:
-  Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected'> & { onDelete?: () => void }) {
+export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete, canAssign, assign }:
+  Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected' | 'canAssign' | 'assign'> & { onDelete?: () => void }) {
+  const chosen = rows.filter((row) => selected.has(row.id));
+  // Assigning the selection in two clicks: offered when every chosen case is one the reader may assign.
+  const assignable = chosen.length > 0 && chosen.length <= BULK_WORK_LIMIT && chosen.every((row) => canAssign(row));
   return (
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
       <span className="text-sm font-medium text-ink">{selected.size} selected</span>
-      <Button variant="primary" onClick={() => { setBulkItems(rows.filter((row) => selected.has(row.id)).map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
+      {assignable && (
+        <AssignMenu ids={chosen.map((row) => row.id)} heading={`Assign ${chosen.length === 1 ? 'this case' : `these ${chosen.length} cases`} to`} onAssign={(person) => assign(chosen, person, true)}>
+          <Button variant="primary"><UserRoundPlus className="h-4 w-4" aria-hidden />Assign to<ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden /></Button>
+        </AssignMenu>
+      )}
+      <Button variant={assignable ? 'default' : 'primary'} onClick={() => { setBulkItems(chosen.map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
       <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
       {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
       <Button variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" />Clear</Button>

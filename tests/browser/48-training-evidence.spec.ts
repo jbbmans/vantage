@@ -11,6 +11,10 @@ import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, logout, registerAs,
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+// The first test failed 2 of 24 runs on code nobody changed (17 December audit, C3); the cause is not found yet. Until
+// it is, the tests here get one retry, so the flake cannot hold back a good deploy, while a second failure in a row
+// still fails the run. Every other spec runs once.
+test.describe.configure({ retries: 1 });
 
 const H = { 'x-vantage-client': '1' };
 // View unit, Open member records and Manage members, without View shared records (shared/permissions.ts).

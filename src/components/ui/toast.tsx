@@ -1,20 +1,42 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-interface Toast { id: number; kind: 'success' | 'error' | 'info'; message: string; action?: { label: string; onClick: () => void } }
-interface ToastApi { success: (m: string, action?: Toast['action']) => void; error: (m: string, action?: Toast['action']) => void; info: (m: string, action?: Toast['action']) => void }
+/** Something a notice offers to do about what it says: Undo, or the step that usually follows. */
+export interface ToastAction { label: string; onClick: () => void }
+interface Toast { id: number; kind: 'success' | 'error' | 'info'; message: string; actions: ToastAction[] }
+type Tell = (message: string, action?: ToastAction | ToastAction[]) => void;
+interface ToastApi { success: Tell; error: Tell; info: Tell }
 const Ctx = createContext<ToastApi>({ success: () => {}, error: () => {}, info: () => {} });
 export const useToast = () => useContext(Ctx);
+
+/**
+ * How long a notice stays. One that offers something to do stays long enough to be read and reached for, and its time
+ * stops while the pointer or the keyboard is on it.
+ */
+const lifeOf = (t: Pick<Toast, 'kind' | 'actions'>) => (t.actions.length ? 10_000 : t.kind === 'error' ? 7000 : 3800);
+/** A notice that offers something to do is not pushed off by the notices that follow. At most this many of them stay. */
+const OFFERS_KEPT = 2;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const counter = useRef(0);
-  const push = useCallback((kind: Toast['kind'], message: string, action?: Toast['action']) => {
-    const id = ++counter.current;
-    setToasts((t) => [...t.slice(-1), { id, kind, message, action }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 7000 : action ? 6000 : 3800);
-  }, []);
+  const timers = useRef(new Map<number, number>());
+  const hold = useCallback((id: number) => { window.clearTimeout(timers.current.get(id)); timers.current.delete(id); }, []);
+  const drop = useCallback((id: number) => { hold(id); setToasts((t) => t.filter((x) => x.id !== id)); }, [hold]);
+  const arm = useCallback((t: Toast) => { hold(t.id); timers.current.set(t.id, window.setTimeout(() => drop(t.id), lifeOf(t))); }, [hold, drop]);
+  useEffect(() => { const running = timers.current; return () => { for (const timer of running.values()) window.clearTimeout(timer); }; }, []);
+
+  const push = useCallback((kind: Toast['kind'], message: string, action?: ToastAction | ToastAction[]) => {
+    const toast: Toast = { id: ++counter.current, kind, message, actions: action ? [action].flat() : [] };
+    // The newest notice takes the place of the last plain one. One that offers an Undo stays until its own time is up.
+    setToasts((t) => {
+      const offers = t.filter((x) => x.actions.length);
+      const kept = toast.actions.length ? OFFERS_KEPT - 1 : OFFERS_KEPT;
+      return [...offers.slice(offers.length - kept), toast];
+    });
+    arm(toast);
+  }, [arm]);
   const api = useMemo<ToastApi>(() => ({ success: (m, a) => push('success', m, a), error: (m, a) => push('error', m, a), info: (m, a) => push('info', m, a) }), [push]);
   return (
     <Ctx.Provider value={api}>
@@ -24,11 +46,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => {
           const Icon = t.kind === 'success' ? CheckCircle2 : t.kind === 'error' ? AlertCircle : Info;
           return (
-            <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl bg-surface px-3.5 py-3 text-sm shadow-pop animate-scale-in">
+            <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} onMouseEnter={() => hold(t.id)} onMouseLeave={() => arm(t)} onFocus={() => hold(t.id)} onBlur={() => arm(t)}
+              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl bg-surface px-3.5 py-3 text-sm shadow-pop animate-scale-in">
               <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-lg', t.kind === 'success' && 'bg-good/10 text-good', t.kind === 'error' && 'bg-bad/10 text-bad', t.kind === 'info' && 'bg-info/10 text-info')}><Icon className="h-3.5 w-3.5" /></span>
               <span className="min-w-0 flex-1 pt-0.5 leading-snug text-ink">{t.message}</span>
-              {t.action && <button type="button" onClick={() => { t.action!.onClick(); setToasts((x) => x.filter((y) => y.id !== t.id)); }} className="shrink-0 text-xs font-semibold text-accent hover:underline">{t.action.label}</button>}
-              <button type="button" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} className="shrink-0 rounded p-0.5 text-ink-3 hover:text-ink" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
+              {t.actions.map((a) => (
+                <button key={a.label} type="button" onClick={() => { a.onClick(); drop(t.id); }} className="-my-0.5 shrink-0 rounded px-1 py-1 text-xs font-semibold text-accent hover:underline">{a.label}</button>
+              ))}
+              <button type="button" onClick={() => drop(t.id)} className="-my-0.5 shrink-0 rounded p-[5px] text-ink-3 hover:text-ink" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
             </div>
           );
         })}

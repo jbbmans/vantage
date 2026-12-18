@@ -76,7 +76,7 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-deep/45 backdrop-blur-[3px] animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-deep/50" />
         <DialogPrimitive.Content aria-describedby=""
           onCloseAutoFocus={(e) => { if (handsOff.current) { handsOff.current = false; e.preventDefault(); return; } if (!leaving.current) return; leaving.current = false; e.preventDefault(); document.getElementById('main')?.focus({ preventScroll: true }); }}
           className="fixed left-1/2 top-[12vh] z-50 w-[calc(100vw-1.5rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-2xl bg-surface shadow-modal animate-popover-in focus:outline-none">

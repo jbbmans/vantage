@@ -8,17 +8,21 @@ import { SheetStep } from './importWizard/SheetStep';
 import { MappingStep } from './importWizard/MappingStep';
 import { PreviewStep } from './importWizard/PreviewStep';
 import { DoneStep } from './importWizard/DoneStep';
+import { ReadAlone } from './importWizard/ReadAlone';
+import { ScanNotice } from './importWizard/ScanNotice';
 
 export { ScanNotice } from './importWizard/ScanNotice';
 export { SamplePreview } from './importWizard/SamplePreview';
 
-export default function ImportWizard({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+export default function ImportWizard({ onClose, onImported, file }: { onClose: () => void; onImported: () => void; /** A file already in hand, dropped on the queue. */ file?: File | null }) {
   const {
     identity, fileInput, step, setStep, busy, source, inspection, setSheetName, headerRow, setHeaderRow, keyColumn, setKeyColumn, keyColumn2, setKeyColumn2,
-    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run,
-  } = useImportWizard();
+    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run, readAlone, again,
+  } = useImportWizard(file);
 
   const changes = (preview?.will_insert.length ?? 0) + (preview?.will_update.length ?? 0);
+  const unit = postable.find((m) => m.unit_id === unitId);
+  const forWhom = unit ? unit.unit_short || unit.unit_name : null;
   const titles: Record<Step, string> = {
     file: 'Import work from a spreadsheet',
     sheet: 'Which sheet, and where do the headings sit?',
@@ -43,7 +47,7 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
         : <Button variant="primary" onClick={onImported}>Open the queue</Button>
       }
     >
-      {step === 'file' && <FileStep postable={postable} unitId={unitId} setUnitId={setUnitId} fileInput={fileInput} busy={busy} pick={pick} identity={identity} takeSample={takeSample} />}
+      {step === 'file' && <FileStep postable={postable} unitId={unitId} setUnitId={setUnitId} fileInput={fileInput} busy={busy} pick={pick} identity={identity} takeSample={takeSample} source={source} again={again} />}
 
       {step === 'sheet' && inspection && <SheetStep source={source} inspection={inspection} sheet={sheet} headerError={headerError} setSheetName={setSheetName} headerRow={headerRow} setHeaderRow={setHeaderRow} />}
 
@@ -52,6 +56,8 @@ export default function ImportWizard({ onClose, onImported }: { onClose: () => v
           setMapping={setMapping} sheet={sheet} headerRow={headerRow} procedure={procedure} setProcedure={setProcedure} /></div>
       )}
 
+      {/* A file read without asking skipped the step that says whether it was scanned, so that is said here. */}
+      {step === 'preview' && preview && readAlone && <><div className="mb-3"><ScanNotice source={source} /></div><ReadAlone headers={headers} mapping={mapping} keyColumn={keyColumn} forWhom={forWhom} change={() => setStep('sheet')} changeWho={() => setStep('file')} /></>}
       {step === 'preview' && preview && <PreviewStep preview={preview} />}
 
       {step === 'done' && job && <DoneStep job={job} />}

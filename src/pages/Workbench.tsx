@@ -5,7 +5,7 @@ import { Button, Input, EmptyState, Skeleton } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { PageShell } from '@/components/common';
-import ImportWizard from '@/components/ImportWizard';
+import { QueueImport } from './workbench/QueueImport';
 import BulkWorkDialog from '@/components/BulkWorkDialog';
 import { useItemThreadCount, useItemThreads, useThreadChoices, invalidateCorrespondence } from '@/lib/queries';
 import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence';
@@ -13,7 +13,7 @@ import * as api from '@/lib/api';
 import { formatNumber } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/telemetry';
-import { DEFAULT_QUERY, ROW_HEIGHT, WINDOW_OVERSCAN, type Query } from './workbench/queue';
+import { DEFAULT_QUERY, WINDOW_OVERSCAN, type Query } from './workbench/queue';
 import { useQueueQuery, useQueueRows } from './workbench/useQueue';
 import { QueueFilters, QueueToolbar, SelectionBar, WhoseWork } from './workbench/QueueControls';
 import { QueueCards } from './workbench/QueueCards';
@@ -22,6 +22,7 @@ import { QueuePager } from './workbench/QueuePager';
 import { QueueTable } from './workbench/QueueTable';
 import { SaveViewDialog } from './workbench/SaveViewDialog';
 import { DeletedDialog } from './workbench/DeletedDialog';
+import { ClearQueueDialog } from './workbench/ClearQueueDialog';
 import { QueuePreview } from './workbench/QueuePreview';
 
 export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
@@ -33,7 +34,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   } = queue;
   const {
     selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
-    toggleSelected, copySelection, claim, release, done, canClaim, canResolve, busyIds, canDelete, remove, removeMany, onRowsKey,
+    toggleSelected, copySelection, claim, release, done, canClaim, canResolve, busyIds, canDelete, remove, removeMany, onRowsKey, canAssign, assign,
   } = useQueueRows(queue);
   // Deleting: one row, the selection, or every case in the queue, each restorable from Deleted for 30 days.
   const [deletedOpen, setDeletedOpen] = useState(false);
@@ -41,12 +42,13 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const stale = list.isPlaceholderData || search !== query.q;
-  const tools = { identity, claim, release, done, canClaim, canResolve, canDelete, remove, busyIds, preview: setPreviewId, stale };
+  const tools = { identity, claim, release, done, canClaim, canResolve, canDelete, remove, busyIds, canAssign, assign, preview: setPreviewId, stale };
   const filtered = Boolean(query.q || query.state || query.claimed || query.unit_id || query.overdue || query.procedure || !query.active);
   const canClear = !filtered && !stale && !list.isError && !selected.size && rows.some((row) => canDelete(row));
 
-  const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - WINDOW_OVERSCAN);
-  const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT) + WINDOW_OVERSCAN * 2;
+  const { rowHeight, compact, setCompact } = queue;
+  const first = Math.max(0, Math.floor(scrollTop / rowHeight) - WINDOW_OVERSCAN);
+  const visibleCount = Math.ceil(viewportHeight / rowHeight) + WINDOW_OVERSCAN * 2;
   const windowed = rows.slice(first, first + visibleCount);
   const below = Math.max(0, rows.length - first - windowed.length);
 
@@ -96,7 +98,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       embedded={embedded}
       eyebrow="Work"
       title="Queue"
-      lede={list.isError ? 'The queue could not be refreshed.' : list.isPending ? 'Loading the queue.' : total ? `${formatNumber(total)} ${total === 1 ? 'item' : 'items'} in this view. ${heldByMe ? `You hold ${formatNumber(heldByMe)}.` : 'You hold none of them.'}` : 'Nothing in this view.'}
+      lede={list.isError ? 'The queue could not be refreshed.' : list.isPending ? 'Loading the queue.' : total ? `${formatNumber(total)} ${total === 1 ? 'item' : 'items'} in this view. ${heldByMe ? `You hold ${formatNumber(heldByMe)}.` : 'You hold none of them. Claim a row to take it, then open it to work it.'}` : 'Nothing in this view.'}
       actions={<>
         <Button onClick={() => setImporting(true)} data-tutorial="import-work"><Upload className="h-4 w-4" />Import work</Button>
         <Button onClick={refresh} aria-label="Refresh the queue"><RefreshCw className={cn('h-4 w-4', list.isFetching && 'animate-spin')} />Refresh</Button>
@@ -116,7 +118,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       {showFilters && <QueueFilters query={query} setQuery={setQuery} identity={identity} setSearch={setSearch} setActiveViewId={setActiveViewId} />}
 
       {!stale && !list.isError && selected.size > 0 && (
-        <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection}
+        <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection} canAssign={canAssign} assign={assign}
           setSelected={setSelected} onDelete={rows.some((row) => selected.has(row.id) && canDelete(row)) ? () => removeMany([...selected]) : undefined} />
       )}
 
@@ -145,14 +147,19 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
           {wide && (
             <QueueTable scroller={scroller} head={head} list={list} onRowsKey={onRowsKey} setScrollTop={setScrollTop}
               total={total} query={query} sortBy={sortBy} first={first} windowed={windowed} below={below} cursor={cursor} selected={selected}
-              identity={identity} setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} tools={tools} />
+              setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} tools={tools} rowHeight={rowHeight} />
+          )}
+          {wide && (
+            <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+              <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} />Compact rows: one line each, more rows on the screen
+            </label>
           )}
           <QueuePager prevPage={prevPage} nextPage={nextPage} list={list} query={query} setQuery={setQuery} rows={rows} total={total}
             keysOn={keysOn} paging={paging} setPaging={setPaging} />
         </>
       )}
 
-      {importing && <ImportWizard onClose={() => setImporting(false)} onImported={() => { setImporting(false); refresh(); }} />}
+      <QueueImport importing={importing} setImporting={setImporting} refresh={refresh} />
       {bulkOpen && <BulkWorkDialog items={bulkItems} onClose={() => setBulkOpen(false)} onApplied={(result) => {
         setSelected(new Set(result.results.filter((row) => !row.ok).map((row) => row.id)));
         refresh();
@@ -164,12 +171,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
         onConfirm={deleteActiveView}
       />
 
-      <ConfirmDialog
-        open={clearing} onOpenChange={setClearing} confirmLabel="Delete them"
-        title="Delete every case in the queue?"
-        body="This deletes every case you can delete, including closed cases and cases on other pages. You can restore them from Deleted for 30 days."
-        onConfirm={() => removeMany('all')}
-      />
+      {clearing && <ClearQueueDialog onClose={() => setClearing(false)} onConfirm={() => removeMany('all')} />}
       {deletedOpen && <DeletedDialog onClose={() => setDeletedOpen(false)} onRestored={refresh} />}
       {previewId && <QueuePreview id={previewId} onClose={() => setPreviewId(null)} onOpen={(id) => { setPreviewId(null); openItem(id); }} />}
 

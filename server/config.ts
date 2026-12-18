@@ -125,6 +125,12 @@ export interface OperationsConfig {
    */
   upgradeCopies: { dir: string | null; keep: number };
   /**
+   * Backups the service takes on its own schedule, each by scripts/backup.ts so each is checked and recorded as one
+   * taken by hand is: the directory they go in (VANTAGE_BACKUP_DIR; none, and no schedule, when it is not set), how
+   * often (VANTAGE_BACKUP_EVERY_HOURS, 24 by default) and how many stay there, newest first (VANTAGE_BACKUPS_KEPT, 7).
+   */
+  scheduledBackups: { dir: string; everyHours: number; keep: number } | null;
+  /**
    * How often the scheduled upkeep checks the database for damage, refreshes stale query statistics and empties the
    * write-ahead log (ADR-0042): it runs on the first hourly tick after this many hours (VANTAGE_DB_UPKEEP_HOURS, 24 by
    * default, 1 to 168).
@@ -524,6 +530,7 @@ export function loadConfig(env = process.env): AppConfig {
   const databasePath = dbPath === ':memory:' || isAbsolute(dbPath) ? dbPath : resolve(ROOT, dbPath);
   const lineage = (env.VANTAGE_LINEAGE_FILE || '').trim();
   const upgradeCopyDir = (env.VANTAGE_UPGRADE_COPY_DIR || '').trim();
+  const backupDir = (env.VANTAGE_BACKUP_DIR || '').trim();
   const emailProvider = (env.VANTAGE_EMAIL_PROVIDER || 'none') as AppConfig['email']['provider'];
   if (!['none', 'resend', 'smtp', 'direct', 'memory'].includes(emailProvider)) throw new Error('VANTAGE_EMAIL_PROVIDER must be none, direct, resend, or smtp.');
   if (emailProvider === 'direct' && production && !/@[a-z0-9-]+(\.[a-z0-9-]+)+>?\s*$/i.test(env.VANTAGE_EMAIL_FROM || '')) throw new Error('Direct email needs VANTAGE_EMAIL_FROM on your own domain, such as "Vantage <no-reply@example.com>".');
@@ -686,6 +693,9 @@ export function loadConfig(env = process.env): AppConfig {
         dir: upgradeCopyDir ? (isAbsolute(upgradeCopyDir) ? upgradeCopyDir : resolve(ROOT, upgradeCopyDir)) : null,
         keep: envInt(env, 'VANTAGE_UPGRADE_COPIES_KEPT', 3, 1, 20),
       },
+      scheduledBackups: backupDir && databasePath !== ':memory:'
+        ? { dir: isAbsolute(backupDir) ? backupDir : resolve(ROOT, backupDir), everyHours: envInt(env, 'VANTAGE_BACKUP_EVERY_HOURS', 24, 1, 168), keep: envInt(env, 'VANTAGE_BACKUPS_KEPT', 7, 1, 60) }
+        : null,
       upkeepHours: envInt(env, 'VANTAGE_DB_UPKEEP_HOURS', 24, 1, 168),
     },
   };

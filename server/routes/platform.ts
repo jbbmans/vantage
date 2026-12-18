@@ -24,6 +24,7 @@ import { databaseSize } from '../db/size.ts';
 import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
+import { todayOf } from '../lib/zone.ts';
 import { testMessage } from '../services/mailMessages.ts';
 import { checkRecords, dnsHostOf, domainOf, heloName, lastPath, probePath, requiredRecords } from '../services/directMail.ts';
 import type { AppContext, SessionUser } from '../context.ts';
@@ -935,7 +936,7 @@ platformRouter.get('/audit/export', requirePlatform('platform.audit'), wrap(asyn
       // rowsToCsv writes a cell a spreadsheet would run as a formula as text, as every other export does.
       const rows = await drawAuditFile(req.ctx, PLATFORM_TRAIL, q, spool, { format, columns: AUDIT_CSV_COLUMNS, head: { exportedAt: now(), filter: q } });
       return {
-        filename: `vantage-platform-audit-${now().slice(0, 10)}.${format}`,
+        filename: `vantage-platform-audit-${todayOf(req.ctx, req.user)}.${format}`,
         contentType: format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'platform_audit_exported', entity: 'audit_log', detail: `${rows} rows as ${format}${filter ? `; ${filter}` : ''}`, ip: ip(req) }),
       };
@@ -1105,7 +1106,7 @@ platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req,
     draw: async (spool) => {
       await drawInstanceArchive(req.ctx, spool);
       return {
-        filename: `vantage-instance-${now().slice(0, 10)}.json`, contentType: 'application/json; charset=utf-8',
+        filename: `vantage-instance-${todayOf(req.ctx, req.user)}.json`, contentType: 'application/json; charset=utf-8',
         audit: () => audit(req.ctx, { actor_id: req.user.id, action: 'instance_export', entity: 'platform', ip: ip(req) }),
         sent: announce,
       };

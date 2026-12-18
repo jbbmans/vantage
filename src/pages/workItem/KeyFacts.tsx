@@ -3,6 +3,7 @@ import { ArrowRight, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { Button, Switch } from '@/components/ui/primitives';
 import { personName } from '@/components/work';
+import { cn } from '@/lib/utils';
 import { NO_VALUE } from '../../../shared/metrics';
 import type { WorkItemDetail } from '../../../shared/caseView';
 
@@ -23,12 +24,34 @@ export function useCaseView(): [boolean, (on: boolean) => void] {
   return [extended, setExtended];
 }
 
+const EXTENDED_ADDS = 'Adds the history, diagnosis, discussion and everything else on this case.';
+
+/** The switch for the whole case, small enough to sit in the case's heading, where it is always in reach and takes no room from the work. */
 export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolean; setExtended: (on: boolean) => void }) {
   return (
-    <div className="card mb-5 px-4 py-1">
-      <Switch checked={extended} onChange={setExtended} label="Extended view" description="Adds the history, diagnosis, discussion and everything else on this case." />
+    <div title={EXTENDED_ADDS} className="-my-2 shrink-0">
+      <Switch checked={extended} onChange={setExtended} label={<span className="text-sm font-normal text-ink-2">Extended view</span>} />
     </div>
   );
+}
+
+/** Where the history would be on the short view: one line saying it is one click away, for whoever scrolled down looking for it. */
+export function ShortViewNote({ setExtended }: { setExtended: (on: boolean) => void }) {
+  return (
+    <p className="text-sm text-ink-3">
+      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>Show the history, diagnosis and discussion</button>
+    </p>
+  );
+}
+
+/** Copies the case's document number, for pasting into the system it is looked up in. */
+export function CopyReference({ reference }: { reference: string }) {
+  const toast = useToast();
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(reference); toast.success('Document number copied.'); }
+    catch { toast.error('Copy the document number by selecting it. Clipboard access is unavailable.'); }
+  };
+  return <Button size="xs" variant="ghost" aria-label="Copy document number" onClick={copy}>Copy</Button>;
 }
 
 /** What to do now, in one line: the procedure's next step, or the plain next move on a case without one. */
@@ -52,34 +75,33 @@ export function doThisNext(detail: WorkItemDetail, me: string | undefined): { ti
   return { title: 'Work it, then press Done', detail: 'Add a note of what you found or did, so the next person knows.' };
 }
 
-/** The case at a glance: what to do next, where it came from, and the whole row of the sheet it came from. */
-export function CaseKeyFacts({ detail, me }: { detail: WorkItemDetail; me: string | undefined }) {
+/**
+ * The case at a glance: what to do next, where it came from, and the whole row of the sheet it came from. The case page
+ * leaves out `next` while a step's own form is on screen saying the same, and `copy` because its heading has the button.
+ */
+export function CaseKeyFacts({ detail, me, next: showNext = true, copy = true, className = 'mb-5' }: { detail: WorkItemDetail; me: string | undefined; next?: boolean; copy?: boolean; className?: string }) {
   const { item, case: c, source } = detail;
   const next = doThisNext(detail, me);
-  const toast = useToast();
   const reference = item.reference || item.natural_key;
-  const copy = async () => {
-    if (!reference) return;
-    try { await navigator.clipboard.writeText(reference); toast.success('Document number copied.'); }
-    catch { toast.error('Copy the document number by selecting it. Clipboard access is unavailable.'); }
-  };
   const row = Object.entries(item.data || {}).filter(([k]) => k.trim() !== '');
   return (
-    <section className="card mb-5 overflow-hidden" aria-label="Key facts">
-      <div className="flex items-start gap-3 bg-accent-soft/50 px-5 py-4">
-        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"><ArrowRight className="h-4 w-4" aria-hidden /></span>
-        <div className="min-w-0">
-          <p className="eyebrow text-accent">Do this next</p>
-          <p className="mt-0.5 font-semibold text-ink">{next.title}</p>
-          {next.detail && <p className="mt-0.5 text-sm text-ink-2">{next.detail}</p>}
+    <section className={cn('card overflow-hidden', className)} aria-label="Key facts">
+      {showNext && (
+        <div className="flex items-start gap-3 border-b border-line bg-accent-soft/50 px-5 py-4">
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"><ArrowRight className="h-4 w-4" aria-hidden /></span>
+          <div className="min-w-0">
+            <p className="eyebrow text-accent">Do this next</p>
+            <p className="mt-0.5 font-semibold text-ink">{next.title}</p>
+            {next.detail && <p className="mt-0.5 text-sm text-ink-2">{next.detail}</p>}
+          </div>
         </div>
-      </div>
-      <dl className="grid grid-cols-2 gap-x-5 gap-y-2 border-t border-line px-5 py-3 text-sm sm:grid-cols-3">
+      )}
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-2 px-5 py-3 text-sm sm:grid-cols-3">
         <div className="col-span-2 min-w-0 sm:col-span-1">
           <dt className="text-2xs text-ink-3">Document</dt>
           <dd className="fig flex flex-wrap items-center gap-1 text-ink">
             <span className="break-all">{reference || NO_VALUE}</span>
-            {reference && <Button size="xs" variant="ghost" aria-label="Copy document number" onClick={copy}>Copy</Button>}
+            {reference && copy && <CopyReference reference={reference} />}
           </dd>
         </div>
         <div className="min-w-0"><dt className="text-2xs text-ink-3">Procedure</dt><dd className="truncate text-ink">{c.procedure ? c.procedure.short : 'None'}</dd></div>
