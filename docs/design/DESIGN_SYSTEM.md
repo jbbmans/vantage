@@ -93,9 +93,15 @@ Corners are soft: 4 / 6 / 6 / 8 / 10 / 12 / 14px (`rounded-sm` … `rounded-3xl`
 4px; `rounded-full` stays for dots and avatars. Cards have a hairline edge rather than a soft shadow, buttons are flat,
 and tags are flat fills in their tone with no outline. Inner elements use a smaller radius than their container.
 
-Motion uses one curve, `--ease-spring: cubic-bezier(.32,.72,0,1)`, and animates transform and opacity
-only. Pages rise in (`page-in`), sections stagger (`section-in`), menus pop (`pop-in`), drawers slide.
-`prefers-reduced-motion` turns all of it off. The public page has no reveal motion: everything is
+Motion answers the hand and nothing else. Inside the application nothing arrives: a page, its sections, its lists,
+its bars and its figures are drawn where they stand, at once, and no dialog blurs what is behind it. Entrance motion
+(pages rising in, sections and list rows staggering, figures counting up, a shimmer across placeholders) was removed
+on 2026-12-17 after it was measured in a browser drawing without graphics acceleration, as a locked-down or remote
+work computer may: five page changes drew 206 frames with it and 19 without, and a blurred backdrop made each frame of
+typing in a dialog cost about seven times as much. What still moves is small and short: a hover, a press, a menu
+(`pop-in`), a dialog or drawer opening (under a quarter of a second), a tick. Do not add an entrance animation, an
+animation that repeats while something loads, or `backdrop-filter` to anything in the application.
+`prefers-reduced-motion` turns the rest off. The public page has no reveal motion: everything is
 there at rest (asserted by `20-public-site.spec.ts`). What moves there is decoration inside its sample screens, which
 are inert and hidden from assistive technology, and it stops under `prefers-reduced-motion` too (ADR-0063).
 

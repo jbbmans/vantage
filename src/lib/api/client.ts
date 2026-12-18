@@ -71,7 +71,16 @@ function sessionEnded(sentWith: string | null | undefined) {
   const current = signedInMarker();
   if (current && sentWith !== undefined && current !== sentWith) { markSignedIn(); return; }
   markSignedOut();
-  window.dispatchEvent(new CustomEvent('vantage:signed-out'));
+  announceSignedOut('ended');
+}
+
+/**
+ * Why this browser is signed out: the person chose to, or the session was ended for them (the idle limit ran out, or
+ * the server ended it). Someone signed out for them is put back on their page when they sign in again (returnTo.ts).
+ */
+export type SignedOutWhy = 'chosen' | 'ended';
+export function announceSignedOut(why: SignedOutWhy) {
+  window.dispatchEvent(new CustomEvent<SignedOutWhy>('vantage:signed-out', { detail: why }));
 }
 
 /**

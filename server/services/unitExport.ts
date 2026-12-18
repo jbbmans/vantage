@@ -2,6 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { PERMISSIONS, can, membersAcross, type Scope } from '../authz/scope.ts';
 import { forbidden, notFound } from '../lib/errors.ts';
 import { now } from '../lib/ids.ts';
+import { todayOf } from '../lib/zone.ts';
 import { nextTurn } from '../lib/spool.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import { audit } from './audit.ts';
@@ -76,7 +77,7 @@ export function unitExport(ctx: AppContext, user: SessionUser, scope: Scope, uni
       }
       await spool.write('}');
       return {
-        filename: `vantage-${unitId}-${range ? `${range.from}-to-${range.to}` : now().slice(0, 10)}.json`,
+        filename: `vantage-${unitId}-${range ? `${range.from}-to-${range.to}` : todayOf(ctx, user)}.json`,
         contentType: 'application/json; charset=utf-8',
         stillHeld: (after) => {
           const still = unitsExported(ctx, after.scope, unitId);

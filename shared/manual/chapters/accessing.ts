@@ -37,7 +37,7 @@ export const ACCESSING: ManualChapter = {
       points: [
         'Passwords are 15 characters or more and may be up to 256. Vantage refuses a password that is common or predictable, such as a word like "password" or "semperfi" with numbers added, or the same phrase typed twice.',
         'Three wrong passwords or codes in a row pause the account for 15 minutes by default. The message gives the time the pause ends. A passkey, a CAC or a password reset link still signs you in while it lasts.',
-        'A session ends after 15 minutes without use, and 12 hours after sign-in however busy it is. These are the defaults; your deployment may set shorter limits. Before an idle session ends, Vantage shows a countdown with a **Stay signed in** button.',
+        'A session ends after 15 minutes without use, and 12 hours after sign-in however busy it is. These are the defaults; your deployment may set shorter limits. Typing, clicking, scrolling and tapping count as use, so writing a long entry does not end the session. A page left open with nobody at it does. Before an idle session ends, Vantage shows a countdown with a **Stay signed in** button.',
       ],
       workflows: [
         {
@@ -307,8 +307,8 @@ export const ACCESSING: ManualChapter = {
           when: 'You have an account but are not yet in your unit, or you are moving to another section that uses join codes.',
           needs: ['The join code: ten letters and numbers in two groups of five, such as `ABCDE-FGHJK`.'],
           steps: [
-            { text: 'Open **Settings → Profile**.' },
-            { text: 'In **Join with a code**, enter the code in the box and select **Continue**.' },
+            { text: 'While you are in no unit, **Today** shows **Join your unit** first. Otherwise open **Settings → Profile**.' },
+            { text: 'Enter the code in the box and select **Continue**.' },
             { text: 'Read the confirmation, which names the unit, then select **Join**.' },
           ],
           result: 'The unit is listed under **Units** in Settings → Profile. Its leaders see what you share with the unit; entries you keep private stay private.',

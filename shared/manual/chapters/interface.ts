@@ -54,10 +54,10 @@ export const INTERFACE: ManualChapter = {
         caption: 'The panels of Today',
         columns: ['Panel', 'What it shows'],
         rows: [
-          ['Needs you', 'What is overdue, what you are asked, what is due soon, what you hold, then what you started. Always first in the main column.'],
+          ['Needs you', 'What is overdue, what you are asked, what is due soon, what you hold, then what you started. Always first in the main column. A task is checked off with its circle, and a case that follows no procedure has Done on its row.'],
           ['Section figures', 'For leaders: the figures of the section in view.'],
           ['Waiting on someone else', 'What you asked of others, and work that waits on them.'],
-          ['Open to claim', 'Unassigned work in your units.'],
+          ['Open to claim', 'Unassigned work in your units, each with Claim on its row.'],
           ['Since you last looked', 'What changed on your records and work.'],
           ['Your record and development', 'Your figures, goals and next career step.'],
           ['Pick up where you left off', 'What you were working on last.'],
@@ -123,7 +123,7 @@ export const INTERFACE: ManualChapter = {
       id: 'messages',
       title: 'Messages and status',
       paragraphs: [
-        'Vantage confirms each change with a short message at the bottom of the screen, such as **Today saved.**, and says plainly when something did not work and what to do next. A change that cannot be undone, such as deleting a record, first asks you to confirm it in a dialog that names what will happen.',
+        'Vantage confirms each change with a short message at the bottom of the screen, such as **Today saved.**, and says plainly when something did not work and what to do next. Where a change can be taken back, such as a case marked done, a claim, a task checked off or a deleted case, the message offers **Undo** for about ten seconds and stays while the pointer rests on it. A change that cannot be undone, such as deleting a record, first asks you to confirm it in a dialog that names what will happen. Deleting every case in the queue asks too: the dialog says how many cases go and whose open work is among them, and each of those people is told.',
         'When a panel cannot load, it says so in its own space and offers **Try again**; the rest of the page keeps working. When the connection drops, the top bar shows **Offline** and new entries wait on your device until the connection returns.',
         'When a new version of Vantage is installed while you are working, a bar says **A new version of Vantage is ready.** Select **Reload** when you reach a good stopping point; anything you have saved is kept.',
       ],

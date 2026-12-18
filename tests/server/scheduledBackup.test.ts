@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadConfig } from '../../server/config.ts';
+import { backupHistory } from '../../server/services/backupLog.ts';
+import { newestScheduledBackup, pruneScheduledBackups, takeScheduledBackup } from '../../server/services/scheduledBackup.ts';
+import { scheduledJobs } from '../../server/app.ts';
+import { startApp } from './helpers.ts';
+
+/**
+ * Backups on the service's own schedule (H7 of the 17 December audit). Each is taken by scripts/backup.ts, so it is
+ * checked and recorded as one taken by hand is; one is taken only when the newest is as old as the schedule; and only
+ * the service's own copies beyond the number kept are removed.
+ */
+
+const configFor = (env: Record<string, string>) => loadConfig({ ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: '/tmp/x.db', VANTAGE_SECRET: 'test-secret-test-secret-test-secret-1234', ...env } as NodeJS.ProcessEnv);
+
+test('the schedule is off until VANTAGE_BACKUP_DIR names a place, and then reads its own numbers', () => {
+  assert.equal(configFor({}).operations.scheduledBackups, null);
+  assert.equal(configFor({ VANTAGE_DB: ':memory:', VANTAGE_BACKUP_DIR: '/var/data/backups' }).operations.scheduledBackups, null, 'nothing to back up in memory');
+  assert.deepEqual(configFor({ VANTAGE_BACKUP_DIR: '/var/data/backups' }).operations.scheduledBackups, { dir: '/var/data/backups', everyHours: 24, keep: 7 });
+  assert.deepEqual(configFor({ VANTAGE_BACKUP_DIR: '/var/data/backups', VANTAGE_BACKUP_EVERY_HOURS: '6', VANTAGE_BACKUPS_KEPT: '14' }).operations.scheduledBackups, { dir: '/var/data/backups', everyHours: 6, keep: 14 });
+});
+
+test('a scheduled backup is taken, checked and recorded, is not taken again before it is due, and the oldest go past the number kept', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-scheduled-'));
+  const backups = join(dir, 'backups');
+  const app = await startApp({ VANTAGE_DB: join(dir, 'vantage.db'), VANTAGE_BACKUP_DIR: backups, VANTAGE_BACKUPS_KEPT: '2' });
+  try {
+    await app.setupOperator();
+    // The job is not armed in a test process; the service arms it everywhere else.
+    assert.ok(!scheduledJobs(app.ctx).some((j) => j.name === 'scheduled_backup'));
+
+    const first = await takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'));
+    assert.match(first, /^Backed up to .*vantage-scheduled-20261218T020000Z\.db, checked and recorded\.$/);
+    assert.ok(existsSync(join(backups, 'vantage-scheduled-20261218T020000Z.db.sha256')), 'its SHA-256 is kept beside it');
+    assert.equal(backupHistory(app.ctx.db).at(-1)?.method, 'server', 'recorded as a server backup');
+
+    assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-18T20:00:00Z')), /^Not due/);
+    // A day later, less the few minutes an hourly look may fall short, it is due.
+    assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-19T01:55:00Z')), /^Backed up/);
+    // Someone else's file in the same directory is never counted or removed.
+    writeFileSync(join(backups, 'by-hand.db'), 'kept');
+    const third = await takeScheduledBackup(app.ctx, new Date('2026-12-20T02:00:00Z'));
+    assert.match(third, /1 older scheduled copy removed/);
+    assert.deepEqual(readdirSync(backups).filter((n) => n.endsWith('.db')).sort(), ['by-hand.db', 'vantage-scheduled-20261219T015500Z.db', 'vantage-scheduled-20261220T020000Z.db']);
+    assert.equal(newestScheduledBackup(backups)?.name, 'vantage-scheduled-20261220T020000Z.db');
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a backup that cannot be written fails the run and leaves the copies already there', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-scheduled-'));
+  // A file where the directory should be: the copy cannot be made.
+  writeFileSync(join(dir, 'blocked'), 'not a directory');
+  const app = await startApp({ VANTAGE_DB: join(dir, 'vantage.db'), VANTAGE_BACKUP_DIR: join(dir, 'blocked', 'backups') });
+  try {
+    await app.setupOperator();
+    await assert.rejects(takeScheduledBackup(app.ctx), /The scheduled backup failed/);
+    mkdirSync(join(dir, 'kept'));
+    writeFileSync(join(dir, 'kept', 'vantage-scheduled-20261201T000000Z.db'), 'x');
+    assert.equal(pruneScheduledBackups(join(dir, 'kept'), 1), 0, 'one copy and one kept: nothing goes');
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});

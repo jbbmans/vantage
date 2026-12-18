@@ -21,14 +21,14 @@ import { EntryComposer } from './workItem/EntryComposer';
 import { HistoryPanel } from './workItem/HistoryPanel';
 import { HandoffDialog } from './workItem/HandoffDialog';
 import { StageDialog } from './workItem/StageDialog';
-import { CaseKeyFacts, ExtendedViewSwitch, useCaseView } from './workItem/KeyFacts';
+import { CaseKeyFacts, ShortViewNote, useCaseView } from './workItem/KeyFacts';
 
 /** The case's events in the shape the shared procedure rules read. */
 const toCaseEvents = (events: CaseEventView[]): CaseEvent[] => events.map((e, i) => ({ id: e.id, kind: e.kind, actor_id: e.actor_id, occurred_at: e.occurred_at, supersedes_id: e.supersedes_id, seq: i, body: { ...e.body, step: e.step ?? undefined } }));
 
 export default function WorkItemPage() {
   const {
-    id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run,
+    id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, recordedOn, setRecordedOn,
   } = useWorkItemPage();
   // Short by default: what to do next, the sheet row and the work itself. Extended view adds everything else.
   const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
@@ -68,6 +68,33 @@ export default function WorkItemPage() {
   const unavailable = c.procedure_unavailable;
   // The short view's side column is the checklist (and a lifecycle's evidence); with neither, the page is one column.
   const showAside = extended || Boolean(procedure && progress) || lifecycle;
+  const stepPanel = procedure && activeStep ? (
+    <StepPanel
+      key={activeStep.key}
+      itemId={id}
+      procedure={procedure}
+      step={activeStep}
+      status={activeStatus}
+      caseData={c}
+      events={caseEvents}
+      canAct={c.permissions.act && !closed}
+      focused={Boolean(focusStep)}
+      takeFocus={recordedOn === id}
+      onBackToNext={() => setFocusStep(null)}
+      onDone={() => { setFocusStep(null); setRecordedOn(id); refresh(); }}
+      onResolve={() => setStageOpen('resolved')}
+      onAskCheck={() => setStageOpen('verification_required')}
+      onJump={(k) => setFocusStep(k)}
+    />
+  ) : null;
+  const composer = c.permissions.act && !closed ? <EntryComposer itemId={id} procedure={procedure} onDone={refresh} /> : null;
+  const balance = lifecycle ? <BalanceReading events={caseEvents} /> : null;
+  // A calculation, once there is one, is the case's result, so the short view keeps it too.
+  const calculation = c.latest_calculation ? <CalculationPanel calc={c.latest_calculation} /> : null;
+  // Whoever holds a case with a step to record gets that step's form first, straight under the heading, then the figures
+  // the step is decided on, then the sheet row. Anyone else is reading the case, so what to do next and the sheet row
+  // come first.
+  const stepping = holding && !closed && Boolean(stepPanel);
 
   return (
     <div className="page">
@@ -76,7 +103,7 @@ export default function WorkItemPage() {
       }} className="mb-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />{fromQueue ? 'Back to queue' : 'Work'}</Link>
 
       <CaseHeader project={project} item={item} procedure={procedure} c={c} id={id} closed={closed} holding={holding} holder={holder} busy={busy} run={run}
-        setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} />
+        setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} extended={extended} setExtended={setExtended} />
 
       {item.source_changed_at && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn/[.07] px-4 py-3 text-sm ring-1 ring-inset ring-warn/25">
@@ -88,11 +115,12 @@ export default function WorkItemPage() {
 
       {flagship && <SyntheticValues flagship={flagship} />}
 
-      <CaseKeyFacts detail={detail.data} me={me} />
-      <ExtendedViewSwitch extended={extended} setExtended={setExtended} />
+      {!stepping && <CaseKeyFacts detail={detail.data} me={me} copy={false} />}
 
       <div className={showAside ? 'grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]' : 'grid grid-cols-1 gap-5'}>
         <div className="min-w-0 space-y-5">
+          {stepping && <>{stepPanel}{composer}{balance}{calculation}<CaseKeyFacts detail={detail.data} me={me} next={false} copy={false} className="" /></>}
+
           {extended && !holding && !closed && (
             <div className="card flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-ink-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/10 text-accent"><Info className="h-4 w-4" aria-hidden /></span>
@@ -119,29 +147,7 @@ export default function WorkItemPage() {
             </div>
           )}
 
-          {lifecycle && <BalanceReading events={caseEvents} />}
-
-          {procedure && activeStep && (
-            <StepPanel
-              key={activeStep.key}
-              itemId={id}
-              procedure={procedure}
-              step={activeStep}
-              status={activeStatus}
-              caseData={c}
-              events={caseEvents}
-              canAct={c.permissions.act && !closed}
-              focused={Boolean(focusStep)}
-              onBackToNext={() => setFocusStep(null)}
-              onDone={() => { setFocusStep(null); refresh(); }}
-              onResolve={() => setStageOpen('resolved')}
-              onAskCheck={() => setStageOpen('verification_required')}
-              onJump={(k) => setFocusStep(k)}
-            />
-          )}
-
-          {/* A calculation, once there is one, is the case's result, so the short view keeps it too. */}
-          {c.latest_calculation && <CalculationPanel calc={c.latest_calculation} />}
+          {!stepping && <>{balance}{stepPanel}{calculation}</>}
 
           {extended && <CaseDiagnosisPanel itemId={id} diagnosis={c.diagnosis} example={c.example} feedback={c.feedback} onChanged={refresh} />}
 
@@ -149,11 +155,13 @@ export default function WorkItemPage() {
 
           {!procedure && holding && !closed && <ActionForm key={id} canResolve={c.permissions.resolve} itemId={id} item={item} onDone={refresh} />}
 
-          {c.permissions.act && !closed && <EntryComposer itemId={id} procedure={procedure} onDone={refresh} />}
+          {!stepping && composer}
 
           {extended && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
 
           {extended && <Discussion host={{ kind: 'work', id }} />}
+
+          {!extended && <ShortViewNote setExtended={setExtended} />}
         </div>
 
         {showAside && <CaseAside procedure={procedure} progress={progress} activeKey={activeKey} c={c} setFocusStep={setFocusStep} lifecycle={lifecycle} caseEvents={caseEvents}

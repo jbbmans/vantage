@@ -34,8 +34,10 @@ services:
         value: legacy-public
       - key: PORT
         value: "8787"
+      # The database file on the disk: set in the dashboard, never here. It was switched to a new file on 15 December
+      # 2026, and a value here would point a Blueprint sync back at the old one. A new service sets /data/vantage.db.
       - key: VANTAGE_DB
-        value: /data/vantage.db
+        sync: false
       # One address serves everything until the three below are set. Set them in the dashboard, not here, once
       # secure. and dev. resolve and have certificates; set here, a merge would send people to addresses that do
       # not exist yet. See docs/deploy-render.md, "Moving vantageusmc.com to three addresses".

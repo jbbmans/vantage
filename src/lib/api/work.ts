@@ -4,7 +4,7 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { FeedbackVerdict } from '../../../shared/caseDiagnosis';
 import type { DiagnosisFeedbackResponse } from '../../../shared/diagnosisFeedback';
 import type {
-  CaseEntryResult, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
+  CaseEntryResult, ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
   WorkItemList, WorkView, WorkViewRow,
 } from '../../../shared/api/work';
 import { api, qs, request } from './client.ts';
@@ -41,8 +41,24 @@ const itemPath = (id: string) => `/work/items/${encodeURIComponent(id)}`;
 export const recordEntry = (id: string, body: Record<string, unknown>, idempotencyKey: string) =>
   request<CaseEntryResult>('POST', `${itemPath(id)}/entries`, body, { headers: { 'idempotency-key': idempotencyKey } });
 export const changeStage = (id: string, body: Record<string, unknown>) => api.post<WorkItemRow>(`${itemPath(id)}/stage`, body);
+/** A case as it stood before it was closed: what the Undo on "is done" puts back. */
+export interface BeforeClose { stage?: string | null; waiting_category?: string | null; blocked_reason?: string | null }
+/** Whether a close can be undone from its notice: the case was open, at a stage the list knows. */
+export const canUndoClose = (before: BeforeClose) => Boolean(before.stage) && before.stage !== 'resolved' && before.stage !== 'not_applicable';
+/**
+ * Takes back a close the same person made moments ago. The case returns to the stage it was closed from, and what the
+ * close closed (questions still open on it, the notice to its holder) comes back with it. `version` is the case's
+ * version after the close.
+ */
+export const undoClose = (id: string, version: number, before: BeforeClose) => changeStage(id, {
+  stage: before.stage, version, undo: true,
+  waiting_category: before.stage === 'waiting' ? before.waiting_category ?? null : null,
+  reason: before.stage === 'blocked' ? before.blocked_reason ?? null : null,
+});
 /** Deletes the named cases, or every case in the reader's queue they may delete; each can be restored for 30 days. */
 export const deleteWorkItems = (body: { ids: string[] } | { all: true }) => api.post<DeleteWorkResult>('/work/items/delete', body);
+/** What deleting every case in the reader's queue would take: asked before the question that confirms it. */
+export const clearQueuePreview = () => api.get<ClearQueuePreview>('/work/clearable');
 export const restoreWorkItem = (id: string) => api.post<WorkItemRow>(`${itemPath(id)}/restore`, {});
 export const restoreWorkItems = (ids: string[]) => api.post<RestoreWorkResult>('/work/items/restore', { ids });
 export const listDeletedWork = () => api.get<{ items: DeletedWorkEntry[] }>('/work/deleted');

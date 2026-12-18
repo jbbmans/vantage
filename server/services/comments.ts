@@ -526,6 +526,33 @@ export function closeRequests(ctx: AppContext, table: NoticeEntity, id: string, 
   return open.length;
 }
 
+/**
+ * What ended a workflow was taken back: a deleted record restored, or a close undone by whoever made it. The requests
+ * that ending closed are open again, and each person asked is told again unless they had already read the request.
+ * `since` is when the workflow ended. Nothing else closes a request this way while its record is deleted or its case
+ * closed, so every request closed from then on was closed by that ending; one answered or withdrawn stays as it is.
+ * Returns how many reopened.
+ */
+export function reopenRequests(ctx: AppContext, table: NoticeEntity, id: string, since: string, actorId: string | null): number {
+  const closed = ctx.db.prepare(
+    `SELECT c.id, c.kind, c.author_id, c.addressee_id, c.unit_id, a.first_name, a.last_name, a.username
+       FROM comments c JOIN users a ON a.id = c.author_id
+      WHERE c.record_table = ? AND c.record_id = ? AND c.state = 'closed' AND c.closed_at >= ? AND c.deleted_at IS NULL`
+  ).all(table, id, since) as Array<{ id: string; kind: RequestKind; author_id: string; addressee_id: string; unit_id: string | null; first_name: string; last_name: string; username: string }>;
+  if (!closed.length) return 0;
+  for (const r of closed) {
+    ctx.db.prepare(`UPDATE comments SET state = 'open', closed_by = NULL, closed_at = NULL WHERE id = ? AND state = 'closed'`).run(r.id);
+    notify(ctx, r.addressee_id, {
+      // Each kind written out, so the notice catalogue can see every kind the server sends.
+      kind: r.kind === 'review_request' ? 'review_request' : 'clarification_request',
+      title: r.kind === 'review_request' ? `${whoActs(r)} asked you to review` : `${whoActs(r)} asked you a question`,
+      actionUrl: recordLink(table, id), entity: table, entityId: id, actorId: r.author_id, dedupeKey: requestNoticeKey(r.id),
+    });
+  }
+  audit(ctx, { actor_id: actorId, action: 'request_reopened', entity: table, entity_id: id, unit_id: closed[0].unit_id, detail: `${closed.length} reopened with its workflow: ${closed.map((r) => `comment ${r.id}`).join(', ')}`.slice(0, 1000) });
+  return closed.length;
+}
+
 /** Who asked for a review still open on a record or case: a return for correction tells them too (ADR-0031). */
 export function openReviewRequesters(ctx: AppContext, table: NoticeEntity, id: string): string[] {
   return (ctx.db.prepare(`SELECT DISTINCT author_id FROM comments WHERE record_table = ? AND record_id = ? AND kind = 'review_request' AND state = 'open' AND deleted_at IS NULL`)

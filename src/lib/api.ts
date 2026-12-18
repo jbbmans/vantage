@@ -2,7 +2,8 @@
  * The client's calls to the Vantage API, one module per server router under ./api/. This file only gathers them, so
  * every page imports them from one place.
  */
-export { ApiError, errorText, isOffline, sessionExpiresAt, acceptConsent, consentWasAccepted, hasSession, markSignedIn, api, downloadFile } from './api/client.ts';
+export { ApiError, errorText, isOffline, sessionExpiresAt, acceptConsent, consentWasAccepted, hasSession, markSignedIn, announceSignedOut, api, downloadFile } from './api/client.ts';
+export type { SignedOutWhy } from './api/client.ts';
 export type { SettingHistoryFilter, AnnouncementsResponse, AnnouncementBody, AccessLogPage } from './api/common.ts';
 export * from './api/auth.ts';
 export * from './api/me.ts';

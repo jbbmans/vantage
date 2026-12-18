@@ -83,10 +83,17 @@ export const stageChangeSchema = z.object({
   waiting_category: z.enum(WAITING_CATEGORIES).nullish(),
   expected_by: isoDate.nullish(),
   version: z.number().int().nullish(),
+  /**
+   * With a stage that reopens a closed case: this is the Undo of the close the same person made moments ago, back to the
+   * stage it was closed from. What that close closed comes back with the case (takeBackClose).
+   */
+  undo: z.literal(true).optional(),
 });
 
 export const handoffSchema = z.object({
   to_user_id: z.string().min(1).max(64),
-  note: requiredText(1000, 'Say what the next person needs to know.'),
+  /** What the next person needs to know. Worth writing when work changes hands part-done; never required, so a leader
+      handing out thirty new cases is not made to type thirty notes. */
+  note: optionalText(1000),
   version: z.number().int().nullish(),
 });

@@ -378,7 +378,7 @@ export async function signOutEverywhere() {
   try { await api.revokeOtherSessions(); } catch {}
   try { await api.logout(); } catch {}
   queryClient.clear();
-  window.dispatchEvent(new CustomEvent('vantage:signed-out'));
+  api.announceSignedOut('chosen');
 }
 
 export const correspondenceKeys = {

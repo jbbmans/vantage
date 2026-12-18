@@ -129,9 +129,11 @@ test('a review window keeps entries dated on a clock that runs ahead of the inst
     const instanceDay = zonedDay('Pacific/Honolulu');
     const shift = (days: number) => new Date(Date.parse(`${instanceDay}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-    for (const [title, date] of [['Logged from a clock ahead of the instance', shift(1)], ['Dated well into the future', shift(2)]] as const) {
-      const created = await far.call('POST', '/api/records/activities', { token: owner.token, body: { title, visibility: 'private', date } });
+    for (const title of ['Logged from a clock ahead of the instance', 'Dated well into the future']) {
+      const created = await far.call('POST', '/api/records/activities', { token: owner.token, body: { title, visibility: 'private', date: shift(1) } });
       assert.equal(created.status, 201, JSON.stringify(created.body));
+      // A new entry is refused past tomorrow, so the one beyond the window is one saved before that rule.
+      if (title.startsWith('Dated')) far.ctx.db.prepare('UPDATE activities SET date = ? WHERE id = ?').run(shift(2), created.body.id);
     }
 
     const review = await far.call('POST', '/api/ai/assist', { token: owner.token, body: { workflow: 'personal_review', input: { days: 30 } } });

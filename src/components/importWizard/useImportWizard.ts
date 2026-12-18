@@ -9,10 +9,27 @@ import type { ImportJobResult, PreviewResult, SourceFileRow, SourceInspection } 
 
 export type Step = 'file' | 'sheet' | 'mapping' | 'preview' | 'done';
 
-export function useImportWizard() {
+/**
+ * How a file that needs no questions is read: one sheet, its headings on the first row, and columns Vantage knows as
+ * the identifier and as what the work is. Null for any other file, which takes the sheet and column steps.
+ */
+function plainReading(detail: SourceInspection): { sheet: string; key: string; mapping: Record<string, string>; columns: number } | null {
+  const only = detail.sheets.length === 1 ? detail.sheets[0] : null;
+  const first = only?.sample?.[0];
+  if (!only || !first || headingProblem(first)) return null;
+  const names = workHeaders(first);
+  const mapping = guessWorkColumns(names);
+  const key = names.find((h) => mapping[h] === 'reference');
+  return key && names.some((h) => mapping[h] === 'title') ? { sheet: only.name, key, mapping, columns: only.columns } : null;
+}
+const damagedIdentifiers = (result: PreviewResult) => (result.rejections || []).filter((r) => /digits|scientific|rounded/i.test(String(r.reason || ''))).length;
+
+/** `initialFile` is a file already in hand (dropped on the queue): the wizard opens reading it. */
+export function useImportWizard(initialFile?: File | null) {
   const toast = useToast();
   const { data: identity } = useIdentity();
   const fileInput = useRef<HTMLInputElement>(null);
+  const inHand = useRef<File | null>(null);
   const [step, setStep] = useState<Step>('file');
   const [busy, setBusy] = useState(false);
   const [source, setSource] = useState<SourceFileRow | null>(null);
@@ -25,6 +42,8 @@ export function useImportWizard() {
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [job, setJob] = useState<ImportJobResult | null>(null);
+  // Set when the file needed no questions and the wizard went straight to the preview, which then says how it was read.
+  const [readAlone, setReadAlone] = useState(false);
   // Shared work goes only where the person may post it; anyone else starts on Just me rather than on a refusal at preview.
   const postable = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   const [unitId, setUnitId] = useState(postable.some((m) => m.unit_id === identity?.homeUnitId) ? identity!.homeUnitId! : '');
@@ -62,15 +81,34 @@ export function useImportWizard() {
     setBusy(true);
     try {
       const uploaded = await api.uploadSource(file, { unitId: unitId || null, visibility: unitId ? 'unit' : 'private' });
-      setSource(uploaded);
+      setSource(uploaded); inHand.current = file;
       const detail = await api.inspectSource(uploaded.id);
       setInspection(detail);
       setHeaderRow(1);
       setSheetName(detail.sheets[0]?.name || '');
-      setStep('sheet');
+      setReadAlone(false);
+      // A file that needs no questions goes straight to what the import would do. A preview the server refuses takes
+      // the sheet and column steps instead, where the reason shows.
+      const plain = plainReading(detail);
+      const result = plain && await api.previewImport({
+        source_file_id: uploaded.id, sheet_name: plain.sheet, header_row: 1, key_columns: [plain.key], mapping: plain.mapping,
+        unit_id: unitId || null, visibility: unitId ? 'unit' : 'private', procedure: null,
+      }).catch(() => null);
+      if (plain && result) {
+        setMapping(plain.mapping); setKeyColumn(plain.key); setKeyColumn2(''); setProcedure('none');
+        lastMapping.current = JSON.stringify([uploaded.id, plain.sheet, 1]);
+        setPreview(result); setReadAlone(true); setStep('preview');
+        const mapped = Object.keys(plain.mapping).length;
+        track('import.previewed', { rows: result.total_rows || 0, mapped_columns: mapped, unmapped_columns: Math.max(0, plain.columns - mapped), damaged_identifiers: damagedIdentifiers(result) });
+      } else setStep('sheet');
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
   };
+  // A file dropped on the queue is read as the wizard opens, once.
+  const dropped = useRef(initialFile ?? null);
+  useEffect(() => { const file = dropped.current; dropped.current = null; if (file) void pick(file); });
+  // An upload belongs to whoever it was read for, so changing that reads the same file again rather than asking for it twice.
+  const again = () => { if (inHand.current) void pick(inHand.current); };
 
   const toMapping = () => {
     if (headerError || !sheet || !source) return;
@@ -103,12 +141,13 @@ export function useImportWizard() {
     try {
       const result = await api.previewImport(plan());
       setPreview(result);
+      setReadAlone(false);
       setStep('preview');
       track('import.previewed', {
         rows: result.total_rows || 0,
         mapped_columns: Object.keys(mapping).length,
         unmapped_columns: Math.max(0, (inspection?.sheets?.find((x) => x.name === sheetName)?.columns || 0) - Object.keys(mapping).length),
-        damaged_identifiers: (result.rejections || []).filter((r) => /digits|scientific|rounded/i.test(String(r.reason || ''))).length,
+        damaged_identifiers: damagedIdentifiers(result),
       });
     }
     catch (e) { toast.error(api.errorText(e)); }
@@ -131,6 +170,6 @@ export function useImportWizard() {
 
   return {
     identity, fileInput, step, setStep, busy, source, inspection, setSheetName, headerRow, setHeaderRow, keyColumn, setKeyColumn, keyColumn2, setKeyColumn2,
-    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run,
+    mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run, readAlone, again,
   };
 }

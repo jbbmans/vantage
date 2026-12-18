@@ -14,17 +14,33 @@ export const STATES = [
 /** Every stored state by the stage people see it as, so a copied row reads as the screen does. */
 export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 'Working', waiting: 'Working', resolved: 'Done', not_applicable: 'Done' };
 
+/**
+ * The grid's columns. Their fixed widths, the checkbox and the actions come to 844px, so the whole row, its buttons
+ * included, fits beside the menu on a 1366px laptop screen with the rest left to the title. The document column holds a
+ * fifteen-character standard document number whole; anything longer wraps to a second line rather than being cut.
+ */
 export const COLUMNS = [
-  { key: 'reference', label: 'Document', width: 'w-36' },
+  { key: 'reference', label: 'Document', width: 'w-[9.25rem]' },
   { key: 'title', label: 'What it is', width: '' },
-  { key: 'state', label: 'Stage', width: 'w-24' },
-  { key: 'due_date', label: 'Due', width: 'w-28' },
-  { key: 'amount', label: 'Amount', width: 'w-28' },
-  { key: 'claimed', label: 'Held by', width: 'w-24' },
+  { key: 'state', label: 'Stage', width: 'w-[5.5rem]' },
+  { key: 'due_date', label: 'Due', width: 'w-[6.25rem]' },
+  { key: 'amount', label: 'Amount', width: 'w-[6.5rem]' },
+  { key: 'claimed', label: 'Held by', width: 'w-[9.5rem]' },
 ];
 
 export const ROW_HEIGHT = 52;
+/** A compact row: one line of title, about half again as many rows on a laptop screen. */
+export const COMPACT_ROW_HEIGHT = 36;
 export const WINDOW_OVERSCAN = 8;
+
+/** Compact rows are a choice of this browser, as a column width is: kept in its storage, never sent anywhere. */
+const COMPACT_KEY = 'vantage.queue.compact';
+export function readCompactRows(store: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null): boolean {
+  try { return store?.getItem(COMPACT_KEY) === '1'; } catch { return false; }
+}
+export function saveCompactRows(on: boolean, store: Pick<Storage, 'setItem' | 'removeItem'> | null = globalThis.localStorage ?? null) {
+  try { if (on) store?.setItem(COMPACT_KEY, '1'); else store?.removeItem(COMPACT_KEY); } catch { /* storage refused: the choice lasts this visit */ }
+}
 
 export interface Query {
   state: string; active: boolean; claimed: string; q: string; sort: string; direction: 'asc' | 'desc'; unit_id: string; procedure: string; limit: number; offset: number;

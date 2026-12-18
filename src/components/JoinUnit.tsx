@@ -1,0 +1,30 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button, Input } from '@/components/ui/primitives';
+import { ConfirmDialog } from '@/components/ui/Dialog';
+import { useToast } from '@/components/ui/toast';
+import * as api from '@/lib/api';
+import { cn } from '@/lib/utils';
+import type { JoinCodePeek } from '../../shared/api/org';
+
+/**
+ * The box a person types a join code into, and the question that names the unit before they join. It stands in
+ * Settings, under Profile, and on Today while the person is in no unit yet.
+ */
+export function JoinUnit({ className, heading = 'Join with a code' }: { className?: string; heading?: string }) {
+  const toast = useToast(); const qc = useQueryClient();
+  const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<JoinCodePeek | null>(null);
+  const look = async () => { setBusy(true); try { setFound(await api.peekJoinCode(code.trim())); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
+  const join = async () => {
+    try { const r = await api.joinWithCode(code.trim()); setCode(''); qc.invalidateQueries(); toast.success(`You joined ${r.unit_name}.`); } catch (e) { toast.error(api.errorText(e)); }
+  };
+  return (
+    <form className={cn('mt-3 border-t border-line pt-3', className)} onSubmit={(e) => { e.preventDefault(); look(); }}>
+      <p className="mb-1.5 text-sm font-medium text-ink">{heading}</p>
+      <div className="flex gap-2"><Input aria-label="Join code" className="font-mono uppercase" autoComplete="off" spellCheck={false} maxLength={20} placeholder="ABCDE-FGHJK" value={code} onChange={(e) => setCode(e.target.value)} /><Button type="submit" loading={busy} disabled={code.trim().length < 10}>Continue</Button></div>
+      <p className="mt-1 text-xs text-ink-3">Your leader gives it out at formation or in the section chat.</p>
+      <ConfirmDialog open={Boolean(found)} onOpenChange={(o) => { if (!o) setFound(null); }} title={`Join ${found?.unit_name}?`} body={<>{found?.note && <span className="mb-2 block text-ink">“{found.note}”</span>}Its leaders will see what you share with the unit. Private entries stay private.</>} confirmLabel="Join" danger={false} onConfirm={join} />
+    </form>
+  );
+}

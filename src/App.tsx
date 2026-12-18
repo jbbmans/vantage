@@ -5,8 +5,9 @@ import AppShell from '@/components/AppShell';
 import Dashboard from '@/pages/Dashboard';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider, Skeleton, EmptyState, Button } from '@/components/ui/primitives';
-import { useIdentity, keys } from '@/lib/queries';
-import { hasSession, setupStatus, demoStart, errorText } from '@/lib/api';
+import { useIdentity, keys, type Identity } from '@/lib/queries';
+import { hasSession, setupStatus, demoStart, errorText, type SignedOutWhy } from '@/lib/api';
+import { forgetPage, pageToReturnTo, rememberPage } from '@/lib/returnTo';
 import { applyAccent, applyDensity, applyTextSize, applyTheme, storedTheme } from '@/lib/theme';
 import { effectiveBrand, type BrandChoices } from '../shared/branding';
 import AppLoader from '@/components/AppLoader';
@@ -16,46 +17,25 @@ import { MOVED, movedTo } from '@/config/nav';
 import { Compass, Search } from 'lucide-react';
 import { LINKS, adminHref, consoleHref, siteHref } from '@/lib/links';
 import { usePageTitle } from '@/lib/title';
+// The pages inside the frame are declared once, where the warm-up and a hover on a link can fetch them ahead of the click.
+import {
+  Career, Correspondence, Duty, ErrorReports, Goals, Help, Manual, Maradmins, MemberDetail, Notifications, Profile, Readiness,
+  RecordDetail, RecordHub, Records, Reference, ReportLibrary, ReportStudio, Reports, Settings, Support, Team, TeamMessage,
+  Timeline, Work, WorkDetail, WorkItemPage, Workbench,
+} from '@/lib/pages';
 
 // Signed-out and one-off screens load on demand; a visitor to the public page gets public.html instead.
 const Login = lazy(() => import('@/pages/Login'));
 const PublicSite = lazy(() => import('@/pages/PublicSite'));
 const ForcePasswordChange = lazy(() => import('@/pages/ForcePasswordChange'));
-const RecordHub = lazy(() => import('@/pages/RecordHub'));
-const Timeline = lazy(() => import('@/pages/Timeline'));
-const WorkItemPage = lazy(() => import('@/pages/WorkItemPage'));
-const RecordDetail = lazy(() => import('@/pages/RecordDetail'));
-const WorkDetail = lazy(() => import('@/pages/WorkDetail'));
-const Workbench = lazy(() => import('@/pages/Workbench'));
-const Work = lazy(() => import('@/pages/Work'));
-const Correspondence = lazy(() => import('@/pages/Correspondence'));
-const ErrorReports = lazy(() => import('@/pages/ErrorReports'));
-const Records = lazy(() => import('@/pages/Records'));
-const Duty = lazy(() => import('@/pages/Duty'));
-const Readiness = lazy(() => import('@/pages/Readiness'));
-const Goals = lazy(() => import('@/pages/Goals'));
-const Career = lazy(() => import('@/pages/Career'));
-const Maradmins = lazy(() => import('@/pages/Maradmins'));
-const ReportStudio = lazy(() => import('@/pages/ReportStudio'));
-const Reports = lazy(() => import('@/pages/Reports'));
-const ReportLibrary = lazy(() => import('@/pages/ReportLibrary'));
 const PrintReport = lazy(() => import('@/pages/PrintReport'));
 const PrintCounseling = lazy(() => import('@/pages/PrintCounseling'));
-const Team = lazy(() => import('@/pages/Team'));
-const MemberDetail = lazy(() => import('@/pages/MemberDetail'));
-const TeamMessage = lazy(() => import('@/pages/TeamMessage'));
-const Settings = lazy(() => import('@/pages/Settings'));
 const AcceptInvitation = lazy(() => import('@/pages/AcceptInvitation'));
 const DemoGovernance = lazy(() => import('@/pages/DemoGovernance'));
-const Help = lazy(() => import('@/pages/Help'));
-const Manual = lazy(() => import('@/pages/Manual'));
-const Support = lazy(() => import('@/pages/Support'));
-const Reference = lazy(() => import('@/pages/Reference'));
-const Notifications = lazy(() => import('@/pages/Notifications'));
-const Profile = lazy(() => import('@/pages/Profile'));
 
+/** What stands in for a page whose code has not arrived. A page fetched ahead never shows it (lazyPage). */
 function Fallback() {
-  return <div className="page space-y-3"><Skeleton className="h-8 w-56" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
+  return <div className="page space-y-3" data-page-loading><Skeleton className="h-8 w-56" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
 }
 const D = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<Fallback />}>{children}</Suspense>;
 /** For whole-screen pages outside the shell, which have no skeleton of their own to show. */
@@ -177,7 +157,10 @@ function AppRoutes() {
 
   useEffect(() => {
     applyTheme(storedTheme());
-    const onSignedOut = () => {
+    const onSignedOut = (event: Event) => {
+      // Signed out for them, a person is put back on this page when they sign in again. Having chosen to, they are not.
+      if ((event as CustomEvent<SignedOutWhy>).detail === 'ended') rememberPage(qc.getQueryData<Identity>(keys.me)?.user.id, window.location.pathname);
+      else forgetPage();
       qc.removeQueries({ queryKey: keys.me });
       qc.clear();
       if (!isPublicRoute(window.location.pathname)) navigate('/login', { replace: true });
@@ -186,6 +169,16 @@ function AppRoutes() {
     window.addEventListener('vantage:signed-out', onSignedOut);
     return () => window.removeEventListener('vantage:signed-out', onSignedOut);
   }, [navigate, qc]);
+
+  // Signed in again after the session was ended for them: back on the page they were on (returnTo.ts). Anyone else who
+  // signs in here starts on Today, and the note is thrown away either way. It applies only where a plain sign-in leaves
+  // a person: someone who signed in to accept an invitation goes on to the invitation.
+  const signedInAs = identity.data?.user.id;
+  useEffect(() => {
+    if (!signedInAs) return;
+    const to = pageToReturnTo(signedInAs);
+    if (to && ['/', '/login'].includes(window.location.pathname)) navigate(to, { replace: true });
+  }, [signedInAs, navigate]);
 
   useEffect(() => {
     const data = identity.data;

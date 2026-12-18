@@ -15,7 +15,7 @@ export function HandoffDialog({ itemId, version, assigning, onClose, onDone }: {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={assigning ? 'Assign this' : 'Hand this off'} description={assigning ? 'Nobody holds this yet. The history records who assigned it, to whom, and what you said.' : 'Your entries stay yours. The history records who passed it, to whom, and what you said.'} size="sm"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to || !note.trim()} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to} onClick={async () => {
         setBusy(true);
         try { await api.handOffWork(itemId, { to_user_id: to, note, version }); toast.success(assigning ? 'Assigned.' : 'Handed off.'); onDone(); }
         catch (e) { toast.error(api.errorText(e)); }
@@ -26,7 +26,7 @@ export function HandoffDialog({ itemId, version, assigning, onClose, onDone }: {
           <Select value={to} onValueChange={setTo} placeholder={candidates.isPending ? 'Loading…' : candidates.data?.length === 0 ? 'Nobody else can pick this up' : 'Choose a teammate'}
             options={(candidates.data || []).map((p) => ({ value: p.id, label: [p.rank, p.name].filter(Boolean).join(' ') }))} />
         </Field>
-        <Field label="What they need to know" required><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Award and invoices recorded. Funding decision next." /></Field>
+        <Field label="What they need to know" hint="optional"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Award and invoices recorded. Funding decision next." /></Field>
       </div>
     </Dialog>
   );

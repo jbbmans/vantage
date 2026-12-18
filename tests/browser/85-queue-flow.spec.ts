@@ -59,6 +59,8 @@ test('an imported Working case can be claimed and its amount stays optional', as
   const dialog = page.getByRole('dialog');
   const csv = ['Document Number,Condition,UMT Amount,Due Date,Office,Status', reference + ',Synthetic balance check,221.35,2026-06-01,Desk,Waiting'].join('\n');
   await page.getByLabel('Spreadsheet to import').setInputFiles({ name: 'queue-umt.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  // The sheet is read without asking; changing what a column means is behind "Change how it is read".
+  await dialog.getByRole('button', { name: 'Change how it is read' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByLabel('What UMT Amount means')).toContainText('Value');
   await dialog.getByLabel('What Office means').click();

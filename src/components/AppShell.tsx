@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { installTelemetry, track } from '@/lib/telemetry';
+import { warmOnIntent, warmPages } from '@/lib/warm';
 import { useQueryClient } from '@tanstack/react-query';
 import { movedTo, pageFor, type NavPage } from '@/config/nav';
 import { useMediaQuery } from '@/lib/utils';
@@ -44,6 +45,8 @@ function Shell() {
 
   useEffect(() => keepFocusClear(), []);
   useEffect(() => { installTelemetry(); track('session.started', { returning: document.referrer.includes(window.location.host) }); }, []);
+  // The pages people open next are fetched while this one is read, so a click in the menu does not wait on a download.
+  useEffect(() => { warmPages(() => qc.isFetching() + qc.isMutating() > 0); return warmOnIntent(); }, [qc]);
   // An address that moves (an old link, a page that became a view of another) is counted where it lands, not twice.
   useEffect(() => { if (!movedTo(location.pathname, location.search)) track('surface.viewed', { surface: surfaceOf(location.pathname, location.search) }); }, [location.pathname, location.search]);
   const navigate = useNavigate();
@@ -93,7 +96,7 @@ function Shell() {
   }, [openQuickLog]);
 
   const demo = identity?.demo || null;
-  const idleSignOut = useCallback(() => { api.logout().catch(() => {}).finally(() => window.dispatchEvent(new CustomEvent('vantage:signed-out'))); }, []);
+  const idleSignOut = useCallback((why: api.SignedOutWhy) => { api.logout().catch(() => {}).finally(() => api.announceSignedOut(why)); }, []);
   const { view, groups, footer, visibleNav, teams, activeGroup, goKeys, counts, keysOn } = useShellNav(identity, location);
 
   useEffect(() => {
@@ -191,11 +194,11 @@ function Shell() {
 
           {demo && <DemoBar demo={demo} who={who} switchPersona={switchPersona} startOver={startOver} />}
           {/* --main-pt is the page's top padding, which a masthead that opens the page takes back to meet the bar (index.css). */}
-          <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 px-4 pb-24 pt-[var(--main-pt)] outline-none [--main-pt:1.75rem] sm:px-6 lg:px-10 lg:pb-16 lg:[--main-pt:2.5rem]">
+          <main id="main" tabIndex={-1} className="app-main min-w-0 flex-1 px-4 pb-24 pt-[var(--main-pt)] outline-none [--main-pt:1.75rem] sm:px-6 lg:px-8 lg:pb-16 lg:[--main-pt:2.5rem]">
             {updateReady && <UpdateNotice />}
             {identity && <AnnouncementBanner variant="app" />}
             <SectionStrip {...nav} />
-            <ErrorBoundary resetKey={location.pathname + location.search} surface={surfaceOf}><div key={location.pathname} className="animate-fade-up"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
+            <ErrorBoundary resetKey={location.pathname + location.search} surface={surfaceOf}><div key={location.pathname} className="page-root"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
             {/* Room to scroll the foot of a page out from under an open tutorial (--tutorial is its height, TutorialPanel). */}
             <div aria-hidden className="no-print h-[var(--tutorial,0px)]" />
           </main>

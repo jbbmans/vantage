@@ -78,17 +78,25 @@ export function timeframeOf(table: TimeframedTable, row: object): Timeframe {
 
 export interface TimeframeProblem { fieldErrors: Record<string, string>; message: string }
 
+/** The calendar day after a day, as YYYY-MM-DD. */
+const dayAfter = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
+
 /**
  * What is wrong with a record's timeframe, by field, or null when nothing is. The server refuses a write with any of
  * these (400), and the forms show the same words before anything is sent. `row` is the record as it would be saved:
  * for an edit, the stored row with the change laid over it.
+ *
+ * With `today`, the day it is for the person writing, an activity cannot start in the future: an activity records work
+ * already done, and a year typed wrong would put it in a period it was never part of. Tomorrow is let through, because
+ * the day Vantage counts for a person (a zone they set, and may have travelled out of) can run a day behind their own.
  */
-export function timeframeProblems(table: TimeframedTable, row: object): TimeframeProblem | null {
+export function timeframeProblems(table: TimeframedTable, row: object, today?: string | null): TimeframeProblem | null {
   const spec: TimeframeSpec = TIMEFRAMES[table];
   const tf = timeframeOf(table, row);
   const errors: Record<string, string> = {};
   let message = '';
   const add = (field: string, text: string, summary: string) => { if (!errors[field]) errors[field] = text; if (!message) message = summary; };
+  if (table === 'activities' && today && tf.start && tf.start > dayAfter(today)) add(spec.start, 'Not in the future.', 'That date is in the future. An activity records work already done: plan work to come as a task.');
   if (tf.end && tf.start && tf.end < tf.start) add(spec.end, 'On or after the start.', `${spec.subject} cannot end before it starts.`);
   if (!spec.open && tf.end && !tf.start) add(spec.start, 'Add the start date as well.', 'An end date needs a start date.');
   if (tf.ongoing) {

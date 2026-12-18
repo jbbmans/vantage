@@ -57,7 +57,7 @@ export function MenuDrawer({ drawer, setDrawer, onCloseAutoFocus, onClick, nav }
   return (
     <DialogPrimitive.Root open={drawer} onOpenChange={setDrawer}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="no-print fixed inset-0 z-50 bg-deep/40 backdrop-blur-[2px] animate-fade-in lg:hidden" />
+        <DialogPrimitive.Overlay className="no-print fixed inset-0 z-50 bg-deep/50 lg:hidden" />
         <DialogPrimitive.Content aria-describedby={undefined}
           className={cn('no-print fixed inset-y-0 left-0 z-50 flex w-[min(86vw,292px)] flex-col border-r border-line shadow-modal animate-slide-in-left focus:outline-none lg:hidden', railBackground)}
           onOpenAutoFocus={(e) => {

@@ -5,8 +5,8 @@ import { can, scopeFor, scopesFor, orgOfUnit, PERMISSIONS } from '../authz/scope
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
-import { notify } from './notifications.ts';
-import { closeRequests, openReviewRequesters, whoActs } from './comments.ts';
+import { notify, retractNotice } from './notifications.ts';
+import { closeRequests, openReviewRequesters, reopenRequests, whoActs } from './comments.ts';
 import { sealEvent, caseIntegrity } from './caseSeal.ts';
 import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
 import { entrySchema, stageChangeSchema, handoffSchema, type EntryInput } from '../../shared/caseSchemas.ts';
@@ -434,6 +434,32 @@ export function caseClosed(ctx: AppContext, user: SessionUser, row: CaseRow, to:
   }
 }
 
+/** How long after closing a case the person who closed it can take that close back whole. */
+const TAKE_BACK_MS = 2 * 60_000;
+
+/**
+ * The Undo on "is done": whoever closed a case reopens it moments later, and says it is an undo. That close is taken
+ * back whole. The requests it closed are open again, a holder who has not read that it was closed is not told, and a
+ * case that was waiting has waited since when it did. A reopening by anyone else, or later, is a new decision about the
+ * case, and so is one to another stage than the case was closed from: this does nothing, and the reopening goes ahead
+ * as any other. Returns when the wait began, for a case put back to waiting.
+ */
+function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Stage): { waitingSince: string | null } | null {
+  const bodyOf = (event: { body: string } | undefined) => { try { return JSON.parse(event?.body || '{}') as Record<string, unknown>; } catch { return {}; } };
+  const close = ctx.db.prepare(`SELECT actor_id, created_at, body FROM work_events WHERE work_item_id = ? AND kind = 'stage_changed' ORDER BY created_at DESC LIMIT 1`)
+    .get(row.id) as { actor_id: string | null; created_at: string; body: string } | undefined;
+  if (!close || close.actor_id !== user.id || Date.now() - Date.parse(close.created_at) > TAKE_BACK_MS || bodyOf(close).from !== to) return null;
+  reopenRequests(ctx, 'work_items', row.id, close.created_at, user.id);
+  // The close told the holder under the version the case had before it (caseClosed).
+  if (row.claimed_by && row.claimed_by !== user.id) retractNotice(ctx, row.claimed_by, `work-closed:${row.id}:${row.claimed_by}:v${row.version - 1}`);
+  if (to !== 'waiting') return { waitingSince: null };
+  // Leaving "waiting" for the close wrote down since when it had waited, just before the close itself.
+  const waited = ctx.db.prepare(`SELECT body FROM work_events WHERE work_item_id = ? AND kind = 'waiting_ended' AND created_at <= ? ORDER BY created_at DESC LIMIT 1`)
+    .get(row.id, close.created_at) as { body: string } | undefined;
+  const since = bodyOf(waited).since;
+  return { waitingSince: typeof since === 'string' ? since : null };
+}
+
 export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown) {
   const input = parse(stageChangeSchema, body);
   return ctx.db.transaction(() => {
@@ -459,8 +485,11 @@ export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id
     if (returning && row.claimed_by !== user.id && !input.reason) {
       throw badRequest('Say what needs correcting.', { fieldErrors: { reason: 'Required.' } });
     }
+    // Before the reopening is written down: the last change of stage on the case is still the close being undone.
+    const tookBack = reopening && input.undo ? takeBackClose(ctx, user, row, to) : null;
     moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null, selfResolved: facts?.selfResolved });
-    if (closing || reopening) audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${to}; ${SELF_RESOLVED_DETAIL}` : to });
+    if (tookBack?.waitingSince) ctx.db.prepare('UPDATE work_items SET waiting_since = ? WHERE id = ?').run(tookBack.waitingSince, id);
+    if (closing || reopening) audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${to}; ${SELF_RESOLVED_DETAIL}` : tookBack ? `${to}; close undone` : to });
     if (returning) tellReturned(ctx, user, row);
     if (closing) caseClosed(ctx, user, row, to);
     return getItem(ctx, id)!;

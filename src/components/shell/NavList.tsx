@@ -99,7 +99,7 @@ export function SectionStrip({ activeGroup, groups, collapsed, counts, isCurrent
           className={cn('relative flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-sm font-medium transition-colors', isCurrent(p) ? 'text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink' : 'text-ink-3 hover:text-ink')}>
           {p.label}
           {p.away && <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
-          {p.count && counts[p.count] ? <span className="rounded-sm bg-surface-2 px-1.5 text-[11px] tabular-nums text-ink-2">{counts[p.count]}</span> : null}
+          {p.count && counts[p.count] ? <span className="rounded-sm bg-surface-2 px-1.5 text-xs tabular-nums text-ink-2">{counts[p.count]}</span> : null}
         </Link>
       ))}
     </nav>

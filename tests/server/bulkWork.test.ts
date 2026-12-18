@@ -55,7 +55,7 @@ test('partial results keep a changed row intact and do not expose a case to an o
   assert.deepEqual(candidates.body, []);
 });
 
-test('an assigned case cannot be taken or released by a peer; its holder can hand it off with a required note', async () => {
+test('an assigned case cannot be taken or released by a peer; its holder can hand it off, with a note or without one', async () => {
   const item = await make();
   const claimed = await post(first.token, `/api/work/items/${item.id}/claim`, { version: item.version });
   const current = { id: item.id, version: claimed.body.version };
@@ -65,7 +65,10 @@ test('an assigned case cannot be taken or released by a peer; its holder can han
   assert.ok(candidates.body.some((p: { id: string }) => p.id === next.id));
   assert.ok(!candidates.body.some((p: { id: string }) => p.id === outsider.id));
   const input = { action: 'assign', items: [current], to_user_id: next.id, note: 'Synthetic handoff: check the posted award.' };
-  assert.equal((await post(first.token, '/api/work/bulk/preview', { ...input, note: ' ' })).status, 400);
+  // Assigning names a person and never waits for a note: with nobody named it is refused, and a blank note previews as any other.
+  assert.equal((await post(first.token, '/api/work/bulk/preview', { action: 'assign', items: [current], note: 'Nobody named.' })).status, 400);
+  const blank = await post(first.token, '/api/work/bulk/preview', { ...input, note: ' ' });
+  assert.equal(blank.status, 200); assert.equal(blank.body.succeeded, 1, JSON.stringify(blank.body));
   const applied = await post(first.token, '/api/work/bulk', input, 'bulk-request-handoff');
   assert.equal(applied.body.succeeded, 1, JSON.stringify(applied.body));
   const retry = await post(first.token, '/api/work/bulk', input, 'bulk-request-handoff');

@@ -29,7 +29,7 @@ import type {
 } from '../../shared/api/work.ts';
 import { headingProblem, workHeaders } from '../../shared/workColumns.ts';
 import type { Rejection } from '../../shared/api/common.ts';
-import { roundMoney } from '../../shared/money.ts';
+import { isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, type FigureProblem } from '../../shared/sheetValues.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
@@ -313,33 +313,34 @@ const STATE_WORDS: Record<string, string> = {
   'n/a': 'not_applicable', 'not applicable': 'not_applicable',
 };
 
-function parseNumber(value: string): number | null {
-  const text = value.replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1');
-  if (!text || !/^-?\d*\.?\d+$/.test(text)) return null;
-  const n = Number(text);
-  return Number.isFinite(n) ? n : null;
+/** A date as a sheet writes one (shared/sheetValues.ts), for whatever else reads a sheet's dates. */
+export const parseDate = readSheetDate;
+
+/** What is said beside a row whose amount was not read. The row is still imported, with the amount blank. */
+const AMOUNT_PROBLEMS: Record<FigureProblem, string> = {
+  unreadable: 'Unreadable amount. The amount field will be blank.',
+  commas: 'The commas in this amount are not thousands separators (as in 1,234.56), so it was not guessed. The amount field will be blank.',
+  decimals: 'This amount has more than two decimal places, and a dollar figure is never rounded on the way in. The amount field will be blank.',
+  large: 'This amount is too large to keep to the cent. The amount field will be blank.',
+};
+const dueDateProblem = (value: string) => (isDayFirstDate(value)
+  ? 'This date reads day first. Vantage reads a date of numbers month first (12/30/2026) and does not turn one round. The due date field will be blank.'
+  : 'Unreadable due date. The due date field will be blank.');
+
+/**
+ * When every value of a mapped column went unread, the rows say so one at a time and the pattern is easy to miss. This
+ * says it once, with what the column holds and what would be read.
+ */
+function columnWarnings(mapped: Record<'amount' | 'due_date' | 'quantity', { filled: number; unread: number; first: string }>): string[] {
+  const all = (field: keyof typeof mapped) => mapped[field].filled >= 2 && mapped[field].unread === mapped[field].filled;
+  const out: string[] = [];
+  if (all('due_date')) out.push(`None of the ${mapped.due_date.filled} due dates in this sheet could be read (the first is “${mapped.due_date.first.slice(0, 40)}”), so every case would come in with no due date. Vantage reads 12/30/2026, 2026-12-30, 30-Dec-2026 and December 30, 2026.`);
+  if (all('amount')) out.push(`None of the ${mapped.amount.filled} amounts in this sheet could be read (the first is “${mapped.amount.first.slice(0, 40)}”), so every case would come in with no amount. Vantage reads 1234.56, 1,234.56, (1,234.56), 1,234.56- and 1,234.56 CR.`);
+  if (all('quantity')) out.push(`None of the ${mapped.quantity.filled} quantities in this sheet could be read (the first is “${mapped.quantity.first.slice(0, 40)}”), so every case would come in with no quantity.`);
+  return out;
 }
 
-function realCalendarDay(iso: string): boolean {
-  const [y, m, d] = iso.split('-').map(Number);
-  const at = new Date(Date.UTC(y, m - 1, d));
-  return at.getUTCFullYear() === y && at.getUTCMonth() + 1 === m && at.getUTCDate() === d && y >= 1940 && y <= 2100;
-}
-
-export function parseDate(value: string): string | null {
-  const text = value.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return realCalendarDay(text) ? text : null;
-  const slash = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/.exec(text);
-  if (slash) {
-    const [, a, b, c] = slash;
-    const year = c.length === 2 ? 2000 + Number(c) : Number(c);
-    const iso = `${year}-${String(Number(a)).padStart(2, '0')}-${String(Number(b)).padStart(2, '0')}`;
-    return realCalendarDay(iso) ? iso : null;
-  }
-  return null;
-}
-
-export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: NormalizedRow[]; rejections: Rejection[]; headers: string[] } {
+export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: NormalizedRow[]; rejections: Rejection[]; headers: string[]; column_warnings: string[] } {
   const headerIndex = Math.max(0, plan.header_row - 1);
   const problem = headingProblem(rows[headerIndex]);
   if (problem) throw badRequest(problem);
@@ -352,6 +353,14 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   const out: NormalizedRow[] = [];
   const rejections: Rejection[] = [];
   const seen = new Map<string, number>();
+  const mapped = { amount: { filled: 0, unread: 0, first: '' }, due_date: { filled: 0, unread: 0, first: '' }, quantity: { filled: 0, unread: 0, first: '' } };
+  /** Counts a mapped cell that held something, and whether it was read, for columnWarnings. */
+  const count = (field: keyof typeof mapped, value: string, read: boolean) => {
+    mapped[field].filled += 1;
+    if (read) return;
+    if (!mapped[field].unread) mapped[field].first = value;
+    mapped[field].unread += 1;
+  };
 
   for (let r = headerIndex + 1; r < rows.length; r += 1) {
     const row = rows[r] || [];
@@ -359,6 +368,8 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     if (row.every((c) => !String(c || '').trim())) continue;
 
     const keyParts = keyIndexes.map((i) => String(row[i] ?? '').trim());
+    // A sheet's own total is not one of its lines: brought in, it would be a case nobody can work and a figure counted twice.
+    if (keyParts.some(isTotalsLabel)) { rejections.push({ source_row: sourceRow, value: keyParts.join(' / '), reason: 'This row is the sheet’s total, not one of its lines, so it is not imported.' }); continue; }
     if (keyParts.some((p) => !p)) { rejections.push({ source_row: sourceRow, reason: 'This row has no value in its key column, so nothing identifies it.' }); continue; }
     const damaged = keyParts.map(damagedIdentifier).find(Boolean);
     if (damaged) {
@@ -386,11 +397,17 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
 
     const title = (fields.title || keyParts.join(' / ')).slice(0, 300);
     const state = fields.state ? (STATE_WORDS[fields.state.toLowerCase()] || (VALID_STATES.has(fields.state) ? fields.state : 'open')) : 'open';
-    const amount = fields.amount ? roundMoney(parseNumber(fields.amount)) : null;
-    if (fields.amount && amount == null) rejections.push({ source_row: sourceRow, value: fields.amount, field_warning: true, reason: 'Unreadable amount. The amount field will be blank.' });
-    const quantity = fields.quantity ? parseNumber(fields.quantity) : null;
-    const dueDate = fields.due_date ? parseDate(fields.due_date) : null;
-    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, field_warning: true, reason: 'Unreadable due date. The due date field will be blank.' });
+    // Each is read exactly or left blank with the reason beside the row (shared/sheetValues.ts): never guessed or rounded.
+    const amountRead = fields.amount ? readSheetAmount(fields.amount) : null;
+    const amount = amountRead?.ok ? amountRead.amount : null;
+    if (fields.amount && amountRead && !amountRead.ok) rejections.push({ source_row: sourceRow, value: fields.amount, field_warning: true, reason: AMOUNT_PROBLEMS[amountRead.why] });
+    const quantity = fields.quantity ? readSheetQuantity(fields.quantity) : null;
+    if (fields.quantity && quantity == null) rejections.push({ source_row: sourceRow, value: fields.quantity, field_warning: true, reason: 'Unreadable quantity. The quantity field will be blank.' });
+    const dueDate = fields.due_date ? readSheetDate(fields.due_date) : null;
+    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, field_warning: true, reason: dueDateProblem(fields.due_date) });
+    if (fields.amount) count('amount', fields.amount, amount != null);
+    if (fields.quantity) count('quantity', fields.quantity, quantity != null);
+    if (fields.due_date) count('due_date', fields.due_date, dueDate != null);
 
     const normalized: Omit<NormalizedRow, 'row_hash'> = {
       source_row: sourceRow,
@@ -409,7 +426,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     out.push({ ...normalized, row_hash });
   }
 
-  return { rows: out, rejections, headers };
+  return { rows: out, rejections, headers, column_warnings: columnWarnings(mapped) };
 }
 
 const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label', 'state'];
@@ -448,7 +465,7 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
   if (source.scan_status === 'rejected') throw forbidden('The malware scanner rejected this upload.');
 
   const raw = sheetRows(ctx, source, plan.sheet_name);
-  const { rows, rejections, headers } = normalizeRows(raw, plan);
+  const { rows, rejections, headers, column_warnings } = normalizeRows(raw, plan);
 
   const existing = plan.visibility === 'private'
     ? ctx.db.prepare(
@@ -492,7 +509,7 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
 
   return {
     headers, sheet_name: plan.sheet_name, total_rows: rows.length,
-    will_insert: willInsert, will_update: willUpdate, unchanged, rejections, readings,
+    will_insert: willInsert, will_update: willUpdate, unchanged, rejections, readings, column_warnings,
     notes: JSON.parse(source.notes || '[]'),
     ...(plan.procedure ? { procedures } : {}),
   };

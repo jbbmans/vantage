@@ -48,7 +48,7 @@ export const TROUBLESHOOTING: ManualChapter = {
         columns: ['Message', 'What it means', 'What to do'],
         rows: [
           ['You are offline', 'The connection dropped. Nothing is lost.', 'Wait for the connection, or reconnect. The page loads again by itself, and offline entries are sent (chapter 2).'],
-          ['Your session ended', 'You were signed out, after 15 idle minutes or by a sign-out elsewhere.', 'Sign in again; you return to where you left off.'],
+          ['Your session ended', 'You were signed out, after 15 idle minutes or by a sign-out elsewhere.', 'Sign in again in the same tab and you are back on the page you were on. Text you had not saved is not kept.'],
           ['Not yours to see', 'Your role does not include this.', 'Ask a unit leader whether your role should include it.'],
           ['Not here any more', 'It was removed or moved, or the link is out of date.', 'Find it again with search, or ask whoever sent the link.'],
           ['This could not load', 'The server did not answer properly.', 'Select Try again. If it keeps happening, tell your Unit Manager or Vantage support.'],

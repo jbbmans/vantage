@@ -170,7 +170,8 @@ export const ECHELONS = [
 export const FISCAL_YEAR_START_MONTH = 9;
 
 const CATEGORY_HINTS: Array<[RegExp, Category]> = [
-  [/\bulo\b|\bumt\b|\bmipr\b|reconcil|obligat|deobligat|fiscal|budget|funds?\b|dai\b|advana|sabrs|audit|invoice|disburse|comptroller/i, 'Fiscal & Financial'],
+  // The section's own words for its work count in the plural too: "closed 3 NULOs", "cleared 12 UDOs".
+  [/\bn?ulos?\b|\budos?\b|\bumts?\b|\bmiprs?\b|reconcil|obligat|deobligat|fiscal|budget|funds?\b|dai\b|advana|sabrs|audit|invoice|disburse|comptroller/i, 'Fiscal & Financial'],
   [/\bloa\b|award|commendat|certificate|meritorious|recogni/i, 'Recognition'],
   [/mentor|counsel|supervis|\bled\b|\bleading\b|\blead\b|billet|charge of|class leader|instruct/i, 'Leadership'],
   [/\bpme\b|course|seminar|school|certif|training|marinenet|belt\b|study|degree/i, 'Training & PME'],

@@ -59,8 +59,9 @@ const USER = [
   // A team message kept in Vantage (ADR-0049): each file it carried and each Marine it went to, and a send refused whole.
   'team_message_file', 'team_message_recipient', 'team_message_refused',
   // A question or a review request to one named person on a record or a case, and each one answered, withdrawn or closed
-  // by its workflow (ADR-0031). The words are on the record; the entry names the request by id.
-  'request_sent', 'request_closed',
+  // by its workflow (ADR-0031), and one opened again because what closed it was taken back (a restore, or a close undone).
+  // The words are on the record; the entry names the request by id.
+  'request_sent', 'request_closed', 'request_reopened',
   // An entry its owner moved to the record type it belongs in, and a move undone (ADR-0015).
   'record_moved', 'record_move_undone', 'record_kind_confirmed',
   // A counseling's workflow (ADR-0027): a draft shared with its Marine and taken back, finalized, and printed.

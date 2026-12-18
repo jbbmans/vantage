@@ -21,6 +21,17 @@ export const liveNotices = (where: { org?: string; platform?: boolean } = {}, si
   request<LiveNotices>('GET', `/me/announcements?${qs({ org: where.org, platform: where.platform ? '1' : undefined })}`, undefined, { signal, headers: { 'x-vantage-background': '1' } });
 
 export const me = () => api.get<Identity>('/me');
+/**
+ * Tells the server the person is at work on the page. The server counts a request made in the foreground as activity
+ * and the idle limit starts again from it; a person writing a long entry makes none, so the page sends this for them
+ * (IdleGuard). It is the lightest read there is: the answer comes from the session the request already resolved.
+ */
+export const stillHere = () => request<Prefs>('GET', '/me/prefs');
+/**
+ * Asks when the session ends, without counting as activity: the answer's deadline is the server's, so a tab left in
+ * the background learns that another tab kept the session going before it warns or signs anyone out.
+ */
+export const sessionDeadline = (signal?: AbortSignal) => request<Prefs>('GET', '/me/prefs', undefined, { signal, headers: { 'x-vantage-background': '1' } });
 /** What each Unit Instance the person belongs to says to its members, for Today. */
 export const myWelcome = () => api.get<WelcomeMessages>('/me/welcome');
 export const org = () => api.get<OrgResponse>('/me/org');

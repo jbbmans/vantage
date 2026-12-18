@@ -52,8 +52,7 @@ test('an import is read before it is written, the queue says what a case reads a
   await page.getByRole('button', { name: 'Import work' }).first().click();
   const dialog = page.getByRole('dialog');
   await page.getByLabel('Spreadsheet to import').setInputFiles({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Preview' }).click();
+  // The sheet names its document and description columns, so the wizard reads it without asking and shows the preview.
   const readings = dialog.getByRole('list', { name: 'What the case diagnoser reads in the new rows' });
   await expect(readings).toContainText('UDOU · 1');
   await expect(readings).toContainText('OCMT · 1');

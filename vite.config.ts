@@ -1,9 +1,10 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 
 // The public site's address: canonical links, the sitemap and the social card name it.
 const PUBLIC_ORIGIN = (process.env.VANTAGE_SITE_URL || process.env.VANTAGE_PUBLIC_URL || process.env.VITE_PUBLIC_ORIGIN || 'https://www.vantageusmc.com').replace(/\/$/, '');
@@ -46,9 +47,34 @@ function publicFiles(): Plugin {
   };
 }
 
+/**
+ * Leaves a Brotli and a gzip copy beside every built script and style (`app.js.br`, `app.js.gz`), which the server sends
+ * to a browser that takes them (server/lib/compress.ts). Done here, once and at the highest setting, so the server never
+ * spends a request compressing a file that cannot change.
+ */
+function compressedCopies(): Plugin {
+  return {
+    name: 'vantage-compressed-copies',
+    apply: 'build',
+    closeBundle() {
+      const assets = fileURLToPath(new URL('./dist/assets', import.meta.url));
+      if (!existsSync(assets)) return;
+      for (const name of readdirSync(assets)) {
+        if (!/\.(js|css|svg|json)$/.test(name)) continue;
+        const file = join(assets, name);
+        const bytes = readFileSync(file);
+        // A file this small fits in one packet either way.
+        if (bytes.length < 1024) continue;
+        writeFileSync(`${file}.br`, brotliCompressSync(bytes, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: bytes.length } }));
+        writeFileSync(`${file}.gz`, gzipSync(bytes, { level: 9 }));
+      }
+    },
+  };
+}
+
 export default defineConfig({
   define: { 'import.meta.env.VITE_PUBLIC_ORIGIN': JSON.stringify(PUBLIC_ORIGIN) },
-  plugins: [react(), publicFiles()],
+  plugins: [react(), publicFiles(), compressedCopies()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

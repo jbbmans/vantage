@@ -11,6 +11,7 @@ import VisibilityPicker from '@/components/VisibilityPicker';
 import { KindNote } from '@/components/KindNote';
 import { AiAction, ModelPicker } from '@/components/AiPanel';
 import { cn } from '@/lib/utils';
+import { shortcutLabel } from '@/lib/keyboard';
 import { useAfterPage } from '@/lib/later';
 import { UNTITLED, offlineNote, useQuickLog } from '@/components/quickLog/useQuickLog';
 
@@ -40,7 +41,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Log activity" description="Write it the way you'd say it. Vantage pulls out the numbers." variant="drawer" footer={
       <>
-        <span className="mr-auto hidden text-2xs text-ink-3 sm:inline">⌘↵ to save{pending ? ` · ${pending} queued offline` : ''}</span>
+        <span className="mr-auto hidden text-2xs text-ink-3 sm:inline">{shortcutLabel('Enter')} to save{pending ? ` · ${pending} queued offline` : ''}</span>
         <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button variant="primary" onClick={save} loading={saving}>{offline ? <><WifiOff className="h-4 w-4" />Queue offline</> : 'Save activity'}</Button>
       </>

@@ -343,14 +343,17 @@ function backupCheck(ctx: AppContext, at: number): HealthCheck {
 function emailCheck(ctx: AppContext, at: number): HealthCheck {
   if (!ctx.mailer.enabled) return { id: 'email', label: 'Email', status: 'info', summary: 'No mail relay is set, so nothing is sent by email.' };
   const since = new Date(at - 86_400_000).toISOString();
-  const failed = (ctx.db.prepare("SELECT COUNT(*) AS n FROM email_log WHERE status = 'failed' AND created_at >= ?").get(since) as { n: number }).n;
+  const failures = ctx.db.prepare("SELECT kind, COUNT(*) AS n FROM email_log WHERE status = 'failed' AND created_at >= ? GROUP BY kind ORDER BY n DESC, kind").all(since) as Array<{ kind: string; n: number }>;
+  const failed = failures.reduce((sum, f) => sum + f.n, 0);
   const sent = (ctx.db.prepare("SELECT COUNT(*) AS n FROM email_log WHERE status = 'sent' AND created_at >= ?").get(since) as { n: number }).n;
   const queue = ctx.db.prepare('SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM email_queue').get() as { n: number; oldest: string | null };
   const stuck = queue.oldest !== null && at - Date.parse(queue.oldest) > 6 * 3_600_000;
+  // One failed message is a warning: it may be a reset link someone is waiting on, and the person was told to look for it.
+  const which = failed ? ` Failed: ${failures.slice(0, 4).map((f) => `${f.n} ${f.kind.replace(/_/g, ' ')}`).join(', ')}. Each reason is in the server log, and a support ticket from the person shows their own.` : '';
   return {
     id: 'email', label: 'Email',
-    status: failed > sent && failed > 0 ? 'warn' : stuck ? 'warn' : 'ok',
-    summary: `Last 24 hours: ${sent} sent, ${failed} failed. ${queue.n ? `${queue.n} waiting to retry${stuck ? ', the oldest for more than six hours' : ''}.` : 'Nothing waiting.'}`,
+    status: failed > 0 || stuck ? 'warn' : 'ok',
+    summary: `Last 24 hours: ${sent} sent, ${failed} failed.${which} ${queue.n ? `${queue.n} waiting to retry${stuck ? ', the oldest for more than six hours' : ''}.` : 'Nothing waiting.'}`,
   };
 }
 

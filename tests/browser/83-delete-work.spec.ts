@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, unique } from './fixtures';
 
 // Deleting queued work: from a row, from the case, the selected cases, or the whole queue. A deleted case can be
 // restored for 30 days, from the notice's Undo or from the Deleted list.
@@ -75,21 +75,44 @@ test('Delete on the case page goes back to the queue, and Undo opens the case ag
   expect(await gone(page, item.id)).toBe(false);
 });
 
-test('Clear queue asks once, then deletes every case in the queue; the Deleted list can restore them all', async ({ page }) => {
+test('Clear queue says how many cases go and whose open work is among them, then deletes them; the Deleted list can restore them all', async ({ page, browser }) => {
   const reference = unique('DEL-ALL-');
   const item = await makeCase(page, reference);
+  // Open work in another Marine's hands: the question counts it and names its holders, and she is told when it goes.
+  const marine = await browser.newContext();
+  const last = `Vance${unique('')}`;
+  const registered = await marine.request.post('/api/auth/register', { headers: H, data: { username: unique('holder'), password: PASSWORD, first_name: 'Rae', last_name: last, rank_id: 'LCpl' } });
+  expect(registered.ok(), await registered.text()).toBeTruthy();
+  await joinUnit(page.request, marine.request);
+  const held = await makeCase(page, unique('DEL-HELD-'));
+  const claimed = await marine.request.post(`/api/work/items/${held.id}/claim`, { headers: H, data: {} });
+  expect(claimed.ok(), await claimed.text()).toBeTruthy();
+
   const before = new Set(await deletedIds(page));
+  const counted = await (await page.request.get('/api/work/clearable')).json() as { count: number; held_by_others: Array<{ name: string; count: number }> };
+  expect(counted.held_by_others).toContainEqual(expect.objectContaining({ name: `LCpl Rae ${last}`, count: 1 }));
+  const theirs = counted.held_by_others.reduce((sum, h) => sum + h.count, 0);
+  const cases = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'case' : 'cases'}`;
+
   await page.goto('/work/queue');
   await page.getByRole('button', { name: 'Clear queue' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Delete every case in the queue?' });
+  const confirm = page.getByRole('dialog', { name: `Delete all ${cases(counted.count)} in the queue?` });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByTestId('clear-holders')).toContainText(`${cases(theirs)} ${theirs === 1 ? 'is' : 'are'} open work in someone else’s hands`);
+  await expect(confirm.getByTestId('clear-holders')).toContainText('Each of them is told.');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   expect(await gone(page, item.id), 'Cancel deletes nothing').toBe(false);
 
   await page.getByRole('button', { name: 'Clear queue' }).click();
-  await confirm.getByRole('button', { name: 'Delete them' }).click();
-  await toast(page, /^Deleted \d+ cases?\./);
+  await confirm.getByRole('button', { name: `Delete ${cases(counted.count)}` }).click();
+  await toast(page, /^Deleted [\d,]+ cases?\./);
   expect(await gone(page, item.id)).toBe(true);
   await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(0);
+  // The Marine whose open work went is told, and the notice names no case.
+  const news = JSON.stringify(await (await marine.request.get('/api/me/notifications')).json());
+  expect(news).toContain('deleted a case you held');
+  expect(news).not.toContain('DEL-HELD-');
+  await marine.close();
 
   // Put back only what this test cleared, so the cases other tests made stay as they were.
   const cleared = (await deletedIds(page)).filter((id) => !before.has(id));

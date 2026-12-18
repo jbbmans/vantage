@@ -14,19 +14,23 @@ import { SIMPLE_STAGES, SIMPLE_STAGE_LABEL, SIMPLE_TO_STAGE, simpleStageOf, type
 import { formatCents } from '../../../shared/money';
 import type { CasePerson, CaseView, WorkItemDetail, WorkItemView } from '../../../shared/caseView';
 import { IntegrityBadge } from './IntegrityBadge';
+import { CopyReference, ExtendedViewSwitch } from './KeyFacts';
 import type { useWorkItemPage } from './useWorkItemPage';
 
-export function CaseHeader({ project, item, procedure, c, id, closed, holding, holder, busy, run, setHandoffOpen, stageOpen, setStageOpen }: {
+export function CaseHeader({ project, item, procedure, c, id, closed, holding, holder, busy, run, setHandoffOpen, stageOpen, setStageOpen, extended, setExtended }: {
   project: WorkItemDetail['project']; item: WorkItemView; procedure: CaseView['procedure']; c: CaseView; id: string; closed: boolean; holding: boolean;
   holder: CasePerson | null; busy: boolean; run: ReturnType<typeof useWorkItemPage>['run']; setHandoffOpen: (open: boolean) => void;
-  stageOpen: Stage | null; setStageOpen: (stage: Stage | null) => void;
+  stageOpen: Stage | null; setStageOpen: (stage: Stage | null) => void; extended: boolean; setExtended: (on: boolean) => void;
 }) {
+  const reference = item.reference || item.natural_key;
   return (
-    <header className="mb-6">
+    <header className="mb-5">
       <p className="eyebrow mb-2.5 flex flex-wrap items-center gap-x-2">
         {project ? <span>{project.name}</span> : null}
         {project ? <span aria-hidden>·</span> : null}
-        <span className="fig min-w-0 break-all">{item.reference || item.natural_key}</span>
+        <span className="fig min-w-0 break-all">{reference}</span>
+        {/* Looking the document up in the system of record is the first thing done with a case, so its number copies from here. */}
+        {reference && <CopyReference reference={reference} />}
         {procedure && <><span aria-hidden>·</span><span className="text-accent">{procedure.short}</span></>}
       </p>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -43,15 +47,18 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
           )}
         </div>
       </div>
-      <dl className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-        <div className="flex items-center gap-2"><dt className="sr-only">Stage</dt><dd className="flex flex-wrap items-center gap-2"><StageBadge stage={c.stage} waiting={c.waiting?.category} />{c.stage === 'resolved' && c.resolution?.self_resolved && <Badge tone="warn" title="Resolved by the person who verified its outcome. No second person checked it.">Self-resolved</Badge>}</dd></div>
-        {c.waiting?.since && <div className="text-ink-3"><dt className="sr-only">Waiting</dt><dd>Waiting {elapsed(c.waiting.since)} (elapsed, not work)</dd></div>}
-        {c.blocked_reason && <div className="text-bad"><dt className="sr-only">Blocked</dt><dd className="flex items-center gap-1.5"><OctagonAlert className="h-4 w-4" aria-hidden />{c.blocked_reason}</dd></div>}
-        <div className="text-ink-2"><dt className="inline text-ink-3">Held by </dt><dd className="inline font-medium text-ink">{holding ? 'You' : holder ? personName(holder) : 'Nobody yet'}</dd></div>
-        {item.due_date && <div className="text-ink-2"><dt className="inline text-ink-3">Due </dt><dd className="inline"><DateText value={item.due_date} />{item.due_date < todayIso() && !['resolved', 'not_applicable'].includes(item.state) && <Badge tone="bad" className="ml-2">Overdue</Badge>}</dd></div>}
-        {item.amount != null && <div className="text-ink-2"><dt className="inline text-ink-3">Amount on the sheet </dt><dd className="fig inline font-medium text-ink">{formatCents(Math.round(Number(item.amount) * 100))}</dd></div>}
-        {c.integrity?.count ? <div><dt className="sr-only">History</dt><dd><IntegrityBadge integrity={c.integrity} /></dd></div> : null}
-      </dl>
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+        <dl className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <div className="flex items-center gap-2"><dt className="sr-only">Stage</dt><dd className="flex flex-wrap items-center gap-2"><StageBadge stage={c.stage} waiting={c.waiting?.category} />{c.stage === 'resolved' && c.resolution?.self_resolved && <Badge tone="warn" title="Resolved by the person who verified its outcome. No second person checked it.">Self-resolved</Badge>}</dd></div>
+          {c.waiting?.since && <div className="text-ink-3"><dt className="sr-only">Waiting</dt><dd>Waiting {elapsed(c.waiting.since)} (elapsed, not work)</dd></div>}
+          {c.blocked_reason && <div className="text-bad"><dt className="sr-only">Blocked</dt><dd className="flex items-center gap-1.5"><OctagonAlert className="h-4 w-4" aria-hidden />{c.blocked_reason}</dd></div>}
+          <div className="text-ink-2"><dt className="inline text-ink-3">Held by </dt><dd className="inline font-medium text-ink">{holding ? 'You' : holder ? personName(holder) : 'Nobody yet'}</dd></div>
+          {item.due_date && <div className="text-ink-2"><dt className="inline text-ink-3">Due </dt><dd className="inline"><DateText value={item.due_date} />{item.due_date < todayIso() && !['resolved', 'not_applicable'].includes(item.state) && <Badge tone="bad" className="ml-2">Overdue</Badge>}</dd></div>}
+          {item.amount != null && <div className="text-ink-2"><dt className="inline text-ink-3">Amount on the sheet </dt><dd className="fig inline font-medium text-ink">{formatCents(Math.round(Number(item.amount) * 100))}</dd></div>}
+          {c.integrity?.count ? <div><dt className="sr-only">History</dt><dd><IntegrityBadge integrity={c.integrity} /></dd></div> : null}
+        </dl>
+        <ExtendedViewSwitch extended={extended} setExtended={setExtended} />
+      </div>
       {/* A case draws its own header, not PageHeader, so it offers its tutorials itself (ADR-0034). */}
       <TutorialPrompt />
     </header>

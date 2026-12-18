@@ -4,7 +4,7 @@ import { NO_VALUE } from '../../../shared/metrics';
 import { PROCEDURES, PROCEDURE_LIST } from '../../../shared/procedures';
 import type { useImportWizard } from './useImportWizard';
 
-const FIELD_OPTIONS = [
+export const FIELD_OPTIONS = [
   { value: 'keep', label: 'Keep as a column' },
   { value: 'title', label: 'What the work is' },
   { value: 'reference', label: 'Reference' },

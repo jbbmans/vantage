@@ -9,13 +9,13 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
-import { notify } from './notifications.ts';
-import { closeRequests, whoActs } from './comments.ts';
+import { notify, retractNotice } from './notifications.ts';
+import { closeRequests, reopenRequests, whoActs } from './comments.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
-import type { DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
+import type { ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
@@ -643,14 +643,26 @@ const undoCutoff = () => new Date(Date.now() - DELETE_UNDO_DAYS * 86_400_000).to
 const isUniqueClash = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? ''));
 
 /**
+ * What tells a holder that open work in their hands was deleted: one notice for each deletion and Unit Instance, however
+ * many cases went. It names no case: a deleted case cannot be opened, and a notice never points at what its reader
+ * cannot read.
+ */
+const deletedNoticeKey = (deletedAt: string, orgId: string | null) => `work-deleted:${deletedAt}:${orgId ?? 'none'}`;
+/** Open work somebody other than `user` holds: the work whose holder is told when it is deleted or comes back. */
+const heldByAnother = (row: WorkItemRow, user: SessionUser): row is WorkItemRow & { claimed_by: string } =>
+  Boolean(row.claimed_by) && row.claimed_by !== user.id && !CLOSED_STATES.has(row.state);
+
+/**
  * Deletes cases. Each leaves every list and page at once and can be restored for DELETE_UNDO_DAYS; its sealed history is
- * kept as it was. Deleting is close-out authority (whoever may resolve the case), each deletion is in the audit trail, and
- * requests still open on a case close with it. A case the reader cannot see, or may not close, is refused and named.
+ * kept as it was. Deleting is close-out authority (whoever may resolve the case), each deletion is in the audit trail,
+ * requests still open on a case close with it, and whoever held open work that went is told. A case the reader cannot
+ * see, or may not close, is refused and named.
  */
 export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, ids: readonly string[], ip?: string): DeleteWorkResult {
   const result: DeleteWorkResult = { deleted: [], refused: [] };
   ctx.db.transaction(() => {
     const at = now();
+    const lost = new Map<string, { holder: string; orgId: string | null; cases: number }>();
     for (const id of [...new Set(ids)]) {
       const row = getItem(ctx, id);
       if (!row || !readable(scope, user, row)) { result.refused.push({ id, reason: 'No such case.' }); continue; }
@@ -658,36 +670,96 @@ export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, id
       ctx.db.prepare('UPDATE work_items SET deleted_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, at, id);
       closeRequests(ctx, 'work_items', id, user.id);
       audit(ctx, { actor_id: user.id, action: 'work_deleted', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      if (heldByAnother(row, user)) {
+        const orgId = orgOfUnit(ctx, row.unit_id);
+        const key = `${row.claimed_by}:${orgId ?? 'none'}`;
+        lost.set(key, { holder: row.claimed_by, orgId, cases: (lost.get(key)?.cases ?? 0) + 1 });
+      }
       result.deleted.push(id);
+    }
+    for (const t of lost.values()) {
+      notify(ctx, t.holder, {
+        kind: 'work_moved', title: `${whoActs(user)} deleted ${t.cases === 1 ? 'a case' : `${t.cases} cases`} you held`,
+        actionUrl: '/work', actorId: user.id, orgId: t.orgId, dedupeKey: deletedNoticeKey(at, t.orgId),
+      });
     }
   })();
   return result;
 }
 
-/** Deletes every case in the reader's queue that they may delete: theirs, held by them, or shared with a unit they read. */
-export function deleteAllItems(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string): DeleteWorkResult {
+/** The reader's queue as Clear queue takes it: theirs, held by them, or shared with a unit they read. */
+function wholeQueue(ctx: AppContext, user: SessionUser, scope: Scope): WorkItemRow[] {
   const units = scope.unitIds;
   const shared = units.length ? ` OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))` : '';
-  const ids = (ctx.db.prepare(`SELECT id FROM work_items WHERE deleted_at IS NULL AND (owner_id = ? OR claimed_by = ?${shared})`)
-    .all(user.id, user.id, ...units) as Array<{ id: string }>).map((r) => r.id);
-  const result = deleteItems(ctx, user, scope, ids, ip);
+  return ctx.db.prepare(`SELECT * FROM work_items WHERE deleted_at IS NULL AND (owner_id = ? OR claimed_by = ?${shared})`).all(user.id, user.id, ...units) as WorkItemRow[];
+}
+
+/** Deletes every case in the reader's queue that they may delete: theirs, held by them, or shared with a unit they read. */
+export function deleteAllItems(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string): DeleteWorkResult {
+  const result = deleteItems(ctx, user, scope, wholeQueue(ctx, user, scope).map((r) => r.id), ip);
   // Cases the reader may see but not delete stay in the queue; they are counted, not listed one by one.
   return { deleted: result.deleted, refused: result.refused.filter((r) => r.reason !== 'No such case.') };
 }
 
-/** Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion. */
+/**
+ * What deleting every case in the reader's queue would take, for them to read before they confirm it: how many cases, how
+ * many of them are closed already, how many stay because deleting them is not the reader's to do, and whose open work
+ * is among them. The same cases deleteAllItems takes, by the same rule, and nothing is changed.
+ */
+export function clearQueuePreview(ctx: AppContext, user: SessionUser, scope: Scope): ClearQueuePreview {
+  const seen = wholeQueue(ctx, user, scope).filter((row) => readable(scope, user, row));
+  const going = seen.filter((row) => mayReassign(scope, user, row));
+  const held = new Map<string, number>();
+  for (const row of going) if (heldByAnother(row, user)) held.set(row.claimed_by, (held.get(row.claimed_by) ?? 0) + 1);
+  const named = held.size
+    ? ctx.db.prepare(`SELECT u.id, u.first_name, u.last_name, u.username, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (${[...held.keys()].map(() => '?').join(',')})`)
+      .all(...held.keys()) as Array<Pick<SessionUser, 'id' | 'first_name' | 'last_name' | 'username'> & { abbr: string | null }>
+    : [];
+  return {
+    count: going.length,
+    closed: going.filter((row) => CLOSED_STATES.has(row.state)).length,
+    kept: seen.length - going.length,
+    held_by_others: named.map((u) => ({ user_id: u.id, name: [u.abbr, whoActs(u)].filter(Boolean).join(' '), count: held.get(u.id) ?? 0 }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+  };
+}
+
+/**
+ * A holder of open work that was deleted, once all of it from that deletion is back: one who has not yet read that it
+ * went is never told, and one who has is told it is back. While some of it is still deleted the first notice stands.
+ */
+function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow) {
+  if (!heldByAnother(row, user) || !row.deleted_at) return;
+  const orgId = orgOfUnit(ctx, row.unit_id);
+  const stillGone = (ctx.db.prepare(`SELECT unit_id FROM work_items WHERE deleted_at = ? AND claimed_by = ? AND state NOT IN ('resolved', 'not_applicable')`)
+    .all(row.deleted_at, row.claimed_by) as Array<{ unit_id: string | null }>).some((other) => orgOfUnit(ctx, other.unit_id) === orgId);
+  if (stillGone) return;
+  const key = deletedNoticeKey(row.deleted_at, orgId);
+  retractNotice(ctx, row.claimed_by, key);
+  const read = ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(row.claimed_by, key);
+  if (read) notify(ctx, row.claimed_by, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${row.deleted_at}:${orgId ?? 'none'}` });
+}
+
+/**
+ * Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion: the requests its deletion closed are
+ * open again, and its holder hears what tellRestored says.
+ */
 export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
   const row = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NOT NULL').get(id) as WorkItemRow | undefined;
   if (!row || !readable(scope, user, row)) throw notFound('No such deleted case.');
   if (!mayReassign(scope, user, row)) throw forbidden('Restoring it is not yours to do.');
   if ((row.deleted_at ?? '') < undoCutoff()) throw conflict(`It was deleted more than ${DELETE_UNDO_DAYS} days ago, so it cannot be restored.`, 'restore_expired');
   try {
-    ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
+    ctx.db.transaction(() => {
+      ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
+      reopenRequests(ctx, 'work_items', id, row.deleted_at!, user.id);
+      tellRestored(ctx, user, row);
+      audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+    })();
   } catch (e) {
     if (isUniqueClash(e)) throw conflict('The same sheet row is in the queue again as another case. Delete that one first, then restore this one.', 'duplicate');
     throw e;
   }
-  audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
   return getItem(ctx, id)!;
 }
 

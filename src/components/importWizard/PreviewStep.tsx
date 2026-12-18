@@ -4,7 +4,21 @@ import { cn } from '@/lib/utils';
 import { PROCEDURES } from '../../../shared/procedures';
 import type { PreviewResult } from '../../../shared/api/work';
 
+/** How many rows to check are listed one by one. */
+const LISTED = 50;
+/** From this many rows to check, the reasons that repeat are counted above the list. */
+const SUMMED_FROM = 10;
+
+/** The reasons more than one row shares, most rows first, and how many rows have a reason nobody else has. */
+function kindsOf(rejections: PreviewResult['rejections']) {
+  const byReason = new Map<string, number>();
+  for (const r of rejections) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + 1);
+  const repeated = [...byReason].filter(([, rows]) => rows > 1).sort((a, b) => b[1] - a[1]);
+  return { repeated, others: rejections.length - repeated.reduce((sum, [, rows]) => sum + rows, 0) };
+}
+
 export function PreviewStep({ preview }: { preview: PreviewResult }) {
+  const kinds = kindsOf(preview.rejections);
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -61,9 +75,21 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
       {preview.rejections.length > 0 && (
         <div>
           <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><ShieldAlert className="h-4 w-4 text-warn" />Rows to check</h3>
-          {preview.rejections.length > 50 && <p className="text-xs text-ink-2">Showing the first 50 issues.</p>}
+          {/* A whole column that went unread is said once, ahead of its rows: fifty rows saying the same thing hide it. */}
+          {preview.column_warnings.map((warning) => (
+            <p key={warning} role="alert" className="mb-2 rounded-md border border-warn/40 bg-warn/5 px-3 py-2 text-sm text-ink">{warning}</p>
+          ))}
+          {kinds.repeated.length > 0 && preview.rejections.length > SUMMED_FROM && (
+            <ul aria-label="Issues by kind" className="mb-2 space-y-0.5 text-xs">
+              {kinds.repeated.map(([reason, rows]) => (
+                <li key={reason}><span className="fig font-medium text-ink">{formatNumber(rows)} rows</span> <span className="text-ink-3">{reason}</span></li>
+              ))}
+              {kinds.others > 0 && <li><span className="fig font-medium text-ink">{formatNumber(kinds.others)} {kinds.others === 1 ? 'row' : 'rows'}</span> <span className="text-ink-3">each with a reason of its own, listed below.</span></li>}
+            </ul>
+          )}
+          {preview.rejections.length > LISTED && <p className="text-xs text-ink-2">The first {LISTED} of {formatNumber(preview.rejections.length)} are listed.</p>}
           <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
-            {preview.rejections.slice(0, 50).map((r, i) => (
+            {preview.rejections.slice(0, LISTED).map((r, i) => (
               <li key={`${r.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5">
                 <span className="font-medium text-ink">{r.field_warning ? 'Field warning' : 'Skipped'} · Row {r.source_row}{r.value ? `: ${r.value}` : ''}</span>
                 <span className="block text-ink-3">{r.reason}</span>

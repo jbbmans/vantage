@@ -25,6 +25,7 @@ export function Modules({ org }: { org: OrgSummary }) {
     follow: { off: identity?.instance?.modulesOff ?? [], whose: 'the service' },
     editable: org.permissions.includes('org.settings'),
     onChanged: () => { void refetch(); void latest.refetch(); },
+    reach: org.short_name || org.name,
   };
   return <ModuleEditor source={source} subtitle="For your members. Each module follows what the service chose until you turn it on or off here." className="max-w-3xl" />;
 }

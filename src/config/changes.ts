@@ -7,6 +7,56 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-18',
+    title: 'Signed in while you work, and quicker pages',
+    items: [
+      'Typing, clicking and scrolling count as activity now, so writing a long entry no longer signs you out while you work. A page left open with nobody at it still signs out.',
+      'After a sign-out for inactivity, signing in again in the same tab puts you back on the page you were on. Text you had not saved is still cleared.',
+      'A tab left open in the background no longer signs you out of the tab you are working in.',
+      'A page opens at once on its first visit, without the short pause it had, and Vantage downloads at about a quarter of the size.',
+      'Clear queue says how many cases it will delete and whose open work is among them before you confirm. Anyone whose open work is deleted is told.',
+      'Undo brings a deleted case back whole: questions that were open on it are open again.',
+      'Marking a case done, claiming one and checking a task off each offer Undo on the message that follows, on Today and in the queue. A message with Undo stays ten seconds, and longer while the pointer is on it.',
+      'Import work reads more of the dates and amounts reports use: 30-DEC-2026, 20261230, December 30, 2026, a date with a time after it, 1,234.56- and an amount marked as a credit. An amount it cannot read exactly is left blank with the reason beside the row, never rounded or guessed, and a sheet’s Total row is no longer brought in as a case.',
+      'When a whole column of dates or amounts cannot be read, the preview says so once at the top.',
+      'Log activity reads “closed 3 of 5 NULOs” as three, and “dated 30 Nov 26” as a date.',
+      'An activity dated more than a day ahead is refused, so a year typed wrong is caught as you save. Plan work to come as a task.',
+      'Downloads are named for your own day, not the server’s.',
+      'Tick boxes are larger, and in the queue the whole cell around a box answers the click. The smallest text is now 12 pixels.',
+      'The queue has Compact rows under the list: one line to a case, so a laptop screen shows half again as many. The choice stays with this browser.',
+      'Someone in no unit yet sees a box on Today to type their join code, not only in Settings.',
+      'Essentials only asks before it turns every module off, and names the unit it reaches.',
+      'A hand-off with no note says “No reason given” in the case history.',
+      'While a window is open, messages show at the top of the screen, clear of its buttons.',
+    ],
+  },
+  {
+    date: '2026-12-17',
+    title: 'Fewer steps on the screens you work in every day',
+    items: [
+      'Import work reads a plain report without asking. A file with one sheet and its headings on the first row goes straight to the preview, which says how it was read and who the work is for. Change how it is read is there for a sheet it read wrongly.',
+      'Drop a report anywhere on the queue to start importing it.',
+      'A case you hold opens on the step’s form, directly under its heading, with what to do in a sentence. Recording a step leaves the cursor in the next one. The sheet row is under the form.',
+      'Copy is beside the document number at the top of every case, and Extended view is a switch in the case’s heading.',
+      'On Today, check a task off with its circle and log it from the notice that follows. Claim work on its row under Open to claim, and mark work that follows no procedure Done on its row.',
+      'The queue shows a fifteen-character document number whole, and a longer one wraps to a second line instead of being cut.',
+      'The box in the queue’s heading ticks every row on the page, to hand a page of work to one person or copy it out to a spreadsheet.',
+    ],
+  },
+  {
+    date: '2026-12-17',
+    title: 'Faster pages, and fewer steps to hand out work',
+    items: [
+      'Pages no longer fade, slide or count up as they open, and nothing behind a dialog is blurred. On a slower work computer, a page you have opened before appears much sooner, and typing in Log activity keeps up with you.',
+      'The pages you use most load in the background while you read Today, so opening the queue or your tasks does not wait on a download.',
+      'Assign work from the queue itself: select the name under Held by on any row and choose who takes it. For several rows, select them and choose Assign to. A note is optional now; Update selected is still there when you want one, or a preview first.',
+      'The whole queue row fits a laptop screen, with every button in view and the holder’s full name, and the list uses the height of the window.',
+      'On a unit’s Roles page, each role you can give has Add person: choose a member and they hold it. Remove is beside each name.',
+      'Today opens with Start here: log what you did, add a task, pick up work and, for a leader, hand out work.',
+      'In the Unit Manager console, Modules has Essentials only, which turns the optional parts off in one step so the menu is short.',
+    ],
+  },
+  {
     date: '2026-12-15',
     title: 'A manual for every task',
     items: [

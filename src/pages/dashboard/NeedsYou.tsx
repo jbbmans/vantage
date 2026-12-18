@@ -6,6 +6,7 @@ import { formatNumber } from '../../../shared/metrics';
 import type { Need, NeedTier, TodayList } from '../../../shared/today';
 import { NeedItem } from './NeedItem';
 import { SubHead } from './RequestGroup';
+import { useTodayMoves } from './useTodayMoves';
 
 /** How many of the list Today shows before Show all. */
 const NEEDS_SHOWN = 8;
@@ -35,6 +36,7 @@ function CutNote({ cut }: { cut: Cut }) {
 export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list: TodayList; loading: boolean; failed: boolean; capped: boolean; cut: Cut; onRetry: () => void }) {
   const [all, setAll] = useState(false);
   const listId = useId();
+  const moves = useTodayMoves();
   const shown = all ? list.needs : list.needs.slice(0, NEEDS_SHOWN);
   const groups: Array<{ tier: NeedTier; needs: Need[] }> = [];
   for (const need of shown) {
@@ -51,7 +53,7 @@ export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list
             <h2 id="needs-you" className="text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">Needs you</h2>
             {!loading && list.needs.length > 0 && <span className="fig text-xs text-ink-3">{formatNumber(list.needs.length)}{capped ? ' or more' : ''}</span>}
           </div>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-3">In the order to take it: what is overdue, what you are asked, what is due soon, what you hold, then what you started.</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-3">In the order to take it: what is overdue, what you are asked, what is due soon, what you hold, then what you started. Check a task off with its circle, or open a row to work it.</p>
         </div>
       </header>
       <div className="card-body" id={listId}>
@@ -61,7 +63,7 @@ export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list
         ) : groups.map((g, i) => (
           <div key={`${g.tier}-${i}`} className="border-line [&:not(:last-child)]:border-b">
             <SubHead>{TIER_HEADING[g.tier]}</SubHead>
-            <ol className="divide-y divide-line">{g.needs.map((n) => <NeedItem key={n.key} need={n} />)}</ol>
+            <ol className="divide-y divide-line">{g.needs.map((n) => <NeedItem key={n.key} need={n} moves={moves} />)}</ol>
           </div>
         ))}
         {!loading && more > 0 && (

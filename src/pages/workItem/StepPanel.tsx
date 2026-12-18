@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Check } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
@@ -20,7 +20,6 @@ function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: b
       <summary className="flex cursor-pointer items-center gap-2 px-3.5 py-2.5 font-medium text-ink-2"><BookOpen className="h-4 w-4 text-ink-3" aria-hidden />How to do this{step.help.system ? ` in ${step.help.system}` : ''}</summary>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 px-3.5 pb-3.5 sm:grid-cols-[8rem_1fr]">
         <dt className="text-xs text-ink-3">Why</dt><dd className="text-ink-2">{step.help.objective}</dd>
-        <dt className="text-xs text-ink-3">What to do</dt><dd className="text-ink-2">{step.help.what}</dd>
         {step.help.meaning && <><dt className="text-xs text-ink-3">What it means</dt><dd className="text-ink-2">{step.help.meaning}</dd></>}
         <dt className="text-xs text-ink-3">Done when</dt><dd className="text-ink-2">{step.help.done}</dd>
         {step.responsibility?.length ? <><dt className="text-xs text-ink-3">Needs</dt><dd className="text-ink-2">{step.responsibility.map(responsibilityName).join(' or ')}, and the authority to use it</dd></> : null}
@@ -31,11 +30,19 @@ function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: b
   );
 }
 
-export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, onBackToNext, onDone, onResolve, onAskCheck, onJump }: {
+export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, takeFocus = false, onBackToNext, onDone, onResolve, onAskCheck, onJump }: {
   itemId: string; procedure: Procedure; step: ProcedureStep; status: { status: string; note: string | null } | null; caseData: CaseView; events: CaseEvent[]; canAct: boolean; focused: boolean;
+  /** True once a step has been recorded on this case in this visit: the step that opens next puts the cursor in its first field. */
+  takeFocus?: boolean;
   onBackToNext: () => void; onDone: () => void; onResolve: () => void; onAskCheck?: () => void; onJump: (key: string) => void;
 }) {
   const toast = useToast();
+  const root = useRef<HTMLElement>(null);
+  // A run of steps goes without reaching for the mouse: recording one leaves the cursor in the next one's first field.
+  // The first step a page opens on is left alone, so opening a case never moves focus by itself.
+  useEffect(() => {
+    if (takeFocus) root.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)')?.focus();
+  }, [takeFocus]);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [notShown, setNotShown] = useState<Record<string, boolean>>({});
@@ -63,6 +70,8 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
       <div>
         <p className={cn('eyebrow', status?.status === 'attention' && 'text-warn', status?.status === 'done' && 'text-good')}>{status?.status === 'done' ? 'Done' : status?.status === 'attention' ? 'Needs attention' : status?.status === 'skipped' ? 'Not needed' : status?.status === 'conditional' ? 'Depends on a decision' : focused ? 'Step' : 'Next step'}</p>
         <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink">{step.title}</h2>
+        {/* What to do, in the step's own sentence, where it is read without opening anything. */}
+        <p className="mt-1 max-w-prose text-sm text-ink-2">{step.help.what}{step.help.system ? ` In ${step.help.system}.` : ''}</p>
         {status?.note && status.status !== 'conditional' && <p className="mt-1 text-sm text-warn">{status.note}</p>}
       </div>
       {focused && <Button size="sm" variant="ghost" onClick={onBackToNext}>Back to the next step</Button>}
@@ -151,7 +160,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
   }
 
   return (
-    <section className="card p-5 sm:p-6" aria-label={`Step: ${step.title}`}>
+    <section ref={root} className="card p-5 sm:p-6" aria-label={`Step: ${step.title}`}>
       {heading}
       <StepHelp step={step} pathsLeftOut={procedure.screenPaths === 'left_out'} />
       {form}

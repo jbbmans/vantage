@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Panel, Segmented } from '@/components/ui/primitives';
+import { Button, Panel, Segmented } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { ConfirmDialog } from '@/components/ui/Dialog';
 import { HistoryDisclosure, LastChanged, type HistorySource } from '@/components/SettingHistory';
 import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -20,6 +21,8 @@ export interface ModuleSource {
   follow: { off: readonly ModuleId[]; whose: string } | null;
   editable: boolean;
   onChanged?: () => void;
+  /** Whose people the switches reach, as the question before every module goes off names them: a unit, or every unit. */
+  reach: string;
 }
 
 const FOLLOW = 'follow';
@@ -46,8 +49,33 @@ export function ModuleEditor({ source, subtitle, className }: { source: ModuleSo
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(null); }
   };
+  // Every module at once. A section that only tracks its work and tasks turns the rest off in one step, so its people
+  // see a short menu, and turns back on whichever it finds it uses.
+  const [bulk, setBulk] = useState(false);
+  // Every module off at once reaches everyone's menu, so it is asked first; Everything on is not, as it takes nothing away.
+  const [asking, setAsking] = useState(false);
+  const all = async (on: boolean) => {
+    setBulk(true);
+    try {
+      await withSudo(() => source.save(Object.fromEntries(MODULES.map((m) => [m.id, on])) as ModuleChoices));
+      toast.success(on ? 'Every module is on.' : 'Every module is off. The menu keeps the essentials.');
+      void qc.invalidateQueries({ queryKey: keys.me });
+      source.onChanged?.();
+    } catch (e) { toast.error(api.errorText(e)); }
+    finally { setBulk(false); }
+  };
   return (
     <Panel title="Modules" subtitle={subtitle} className={className}>
+      {editable && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
+          <Button size="sm" variant="primary" loading={bulk} disabled={busy !== null} onClick={() => setAsking(true)}>Essentials only</Button>
+          <Button size="sm" disabled={bulk || busy !== null} onClick={() => void all(true)}>Everything on</Button>
+          <p className="min-w-0 flex-1 basis-64 text-xs text-ink-2">Essentials only turns off every module below, in one step. The menu keeps Today, the queue, tasks, records, the team and reports. Turn back on only what your people use.</p>
+          <ConfirmDialog open={asking} onOpenChange={setAsking} title={`Turn every module off for ${source.reach}?`}
+            body={`Everyone in ${source.reach} gets the short menu at once: Today, the queue, tasks, records, the team and reports. What they entered in the other modules is kept, and comes back when a module is turned on again.`}
+            confirmLabel="Turn them off" danger={false} onConfirm={() => all(false)} />
+        </div>
+      )}
       <ul className="divide-y divide-line" aria-label="Modules">
         {MODULES.map((m) => {
           const choice = choices[m.id];
@@ -63,7 +91,7 @@ export function ModuleEditor({ source, subtitle, className }: { source: ModuleSo
                 <p className="text-sm font-medium text-ink">{m.label}</p>
                 <p className="text-xs text-ink-3">{m.hint}</p>
               </div>
-              <Segmented label={m.label} value={value} options={options} disabled={!editable || busy !== null} onChange={(v) => void choose(m.id, m.label, v)} />
+              <Segmented label={m.label} value={value} options={options} disabled={!editable || busy !== null || bulk} onChange={(v) => void choose(m.id, m.label, v)} />
             </li>
           );
         })}

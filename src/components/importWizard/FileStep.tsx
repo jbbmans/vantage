@@ -2,9 +2,9 @@ import { Upload } from 'lucide-react';
 import { Field, Select, Skeleton } from '@/components/ui/primitives';
 import type { useImportWizard } from './useImportWizard';
 
-type Props = Pick<ReturnType<typeof useImportWizard>, 'postable' | 'unitId' | 'setUnitId' | 'fileInput' | 'busy' | 'pick' | 'identity' | 'takeSample'>;
+type Props = Pick<ReturnType<typeof useImportWizard>, 'postable' | 'unitId' | 'setUnitId' | 'fileInput' | 'busy' | 'pick' | 'identity' | 'takeSample' | 'source' | 'again'>;
 
-export function FileStep({ postable, unitId, setUnitId, fileInput, busy, pick, identity, takeSample }: Props) {
+export function FileStep({ postable, unitId, setUnitId, fileInput, busy, pick, identity, takeSample, source, again }: Props) {
   return (
     <div className="space-y-4">
       {postable.length > 0 && (
@@ -15,13 +15,23 @@ export function FileStep({ postable, unitId, setUnitId, fileInput, busy, pick, i
           />
         </Field>
       )}
+      {/* Back here with a file already read: the same file can be read again for whoever is now chosen, with no second trip to the folder. */}
+      {source && !busy && (
+        <p className="text-sm text-ink-2">
+          <span className="font-medium text-ink">{source.filename}</span> is already here.{' '}
+          <button type="button" className="link" onClick={again}>Read it again</button> for whoever is chosen above, or choose another file.
+        </p>
+      )}
       <button
         type="button"
         disabled={busy} onClick={() => fileInput.current?.click()}
+        // A file dragged from a folder lands here as well as through the picker.
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f && !busy) void pick(f); }}
         className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface-2 px-6 py-10 text-center transition-colors hover:border-accent"
       >
         {busy ? <Skeleton className="h-8 w-8 rounded-full" /> : <Upload className="h-8 w-8 text-ink-3" />}
-        <span className="text-sm font-medium text-ink">{busy ? 'Reading the file' : 'Choose a file'}</span>
+        <span className="text-sm font-medium text-ink">{busy ? 'Reading the file' : 'Choose a file, or drop one here'}</span>
         <span className="text-xs text-ink-3">.xlsx, .xlsm, .csv or .tsv</span>
       </button>
       {/* The button above is the one Tab stop; this input only holds the file it picks. */}

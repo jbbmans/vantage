@@ -24,6 +24,14 @@ export function ownsKeys(target: EventTarget | null): boolean {
   return Boolean(node && typeof node.closest === 'function' && node.closest(OWNS_KEYS));
 }
 
+/** Whether this keyboard has a Command key (an Apple computer). Everywhere else the same shortcuts are on Ctrl. */
+const appleKeyboard = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+/**
+ * A shortcut as the keyboard in front of the person prints it: "⌘K" on a Mac, "Ctrl+K" on Windows, where a hint that
+ * shows only the Mac's key tells nobody the shortcut is there. Enter is spelled out where there is no ↵ on the key.
+ */
+export const shortcutLabel = (key: 'K' | 'Enter'): string => (appleKeyboard() ? `⌘${key === 'Enter' ? '↵' : key}` : `Ctrl+${key}`);
+
 /** Single-key shortcuts are on unless the person turned them off (WCAG 2.1.4). ⌘K and Ctrl+K are not single keys. */
 export const shortcutsOn = (prefs: { shortcuts?: boolean } | null | undefined) => prefs?.shortcuts !== false;
 

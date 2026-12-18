@@ -54,6 +54,9 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   const [revoking, setRevoking] = useState<{ role: ShownRole; userId: string; name: string } | null>(null);
   const groups = useMemo(() => [...new Set(PERMISSION_LIST.map((p) => p.group))], []);
   const shown = roles.filter((r) => r.unit_id === unitId);
+  // Whose roles the reader may give and take back: never the default role or the leader's, and, where the reader's own
+  // position is known (a unit's Roles page), only the roles beneath it, as the server holds.
+  const mayGrant = (r: ShownRole) => canGrant && !fixed(r) && (position == null || r.position < position);
   const act = async <T,>(done: string, fn: () => Promise<T>): Promise<T | null> => {
     setBusy(true);
     try { const r = await fn(); toast.success(done); refresh(); return r; } catch (e) { toast.error(api.errorText(e)); return null; } finally { setBusy(false); }
@@ -96,13 +99,14 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
                 {!r.holders.length ? <p className="text-xs text-ink-3">Nobody.</p> : r.is_default ? <p className="text-xs text-ink-3">Every member of the unit.</p> : (
                   <ul className="mt-1 space-y-1">{r.holders.map((h) => (
                     <li key={h.user_id} className="flex items-center justify-between gap-2 text-xs"><span className="text-ink">{personName(h)}{h.expires_at ? <span className="ml-1 inline-flex items-center gap-1 text-ink-3"><CalendarClock className="h-3 w-3" aria-hidden />until {new Date(h.expires_at).toLocaleDateString()}</span> : null}</span>
-                      {canGrant && !fixed(r) && <Button size="xs" variant="ghost" aria-label={`Remove ${r.name} from ${personName(h)}`} onClick={() => setRevoking({ role: r, userId: h.user_id, name: personName(h) })}>Remove</Button>}</li>
+                      {mayGrant(r) && <Button size="xs" variant="ghost" aria-label={`Remove ${r.name} from ${personName(h)}`} onClick={() => setRevoking({ role: r, userId: h.user_id, name: personName(h) })}>Remove</Button>}</li>
                   ))}</ul>
                 )}
               </>}
-              {(r.editable || (canGrant && !fixed(r))) && (
-                <div className="mt-3 flex flex-wrap justify-end gap-1 border-t border-line pt-2">
-                  {canGrant && !fixed(r) && <Button size="xs" variant="ghost" aria-label={`Grant ${r.name}`} onClick={() => setGranting({ role: r, userId: '', until: '' })}><UserPlus className="h-3 w-3" />Grant</Button>}
+              {(r.editable || mayGrant(r)) && (
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-1 border-t border-line pt-2">
+                  {/* The one thing most people come here to do, so it is a button with its name on it, set apart from Edit and Delete. */}
+                  {mayGrant(r) && <Button size="xs" className="mr-auto" aria-label={`Add person to ${r.name}`} onClick={() => setGranting({ role: r, userId: '', until: '' })}><UserPlus className="h-3 w-3" />Add person</Button>}
                   {r.editable && <Button size="xs" variant="ghost" aria-label={`Edit ${r.name}`} onClick={() => setEditing(draftOf(r))}>Edit</Button>}
                   {r.editable && !fixed(r) && <Button size="xs" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => setDeleting(r)}>Delete</Button>}
                 </div>
@@ -141,11 +145,11 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
         onConfirm={async () => { if (deleting) await act('Role deleted.', () => api.deleteRole(deleting.id)); setDeleting(null); }} />
       <ConfirmDialog open={Boolean(revoking)} onOpenChange={(o) => { if (!o) setRevoking(null); }} title={`Remove ${revoking?.role.name} from ${revoking?.name}?`} body="They are signed out and the role ends now." confirmLabel="Remove"
         onConfirm={async () => { if (revoking) await act('Role removed.', () => api.revokeRole(revoking.userId, revoking.role.id)); setRevoking(null); }} />
-      <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) setGranting(null); }} size="sm" title={`Grant ${granting?.role.name}`} description="To a member of this unit. They are signed out, and pick it up when they sign in again."
+      <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) setGranting(null); }} size="sm" title={`Add a person to ${granting?.role.name}`} description="To a member of this unit. They are signed out, and pick it up when they sign in again."
         footer={<><Button variant="ghost" onClick={() => setGranting(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!granting?.userId} onClick={async () => {
           if (!granting) return;
           if (await act('Role granted.', () => api.grantRole(granting.userId, { role_id: granting.role.id, unit_id: granting.role.unit_id, expires_at: endOfDay(granting.until) }))) setGranting(null);
-        }}>Grant</Button></>}>
+        }}>Add</Button></>}>
         {granting && (
           <div className="space-y-3">
             <Field label="Member"><Select value={granting.userId} onValueChange={(v) => setGranting({ ...granting, userId: v })} placeholder="Choose a member" options={candidates.filter((m) => !(granting.role.holders ?? []).some((h) => h.user_id === m.id)).map((m) => ({ value: m.id, label: m.username ? `${personName(m)} (@${m.username})` : personName(m) }))} /></Field>

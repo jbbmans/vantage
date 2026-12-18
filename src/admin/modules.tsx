@@ -35,6 +35,7 @@ export function Modules() {
     follow: null,
     editable,
     onChanged: changed,
+    reach: 'every Unit Instance that follows the service',
   };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

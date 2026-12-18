@@ -29,8 +29,9 @@ export default function BulkWorkDialog({ items, onClose, onApplied }: {
   const summary = useRef<HTMLParagraphElement>(null);
   const ids = items.map((item) => item.id);
   const candidates = useQuery({ queryKey: ['bulk-candidates', ids], queryFn: () => api.bulkHandoffCandidates(ids), enabled: action === 'assign' && items.length > 0 && items.length <= BULK_WORK_LIMIT && !result, retry: false });
-  const input: BulkWorkInput = { action, items: items.map(({ id, version }) => ({ id, version })), ...(action === 'assign' ? { to_user_id: target, note: note.trim() } : {}) };
-  const ready = items.length > 0 && items.length <= BULK_WORK_LIMIT && (action !== 'assign' || Boolean(target && note.trim()));
+  const input: BulkWorkInput = { action, items: items.map(({ id, version }) => ({ id, version })), ...(action === 'assign' ? { to_user_id: target, ...(note.trim() ? { note: note.trim() } : {}) } : {}) };
+  // A note says what the next Marine needs to know; assigning does not wait for one.
+  const ready = items.length > 0 && items.length <= BULK_WORK_LIMIT && (action !== 'assign' || Boolean(target));
   const changed = () => { setPreview(null); setError(''); setArmed(false); key.current = null; };
 
   useEffect(() => {
@@ -90,7 +91,7 @@ export default function BulkWorkDialog({ items, onClose, onApplied }: {
             onValueChange={(value) => { setTarget(value); changed(); }} options={(candidates.data ?? []).map((person) => ({ value: person.id, label: `${person.rank || ''} ${person.name}`.trim() }))} /></Field>
           {candidates.isError && <p role="alert" className="text-sm text-bad">{api.errorText(candidates.error)}</p>}
           {!candidates.isPending && !candidates.isError && !candidates.data?.length && <p className="text-sm text-ink-2">No eligible recipients were found for this selection. Claim or release only the work you are authorized to change.</p>}
-          <Field label="Handoff note"><Textarea aria-label="Bulk handoff note" value={note} disabled={busy} maxLength={1000} rows={3} onChange={(event) => { setNote(event.target.value); changed(); }} placeholder="What the next Marine needs to know" /></Field>
+          <Field label="Handoff note" hint="optional"><Textarea aria-label="Bulk handoff note" value={note} disabled={busy} maxLength={1000} rows={3} onChange={(event) => { setNote(event.target.value); changed(); }} placeholder="What the next Marine needs to know" /></Field>
         </>}
       </div>}
       {error && <p role="alert" className="mt-3 text-sm text-bad">{error}</p>}

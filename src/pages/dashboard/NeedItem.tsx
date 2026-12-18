@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Badge, type Tone } from '@/components/ui/primitives';
+import { Check, Circle } from 'lucide-react';
+import { Badge, Button, type Tone } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
 import { WorkRow } from '@/components/work';
 import { DRAFT_KIND_LABELS } from '../../../shared/draftKinds';
@@ -7,20 +8,36 @@ import { REQUEST_KIND_LABELS } from '../../../shared/requestKinds';
 import { formatNumber } from '../../../shared/metrics';
 import type { Need } from '../../../shared/today';
 import { cn, timeAgo } from '@/lib/utils';
+import type { TodayMoves } from './useTodayMoves';
 
 const REMINDER_BADGE: Record<string, string> = { 'goals-due': 'Goals', 'fitrep-period': 'FITREP', readiness: 'Readiness' };
 const HIGH = new Set(['high', 'critical']);
 
-export function NeedItem({ need }: { need: Need }) {
+/**
+ * One thing that needs the person. With `moves` (the Needs you list), a row whose whole job is one click offers it in
+ * place: a task is checked off, and a case that follows no procedure is marked done. Everything else opens.
+ */
+export function NeedItem({ need, moves }: { need: Need; moves?: TodayMoves }) {
   const overdue = need.tier === 'overdue';
   switch (need.kind) {
-    case 'work':
-      return <WorkRow item={need.item} />;
+    case 'work': {
+      const w = need.item;
+      const name = w.reference || w.natural_key;
+      return (
+        <WorkRow item={w} action={moves?.canFinish(w)
+          ? <Button size="sm" disabled={moves.busy.has(w.id)} aria-label={`Mark ${name} done`} onClick={() => { void moves.finish(w); }}><Check className="h-3.5 w-3.5" aria-hidden />Done</Button>
+          : undefined} />
+      );
+    }
     case 'task': {
       const t = need.task;
       return (
         <NeedRow to={`/records/tasks/${t.id}`} badge="Task" tone={HIGH.has(String(t.priority)) ? 'warn' : 'neutral'} overdue={overdue} title={t.title} detail={t.notes}
-          meta={t.due_date && <span className={cn(overdue && 'text-bad')}><DueText value={t.due_date} /></span>} />
+          meta={t.due_date && <span className={cn(overdue && 'text-bad')}><DueText value={t.due_date} /></span>}
+          lead={moves?.canCheckOff(t) ? (
+            <button type="button" disabled={moves.busy.has(`task:${t.id}`)} onClick={() => { void moves.checkOff(t); }} title="Mark done" aria-label={`Complete task: ${t.title}`}
+              className="rounded-full p-1 text-ink-3 hover:bg-good/10 hover:text-good disabled:opacity-40"><Circle className="h-5 w-5" aria-hidden /></button>
+          ) : undefined} />
       );
     }
     case 'step': {
@@ -57,12 +74,15 @@ export function NeedItem({ need }: { need: Need }) {
   }
 }
 
-function NeedRow({ to, badge, tone = 'neutral', overdue = false, title, detail, meta }: {
+function NeedRow({ to, badge, tone = 'neutral', overdue = false, title, detail, meta, lead }: {
   to: string; badge: string; tone?: Tone; overdue?: boolean; title: string; detail?: string | null; meta?: React.ReactNode;
+  /** A control before the row's link, such as a task's check-off. It is beside the link, never inside it. */
+  lead?: React.ReactNode;
 }) {
   return (
-    <li>
-      <Link to={to} className="flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3">
+    <li className={lead ? 'flex items-start' : undefined}>
+      {lead && <span className="shrink-0 pl-3 pt-2">{lead}</span>}
+      <Link to={to} className={cn('flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3', Boolean(lead) && 'min-w-0 flex-1 pl-2')}>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <Badge tone={tone} className="shrink-0">{badge}</Badge>

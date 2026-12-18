@@ -365,7 +365,8 @@ function factsFor(item: ItemRow, events: ReturnType<typeof eventsFor>, userId: s
     else if (e.kind === 'finding') push(`Finding: ${body.text}`);
     else if (e.kind === 'action_recorded') push(`Recorded work: ${body.action}${body.text ? `, ${body.text}` : ''}`);
     else if (e.kind === 'resolved') push('Resolved the work item');
-    else if (e.kind === 'handed_off') push('Handed the work on with a note');
+    // Only a hand-off that said something is the person's own contribution; assigning work with no note is bookkeeping.
+    else if (e.kind === 'handed_off' && body.note) push('Handed the work on with a note');
   }
   return facts;
 }

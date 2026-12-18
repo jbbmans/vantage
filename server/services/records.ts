@@ -35,10 +35,11 @@ function checkValueType(ctx: AppContext, table: string, data: Record<string, unk
 /**
  * A record does not end before it starts (ADR-0018): refused here with words for each field, before the database's
  * triggers would refuse it. `row` is the record as it would be saved: for an edit, the stored row with the change over it.
+ * `today` is the day it is for whoever is writing: with it, an activity dated in the future is refused too.
  */
-export function checkTimeframe(table: string, row: Record<string, unknown>, prefix = '') {
+export function checkTimeframe(table: string, row: Record<string, unknown>, prefix = '', today?: string) {
   if (!isTimeframed(table)) return;
-  const problem = timeframeProblems(table, row);
+  const problem = timeframeProblems(table, row, today);
   if (problem) throw badRequest(`${prefix}${problem.message}`, { fieldErrors: problem.fieldErrors });
 }
 
@@ -50,11 +51,12 @@ const changesTimeframe = (table: RecordTable, row: Record<string, unknown>, data
   isTimeframed(table) && [...timeframeColumns(table), ...(table === 'trainings' ? ['status'] : [])].some((c) => data[c] !== undefined && data[c] !== row[c]);
 import { parse } from '../lib/http.ts';
 import { newId, now } from '../lib/ids.ts';
+import { todayOf } from '../lib/zone.ts';
 import { record } from './telemetry.ts';
 import { audit, privateEntry } from './audit.ts';
 import { heldUsersClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
 import { forgetNotices, notify } from './notifications.ts';
-import { addAssignmentNote, closeRequests } from './comments.ts';
+import { addAssignmentNote, closeRequests, reopenRequests } from './comments.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
 import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
@@ -460,7 +462,7 @@ export function createRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   const assignmentNote = assignmentNoteOf(table, body);
   const data = parse(RECORD_SCHEMAS[table] as never, body) as Record<string, unknown>;
   checkValueType(ctx, table, data);
-  checkTimeframe(table, data);
+  checkTimeframe(table, data, '', todayOf(ctx, user));
   const capacity = opts.importId ? null : capacityProblem(ctx, user.id);
   if (capacity) throw new HttpError(507, capacity.message, capacity.code);
   const scope = scopeFor(ctx, user, reqKey);
@@ -603,7 +605,7 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
     if (blocked.length) throw forbidden(`As the assignee you may update ${(ASSIGNEE_FIELDS[table] || []).join(' and ')}, not ${blocked.join(', ')}.`, 'assignee_fields_only');
   }
   checkValueType(ctx, table, data);
-  if (changesTimeframe(table, row as Record<string, unknown>, data)) checkTimeframe(table, { ...row, ...data });
+  if (changesTimeframe(table, row as Record<string, unknown>, data)) checkTimeframe(table, { ...row, ...data }, '', todayOf(ctx, user));
 
   const finalVisibility = (data.visibility as string | undefined) ?? row.visibility;
   const finalUnit = data.unit_id === undefined ? row.unit_id : ((data.unit_id as string | null) || null);
@@ -742,7 +744,12 @@ export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: Sess
     const twin = ctx.db.prepare('SELECT id, title FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL AND id != ?').get(row.user_id, row.fingerprint, id) as { id: string; title: string } | undefined;
     if (twin) throw conflict(`An identical live entry already exists (“${twin.title}”). Delete that one first, or leave this copy to purge.`, 'duplicate', { duplicate_id: twin.id });
   }
-  ctx.db.prepare(`UPDATE ${table} SET deleted_at = NULL, updated_at = ? WHERE id = ?`).run(now(), id);
+  const deletedAt = String(row.deleted_at);
+  ctx.db.transaction(() => {
+    ctx.db.prepare(`UPDATE ${table} SET deleted_at = NULL, updated_at = ? WHERE id = ?`).run(now(), id);
+    // Back as it was: the requests its deletion closed can be answered again, so they are open again.
+    reopenRequests(ctx, table, id, deletedAt, user.id);
+  })();
   audit(ctx, { actor_id: user.id, action: 'restore', entity: table, entity_id: id, subject_id: row.user_id !== user.id ? row.user_id : null, unit_id: row.unit_id, ip });
   return readBack(ctx, table, id, user.id);
 }
@@ -771,7 +778,7 @@ export function importActivities(ctx: AppContext, user: SessionUser, rows: unkno
     const existing = typeof id === 'string' && id ? (ctx.db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ? AND deleted_at IS NULL').get(id, user.id) as (RecordRow & { project_id: string | null }) | undefined) : undefined;
     // A row that updates an entry is judged with the entry's other dates; one that adds an entry, on its own.
     const updates = existing && !existing.frozen_at;
-    if (!updates || changesTimeframe('activities', existing as unknown as Record<string, unknown>, data)) checkTimeframe('activities', updates ? { ...existing, ...data } : data, `Row ${i + 1}: `);
+    if (!updates || changesTimeframe('activities', existing as unknown as Record<string, unknown>, data)) checkTimeframe('activities', updates ? { ...existing, ...data } : data, `Row ${i + 1}: `, todayOf(ctx, user));
     const visibility = (data.visibility as string | undefined) ?? existing?.visibility ?? 'private';
     const unitId = data.unit_id !== undefined ? ((data.unit_id as string | null) || null) : existing ? existing.unit_id : (scope.homeUnitId ?? null);
     if (visibility === 'unit' && !unitId) throw badRequest(`Row ${i + 1}: shared activities need a unit.`, { row: i });
