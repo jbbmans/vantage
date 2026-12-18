@@ -40,7 +40,8 @@ test('a leader invites a Marine by link, sees their shared work on the unit dash
   await privateDialog.getByRole('button', { name: /Organization, system, notes, visibility/ }).click();
   await privateDialog.getByRole('radio', { name: 'Only me' }).click();
   await privateDialog.getByRole('button', { name: 'Save activity' }).click();
-  await expect(ip.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
+  // The first entry's message, with its Undo, can still be up for its ten seconds: this is the newest one.
+  await expect(ip.getByRole('status').filter({ hasText: 'Activity logged.' }).last()).toBeVisible();
 
   await page.goto('/team/dashboard?unit=G8');
   const memberRow = page.getByRole('row').filter({ hasText: 'Rivera' });

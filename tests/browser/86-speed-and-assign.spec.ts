@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
@@ -10,6 +13,13 @@ import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD,
  */
 
 const H = { 'x-vantage-client': '1' };
+
+/** Today's whole first load, scripts only, gzipped: 326.2 KB in 41 files at 18 December's build, plus a tenth. */
+const TODAY_SCRIPT_BUDGET = Number(process.env.TODAY_SCRIPT_BUDGET ?? 360 * 1024);
+const gzippedSize = (name: string) => {
+  const file = join(process.cwd(), 'dist', 'assets', name);
+  return existsSync(`${file}.gz`) ? statSync(`${file}.gz`).size : gzipSync(readFileSync(file), { level: 9 }).length;
+};
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
 /** A Marine registered on their own, who joined G8 with a join code from the leader signed in on `page`. */
@@ -253,4 +263,30 @@ test('a Unit Manager turns every optional module off in one step with Essentials
     await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: {} } });
     await context.close();
   }
+});
+
+test('Today, signed in, loads within its script budget: everything it draws, not only the files named in the page (C6)', async ({ browser }) => {
+  // The budget the build checks counts the files the page names up front. This counts what a signed-in Today actually
+  // fetches once it has drawn every panel, with the background warm-up held back (as on a connection that saves data),
+  // so a panel that pulls in a large library is caught here.
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  await context.addInitScript(() => { Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true }); });
+  const page = await context.newPage();
+  try {
+    await loginAs(page, OPERATOR.username);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const scripts = await page.evaluate(() => (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter((r) => r.initiatorType === 'script' || r.initiatorType === 'link' || /\.js(\?|$)/.test(r.name))
+      .filter((r) => /\/assets\/.+\.js(\?|$)/.test(r.name))
+      .map((r) => r.name.split('/').pop()!.split('?')[0]));
+    // Sized as gzip, from the copies the build writes beside each file: what a browser over HTTPS is sent at most, and
+    // the same measure as the build's own budget, whatever this local server chose to send.
+    const sized = [...new Set(scripts)].map((name) => ({ name, bytes: gzippedSize(name) }));
+    const total = sized.reduce((sum, s) => sum + s.bytes, 0);
+    console.log(`Today, signed in: ${sized.length} script files, ${(total / 1024).toFixed(1)} KB gzipped`);
+    expect(sized.length).toBeGreaterThan(0);
+    expect(total, sized.map((s) => `${s.name} ${s.bytes}`).join('\n')).toBeLessThan(TODAY_SCRIPT_BUDGET);
+  } finally { await context.close(); }
 });

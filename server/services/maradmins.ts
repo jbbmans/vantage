@@ -219,7 +219,7 @@ async function refresh(ctx: AppContext) {
   if (!records.length) throw new Error('Official feed contained no readable MARADMIN entries.');
   const result = upsertMaradmins(ctx, records, notices);
   // The list is answered without waiting on pages; their text arrives for the next read.
-  fillMessageText(ctx).catch(() => {});
+  fillMessageText(ctx).catch((e: Error) => console.warn('MARADMIN text could not be fetched; the next read tries again:', e.message));
   return result;
 }
 
