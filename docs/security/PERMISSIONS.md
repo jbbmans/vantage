@@ -51,10 +51,10 @@ of the 21 permissions, every one except those a role must name.
 | **Edit others’ records** (`MANAGE_RECORDS`) | Correct a Marine’s shared entry. Cannot touch private entries. | No | No | No | Yes | Yes | Yes |
 | **Counsel members** (`COUNSEL`) | Record counselings, award recommendations and duty for members of the unit. | No | No | Yes | Yes | Yes | Yes |
 | **Export unit data** (`EXPORT_DATA`) | Download unit records, dashboards, and command briefs. | No | No | No | Yes | Yes | Yes |
-| **Claim work** (`CLAIM_WORK`) | Take a case off the queue to signal you are working it. Does not let you change its figures. | Yes | Yes | Yes | Yes | Yes | Yes |
-| **Edit work detail** (`EDIT_WORK`) | Change a case’s own fields. Values that came off an imported sheet stay read-only for everyone. | No | No | Yes | Yes | Yes | Yes |
-| **Resolve work** (`RESOLVE_WORK`) | Close a case out, or reopen one that was closed too early. | Yes | Yes | Yes | Yes | Yes | Yes |
-| **Reassign work** (`REASSIGN_WORK`) | Move a case to somebody else, or release a claim somebody is sitting on. | No | No | No | Yes | Yes | Yes |
+| **Claim work** (`CLAIM_WORK`) | Take a document off the queue to signal you are working it. Does not let you change its figures. | Yes | Yes | Yes | Yes | Yes | Yes |
+| **Edit work detail** (`EDIT_WORK`) | Change a document’s own fields. Values that came off an imported sheet stay read-only for everyone. | No | No | Yes | Yes | Yes | Yes |
+| **Resolve work** (`RESOLVE_WORK`) | Close a document out, or reopen one that was closed too early. | Yes | Yes | Yes | Yes | Yes | Yes |
+| **Reassign work** (`REASSIGN_WORK`) | Move a document to somebody else, or release a claim somebody is sitting on. | No | No | No | Yes | Yes | Yes |
 
 ### Duty
 
@@ -107,7 +107,7 @@ their own.
 | **Members** (`org.members`) | Enroll, move and remove members anywhere in the Unit Instance; unlock and sign them out. | Yes | Yes | No | No |
 | **Units** (`org.units`) | Create, rename, move and archive units, and transfer a unit’s leadership to someone else. | Yes | Yes | No | No |
 | **Unit roles** (`org.roles`) | Define unit roles and grant them to others, below the Unit Leader. Does not read records, and never grants you one that does. | Yes | Yes | No | No |
-| **Unit configuration** (`org.config`) | Billets, duty types, training requirements, work settings, report defaults and the command’s case guidance (its approved SOPs and validated SME workflows), within the limits Vantage sets for every Unit Instance. Never sign-in, security or audit settings. | Yes | Yes | No | No |
+| **Unit configuration** (`org.config`) | Billets, duty types, training requirements, work settings, report defaults and the command’s document guidance (its approved SOPs and validated SME workflows), within the limits Vantage sets for every Unit Instance. Never sign-in, security or audit settings. | Yes | Yes | No | No |
 | **Personnel feed** (`org.personnel`) | Load the roster extract that keeps names, ranks and EAS current, and separates people who left. | Yes | Yes | No | No |
 | **Export structure** (`org.export`) | Download the Unit Instance’s structure: units, unit roles, members and who holds which role. Shared work is exported unit by unit, by those whose unit role allows it. | Yes | Yes | No | No |
 | **Retention** (`org.retention`) | Set how long the Unit Instance’s records are kept, and run disposition. | Yes | No | Yes | No |
@@ -143,7 +143,7 @@ Vantage Administrator names themselves a Unit Manager.
 | **Open the Vantage Administrator console** (`platform.view`) | See the service’s health and the Unit Instances on it. | Yes | Yes | Yes | Yes |
 | **Unit Instances** (`platform.orgs`) | Create, rename, suspend and restore Unit Instances, and name the first Lead Unit Manager of one that has none, never yourself. Not their data. | Yes | Yes | No | No |
 | **Unit Manager assignment** (`platform.managers`) | Add and remove Lead Unit Managers and Unit Managers in any Unit Instance, never yourself. Its Lead Unit Managers are told each time. Not its data. | Yes | Yes | No | No |
-| **Platform settings** (`platform.settings`) | The service’s name, announcements, feature flags and operational limits; the official policy and system guidance the case diagnoser cites in every Unit Instance; and the approved course sources whose catalogs verify course values. | Yes | Yes | No | No |
+| **Platform settings** (`platform.settings`) | The service’s name, announcements, feature flags and operational limits; the official policy and system guidance the document diagnoser cites in every Unit Instance; and the approved course sources whose catalogs verify course values. | Yes | Yes | No | No |
 | **Controlled maintenance** (`platform.maintenance`) | Start and end maintenance mode, with a reason, and run the database maintenance tasks. Every step is audited. | Yes | Yes | No | No |
 | **Account support** (`platform.accounts`) | Find an account and help it sign in: unlock, sign out, temporary password, reset a second factor. | Yes | Yes | Yes | No |
 | **Vantage staff** (`platform.staff`) | Grant and remove platform roles, never your own. | Yes | No | No | No |
@@ -166,7 +166,7 @@ in the trail.
 ## Privileged routes
 
 Every route that changes something through either console or unit administration, and every download of many
-records, is listed here: 152 in all. Each says who may call it, whether the session must have
+records, is listed here: 153 in all. Each says who may call it, whether the session must have
 confirmed the person recently, and what it writes to the audit trail. A refusal is itself written to the trail.
 tests/server/privilegedRoutes.test.ts fails for a route added without an entry, an entry for a route that no longer
 exists, or a route an ordinary member can reach.
@@ -319,6 +319,7 @@ One unit at a time: a unit permission held there or above it, or carried there b
 | DELETE | `/api/org/units/:unitId` | Manage units | When it rests on Unit Instance authority | `archive_unit`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` |  |
 | POST | `/api/org/units/:unitId/owner` | The unit’s leader, or Units | When it rests on Unit Instance authority | `transfer_ownership` |  |
 | POST | `/api/org/units/:unitId/members` | Manage members | When it rests on Unit Instance authority | `add_member`, `unit_role_withheld` | Only Marines the caller already leads in the Unit Instance; anyone else is invited. |
+| POST | `/api/org/units/:unitId/members/by-username` | Manage members | When it rests on Unit Instance authority | `invite_created`, `add_member` | An active account by its exact username: an invitation in their notices, or added at once and told who did it. Never one’s own. |
 | PUT | `/api/org/units/:unitId/members/:userId` | Manage members | When it rests on Unit Instance authority | `edit_membership` | Billet, primary unit, assignment dates, supervisor and check-in, above the Marine’s position; the Marine’s own billet and primary unit only for themselves (ADR-0017). |
 | POST | `/api/org/units/:unitId/members/:userId/responsibilities` | Manage members | When it rests on Unit Instance authority | `add_responsibility` | Above the Marine’s position; never one’s own. |
 | POST | `/api/org/responsibilities/:id/end` | Manage members | When it rests on Unit Instance authority | `end_responsibility` | MANAGE_MEMBERS in a unit of the Marine in that Unit Instance, above their position; never one’s own. |

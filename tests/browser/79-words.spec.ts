@@ -25,7 +25,7 @@ const lede = (page: Page) => page.getByRole('main').locator('.page-lede').first(
 test('the writing page has one name: the menu, its heading, the browser tab and search all call it Write a JEPES or FITREP report', async ({ page }) => {
   await registerAs(page, unique('writer'));
   await page.goto('/reports/analysis');
-  const reports = page.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Reports & Analytics pages' });
+  const reports = page.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Evaluations & Reports pages' });
   await reports.getByRole('link', { name: NAME, exact: true }).click();
   await expect(page).toHaveURL(/\/reports$/);
   await expect(page.getByRole('heading', { name: NAME, level: 1 })).toBeVisible();
@@ -38,7 +38,7 @@ test('the writing page has one name: the menu, its heading, the browser tab and 
   await expect(page.getByRole('heading', { name: 'Your record', level: 1 })).toBeVisible();
   await page.keyboard.press('Meta+k');
   await page.getByRole('combobox', { name: 'Search' }).fill('packages');
-  await page.getByRole('option', { name: new RegExp(`^Reports & Analytics: ${NAME} `) }).click();
+  await page.getByRole('option', { name: new RegExp(`^Evaluations & Reports: ${NAME} `) }).click();
   await expect(page).toHaveURL(/\/reports$/);
   await axe(page, '/reports');
 

@@ -444,7 +444,7 @@ test('who resolves a verified case is a Unit Instance setting: on unless a Unit 
   const file = { ...exported, billets: [], dutyTypes: [], trainingRequirements: [], errorReportTypes: [], scoringPolicies: [] };
   const plan = await post(g1lead.token, '/api/orgs/G1/configuration/import', file);
   assert.equal(plan.status, 200, JSON.stringify(plan.body));
-  assert.ok(plan.body.lines.some((l: { kind: string; label: string }) => l.kind === 'setting' && l.label === 'Whoever verified a case may also resolve it (a second person is no longer required)'), JSON.stringify(plan.body.lines));
+  assert.ok(plan.body.lines.some((l: { kind: string; label: string }) => l.kind === 'setting' && l.label === 'Whoever verified a document may also resolve it (a second person is no longer required)'), JSON.stringify(plan.body.lines));
   assert.equal(await rule(g1lead.token, 'G1'), true, 'a plan changes nothing');
   // A file that says nothing of the rule leaves it as it is here.
   const silent = await post(g1lead.token, '/api/orgs/G1/configuration/import', { ...file, settings: { work: { claimExpiryHours: exported.settings.work.claimExpiryHours } } });

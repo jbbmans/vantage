@@ -4,7 +4,7 @@ import { wrap, parse, clientIp } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound, tooMany, unauthorized, HttpError } from '../lib/errors.ts';
 import { registrationSchema, setupSchema, passwordField, usernameField, emailField } from '../../shared/schemas.ts';
 import { hashPassword, verifyPassword, burnVerification, safeEqual, decryptSecret, sha256, needsRehash } from '../lib/crypto.ts';
-import { assertNotLocked, assertNameNotLocked, recordFailure, recordNameFailure, clearFailures } from '../auth/lockout.ts';
+import { assertNotLocked, assertNameNotLocked, assertSignInNotLocked, recordFailure, recordNameFailure, recordSignInFailure, clearFailures } from '../auth/lockout.ts';
 import { assertStaffSignInFactor } from '../auth/staffFactor.ts';
 import { DOD_CONSENT_BANNER } from '../../shared/consent.ts';
 import { secretsOf } from '../lib/keys.ts';
@@ -148,6 +148,9 @@ function assertPasswordsAccepted(ctx: AppContext, cardMessage = 'Vantage require
   if (ctx.config.oidc.exclusive) throw forbidden(`Vantage signs in through your organization here. Use ${ctx.config.oidc.label}.`, 'oidc_required');
 }
 
+/** The owner's rule for commercial hosting, 18 December 2026: no CUI until the command approves the host. */
+const HOSTING_NOTICE = 'This copy of Vantage runs on commercial hosting. Until your command approves it, do not enter CUI, PII such as DoD ID or Social Security numbers, or classified information.';
+
 authRouter.get('/setup', wrap((req, res) => {
   const ctx = req.ctx;
   res.json({
@@ -160,6 +163,7 @@ authRouter.get('/setup', wrap((req, res) => {
     emailEnabled: ctx.mailer.enabled,
     displayName: ctx.runtime.displayName,
     signInMessage: ctx.runtime.signInMessage || null,
+    hostingNotice: ctx.config.deployment.profile === 'mcen' ? null : HOSTING_NOTICE,
     brand: serviceBrand(ctx),
     // The service's announcements and maintenance planned ahead, nothing of a Unit Instance's (ADR-0053).
     announcements: liveNotices(ctx, { userId: null }),
@@ -260,21 +264,21 @@ authRouter.post('/login', wrap(async (req, res) => {
   const userLimit = name ? limiters.loginUser.limited(name) : null;
   const row = ctx.db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND active = 1').get(name) as UserRow | undefined;
   if (!row) {
-    assertNameNotLocked(ctx, name);
+    assertNameNotLocked(ctx, name, ip);
     await burnVerification(password);
     limiters.loginIp.bump(ip);
     if (name) limiters.loginUser.bump(name);
     if (userLimit) throw tooMany('Too many failed attempts for this account. Try again later.', userLimit.retryAfter);
     // A name that matches no account is recorded without it: what somebody typed may be a password, or another person's name.
     audit(ctx, { actor_id: null, action: 'login_failed', ip, detail: 'password; no account has that name' });
-    if (name) recordNameFailure(ctx, name);
+    if (name) recordNameFailure(ctx, name, ip);
     throw unauthorized('Username or password is incorrect.', 'bad_credentials');
   }
-  assertNotLocked(ctx, row.id);
+  assertSignInNotLocked(ctx, row.id, ip);
   if (!(await verifyPassword(password, row.password_hash))) {
     limiters.loginIp.bump(ip);
     audit(ctx, { actor_id: null, action: 'login_failed', subject_id: row.id, ip, detail: 'password' });
-    if (recordFailure(ctx, row.id, { ip, where: 'password' })) assertNotLocked(ctx, row.id);
+    if (recordSignInFailure(ctx, row.id, ip)) assertSignInNotLocked(ctx, row.id, ip);
     throw unauthorized('Username or password is incorrect.', 'bad_credentials');
   }
   const rehash = await rehashIfOld(ctx, row.id, password, row.password_hash);

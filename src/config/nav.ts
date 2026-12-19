@@ -98,7 +98,7 @@ export const GROUPS: NavGroup[] = [
       { to: '/career/counseling', label: 'Counseling', icon: MessagesSquare, hint: 'Counselings given and received', when: { module: 'counseling' } },
       { to: '/record/duty', label: 'Duty', icon: Timer, hint: 'Duty you stood, its hours and its points', when: { module: 'duty' } },
       { to: '/record/drafts', label: 'Drafts', icon: FilePen, hint: 'Everything you started and have not finished', count: 'drafts', tab: '/record' },
-      { to: '/record/contributions', label: 'Contributions', icon: Workflow, hint: 'What you did on each case you worked', tab: '/record' },
+      { to: '/record/contributions', label: 'Contributions', icon: Workflow, hint: 'What you did on each document you worked', tab: '/record' },
     ],
   },
   {
@@ -118,11 +118,11 @@ export const GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'reports', label: 'Reports & Analytics', icon: FileText, key: 'p', hint: 'Evaluation input, and what the records show', pages: [
+    id: 'reports', label: 'Evaluations & Reports', icon: FileText, key: 'p', hint: 'Evaluation input, and what the records show', pages: [
       { to: '/reports', end: true, label: 'Write a JEPES or FITREP report', icon: ClipboardList, hint: 'Built from the records it cites, with every saved version kept', keywords: 'packages package jepes fitrep evaluation report write' },
       { to: '/reports/analysis', label: 'Analysis', icon: BarChart3, hint: 'What your record shows, by period' },
       { to: '/reports/library', label: 'Report library', icon: Library, hint: 'Print or file any report: yours, a Marine’s, a unit’s' },
-      { to: '/team/dashboard', label: 'Unit dashboard', icon: BarChart3, hint: 'The unit’s output, casework, duty, training and roster, in figures', when: { team: 'dashboard' } },
+      { to: '/team/dashboard', label: 'Unit dashboard', icon: BarChart3, hint: 'The unit’s output, documents, duty, training and roster, in figures', when: { team: 'dashboard' } },
     ],
   },
   {

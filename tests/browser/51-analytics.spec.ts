@@ -29,7 +29,7 @@ test('casework: each figure answers a question, opens the cases it counts, and h
 
   await page.goto('/team/dashboard?unit=G8');
   await expect(page.getByRole('tab', { name: 'Output', selected: true })).toBeVisible();
-  await page.getByRole('tab', { name: 'Casework' }).click();
+  await page.getByRole('tab', { name: 'Documents' }).click();
   await expect(page).toHaveURL(/show=work/);
   await expect(page.getByRole('link', { name: 'Print or file' })).toHaveAttribute('href', /type=financial/);
   // The window is in the address, and "Print or file" carries it, so the printed report covers what is on screen.
@@ -40,12 +40,12 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   const carried = new URL(href!, 'http://x').searchParams;
   expect(carried.get('from'), 'from a year ago').toBe(await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 364); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }));
   expect(carried.get('to')).toBeTruthy();
-  const aging = page.getByRole('figure', { name: 'How long have the open cases been open?' });
+  const aging = page.getByRole('figure', { name: 'How long have the open documents been open?' });
   await expect(aging).toBeVisible();
-  await expect(page.getByRole('figure', { name: 'Are cases being closed as fast as they arrive?' })).toBeVisible();
+  await expect(page.getByRole('figure', { name: 'Are documents being closed as fast as they arrive?' })).toBeVisible();
 
   // A headline figure is a button with a visible focus ring, and opens the cases behind it; each case opens.
-  const openNow = page.getByRole('button', { name: /^Open now: \d+\. Show the \d+ cases?$/ });
+  const openNow = page.getByRole('button', { name: /^Open now: \d+\. Show the \d+ documents?$/ });
   await openNow.focus();
   await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
   await expect(openNow).toBeFocused();
@@ -53,13 +53,13 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await openNow.click();
   const list = page.getByRole('dialog', { name: 'Open now' });
   await expect(list).toBeVisible();
-  await expect(list).toContainText('Where does the casework stand?');
+  await expect(list).toContainText('Where do the documents stand?');
   expect(await axe(page), 'the drill dialog').toEqual([]);
   await list.getByRole('link', { name: new RegExp(title) }).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
   await page.goBack();
-  const bar = aging.getByRole('button', { name: /^Under 7 days: \d+\. Show the \d+ cases?$/ });
+  const bar = aging.getByRole('button', { name: /^Under 7 days: \d+\. Show the \d+ documents?$/ });
   await bar.focus();
   await page.keyboard.press('Enter');
   const under7 = page.getByRole('dialog', { name: 'Under 7 days' });
@@ -72,17 +72,17 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await tableTab.click();
   const panel = page.locator(`#${await tableTab.getAttribute('aria-controls')}`);
   await expect(panel).toHaveAttribute('role', 'tabpanel');
-  const table = aging.getByRole('table', { name: 'How long have the open cases been open?' });
+  const table = aging.getByRole('table', { name: 'How long have the open documents been open?' });
   await expect(table).toBeVisible();
   await expect(panel.getByRole('table')).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Open for' })).toBeVisible();
   await expect(table.getByRole('rowheader', { name: 'Over 90 days' })).toBeVisible();
   // Opened and closed are not parts of a whole: their table has no "All".
-  const flow = page.getByRole('figure', { name: 'Are cases being closed as fast as they arrive?' });
+  const flow = page.getByRole('figure', { name: 'Are documents being closed as fast as they arrive?' });
   await flow.getByRole('tab', { name: 'Table' }).click();
   await expect(flow.getByRole('columnheader', { name: 'Month' })).toBeVisible();
   await expect(flow.getByRole('columnheader', { name: 'All' })).toHaveCount(0);
-  const rate = page.getByRole('figure', { name: 'How many of the window’s cases were resolved?' });
+  const rate = page.getByRole('figure', { name: 'How many of the window’s documents were resolved?' });
   await rate.getByRole('tab', { name: 'Table' }).click();
   await expect(rate.getByRole('table')).toBeVisible();
   await aging.getByRole('tab', { name: 'Chart' }).click();
@@ -278,7 +278,7 @@ test('Today’s “Who holds what” is a figure with a table, and analytics fit
   await page.setViewportSize({ width: 390, height: 844 });
   // Paired months keep a 24px target each, and scroll inside the chart rather than the page.
   await page.goto('/team/dashboard?unit=G8&show=work&days=365');
-  const flow = page.getByRole('figure', { name: 'Are cases being closed as fast as they arrive?' });
+  const flow = page.getByRole('figure', { name: 'Are documents being closed as fast as they arrive?' });
   await expect(flow).toBeVisible();
   for (const slot of await flow.locator('.chart-col-slot').all()) {
     const box = await slot.boundingBox();

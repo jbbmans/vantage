@@ -53,7 +53,7 @@ test('an import is read before it is written, the queue says what a case reads a
   const dialog = page.getByRole('dialog');
   await page.getByLabel('Spreadsheet to import').setInputFiles({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
   // The sheet names its document and description columns, so the wizard reads it without asking and shows the preview.
-  const readings = dialog.getByRole('list', { name: 'What the case diagnoser reads in the new rows' });
+  const readings = dialog.getByRole('list', { name: 'What the document diagnoser reads in the new rows' });
   await expect(readings).toContainText('UDOU · 1');
   await expect(readings).toContainText('OCMT · 1');
   expect(await axeDialog(page), 'the import preview').toEqual([]);
@@ -85,7 +85,7 @@ test('an import is read before it is written, the queue says what a case reads a
   const sources = panel.getByRole('list', { name: 'Sources weighed, in order' });
   await expect(sources.getByRole('listitem').first()).toContainText('1. Official policy');
   await expect(panel.getByRole('list', { name: 'Limits of this diagnosis' })).toBeVisible();
-  expect(await axe(page), 'a case with its diagnosis').toEqual([]);
+  expect(await axe(page), 'a document with its diagnosis').toEqual([]);
 
   // Under its procedure, with a figure recorded, the balance reading points to the diagnosis for its causes rather than repeating them.
   const id = page.url().split('/').pop()!;
@@ -96,7 +96,7 @@ test('an import is read before it is written, the queue says what a case reads a
   await expect(page.getByRole('link', { name: /are in the diagnosis/ })).toHaveAttribute('href', '#diagnosis');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await noSidewaysScroll(page, 'a case with its diagnosis at 390px');
+  await noSidewaysScroll(page, 'a document with its diagnosis at 390px');
   expect(errors).toEqual([]);
 });
 
@@ -110,7 +110,7 @@ test('the command’s SOP and official policy reach the diagnosis, ranked above 
 
   await page.goto('/console/case-guidance');
   await confirmSudoIfAsked(page);
-  await expect(page.getByRole('heading', { level: 1, name: 'Case guidance' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Document guidance' })).toBeVisible();
   await page.getByRole('button', { name: 'Put guidance on file' }).first().click();
   let dialog = page.getByRole('dialog', { name: 'Put guidance on file' });
   await expect(dialog.getByRole('combobox', { name: 'Kind of source' })).toHaveText('Approved command SOP (rank 3)');
@@ -129,7 +129,7 @@ test('the command’s SOP and official policy reach the diagnosis, ranked above 
   const command = page.getByRole('list', { name: 'Command guidance' });
   await expect(command).toContainText(sop.text);
   await expect(command).toContainText('Approved command SOP · rank 3');
-  expect(await axe(page), 'the console’s case guidance').toEqual([]);
+  expect(await axe(page), 'the console’s document guidance').toEqual([]);
 
   await page.goto('/admin/guidance');
   await confirmSudoIfAsked(page);
@@ -208,7 +208,7 @@ test('a leader who did not resolve a verified case validates it as an example, t
   await page.goto(`/work/items/${first}`);
   const panel = page.locator('#diagnosis');
   await expect(panel.getByRole('button', { name: 'Validate as an example' })).toBeVisible();
-  expect(await axe(page), 'a resolved case a leader may validate').toEqual([]);
+  expect(await axe(page), 'a resolved document a leader may validate').toEqual([]);
   await panel.getByRole('button', { name: 'Validate as an example' }).click();
   const dialog = page.getByRole('dialog', { name: 'Validate as an example' });
   await expect(dialog.getByRole('button', { name: 'Validate', exact: true })).toBeDisabled();
@@ -216,22 +216,22 @@ test('a leader who did not resolve a verified case validates it as an example, t
   await dialog.getByLabel('What it shows the next person').fill(lesson);
   expect(await axeDialog(page), 'validating an example').toEqual([]);
   await dialog.getByRole('button', { name: 'Validate', exact: true }).click();
-  await toast(page, 'Validated. Cases like it will offer it.');
-  await expect(panel.getByText('A validated example for the next case like it')).toBeVisible();
-  await expect(panel.getByRole('list', { name: 'This case as an example' })).toContainText('Validated historical case · rank 6');
+  await toast(page, 'Validated. Documents like it will offer it.');
+  await expect(panel.getByText('A validated example for the next document like it')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'This document as an example' })).toContainText('Validated historical document · rank 6');
 
   await page.goto(`/work/items/${next}`);
   const offered = page.locator('#diagnosis').getByRole('list', { name: 'Probable cause' }).getByRole('listitem').filter({ hasText: lesson });
-  await expect(offered).toContainText('Validated historical case, rank 6');
-  await expect(offered).toContainText('One case. It shows what was true then, not a rule.');
-  await offered.getByRole('link', { name: new RegExp(`^Case ${tag}-1, resolved`) }).click();
+  await expect(offered).toContainText('Validated historical document, rank 6');
+  await expect(offered).toContainText('One document. It shows what was true then, not a rule.');
+  await offered.getByRole('link', { name: new RegExp(`^Document ${tag}-1, resolved`) }).click();
   await expect(page).toHaveURL(new RegExp(`/work/items/${first}$`));
 
   await page.goto('/console/case-guidance');
   await confirmSudoIfAsked(page);
   await expect(page.getByRole('list', { name: 'Validated examples' })).toContainText(lesson);
   await page.goto(`/work/items/${first}`);
-  await panel.getByRole('button', { name: new RegExp(`^Withdraw Case ${tag}-1`) }).click();
+  await panel.getByRole('button', { name: new RegExp(`^Withdraw Document ${tag}-1`) }).click();
   const withdraw = page.getByRole('dialog', { name: 'Withdraw this example' });
   await withdraw.getByLabel('Why').fill('The vendor later cancelled');
   await withdraw.getByRole('button', { name: 'Withdraw it' }).click();
@@ -264,7 +264,7 @@ test('a procedure an import chose from the words alone is a lead until a person 
   await expect(confirm).toContainText('The import chose this procedure from the words on the row alone');
   const panel = page.locator('#diagnosis');
   await expect(panel).toContainText('(a lead, not confirmed)');
-  expect(await axe(page), 'the case with an unconfirmed pick').toEqual([]);
+  expect(await axe(page), 'the document with an unconfirmed pick').toEqual([]);
 
   await confirm.getByRole('button', { name: 'Confirm' }).click();
   await toast(page, 'Confirmed. The diagnosis now builds on this procedure.');
@@ -272,7 +272,7 @@ test('a procedure an import chose from the words alone is a lead until a person 
   await expect(panel).not.toContainText('(a lead, not confirmed)');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await noSidewaysScroll(page, 'the confirmed case');
+  await noSidewaysScroll(page, 'the confirmed document');
 });
 
 test('a recommendation is accepted, rejected or corrected, the next case sees the correction as a lead, and a Unit Manager puts it on file', async ({ page }) => {
@@ -303,10 +303,10 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
   const list = panel.getByRole('list', { name: 'Research needed' });
   const row = (text: string) => list.getByRole('listitem').filter({ hasText: text }).first();
   await row(kept.text).getByRole('button', { name: 'Accept this recommendation' }).click();
-  await toast(page, 'Feedback kept with the case.');
+  await toast(page, 'Feedback kept with the document.');
   await expect(row(kept.text)).toContainText('You accepted this.');
   await expect(row(kept.text).getByRole('button', { name: 'Accept this recommendation' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await axe(page), 'a case with feedback given').toEqual([]);
+  expect(await axe(page), 'a document with feedback given').toEqual([]);
 
   const note = `Get the vendor’s ship date in writing first (${tag}).`;
   await row(kept.text).getByRole('button', { name: 'Correct this recommendation' }).click();
@@ -327,12 +327,12 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
   await page.goto(`/work/items/${next}`);
   const nextList = page.locator('#diagnosis').getByRole('list', { name: 'Research needed' });
   const lead = nextList.getByRole('listitem').filter({ hasText: `a person corrected it to: “${note}”` });
-  await expect(lead).toContainText('Feedback on an earlier case, not validated, rank 8');
+  await expect(lead).toContainText('Feedback on an earlier document, not validated, rank 8');
   await expect(lead.getByRole('group', { name: 'Feedback on this recommendation' }), 'a lead from feedback is not itself answered').toHaveCount(0);
-  await expect(nextList.getByRole('listitem').filter({ hasText: kept.text }).filter({ hasNotText: 'a person corrected it to' })).toContainText(/On earlier cases like this one: .*\d+ corrected/);
-  await expect(nextList.getByRole('listitem').filter({ hasText: ruledOut.text }).first()).toContainText(/On earlier cases like this one: .*\d+ rejected/);
-  expect(await axe(page), 'a case with a lead from feedback').toEqual([]);
-  await lead.getByRole('link', { name: new RegExp(`^Feedback on case ${tag}-1`) }).click();
+  await expect(nextList.getByRole('listitem').filter({ hasText: kept.text }).filter({ hasNotText: 'a person corrected it to' })).toContainText(/On earlier documents like this one: .*\d+ corrected/);
+  await expect(nextList.getByRole('listitem').filter({ hasText: ruledOut.text }).first()).toContainText(/On earlier documents like this one: .*\d+ rejected/);
+  expect(await axe(page), 'a document with a lead from feedback').toEqual([]);
+  await lead.getByRole('link', { name: new RegExp(`^Feedback on document ${tag}-1`) }).click();
   await expect(page).toHaveURL(new RegExp(`/work/items/${first}$`));
 
   // A Unit Manager reads what people said and puts the correction on file as the command's SOP. The guidance then speaks instead.
@@ -371,6 +371,6 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
 
   await page.goto(`/work/items/${first}`);
   await page.setViewportSize({ width: 390, height: 844 });
-  await noSidewaysScroll(page, 'a case with feedback at 390px');
+  await noSidewaysScroll(page, 'a document with feedback at 390px');
   expect(errors).toEqual([]);
 });

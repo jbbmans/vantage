@@ -28,7 +28,7 @@ const TeamWorkload = lazy(() => import('./TeamWorkload'));
 const SECTION_LEDES: Partial<Record<TeamSection, string>> = {
   workload: 'Who holds what, what the section is waiting on, and how old the open work is. Counts show what was recorded, not effort.',
   roster: 'Everyone on the team, with their billet, supervisor, dates and roles. Opening a Marine’s record is logged, and their private entries, drafts and career plans never appear.',
-  dashboard: 'The unit’s output, casework, duty, training and roster, from shared records only. Select any figure to see the records it counts.',
+  dashboard: 'The unit’s output, documents, duty, training and roster, from shared records only. Select any figure to see the records it counts.',
   roles: 'What each role may do in this unit, and who holds it.',
   units: 'The teams in this command and how they nest.',
   audit: 'Everything recorded in this unit, newest first: who did what and about whom, from a record opened to a role changed.',
@@ -46,7 +46,7 @@ const SECTION_PATHS: Record<TeamSection, string> = {
 
 /**
  * One of the pages under /team: Personnel's overview at /team, and /team/<section> for the rest, which the menu puts in
- * Personnel, Reports & Analytics or Administration. Which ones a person may open is teamSections'.
+ * Personnel, Evaluations & Reports or Administration. Which ones a person may open is teamSections'.
  */
 export default function Team({ section }: { section: TeamSection }) {
   const { data: identity } = useIdentity();

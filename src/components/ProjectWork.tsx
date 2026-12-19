@@ -34,8 +34,8 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
     <Panel
       title="Work under this project"
       subtitle={items.length
-        ? `${items.length} ${items.length === 1 ? 'case' : 'cases'}, however they got here`
-        : 'Type a case in here. Filing imported sheet rows under a project is server-side only for now.'}
+        ? `${items.length} ${items.length === 1 ? 'document' : 'documents'}, however they got here`
+        : 'Type a document in here. Filing imported sheet rows under a project is server-side only for now.'}
       action={canAdd && !adding ? <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" />Add</Button> : undefined}
     >
       {adding && (

@@ -16,7 +16,7 @@ test('a balance read in the diagnoser opens as a case in the reader’s hands, f
 
   const reference = `M67854-26-RC-${Date.now().toString().slice(-5)}`;
   await page.getByLabel('Document number').fill(reference);
-  await page.getByRole('button', { name: /Open the case/ }).click();
+  await page.getByRole('button', { name: /Open the document/ }).click();
   await expect(page).toHaveURL(/\/work\/items\//);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(reference);
   // The person who opened it holds it; there is nothing left to claim.

@@ -21,8 +21,8 @@ const clip = (text: string | null) => { const t = (text ?? '').trim(); return t.
 export function FeedbackPanel({ items, can, onPutOnFile }: { items: FeedbackSummary[]; can: boolean; onPutOnFile: (item: FeedbackSummary, note: Note) => void }) {
   return (
     <Panel title="What people said about the diagnosis"
-      subtitle="Recommendations the people who work this Unit Instance’s cases accepted, rejected or corrected. Each reaches the next case like it as a lead, ranked just above inference, and never becomes guidance by being repeated. Put a correction on file to make it the command’s own.">
-      {!items.length ? <p className="text-sm text-ink-3">No feedback yet. People give it on a case’s diagnosis, one recommendation at a time.</p> : (
+      subtitle="Recommendations the people who work this Unit Instance’s documents accepted, rejected or corrected. Each reaches the next document like it as a lead, ranked just above inference, and never becomes guidance by being repeated. Put a correction on file to make it the command’s own.">
+      {!items.length ? <p className="text-sm text-ink-3">No feedback yet. People give it on a document’s diagnosis, one recommendation at a time.</p> : (
         <ul aria-label="Feedback on recommendations" className="divide-y divide-line">
           {items.map((f) => (
             <li key={`${f.issue}-${f.key}`} className="space-y-2 py-3">
@@ -34,7 +34,7 @@ export function FeedbackPanel({ items, can, onPutOnFile }: { items: FeedbackSumm
                     <li key={n.id} className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-surface-2 px-3 py-2 text-sm">
                       <span className="min-w-0 flex-1">
                         <span className="font-medium text-ink-2">{n.verdict === 'corrected' ? 'Corrected to: ' : 'Rejected: '}</span>{n.note}
-                        <span className="block text-2xs text-ink-3">{n.case ? n.case.title : 'A case of the unit'} · {formatStamp(n.at)}</span>
+                        <span className="block text-2xs text-ink-3">{n.case ? n.case.title : 'A document of the unit'} · {formatStamp(n.at)}</span>
                       </span>
                       {n.on_file ? <Badge tone="good">On file</Badge>
                         : can && n.verdict === 'corrected' ? (

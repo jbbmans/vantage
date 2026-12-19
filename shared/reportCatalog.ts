@@ -95,12 +95,12 @@ export const REPORT_SPECS: Record<ReportType, ReportSpec> = {
   },
   financial: {
     key: 'financial', title: 'Financial KPI', group: 'Financial work', subjects: ['unit'], filters: ['period', 'procedure'], period: 'last90',
-    question: 'How the unit’s financial cases stand: open, value, age, resolved and resolution rate, by procedure.',
+    question: 'How the unit’s financial documents stand: open, value, age, resolved and resolution rate, by procedure.',
     needs: 'Viewing the unit’s shared records.',
   },
   errors: {
     key: 'errors', title: 'Error report', group: 'Financial work', subjects: ['unit'], filters: ['procedure', 'state', 'overdue'], period: null,
-    question: 'Each financial case by error type: reference, amount, age, stage, who holds it and when it is due.',
+    question: 'Each financial document by error type: reference, amount, age, stage, who holds it and when it is due.',
     needs: 'Viewing the unit’s shared records.',
   },
   comparison: {
@@ -134,8 +134,8 @@ export const PERSONNEL_STATUSES = [
 ] as const;
 
 export const CASE_STATES = [
-  { value: 'open', label: 'Open cases' },
-  { value: 'all', label: 'Every case' },
+  { value: 'open', label: 'Open documents' },
+  { value: 'all', label: 'Every document' },
   { value: 'resolved', label: 'Resolved and not applicable' },
 ] as const;
 
@@ -226,9 +226,9 @@ export const CUSTOM_DATASETS: Record<string, CustomDataset> = {
     groups: ['status', 'priority', 'assignee'], measures: [], sorts: ['due_date', 'title', 'status'],
   },
   work: {
-    key: 'work', label: 'Financial cases', unitOnly: true,
+    key: 'work', label: 'Financial documents', unitOnly: true,
     columns: [
-      { key: 'reference', label: 'Reference', width: 12 }, { key: 'title', label: 'Case', width: 26 }, { key: 'procedure', label: 'Type', width: 12 },
+      { key: 'reference', label: 'Reference', width: 12 }, { key: 'title', label: 'Document', width: 26 }, { key: 'procedure', label: 'Type', width: 12 },
       { key: 'stage', label: 'Stage', width: 11 }, { key: 'amount', label: 'Amount', kind: 'money', width: 10 }, { key: 'holder', label: 'Held by', width: 14 },
       { key: 'due_date', label: 'Due', kind: 'date', width: 9 }, { key: 'opened', label: 'Opened', kind: 'date', width: 9 }, { key: 'age_days', label: 'Age (days)', kind: 'number', width: 7 },
       { key: 'resolved_on', label: 'Resolved', kind: 'date', width: 9 },

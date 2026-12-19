@@ -20,6 +20,9 @@ export const member = (id: string) => api.get<MemberDetailResponse>(`/org/team/$
 export const updateMemberProfile = (id: string, payload: unknown) => withSudo(() => api.put<ProfileSaved>(`/org/team/${encodeURIComponent(id)}/profile`, payload));
 export const directory = (unitId: string, q: string) => api.get<DirectoryResponse>(`/org/directory?unit_id=${encodeURIComponent(unitId)}&q=${encodeURIComponent(q)}`);
 export const addMember = (unitId: string, payload: unknown) => withSudo(() => api.post<SessionsRevoked>(`/org/units/${encodeURIComponent(unitId)}/members`, payload));
+/** Someone with an account, by exact username: sent an invitation in their notices, or added at once (U9). */
+export const addByUsername = (unitId: string, payload: { username: string; mode: 'invite' | 'add'; role_id?: string | null; billet?: string | null }) =>
+  withSudo(() => api.post<{ ok: true; mode: 'invite' | 'add'; name: string }>(`/org/units/${encodeURIComponent(unitId)}/members/by-username`, payload));
 export const updateMembership = (unitId: string, userId: string, payload: unknown, draft?: DraftRef | null) => withSudo(() => api.put<MembershipSaved>(`/org/units/${encodeURIComponent(unitId)}/members/${encodeURIComponent(userId)}${fromDraft(draft)}`, payload));
 // Personnel records (ADR-0017).
 export const personnelRoster = (unitId: string) => api.get<PersonnelRosterResponse>(`/org/units/${encodeURIComponent(unitId)}/personnel`);

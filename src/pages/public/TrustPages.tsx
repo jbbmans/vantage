@@ -57,7 +57,7 @@ const SECURITY: TrustPage = {
         ['Sessions', 'End after 15 idle minutes (10 for Lead Vantage Administrators), or sooner where two Vantage Administrators set it; a background poll cannot keep one alive'],
         ['Failed sign-ins', 'Three in a row pause the account for 15 minutes; Vantage Administrators may make it fewer, never more'],
         ['Records', 'Private by default; shared with a unit only when the author chooses'],
-        ['History', 'Case histories and the audit log are hash-chained and signed'],
+        ['History', 'Document histories and the audit log are hash-chained and signed'],
         ['Third parties in the browser', 'None: no analytics, tag managers, ad scripts or remote fonts'],
       ]} />,
     },
@@ -78,7 +78,7 @@ const SECURITY: TrustPage = {
     {
       id: 'integrity', title: 'Integrity you can check',
       body: <>
-        <p>Every entry on a case is appended to a per-case chain that is sealed with a keyed hash and a signed head. Each day the heads are anchored in a hash-chained audit log of sign-ins, access and changes. The Unit Manager console verifies both chains; a changed, removed or inserted entry shows as broken, never as merely unsealed. Audit records can also be sent off the host to a syslog collector or SIEM as they are written.</p>
+        <p>Every entry on a document is appended to a per-document chain that is sealed with a keyed hash and a signed head. Each day the heads are anchored in a hash-chained audit log of sign-ins, access and changes. The Unit Manager console verifies both chains; a changed, removed or inserted entry shows as broken, never as merely unsealed. Audit records can also be sent off the host to a syslog collector or SIEM as they are written.</p>
         <p>Corrections are added, never edited in place: the original stays in the history, marked as corrected, and anything calculated from it is shown as stale.</p>
       </>,
     },
@@ -133,7 +133,7 @@ const ACCESSIBILITY: TrustPage = {
     {
       id: 'testing', title: 'How it is tested',
       body: <>
-        <p>Every change runs an automated accessibility check (axe-core) against the core pages, the case page, the reference and this public site, in both the light and dark themes, and the build fails on any serious or critical problem. Colour tokens are generated to clear contrast thresholds: body text 14:1 or better, muted text at least 4.5:1 on every surface it can sit on.</p>
+        <p>Every change runs an automated accessibility check (axe-core) against the core pages, the document page, the reference and this public site, in both the light and dark themes, and the build fails on any serious or critical problem. Colour tokens are generated to clear contrast thresholds: body text 14:1 or better, muted text at least 4.5:1 on every surface it can sit on.</p>
         <p>Automated checks find only part of what matters. Vantage has not yet had an independent accessibility audit.</p>
       </>,
     },

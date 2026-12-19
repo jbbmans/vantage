@@ -4,8 +4,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..', '..');
-/** Where the author is named as the author: the copyright notice, the provenance record and the package's author. */
-const AUTHORSHIP = new Set(['NOTICE', 'PROVENANCE.json', 'package.json']);
+/**
+ * Where the author is named as the author: the copyright notice, the provenance record, the package's author, and the
+ * site statement that says who runs this copy and how to reach him.
+ */
+const AUTHORSHIP = new Set(['NOTICE', 'PROVENANCE.json', 'package.json', 'src/config/site.ts']);
 const SKIP = new Set(['node_modules', 'dist', '.git', 'test-results', 'playwright-report', 'coverage']);
 const TEXT = new Set(['', '.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml', '.html', '.css', '.sql', '.txt', '.csv', '.svg', '.xml', '.sh']);
 

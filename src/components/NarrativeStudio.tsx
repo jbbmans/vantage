@@ -243,7 +243,7 @@ function SourceCard({ sentence, facts, onPin, onExclude, pinned, fitrep, more }:
       </div>
       {sentence.reasons.length > 0 && <p className="mt-2 text-xs text-ink-3">Why it made the cut: {sentence.reasons.join(' · ')}</p>}
       {sentence.kind === 'casework' ? (
-        <p className="mt-2 text-xs text-ink-2">From your case histories in this period. <Link className="link" to="/record/contributions">See the contributions</Link></p>
+        <p className="mt-2 text-xs text-ink-2">From your document histories in this period. <Link className="link" to="/record/contributions">See the contributions</Link></p>
       ) : (
         <ul className="mt-2 space-y-1">
           {sentence.kind === 'summary' && <li className="text-xs text-ink-2">Totals the entries in this area that have no sentence of their own. No figure here repeats another sentence.</li>}
@@ -311,7 +311,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
       d.changed.length ? `${d.changed.length} ${d.changed.length === 1 ? 'entry' : 'entries'} changed${named(d.changed) ? ` (${named(d.changed)}${d.changed.length > 3 ? ', and more' : ''})` : ''}` : '',
       d.added.length ? `${d.added.length} added${named(d.added) ? ` (${named(d.added)}${d.added.length > 3 ? ', and more' : ''})` : ''}` : '',
       d.removed ? `${d.removed} no longer in the period` : '',
-      d.casework ? 'the case histories changed' : '',
+      d.casework ? 'the document histories changed' : '',
     ].filter(Boolean);
     return parts.join('; ');
   };

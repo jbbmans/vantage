@@ -238,7 +238,7 @@ workRouter.post('/items/:id/release', wrap((req, res) => {
 
 // Deleting: chosen cases or every case in the reader's queue, each restorable for 30 days.
 const deleteSchema = z.object({ ids: z.array(z.string().min(1).max(64)).max(BULK_DELETE_LIMIT).optional(), all: z.literal(true).optional() })
-  .refine((b) => Boolean(b.all) !== Boolean(b.ids?.length), { message: 'Name the cases to delete, or ask for all of them.' });
+  .refine((b) => Boolean(b.all) !== Boolean(b.ids?.length), { message: 'Name the documents to delete, or ask for all of them.' });
 
 workRouter.post('/items/delete', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);

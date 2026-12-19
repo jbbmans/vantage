@@ -63,9 +63,9 @@ test('a page offers its tutorial under the title, and the tutorial leads through
   await expect(panel).not.toContainText('The tutorial waits');
 
   await unfold(page, 'Logging work');
-  await panel.getByRole('button', { name: /See credit for casework/ }).click();
+  await panel.getByRole('button', { name: /See credit for document work/ }).click();
   const last = current(page, 'Logging work');
-  await expect(last).toContainText('See credit for casework');
+  await expect(last).toContainText('See credit for document work');
   await last.getByRole('button', { name: /^Go to / }).click();
   await expect(page).toHaveURL(/\/record\/contributions$/);
   await expect(last).toContainText('You are on this step’s page.');
@@ -74,7 +74,7 @@ test('a page offers its tutorial under the title, and the tutorial leads through
 
   await page.reload();
   await settle(page);
-  await expect(current(page, 'Logging work')).toContainText('See credit for casework');
+  await expect(current(page, 'Logging work')).toContainText('See credit for document work');
   await expect(panelOf(page, 'Logging work').getByRole('heading', { name: 'Logging work' })).not.toBeFocused();
 
   await panelOf(page, 'Logging work').getByRole('button', { name: 'Finish', exact: true }).click();
@@ -129,7 +129,7 @@ test('Help, search and the command palette offer every tutorial; the line under 
   await settle(page);
   const list = page.locator('#tutorials');
   await expect(list.getByRole('heading', { name: 'Tutorials' })).toBeVisible();
-  for (const title of ['Getting started', 'Logging work', 'Personnel', 'Import and export', 'Error reports', 'Case diagnosis', 'Duty', 'Training', 'Counselings', 'Reports', 'Analytics']) {
+  for (const title of ['Getting started', 'Logging work', 'Personnel', 'Import and export', 'Error reports', 'Document diagnosis', 'Duty', 'Training', 'Counselings', 'Reports', 'Analytics']) {
     await expect(list.getByRole('button', { name: new RegExp(`^(Start|Take again): ${title}$`) })).toBeVisible();
   }
 

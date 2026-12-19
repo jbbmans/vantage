@@ -11,7 +11,7 @@ const ASSETS = `vantage-assets-${VERSION}`;
 const ICONS = '__ICONS__';
 const SHELL_URLS = [
   '/', `/manifest.webmanifest?v=${ICONS}`, `/favicon.svg?v=${ICONS}`, `/favicon.ico?v=${ICONS}`, `/icon-192.png?v=${ICONS}`, `/icon-512.png?v=${ICONS}`,
-  '/mark.svg', '/brand/mark-reversed.svg',
+  '/mark.svg', '/brand/mark-reversed.svg', '/updating.html', '/updating.js',
   '/fonts/geist-normal.woff2', '/fonts/inter-normal.woff2', '/fonts/jetbrains-normal.woff2',
 ];
 
@@ -70,7 +70,13 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Only the application's own document is kept as the offline copy. The public page, the security and privacy
     // pages and the like are documents too; caching one of them as '/' left the app unable to open offline.
-    event.respondWith(fetch(request).then((res) => { if (res.ok && res.headers.get('x-vantage-document') === 'app') { const copy = res.clone(); caches.open(SHELL).then((c) => c.put('/', copy)); } return res; })
+    // While a deploy restarts the service the host answers 502 to 504 with its own page; Vantage's own page says what
+    // is happening and opens the address again once the service is back (updating.html).
+    event.respondWith(fetch(request).then((res) => {
+      if (res.status >= 502 && res.status <= 504) return caches.match('/updating.html').then((page) => (page ? new Response(page.body, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }) : res));
+      if (res.ok && res.headers.get('x-vantage-document') === 'app') { const copy = res.clone(); caches.open(SHELL).then((c) => c.put('/', copy)); }
+      return res;
+    })
       .catch(() => caches.match('/').then((hit) => hit || new Response('<!doctype html><title>Vantage</title><p style="font-family:system-ui;padding:2rem">Vantage is offline and no cached copy is available yet. Reconnect and try again.</p>', { headers: { 'content-type': 'text/html' } }))));
     return;
   }

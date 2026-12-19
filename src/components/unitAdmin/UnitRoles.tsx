@@ -150,7 +150,7 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
         onConfirm={async () => { if (deleting) await act('Role deleted.', () => api.deleteRole(deleting.id)); setDeleting(null); }} />
       <ConfirmDialog open={Boolean(revoking)} onOpenChange={(o) => { if (!o) setRevoking(null); }} title={`Remove ${revoking?.role.name} from ${revoking?.name}?`} body="They are signed out and the role ends now." confirmLabel="Remove"
         onConfirm={async () => { if (revoking) await act('Role removed.', () => api.revokeRole(revoking.userId, revoking.role.id)); setRevoking(null); }} />
-      <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) setGranting(null); }} size="sm" title={`Add a person to ${granting?.role.name}`} description="To a member of this unit. They are signed out, and pick it up when they sign in again."
+      <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) setGranting(null); }} size="sm" title={`Add a person to ${granting?.role.name}`} description="To a member of this unit. It applies at once, and they stay signed in."
         footer={<><Button variant="ghost" onClick={() => setGranting(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!granting?.userId} onClick={async () => {
           if (!granting) return;
           if (await act('Role granted.', () => api.grantRole(granting.userId, { role_id: granting.role.id, unit_id: granting.role.unit_id, expires_at: endOfDay(granting.until) }))) setGranting(null);

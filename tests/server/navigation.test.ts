@@ -17,7 +17,7 @@ const { ALL_PAGES, FOOTER, GROUPS, HOME, MOVED, groupFor, movedTo, pageFor, plac
 
 test('the menu is the specification’s top-level structure, with Help and Settings at the foot', () => {
   const top = [HOME.label, ...GROUPS.filter((g) => !g.foot).map((g) => g.label)];
-  assert.deepEqual(top, ['Today', 'Work', 'Records', 'Personnel', 'Training & Development', 'Reports & Analytics', 'Administration']);
+  assert.deepEqual(top, ['Today', 'Work', 'Records', 'Personnel', 'Training & Development', 'Evaluations & Reports', 'Administration']);
   assert.deepEqual(GROUPS.filter((g) => g.foot).map((g) => g.label), ['Help']);
   assert.deepEqual(FOOTER.map((p) => p.label), ['Settings']);
   const pages = (id: string) => GROUPS.find((g) => g.id === id)!.pages.map((p) => p.label);
@@ -71,7 +71,7 @@ test('a page keeps its address when it changes group, and its group is read from
   assert.equal(group('/reference'), 'Work');
   assert.equal(group('/team'), 'Personnel');
   assert.equal(group('/team/roster'), 'Personnel');
-  assert.equal(group('/team/dashboard'), 'Reports & Analytics');
+  assert.equal(group('/team/dashboard'), 'Evaluations & Reports');
   assert.equal(group('/team/roles'), 'Administration');
   assert.equal(group('/team/access-log'), 'Administration');
   assert.equal(group('/console'), 'Administration');
@@ -92,7 +92,7 @@ test('a page keeps its address when it changes group, and its group is read from
   assert.equal(group('/record/'), 'Records');
   assert.equal(pageFor('/record/')?.label, 'Overview');
   assert.equal(group('/career/'), 'Training & Development');
-  assert.equal(group('/reports/'), 'Reports & Analytics');
+  assert.equal(group('/reports/'), 'Evaluations & Reports');
   assert.equal(group('/team/roles/'), 'Administration');
   assert.equal(pageFor('/')?.label, 'Today');
 });
@@ -101,7 +101,7 @@ test('placeName names a place the way the menu does', () => {
   assert.equal(placeName('/career/awards'), 'Records → Awards');
   assert.equal(placeName('/career/training'), 'Training & Development → Training');
   assert.equal(placeName('/record/activities?import=1'), 'Records → Activities');
-  assert.equal(placeName('/team/dashboard'), 'Reports & Analytics → Unit dashboard');
+  assert.equal(placeName('/team/dashboard'), 'Evaluations & Reports → Unit dashboard');
   assert.equal(placeName('/'), 'Today');
   assert.equal(placeName('/settings'), 'Settings');
   assert.equal(placeName('/nowhere'), '/nowhere');

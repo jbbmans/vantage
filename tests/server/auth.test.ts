@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
+import { unlockAccount } from '../../server/auth/lockout.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../server/config.ts';
@@ -36,14 +37,48 @@ test('login rejects bad credentials uniformly, and three consecutive failures lo
   assert.equal(third.status, 429);
   assert.equal(third.body.code, 'account_locked');
   const locked = await app.login('bolger');
-  assert.equal(locked.status, 429, 'the right password does not open a locked account');
+  assert.equal(locked.status, 429, 'the right password does not open a locked account from that address');
   assert.match(locked.body.error, /locked/);
-  resetLimiters();
-  assert.equal((await app.login('bolger')).status, 429, 'the lock is in the database, so a restart does not lift it');
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'login_lockout'").get(), 'the lockout is audited');
-  app.ctx.db.prepare("UPDATE users SET locked_until = '2000-01-01T00:00:00.000Z' WHERE username = 'bolger'").run();
-  assert.equal((await app.login('bolger')).status, 200, 'and it lapses');
+  // Off MCEN the lock holds for the address the guesses came from, so they cannot lock the person out everywhere (S1).
+  const bolger = (app.ctx.db.prepare("SELECT id FROM users WHERE username = 'bolger'").get() as { id: string }).id;
+  unlockAccount(app.ctx, bolger, bolger);
+  assert.equal((await app.login('bolger')).status, 200, 'an administrator unlock lifts it');
   assert.equal((app.ctx.db.prepare("SELECT failed_sign_ins FROM users WHERE username = 'bolger'").get() as { failed_sign_ins: number }).failed_sign_ins, 0);
+});
+
+test('guesses from one address lock that address only; the account itself locks after five times as many from anywhere, and on MCEN after three', async () => {
+  const proxied = await startApp({ TRUST_PROXY: '1' });
+  const from = (ip: string) => ({ 'x-forwarded-for': ip });
+  const login = (ip: string, password = 'wrong-password-value') => proxied.call('POST', '/api/auth/login', { headers: from(ip), body: { username: 'reyes', password } });
+  try {
+    await proxied.setupOperator();
+    await proxied.register('reyes');
+    for (let i = 0; i < 2; i++) assert.equal((await login('198.51.100.7')).status, 401);
+    assert.equal((await login('198.51.100.7')).body.code, 'account_locked');
+    assert.equal((await login('198.51.100.7', PASSWORD)).status, 429, 'locked from the address that guessed');
+    assert.equal((await login('203.0.113.9', PASSWORD)).status, 200, 'and open from anywhere else');
+    // Spread across many addresses, the guesses still lock the account itself, everywhere.
+    let code = '';
+    for (let i = 0; i < 15 && code !== 'account_locked'; i++) code = (await login(`192.0.2.${i + 1}`)).body.code;
+    assert.equal(code, 'account_locked');
+    assert.equal((await login('203.0.113.200', PASSWORD)).status, 429, 'once the account is locked, every address is refused');
+    // A name with no account locks the same way, so the lock does not tell who has an account.
+    for (let i = 0; i < 3; i++) await proxied.call('POST', '/api/auth/login', { headers: from('198.51.100.8'), body: { username: 'nobody-here', password: 'x-wrong-value' } });
+    assert.equal((await proxied.call('POST', '/api/auth/login', { headers: from('203.0.113.10'), body: { username: 'nobody-here', password: 'x-wrong-value' } })).body.code, 'bad_credentials');
+
+    // On MCEN three failures lock the account, wherever they came from (AC-7). The profile is set on this server's
+    // config for the check alone: an MCEN start also needs the consent banner, the enterprise relay and the rest.
+    const profile = proxied.ctx.config.deployment.profile;
+    (proxied.ctx.config.deployment as { profile: string }).profile = 'mcen';
+    try {
+      await proxied.register('ortiz');
+      const tryIt = (ip: string, password = 'wrong-password-value') => proxied.call('POST', '/api/auth/login', { headers: from(ip), body: { username: 'ortiz', password } });
+      await tryIt('198.51.100.1'); await tryIt('198.51.100.2');
+      assert.equal((await tryIt('198.51.100.3')).body.code, 'account_locked');
+      assert.equal((await tryIt('203.0.113.4', PASSWORD)).status, 429, 'locked for every address');
+    } finally { (proxied.ctx.config.deployment as { profile: string }).profile = profile; }
+  } finally { await proxied.close(); }
 });
 
 test('unauthenticated and CSRF-missing requests are rejected', async () => {

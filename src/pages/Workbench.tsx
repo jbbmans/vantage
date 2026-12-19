@@ -98,7 +98,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       embedded={embedded}
       eyebrow="Work"
       title="Queue"
-      lede={list.isError ? 'The queue could not be refreshed.' : list.isPending ? 'Loading the queue.' : total ? `${formatNumber(total)} ${total === 1 ? 'item' : 'items'} in this view. ${heldByMe ? `You hold ${formatNumber(heldByMe)}.` : 'You hold none of them. Claim a row to take it, then open it to work it.'}` : 'Nothing in this view.'}
+      lede={list.isError ? 'The queue could not be refreshed.' : list.isPending ? 'Loading the queue.' : total ? `${formatNumber(total)} ${total === 1 ? 'document' : 'documents'} in this view. ${heldByMe ? `You hold ${formatNumber(heldByMe)}.` : 'You hold none of them. Claim a document to take it, then open it to work it.'}` : 'Nothing in this view.'}
       actions={<>
         <Button onClick={() => setImporting(true)} data-tutorial="import-work"><Upload className="h-4 w-4" />Import work</Button>
         <Button onClick={refresh} aria-label="Refresh the queue"><RefreshCw className={cn('h-4 w-4', list.isFetching && 'animate-spin')} />Refresh</Button>
@@ -131,7 +131,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
           <EmptyState
             icon={Inbox}
             title={filtered ? 'Nothing matches this view' : 'No active work'}
-            description={filtered ? 'Clear the filters, or widen them.' : 'Choose Done to find closed cases, or import your spreadsheet to add work.'}
+            description={filtered ? 'Clear the filters, or widen them.' : 'Choose Done to find closed documents, or import your spreadsheet to add work.'}
             action={filtered
               ? <Button onClick={() => { setQuery(DEFAULT_QUERY); setSearch(''); setActiveViewId(null); }}>Clear the filters</Button>
               : <Button variant="primary" onClick={() => setImporting(true)} data-tutorial="import-work"><Upload className="h-4 w-4" />Import work</Button>}

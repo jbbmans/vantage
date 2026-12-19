@@ -42,7 +42,7 @@ export function LimitsTab() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{STATEMENT_TYPES.map((t) => <div key={t.key} className="rounded-xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line"><p className="text-sm font-semibold text-ink">{t.label}</p><p className="mt-1 text-xs text-ink-2">{t.meaning}</p><p className="mt-2 text-2xs italic text-ink-3">“{t.example}”</p></div>)}</div>
       </Section>
 
-      <Section title="The case record, and where Vantage keeps it" cite={{ chapter: '12.2', kind: 'editorial' }}>
+      <Section title="The document record, and where Vantage keeps it" cite={{ chapter: '12.2', kind: 'editorial' }}>
         <DataTable head={['Field', 'What to capture', 'In Vantage']} rows={CASE_RECORD.map((c) => [c.field, c.capture, c.vantage])} minWidth={760} />
       </Section>
 

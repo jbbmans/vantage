@@ -71,14 +71,14 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
         {secondPerson && <p className="flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />{SECOND_PERSON_NOTICE}</p>}
         {needsCategory && <Field label="Waiting on" required><Select value={category} onValueChange={setCategory} placeholder="Choose" options={WAITING_CATEGORIES.map((w) => ({ value: w, label: WAITING_LABEL[w] }))} /></Field>}
         <Field label={returning ? 'What needs correcting' : stage === 'blocked' ? 'What is blocking it' : 'Reason'} required={needsReason}
-          hint={returning && holding ? 'Optional, since you hold it. It goes on the case history.' : returning ? 'It goes on the case history, where its holder reads it.' : undefined}>
+          hint={returning && holding ? 'Optional, since you hold it. It goes on the document history.' : returning ? 'It goes on the document history, where its holder reads it.' : undefined}>
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {verifying && (
           <div className="rounded-xl ring-1 ring-inset ring-line">
             <div className="px-3">
               <Switch checked={askVerify} onChange={(v) => { setAskVerify(v); if (!v) { setVerifier(null); setVerifyNote(''); } }} label="Ask someone to verify it"
-                description="Optional. Once it has moved, they are asked to review it on this case, and told." />
+                description="Optional. Once it has moved, they are asked to review it on this document, and told." />
             </div>
             {askVerify && (
               <div className="space-y-3 border-t border-line px-3 pb-3 pt-3">
@@ -88,7 +88,7 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
                     <span className="font-medium text-ink">{verifier.name}</span>
                     <Button size="xs" variant="ghost" aria-label={`Change who to ask, now ${verifier.name}`} onClick={() => setVerifier(null)}>Change</Button>
                   </p>
-                ) : <PersonPicker host={host} label="Ask whom" hint="Someone who can open this case" autoFocus onChoose={setVerifier} />}
+                ) : <PersonPicker host={host} label="Ask whom" hint="Someone who can open this document" autoFocus onChoose={setVerifier} />}
                 {verifier && (
                   <Field label="What should they check" required error={noteTooLong ? `Keep it under ${REQUEST_MAX.toLocaleString()} characters.` : null}
                     hint={`${note.length.toLocaleString()}/${REQUEST_MAX.toLocaleString()}`}>

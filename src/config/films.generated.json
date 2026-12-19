@@ -179,13 +179,13 @@
   "analysis": {
     "src": "/videos/films/analysis.mp4?v=6af9d8c07a",
     "poster": "/videos/films/analysis.jpg?v=3604dea22a",
-    "captions": "/videos/films/analysis.vtt?v=88d62c62da",
+    "captions": "/videos/films/analysis.vtt?v=e5f9e4042b",
     "seconds": 44,
     "published": "2026-12-11",
     "textOnly": true,
     "transcript": [
       "In this guide: Open Analysis. Keep units apart. Read the summary. Fix missing details. Open the entries behind a number.",
-      "Analysis, under Reports & Analytics, shows what your record actually says before you use it.",
+      "Analysis, under Evaluations & Reports, shows what your record actually says before you use it.",
       "Hours, kilometers and dollars are kept separate and never added together.",
       "The summary shows how often you log, your longest gap, and whether a few entries carry the total.",
       "Coverage points out entries missing details, so you can fix them before a report uses them.",

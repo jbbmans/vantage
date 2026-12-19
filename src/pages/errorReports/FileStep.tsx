@@ -38,7 +38,7 @@ export function FileStep({ types, units, errorOf, changed, unitId, setUnitId, ty
         {/* Opened only by the button above, so it is no tab stop of its own and is not read twice. */}
         <input ref={fileInput} type="file" className="sr-only" aria-label="Error report to file" tabIndex={-1} aria-hidden="true" accept=".xlsx,.xlsm,.csv,.tsv,.txt"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ''; }} />
-        <p className="text-xs text-ink-3">Macros are never run. Formulas are read as the value the spreadsheet saved. Filing a report never changes a case in the queue.</p>
+        <p className="text-xs text-ink-3">Macros are never run. Formulas are read as the value the spreadsheet saved. Filing a report never changes a document in the queue.</p>
       </div>
   );
 }

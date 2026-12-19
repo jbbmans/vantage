@@ -7,7 +7,7 @@ import { formatNumber } from '../../../shared/metrics';
 
 /** At most this many holders are named; the rest are counted. */
 const NAMED = 5;
-const cases = (n: number) => `${formatNumber(n)} ${n === 1 ? 'case' : 'cases'}`;
+const cases = (n: number) => `${formatNumber(n)} ${n === 1 ? 'document' : 'documents'}`;
 
 /**
  * The question asked before every case in the queue is deleted. It says what would go, counted by the server by the same
@@ -30,7 +30,7 @@ export function ClearQueueDialog({ onClose, onConfirm }: { onClose: () => void; 
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="sm"
-      title={p?.count ? `Delete all ${cases(p.count)} in the queue?` : 'Delete every case in the queue?'}
+      title={p?.count ? `Delete all ${cases(p.count)} in the queue?` : 'Delete every document in the queue?'}
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button variant="danger" loading={busy} disabled={!p?.count} onClick={confirm}>{p?.count ? `Delete ${cases(p.count)}` : 'Delete them'}</Button>

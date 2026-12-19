@@ -159,8 +159,8 @@ export function buildCustom(ctx: AppContext, t: ReportTarget, q: ReportQuery, pe
       sourceNote(ctx, t),
       ...(key === 'tasks' ? ['A task is in the period by its due date; one with no due date is left out of a dated period.'] : []),
       ...(key === 'counselings' ? ['Counselings are dated, never quoted.'] : []),
-      ...(key === 'work' ? ['A case is in the period when it was open on any day of it.'] : []),
-      ...(cut ? [`Only the ${LIMIT_WORDS} ${key === 'work' ? 'cases due soonest' : 'newest records'} are listed, and a grouping counts those; ${listedMeasures ? 'the count is of every record, and the totals add up the ones listed' : 'the count and the totals are of every record'}. Narrow the period to see the rest.`] : []),
+      ...(key === 'work' ? ['A document is in the period when it was open on any day of it.'] : []),
+      ...(cut ? [`Only the ${LIMIT_WORDS} ${key === 'work' ? 'documents due soonest' : 'newest records'} are listed, and a grouping counts those; ${listedMeasures ? 'the count is of every record, and the totals add up the ones listed' : 'the count and the totals are of every record'}. Narrow the period to see the rest.`] : []),
     ],
     filters: [
       { label: 'Records', value: ds.label }, { label: 'Columns', value: columns.map((c) => c.label).join(', ') },

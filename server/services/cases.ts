@@ -238,7 +238,7 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
     const events = caseEventsOf(eventsFor(ctx, id));
     const pinned = procedureOf(row);
     if (pinned.unavailable && !FREE_KINDS.has(input.kind)) {
-      throw conflict(`This case is pinned to procedure version ${pinned.pinned}, which this build does not have. Move it to a current version before recording more.`, 'procedure_unavailable');
+      throw conflict(`This document is pinned to procedure version ${pinned.pinned}, which this build does not have. Move it to a current version before recording more.`, 'procedure_unavailable');
     }
     const procedure = pinned.procedure;
     const payload: Record<string, unknown> = { ...input };
@@ -254,7 +254,7 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
     }
 
     if (step && !FREE_KINDS.has(input.kind) && stepApplies(step, events) === false) {
-      throw conflict(`“${step.title}” does not apply under the decision recorded on this case.`, 'step_not_applicable');
+      throw conflict(`“${step.title}” does not apply under the decision recorded on this document.`, 'step_not_applicable');
     }
 
     switch (input.kind) {
@@ -551,18 +551,18 @@ export function calculate(ctx: AppContext, user: SessionUser, scope: Scope, id: 
     if (CLOSED_STAGES.has(stageOf(row))) throw conflict('This work is closed. Reopen it before recording more.', 'closed');
     const pinned = procedureOf(row);
     if (!pinned.procedure) {
-      throw badRequest(pinned.unavailable ? `This case is pinned to procedure version ${pinned.pinned}, which this build does not have.` : 'This work does not follow a procedure with a calculation.');
+      throw badRequest(pinned.unavailable ? `This document is pinned to procedure version ${pinned.pinned}, which this build does not have.` : 'This work does not follow a procedure with a calculation.');
     }
     const procedure = pinned.procedure;
     const events = caseEventsOf(eventsFor(ctx, id));
     const calcSteps = procedure.steps.filter((s) => s.kind === 'calculation' && stepApplies(s, events) !== false);
     let step = stepKey ? calcSteps.find((s) => s.key === stepKey) || null : null;
-    if (stepKey && !step) throw badRequest('That calculation does not apply to this case.');
+    if (stepKey && !step) throw badRequest('That calculation does not apply to this document.');
     if (!step) {
       const prog = progress(procedure, events, { reference: row.reference, stage: stageOf(row) });
       step = calcSteps.find((s) => ['current', 'attention', 'upcoming'].includes(prog.steps.find((p) => p.key === s.key)?.status || '')) || calcSteps[0] || null;
     }
-    if (!step) throw badRequest('Nothing on this case needs calculating yet.');
+    if (!step) throw badRequest('Nothing on this document needs calculating yet.');
     const formula = FORMULAS[step.formula || 'umt2way_award_adjustment'];
     if (!formula) throw badRequest('That calculation is not available in this build.');
     const result = formula.compute(events);

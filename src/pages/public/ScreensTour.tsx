@@ -25,8 +25,8 @@ const QUEUE: Case[] = [
   { title: 'Invoice on hold: research and correct', area: 'Exceptions', ref: 'Invoice 7781', amount: '$940.00', due: 'Dec 9', status: 'Overdue', tone: 'red', proc: 'Invoice on hold, 11 steps', step: 'Step 3 of 11', held: 'You', evidence: '1 file', next: 'It is overdue, so it sits at the top of Today until it moves.' },
   { title: 'De-obligate an unsupported amount', area: 'Obligations', ref: 'Award 0117', amount: '$5,000.00', due: 'Dec 11', status: 'Second check', tone: 'pink', proc: 'De-obligation, 12 steps', step: 'Step 12 of 12', held: 'Cpl J. Park', evidence: '4 files', next: 'Cpl Park verified the outcome. A second person who may resolve work checks it and closes it.' },
   { title: '2-Way UMT: PO open quantity below DCAS quantity', area: 'Unmatched transactions', ref: 'Item 0004', amount: '$12,480.00', due: 'Dec 12', status: 'Due soon', tone: 'blue', proc: '2-Way UMT, 16 steps', step: 'Step 9: Record the funds check', held: 'You', evidence: '2 files', next: 'Next: Submit the modification. It stays locked until the funds check reads PASSED.' },
-  { title: 'Open commitment (OCMT): research and correct', area: 'Open balances', ref: '18 lines', amount: '$3,215.40', due: 'Dec 15', status: 'In progress', tone: 'green', proc: 'OCMT research, 15 steps', step: 'Step 6 of 15', held: 'You', evidence: '3 files', next: 'Open the case to see the next cited step and what it needs.' },
-  { title: 'Feeder-system reject (DTS or GCSS-MC)', area: 'Exceptions', ref: 'Voucher 2210', amount: '$1,106.25', due: 'Dec 18', status: 'Waiting on others', tone: 'yellow', proc: 'Feeder-system reject, 9 steps', step: 'Step 5 of 9', held: 'LCpl M. Reyes', evidence: '2 files', next: 'The case shows what it waits on and since when.' },
+  { title: 'Open commitment (OCMT): research and correct', area: 'Open balances', ref: '18 lines', amount: '$3,215.40', due: 'Dec 15', status: 'In progress', tone: 'green', proc: 'OCMT research, 15 steps', step: 'Step 6 of 15', held: 'You', evidence: '3 files', next: 'Open the document to see the next cited step and what it needs.' },
+  { title: 'Feeder-system reject (DTS or GCSS-MC)', area: 'Exceptions', ref: 'Voucher 2210', amount: '$1,106.25', due: 'Dec 18', status: 'Waiting on others', tone: 'yellow', proc: 'Feeder-system reject, 9 steps', step: 'Step 5 of 9', held: 'LCpl M. Reyes', evidence: '2 files', next: 'The document shows what it waits on and since when.' },
 ];
 
 type Kind = 'research' | 'calculation' | 'decision' | 'action' | 'external' | 'control' | 'verification' | 'resolution';
@@ -59,7 +59,7 @@ const LOG_TAGS: Array<[Tone, string]> = [['gray', 'Date: Dec 9'], ['blue', 'Quan
 const EARLIER: Array<[string, string]> = [['Matched the payment for Award 0117', 'Dec 8'], ['Briefed the section lead on open balances', 'Dec 8'], ['Closed 4 travel-order lines after payment posted', 'Dec 7']];
 const RECORDS: Array<[string, string]> = [
   ['Researched 18 OCMT lines in DAI', 'Dec 9 · Research · Open balances · 1 file'],
-  ['Resolved 2-Way UMT for Item 0002', 'Dec 4 · Case closed · Unmatched transactions · 3 files'],
+  ['Resolved 2-Way UMT for Item 0002', 'Dec 4 · Document closed · Unmatched transactions · 3 files'],
   ['Completed DAI funds control course', 'Nov 21 · Training · 6 hours'],
   ['Letter of appreciation', 'Nov 14 · Award · 1 file'],
 ];

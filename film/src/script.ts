@@ -157,7 +157,7 @@ export const CHAPTERS: Film[] = [
     ]),
   chapter('analysis', 10, 'Reading the analysis',
     { tonic: 60, mode: 'minor', bpm: 90, progression: [1, 4, 7, 3], texture: 'pulse', lead: 'piano', seed: 30 }, [
-      { id: 'a-open', step: 'Open Analysis', cards: ['Analysis, under Reports & Analytics, shows what your record actually says before you use it.'] },
+      { id: 'a-open', step: 'Open Analysis', cards: ['Analysis, under Evaluations & Reports, shows what your record actually says before you use it.'] },
       { id: 'a-units', step: 'Keep units apart', cards: ['Hours, kilometers and dollars are kept separate and never added together.'] },
       { id: 'a-summary', step: 'Read the summary', cards: ['The summary shows how often you log, your longest gap, and whether a few entries carry the total.'] },
       { id: 'a-coverage', step: 'Fix missing details', cards: ['Coverage points out entries missing details, so you can fix them before a report uses them.'] },

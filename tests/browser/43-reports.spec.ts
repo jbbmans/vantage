@@ -221,7 +221,7 @@ test('RPT-5, RPT-13: a long table shows 200 rows at a time on screen and every r
 test('RPT-12: a report the server refuses says which choice, on that choice; a unit’s records reset when the report is about you', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto(`/reports/library?${new URLSearchParams({ type: 'custom', subject: 'self', dataset: 'work' })}`);
-  await expect(page.getByRole('alert').filter({ hasText: 'Financial cases belong to a unit' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Financial documents belong to a unit' })).toBeVisible();
   const records = page.getByRole('combobox', { name: 'Records' });
   await expect(records).toHaveAttribute('aria-invalid', 'true');
   await expect(records).toHaveAccessibleDescription(/For a unit\./);
@@ -230,12 +230,12 @@ test('RPT-12: a report the server refuses says which choice, on that choice; a u
   const about = page.getByRole('tablist', { name: 'Whom the report is about' });
   await about.getByRole('tab', { name: 'A unit' }).click();
   await records.click();
-  await page.getByRole('option', { name: 'Financial cases' }).click();
+  await page.getByRole('option', { name: 'Financial documents' }).click();
   await about.getByRole('tab', { name: 'You' }).click();
   await expect(records).toHaveText(/Activities/);
   await page.getByRole('button', { name: 'Run report' }).click();
   await expect(page.locator('article.report-doc').getByRole('heading', { level: 2, name: 'Custom' })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: 'Financial cases belong to a unit' })).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Financial documents belong to a unit' })).toHaveCount(0);
   await expect(records).not.toHaveAttribute('aria-invalid', 'true');
 });
 

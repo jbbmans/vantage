@@ -125,9 +125,9 @@ test('F09: a saved draft links its case, counts once, and credits money only for
   const act = app.ctx.db.prepare('SELECT quantity, unit_label, dollar_amount, dollar_type, evidence_links, notes, fingerprint FROM activities WHERE id = ?').get(saved.body.activity_id) as any;
   assert.equal(act.quantity, 1);
   assert.equal(act.unit_label, 'UMTs');
-  assert.equal(act.dollar_amount, null, 'no money credited for an unresolved case');
+  assert.equal(act.dollar_amount, null, 'no money credited for an unresolved document');
   assert.match(act.notes, /not resolved/);
-  assert.deepEqual(JSON.parse(act.evidence_links), [{ label: 'Vantage case SYN-AC-5', url: `/work/items/${id}` }]);
+  assert.deepEqual(JSON.parse(act.evidence_links), [{ label: 'Vantage document SYN-AC-5', url: `/work/items/${id}` }]);
   assert.equal(act.fingerprint, `case:${id}`);
   assert.match(act.notes, /\[observation [0-9a-f-]+\]/, 'each fact cites its event');
 
@@ -158,7 +158,7 @@ test('F02: leaving the unit releases held work and ends access, but keeps the pe
   const claimed = await post(leaver.token, `/api/work/items/${id}/claim`);
   assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
   await post(leaver.token, `/api/work/items/${id}/entries`, { kind: 'finding', text: 'Award needs one more unit.' });
-  const own = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'Typed-in case', reference: 'SYN-AC-8' });
+  const own = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'Typed-in document', reference: 'SYN-AC-8' });
   app.ctx.db.prepare('UPDATE work_items SET owner_id = ? WHERE id = ?').run(leaver.id, own.body.id);
 
   const removed = await app.call('DELETE', `/api/org/units/G8/members/${leaver.id}`, { token: op.token });
@@ -176,7 +176,7 @@ test('F02: leaving the unit releases held work and ends access, but keeps the pe
   app.ctx.db.prepare('UPDATE work_items SET claimed_by = ? WHERE id = ?').run(leaver.id, id);
   const token = (await app.login('leaver')).body.token;
   assert.equal((await get(token, `/api/work/items/${id}`)).status, 403, 'a leftover claim is not a way back in');
-  assert.equal((await get(token, `/api/work/items/${own.body.id}`)).status, 403, 'nor is having typed the case in');
+  assert.equal((await get(token, `/api/work/items/${own.body.id}`)).status, 403, 'nor is having typed the document in');
   assert.equal((await post(token, `/api/work/items/${id}/entries`, { kind: 'note', text: 'still here?' })).status, 403);
   const list = (await get(token, '/api/work/items')).body;
   assert.ok(!list.items.some((i: any) => i.id === id || i.id === own.body.id), 'the queue does not list them');

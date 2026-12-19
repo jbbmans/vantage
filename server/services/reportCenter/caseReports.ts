@@ -61,7 +61,7 @@ export function buildFinancial(ctx: AppContext, user: SessionUser, t: ReportTarg
       { label: 'Open now', value: openNow.count, kind: 'number' }, { label: 'Amount open', value: r2(openNow.amount), kind: 'money' },
       { label: 'Overdue', value: openNow.overdue, kind: 'number' }, { label: 'Unassigned', value: openNow.unassigned, kind: 'number' },
       { label: 'Opened in the period', value: opened.length, kind: 'number' }, { label: 'Resolved in the period', value: resolvedIn.length, kind: 'number' },
-      { label: 'Resolution rate', value: pct(resolvedIn.length, live.length), kind: 'percent', hint: 'Resolved in the period, of the cases open in it' },
+      { label: 'Resolution rate', value: pct(resolvedIn.length, live.length), kind: 'percent', hint: 'Resolved in the period, of the documents open in it' },
       { label: 'Median age open', value: median(open.map((c) => ageOf(c, at))), kind: 'number', hint: 'Days' },
       { label: 'Days to resolve', value: avg(resolvedIn.map((c) => ageOf(c, at))), kind: 'number', hint: 'Average, for those resolved in the period' },
       { label: 'Amount resolved', value: amountOf(resolvedIn), kind: 'money' },
@@ -69,22 +69,22 @@ export function buildFinancial(ctx: AppContext, user: SessionUser, t: ReportTarg
     sections: [
       {
         id: 'procedures', heading: 'By procedure',
-        chart: { title: 'Open cases by procedure', kind: 'number', bars: byProcedure.filter((p) => p.open).map((p) => ({ label: p.procedure, value: p.open })), table: 'procedures', column: 'open' },
+        chart: { title: 'Open documents by procedure', kind: 'number', bars: byProcedure.filter((p) => p.open).map((p) => ({ label: p.procedure, value: p.open })), table: 'procedures', column: 'open' },
         tables: [table('procedures', 'By procedure', [
           { key: 'procedure', label: 'Procedure', width: 14 }, { key: 'family', label: 'Kind', width: 12 }, { key: 'open', label: 'Open now', kind: 'number', width: 7 },
           { key: 'value', label: 'Amount open', kind: 'money', width: 11 }, { key: 'overdue', label: 'Overdue', kind: 'number', width: 7 }, { key: 'opened', label: 'Opened', kind: 'number', width: 7 },
           { key: 'resolved', label: 'Resolved', kind: 'number', width: 7 }, { key: 'rate', label: 'Resolution rate', kind: 'percent', width: 9 }, { key: 'days', label: 'Days to resolve', kind: 'number', width: 9 },
         ], byProcedure, 'No case was open in the period.')],
       },
-      { id: 'aging', heading: 'How old the open cases are', chart: { title: 'Open cases by age', kind: 'number', bars: aging.map((a) => ({ label: String(a.band), value: Number(a.open) })), table: 'aging', column: 'open' }, tables: [table('aging', 'By age', [{ key: 'band', label: 'Open for', width: 16 }, { key: 'open', label: 'Open', kind: 'number', width: 8 }, { key: 'value', label: 'Amount', kind: 'money', width: 12 }], aging, 'No open cases.')] },
+      { id: 'aging', heading: 'How old the open documents are', chart: { title: 'Open documents by age', kind: 'number', bars: aging.map((a) => ({ label: String(a.band), value: Number(a.open) })), table: 'aging', column: 'open' }, tables: [table('aging', 'By age', [{ key: 'band', label: 'Open for', width: 16 }, { key: 'open', label: 'Open', kind: 'number', width: 8 }, { key: 'value', label: 'Amount', kind: 'money', width: 12 }], aging, 'No open documents.')] },
     ],
     primary: 'procedures',
     notes: [
       sourceNote(ctx, t),
-      'Amounts are added as each case records them. A case does not say what kind of amount it holds, so read totals with the cases behind them.',
-      'A case is in the period when it was open on any day of it. Open now, the amount open, overdue and age are as of today.',
-      ...(openRead.cut ? [`Only the ${LIMIT_WORDS} open cases due soonest are in the tables and the median age; the figures for open now count every one.`] : []),
-      ...(liveRead.cut ? [cutNote('cases open in the period')] : []),
+      'Amounts are added as each document records them. A document does not say what kind of amount it holds, so read totals with the documents behind them.',
+      'A document is in the period when it was open on any day of it. Open now, the amount open, overdue and age are as of today.',
+      ...(openRead.cut ? [`Only the ${LIMIT_WORDS} open documents due soonest are in the tables and the median age; the figures for open now count every one.`] : []),
+      ...(liveRead.cut ? [cutNote('documents open in the period')] : []),
     ],
     filters: procedureFilter(q),
   };
@@ -119,7 +119,7 @@ export function buildErrors(ctx: AppContext, user: SessionUser, t: ReportTarget,
     : { count: rows.length, amount: amountOf(rows), overdue: rows.filter((r) => r.overdue).length, unassigned: rows.filter((r) => r.holder === 'Unassigned').length };
   return {
     summary: [
-      { label: 'Cases', value: totals.count, kind: 'number' }, { label: 'Amount', value: r2(totals.amount), kind: 'money' },
+      { label: 'Documents', value: totals.count, kind: 'number' }, { label: 'Amount', value: r2(totals.amount), kind: 'money' },
       { label: 'Overdue', value: totals.overdue, kind: 'number' }, { label: 'Unassigned', value: totals.unassigned, kind: 'number' },
       { label: 'Error types', value: byType.length, kind: 'number' },
     ],
@@ -127,14 +127,14 @@ export function buildErrors(ctx: AppContext, user: SessionUser, t: ReportTarget,
       {
         id: 'types', heading: 'By error type',
         tables: [table('types', 'By error type', [
-          { key: 'procedure', label: 'Error type', width: 16 }, { key: 'cases', label: 'Cases', kind: 'number', width: 7 }, { key: 'amount', label: 'Amount', kind: 'money', width: 12 },
+          { key: 'procedure', label: 'Error type', width: 16 }, { key: 'cases', label: 'Documents', kind: 'number', width: 7 }, { key: 'amount', label: 'Amount', kind: 'money', width: 12 },
           { key: 'overdue', label: 'Overdue', kind: 'number', width: 7 }, { key: 'unassigned', label: 'Unassigned', kind: 'number', width: 8 }, { key: 'oldest', label: 'Oldest (days)', kind: 'number', width: 8 },
         ], byType, 'No cases match these filters.')],
       },
       {
-        id: 'cases', heading: 'Every case',
-        tables: [table('cases', 'Cases', [
-          { key: 'procedure', label: 'Error type', width: 11 }, { key: 'reference', label: 'Reference', width: 12 }, { key: 'title', label: 'Case', width: 24 },
+        id: 'cases', heading: 'Every document',
+        tables: [table('cases', 'Documents', [
+          { key: 'procedure', label: 'Error type', width: 11 }, { key: 'reference', label: 'Reference', width: 12 }, { key: 'title', label: 'Document', width: 24 },
           { key: 'stage', label: 'Stage', width: 11 }, { key: 'amount', label: 'Amount', kind: 'money', width: 10 }, { key: 'holder', label: 'Held by', width: 14 },
           ...(t.unitIds.length > 1 ? [{ key: 'team', label: 'Team', width: 10 }] : []),
           { key: 'due', label: 'Due', kind: 'date', width: 9 }, { key: 'age', label: 'Age (days)', kind: 'number', width: 7 }, { key: 'waiting', label: 'Waiting on', width: 10 },
@@ -144,12 +144,12 @@ export function buildErrors(ctx: AppContext, user: SessionUser, t: ReportTarget,
     ],
     primary: 'cases',
     notes: [
-      sourceNote(ctx, t), 'A case’s error type is the procedure it follows. Age runs from when the case was opened to when it was closed, or to now.',
-      ...(read.cut ? [`Only the ${LIMIT_WORDS} cases due soonest are listed, and the error types count those; the totals count every case. Choose a procedure, or open cases only, to see the rest.`] : []),
+      sourceNote(ctx, t), 'A document’s error type is the procedure it follows. Age runs from when the document was opened to when it was closed, or to now.',
+      ...(read.cut ? [`Only the ${LIMIT_WORDS} documents due soonest are listed, and the error types count those; the totals count every document. Choose a procedure, or open documents only, to see the rest.`] : []),
     ],
     filters: [
-      { label: 'Cases', value: CASE_STATES.find((s) => s.value === state)!.label }, ...procedureFilter(q),
-      ...(q.overdue === '1' ? [{ label: 'Overdue', value: 'Only overdue cases' }] : []),
+      { label: 'Documents', value: CASE_STATES.find((s) => s.value === state)!.label }, ...procedureFilter(q),
+      ...(q.overdue === '1' ? [{ label: 'Overdue', value: 'Only overdue documents' }] : []),
     ],
   };
 }

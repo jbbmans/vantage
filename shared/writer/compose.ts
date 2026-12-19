@@ -339,15 +339,15 @@ function caseworkCandidate(c: CaseWork, area: string): Candidate | null {
   const procs = c.procedures.length ? ` (${c.procedures.slice(0, 3).join(', ')})` : '';
   const after: string[] = [];
   if (c.verified) after.push(`recorded ${formatNumber(c.verified)} verified ${c.verified === 1 ? 'outcome' : 'outcomes'}`);
-  if (c.resolved) after.push(`resolved ${formatNumber(c.resolved)} ${c.resolved === 1 ? 'case' : 'cases'}`);
-  const lead = c.researched ? `Researched ${formatNumber(c.researched)} ${c.researched === 1 ? 'document' : 'documents'}${procs}` : `Worked cases${procs}`;
+  if (c.resolved) after.push(`resolved ${formatNumber(c.resolved)} ${c.resolved === 1 ? 'document' : 'documents'}`);
+  const lead = c.researched ? `Researched ${formatNumber(c.researched)} ${c.researched === 1 ? 'document' : 'documents'}${procs}` : `Worked documents${procs}`;
   const text = finish(after.length ? `${lead}; ${after.join(' and ')}` : lead);
   // Verified and resolved cases are measured outcomes; research alone is work with no outcome yet.
   const tier: Tier = c.verified || c.resolved ? 2 : 0;
   const score = Math.round((BAND[tier] + Math.min(2, Math.log10(c.researched + 1))) * 10) / 10;
   return {
     key: 'casework', area, kind: 'casework', covers: ['casework'], sources: ['casework'],
-    weighed: { score, tier, reasons: ['from your case histories', ...(c.verified ? [`${c.verified} verified outcomes`] : [])] },
+    weighed: { score, tier, reasons: ['from your document histories', ...(c.verified ? [`${c.verified} verified outcomes`] : [])] },
     full: text, compact: text, attribute: 'Performance', hasResult: Boolean(c.verified || c.resolved), measured: true, verb: 'research', verbStrength: 2,
   };
 }

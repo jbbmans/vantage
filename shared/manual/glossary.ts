@@ -30,7 +30,7 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
   { term: 'IP', expansion: 'Internet Protocol', meaning: 'An IP address is the network address a request came from. The access logs record it.' },
   { term: 'JEPES', expansion: 'Junior Enlisted Performance Evaluation System', meaning: 'The evaluation system for Privates through Corporals (pay grades E-1 to E-4).' },
   { term: 'JSON', expansion: 'JavaScript Object Notation', meaning: 'A plain text format for data that programs read. A report saved as a Vantage file is written in it.' },
-  { term: 'KPI', expansion: 'key performance indicator', meaning: 'A figure a unit watches to judge how its work is going, such as how many cases it resolved and how old the open ones are.' },
+  { term: 'KPI', expansion: 'key performance indicator', meaning: 'A figure a unit watches to judge how its work is going, such as how many documents it resolved and how old the open ones are.' },
   { term: 'KSD', expansion: 'key supporting documentation', meaning: 'The documents that connect evidence to a financial event, such as an invoice or a receiving report.' },
   { term: 'LCpl', expansion: 'Lance Corporal', meaning: 'The enlisted rank at pay grade E-3.' },
   { term: 'MARADMIN', expansion: 'Marine Administrative Message', meaning: 'An administrative message the Marine Corps publishes to every command.' },

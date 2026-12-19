@@ -699,6 +699,7 @@ test('every unit change a Unit Manager makes on Unit Instance authority asks the
       ['DELETE', '/api/org/units/TMP'],
       ['POST', '/api/org/units/DISB/owner', { user_id: marine.id }],
       ['POST', '/api/org/units/DISB/members', { user_id: other.id }],
+      ['POST', '/api/org/units/DISB/members/by-username', { username: 'nobody-by-that-name', mode: 'add' }],
       ['PUT', `/api/org/units/DISB/members/${marine.id}`, { billet: 'Clerk' }],
       ['POST', `/api/org/units/DISB/members/${marine.id}/responsibilities`, { title: 'Fire Warden' }],
       ['POST', `/api/org/responsibilities/${responsibility.body.id}/end`, {}],

@@ -18,7 +18,7 @@ const plural = (n: number, one: string) => `${n} ${one}`;
 /** What people said about the same recommendation on earlier cases like this one. */
 export function feedbackLine(f: FeedbackCounts): string {
   const parts = [f.accepted && plural(f.accepted, 'accepted'), f.rejected && plural(f.rejected, 'rejected'), f.corrected && plural(f.corrected, 'corrected')].filter(Boolean);
-  return parts.length ? `On earlier cases like this one: ${parts.join(', ')}.` : '';
+  return parts.length ? `On earlier documents like this one: ${parts.join(', ')}.` : '';
 }
 
 const MINE: Record<FeedbackVerdict, string> = { accepted: 'You accepted this.', rejected: 'You rejected this', corrected: 'You corrected it to' };
@@ -30,7 +30,7 @@ function mineText(g: FeedbackGiven): string {
 }
 
 const ASK: Record<'rejected' | 'corrected', { title: string; label: string; hint: string; required: boolean }> = {
-  rejected: { title: 'Reject this recommendation', label: 'Why it does not fit', hint: 'Optional. What about this case rules it out.', required: false },
+  rejected: { title: 'Reject this recommendation', label: 'Why it does not fit', hint: 'Optional. What about this document rules it out.', required: false },
   corrected: { title: 'Correct this recommendation', label: 'What it should say', hint: 'The wording you would have given. Up to 1,000 characters.', required: true },
 };
 
@@ -46,7 +46,7 @@ export function FeedbackControls({ itemId, statement, state, onGiven }: { itemId
     try {
       const r = await api.giveDiagnosisFeedback(itemId, { key: statement.key, verdict, note: text });
       onGiven(r.feedback);
-      toast.success('Feedback kept with the case. The next case like this one sees it as a lead.');
+      toast.success('Feedback kept with the document. The next document like this one sees it as a lead.');
       setAsking(null);
       setNote('');
     } catch (e) {
@@ -69,7 +69,7 @@ export function FeedbackControls({ itemId, statement, state, onGiven }: { itemId
       </span>
       {given && <span className="text-2xs text-ink-2">{mineText(given)}</span>}
       <Dialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} size="md" title={ask?.title ?? ''}
-        description="What you say is kept with this case. On the next case like this one it is offered as a lead, ranked just above inference and never as policy, until a Unit Manager puts a correction on file as the command’s guidance."
+        description="What you say is kept with this document. On the next document like this one it is offered as a lead, ranked just above inference and never as policy, until a Unit Manager puts a correction on file as the command’s guidance."
         footer={<><Button variant="ghost" onClick={() => setAsking(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(ask?.required) && !note.trim()} onClick={() => asking && send(asking, note.trim() || null)}>Save</Button></>}>
         {ask && (
           <div className="space-y-3">

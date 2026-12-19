@@ -960,7 +960,7 @@ platformRouter.get('/integrity', requirePlatform('platform.audit'), wrap((req, r
 
 platformRouter.post('/integrity/anchor', requirePlatform('platform.settings'), wrap((req, res) => {
   const anchored = anchorCaseHeads(req.ctx);
-  audit(req.ctx, { actor_id: req.user.id, action: 'case_history_anchor_requested', entity: 'work_event_heads', detail: `${anchored.cases} cases`, ip: ip(req) });
+  audit(req.ctx, { actor_id: req.user.id, action: 'case_history_anchor_requested', entity: 'work_event_heads', detail: `${anchored.cases} documents`, ip: ip(req) });
   // Last, so the audit chain's anchor covers the case histories' anchor and its request.
   const head = anchorAuditChain(req.ctx, req.user.id, ip(req));
   res.json({ ...anchored, audit: head } satisfies Anchored);

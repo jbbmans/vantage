@@ -46,7 +46,7 @@ test('a phone can page past 200, preview a case and return to the first page', a
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByText(/Showing 201 to 201 of 201/)).toBeVisible();
   await cards.getByRole('button', { name: 'Preview ' + reference }).click();
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Open the case' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Open the document' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(page.getByText(/Showing 1 to 1 of 201/)).toBeVisible();

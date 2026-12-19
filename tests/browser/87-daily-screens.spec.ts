@@ -16,7 +16,7 @@ test.beforeEach(async ({ page, request }) => {
   // The fixtures open the whole case; the short view is under test here, so its first visit starts with no choice made.
   await page.addInitScript(() => {
     try {
-      if (!sessionStorage.getItem('case-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('case-view-cleared', '1'); }
+      if (!sessionStorage.getItem('document-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('document-view-cleared', '1'); }
     } catch { /* no storage */ }
   });
 });

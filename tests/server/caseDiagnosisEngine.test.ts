@@ -25,7 +25,7 @@ const texts = (list: Statement[]) => list.map((s) => s.text).join('\n');
 
 const sop = (over: Partial<GuidanceEntry> = {}): GuidanceEntry => ({ id: 'g-sop', authority: 'approved_local_sop', issue: 'udou', section: 'research', text: 'Ask the supply chief for the back-order report first.', citation: 'G-8 SOP 7300.2 para 4.b', enterprise: false, effective_on: null, ...over });
 const policy = (over: Partial<GuidanceEntry> = {}): GuidanceEntry => ({ id: 'g-pol', authority: 'official_policy', issue: 'udou', section: 'research', text: 'Review each unliquidated obligation for validity.', citation: 'DoD 7000.14-R Vol 3 Ch 8 para 080502', enterprise: true, effective_on: '2026-01-01', ...over });
-const example = (over: Partial<GuidanceEntry> = {}): GuidanceEntry => ({ id: 'g-case', authority: 'historical_case', issue: 'udou', section: 'research', text: 'The receipt was signed but never keyed.', citation: 'Case N001, resolved 2026-09-01', enterprise: false, effective_on: '2026-09-02', cause: 'receipt_not_recorded', case: { id: 'w-old', title: 'N001' }, ...over });
+const example = (over: Partial<GuidanceEntry> = {}): GuidanceEntry => ({ id: 'g-case', authority: 'historical_case', issue: 'udou', section: 'research', text: 'The receipt was signed but never keyed.', citation: 'Document N001, resolved 2026-09-01', enterprise: false, effective_on: '2026-09-02', cause: 'receipt_not_recorded', case: { id: 'w-old', title: 'N001' }, ...over });
 
 /** A UDOU case: imported figures that show it, no procedure applied yet. */
 const udouSheet: DiagnosisInput = {
@@ -67,9 +67,9 @@ test('within a section, facts come first, then derived values, then recommendati
   }
   const research = section(d, 'research').filter((s) => s.label === 'recommendation').map((s) => s.basis!.authority);
   assert.deepEqual(research.slice(0, 3), ['official_policy', 'approved_local_sop', 'validated_sme_workflow'], 'official policy, then the command’s SOP, then a validated workflow');
-  assert.equal(research.at(-1), 'historical_case', 'a past case ranks below the training reference');
+  assert.equal(research.at(-1), 'historical_case', 'a past document ranks below the training reference');
   const fromCase = section(d, 'research').find((s) => s.basis?.authority === 'historical_case')!;
-  assert.equal(fromCase.basis!.case_id, 'w-old', 'a validated example links its own case');
+  assert.equal(fromCase.basis!.case_id, 'w-old', 'a validated example links its own document');
   // orderStatements is the rule itself: a shuffled list comes back in the same label and rank order.
   const key = (s: Statement) => `${s.label}:${s.basis?.rank ?? '-'}`;
   const shuffled = [...section(d, 'research')].reverse();
@@ -203,8 +203,8 @@ test('a procedure an import chose from the words alone stays a lead until a pers
   assert.equal(d.issue.applied, true);
   assert.equal(d.issue.confirmed, false);
   assert.match(d.headline, /a lead, not confirmed/);
-  assert.match(texts(section(d, 'issue_type')), /The case follows .* v/);
-  const follows = section(d, 'issue_type').find((s) => s.text.startsWith('The case follows'))!;
+  assert.match(texts(section(d, 'issue_type')), /The document follows .* v/);
+  const follows = section(d, 'issue_type').find((s) => s.text.startsWith('The document follows'))!;
   assert.match(follows.from || '', /Applied by the import Sgt Importer ran on 2026-11-01, from the words on the row alone/);
   assert.ok(section(d, 'issue_type').some((s) => s.label === 'decision_required' && s.text === 'Confirm the issue type.'));
   assert.ok(section(d, 'issue_type').some((s) => s.basis?.authority === 'vantage_inference'), 'the lead is labelled inference');
@@ -218,7 +218,7 @@ test('a procedure an import chose from the words alone stays a lead until a pers
   assert.equal(confirmed.issue.how, 'procedure');
   assert.equal(confirmed.issue.confirmed, true);
   assert.doesNotMatch(confirmed.headline, /a lead/);
-  assert.match(section(confirmed, 'issue_type').find((s) => s.text.startsWith('The case follows'))!.from || '', /Confirmed by SSgt Lead/);
+  assert.match(section(confirmed, 'issue_type').find((s) => s.text.startsWith('The document follows'))!.from || '', /Confirmed by SSgt Lead/);
   assert.ok(!section(confirmed, 'issue_type').some((s) => s.text === 'Confirm the issue type.'));
   assert.ok(section(confirmed, 'probable_cause').some((s) => s.label === 'recommendation'), 'causes are offered once it is confirmed');
 
@@ -236,17 +236,17 @@ test('a case marked resolved without a resolution in Vantage is not asked to be 
   const closed: DiagnosisInput = { ...udouSheet, item: { ...udouSheet.item, stage: 'resolved' } };
   const d = diagnoseCase(closed);
   const resolution = section(d, 'resolution_criteria');
-  assert.ok(!resolution.some((s) => s.text === 'Resolve the case.'), 'a closed case is not asked to be resolved again');
-  const marked = resolution.find((s) => s.text === 'The case is marked resolved.')!;
+  assert.ok(!resolution.some((s) => s.text === 'Resolve the document.'), 'a closed document is not asked to be resolved again');
+  const marked = resolution.find((s) => s.text === 'The document is marked resolved.')!;
   assert.equal(marked.label, 'known_fact');
   assert.match(marked.from || '', /Imported from balances\.csv, row 3, which marked it resolved/);
   assert.ok(resolution.some((s) => s.label === 'unknown' && s.text === 'Whether its resolution was verified.'));
-  assert.ok(!resolution.some((s) => s.text === 'The case is resolved.'), 'only a recorded resolution reads as resolved');
-  assert.ok(!all(d).some((s) => s.label === 'decision_required' && /^Apply a procedure/.test(s.text)), 'a closed case is not asked to take a procedure it cannot');
+  assert.ok(!resolution.some((s) => s.text === 'The document is resolved.'), 'only a recorded resolution reads as resolved');
+  assert.ok(!all(d).some((s) => s.label === 'decision_required' && /^Apply a procedure/.test(s.text)), 'a closed document is not asked to take a procedure it cannot');
   // Closed by a stage change rather than the import: who closed it is the source.
   const moved = diagnoseCase({ ...closed, events: [ev('stage_changed', { from: 'researching', to: 'resolved' }, 'u2')], people: { u2: 'SSgt Lead' } });
-  assert.match(section(moved, 'resolution_criteria').find((s) => s.text === 'The case is marked resolved.')!.from || '', /Recorded by SSgt Lead/);
-  assert.ok(section(diagnoseCase(udouSheet), 'resolution_criteria').some((s) => s.text === 'Resolve the case.'));
+  assert.match(section(moved, 'resolution_criteria').find((s) => s.text === 'The document is marked resolved.')!.from || '', /Recorded by SSgt Lead/);
+  assert.ok(section(diagnoseCase(udouSheet), 'resolution_criteria').some((s) => s.text === 'Resolve the document.'));
 });
 
 test('a calculation the decided cause rules out is neither worked out nor asked to be reviewed', () => {
@@ -349,7 +349,7 @@ test('the diagnosis works the funding comparison from the figures, and says what
   const closed: DiagnosisInput = { ...input, item: { ...input.item, stage: 'resolved' } };
   const mine = [cleared, ev('verification', { check: 'invoice_posted', result: 'verified', reference: 'DAI' }), ev('verification', { check: 'payment_matched', result: 'verified', reference: 'DAI' }), ev('resolved', { reason: 'Cleared.', self_resolved: true })];
   const said = section(diagnoseCase({ ...closed, events: [applied, ...mine] }), 'resolution_criteria');
-  assert.ok(said.some((s) => s.label === 'derived_value' && s.text === 'The person who verified the outcome also resolved the case. No second person checked it.'));
+  assert.ok(said.some((s) => s.label === 'derived_value' && s.text === 'The person who verified the outcome also resolved the document. No second person checked it.'));
 });
 
 test('a correction to the imported error text replaces the sheet’s words, which are not read again', () => {
@@ -395,7 +395,7 @@ test('a recorded zero or downward result still asks for review until a person ma
   const referred = diagnoseCase({ ...input, events: [...base, recorded, ev('decision', { decision: 'funding_decision', choice: 'refer_for_review', step: 'funding_decision' })] });
   assert.ok(all(referred).some((s) => s.text === review), 'referring it on is not reviewing it');
   const closed = diagnoseCase({ ...input, item: { ...input.item, stage: 'resolved' }, events: [...base, recorded] });
-  assert.ok(!all(closed).some((s) => s.text === review), 'a closed case is not asked');
+  assert.ok(!all(closed).some((s) => s.text === review), 'a closed document is not asked');
 });
 
 test('error text the import brought in is on the case, not missing, until someone records the field', () => {
@@ -434,7 +434,7 @@ test('every action step of every procedure version names its kind of action, fro
 test('confidence says how far the reading goes and why, and the next action is research until a person decides the cause', () => {
   const nothing = diagnoseCase({ item: item({ title: 'Staff a birthday card' }), events: [], procedure: null, today: '2026-11-02' });
   assert.equal(nothing.confidence.level, 'low');
-  assert.match(nothing.confidence.reasons[0], /Nothing on the case names the issue/);
+  assert.match(nothing.confidence.reasons[0], /Nothing on the document names the issue/);
   assert.deepEqual(nothing.next!.kinds, ['research']);
 
   const words = diagnoseCase({ item: item({ title: 'Outstanding travel order for TAD to Quantico' }), events: [], procedure: null, today: '2026-11-02' });
@@ -456,14 +456,14 @@ test('confidence says how far the reading goes and why, and the next action is r
   const award = diagnoseCase(udouWorked([decided('final_price_lower')]));
   assert.deepEqual(award.next!.kinds, ['award_modification'], 'once the cause is decided, the correction names its kind');
   assert.match(award.next!.why, /^Next: adjust the award and requisition to the final cost\.$/);
-  assert.match(award.confidence.reasons.join(' '), /A person put the case under its procedure\. The cause is decided: lower final price\./);
+  assert.match(award.confidence.reasons.join(' '), /A person put the document under its procedure\. The cause is decided: lower final price\./);
   assert.notEqual(award.confidence.level, 'high', 'the training reference alone never makes it high');
 
   const valid = diagnoseCase(udouWorked([decided('valid_back_order')]));
   assert.deepEqual(valid.next!.kinds, [], 'a valid open balance has nothing to correct');
   assert.match(valid.next!.why, /valid open balance/);
 
-  assert.equal(diagnoseCase(udouWorked([], 'resolved')).next, null, 'a closed case asks for no action');
+  assert.equal(diagnoseCase(udouWorked([], 'resolved')).next, null, 'a closed document asks for no action');
 });
 
 test('a high confidence needs a person behind the issue, a decided cause, nothing unknown and the command\u2019s or higher guidance', () => {
@@ -499,7 +499,7 @@ test('each correction names its kind of action, and the documents and effects fo
 
   const effects = section(award, 'downstream');
   assert.ok(effects.some((s) => s.label === 'derived_value' && /\$50\.00 is open as UDOU, an unliquidated obligation \(ULO\)/.test(s.text) && /FMRAC 8\.2/.test(String(s.basis?.citation))), texts(effects));
-  assert.ok(effects.some((s) => s.label === 'unknown' && /What else the correction reaches/.test(s.text)), 'what the case cannot show is said, not assumed');
+  assert.ok(effects.some((s) => s.label === 'unknown' && /What else the correction reaches/.test(s.text)), 'what the document cannot show is said, not assumed');
   assert.deepEqual(section(diagnoseCase(udouWorked([decided('valid_back_order')])), 'documents').filter((s) => s.label === 'recommendation'), [], 'no correction, no documents asked for');
 });
 
@@ -518,12 +518,12 @@ test('feedback from earlier cases sits beside the same recommendation, a correct
   const target = section(first, 'research').find((s) => s.label === 'recommendation' && s.basis?.authority === 'training_reference')!;
   assert.ok(target.key, 'every recommendation has a key');
   const second = diagnoseCase({ ...udouWorked(), item: { ...udouSheet.item, title: 'Another undelivered order', reference: 'OB-9' } });
-  assert.equal(section(second, 'research').find((s) => s.text === target.text)!.key, target.key, 'the same recommendation has the same key on another case');
+  assert.equal(section(second, 'research').find((s) => s.text === target.text)!.key, target.key, 'the same recommendation has the same key on another document');
   assert.equal(recommendationKey('research', target), target.key);
 
   const signal: FeedbackSignal = {
     key: target.key!, accepted: 3, rejected: 1, corrected: 50,
-    corrections: [1, 2, 3].map((i) => ({ text: `Call the supply chief first (${i}).`, citation: `Case OB-${i}, 2026-11-0${i}`, case_id: `w${i}` })),
+    corrections: [1, 2, 3].map((i) => ({ text: `Call the supply chief first (${i}).`, citation: `Document OB-${i}, 2026-11-0${i}`, case_id: `w${i}` })),
   };
   const withFeedback = diagnoseCase({ ...udouWorked(), feedback: [signal] });
   const research = section(withFeedback, 'research');
@@ -536,7 +536,7 @@ test('feedback from earlier cases sits beside the same recommendation, a correct
     assert.equal(s.label, 'recommendation');
     assert.equal(s.basis!.rank, provenanceOf('case_feedback').rank);
     assert.ok(s.basis!.rank > provenanceOf('sme_walkthrough').rank && s.basis!.rank < provenanceOf('vantage_inference').rank, 'just above inference');
-    assert.match(s.text, /^On an earlier case like this one, a person corrected it to: \u201cCall the supply chief first/);
+    assert.match(s.text, /^On an earlier document like this one, a person corrected it to: \u201cCall the supply chief first/);
     assert.match(String(s.detail), /^What it corrected:/);
     assert.equal(s.key, undefined, 'feedback on feedback is not asked for');
   }

@@ -32,11 +32,11 @@ export function StartHere({ leader }: { leader: boolean }) {
         <Words icon={ListChecks} title="Add a task" hint={leader ? 'A to-do for yourself, or for someone on your team.' : 'A to-do for yourself, with a due date if it has one.'} />
       </Link>
       <Link to="/work/queue?claimed=nobody" className={TILE}>
-        <Words icon={Hand} title="Pick up work" hint="Cases in the queue that nobody holds yet." />
+        <Words icon={Hand} title="Pick up work" hint="Documents in the queue that nobody holds yet." />
       </Link>
       {leader && (
         <Link to="/work/queue" className={TILE}>
-          <Words icon={UserRoundPlus} title="Hand out work" hint="Open the queue and choose a name on any row." />
+          <Words icon={UserRoundPlus} title="Hand out work" hint="Open the queue and choose a name on any document." />
         </Link>
       )}
     </nav>

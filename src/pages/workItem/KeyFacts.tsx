@@ -24,7 +24,7 @@ export function useCaseView(): [boolean, (on: boolean) => void] {
   return [extended, setExtended];
 }
 
-const EXTENDED_ADDS = 'Adds the history, diagnosis, discussion and everything else on this case.';
+const EXTENDED_ADDS = 'Adds the history, diagnosis, discussion and everything else on this document.';
 
 /** The switch for the whole case, small enough to sit in the case's heading, where it is always in reach and takes no room from the work. */
 export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolean; setExtended: (on: boolean) => void }) {
@@ -60,15 +60,15 @@ export function doThisNext(detail: WorkItemDetail, me: string | undefined): { ti
   if (c.stage === 'resolved' || c.stage === 'not_applicable') return { title: 'Done. Nothing is left to do on this.' };
   const step = c.procedure && c.progress?.next ? c.procedure.steps.find((s) => s.key === c.progress?.next) : null;
   const holding = Boolean(me && item.claimed_by === me);
-  if (!item.claimed_by && !c.permissions.claim) return { title: 'Unassigned', detail: 'Someone with claim access can pick up this case.' };
+  if (!item.claimed_by && !c.permissions.claim) return { title: 'Unassigned', detail: 'Someone with claim access can pick up this document.' };
   if (!item.claimed_by) return { title: 'Press Working to take it', detail: step ? `Then start with: ${step.title}.` : c.permissions.resolve ? 'Then work it, add a note of what you did, and press Done.' : 'Record what you did, then ask someone with close access to mark it Done.' };
   if (!holding) return { title: `${personName(c.people[item.claimed_by] ?? null)} is working this`, detail: 'You can read everything here.' };
   if (step) return { title: step.title, detail: [step.help.what, step.help.system && `In ${step.help.system}.`].filter(Boolean).join(' ') };
   if (c.resolution?.proof_required && !c.resolution.met.ok) {
-    return { title: 'Verify the outcome before closing', detail: c.resolution.met.missing.map((m) => m.label).join(', ') || 'Check the required evidence on this case.' };
+    return { title: 'Verify the outcome before closing', detail: c.resolution.met.missing.map((m) => m.label).join(', ') || 'Check the required evidence on this document.' };
   }
   if (c.resolution?.second_person.required && c.resolution.second_person.you_verified) {
-    return { title: 'Ask a second person to close this case', detail: 'You verified the outcome.' };
+    return { title: 'Ask a second person to close this document', detail: 'You verified the outcome.' };
   }
   if (!c.permissions.resolve) return { title: 'Record your work', detail: 'Someone with close access can mark it Done.' };
   if (c.procedure) return { title: 'Every step is recorded', detail: 'Press Done to close it.' };

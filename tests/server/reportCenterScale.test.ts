@@ -79,7 +79,7 @@ test('RPT-2: open cases are read as open before the cap, so a long closed histor
   db().transaction(() => {
     for (let i = 0; i < BULK; i++) add.run(`rpt2-closed-${i}`, op.id, `rpt2-closed-${i}`, `Closed ${i}`, `C-${i}`, '2020-01-01', 'resolved', 'resolved', '2020-02-01T00:00:00.000Z', at);
     // Open, and due on no day, so it sorts after every closed case.
-    add.run('rpt2-open', op.id, 'rpt2-open', 'The undated open case', 'OPEN-UNDATED', null, 'open', null, null, at);
+    add.run('rpt2-open', op.id, 'rpt2-open', 'The undated open document', 'OPEN-UNDATED', null, 'open', null, null, at);
   })();
   try {
     const tree = `t.unit_id IN ('G8', 'FISCAL') AND t.visibility = 'unit' AND t.deleted_at IS NULL`;
@@ -88,8 +88,8 @@ test('RPT-2: open cases are read as open before the cap, so a long closed histor
     assert.equal(open, 1);
 
     const errors = await run(op.token, { type: 'errors', subject: 'unit', unit_id: 'G8' });
-    assert.equal(figure(errors, 'Cases'), open);
-    assert.ok(tableOf(errors, 'cases')!.rows.some((r) => r.reference === 'OPEN-UNDATED'), 'the open case is listed');
+    assert.equal(figure(errors, 'Documents'), open);
+    assert.ok(tableOf(errors, 'cases')!.rows.some((r) => r.reference === 'OPEN-UNDATED'), 'the open document is listed');
     assert.ok(!errors.notes.some((n) => /Only the/.test(n)), 'nothing was cut');
     const financial = await run(op.token, { type: 'financial', subject: 'unit', unit_id: 'G8' });
     assert.equal(figure(financial, 'Open now'), open);
@@ -97,12 +97,12 @@ test('RPT-2: open cases are read as open before the cap, so a long closed histor
 
     // Every case, open or closed, is past the cap: the list says so, and its totals still count every case.
     const all = await run(op.token, { type: 'errors', subject: 'unit', unit_id: 'G8', state: 'all' });
-    assert.equal(figure(all, 'Cases'), every);
+    assert.equal(figure(all, 'Documents'), every);
     assert.equal(figure(all, 'Amount'), every);
     assert.equal(figure(all, 'Unassigned'), every);
     assert.equal(tableOf(all, 'cases')!.total, every);
     assert.equal(tableOf(all, 'cases')!.rows.length, REPORT_ROW_LIMIT);
-    assert.ok(all.notes.some((n) => /Only the 50,000 cases due soonest are listed.*the totals count every case/.test(n)), all.notes.join('\n'));
+    assert.ok(all.notes.some((n) => /Only the 50,000 documents due soonest are listed.*the totals count every document/.test(n)), all.notes.join('\n'));
 
     // Open now is read by the unit's index on its cases, not a scan of every case.
     const sql = (await preparedDuring(() => readCases(app.ctx, { unitIds: ['G8', 'FISCAL'] }, {}, null, { state: 'open' }))).find((s) => s.includes('FROM work_items t'))!;

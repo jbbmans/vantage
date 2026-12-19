@@ -12,7 +12,7 @@ test.beforeEach(async ({ page, request }) => {
   // The fixtures open the whole case; here the short view is under test, so its first visit starts with no choice made.
   await page.addInitScript(() => {
     try {
-      if (!sessionStorage.getItem('case-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('case-view-cleared', '1'); }
+      if (!sessionStorage.getItem('document-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('document-view-cleared', '1'); }
     } catch { /* no storage */ }
   });
 });
@@ -80,7 +80,7 @@ test('Preview on a queue row shows the case in a side panel, and the list stays 
   await expect(page.getByLabel('Search the queue')).toHaveValue(reference);
 
   await row.getByRole('button', { name: `Preview ${reference}` }).click();
-  await panel.getByRole('button', { name: 'Open the case' }).click();
+  await panel.getByRole('button', { name: 'Open the document' }).click();
   await expect(page).toHaveURL(/\/work\/items\//);
   await expect(page.getByRole('heading', { level: 1, name: 'Clear an aged obligation' })).toBeVisible();
 });

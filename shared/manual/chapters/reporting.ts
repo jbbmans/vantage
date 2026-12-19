@@ -11,17 +11,17 @@ export const REPORTING: ManualChapter = {
       id: 'reporting-pages',
       title: 'The reporting pages',
       paragraphs: [
-        'Every report Vantage draws is built from the records it reads, at the moment it runs, and every figure in it traces to an entry or a case. A report about yourself reads every record you keep, private ones included. A report about anyone else follows your roles: it counts what was shared with units whose records you may read, and never a private entry.',
+        'Every report Vantage draws is built from the records it reads, at the moment it runs, and every figure in it traces to an entry or a document. A report about yourself reads every record you keep, private ones included. A report about anyone else follows your roles: it counts what was shared with units whose records you may read, and never a private entry.',
         'Every printed or downloaded report carries the handling line your deployment sets, at the top and foot of each page. Each print and each download is written to the audit trail, and so is each time you read a report about someone else or about a unit.',
       ],
       table: {
-        caption: 'The pages of Reports & Analytics',
+        caption: 'The pages of Evaluations & Reports',
         columns: ['Group', 'Page', 'What it is for'],
         rows: [
-          ['Reports & Analytics', 'Write a JEPES or FITREP report', 'Evaluation input for the Junior Enlisted Performance Evaluation System (JEPES) or a fitness report (FITREP), written from your records (chapter 10).'],
-          ['Reports & Analytics', 'Analysis', 'What your record shows over a period: a narrative, bullets, the change from the period before, the full analysis, and a month at a time.'],
-          ['Reports & Analytics', 'Report library', 'Every report Vantage prints, about you, a Marine you lead, or a unit, with its choices saved to run again.'],
-          ['Reports & Analytics', 'Unit dashboard', 'For leaders: the unit’s output, casework, duty, training and roster, in figures.'],
+          ['Evaluations & Reports', 'Write a JEPES or FITREP report', 'Evaluation input for the Junior Enlisted Performance Evaluation System (JEPES) or a fitness report (FITREP), written from your records (chapter 10).'],
+          ['Evaluations & Reports', 'Analysis', 'What your record shows over a period: a narrative, bullets, the change from the period before, the full analysis, and a month at a time.'],
+          ['Evaluations & Reports', 'Report library', 'Every report Vantage prints, about you, a Marine you lead, or a unit, with its choices saved to run again.'],
+          ['Evaluations & Reports', 'Unit dashboard', 'For leaders: the unit’s output, documents, duty, training and roster, in figures.'],
         ],
       },
     },
@@ -29,7 +29,7 @@ export const REPORTING: ManualChapter = {
       id: 'analysis',
       title: 'Analysis',
       paragraphs: [
-        '**Reports & Analytics → Analysis** reads your record for the period you choose. Its heading names your evaluation input, JEPES input or FITREP input. The **Evaluation system** follows your rank unless you choose the other. Its views read the same entries in different ways: **Narrative**, **Bullets**, **Period over period**, **Full analysis** and **By month**.',
+        '**Evaluations & Reports → Analysis** reads your record for the period you choose. Its heading names your evaluation input, JEPES input or FITREP input. The **Evaluation system** follows your rank unless you choose the other. Its views read the same entries in different ways: **Narrative**, **Bullets**, **Period over period**, **Full analysis** and **By month**.',
         'At the top of the page, **Export analysis PDF** downloads the analysis as a Portable Document Format (PDF) file laid out for paper, **Export JEPES input PDF** or **Export FITREP input PDF** downloads the evaluation input itself, **Export activities** downloads the period’s entries as a spreadsheet, and **Print or file** opens the same record as a report in the Report library.',
       ],
       screen: 'analysis',
@@ -41,7 +41,7 @@ export const REPORTING: ManualChapter = {
           when: 'Before a counseling, at the end of a marking period, or when you want to see where your work is going.',
           needs: ['The period you want, such as **Fiscal quarter**.'],
           steps: [
-            { text: 'Open **Reports & Analytics → Analysis**.' },
+            { text: 'Open **Evaluations & Reports → Analysis**.' },
             { text: 'Choose the period, and the view that answers your question, such as **Period over period** to compare with the period before.' },
             { text: 'Choose a **Bullet style** and how many bullets per area if you will use the bullets in a write-up.' },
             { text: 'Select **Export analysis PDF** to download the analysis, or **Print or file** to print it or take another kind of file.' },
@@ -60,7 +60,7 @@ export const REPORTING: ManualChapter = {
       id: 'report-library',
       title: 'The Report library',
       paragraphs: [
-        '**Reports & Analytics → Report library** holds every report Vantage prints. Each is about you, a Marine you lead, or a unit, for a period, with the filters it offers. It shows on the page as it prints: its title, whom it is about, the period, the filters, then its figures and tables.',
+        '**Evaluations & Reports → Report library** holds every report Vantage prints. Each is about you, a Marine you lead, or a unit, for a period, with the filters it offers. It shows on the page as it prints: its title, whom it is about, the period, the filters, then its figures and tables.',
       ],
       screen: 'report-library',
       table: {
@@ -73,8 +73,8 @@ export const REPORTING: ManualChapter = {
           ['Personnel', 'Who is in the unit: assignment, billet, supervisor, responsibilities and roles.'],
           ['Duty', 'The duty stood in the period, its hours and points, and how duty is scored.'],
           ['Training', 'Training completed, and where each Marine stands against the unit’s training requirements, including professional military education (PME).'],
-          ['Financial KPI', 'The financial key performance indicators (KPIs): how the unit’s cases stand by procedure, open, value, age, resolved and the rate of resolution.'],
-          ['Error report', 'Each financial case by error type: reference, amount, age, stage, who holds it and when it is due.'],
+          ['Financial KPI', 'The financial key performance indicators (KPIs): how the unit’s documents stand by procedure, open, value, age, resolved and the rate of resolution.'],
+          ['Error report', 'Each financial document by error type: reference, amount, age, stage, who holds it and when it is due.'],
           ['Error report comparison', 'Two filed error reports of one kind compared: new, still open, reopened and resolved.'],
           ['Workload', 'Who holds what work, how old it is, and what each Marine did on it in the period.'],
           ['Activity', 'Every activity logged in the period, with what it produced.'],
@@ -90,7 +90,7 @@ export const REPORTING: ManualChapter = {
           when: 'A leader asks for figures, you prepare a brief, or you keep a record of a period.',
           needs: ['Which report, whom it is about, and the period.'],
           steps: [
-            { text: 'Open **Reports & Analytics → Report library** and choose the report.' },
+            { text: 'Open **Evaluations & Reports → Report library** and choose the report.' },
             { text: 'If the report offers **About**, choose **You**, **A Marine** or **A unit**, then the Marine or unit. Choose the **Period** and any filters, and select **Run report**.' },
             { text: 'Select **Print** to print it, or **Download** and the kind of file: **PDF**, laid out for paper; **Spreadsheet (CSV)**, the main table as comma-separated values (CSV); **Excel workbook**, every table on a sheet of its own; or **Vantage file (JSON)**, the whole report as data in JavaScript Object Notation (JSON).' },
           ],
@@ -128,7 +128,7 @@ export const REPORTING: ManualChapter = {
       id: 'unit-dashboard',
       title: 'The unit dashboard',
       paragraphs: [
-        '**Reports & Analytics → Unit dashboard** shows the unit in view in figures, under five tabs: **Output**, **Casework**, **Duty**, **Training** and **Personnel**. Output counts only entries people shared with the unit, and Casework, Duty and Training only what was shared with it, for the window of dates you choose; Personnel is the roster as it stands today. A quiet figure may mean a quiet period or that nobody shared anything, and those are different problems.',
+        '**Evaluations & Reports → Unit dashboard** shows the unit in view in figures, under five tabs: **Output**, **Documents**, **Duty**, **Training** and **Personnel**. Output counts only entries people shared with the unit, and Casework, Duty and Training only what was shared with it, for the window of dates you choose; Personnel is the roster as it stands today. A quiet figure may mean a quiet period or that nobody shared anything, and those are different problems.',
       ],
       screen: 'unit-dashboard',
       workflows: [
@@ -139,8 +139,8 @@ export const REPORTING: ManualChapter = {
           when: 'Before a staff meeting, a counseling round or a report to the command.',
           needs: ['The unit in view at the top of the menu.'],
           steps: [
-            { text: 'Open **Reports & Analytics → Unit dashboard**.' },
-            { text: 'Choose a tab, such as **Casework**, and the **Window** of dates.' },
+            { text: 'Open **Evaluations & Reports → Unit dashboard**.' },
+            { text: 'Choose a tab, such as **Documents**, and the **Window** of dates.' },
             { text: 'Select a chart or total that opens records, such as a bar, to see the records it counts.' },
             { text: 'To print what is on screen, select **Print or file** at the top of the page; it opens the matching report in the Report library. To take the unit’s shared work away as data, select **Export unit data**.' },
           ],

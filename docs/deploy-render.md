@@ -13,7 +13,7 @@ The whole system is one web service with a persistent disk. Budget: the Starter 
 5. Visit the site. The setup page asks for that token, then creates the Lead Vantage Administrator account and the first unit. This only works once; afterwards the token is inert.
 6. Sign in, open **Settings → Security**, add a passkey and an authenticator app.
 
-Auto-deploy waits for CI: `render.yaml` sets `autoDeployTrigger: checksPass`, so a push to `main` is released only after every GitHub check on that commit passes (lint, typecheck, server tests, build, browser tests, Docker build), and then only once the health check at `/api/health` passes. A red commit is never released, and failed builds never replace the running version. `/api/health` reports the running commit and the built client's hash, so what is live can always be matched to a CI run.
+Auto-deploy waits for CI: `render.yaml` sets `autoDeployTrigger: checksPass`, so a push to `main` is released only after every GitHub check on that commit passes (lint, typecheck, server tests, build, Docker build; the browser tests run on the pull request, not again on the merge, to keep within a private repository's Actions allowance), and then only once the health check at `/api/health` passes. A red commit is never released, and failed builds never replace the running version. `/api/health` reports the running commit and the built client's hash, so what is live can always be matched to a CI run.
 
 Protect `main` in GitHub too (**Settings → Branches → Add rule**): require a pull request, and require the `Lint, typecheck, server tests, build`, `Browser tests (Playwright)` and `Docker image builds` checks to pass. The blueprint cannot set this itself. If a check ever has to be bypassed, record why in the pull request; do not switch the trigger back to every commit.
 
@@ -84,6 +84,23 @@ app and the consoles. Each console is signed in to separately; signing in to one
 To give the Vantage Administrator console a host of its own, add `CNAME admin` the same way, add `admin.vantageusmc.com` as a
 custom domain, and set `VANTAGE_ADMIN_URL=https://admin.vantageusmc.com`. The Unit Manager console's host then stops
 answering the platform API.
+
+## The page shown during a deploy
+
+A deploy stops the service before the new one starts, so for 15 to 33 seconds Render answers with its own 502 page.
+Vantage replaces it in two places:
+
+- **Anyone who has opened Vantage before** has its service worker, which shows `public/updating.html` instead. The
+  page says the site is being updated, checks `/api/health` every few seconds and reopens the address once it answers.
+  Nothing to set up.
+- **A first visit** has no service worker yet. Cloudflare shows the same page if you add the worker in
+  `deploy/cloudflare/updating-worker.js`. In the Cloudflare dashboard: **Workers & Pages → Create → Create Worker**,
+  name it `vantage-updating`, paste the file, **Deploy**. Then open the worker, **Settings → Domains & Routes → Add →
+  Route**, add `vantageusmc.com/*` (and `www.vantageusmc.com/*` if used), and set its failure mode to **Fail open**,
+  so that if the free plan's daily allowance ever runs out, requests go straight to Render instead of failing.
+
+A request to the API during those seconds gets the message "Vantage is being updated, so this did not go through. Try
+again in a minute." in the app.
 
 ## Optional services
 

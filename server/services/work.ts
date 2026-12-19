@@ -394,15 +394,15 @@ export function updateItem(ctx: AppContext, user: SessionUser, scope: Scope, id:
       if (closing || reopening) {
         if (!mayResolve(scope, user, row)) {
           throw forbidden(closing
-            ? 'You can work this case but closing one out is not yours to do.'
-            : 'Reopening a closed case is not yours to do.');
+            ? 'You can work this document but closing one out is not yours to do.'
+            : 'Reopening a closed document is not yours to do.');
         }
       } else if (!mayProgress(scope, user, row)) {
         throw forbidden('Pick this work up before changing it.');
       }
       const facts = row.procedure_key && patch.state === 'resolved' ? assertMayResolveCase(ctx, row, user) : null;
       if (row.procedure_key && patch.state === 'not_applicable') {
-        throw conflict('This work follows a procedure. Mark it not applicable from the case, with the reason.', 'reason_required');
+        throw conflict('This work follows a procedure. Mark it not applicable from the document, with the reason.', 'reason_required');
       }
       const stageNow = (row as WorkItemRow & { stage?: string | null }).stage || STATE_TO_STAGE[row.state];
       const returning = isReturn(stageNow as Stage, STATE_TO_STAGE[patch.state]);
@@ -515,7 +515,7 @@ export function recordAction(
         const saved = event ? (JSON.parse(event.body) as { request_fingerprint?: string }).request_fingerprint : undefined;
         // Actions saved before fingerprints were kept answer every retry, as they always did.
         if (saved && saved !== fingerprint) {
-          throw conflict('An action was already recorded with this request, and it differs from this one. Reload the case to see what was saved, then record any change as a new action.', 'idempotency_conflict');
+          throw conflict('An action was already recorded with this request, and it differs from this one. Reload the document to see what was saved, then record any change as a new action.', 'idempotency_conflict');
         }
         return { action: prior, item: hydrate(row), activity_id: prior.activity_id, replayed: true };
       }
@@ -567,10 +567,10 @@ export function recordAction(
 
     if (input.resolve || kind === 'resolved') {
       if (!mayResolve(scope, user, row)) {
-        throw forbidden('You can record what you did, but closing this case out is not yours to do.');
+        throw forbidden('You can record what you did, but closing this document out is not yours to do.');
       }
       if (row.procedure_key) {
-        throw conflict('This work follows a procedure. Verify the original condition cleared, then resolve it from the case.', 'verification_required');
+        throw conflict('This work follows a procedure. Verify the original condition cleared, then resolve it from the document.', 'verification_required');
       }
       const fromStage = (row as WorkItemRow & { stage?: string | null }).stage || STATE_TO_STAGE[row.state];
       ctx.db.prepare(`UPDATE work_items SET state = 'resolved', stage = 'resolved', waiting_category = NULL, waiting_since = NULL, resolved_at = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(at, at, itemId);
@@ -665,7 +665,7 @@ export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, id
     const lost = new Map<string, { holder: string; orgId: string | null; cases: number }>();
     for (const id of [...new Set(ids)]) {
       const row = getItem(ctx, id);
-      if (!row || !readable(scope, user, row)) { result.refused.push({ id, reason: 'No such case.' }); continue; }
+      if (!row || !readable(scope, user, row)) { result.refused.push({ id, reason: 'No such document.' }); continue; }
       if (!mayReassign(scope, user, row)) { result.refused.push({ id, reason: 'Deleting it is not yours to do.' }); continue; }
       ctx.db.prepare('UPDATE work_items SET deleted_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, at, id);
       closeRequests(ctx, 'work_items', id, user.id);
@@ -679,7 +679,7 @@ export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, id
     }
     for (const t of lost.values()) {
       notify(ctx, t.holder, {
-        kind: 'work_moved', title: `${whoActs(user)} deleted ${t.cases === 1 ? 'a case' : `${t.cases} cases`} you held`,
+        kind: 'work_moved', title: `${whoActs(user)} deleted ${t.cases === 1 ? 'a document' : `${t.cases} documents`} you held`,
         actionUrl: '/work', actorId: user.id, orgId: t.orgId, dedupeKey: deletedNoticeKey(at, t.orgId),
       });
     }
@@ -698,7 +698,7 @@ function wholeQueue(ctx: AppContext, user: SessionUser, scope: Scope): WorkItemR
 export function deleteAllItems(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string): DeleteWorkResult {
   const result = deleteItems(ctx, user, scope, wholeQueue(ctx, user, scope).map((r) => r.id), ip);
   // Cases the reader may see but not delete stay in the queue; they are counted, not listed one by one.
-  return { deleted: result.deleted, refused: result.refused.filter((r) => r.reason !== 'No such case.') };
+  return { deleted: result.deleted, refused: result.refused.filter((r) => r.reason !== 'No such document.') };
 }
 
 /**
@@ -746,7 +746,7 @@ function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow) {
  */
 export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
   const row = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NOT NULL').get(id) as WorkItemRow | undefined;
-  if (!row || !readable(scope, user, row)) throw notFound('No such deleted case.');
+  if (!row || !readable(scope, user, row)) throw notFound('No such deleted document.');
   if (!mayReassign(scope, user, row)) throw forbidden('Restoring it is not yours to do.');
   if ((row.deleted_at ?? '') < undoCutoff()) throw conflict(`It was deleted more than ${DELETE_UNDO_DAYS} days ago, so it cannot be restored.`, 'restore_expired');
   try {
@@ -757,7 +757,7 @@ export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id
       audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
     })();
   } catch (e) {
-    if (isUniqueClash(e)) throw conflict('The same sheet row is in the queue again as another case. Delete that one first, then restore this one.', 'duplicate');
+    if (isUniqueClash(e)) throw conflict('The same sheet row is in the queue again as another document. Delete that one first, then restore this one.', 'duplicate');
     throw e;
   }
   return getItem(ctx, id)!;

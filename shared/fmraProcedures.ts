@@ -6,7 +6,7 @@ const FMRAC = 'FMRAC Financial Management Reference (rewritten study guide, 24 S
 const COMMON_LIMITS = [
   'A training reference, not current policy: thresholds, routing and timing are the book’s printed values.',
   'System screen paths are not documented; the book is not a DAI operating manual.',
-  'Single document, single line. Multi-line and cross-fiscal-year cases need their own review.',
+  'Single document, single line. Multi-line and cross-fiscal-year documents need their own review.',
 ];
 
 export const RESOLVES_CLEARED = { check: 'condition_cleared', label: 'The original condition no longer shows' };
@@ -106,7 +106,7 @@ export const posted = (steps: string[], onlyWhen: ProcedureStep['onlyWhen'], sou
 
 export const resolveStep = (what: string): ProcedureStep => ({
   key: 'resolve', title: 'Resolve', kind: 'resolution',
-  help: { objective: 'Close the case on the evidence.', what, done: 'The case is resolved.', path: null },
+  help: { objective: 'Close the document on the evidence.', what, done: 'The document is resolved.', path: null },
 });
 
 const OCMT_SRC = 'FMRAC 9.2 · orig. pp. 103-104';

@@ -91,7 +91,7 @@ test('a Marine’s own statistics, By month on Analysis, count what they keep pr
   try {
     const own = marine.page;
     await own.goto('/reports');
-    const reports = own.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Reports & Analytics pages' });
+    const reports = own.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Evaluations & Reports pages' });
     await expect(reports.getByRole('link', { name: 'Statistics', exact: true }), 'a view of Analysis now, not a page of its own').toHaveCount(0);
     await reports.getByRole('link', { name: 'Analysis', exact: true }).click();
     await expect(own).toHaveURL(/\/reports\/analysis$/);

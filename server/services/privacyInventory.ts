@@ -753,9 +753,9 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     },
   },
   case_guidance: {
-    purpose: 'Guidance the case diagnoser cites: official policy and system guidance for the service, a Unit Instance’s approved SOPs and validated SME workflows, and the resolved cases its unit leaders validated as examples.',
-    authority: 'Official policy and system guidance are put on file by Vantage Administrators; SOPs and workflows by the Unit Instance’s Unit Managers; examples by a unit leader who did not resolve the case. Never changed or removed, retired with a reason; every change audited (ADR-0022).',
-    access: 'Everyone whose case it speaks to. An example names its case only to those who may open that case. Not about a person.',
+    purpose: 'Guidance the document diagnoser cites: official policy and system guidance for the service, a Unit Instance’s approved SOPs and validated SME workflows, and the resolved documents its unit leaders validated as examples.',
+    authority: 'Official policy and system guidance are put on file by Vantage Administrators; SOPs and workflows by the Unit Instance’s Unit Managers; examples by a unit leader who did not resolve the document. Never changed or removed, retired with a reason; every change audited (ADR-0022).',
+    access: 'Everyone whose document it speaks to. An example names its document only to those who may open that document. Not about a person.',
     columns: {
       id: 'technical', org_id: 'technical', authority: 'none', issue: 'none', section: 'none', text: 'performance', citation: 'performance', approved_by: 'identifier',
       effective_on: 'technical', work_item_id: 'technical', unit_id: 'employment', cause: 'performance', supersedes_id: 'technical', recorded_by: 'identifier',
@@ -763,9 +763,9 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     },
   },
   diagnosis_feedback: {
-    purpose: 'What people said about a case diagnosis’s recommendations: accepted, rejected, or corrected with the wording they would have given. A lead for the next case of the same kind in the Unit Instance, never policy (ADR-0073).',
-    authority: 'Given by the people who may work the case; kept as given. A Unit Manager who puts a correction on file as the command’s guidance links it to that entry.',
-    access: 'The person who gave it, on its case. Its counts reach the same recommendation on the Unit Instance’s other cases of the same kind; a correction’s words reach only readers who may open its case. Unit Managers read it in their console.',
+    purpose: 'What people said about a document diagnosis’s recommendations: accepted, rejected, or corrected with the wording they would have given. A lead for the next document of the same kind in the Unit Instance, never policy (ADR-0073).',
+    authority: 'Given by the people who may work the document; kept as given. A Unit Manager who puts a correction on file as the command’s guidance links it to that entry.',
+    access: 'The person who gave it, on its document. Its counts reach the same recommendation on the Unit Instance’s other documents of the same kind; a correction’s words reach only readers who may open its document. Unit Managers read it in their console.',
     columns: {
       id: 'technical', org_id: 'technical', unit_id: 'employment', work_item_id: 'technical', issue: 'none', section: 'none', rec_key: 'technical',
       rec_text: 'performance', authority: 'none', verdict: 'performance', note: 'performance', engine_version: 'technical', recorded_by: 'identifier',
@@ -890,7 +890,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     columns: { state_hash: 'authentication', connector_id: 'technical', user_id: 'identifier', verifier_enc: 'authentication', created_at: 'technical', expires_at: 'technical', used_at: 'technical' },
   },
   comments: {
-    purpose: 'Discussion on a record or work case (ADR-0031): comments, questions and review requests to one named person, their answers, and the notes assignments carry, with mentions.',
+    purpose: 'Discussion on a record or work document (ADR-0031): comments, questions and review requests to one named person, their answers, and the notes assignments carry, with mentions.',
     authority: 'Operational communication about the record it hangs on.',
     access: 'Whoever can read the record it is on; what was said on a counseling before it was final, only its counselor and its Marine.',
     columns: {
@@ -943,7 +943,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
     columns: { event_id: 'technical', work_item_id: 'technical', seq: 'technical', prev_hash: 'technical', entry_hash: 'technical', sealed_at: 'technical' },
   },
   work_event_heads: {
-    purpose: 'The signed head of each case’s history chain, anchored daily into the audit chain.',
+    purpose: 'The signed head of each document’s history chain, anchored daily into the audit chain.',
     authority: 'Integrity control for the work history.',
     access: 'Nobody edits it; verification reads it.',
     columns: { work_item_id: 'technical', hash: 'technical', count: 'technical', mac: 'authentication', updated_at: 'technical' },

@@ -83,7 +83,7 @@ test('a recipient must be active and able to claim the specific case; selection,
   const input = { action: 'assign', items: [item], to_user_id: outsider.id, note: 'Not authorized.' };
   assert.equal((await post(op.token, '/api/work/bulk/preview', input)).body.results[0].code, 'ineligible_target');
   assert.equal((await post(op.token, '/api/work/bulk', { action: 'claim', items: [item] })).status, 400);
-  for (const items of [[], [item, item], [{ ...item, version: -1 }], Array.from({ length: BULK_WORK_LIMIT + 1 }, (_, i) => ({ id: `case-${i}`, version: 1 }))]) {
+  for (const items of [[], [item, item], [{ ...item, version: -1 }], Array.from({ length: BULK_WORK_LIMIT + 1 }, (_, i) => ({ id: `document-${i}`, version: 1 }))]) {
     assert.equal((await post(first.token, '/api/work/bulk/preview', { action: 'claim', items })).status, 400);
   }
   assert.equal((await post(first.token, '/api/work/bulk/candidates', { ids: Array.from({ length: BULK_WORK_LIMIT + 1 }, (_, i) => String(i)) })).status, 400);
@@ -116,8 +116,8 @@ test('a hand-off stopped by a server error still tells about the cases it applie
   try { stopped = await post(op.token, '/api/work/bulk', input, 'bulk-request-fault'); } finally { app.ctx.db.exec('DROP TRIGGER bulk_fault'); }
   assert.equal(stopped.status, 500, JSON.stringify(stopped.body));
   assert.equal(holder(a.id), next.id); assert.equal(holder(b.id), first.id);
-  assert.deepEqual(summaries(next.id, 'bulk-request-fault').map((n) => n.kind), ['work_assigned'], 'its new holder hears of the case already handed');
-  assert.match(summaries(next.id, 'bulk-request-fault')[0].title, /handed you a case$/);
+  assert.deepEqual(summaries(next.id, 'bulk-request-fault').map((n) => n.kind), ['work_assigned'], 'its new holder hears of the document already handed');
+  assert.match(summaries(next.id, 'bulk-request-fault')[0].title, /handed you a document$/);
   assert.deepEqual(summaries(first.id, 'bulk-request-fault').map((n) => n.kind), ['work_moved'], 'so does the one who held it');
 
   const retry = await post(op.token, '/api/work/bulk', input, 'bulk-request-fault');
@@ -125,9 +125,9 @@ test('a hand-off stopped by a server error still tells about the cases it applie
   assert.deepEqual(retry.body.results.map((r: { replayed?: boolean }) => Boolean(r.replayed)), [true, false]);
   assert.equal(holder(b.id), next.id);
   const told = summaries(next.id, 'bulk-request-fault');
-  assert.equal(told.length, 2, 'the retry tells about the case it handed on');
-  assert.match(told[1].title, /handed you a case$/, 'and only that one');
-  assert.match(summaries(first.id, 'bulk-request-fault')[1].title, /handed a case you held to someone else$/);
+  assert.equal(told.length, 2, 'the retry tells about the document it handed on');
+  assert.match(told[1].title, /handed you a document$/, 'and only that one');
+  assert.match(summaries(first.id, 'bulk-request-fault')[1].title, /handed a document you held to someone else$/);
 
   const replay = await post(op.token, '/api/work/bulk', input, 'bulk-request-fault');
   assert.equal(replay.status, 200);
@@ -145,7 +145,7 @@ test('a notice that fails after a server error does not hide the error that stop
   try {
     assert.throws(() => runBulkWork(app.ctx, actor, scopeFor(app.ctx, actor), input, 'bulk-request-two-faults'), /Synthetic I\/O fault/);
   } finally { app.ctx.db.exec('DROP TRIGGER bulk_fault'); app.ctx.db.exec('DROP TRIGGER notice_fault'); }
-  assert.equal(holder(a.id), next.id, 'the case handed before the fault stays handed');
+  assert.equal(holder(a.id), next.id, 'the document handed before the fault stays handed');
 });
 
 test('a hand-off across two Unit Instances sends each person one summary for each, under its own', async () => {
@@ -165,6 +165,6 @@ test('a hand-off across two Unit Instances sends each person one summary for eac
   const told = summaries(next.id, 'bulk-request-two-instances');
   assert.equal(told.length, 2, JSON.stringify(told));
   const byOrg = new Map(told.map((n) => [n.org_id, n.title]));
-  assert.match(byOrg.get(orgOf('G8')) ?? '', /handed you 2 cases$/);
-  assert.match(byOrg.get(orgOf('G1')) ?? '', /handed you a case$/);
+  assert.match(byOrg.get(orgOf('G8')) ?? '', /handed you 2 documents$/);
+  assert.match(byOrg.get(orgOf('G1')) ?? '', /handed you a document$/);
 });

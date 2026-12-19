@@ -18,9 +18,9 @@ export const EVALUATIONS: ManualChapter = {
         caption: 'The input for each system',
         columns: ['System', 'What Vantage drafts', 'Where'],
         rows: [
-          ['JEPES', 'Billet accomplishments, written as a narrative, and a bullet package grouped by area.', 'Reports & Analytics, Analysis: the Narrative and Bullets views.'],
-          ['FITREP', 'The Marine reported on (MRO) worksheet input: a Section C draft, the professional military education (PME) and self-education block, and the Other block for awards, commendatory correspondence and community involvement.', 'Reports & Analytics, Analysis: the Narrative and Bullets views.'],
-          ['Either', 'A report you write yourself, section by section, against the records it cites, with every saved revision kept.', 'Reports & Analytics, Write a JEPES or FITREP report.'],
+          ['JEPES', 'Billet accomplishments, written as a narrative, and a bullet package grouped by area.', 'Evaluations & Reports, Analysis: the Narrative and Bullets views.'],
+          ['FITREP', 'The Marine reported on (MRO) worksheet input: a Section C draft, the professional military education (PME) and self-education block, and the Other block for awards, commendatory correspondence and community involvement.', 'Evaluations & Reports, Analysis: the Narrative and Bullets views.'],
+          ['Either', 'A report you write yourself, section by section, against the records it cites, with every saved revision kept.', 'Evaluations & Reports, Write a JEPES or FITREP report.'],
         ],
       },
     },
@@ -28,7 +28,7 @@ export const EVALUATIONS: ManualChapter = {
       id: 'narrative',
       title: 'Drafting the narrative',
       paragraphs: [
-        'The **Narrative** view of **Reports & Analytics → Analysis** writes your billet accomplishments, or your Section C draft, from the entries in the period. The writer runs inside Vantage and sends nothing anywhere. It tidies tense, first person and filler in the text it writes; your entries stay as you logged them.',
+        'The **Narrative** view of **Evaluations & Reports → Analysis** writes your billet accomplishments, or your Section C draft, from the entries in the period. The writer runs inside Vantage and sends nothing anywhere. It tidies tense, first person and filler in the text it writes; your entries stay as you logged them.',
         'Beside the text, **Reviewer** grades how the narrative reads, out of 100, and says what would make it stronger. **Sources** lists every entry in the period and where it went, **Groups** joins work that served one result into one statement, and **Figures** shows that each figure in the text comes from your record.',
       ],
       screen: 'narrative',
@@ -40,7 +40,7 @@ export const EVALUATIONS: ManualChapter = {
           when: 'Before your reporting senior writes your evaluation, at the end of a marking period, or when your senior asks for input.',
           needs: ['Entries logged for the period, each with a result and, where there is one, a number.'],
           steps: [
-            { text: 'Open **Reports & Analytics → Analysis** and choose **Narrative**. Choose the period the evaluation covers.' },
+            { text: 'Open **Evaluations & Reports → Analysis** and choose **Narrative**. Choose the period the evaluation covers.' },
             { text: 'Choose the **Format**, **Bullets** or **Paragraph**, the **Length**, and the **Density**: **Best fit**, **Full** or **Compact**. Tick **Spell out acronyms** if your senior wants them spelled out.' },
             { text: 'Under **Sources**, select **Leave out** beside an entry that should not be in the text, **Put back** to return one, or **Always keep** to keep one that did not fit.' },
             { text: 'To join two statements about one result, select **Group with another statement**, choose the other, and select **Group them**.' },
@@ -67,7 +67,7 @@ export const EVALUATIONS: ManualChapter = {
           when: 'Your narrative and bullets are ready, and your senior asks for your input.',
           needs: ['A narrative you have read, in the **Narrative** view.'],
           steps: [
-            { text: 'In **Reports & Analytics → Analysis**, check the period and the narrative.' },
+            { text: 'In **Evaluations & Reports → Analysis**, check the period and the narrative.' },
             { text: 'Select **Export JEPES input PDF**, or **Export FITREP input PDF**, at the top of the page. It downloads a Portable Document Format (PDF) file.' },
             { text: 'If Vantage says a figure is not in your record, select **Cancel** and correct the text, or select **Print as written** if the figure is yours to state.' },
           ],
@@ -94,7 +94,7 @@ export const EVALUATIONS: ManualChapter = {
           when: 'You need bullets for a write-up, or your senior asks for them.',
           needs: ['Entries logged with a result and a number.'],
           steps: [
-            { text: 'Open **Reports & Analytics → Analysis** and choose **Bullets**. Choose the period.' },
+            { text: 'Open **Evaluations & Reports → Analysis** and choose **Bullets**. Choose the period.' },
             { text: 'Choose a **Bullet style** and how many **Bullets per area**.' },
             { text: 'Select **Copy all**, or the copy button beside one bullet.' },
           ],
@@ -111,7 +111,7 @@ export const EVALUATIONS: ManualChapter = {
       id: 'written-report',
       title: 'Writing a report that cites its records',
       paragraphs: [
-        '**Reports & Analytics → Write a JEPES or FITREP report** keeps a report you write yourself. You choose the records it cites, from your own entries, training, awards and counseling inside its period, and write each section beside them. Each saved revision records the facts it was built from. As it saves, Vantage reads every cited record again and asks you to read any that changed first, so an export hands over exactly what was reviewed.',
+        '**Evaluations & Reports → Write a JEPES or FITREP report** keeps a report you write yourself. You choose the records it cites, from your own entries, training, awards and counseling inside its period, and write each section beside them. Each saved revision records the facts it was built from. As it saves, Vantage reads every cited record again and asks you to read any that changed first, so an export hands over exactly what was reviewed.',
       ],
       screen: 'report-studio',
       workflows: [
@@ -122,7 +122,7 @@ export const EVALUATIONS: ManualChapter = {
           when: 'You want more than the drafted narrative: your own words, sections your senior asked for, or a report you will revise over weeks.',
           needs: ['The period the report covers.', 'The records it should cite, already logged.'],
           steps: [
-            { text: 'Open **Reports & Analytics → Write a JEPES or FITREP report** and select **New report**.' },
+            { text: 'Open **Evaluations & Reports → Write a JEPES or FITREP report** and select **New report**.' },
             { text: 'Give it a **Title**, choose the **Period**, and select **Start**. The period stays as you set it; only records dated inside it can be cited.' },
             { text: 'Select **Choose records**, tick the records the report cites, and select the **Use** button, which counts them.' },
             { text: 'Write each section under its heading: **Mission accomplishment**, **Leadership** and **Individual character** to start. Select **Add a section** for another, and rename any heading.' },

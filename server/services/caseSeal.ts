@@ -13,7 +13,7 @@ const canonical = (e: SealableEvent, prev: string | null) => JSON.stringify([
   e.body, e.supersedes_id ?? null, e.correlation_id ?? null, e.idempotency_key ?? null, e.occurred_at, e.created_at,
 ]);
 
-const headMac = (secret: string, itemId: string, hash: string, count: number) => hmac(secret, `case-head:${itemId}:${hash}:${count}`);
+const headMac = (secret: string, itemId: string, hash: string, count: number) => hmac(secret, `document-head:${itemId}:${hash}:${count}`);
 
 export function sealEvent(ctx: AppContext, e: SealableEvent) {
   const { db, chainKey } = ctx;
@@ -95,6 +95,6 @@ export function verifyAllCases(ctx: AppContext): CaseSealCheck {
 export function anchorCaseHeads(ctx: AppContext): { digest: string; cases: number } {
   const heads = ctx.db.prepare('SELECT work_item_id, hash, count FROM work_event_heads ORDER BY work_item_id').all() as Array<{ work_item_id: string; hash: string; count: number }>;
   const digest = createHash('sha256').update(heads.map((h) => `${h.work_item_id}:${h.hash}:${h.count}`).join('\n')).digest('hex');
-  audit(ctx, { actor_id: null, action: 'case_history_anchor', entity: 'work_event_heads', detail: `${heads.length} case histories, digest ${digest}` });
+  audit(ctx, { actor_id: null, action: 'case_history_anchor', entity: 'work_event_heads', detail: `${heads.length} document histories, digest ${digest}` });
   return { digest, cases: heads.length };
 }

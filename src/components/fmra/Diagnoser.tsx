@@ -229,7 +229,7 @@ function OpenCase({ procedure, input, method }: { procedure: string; input: Bala
             : { kind: 'observation', field: FIELD_OF[p.key], amount: centsToInput(cents), step: 'observe_balances', system: 'OAS' }, `${key}-${p.key}`);
         }
       }
-      toast.success(LIFECYCLE_PROCEDURES.has(procedure) ? 'The case is open and in your hands, with the figures recorded as you read them.' : 'The case is open and in your hands, with its steps ready.');
+      toast.success(LIFECYCLE_PROCEDURES.has(procedure) ? 'The document is open and in your hands, with the figures recorded as you read them.' : 'The document is open and in your hands, with its steps ready.');
       navigate(`/work/items/${item.id}`);
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
@@ -238,15 +238,15 @@ function OpenCase({ procedure, input, method }: { procedure: string; input: Bala
   const units = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   return (
     <div className="mt-6 rounded-2xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line">
-      <p className="text-sm font-semibold text-ink">Work it as a case</p>
-      <p className="mt-0.5 text-xs text-ink-3">Opens a case under <span className="font-medium text-ink-2">{def.title}</span>, with {LIFECYCLE_PROCEDURES.has(procedure) ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
+      <p className="text-sm font-semibold text-ink">Work it as a document</p>
+      <p className="mt-0.5 text-xs text-ink-3">Opens a document under <span className="font-medium text-ink-2">{def.title}</span>, with {LIFECYCLE_PROCEDURES.has(procedure) ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <Field label="Document number"><Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. M67854-26-RC-00112" /></Field>
         <Field label="Where it goes">
           <Select value={unit} onValueChange={setUnit} options={[{ value: 'private', label: 'Private to me' }, ...units.map((m) => ({ value: m.unit_id, label: m.unit_short || m.unit_name }))]} />
         </Field>
         <Button variant="primary" loading={busy} disabled={!reference.trim()} onClick={open} className={cn('rounded-full pr-1.5')} data-tutorial="diagnoser-open-case">
-          Open the case<span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15"><ArrowUpRight className="h-3.5 w-3.5" /></span>
+          Open the document<span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15"><ArrowUpRight className="h-3.5 w-3.5" /></span>
         </Button>
       </div>
     </div>

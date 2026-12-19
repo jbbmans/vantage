@@ -7,7 +7,7 @@ export const SETTINGS: ManualChapter = {
   number: 13,
   title: 'Configuring unit settings',
   readers: ['unitOwner', 'administrator', 'leader'],
-  summary: 'How a Unit Manager sets up a Unit Instance in the Unit Manager console: its units, billets, modules, duty, training, error reports, case guidance, work settings and look, how a change is saved now or held as a draft, and how an earlier value is put back.',
+  summary: 'How a Unit Manager sets up a Unit Instance in the Unit Manager console: its units, billets, modules, duty, training, error reports, document guidance, work settings and look, how a change is saved now or held as a draft, and how an earlier value is put back.',
   sections: [
     {
       id: 'how-settings-work',
@@ -134,7 +134,7 @@ export const SETTINGS: ManualChapter = {
       id: 'work-config',
       title: 'Duty, training, error reports and work',
       paragraphs: [
-        'The pages under Work set what your units work with: the kinds of duty they stand and the points each earns, the training your Marines must hold, the kinds of error report your units file, your command’s case guidance, and how the queue and reports behave. Duty, training and error report pages can start from a standard list. A retired item is kept and can be restored.',
+        'The pages under Work set what your units work with: the kinds of duty they stand and the points each earns, the training your Marines must hold, the kinds of error report your units file, your command’s document guidance, and how the queue and reports behave. Duty, training and error report pages can start from a standard list. A retired item is kept and can be restored.',
         'Duty is scored by versions. A new scoring version starts from the latest one and takes effect on its date; duty stood before it keeps the points of its day. Once published a version cannot be changed, but until it takes effect it can be withdrawn.',
       ],
       workflows: [
@@ -198,10 +198,10 @@ export const SETTINGS: ManualChapter = {
           id: 'case-guidance',
           title: 'Put your command’s guidance on file',
           purpose: 'Make your command’s approved procedures and validated workflows speak in every diagnosis, ranked above the training reference.',
-          when: 'Your command approves a standing operating procedure (SOP), or a subject matter expert (SME) workflow is validated for its cases.',
+          when: 'Your command approves a standing operating procedure (SOP), or a subject matter expert (SME) workflow is validated for its documents.',
           needs: ['What the guidance says to do, the document and paragraph it comes from, and the date it takes effect.'],
           steps: [
-            { text: 'In the Unit Manager console, select **Case guidance** under Work, then **Put guidance on file**.' },
+            { text: 'In the Unit Manager console, select **Document guidance** under Work, then **Put guidance on file**.' },
             { text: 'Choose the **Kind of source**, the **Issue type** and the **Part of the diagnosis** it speaks to.' },
             { text: 'Write **What it says to do** in the source’s own terms, give the **Citation**, and choose when it is **Effective**.' },
             { text: 'Select **Put on file**.' },
@@ -216,17 +216,17 @@ export const SETTINGS: ManualChapter = {
         {
           id: 'work-settings',
           title: 'Set how the queue and reports behave',
-          purpose: 'Decide how long a claim on work holds, who closes a verified case, and the period reports open on.',
-          when: 'You set up the Unit Instance, or your command changes how it works cases.',
+          purpose: 'Decide how long a claim on work holds, who closes a verified document, and the period reports open on.',
+          when: 'You set up the Unit Instance, or your command changes how it works documents.',
           needs: ['Your command’s policy for claims, verification and reporting periods.'],
           steps: [
             { text: 'In the Unit Manager console, select **Work and reports** under Work.' },
             { text: 'Under **How long a claim holds**, set the hours after which **A claim lapses**.' },
-            { text: 'Under **Who resolves a verified case**, turn **A second person resolves a verified case** on or off.' },
+            { text: 'Under **Who resolves a verified document**, turn **A second person resolves a verified document** on or off.' },
             { text: 'Under **Reports**, choose the **Default period** reports and records open on.' },
             { text: 'Select **Save**, or **Save as draft**.' },
           ],
-          result: 'Claims lapse after the hours set, verified cases close as your command requires, and reports open on the period chosen until a member picks another.',
+          result: 'Claims lapse after the hours set, verified documents close as your command requires, and reports open on the period chosen until a member picks another.',
           mistakes: ['Expecting the default period to limit what anyone sees. It decides where a page opens, never what anyone can see.'],
           troubleshooting: [
             { problem: 'The hours are refused.', fix: 'A claim’s length must be between the least and most the page states.' },

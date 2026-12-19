@@ -203,7 +203,7 @@ export function buildWorkload(ctx: AppContext, user: SessionUser, scope: Scope, 
         table('aging', 'By age', [{ key: 'age', label: 'Open for', width: 20 }, { key: 'open', label: 'Open', kind: 'number', width: 8 }], [
           { age: 'Under 7 days', open: s.aging.under_7_days }, { age: '7 to 30 days', open: s.aging.from_7_to_30_days }, { age: 'Over 30 days', open: s.aging.over_30_days },
         ], 'No open work.'),
-        table('waiting', 'Waiting on', [{ key: 'on', label: 'Waiting on', width: 20 }, { key: 'count', label: 'Cases', kind: 'number', width: 8 }, { key: 'oldest', label: 'Longest (hours)', kind: 'number', width: 10 }],
+        table('waiting', 'Waiting on', [{ key: 'on', label: 'Waiting on', width: 20 }, { key: 'count', label: 'Documents', kind: 'number', width: 8 }, { key: 'oldest', label: 'Longest (hours)', kind: 'number', width: 10 }],
           Object.entries(s.by_waiting).map(([on, v]) => ({ on: words(on), count: v.count, oldest: v.oldest_hours })), 'Nothing is waiting.'),
       ],
     },

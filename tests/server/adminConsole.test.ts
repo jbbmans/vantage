@@ -313,7 +313,10 @@ test('sign-in health reads the revocation lists and CAs from their files, and fa
   } finally { await cac.close(); }
 
   await app.register('lockme');
-  for (let i = 0; i < 3; i++) await app.login('lockme', 'not-the-password-at-all');
+  // On MCEN three wrong passwords lock the account itself; elsewhere they lock only the address they came from.
+  const profile = app.ctx.config.deployment.profile;
+  (app.ctx.config.deployment as { profile: string }).profile = 'mcen';
+  try { for (let i = 0; i < 3; i++) await app.login('lockme', 'not-the-password-at-all'); } finally { (app.ctx.config.deployment as { profile: string }).profile = profile; }
   const report = (await get(staff.support!.token, '/api/platform/sign-in-health')).body;
   assert.equal(report.last24h.lockouts, 1);
   assert.equal(report.lockout.lockedNow, 1);

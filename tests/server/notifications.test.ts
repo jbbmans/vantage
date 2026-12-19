@@ -600,13 +600,13 @@ test('a bulk hand-off of several cases is one notice to the new holder and one t
 
   const toNguyen = storedFor(nguyen.id).slice(before.nguyen);
   assert.deepEqual(toNguyen.map((n) => n.kind), ['work_assigned'], 'one notice, not three');
-  assert.match(toNguyen[0].title, /handed you 3 cases$/);
+  assert.match(toNguyen[0].title, /handed you 3 documents$/);
   assert.equal(toNguyen[0].entity, null);
   assert.equal(toNguyen[0].action_url, '/work');
   assert.equal(toNguyen[0].message, null);
   const fromRivera = storedFor(rivera.id).slice(before.rivera);
   assert.deepEqual(fromRivera.map((n) => n.kind), ['work_moved']);
-  assert.match(fromRivera[0].title, /handed 3 cases you held to someone else$/);
+  assert.match(fromRivera[0].title, /handed 3 documents you held to someone else$/);
   assert.equal(storedFor(op.id).length, before.op, 'its actor hears nothing');
 
   const retry = await post(op.token, '/api/work/bulk', input, { 'idempotency-key': 'nt-bulk-handoff' });

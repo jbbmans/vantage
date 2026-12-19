@@ -79,7 +79,7 @@ test('a unit leader finds the Marines they lead and the unit’s figures, each w
   await page.goto('/help');
   const people = answer(page, 'Where are my Marines?');
   await expect(people.getByRole('link', { name: 'Personnel → Roster' })).toBeVisible();
-  await expect(answer(page, 'How do I see how I am doing?').getByRole('link', { name: 'Reports & Analytics → Unit dashboard' })).toBeVisible();
+  await expect(answer(page, 'How do I see how I am doing?').getByRole('link', { name: 'Evaluations & Reports → Unit dashboard' })).toBeVisible();
   expect(serious((await new AxeBuilder({ page }).analyze()).violations)).toEqual([]);
 
   await people.getByRole('link', { name: 'Personnel → Roster' }).click();
@@ -276,7 +276,7 @@ test('the keyboard reaches every group, and the shortcut list names only what a 
   await page.keyboard.press('?');
   const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(list).toBeVisible();
-  for (const where of ['Go to Today', 'Go to Work', 'Go to Records', 'Go to Training & Development', 'Go to Reports & Analytics', 'Go to Help', 'Go to Settings']) {
+  for (const where of ['Go to Today', 'Go to Work', 'Go to Records', 'Go to Training & Development', 'Go to Evaluations & Reports', 'Go to Help', 'Go to Settings']) {
     await expect(list.getByText(where, { exact: true }), where).toBeVisible();
   }
   for (const not of ['Go to Personnel', 'Go to Administration', 'Go to Unit Manager console', 'Switch view']) await expect(list.getByText(not, { exact: true }), not).toHaveCount(0);
@@ -328,7 +328,7 @@ test('on a phone, Help and Activities fit the screen and pass axe, and the drawe
   const drawer = page.locator('nav[aria-label="Primary"]:visible');
   const top = (await drawer.getByRole('link').allInnerTexts()).map((l) => l.trim());
   expect(top.filter((l) => !['Overview', 'Timeline', 'Activities', 'Awards', 'Counseling', 'Duty', 'Drafts', 'Contributions'].includes(l)))
-    .toEqual(['Today', 'Work', 'Records', 'Training & Development', 'Reports & Analytics', 'Help', 'Settings']);
+    .toEqual(['Today', 'Work', 'Records', 'Training & Development', 'Evaluations & Reports', 'Help', 'Settings']);
 });
 
 test('KB-02: G then a key goes once, and never out of a field or a dialog', async ({ page }) => {

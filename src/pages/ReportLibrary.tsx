@@ -178,8 +178,8 @@ export default function ReportLibrary() {
               {spec.filters.includes('status') ? <Field label={type === 'personnel' ? 'Who' : 'Standing'}><Select value={f.status || 'all'} onValueChange={(v) => set('status', v === 'all' ? '' : v)} options={[...(type === 'personnel' ? PERSONNEL_STATUSES : TRAINING_STATUSES)]} /></Field> : null}
               {spec.filters.includes('as_of') ? <Field label="Standing on" hint="Today when blank" error={fe.as_of}><Input type="date" value={f.as_of} onChange={(e) => set('as_of', e.target.value)} /></Field> : null}
               {spec.filters.includes('procedure') ? <Field label="Procedure"><Select value={f.procedure} onValueChange={(v) => set('procedure', v)} options={[{ value: '', label: 'Every procedure' }, ...PROCEDURE_LIST.map((p) => ({ value: p.key, label: p.short })), { value: 'none', label: 'No procedure' }]} /></Field> : null}
-              {spec.filters.includes('state') ? <Field label="Cases"><Select value={f.state || 'open'} onValueChange={(v) => set('state', v)} options={[...CASE_STATES]} /></Field> : null}
-              {spec.filters.includes('overdue') ? <div className="self-end"><Switch checked={f.overdue === '1'} onChange={(v) => set('overdue', v ? '1' : '')} label="Only overdue cases" /></div> : null}
+              {spec.filters.includes('state') ? <Field label="Documents"><Select value={f.state || 'open'} onValueChange={(v) => set('state', v)} options={[...CASE_STATES]} /></Field> : null}
+              {spec.filters.includes('overdue') ? <div className="self-end"><Switch checked={f.overdue === '1'} onChange={(v) => set('overdue', v ? '1' : '')} label="Only overdue documents" /></div> : null}
               {comparing ? (
                 <>
                   <Field label="Error report" hint={choices.data && !choices.data.types.length ? 'This unit has filed no error report yet.' : undefined}>

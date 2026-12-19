@@ -104,18 +104,18 @@ export const SCREENS: readonly ManualScreen[] = [
   },
   {
     id: 'queue', file: 'queue.jpg',
-    caption: 'Work, Queue: cases imported from a spreadsheet, with their figures, stage, holder and due date.',
-    alt: 'The Queue page listing invented cases imported from a spreadsheet, with the filters above the list.',
+    caption: 'Work, Queue: documents imported from a spreadsheet, with their figures, stage, holder and due date.',
+    alt: 'The Queue page listing invented documents imported from a spreadsheet, with the filters above the list.',
   },
   {
     id: 'case', file: 'case.jpg',
-    caption: 'A case’s page: its figures, who holds it, and the next step of its procedure.',
-    alt: 'An invented case’s page with its figures, its holder, and the Next step panel of the procedure it follows.',
+    caption: 'A document’s page: its figures, who holds it, and the next step of its procedure.',
+    alt: 'An invented document’s page with its figures, its holder, and the Next step panel of the procedure it follows.',
   },
   {
     id: 'case-diagnosis', file: 'case-diagnosis.jpg',
-    caption: 'A case’s diagnosis: its headings, its confidence with the reasons, and the next action.',
-    alt: 'The Diagnosis panel of an invented case, with its headings, the confidence and its reasons, and the next action.',
+    caption: 'A document’s diagnosis: its headings, its confidence with the reasons, and the next action.',
+    alt: 'The Diagnosis panel of an invented document, with its headings, the confidence and its reasons, and the next action.',
   },
   {
     id: 'import-work', file: 'import-work.jpg',
@@ -124,27 +124,27 @@ export const SCREENS: readonly ManualScreen[] = [
   },
   {
     id: 'analysis', file: 'analysis.jpg',
-    caption: 'Reports & Analytics, Analysis: a record read for a period, with its views and the buttons that export it.',
+    caption: 'Evaluations & Reports, Analysis: a record read for a period, with its views and the buttons that export it.',
     alt: 'The Analysis page of an invented Lance Corporal, with the period, evaluation system and view choices, and the analysis below them.',
   },
   {
     id: 'report-library', file: 'report-library.jpg',
-    caption: 'Reports & Analytics, Report library: a report run and shown as it prints.',
+    caption: 'Evaluations & Reports, Report library: a report run and shown as it prints.',
     alt: 'The Report library with a report chosen, its choices filled in, and the report shown below with its Print and Download buttons.',
   },
   {
     id: 'unit-dashboard', file: 'unit-dashboard.jpg',
-    caption: 'Reports & Analytics, Unit dashboard: the Casework tab, counting the unit’s cases.',
-    alt: 'The Unit dashboard of an invented unit on its Casework tab, with figures and charts of its cases.',
+    caption: 'Evaluations & Reports, Unit dashboard: the Documents tab, counting the unit’s documents.',
+    alt: 'The Unit dashboard of an invented unit on its Documents tab, with figures and charts of its documents.',
   },
   {
     id: 'narrative', file: 'narrative.jpg',
-    caption: 'Reports & Analytics, Analysis, Narrative: billet accomplishments drafted from the entries, with the choices that shape them.',
+    caption: 'Evaluations & Reports, Analysis, Narrative: billet accomplishments drafted from the entries, with the choices that shape them.',
     alt: 'The Narrative view of the Analysis page, with the drafted billet accomplishments and the Density, Format and Length choices above them.',
   },
   {
     id: 'report-studio', file: 'report-studio.jpg',
-    caption: 'Reports & Analytics, Write a JEPES or FITREP report: a report’s sections beside the records it cites.',
+    caption: 'Evaluations & Reports, Write a JEPES or FITREP report: a report’s sections beside the records it cites.',
     alt: 'A written report with its Mission accomplishment section filled in, and the list of cited records beside it.',
   },
   {

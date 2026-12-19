@@ -344,7 +344,7 @@ function tellMentions(ctx: AppContext, host: Host, actor: SessionUser, commentId
 
 export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, rawBody: unknown, ip?: string): DiscussionEntry & Told {
   const host = openHost(ctx, user, scope, table, id);
-  if (host.item) throw badRequest('A case keeps its own notes in its history. Ask a question or ask for a review here instead.', { code: 'case_comment' });
+  if (host.item) throw badRequest('A document keeps its own notes in its history. Ask a question or ask for a review here instead.', { code: 'case_comment' });
   assertSpeaks(ctx, host, user, scope);
   const { body } = parse(commentBodySchema, { body: typeof rawBody === 'string' ? rawBody : '' });
   const isPrivate = privateNow(host);

@@ -17,7 +17,7 @@ export function DeletedDialog({ onClose, onRestored }: { onClose: () => void; on
     setBusy(true);
     try {
       const r = await api.restoreWorkItems(ids);
-      if (r.restored.length) toast.success(r.restored.length === 1 ? 'Restored to the queue.' : `Restored ${r.restored.length} cases to the queue.`);
+      if (r.restored.length) toast.success(r.restored.length === 1 ? 'Restored to the queue.' : `Restored ${r.restored.length} documents to the queue.`);
       if (r.refused.length) toast.error(r.refused[0].reason);
     } catch (e) { toast.error(api.errorText(e)); }
     setBusy(false);
@@ -26,7 +26,7 @@ export function DeletedDialog({ onClose, onRestored }: { onClose: () => void; on
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Deleted work" size="md"
-      description="Cases deleted in the last 30 days. Restoring one puts it back in the queue as it was."
+      description="Documents deleted in the last 30 days. Restoring one puts it back in the queue as it was."
       footer={<>
         <Button variant="ghost" onClick={onClose}>Close</Button>
         {items.length > 1 && <Button loading={busy} onClick={() => restore(items.map((i) => i.id))}><RotateCcw className="h-4 w-4" />Restore all {items.length}</Button>}
@@ -34,7 +34,7 @@ export function DeletedDialog({ onClose, onRestored }: { onClose: () => void; on
       {list.isPending ? <Skeleton className="h-24" /> : list.isError ? <p className="text-sm text-bad">{api.errorText(list.error)}</p> : items.length === 0 ? (
         <p className="text-sm text-ink-3">Nothing has been deleted in the last 30 days.</p>
       ) : (
-        <ul className="divide-y divide-line" aria-label="Deleted cases">
+        <ul className="divide-y divide-line" aria-label="Deleted documents">
           {items.map((i) => (
             <li key={i.id} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">

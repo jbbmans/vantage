@@ -77,8 +77,18 @@ const config = loadConfig({
 const ctx = createContext(config);
 const app = createApp(ctx);
 let jobsRegistered = false;
+// The host's answer while a deploy restarts the service: every request but the switch itself gets a bare 502 page, as
+// Render's own does, until the spec turns it off again (05-offline). Test server only.
+let restarting = false;
 
 const server = createServer((req, res) => {
+  if (req.url?.startsWith('/api/__test/restarting')) {
+    restarting = req.url.endsWith('=on');
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ restarting }));
+    return;
+  }
+  if (restarting) { res.statusCode = 502; res.setHeader('content-type', 'text/html'); res.end('<html><body>Bad Gateway</body></html>'); return; }
   if (req.url?.startsWith('/api/__test/mail')) {
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify(ctx.mailer.outbox));

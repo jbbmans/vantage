@@ -15,7 +15,7 @@ const VALIDATED = `${SME_VALIDATOR.charAt(0).toLowerCase()}${SME_VALIDATOR.slice
 const LIMITS = [
   'Validated by one serving analyst against how the work is done. It is not an approved command SOP, and governing policy overrides it.',
   'System screen paths are left out on purpose.',
-  'One document to a case.',
+  'Each obligation document is worked on its own.',
 ];
 
 /** A verification with its own meaning or responsibility, where the shared builder's defaults do not say enough. */
@@ -40,7 +40,7 @@ export const ULO_DEOBLIGATION: Procedure = {
   source: `${FMR_38}, section 16.8 (de-obligation), with ${MARADMIN_359} for travel. Drafted from them and confirmed by ${VALIDATED}. A validated workflow, not an approved command SOP and not policy.`,
   limitations: [
     ...LIMITS,
-    'The FMR gives 10 days from identifying the amount to start and substantiate the de-obligation, and 10 days from receiving the documentation to record it. Vantage states them and does not track them: set the case’s due date from them.',
+    'The FMR gives 10 days from identifying the amount to start and substantiate the de-obligation, and 10 days from receiving the documentation to record it. Vantage states them and does not track them: set the document’s due date from them.',
   ],
   references: [`${FMR_38}, 16.8, 16.8.2 (contracts), 16.8.3 (travel), 16.8.5 (intragovernmental)`, MARADMIN_359],
   resolvesOn: [{ check: 'condition_cleared', label: 'The obligation shows reduced by the amount de-obligated' }],
@@ -115,7 +115,7 @@ export const PARTIAL_LIQUIDATION: Procedure = {
   objective: 'Establish whether the remaining balance is still owed, is excess, or is a payment that posted somewhere else, and take that path.',
   ...validated,
   source: `Drafted from ${FMR_38}, which has unliquidated obligations reviewed and unsupported amounts de-obligated, and confirmed by ${VALIDATED}. A validated workflow, not an approved command SOP and not policy.`,
-  limitations: [...LIMITS, 'An excess is de-obligated, and a misposted payment worked, as cases of their own: this case records them and resolves when the balance clears.'],
+  limitations: [...LIMITS, 'An excess is de-obligated, and a misposted payment worked, as documents of their own: this one records them and resolves when the balance clears.'],
   references: [`${FMR_38}, 8.3.2, 16`],
   resolvesOn: [
     { check: 'condition_cleared', label: 'The remaining balance cleared' },
@@ -163,10 +163,10 @@ export const PARTIAL_LIQUIDATION: Procedure = {
       'Confirm the final invoice is paid and nothing more is owed: the vendor’s final invoice, the contracting officer, or for a MIPR the performing agency’s final bill.',
       PARTIAL_SRC, { onlyWhen: { decision: 'remaining_balance', choices: ['excess'] }, meaning: 'Before the final invoice is paid, the balance is not yet excess.' }),
     action('start_deobligation', 'Start the de-obligation of the excess',
-      'Work the excess under the procedure that de-obligates an unsupported amount, as a case of its own, and record that case or its document here.',
+      'Work the excess under the procedure that de-obligates an unsupported amount, as a document of its own, and record that document here.',
       { onlyWhen: { decision: 'remaining_balance', choices: ['excess'] }, requires: { check: 'final_payment_confirmed', message: 'Confirm nothing more will be billed before de-obligating the excess.' }, waitsOn: 'posting', source: `${FMR_38}, 16.8` }),
     action('route_unmatched', 'Work the misposted payment as an unmatched transaction',
-      'The payment exists and did not apply to this document. Work it under the UMT procedure, as a case of its own, and record that case here.',
+      'The payment exists and did not apply to this document. Work it under the UMT procedure, as a document of its own, and record it here.',
       { onlyWhen: { decision: 'remaining_balance', choices: ['misposted'] }, waitsOn: 'posting', responsibility: ['p2p_unmatched_tbo'], source: PARTIAL_SRC }),
     posted(['start_deobligation', 'route_unmatched'], { decision: 'remaining_balance', choices: PARTIAL_CORRECTIVE }, PARTIAL_SRC, 'posted', 'De-obligation or correction posted'),
     verify('verify_cleared', 'condition_cleared', 'Verify the balance cleared',

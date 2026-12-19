@@ -33,8 +33,8 @@ async function savedView(page: Page, reportView: string) {
   expect(saved.ok(), await saved.text()).toBeTruthy();
 }
 const prefsView = async (page: Page) => ((await (await page.request.get('/api/me/prefs')).json()).reportView ?? '') as string;
-/** The Analysis link in the sidebar's Reports & Analytics pages: the app's own way to the reader's own report. */
-const ownAnalysis = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Reports & Analytics pages' }).getByRole('link', { name: 'Analysis', exact: true });
+/** The Analysis link in the sidebar's Evaluations & Reports pages: the app's own way to the reader's own report. */
+const ownAnalysis = (page: Page) => page.getByRole('navigation', { name: 'Primary' }).getByRole('list', { name: 'Evaluations & Reports pages' }).getByRole('link', { name: 'Analysis', exact: true });
 
 test('a leader opens a Marine’s Analysis from their page, and it says what it was drawn from', async ({ page, browser }) => {
   test.setTimeout(90_000);

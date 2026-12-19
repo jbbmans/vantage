@@ -10,7 +10,7 @@ export type FactIconKind = 'signin' | 'sessions' | 'consent' | 'stepup' | 'audit
 
 /** Who uses it: the analysts, the people who lead them, and the people who run it. */
 export const ROLES: Array<{ art: RoleArtKind; tone: Tone; label: string; lead: string; text: string }> = [
-  { art: 'analyst', tone: 'blue', label: 'For 3451s', lead: 'Run each case with the procedure beside you.', text: 'Take work from the queue, follow cited steps to a verified outcome, and log what you did in one sentence. Your JEPES or FITREP input is drafted from that record.' },
+  { art: 'analyst', tone: 'blue', label: 'For 3451s', lead: 'Run each document with the procedure beside you.', text: 'Take work from the queue, follow cited steps to a verified outcome, and log what you did in one sentence. Your JEPES or FITREP input is drafted from that record.' },
   { art: 'leads', tone: 'green', label: 'For section leads', lead: 'See your section at a glance.', text: 'A leader’s Today opens on the section’s figures. Team shows who holds what, and Report Studio turns the work into reports you can send.' },
   { art: 'admin', tone: 'orange', label: 'For administrators and IT', lead: 'Set it up once for every 3451.', text: 'The Administrator console runs the deployment and its Unit Instances. Each Unit Manager console runs one command’s people, roles and records.' },
 ];
@@ -33,7 +33,7 @@ export const ALSO: Array<[string, string]> = [
   ['Command menu', 'Ctrl K opens it; N logs and V opens Views.'],
   ['Exact-cent calculations', 'Inputs shown, stale when an input changes.'],
   ['Desk reference', 'The FMRA desk reference, every entry cited.'],
-  ['Second-person close', 'By default, whoever verified a case does not resolve it.'],
+  ['Second-person close', 'By default, whoever verified a document does not resolve it.'],
   ['Goals and career', 'Goals that update from your log.'],
   ['Readiness', 'By JEPES pillar or FITREP attribute.'],
   ['Views, Team and workload', 'Saved views, who holds what, and the load.'],
@@ -46,20 +46,20 @@ export const ALSO: Array<[string, string]> = [
 /** A piece of work, from the row it came in on to the record it leaves. */
 export const HOW: Array<[string, string]> = [
   ['Work comes in', 'Import the spreadsheet you already get, or bring in mail. Each row becomes a work item.'],
-  ['You take a case', 'Claim open work or take what is assigned. Today lists what needs you, in one order.'],
+  ['You take a document', 'Claim open work or take what is assigned. Today lists what needs you, in one order.'],
   ['A procedure guides it', 'Cited steps, branches and evidence gates, with calculations in exact cents.'],
-  ['The outcome is verified', 'A case closes on a verified outcome, and by default a second person resolves it.'],
+  ['The outcome is verified', 'A document closes on a verified outcome, and by default a second person resolves it.'],
   ['Your record grows', 'Finished work and Quick Log entries feed your goals, evaluation input and reports.'],
 ];
 
 /** The job, how a workbook does it, and how Vantage does it. */
 export const COMPARE: Array<[string, string, string]> = [
   ['Taking in the work', 'Rows copied between workbooks by hand.', 'Import the workbook you already get. Each row becomes a work item, and the workbook is never changed.'],
-  ['Knowing the next step', 'Kept in someone’s head, or in a separate checklist.', 'A cited procedure sits beside each case, with its branches and evidence gates.'],
+  ['Knowing the next step', 'Kept in someone’s head, or in a separate checklist.', 'A cited procedure sits beside each document, with its branches and evidence gates.'],
   ['Doing the math', 'Formulas that can be overwritten without anyone noticing.', 'Exact-cent calculations that show their inputs and go stale when an input is corrected.'],
   ['Closing the work', 'Marked done by whoever did it.', 'Closed on a verified outcome, and by default resolved by a second person.'],
-  ['Proving what happened', 'A file’s version history, at best.', 'An HMAC-chained audit trail and a signed hash chain over each case history, which can be sent on to your SIEM.'],
-  ['Handing off at turnover', 'Files on a shared drive and an email explaining them.', 'Each case keeps its steps, evidence and history in the unit’s instance, where the next analyst picks it up.'],
+  ['Proving what happened', 'A file’s version history, at best.', 'An HMAC-chained audit trail and a signed hash chain over each document history, which can be sent on to your SIEM.'],
+  ['Handing off at turnover', 'Files on a shared drive and an email explaining them.', 'Each document keeps its steps, evidence and history in the unit’s instance, where the next analyst picks it up.'],
   ['Writing evaluation input', 'Rebuilt from memory when marking time comes.', 'Drafted from your record, within the JEPES and FITREP limits.'],
   ['Seeing the section', 'Status meetings and roll-ups built by hand.', 'Team, Views and Report Studio, all from the same records.'],
 ];

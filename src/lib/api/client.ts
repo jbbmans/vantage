@@ -123,6 +123,10 @@ export async function request<T = unknown>(method: string, path: string, body?: 
       if (res.ok) throw new ApiError('The server returned an unreadable response. Refresh to check whether your change was applied before submitting it again.', 502, { code: 'invalid_response' });
     }
   }
+  // 502 to 504 with no answer of Vantage's own is the host's page while a deploy restarts the service.
+  if (res.status >= 502 && res.status <= 504 && !payload) {
+    throw new ApiError('Vantage is being updated, so this did not go through. Try again in a minute.', res.status, { code: 'updating' });
+  }
   if (!res.ok) throw new ApiError(payload?.error || `Request failed (${res.status}).`, res.status, payload || {});
   if (!/^\/auth\/(setup|forgot|reset|invite|passkey)/.test(path) && path !== '/health') sessionState = 'active';
   return payload as T;

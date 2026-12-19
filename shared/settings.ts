@@ -42,7 +42,7 @@ export const ORG_SETTING_LABELS: Record<string, string> = {
   shortName: 'Short name',
   vantageAccess: 'Vantage access',
   claimExpiryHours: 'How long a claim holds',
-  resolveBySecondPerson: 'Who resolves a verified case',
+  resolveBySecondPerson: 'Who resolves a verified document',
   reportPeriod: 'Default report period',
   welcomeMessage: 'Welcome message',
   accent: 'Palette',

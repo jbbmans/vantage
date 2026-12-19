@@ -91,7 +91,7 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: 'logging-work',
     title: 'Logging work',
-    outcome: 'You can record what you did in a sentence, choose who sees it, fix it later, and see the casework already credited to you.',
+    outcome: 'You can record what you did in a sentence, choose who sees it, fix it later, and see the document work already credited to you.',
     pages: ['/record/activities', '/record/contributions'],
     help: ['quick-log', 'strong-entry', 'who-can-see', 'delete', 'offline'],
     keywords: 'log activity entry quick log record bullet write sentence',
@@ -113,8 +113,8 @@ export const TUTORIALS: Tutorial[] = [
         body: 'Choose Filters, change All entries to Recycle bin (30 days) to see the activities you deleted, and choose Restore on one. After 30 days it is removed for good, unless a legal hold keeps it.',
       },
       {
-        title: 'See credit for casework', at: '/record/contributions',
-        body: 'Steps you record on a case in Work → Queue are listed here by case, credited to you, so you never log them again. On a case you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
+        title: 'See credit for document work', at: '/record/contributions',
+        body: 'Steps you record on a document in Work → Queue are listed here by document, credited to you, so you never log them again. On a document you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
       },
     ],
   },
@@ -176,7 +176,7 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'Import work into the queue', at: '/work/queue', anchor: 'import-work', control: 'Import work',
-        body: 'Import work brings taskers and cases from a spreadsheet into the queue, for you alone or for a unit you may post work to, and previews what is new, updated or refused before anything is written. Importing the same file again for the same place adds nothing.',
+        body: 'Import work brings taskers and documents from a spreadsheet into the queue, for you alone or for a unit you may post work to, and previews what is new, updated or refused before anything is written. Importing the same file again for the same place adds nothing.',
       },
     ],
   },
@@ -203,29 +203,29 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'Open the rows behind a figure', at: '/work/error-reports', anchor: 'error-reports-figure', control: 'Open',
-        body: 'Choose a figure, such as Open, to list exactly the rows it counts, each with the file and row it came from. Where the unit imported the same report into its queue, a row’s Open the case leads to its case.',
+        body: 'Choose a figure, such as Open, to list exactly the rows it counts, each with the file and row it came from. Where the unit imported the same report into its queue, a row’s Open the document leads to its document.',
       },
     ],
   },
   {
     id: 'case-diagnosis',
-    title: 'Case diagnosis',
-    outcome: 'You can read a balance, open it as a case, and tell from its diagnosis what is known, what is recommended and on whose authority, and what a person must decide.',
+    title: 'Document diagnosis',
+    outcome: 'You can read a balance, open it as a document, and tell from its diagnosis what is known, what is recommended and on whose authority, and what a person must decide.',
     pages: ['/reference?tab=diagnose', '/work/items/:id'],
     help: ['case-diagnosis', 'claim', 'ai'],
-    keywords: 'diagnose diagnoser balance fmra procedure provenance sop policy recommendation case reference',
+    keywords: 'diagnose diagnoser balance fmra procedure provenance sop policy recommendation document reference',
     steps: [
       {
         title: 'Read a balance', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', when: { module: 'reference' }, anchor: 'diagnoser-figures', control: 'Diagnose a balance',
         body: 'Under Diagnose a balance, enter one document’s commitment, obligation, delivered and paid amounts, or load one of the examples. The reading beside it says what is still open and the procedure that fits.',
       },
       {
-        title: 'Open it as a case', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', when: { module: 'reference' }, anchor: 'diagnoser-open-case', control: 'Open the case',
-        body: 'When the reading names a procedure, enter the Document number under Work it as a case and choose Open the case. It opens in your hands under that procedure, private to you or on a unit’s queue you may post work to.',
+        title: 'Open it as a document', at: '/reference?tab=diagnose', place: 'Reference → Diagnose', when: { module: 'reference' }, anchor: 'diagnoser-open-case', control: 'Open the document',
+        body: 'When the reading names a procedure, enter the Document number under Work it as a document and choose Open the document. It opens in your hands under that procedure, private to you or on a unit’s queue you may post work to.',
       },
       {
         title: 'Read the diagnosis', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis', control: 'Diagnosis',
-        body: 'On a case, the Diagnosis panel works it out by rules from what is on it and on file, and no AI writes it. When it asks you to Confirm the issue type, it says why: an import read the procedure from the row’s words alone, or the error text or the figures point to another.',
+        body: 'On a document, the Diagnosis panel works it out by rules from what is on it and on file, and no AI writes it. When it asks you to Confirm the issue type, it says why: an import read the procedure from the row’s words alone, or the error text or the figures point to another.',
       },
       {
         title: 'See how each statement is known', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis-labels',
@@ -236,9 +236,9 @@ export const TUTORIALS: Tutorial[] = [
         body: 'Open Sources weighed, in order: official policy is weighed first and inference, by Vantage or by AI, always last. An approved command SOP binds its own command only.',
       },
       {
-        title: 'Hold up a resolved case as an example', at: '/work/items/:id', from: '/work/queue', when: { anyOf: ['REASSIGN_WORK', 'MANAGE_RECORDS'] },
+        title: 'Hold up a resolved document as an example', at: '/work/items/:id', from: '/work/queue', when: { anyOf: ['REASSIGN_WORK', 'MANAGE_RECORDS'] },
         anchor: 'case-diagnosis-example', control: 'Validate as an example',
-        body: 'On a resolved, verified case of your unit that you did not resolve, Validate as an example asks what it shows the next person. Cases of the same issue type then offer it as a validated historical case.',
+        body: 'On a resolved, verified document of your unit that you did not resolve, Validate as an example asks what it shows the next person. Documents of the same issue type then offer it as a validated historical document.',
       },
     ],
   },
@@ -418,7 +418,7 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'Choose what the dashboard shows', at: '/team/dashboard', when: { team: 'dashboard' }, anchor: 'dashboard-show',
-        body: 'In the Unit dashboard, Output, Casework, Duty, Training and Personnel each show one side of the unit, over the window beside them. Output counts only entries shared with the unit, and Personnel is the roster as it stands today.',
+        body: 'In the Unit dashboard, Output, Documents, Duty, Training and Personnel each show one side of the unit, over the window beside them. Output counts only entries shared with the unit, and Personnel is the roster as it stands today.',
       },
       {
         title: 'Open what a unit figure counts', at: '/team/dashboard', when: { team: 'dashboard' }, anchor: 'figure-records',

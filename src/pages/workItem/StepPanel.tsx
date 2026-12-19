@@ -82,7 +82,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
   if (!canAct) {
     form = <p className="mt-4 text-sm text-ink-3">Whoever holds this work records it.</p>;
   } else if (applies === false) {
-    form = <p className="mt-4 text-sm text-ink-3">The decision recorded on this case rules this step out.</p>;
+    form = <p className="mt-4 text-sm text-ink-3">The decision recorded on this document rules this step out.</p>;
   } else if (applies === null) {
     const decision = procedure.steps.find((s) => s.decision?.key === step.onlyWhen?.decision);
     form = <GateNotice message={`This step applies only if the decision is ${step.onlyWhen!.choices.map((ch) => `“${decision?.decision?.choices.find((x) => x.key === ch)?.label || ch}”`).join(' or ')}.`} action={decision ? <Button size="xs" onClick={() => onJump(decision.key)}>Go to the decision</Button> : undefined} />;
@@ -106,7 +106,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
             {step.decision.choices.map((ch) => (
               <label key={ch.key} className={cn('flex items-start gap-3 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset ring-line transition-colors has-[:checked]:bg-accent-soft/50 has-[:checked]:ring-accent/40', open(ch.key) ? 'cursor-pointer hover:bg-surface-2/60' : 'opacity-60')}>
                 <input type="radio" className="mt-0.5" name={`decision-${step.key}`} value={ch.key} disabled={!open(ch.key)} checked={values.choice === ch.key} onChange={() => set('choice', ch.key)} />
-                <span className="min-w-0"><span className="block font-medium text-ink">{ch.label}</span>{ch.hint && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{ch.hint}</span>}{rule && !open(ch.key) && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{rule.ok ? 'The figures on this case do not support it.' : 'Waits on the figures.'}</span>}</span>
+                <span className="min-w-0"><span className="block font-medium text-ink">{ch.label}</span>{ch.hint && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{ch.hint}</span>}{rule && !open(ch.key) && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{rule.ok ? 'The figures on this document do not support it.' : 'Waits on the figures.'}</span>}</span>
               </label>
             ))}
           </div>

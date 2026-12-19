@@ -75,14 +75,14 @@ export default function BulkWorkDialog({ items, onClose, onApplied }: {
   const shown = result ?? preview;
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }} title="Update selected work" size="md"
-      description="Preview each case first. Permissions and versions are checked again when you apply; any refusal is listed individually."
+      description="Preview each document first. Permissions and versions are checked again when you apply; any refusal is listed individually."
       footer={<>
         <Button variant="ghost" disabled={busy || !closeArmed} onClick={onClose}>{result ? 'Close' : 'Cancel'}</Button>
         {!result && !preview && <Button key="preview" variant="primary" loading={busy} disabled={!ready} onClick={inspect}>Preview changes</Button>}
-        {!result && preview && <Button key="apply" variant="primary" loading={busy} disabled={!preview.succeeded || !armed} onClick={apply}>Apply to {preview.succeeded} {preview.succeeded === 1 ? 'case' : 'cases'}</Button>}
+        {!result && preview && <Button key="apply" variant="primary" loading={busy} disabled={!preview.succeeded || !armed} onClick={apply}>Apply to {preview.succeeded} {preview.succeeded === 1 ? 'document' : 'documents'}</Button>}
       </>}>
       {!result && <div className="space-y-4">
-        <p className="text-sm text-ink-2">{items.length} selected. Up to {BULK_WORK_LIMIT} cases can be changed together.</p>
+        <p className="text-sm text-ink-2">{items.length} selected. Up to {BULK_WORK_LIMIT} documents can be changed together.</p>
         <Field label="Action"><Select aria-label="Bulk action" disabled={busy} value={action} onValueChange={(value) => { setAction(value as BulkWorkAction); changed(); }} options={[
           { value: 'assign', label: 'Assign or hand off' }, { value: 'claim', label: 'Claim for myself' }, { value: 'release', label: 'Release to the queue' },
         ]} /></Field>
@@ -99,11 +99,11 @@ export default function BulkWorkDialog({ items, onClose, onApplied }: {
         <p ref={summary} tabIndex={-1} className="text-sm font-medium text-ink outline-none">{shown.succeeded} {result ? 'applied' : 'ready'} · {shown.failed} {result ? 'not changed' : 'cannot be changed'}</p>
         <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
           {shown.results.map((row, index) => <li key={row.id} className="px-3 py-2 text-sm">
-            <div className="flex items-start justify-between gap-2"><span className="min-w-0 break-words font-medium text-ink">{row.reference || `Selected case ${index + 1}`}</span><Badge tone={row.ok ? 'good' : 'warn'}>{row.ok ? result ? 'Applied' : 'Ready' : 'Unchanged'}</Badge></div>
+            <div className="flex items-start justify-between gap-2"><span className="min-w-0 break-words font-medium text-ink">{row.reference || `Selected document ${index + 1}`}</span><Badge tone={row.ok ? 'good' : 'warn'}>{row.ok ? result ? 'Applied' : 'Ready' : 'Unchanged'}</Badge></div>
             <p className="mt-1 text-xs text-ink-2">{row.message}</p>
           </li>)}
         </ul>
-        {result?.failed ? <p className="text-xs text-ink-2">Cases that were not changed and still match this view remain selected. Close this dialog, review them, and preview a new request.</p> : null}
+        {result?.failed ? <p className="text-xs text-ink-2">Documents that were not changed and still match this view remain selected. Close this dialog, review them, and preview a new request.</p> : null}
       </div>}
     </Dialog>
   );
