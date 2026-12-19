@@ -12,7 +12,7 @@ export function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_
   return (
     <Panel title={calc.formula === 'lifecycle_residual' ? 'Open residual' : calc.formula === 'closeout_excess' ? 'Excess at closeout' : 'Candidate calculation'} subtitle={[calc.title, calc.formula_text].filter(Boolean).join(' · ')} action={badge}>
       {calc.stale && (
-        <p className="mb-4 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />This figure no longer describes the case: {calc.reasons?.join('; ')}. Calculate again to include the current values.</p>
+        <p className="mb-4 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />This figure no longer describes the document: {calc.reasons?.join('; ')}. Calculate again to include the current values.</p>
       )}
       <div className={cn(calc.stale && 'opacity-60')}>
         {(!calc.formula || calc.formula === 'umt2way_award_adjustment') && (

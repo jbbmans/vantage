@@ -13,7 +13,7 @@ names a place read it from there.
 | **Records** (R) | What have I done, and what backs it up? | Overview (with its tabs Timeline, Drafts and Contributions, ADR-0067), Activities, Awards, Counseling, Duty | `/record/…`, `/career/awards`, `/career/counseling`, `/records/:id` |
 | **Personnel** (T, leaders) | Who is in my units, and what do they hold? | Overview, Roster, Workload; a member's page, on their personnel record | `/team`, `/team/roster`, `/team/workload`, `/team/:id` |
 | **Training & Development** (C) | Where am I headed, and what have I completed toward it? | Training, Career plan, Goals (G), Readiness, MARADMINs (M, when enabled) | `/career/…`, `/goals`, `/maradmins` |
-| **Reports & Analytics** (P) | What evaluation input do the records give, and what do they show? | Write a JEPES or FITREP report, Analysis, Unit dashboard (leaders) | `/reports`, `/reports/analysis`, `/team/dashboard` |
+| **Evaluations & Reports** (P) | What evaluation input do the records give, and what do they show? | Write a JEPES or FITREP report, Analysis, Unit dashboard (leaders) | `/reports`, `/reports/analysis`, `/team/dashboard` |
 | **Administration** (A) | Who may do what, and who opened what? | Invitations, Roles, Units, Access log, Unit Manager console (O), Vantage Administrator console | `/team/…`, `/console`, `/admin` |
 | Notifications (B, from the header's bell; not in the rail) | What changed on what I am part of, and what is asked of me? | Notices (unread or all, by group, each with its Unit Instance's name); Asked of you / You asked. The bell previews the newest and links here | `/notifications` |
 | Help (H, at the foot) | How does Vantage work, and who can I ask? | Field guide (opens with Find your way), Support | `/help`, `/support` |
@@ -55,8 +55,8 @@ Help → Field guide opens with these answers, linked to the pages this person m
 | Where personnel live | Personnel → Overview for any member of a unit; Personnel → Roster, and → Workload, when the person leads a unit or holds a role that sees its members; Roster alone for one who manages its members without reading records, such as a Unit Manager (ADR-0017). A member's page opens on their personnel record |
 | How to record | N or Log activity anywhere; New award, New training and New counseling on their pages |
 | How to import | Import activities (Records → Activities); Import work (Work → Queue) |
-| How to export | Export activities; Export analysis PDF and Export JEPES input PDF (Reports & Analytics → Analysis); Settings → Your data |
-| How to view performance | Reports & Analytics → Analysis; Training & Development → Readiness; the Unit dashboard for leaders |
+| How to export | Export activities; Export analysis PDF and Export JEPES input PDF (Evaluations & Reports → Analysis); Settings → Your data |
+| How to view performance | Evaluations & Reports → Analysis; Training & Development → Readiness; the Unit dashboard for leaders |
 | How to view duty | Records → Duty: each duty stood, its hours and points, and where its review stands; a reviewer's queue is its To review tab (ADR-0023, ADR-0024); the Timeline too |
 | Where notices and questions are | The bell and Notifications; what is asked of you, and what you asked, on Today too; the Discussion on each record |
 | How to find help | Help → Field guide, ⌘K or /, ? for shortcuts, Help → Support |

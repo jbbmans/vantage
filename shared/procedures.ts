@@ -19,7 +19,7 @@ const umt2wayBase = (version: string): Procedure => ({
   source: 'One SME walkthrough of a synthetic 2-Way UMT (Vantage domain notes). Not an approved SOP.',
   reviewed: null,
   limitations: [
-    'Validated against one synthetic single-line case only.',
+    'Validated against one synthetic single-line document only.',
     'Not validated for multi-line awards, partial invoices, zero or downward adjustments, or other UMT types.',
     'The funding-sufficiency comparison is not encoded; the analyst decides and says why.',
     'System screen paths are not documented until an SME confirms them.',
@@ -160,9 +160,9 @@ const umt2wayBase = (version: string): Procedure => ({
     {
       key: 'resolve', title: 'Resolve', kind: 'resolution',
       help: {
-        objective: 'Close the case on the evidence.',
+        objective: 'Close the document on the evidence.',
         what: 'Resolve once the UMT is verified cleared.',
-        done: 'The case is resolved.', path: null,
+        done: 'The document is resolved.', path: null,
       },
     },
   ],
@@ -209,11 +209,11 @@ export const UMT_2WAY: Procedure = (() => {
       ...s,
       fields: [
         ...(s.fields ?? []),
-        { key: 'po_line', label: 'PO line the message names', optional: true, hint: 'When the award has more than one line. This case is that line and no other.' },
+        { key: 'po_line', label: 'PO line the message names', optional: true, hint: 'When the award has more than one line. This document is that line and no other.' },
         { key: 'line_type', label: 'Kind of line', optional: true, options: [{ key: 'supply', label: 'Supply line (quantities are units)' }, { key: 'service', label: 'Service line (quantities are dollars)' }], hint: 'Says how to read the two quantities in the message.' },
       ],
     }, {
-      what: 'Record the document number, the PO line the message names, and the amount the UMT report shows for that line. A multi-line award is worked line by line: one case, one line.',
+      what: 'Record the document number, the PO line the message names, and the amount the UMT report shows for that line. A multi-line award is worked line by line: one document, one line.',
       meaning: 'The UMT amount is the value the system could not match to the award. In the message, "PO open Qty" and "DCAS qty" count units on a supply line and dollars on a service line.',
       source: `${SRC}: Q-02, Q-03`,
     })))
@@ -226,7 +226,7 @@ export const UMT_2WAY: Procedure = (() => {
       ],
     }, {
       what: 'Record what the line is awarded for now, and every invoice billed against it, one entry an invoice with its number: posted ones, and separately any billed but not yet posted.',
-      meaning: 'Every invoice billed counts, posted or not; one not yet posted is flagged pending. An invoice number names an invoice only together with its award: within this case, the same number read twice is one invoice, and the later reading stands.',
+      meaning: 'Every invoice billed counts, posted or not; one not yet posted is flagged pending. An invoice number names an invoice only together with its award: within this document, the same number read twice is one invoice, and the later reading stands.',
       done: 'The award amount and every invoice billed against the line are recorded.',
       source: `${SRC}: Q-04, Q-15`,
     })))
@@ -264,7 +264,7 @@ export const UMT_2WAY: Procedure = (() => {
     })))
     .map(edit('verify_invoice', (s) => help(s, {
       what: 'Look up each invoice of the line, the pending ones first, and record what you saw and where.',
-      meaning: 'An expected invoice is not a posted invoice. This is checked on every case, whether or not an invoice was pending.',
+      meaning: 'An expected invoice is not a posted invoice. This is checked on every document, whether or not an invoice was pending.',
       source: `${SRC}: Q-09`,
     })))
     .map(edit('verify_cleared', (s) => help({ ...s, title: 'Verify the line is gone from the next UMT report' }, {
@@ -274,7 +274,7 @@ export const UMT_2WAY: Procedure = (() => {
     })))
     .map(edit('resolve', (s) => help(s, {
       what: 'Resolve once the invoice is verified posted, the payment shows matched in DAI and the line is gone from the next UMT report.',
-      meaning: 'Unless the Unit Instance has set otherwise, someone other than whoever verified the line gone resolves the case.',
+      meaning: 'Unless the Unit Instance has set otherwise, someone other than whoever verified the line gone resolves the document.',
       source: `${SRC}: Q-09, Q-10, Q-13`,
     })));
   const at = steps.findIndex((s) => s.key === 'verify_cleared');
@@ -300,7 +300,7 @@ export const UMT_2WAY: Procedure = (() => {
     reviewed: SME_REVIEWED,
     validated_by: SME_VALIDATOR,
     limitations: [
-      'One award line to a case. A multi-line award is worked line by line.',
+      'One award line to a document. A multi-line award is worked line by line.',
       'Validated by one serving analyst against how the work is done in DAI. It is not an approved command SOP, and governing policy overrides it.',
       'System screen paths are left out on purpose.',
       'Which DAI indicator shows an amendment effective, or a modification posted, is not recorded: the steps say what to confirm, not where it shows.',
@@ -313,9 +313,9 @@ export const UMT_2WAY: Procedure = (() => {
     changes: [
       'Funding is tested against the requisition’s unobligated balance: sufficient when it covers the increase, amended first when it does not.',
       'A zero or downward adjustment stops and is referred for review.',
-      'One award line to a case; an invoice not yet posted counts and is flagged pending.',
+      'One award line to a document; an invoice not yet posted counts and is flagged pending.',
       'Only a PASSED funds check permits submission. A warning no longer can be acknowledged.',
-      'The UMT is cleared when the payment shows matched in DAI and the line is gone from the next UMT report: two verifications, after the invoice is verified posted on every case.',
+      'The UMT is cleared when the payment shows matched in DAI and the line is gone from the next UMT report: two verifications, after the invoice is verified posted on every document.',
       'Says how to read the quantities on a supply line and on a service line, and that the contracting office assigns modification numbers.',
     ],
     steps,
@@ -604,7 +604,7 @@ export const UMT_FORMULA = {
   version: '0.1.0',
   title: 'Candidate award adjustment',
   text: 'invoice total = sum of observed invoices; target award = invoice total + UMT amount; adjustment = target award − current award',
-  applicability: 'Candidate only. Applicability to this case is not validated; the direction of the result does not authorize any action.',
+  applicability: 'Candidate only. Applicability to this document is not validated; the direction of the result does not authorize any action.',
 } as const;
 
 export interface CandidateCalculation {

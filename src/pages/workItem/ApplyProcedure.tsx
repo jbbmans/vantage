@@ -20,7 +20,7 @@ export function ApplyProcedure({ itemId, current, onDone, simple = false }: { it
   const apply = async () => {
     if (!key) return;
     setBusy(true);
-    try { await api.applyProcedure(itemId, key); toast.success(confirming ? 'Confirmed. The diagnosis now builds on this procedure.' : 'The case now follows its procedure.'); onDone(); }
+    try { await api.applyProcedure(itemId, key); toast.success(confirming ? 'Confirmed. The diagnosis now builds on this procedure.' : 'The document now follows its procedure.'); onDone(); }
     catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
   };
@@ -51,7 +51,7 @@ export function ApplyProcedure({ itemId, current, onDone, simple = false }: { it
               options={PROCEDURE_LIST.map((p) => ({ value: p.key, label: p.title }))} />
             <Button variant="primary" loading={busy} disabled={!key} onClick={apply}>{confirming ? 'Confirm' : 'Apply'}</Button>
           </div>
-          {key && <p className="mt-2 text-2xs text-ink-3">{AUTHORITY_LABEL[PROCEDURES[key].authority]} · v{PROCEDURES[key].version}. The case is pinned to this version.</p>}
+          {key && <p className="mt-2 text-2xs text-ink-3">{AUTHORITY_LABEL[PROCEDURES[key].authority]} · v{PROCEDURES[key].version}. The document is pinned to this version.</p>}
         </div>
       </div>
     </section>

@@ -13,7 +13,7 @@ export function BrandPanel({ status }: Pick<LoginState, 'status'>) {
         <p className="auth-panel-eyebrow">Performance and work management</p>
         <p className="auth-panel-title">Every action.<br /><span>A clearer picture.</span></p>
         <ul className="auth-panel-points">
-          <li><ShieldCheck strokeWidth={1.75} aria-hidden /><span><b>Answerable</b>Every case history is sealed, and every change to a record is attributed.</span></li>
+          <li><ShieldCheck strokeWidth={1.75} aria-hidden /><span><b>Answerable</b>Every document history is sealed, and every change to a record is attributed.</span></li>
           <li><LockKeyhole strokeWidth={1.75} aria-hidden /><span><b>Private by default</b>Your record is yours; leaders see what you share, for their unit only.</span></li>
           <li><Fingerprint strokeWidth={1.75} aria-hidden /><span><b>Sign in your way</b>{status?.cac?.enabled ? 'CAC, passkeys and account security options, with sessions you can end.' : status?.sso?.enabled ? 'Organization sign-in and account security options, with sessions you can end.' : 'Passkeys and authenticator codes, with sessions you can end.'}</span></li>
         </ul>

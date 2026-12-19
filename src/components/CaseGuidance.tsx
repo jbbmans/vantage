@@ -121,7 +121,7 @@ export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
                 <Input maxLength={200} value={draft.approved_by} onChange={(e) => setDraft({ ...draft, approved_by: e.target.value })} />
               </Field>
             )}
-            <Field label="Effective" hint={draft.supersedes_id ? 'Optional. A new wording replaces the old one at once, so it takes effect no later than the old one would.' : 'Optional. Before this day it is not given to any case.'}>
+            <Field label="Effective" hint={draft.supersedes_id ? 'Optional. A new wording replaces the old one at once, so it takes effect no later than the old one would.' : 'Optional. Before this day it is not given to any document.'}>
               <Input type="date" value={draft.effective_on} onChange={(e) => setDraft({ ...draft, effective_on: e.target.value })} />
             </Field>
           </div>
@@ -137,7 +137,7 @@ export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRe
   const close = () => { setReason(''); onClose(); };
   return (
     <Dialog open={Boolean(entry)} onOpenChange={(o) => { if (!o) close(); }} size="sm" title={title}
-      description="It stops being given to cases. It is kept, with your reason, who retired it and when."
+      description="It stops being given to documents. It is kept, with your reason, who retired it and when."
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" disabled={!reason.trim()} onClick={() => { onRetire(reason.trim()); setReason(''); }}>{action}</Button></>}>
       {entry && (
         <div className="space-y-3">

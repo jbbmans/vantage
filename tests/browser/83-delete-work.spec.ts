@@ -47,7 +47,7 @@ test('Delete selected removes every chosen case, and the Deleted list restores o
   await page.getByRole('checkbox', { name: new RegExp(`^Select ${tag}-A`) }).check();
   await page.getByRole('checkbox', { name: new RegExp(`^Select ${tag}-B`) }).check();
   await page.getByRole('button', { name: 'Delete selected' }).click();
-  await toast(page, 'Deleted 2 cases.');
+  await toast(page, 'Deleted 2 documents.');
   expect(await gone(page, first.id)).toBe(true);
   expect(await gone(page, second.id)).toBe(true);
 
@@ -92,7 +92,7 @@ test('Clear queue says how many cases go and whose open work is among them, then
   const counted = await (await page.request.get('/api/work/clearable')).json() as { count: number; held_by_others: Array<{ name: string; count: number }> };
   expect(counted.held_by_others).toContainEqual(expect.objectContaining({ name: `LCpl Rae ${last}`, count: 1 }));
   const theirs = counted.held_by_others.reduce((sum, h) => sum + h.count, 0);
-  const cases = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'case' : 'cases'}`;
+  const cases = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'document' : 'documents'}`;
 
   await page.goto('/work/queue');
   await page.getByRole('button', { name: 'Clear queue' }).click();
@@ -105,12 +105,12 @@ test('Clear queue says how many cases go and whose open work is among them, then
 
   await page.getByRole('button', { name: 'Clear queue' }).click();
   await confirm.getByRole('button', { name: `Delete ${cases(counted.count)}` }).click();
-  await toast(page, /^Deleted [\d,]+ cases?\./);
+  await toast(page, /^Deleted [\d,]+ documents?\./);
   expect(await gone(page, item.id)).toBe(true);
   await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(0);
   // The Marine whose open work went is told, and the notice names no case.
   const news = JSON.stringify(await (await marine.request.get('/api/me/notifications')).json());
-  expect(news).toContain('deleted a case you held');
+  expect(news).toContain('deleted a document you held');
   expect(news).not.toContain('DEL-HELD-');
   await marine.close();
 

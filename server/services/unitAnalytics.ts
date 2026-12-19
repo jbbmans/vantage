@@ -113,34 +113,34 @@ function buildWork(r: Reading): Built {
 
   const specs: VisualSpec[] = [
     {
-      id: 'work_now', question: 'Where does the casework stand?', kind: 'kpis', format: 'number', noun: 'case',
+      id: 'work_now', question: 'Where do the documents stand?', kind: 'kpis', format: 'number', noun: 'document',
       keys: [
-        { key: 'open', label: 'Open now' }, { key: 'amount_open', label: 'Amount open', format: 'money', hint: 'As each open case records it' },
+        { key: 'open', label: 'Open now' }, { key: 'amount_open', label: 'Amount open', format: 'money', hint: 'As each open document records it' },
         { key: 'overdue', label: 'Overdue now', hint: 'Open past the date it is due' }, { key: 'opened', label: 'Opened in the window' },
         { key: 'resolved', label: 'Resolved in the window' },
       ],
     },
     {
-      id: 'work_age', question: 'How long have the open cases been open?', kind: 'bars', format: 'number', noun: 'case',
-      keys: CASE_AGE_BANDS.map((b) => ({ key: b.key, label: b.label })), axis: 'Open for', note: 'Every case open today, counted from the day it was opened.',
+      id: 'work_age', question: 'How long have the open documents been open?', kind: 'bars', format: 'number', noun: 'document',
+      keys: CASE_AGE_BANDS.map((b) => ({ key: b.key, label: b.label })), axis: 'Open for', note: 'Every document open today, counted from the day it was opened.',
     },
     {
-      id: 'work_flow', question: 'Are cases being closed as fast as they arrive?', kind: 'columns', format: 'number', noun: 'case', keys: months,
+      id: 'work_flow', question: 'Are documents being closed as fast as they arrive?', kind: 'columns', format: 'number', noun: 'document', keys: months,
       series: [{ key: 'opened', label: 'Opened', tone: 'accent' }, { key: 'closed', label: 'Closed', tone: 'neutral' }],
-      note: 'Opened counts a case in the month it was opened; closed, in the month it was resolved or found not to apply.',
+      note: 'Opened counts a document in the month it was opened; closed, in the month it was resolved or found not to apply.',
     },
     {
-      id: 'work_dollars', question: 'How much money was resolved each month?', kind: 'columns', format: 'money', noun: 'case', keys: months,
-      note: 'The amount each resolved case records, in the month it was resolved. A case does not say what kind of amount it holds.',
+      id: 'work_dollars', question: 'How much money was resolved each month?', kind: 'columns', format: 'money', noun: 'document', keys: months,
+      note: 'The amount each resolved document records, in the month it was resolved. A document does not say what kind of amount it holds.',
     },
     {
-      id: 'work_stage', question: 'Where are the open cases waiting?', kind: 'bars', format: 'number', noun: 'case', axis: 'Stage',
+      id: 'work_stage', question: 'Where are the open documents waiting?', kind: 'bars', format: 'number', noun: 'document', axis: 'Stage',
       keys: OPEN_STAGES.map((s) => ({ key: s, label: STAGE_LABEL[s] })),
     },
     {
-      id: 'work_rate', question: 'How many of the window’s cases were resolved?', kind: 'rate', format: 'number', noun: 'case', axis: 'Cases',
+      id: 'work_rate', question: 'How many of the window’s documents were resolved?', kind: 'rate', format: 'number', noun: 'document', axis: 'Documents',
       keys: [{ key: 'resolved', label: 'Resolved in the window' }, { key: 'not_resolved', label: 'Not resolved in it' }],
-      note: 'Of the cases open on any day of the window, those resolved in it: the financial report’s resolution rate.',
+      note: 'Of the documents open on any day of the window, those resolved in it: the financial report’s resolution rate.',
     },
   ];
 
@@ -181,7 +181,7 @@ function buildWork(r: Reading): Built {
   }
   return {
     specs, sources,
-    notes: [sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each case records them.'],
+    notes: [sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.'],
   };
 }
 

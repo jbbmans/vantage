@@ -126,7 +126,7 @@ test('the same work is always one total, said once, and the outcome it keeps is 
 test('case work from the histories is credited in the mission area', () => {
   const n = writeNarrative(corpus, opts({ casework: { researched: 39, verified: 66, resolved: 33, procedures: ['2-Way UMT', 'OCMT'] } }));
   const credit = n.sentences.find((s) => s.kind === 'casework');
-  assert.equal(credit?.text, 'Researched 39 documents (2-Way UMT, OCMT); recorded 66 verified outcomes and resolved 33 cases.');
+  assert.equal(credit?.text, 'Researched 39 documents (2-Way UMT, OCMT); recorded 66 verified outcomes and resolved 33 documents.');
   assert.equal(credit?.area, M);
 });
 
@@ -384,7 +384,7 @@ test('a FITREP entry is read for the attribute it evidences, and an untagged one
     ['Submitted JEPES command input for 5 section Marines', { result: 'All on time.' }, 'Evaluations', 'Evaluation Responsibilities'],
     ['Completed the SNCO Academy Advanced Course DEP', { category: 'Training & PME' }, 'Professional Military Education (PME)', 'Intellect and Wisdom'],
     ['Checked on every section Marine during the barracks move', { quantity: 6, unit_label: 'Marines' }, 'Ensuring Well-Being of Subordinates', 'Leadership'],
-    ['Recommended moving UMT research to a daily triage', { result: 'Overdue cases fell from 11 to 2.' }, 'Judgment', 'Intellect and Wisdom'],
+    ['Recommended moving UMT research to a daily triage', { result: 'Overdue documents fell from 11 to 2.' }, 'Judgment', 'Intellect and Wisdom'],
     ['Prioritized the Q4 UMT backlog by dollar value', {}, 'Decision Making Ability', 'Intellect and Wisdom'],
     ['Trained 5 Marines on the DAI course material', {}, 'Developing Subordinates', 'Leadership'],
     ['Volunteered for the no-notice audit response team', {}, 'Initiative', 'Individual Character'],

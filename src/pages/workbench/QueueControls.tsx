@@ -84,7 +84,7 @@ export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySe
     <div className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
       <span className="text-sm font-medium text-ink">{selected.size} selected</span>
       {assignable && (
-        <AssignMenu ids={chosen.map((row) => row.id)} heading={`Assign ${chosen.length === 1 ? 'this case' : `these ${chosen.length} cases`} to`} onAssign={(person) => assign(chosen, person, true)}>
+        <AssignMenu ids={chosen.map((row) => row.id)} heading={`Assign ${chosen.length === 1 ? 'this document' : `these ${chosen.length} documents`} to`} onAssign={(person) => assign(chosen, person, true)}>
           <Button variant="primary"><UserRoundPlus className="h-4 w-4" aria-hidden />Assign to<ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden /></Button>
         </AssignMenu>
       )}
@@ -92,7 +92,7 @@ export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySe
       <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
       {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
       <Button variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" />Clear</Button>
-      {selected.size > BULK_WORK_LIMIT && <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} cases to update together.</p>}
+      {selected.size > BULK_WORK_LIMIT && <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>}
     </div>
   );
 }

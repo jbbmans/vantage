@@ -60,7 +60,7 @@ export function DrillDialog({ ask, q, onClose }: { ask: DrillAsk; q: api.ErrorCo
         <div ref={body} className="space-y-2">
           <Table label={ask.title} minWidth={900} head={<>
             <th scope="col">Identifier</th><th scope="col">What</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col" className="text-right">Amount</th>
-            <th scope="col" className="text-right">Age</th><th scope="col" className="text-right">Row</th><th scope="col">Case</th>
+            <th scope="col" className="text-right">Age</th><th scope="col" className="text-right">Row</th><th scope="col">Document</th>
           </>}>
             {list.map((row) => <DrillLine key={row.key} row={row} headers={headers} earlier={earlier} />)}
           </Table>
@@ -109,7 +109,7 @@ function DrillLine({ row, headers, earlier }: { row: DrillRow; headers: string[]
       <td className="fig text-right">{amount == null ? NO_VALUE : formatCents(amount)}{other != null && other !== amount ? <span className="block text-xs text-ink-3">{earlier ? 'now' : 'was'} {formatCents(other)}</span> : null}</td>
       <td className="fig text-right">{row.age_days == null ? NO_VALUE : pluralFormatted(row.age_days, 'day')}{row.age_basis ? <span className="block text-2xs text-ink-3">{AGE_BASIS_LABELS[row.age_basis]}</span> : null}</td>
       <td className="fig text-right">{formatNumber(row.source_row)}</td>
-      <td>{row.case_id ? <Link className="link" to={`/work/items/${encodeURIComponent(row.case_id)}`}>Open the case</Link> : <span className="text-ink-3">{NO_VALUE}</span>}</td>
+      <td>{row.case_id ? <Link className="link" to={`/work/items/${encodeURIComponent(row.case_id)}`}>Open the document</Link> : <span className="text-ink-3">{NO_VALUE}</span>}</td>
     </tr>
   );
 }

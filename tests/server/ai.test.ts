@@ -171,11 +171,11 @@ test('a case brief reads only what stands on a case the person can open, under t
   assert.match(evidence.rule_diagnosis.issue, /OCMT/);
   assert.ok(!JSON.stringify(evidence.rule_diagnosis).includes('99,999.00'), 'and it too reads only what stands');
   assert.match(sent.messages[0].content, /rule_diagnosis/);
-  assert.match(sent.messages[0].content, /never present a training reference, a past case or an inference as policy/);
+  assert.match(sent.messages[0].content, /never present a training reference, a past document or an inference as policy/);
 
   await app.register('outsider');
   const denied = await app.call('POST', '/api/ai/assist', { token: (await app.login('outsider')).body.token, body: { workflow: 'case_brief', input: { item_id: id } } });
-  assert.equal(denied.status, 403, 'nobody is briefed on a case they could not open');
+  assert.equal(denied.status, 403, 'nobody is briefed on a document they could not open');
 });
 
 test('a draft is asked for in a strict schema, with room to answer, and without the schema from a model that refuses one', async () => {

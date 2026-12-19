@@ -4,7 +4,7 @@
 
 Vantage is a Marine Corps work, accountability, performance-record and career-development platform. A Marine claims work, researches and completes it, and keeps an attributed record of their part without retyping it. A leader sees workload, waiting and blockers without a roll call. The same Marine logs what happens outside a tasker, keeps goals, plans their career, and builds supported JEPES or FITREP input.
 
-The menu is **Today** and the groups **Work · Records · Personnel · Training & Development · Reports & Analytics · Administration · Help**. The menu, search and shortcuts all read one navigation definition, `src/config/nav.ts`. What a person sees follows their role and unit.
+The menu is **Today** and the groups **Work · Records · Personnel · Training & Development · Evaluations & Reports · Administration · Help**. The menu, search and shortcuts all read one navigation definition, `src/config/nav.ts`. What a person sees follows their role and unit.
 
 ## What it does
 

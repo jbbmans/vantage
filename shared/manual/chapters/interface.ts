@@ -31,10 +31,10 @@ export const INTERFACE: ManualChapter = {
         caption: 'Who sees each part of the menu',
         columns: ['Part of the menu', 'Shown to'],
         rows: [
-          ['Today, Work, Records, Training & Development, Reports & Analytics, Help and Settings', 'Everyone, less any module the Unit Instance has turned off.'],
+          ['Today, Work, Records, Training & Development, Evaluations & Reports, Help and Settings', 'Everyone, less any module the Unit Instance has turned off.'],
           ['Personnel → Overview', 'Anyone who belongs to a unit.'],
           ['Personnel → Roster', 'People who read the shared records of the unit in view, and people who manage its members.'],
-          ['Personnel → Workload and Reports & Analytics → Unit dashboard', 'People who read the shared records of the unit in view.'],
+          ['Personnel → Workload and Evaluations & Reports → Unit dashboard', 'People who read the shared records of the unit in view.'],
           ['Work → Error reports', 'People who read the shared records of the unit in view, where the module is on.'],
           ['Administration → Invitations, Roles, Units and Access log', 'People whose roles let them invite members, manage roles, manage units or read the access log, each page for its own permission.'],
           ['Administration → Unit Manager console', 'People who hold a role in a Unit Instance.'],
@@ -54,7 +54,7 @@ export const INTERFACE: ManualChapter = {
         caption: 'The panels of Today',
         columns: ['Panel', 'What it shows'],
         rows: [
-          ['Needs you', 'What is overdue, what you are asked, what is due soon, what you hold, then what you started. Always first in the main column. A task is checked off with its circle, and a case that follows no procedure has Done on its row.'],
+          ['Needs you', 'What is overdue, what you are asked, what is due soon, what you hold, then what you started. Always first in the main column. A task is checked off with its circle, and a document that follows no procedure has Done on its row.'],
           ['Section figures', 'For leaders: the figures of the section in view.'],
           ['Waiting on someone else', 'What you asked of others, and work that waits on them.'],
           ['Open to claim', 'Unassigned work in your units, each with Claim on its row.'],
@@ -123,7 +123,7 @@ export const INTERFACE: ManualChapter = {
       id: 'messages',
       title: 'Messages and status',
       paragraphs: [
-        'Vantage confirms each change with a short message at the bottom of the screen, such as **Today saved.**, and says plainly when something did not work and what to do next. Where a change can be taken back, such as a case marked done, a claim, a task checked off or a deleted case, the message offers **Undo** for about ten seconds and stays while the pointer rests on it. A change that cannot be undone, such as deleting a record, first asks you to confirm it in a dialog that names what will happen. Deleting every case in the queue asks too: the dialog says how many cases go and whose open work is among them, and each of those people is told.',
+        'Vantage confirms each change with a short message at the bottom of the screen, such as **Today saved.**, and says plainly when something did not work and what to do next. Where a change can be taken back, such as a document marked done, a claim, a task checked off or a deleted document, the message offers **Undo** for about ten seconds and stays while the pointer rests on it. A change that cannot be undone, such as deleting a record, first asks you to confirm it in a dialog that names what will happen. Deleting every document in the queue asks too: the dialog says how many documents go and whose open work is among them, and each of those people is told.',
         'When a panel cannot load, it says so in its own space and offers **Try again**; the rest of the page keeps working. When the connection drops, the top bar shows **Offline** and new entries wait on your device until the connection returns.',
         'When a new version of Vantage is installed while you are working, a bar says **A new version of Vantage is ready.** Select **Reload** when you reach a good stopping point; anything you have saved is kept.',
       ],

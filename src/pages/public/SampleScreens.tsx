@@ -171,7 +171,7 @@ export function HeroScreen() {
           <HeroPanel />
         </div>
       </div>
-      <figcaption className="ps-shot-note">Sample data. A case opens, its funds check passes, and the modification goes for approval.</figcaption>
+      <figcaption className="ps-shot-note">Sample data. A document opens, its funds check passes, and the modification goes for approval.</figcaption>
     </figure>
   );
 }

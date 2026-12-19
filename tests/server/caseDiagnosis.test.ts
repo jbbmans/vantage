@@ -120,7 +120,7 @@ test('a Unit Manager puts the command’s SOPs on file; nobody else does, and no
   assert.equal(given.basis!.rank, 3);
   assert.equal(given.basis!.citation, SOP.citation);
   assert.equal(d.sources.find((s) => s.authority === 'approved_local_sop')!.on_file, 1);
-  assert.ok(!has((await diagnosis(nco.token, ids['OB-1'])).diagnosis, SOP.text), 'a UDOU SOP is not given to an OCMT case');
+  assert.ok(!has((await diagnosis(nco.token, ids['OB-1'])).diagnosis, SOP.text), 'a UDOU SOP is not given to an OCMT document');
 
   const reworded = await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'Ask the supply chief for the back-order report first.', supersedes_id: first });
   assert.equal(reworded.status, 201, JSON.stringify(reworded.body));
@@ -152,7 +152,7 @@ test('a Unit Manager puts the command’s SOPs on file; nobody else does, and no
   const live = await post(op.token, '/api/orgs/G8/case-guidance', { ...SOP, text: 'A live G-8 SOP step.' });
   assert.equal(live.status, 201);
   const other = guidanceForCase(app.ctx, { id: g1lead.id } as SessionUser, { unitIds: [], permissions: {}, orgs: {} } as unknown as Scope, { id: 'elsewhere', unit_id: 'G1' } as WorkItemRow);
-  assert.ok(!other.some((g) => g.text === 'A live G-8 SOP step.'), 'never given to a case in another Unit Instance');
+  assert.ok(!other.some((g) => g.text === 'A live G-8 SOP step.'), 'never given to a document in another Unit Instance');
 });
 
 test('a Vantage Administrator puts official guidance on file for every Unit Instance, and only official guidance', async () => {
@@ -193,9 +193,9 @@ test('a resolved, verified case becomes an example only at the hands of another 
 
   const mine = (await diagnosis(snco.token, id)).example;
   assert.equal(mine.may_validate, false);
-  assert.match(mine.reason!, /You resolved this case/);
+  assert.match(mine.reason!, /You resolved this document/);
   const refused = await post(snco.token, `/api/work/items/${id}/example`, { text: 'Back-orders look like this.' });
-  assert.equal(refused.status, 403, 'the person who closed a case does not also hold it up as the way to close the next');
+  assert.equal(refused.status, 403, 'the person who closed a document does not also hold it up as the way to close the next');
   assert.equal(refused.body.code, 'example_refused');
   assert.equal((await post(nco.token, `/api/work/items/${id}/example`, { text: 'x' })).status, 403, 'only a leader who reassigns the unit’s work validates one');
   assert.equal((await diagnosis(op.token, id)).example.may_validate, true);
@@ -206,12 +206,12 @@ test('a resolved, verified case becomes an example only at the hands of another 
   assert.equal(validated.status, 201, JSON.stringify(validated.body));
   assert.equal(validated.body.authority, 'historical_case');
   assert.equal(validated.body.cause, 'valid_back_order');
-  assert.match(validated.body.citation, /^Case OB-2, resolved \d{4}-\d{2}-\d{2}$/);
+  assert.match(validated.body.citation, /^Document OB-2, resolved \d{4}-\d{2}-\d{2}$/);
   const audited = auditSince(seq).find((e) => e.action === 'case_example_validated')!;
   assert.equal(audited.unit_id, 'G8');
   assert.equal(audited.category, 'unit');
   assert.equal((await post(op.token, `/api/work/items/${id}/example`, { text: 'Again.' })).status, 409);
-  assert.ok((await diagnosis(op.token, id)).diagnosis.sections.every((s) => !s.statements.some((x) => x.basis?.case_id === id)), 'a case is not its own example');
+  assert.ok((await diagnosis(op.token, id)).diagnosis.sections.every((s) => !s.statements.some((x) => x.basis?.case_id === id)), 'a document is not its own example');
 
   // Another UDOU case, in G8 Fiscal: its readers who may open OB-2 are offered the example, linked; others are not.
   const made = await post(op.token, '/api/work/items', { unit_id: 'FISCAL', title: 'Undelivered order on a GCSS-MC buy', reference: 'FX-1' });
@@ -229,7 +229,7 @@ test('a resolved, verified case becomes an example only at the hands of another 
   const consoleView = await get(fiscal.token, '/api/orgs/G8/case-guidance');
   assert.equal(consoleView.status, 200, JSON.stringify(consoleView.body));
   assert.equal(consoleView.body.examples[0].case, null);
-  assert.equal(consoleView.body.examples[0].citation, 'A resolved case of the unit');
+  assert.equal(consoleView.body.examples[0].citation, 'A resolved document of the unit');
   assert.equal((await post(fiscal.token, `/api/orgs/G8/case-guidance/${validated.body.id}/retire`, { reason: 'x' })).status, 403, 'an auditor changes nothing');
 
   assert.equal((await post(nco.token, `/api/work/items/${id}/example/withdraw`, { reason: 'No.' })).status, 403);
@@ -325,10 +325,10 @@ test('an import’s pick from the words alone waits for a person to confirm it; 
 
   // TO-3: came in closed with no procedure. It is marked resolved; nothing says it was verified, and nothing asks to resolve it.
   const closed = await diagnosis(nco.token, id('TO-3'));
-  assert.ok(has(closed.diagnosis, 'The case is marked resolved.'));
+  assert.ok(has(closed.diagnosis, 'The document is marked resolved.'));
   assert.ok(has(closed.diagnosis, 'Whether its resolution was verified.'));
-  assert.ok(!has(closed.diagnosis, 'Resolve the case.'));
-  assert.equal(closed.diagnosis.counts.decision_required, 0, 'a closed case with nothing to decide counts no decisions');
+  assert.ok(!has(closed.diagnosis, 'Resolve the document.'));
+  assert.equal(closed.diagnosis.counts.decision_required, 0, 'a closed document with nothing to decide counts no decisions');
   // TO-4: came in closed with figures that would pick a procedure. It takes none (it would have to be reopened first), and
   // the import is not refused for it.
   assert.equal(pickOf(id('TO-4')), undefined);
@@ -389,14 +389,14 @@ test('the diagnosis says who approved an SOP and who validated an SME workflow, 
 test('feedback on a recommendation is given by those who work the case, reaches the next case of its kind as a lead, and a Unit Manager puts it on file', async () => {
   const caseOf = async (token: string, id: string) => (await get(token, `/api/work/items/${id}`)).body.case as { diagnosis: CaseDiagnosis; feedback: { may_give: boolean; mine: Record<string, { verdict: string; note: string | null }> } };
   const first = await caseOf(nco.token, ids['OB-2']);
-  assert.equal(first.feedback.may_give, true, 'an NCO who works the unit’s cases gives feedback');
+  assert.equal(first.feedback.may_give, true, 'an NCO who works the unit’s documents gives feedback');
   const target = statements(first.diagnosis).find((s) => s.label === 'recommendation' && s.basis?.authority === 'training_reference' && s.key && first.diagnosis.sections.find((x) => x.key === 'research')!.statements.includes(s))!;
   assert.ok(target, 'a research recommendation to answer');
   const give = (token: string, body: Record<string, unknown>, id = ids['OB-2']) => post(token, `/api/work/items/${id}/diagnosis-feedback`, body);
 
   // A reader who does not work the case is told why; another Unit Instance is not told the case exists.
   const reader = await give(plain.token, { key: target.key, verdict: 'accepted' });
-  assert.equal(reader.status, 403, 'a Marine who reads the unit’s cases but does not work them');
+  assert.equal(reader.status, 403, 'a Marine who reads the unit’s documents but does not work them');
   assert.equal((await caseOf(plain.token, ids['OB-2'])).feedback.may_give, false);
   assert.equal((await give(g1lead.token, { key: target.key, verdict: 'accepted' })).status, 404, 'another Unit Instance’s manager');
   assert.equal((await give(nco.token, { key: 'research:nothing', verdict: 'accepted' })).status, 409, 'a recommendation the diagnosis does not have now');
@@ -436,11 +436,11 @@ test('feedback on a recommendation is given by those who work the case, reaches 
   assert.deepEqual(same.feedback, { accepted: 0, rejected: 0, corrected: 1 });
   assert.equal(same.basis!.rank, target.basis!.rank, 'its own rank is unchanged');
   const lead = statements(next).find((s) => s.basis?.authority === 'case_feedback')!;
-  assert.equal(lead.text, `On an earlier case like this one, a person corrected it to: “${correction}”`);
+  assert.equal(lead.text, `On an earlier document like this one, a person corrected it to: “${correction}”`);
   assert.equal(lead.basis!.case_id, ids['OB-2']);
-  assert.match(lead.basis!.citation!, /^Feedback on case OB-2, \d{4}-\d{2}-\d{2}$/);
+  assert.match(lead.basis!.citation!, /^Feedback on document OB-2, \d{4}-\d{2}-\d{2}$/);
   assert.equal(lead.basis!.rank, 8, 'just above inference');
-  assert.ok(!statements((await caseOf(nco.token, ids['OB-2'])).diagnosis).some((s) => s.basis?.authority === 'case_feedback'), 'a case is not offered its own feedback');
+  assert.ok(!statements((await caseOf(nco.token, ids['OB-2'])).diagnosis).some((s) => s.basis?.authority === 'case_feedback'), 'a document is not offered its own feedback');
 
   // The Unit Manager sees what people said, and puts the correction on file as the command's own guidance.
   const consoleView = await get(op.token, '/api/orgs/G8/case-guidance');

@@ -20,8 +20,8 @@ export function QueuePreview({ id, onClose, onOpen }: { id: string; onClose: () 
   const open = !d || !['resolved', 'not_applicable'].includes(d.case.stage);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} variant="drawer" size="lg"
-      title={item ? item.reference || item.natural_key || 'Case' : 'Case'} description={item?.title}
-      footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" onClick={() => onOpen(id)}><ExternalLink className="h-4 w-4" aria-hidden />Open the case</Button></>}>
+      title={item ? item.reference || item.natural_key || 'Document' : 'Document'} description={item?.title}
+      footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" onClick={() => onOpen(id)}><ExternalLink className="h-4 w-4" aria-hidden />Open the document</Button></>}>
       {detail.isPending ? <Skeleton className="h-48" /> : detail.isError || !d || !item ? <p role="alert" className="text-sm text-bad">{api.errorText(detail.error)}</p> : (
         <div className="space-y-4">
           <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">

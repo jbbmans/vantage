@@ -412,3 +412,55 @@ test('digest windows and AI dates follow the instance timezone', async () => {
   assert.equal(zonedDay('America/New_York', -7, at), '2026-08-28');
   assert.equal(zonedDay('America/New_York', 14, at), '2026-09-18');
 });
+
+test('a role given applies at once and keeps the person signed in; a role taken away signs them out (U8)', async () => {
+  // Earlier tests here end the operator's sessions, so sign in afresh.
+  op.token = (await app.login('bolger')).body.token;
+  const person = await app.register('newnco', { rank_id: 'Sgt' });
+  await enroll(app, op.token, 'G8', person.id);
+  const token = (await app.login('newnco')).body.token as string;
+  const can = async () => (await app.call('GET', '/api/me', { token })).status;
+  const granted = await app.call('POST', `/api/org/team/${person.id}/roles`, { token: op.token, body: { role_id: 'G8:nco', unit_id: 'G8' } });
+  assert.equal(granted.status, 200, JSON.stringify(granted.body));
+  assert.equal(granted.body.sessionsRevoked, 0);
+  assert.equal(await can(), 200, 'still signed in after being given a role');
+  const me = (await app.call('GET', '/api/me', { token })).body as { memberships: Array<{ unit_id: string; roles?: Array<{ id: string }> }> };
+  assert.ok(JSON.stringify(me).includes('G8:nco'), 'and the new role is already theirs on the next request');
+  const removed = await app.call('DELETE', `/api/org/team/${person.id}/roles/G8:nco`, { token: op.token });
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(await can(), 401, 'a role taken away still ends their sessions');
+});
+
+test('a leader brings in someone with an account by username: an invitation in their notices, or added at once and told (U9)', async () => {
+  op.token = (await app.login('bolger')).body.token;
+  const invited = await app.register('transferin', { rank_id: 'LCpl' });
+  const added = await app.register('directadd', { rank_id: 'PFC' });
+  const by = (body: Record<string, unknown>) => app.call('POST', '/api/org/units/G8/members/by-username', { token: op.token, body });
+  const inMembers = (id: string) => Boolean(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'G8'").get(id));
+  const notices = (id: string) => app.ctx.db.prepare('SELECT title, message, action_url FROM notifications WHERE user_id = ? ORDER BY created_at').all(id) as Array<{ title: string; message: string; action_url: string | null }>;
+
+  assert.equal((await by({ username: 'no-such-person', mode: 'add' })).status, 404);
+  assert.equal((await app.call('POST', '/api/org/units/G8/members/by-username', { token: (await app.login('marine')).body.token, body: { username: 'transferin', mode: 'add' } })).status, 403, 'only someone who manages members');
+
+  // Invite: nothing changes until they accept, and the notice carries the invitation.
+  const invite = await by({ username: 'TransferIn', mode: 'invite' });
+  assert.equal(invite.status, 201, JSON.stringify(invite.body));
+  assert.equal(inMembers(invited.id), false);
+  const offer = notices(invited.id).at(-1)!;
+  assert.match(offer.title, /^Invitation to join /);
+  assert.match(offer.action_url ?? '', /^\/invite\?token=/);
+  const token = decodeURIComponent((offer.action_url ?? '').split('token=')[1]);
+  assert.equal((await app.call('POST', '/api/auth/sudo', { token: invited.token, body: { password: PASSWORD } })).status, 200);
+  const accepted = await app.call('POST', '/api/auth/invite/claim', { token: invited.token, body: { token } });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(inMembers(invited.id), true, 'accepting it makes them a member');
+
+  // Add: a member at once, still signed in, and told who did it.
+  const before = (await app.call('GET', '/api/me', { token: added.token })).status;
+  const add = await by({ username: 'directadd', mode: 'add', role_id: 'G8:nco' });
+  assert.equal(add.status, 201, JSON.stringify(add.body));
+  assert.equal(inMembers(added.id), true);
+  assert.equal((await app.call('GET', '/api/me', { token: added.token })).status, before, 'still signed in');
+  assert.match(notices(added.id).at(-1)!.message, /added you to .* as NCO\. If you did not expect this, ask /);
+  assert.equal((await by({ username: 'directadd', mode: 'add' })).status, 409, 'already a member');
+});

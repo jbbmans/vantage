@@ -25,7 +25,7 @@ const ACTIVITY_WORDS: Record<string, string> = {
 /** The record an entry is about, for the actions above that name one. */
 const ACTIVITY_RECORDS: Record<string, string> = {
   activities: 'an activity', projects: 'a project', tasks: 'a task', goals: 'a goal', trainings: 'a training', awards: 'an award', counselings: 'a counseling',
-  duties: 'a duty', work_items: 'a case', contacts: 'a contact', threads: 'a thread', report_drafts: 'a report draft',
+  duties: 'a duty', work_items: 'a document', contacts: 'a contact', threads: 'a thread', report_drafts: 'a report draft',
 };
 const ON_A_RECORD = new Set(['create', 'edit', 'delete', 'restore', 'view_record', 'export_record', 'comment_added', 'request_sent']);
 function activitySentence(r: api.MyActivityRow) {

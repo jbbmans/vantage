@@ -98,7 +98,7 @@ test('the selection is assigned from the bar above the queue in two clicks', asy
   const bar = page.getByRole('region', { name: 'Selected rows' });
   await bar.getByRole('button', { name: 'Assign to' }).click();
   await toMarine();
-  await expect(page.getByRole('status').filter({ hasText: `2 cases are with LCpl Sam ${last} now.` })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: `2 documents are with LCpl Sam ${last} now.` })).toBeVisible();
   for (const made of [first, second]) expect((await caseOf(page, made.id)).item.claimed_by).toBe(marine);
   // Everything asked for was done, so nothing stays selected; the dialog with its preview is still there for the rest.
   await expect(bar).toHaveCount(0);

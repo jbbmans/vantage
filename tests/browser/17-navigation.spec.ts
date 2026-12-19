@@ -44,7 +44,7 @@ test('the sidebar is the specification’s structure: each group lists its pages
   await loginAs(page, OPERATOR.username);
   const rail = page.getByRole('navigation', { name: 'Primary' });
   const top = (await rail.getByRole('link').allInnerTexts()).map((l) => l.trim().replace(/\s*G [A-Z]$/, ''));
-  expect(top.slice(0, 7)).toEqual(['Today', 'Work', 'Records', 'Personnel', 'Training & Development', 'Reports & Analytics', 'Administration']);
+  expect(top.slice(0, 7)).toEqual(['Today', 'Work', 'Records', 'Personnel', 'Training & Development', 'Evaluations & Reports', 'Administration']);
   expect(top.slice(-2)).toEqual(['Help', 'Settings']);
 
   // Awards are a record: the page keeps its address and sits under Records.
@@ -89,7 +89,7 @@ test('the sidebar is the specification’s structure: each group lists its pages
   await page.goto('/team/roster');
   await listed(rail.getByRole('list', { name: 'Personnel pages' })).toEqual(['Overview', 'Roster', 'Workload']);
   await page.goto('/team/dashboard');
-  await listed(rail.getByRole('list', { name: 'Reports & Analytics pages' })).toEqual(['Write a JEPES or FITREP report', 'Analysis', 'Report library', 'Unit dashboard']);
+  await listed(rail.getByRole('list', { name: 'Evaluations & Reports pages' })).toEqual(['Write a JEPES or FITREP report', 'Analysis', 'Report library', 'Unit dashboard']);
   await page.goto('/team/roles');
   const admin = rail.getByRole('list', { name: 'Administration pages' });
   await listed(admin).toEqual(['Invitations', 'Roles', 'Units', 'Access log', 'Unit Manager console', 'Vantage Administrator console']);
@@ -143,8 +143,8 @@ test('every page in the sidebar opens without an error boundary, headed as the m
     ['/career/training', 'Training & Development', 'Training'], ['/career', 'Training & Development', 'Your career plan'],
     ['/goals', 'Training & Development', 'Goals'], ['/career/readiness', 'Training & Development', /readiness$/],
     ['/maradmins', 'Training & Development', 'MARADMINs'],
-    ['/reports', 'Reports & Analytics', 'Write a JEPES or FITREP report'], ['/reports/analysis', 'Reports & Analytics', /input$/],
-    ['/team/dashboard', 'Reports & Analytics', 'Unit dashboard'],
+    ['/reports', 'Evaluations & Reports', 'Write a JEPES or FITREP report'], ['/reports/analysis', 'Evaluations & Reports', /input$/],
+    ['/team/dashboard', 'Evaluations & Reports', 'Unit dashboard'],
     ['/team/invitations', 'Administration', 'Invitations'], ['/team/roles', 'Administration', 'Roles'], ['/team/units', 'Administration', 'Units'],
     ['/team/access-log', 'Administration', 'Access log'],
     ['/help', 'Help', 'Field guide'], ['/help/manual', 'Help', 'Manual'], ['/support', 'Help', 'Support'], ['/settings', null, 'Settings'],

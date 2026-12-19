@@ -24,7 +24,7 @@ import type { AnalyticsSection, FigureFormat } from '../../../shared/unitAnalyti
 /** What the unit dashboard shows: what the unit produced (shared outcomes), or one area of its analytics. */
 type DashboardShow = 'output' | AnalyticsSection;
 const DASHBOARD_SHOWS: Array<{ value: DashboardShow; label: string }> = [
-  { value: 'output', label: 'Output' }, { value: 'work', label: 'Casework' }, { value: 'duty', label: 'Duty' }, { value: 'training', label: 'Training' }, { value: 'personnel', label: 'Personnel' },
+  { value: 'output', label: 'Output' }, { value: 'work', label: 'Documents' }, { value: 'duty', label: 'Duty' }, { value: 'training', label: 'Training' }, { value: 'personnel', label: 'Personnel' },
 ];
 export const isDashboardShow = (v: string): v is DashboardShow => DASHBOARD_SHOWS.some((s) => s.value === v);
 // The dashboard's window is kept in the address (?days=, or custom dates) so "Print or file" and a shared link carry it.
@@ -32,7 +32,7 @@ const dashboardSeed = windowSeed(DASHBOARD_WINDOW);
 // The report each part of the dashboard prints as, so "Print or file" carries what is on screen.
 export const DASHBOARD_REPORTS: Record<DashboardShow, ReportType> = { output: 'unit', work: 'financial', duty: 'duty', training: 'training', personnel: 'personnel' };
 const SHOW_LEDES: Record<AnalyticsSection, string> = {
-  work: 'Cases this unit and the units beneath it hold: what is open, how old, what came in and what was resolved.',
+  work: 'Documents this unit and the units beneath it hold: what is open, how old, what came in and what was resolved.',
   duty: 'Duty recorded in the window: who stood how much, of what kind, and what still waits for approval.',
   training: 'Shared training in the window, and where each Marine stands on what the command requires.',
   personnel: 'Who is on the roster today, by grade, team and MOS, and where a supervisor, billet or end date needs a look.',

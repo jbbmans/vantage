@@ -53,7 +53,7 @@ export function moveProblem(ctx: AppContext, userId: string, table: LineageTable
   if (row.deleted_at) return { code: 'deleted', message: 'Restore this entry from the recycle bin before moving it.' };
   if (row.frozen_at) return { code: 'frozen', message: 'This entry was frozen when its unit membership ended, so it stays as it is.' };
   if (table === 'activities' && (isDrawnFromWork(row.fingerprint) || linkedToWork(ctx, row.id))) {
-    return { code: 'drawn_from_work', message: 'This entry was drawn from a financial case and stays tied to that case.' };
+    return { code: 'drawn_from_work', message: 'This entry was drawn from a financial document and stays tied to that document.' };
   }
   if (table === 'awards' && recordedByOther(row)) return { code: 'recorded_by_other', message: 'A leader recorded this award for you, so it stays an award. Ask them if it needs correcting.' };
   if (table === 'duties' && recordedByOther(row)) return { code: 'recorded_by_other', message: 'A leader recorded this duty for you, so it stays duty. Ask them if it needs correcting.' };

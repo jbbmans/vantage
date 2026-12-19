@@ -19,6 +19,11 @@ export interface SetupStatus {
   displayName: string;
   /** The service's standing message above the sign-in form, in plain text with its line breaks; null for none. */
   signInMessage: string | null;
+  /**
+   * What may be entered here, on a deployment that is not MCEN's (17 December audit, H3): commercial hosting holds no
+   * CUI until the command approves it. Null on MCEN.
+   */
+  hostingNotice: string | null;
   /** The service's brand (ADR-0078), for the sign-in page: its palette where the device has none, and its mark. */
   brand: Brand;
   /** The service's announcements and maintenance planned ahead, each with its end (ADR-0053). */

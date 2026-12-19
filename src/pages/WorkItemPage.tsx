@@ -42,7 +42,7 @@ export default function WorkItemPage() {
     return (
       <div className="page"><div className="card"><EmptyState
         icon={status === 403 ? Lock : Info}
-        title={status === 403 ? 'This work is not yours to open' : status === 404 ? 'This work item is not here' : 'This work item could not load'}
+        title={status === 403 ? 'This work is not yours to open' : status === 404 ? 'This document is not here' : 'This document could not load'}
         description={status === 403 ? 'It belongs to a unit you are not in, or it was never shared with you.' : api.errorText(detail.error)}
         action={<><Button onClick={() => fromQueue ? navigate(-1) : navigate('/work')}>Back to Work</Button>{status !== 403 && status !== 404 && <Button variant="primary" onClick={() => detail.refetch()}>Try again</Button>}</>}
       /></div></div>
@@ -131,7 +131,7 @@ export default function WorkItemPage() {
           {unavailable && (
             <div className="card flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
               <ShieldAlert className="h-4 w-4 shrink-0 text-warn" aria-hidden />
-              <span className="min-w-0 flex-1 text-ink">This case is pinned to procedure version {unavailable.version}, which this build does not have. It will not be run under a different version without somebody saying so.</span>
+              <span className="min-w-0 flex-1 text-ink">This document is pinned to procedure version {unavailable.version}, which this build does not have. It will not be run under a different version without somebody saying so.</span>
               {c.permissions.apply_procedure && !closed && unavailable.current && <Button size="sm" onClick={() => run(() => api.applyProcedure(id, unavailable.key), `Moved to v${unavailable.current}.`)}>Move to v{unavailable.current}</Button>}
             </div>
           )}
@@ -142,8 +142,8 @@ export default function WorkItemPage() {
           {extended && procedure?.newer_version && !closed && c.permissions.apply_procedure && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2/70 px-4 py-2.5 text-xs text-ink-2 ring-1 ring-inset ring-line">
               <GitBranch className="h-3.5 w-3.5 text-ink-3" aria-hidden />
-              <span className="flex-1">This case runs v{procedure.pinned_version}, the version it began under. v{procedure.newer_version} is published{PROCEDURES[procedure.key]?.changes?.length ? `: ${PROCEDURES[procedure.key].changes!.join(' ')}` : '.'}</span>
-              <Button size="xs" variant="ghost" onClick={() => run(() => api.applyProcedure(id, procedure.key), `Moved to v${procedure.newer_version}. The history records who moved it.`)}>Move this case to v{procedure.newer_version}</Button>
+              <span className="flex-1">This document runs v{procedure.pinned_version}, the version it began under. v{procedure.newer_version} is published{PROCEDURES[procedure.key]?.changes?.length ? `: ${PROCEDURES[procedure.key].changes!.join(' ')}` : '.'}</span>
+              <Button size="xs" variant="ghost" onClick={() => run(() => api.applyProcedure(id, procedure.key), `Moved to v${procedure.newer_version}. The history records who moved it.`)}>Move this document to v{procedure.newer_version}</Button>
             </div>
           )}
 

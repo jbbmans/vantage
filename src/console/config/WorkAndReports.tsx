@@ -40,11 +40,11 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
   const draft = (setting: string, value: unknown, saved: () => void) => act('Drafted. Publish it from the bar at the top.', () => drafts.put(setting, value), () => { saved(); refreshDrafts(); });
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel title="Work queue" subtitle="The cases your units work from a queue, financial management work among them.">
+      <Panel title="Work queue" subtitle="The documents your units work from a queue, financial management work among them.">
         <Field label="A claim lapses after" hint={`hours untouched: ${limit.min} to ${limit.max}; ${limit.default} unless you change it`} error={valid ? null : `Between ${limit.min} and ${limit.max} hours.`}>
           <NumberInput min={limit.min} max={limit.max} disabled={!can('org.config')} value={shownHours} onChange={(e) => setHours(e.target.value)} className="w-28" />
         </Field>
-        <p className="mt-2 text-xs text-ink-3">When nobody touches a claimed case for this long, the claim is released and the case goes back to the queue, so the work does not wait on someone who has moved on. The case history and the audit trail record it.</p>
+        <p className="mt-2 text-xs text-ink-3">When nobody touches a claimed document for this long, the claim is released and the document goes back to the queue, so the work does not wait on someone who has moved on. The document history and the audit trail record it.</p>
         {can('org.config') && (
           <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="primary" disabled={!valid || n === data.settings.work.claimExpiryHours} onClick={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}><Save className="h-4 w-4" />Save</Button>
@@ -55,19 +55,19 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <LastChanged change={latest.data?.latest.claimExpiryHours} className="mt-3 text-xs text-ink-3" />
         <HistoryDisclosure subject="How long a claim holds" {...orgHistory(org.id, { setting: 'claimExpiryHours' }, org.permissions)} />
       </Panel>
-      <Panel title="Who resolves a case" subtitle="The cases that follow a procedure and close on a verified outcome.">
-        <Switch checked={shownSecond} disabled={!can('org.config')} onChange={setSecond} label="A second person resolves a verified case"
-          description="On, whoever verified a case’s outcome cannot also resolve it: another analyst who may resolve work checks it and closes it. Off, the same person may." />
-        <p className="mt-2 text-xs text-ink-3">It is on unless you turn it off. Either way, a case resolved by the person who verified it says so on the case, in its history and in the audit trail, and turning this back on does not unsay it. It applies to work a unit shares, not to anyone’s own list.</p>
+      <Panel title="Who resolves a document" subtitle="The documents that follow a procedure and close on a verified outcome.">
+        <Switch checked={shownSecond} disabled={!can('org.config')} onChange={setSecond} label="A second person resolves a verified document"
+          description="On, whoever verified a document’s outcome cannot also resolve it: another analyst who may resolve work checks it and closes it. Off, the same person may." />
+        <p className="mt-2 text-xs text-ink-3">It is on unless you turn it off. Either way, a document resolved by the person who verified it says so on the document, in its history and in the audit trail, and turning this back on does not unsay it. It applies to work a unit shares, not to anyone’s own list.</p>
         {can('org.config') && (
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="primary" disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a case may resolve it, and the case will say so.', () => setSecond(null))}><Save className="h-4 w-4" />Save</Button>
+            <Button variant="primary" disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a document may resolve it, and the document will say so.', () => setSecond(null))}><Save className="h-4 w-4" />Save</Button>
             <Button disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => draft('resolveBySecondPerson', shownSecond, () => setSecond(null))}>Save as draft</Button>
           </div>
         )}
         <DraftNote source={drafts} setting="resolveBySecondPerson" />
         <LastChanged change={latest.data?.latest.resolveBySecondPerson} className="mt-3 text-xs text-ink-3" />
-        <HistoryDisclosure subject="Who resolves a verified case" {...orgHistory(org.id, { setting: 'resolveBySecondPerson' }, org.permissions)} />
+        <HistoryDisclosure subject="Who resolves a verified document" {...orgHistory(org.id, { setting: 'resolveBySecondPerson' }, org.permissions)} />
       </Panel>
       <Panel title="Reports" subtitle="Where Reports and Records open for your Marines.">
         <Field label="Default period"><Select value={shownPeriod} disabled={!can('org.config')} onValueChange={(v) => setPeriod(v as PeriodKey)} options={data.catalog.periods.map((p) => ({ value: p.value, label: p.label }))} /></Field>

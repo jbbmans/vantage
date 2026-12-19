@@ -8,6 +8,19 @@ export interface Change { date: string; title: string; items: string[] }
 export const CHANGES: Change[] = [
   {
     date: '2026-12-18',
+    title: 'Bring people in by name, and one word for the work',
+    items: [
+      'A leader can bring in anyone with an account by their username: send an invitation they accept from their notices, or add them at once. They are told who added them and whom to ask to be removed.',
+      'Being given a role, or joining a unit, no longer signs you out. It applies at once. Having a role taken away still signs you out.',
+      'The queue, Today and every page about the work now call each piece of work a document.',
+      'Reports & Analytics is now Evaluations & Reports.',
+      'While Vantage is being updated, it shows a page saying so and opens again by itself when it is back, in place of the host’s error page. A change you save in that minute says to try again.',
+      'On this commercial copy, wrong passwords from one place now lock out that place, not the account itself, so someone guessing cannot lock you out. The account still locks after many more tries from anywhere.',
+      'The sign-in page says this copy runs on commercial hosting, and what not to enter until your command approves it. The site statement names who builds and runs Vantage, and how to reach him.',
+    ],
+  },
+  {
+    date: '2026-12-18',
     title: 'Signed in while you work, and quicker pages',
     items: [
       'Typing, clicking and scrolling count as activity now, so writing a long entry no longer signs you out while you work. A page left open with nobody at it still signs out.',

@@ -160,7 +160,7 @@ test('Vantage staff check every case history from the admin dashboard, and can a
   await confirmSudoIfAsked(page);
   await page.getByRole('button', { name: 'Check them' }).click();
   await confirmSudoIfAsked(page);
-  const panel = page.locator('section').filter({ hasText: 'Case histories' });
+  const panel = page.locator('section').filter({ hasText: 'Document histories' });
   await expect(panel.getByText('Intact').last()).toBeVisible();
   await expect(panel).toContainText('checked');
   await page.getByRole('button', { name: 'Anchor now' }).click();

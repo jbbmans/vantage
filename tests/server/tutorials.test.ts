@@ -44,7 +44,7 @@ const isRoute = (pattern: string) => {
   return ROUTES.some((r) => r === path || (r.includes(':') && onPage(r, path.replace(/:[a-z]+/gi, 'x'))));
 };
 
-const SPEC = ['Getting started', 'Logging work', 'Personnel', 'Import and export', 'Error reports', 'Case diagnosis', 'Duty', 'Training', 'Certificates', 'Counselings', 'Reports', 'Analytics'];
+const SPEC = ['Getting started', 'Logging work', 'Personnel', 'Import and export', 'Error reports', 'Document diagnosis', 'Duty', 'Training', 'Certificates', 'Counselings', 'Reports', 'Analytics'];
 
 test('there is one short tutorial for each topic the specification names, in the order the server keeps them', () => {
   assert.deepEqual(TUTORIALS.map((t) => t.id), [...TUTORIAL_IDS]);

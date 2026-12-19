@@ -6,7 +6,7 @@ export function DiagnoseTab() {
   return (
     <div className="space-y-5">
       <Diagnoser />
-      <Section title="Procedures that work these conditions" lede="Apply one to a work item and the case follows its steps, with the book’s evidence rules enforced as controls.">
+      <Section title="Procedures that work these conditions" lede="Apply one to a work item and the document follows its steps, with the book’s evidence rules enforced as controls.">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {PROCEDURE_LIST.map((p) => (
             <div key={p.key} className="rounded-xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line">

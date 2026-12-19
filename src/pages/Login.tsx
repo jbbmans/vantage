@@ -93,6 +93,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             {status?.signInMessage && mode !== 'mfa' && (
               <div className="auth-notice" data-sign-in-message><span className="whitespace-pre-line break-words">{status.signInMessage}</span></div>
             )}
+            {status?.hostingNotice && mode !== 'mfa' && <div className="auth-notice" data-hosting-notice>{status.hostingNotice}</div>}
             <NoticeList notices={notices} nowMs={noticesAt} variant="auth" />
             {owners && status?.needsSetup && <div className="auth-notice accent">Vantage is not set up yet. <a className="link" href={appHref('/setup')}>Set it up in the app</a>, then come back here.</div>}
             {/* Always on the page, so a screen reader hears it when scheduled maintenance closes the service while it is open. */}

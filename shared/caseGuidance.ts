@@ -27,7 +27,7 @@ export type GuidanceInput = {
 export const retireSchema = z.object({ reason: requiredText(500, 'Say why.') });
 
 export const exampleSchema = z.object({
-  text: requiredText(1000, 'Say what this case shows the next person.'),
+  text: requiredText(1000, 'Say what this document shows the next person.'),
   section: z.enum(GUIDANCE_SECTIONS as unknown as [string, ...string[]]).nullish(),
 });
 

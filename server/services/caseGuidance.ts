@@ -62,7 +62,7 @@ function present(ctx: AppContext, rows: GuidanceRow[], caseVisible: (row: WorkIt
     const open = Boolean(w && caseVisible(w));
     // The citation names the case. A console reader who may not open it (a Unit Manager reads no unit's work) sees the
     // lesson and the unit, not which case it was.
-    const citation = r.authority === 'historical_case' && !open ? 'A resolved case of the unit' : r.citation;
+    const citation = r.authority === 'historical_case' && !open ? 'A resolved document of the unit' : r.citation;
     return {
       id: r.id, authority: r.authority, issue: r.issue, section: r.section, text: r.text, citation, approved_by: r.approved_by,
       effective_on: r.effective_on, enterprise: r.org_id === null, cause: r.cause, unit: r.unit_id ? unitNames.get(r.unit_id) ?? null : null,
@@ -143,7 +143,7 @@ export function addOrgGuidance(ctx: AppContext, actor: SessionUser, orgId: strin
     if (from) linkFeedback(ctx, from.id, added.id);
     return added;
   })();
-  const how = `${row.supersedes_id ? ' (replaces an earlier wording)' : ''}${input.from_feedback ? ' (from a correction given on a case)' : ''}`;
+  const how = `${row.supersedes_id ? ' (replaces an earlier wording)' : ''}${input.from_feedback ? ' (from a correction given on a document)' : ''}`;
   audit(ctx, { actor_id: actor.id, action: 'case_guidance_added', entity: 'case_guidance', entity_id: row.id, org_id: orgId, detail: `${describe(row)}${how}`, ip });
   return present(ctx, [row], () => false)[0];
 }
@@ -177,16 +177,16 @@ function exampleCheck(ctx: AppContext, user: SessionUser, scope: Scope, row: Wor
   const { procedure } = procedureOf(row);
   const issue = issueForProcedure(row.procedure_key);
   const fail = (reason: string): ExampleCheck => ({ ok: false, reason, cause: null, issue });
-  if (row.visibility !== 'unit' || !row.unit_id) return fail('Only a case shared with its unit can be an example.');
+  if (row.visibility !== 'unit' || !row.unit_id) return fail('Only a document shared with its unit can be an example.');
   if (!leads(scope, row)) return fail('A unit leader who can reassign this unit’s work validates an example.');
-  if (stageOf(row) !== 'resolved') return fail('Only a resolved case can be an example.');
-  if (!issue || !procedure) return fail('Only a case that followed a procedure can be an example.');
+  if (stageOf(row) !== 'resolved') return fail('Only a resolved document can be an example.');
+  if (!issue || !procedure) return fail('Only a document that followed a procedure can be an example.');
   if (!resolutionMet(procedure, events).ok) return fail('Its resolution was not verified, so it cannot be an example.');
   const causeStep = procedure.steps.find((s) => s.kind === 'decision' && s.key === 'cause' && s.decision);
   const cause = causeStep ? decisionOf(events, causeStep.decision!.key) : null;
   if (!cause || cause.body.choice === 'refer_for_review') return fail('No cause was decided on it, so it cannot show the next person one.');
   const resolver = resolverOf(events);
-  if (resolver && resolver === user.id) return fail('You resolved this case. Another leader of the unit validates it as an example.');
+  if (resolver && resolver === user.id) return fail('You resolved this document. Another leader of the unit validates it as an example.');
   return { ok: true, reason: null, cause: String(cause.body.choice), issue };
 }
 
@@ -200,16 +200,16 @@ export function exampleState(ctx: AppContext, user: SessionUser, scope: Scope, r
 export function validateExample(ctx: AppContext, user: SessionUser, scope: Scope, itemId: string, input: { text: string; section?: string | null }, ip?: string): GuidanceRecord {
   const row = getItem(ctx, itemId);
   if (!row || !readable(scope, user, row)) throw notFound('No such work item.');
-  if (exampleRow(ctx, row.id)) throw conflict('This case is already a validated example.', 'already_example');
+  if (exampleRow(ctx, row.id)) throw conflict('This document is already a validated example.', 'already_example');
   const check = exampleCheck(ctx, user, scope, row);
   if (!check.ok) throw forbidden(check.reason!, 'example_refused');
   const text = clean(input.text);
-  if (!text) throw badRequest('Say what this case shows the next person: what told the cause apart, and what fixed it.', { fieldErrors: { text: 'Required.' } });
+  if (!text) throw badRequest('Say what this document shows the next person: what told the cause apart, and what fixed it.', { fieldErrors: { text: 'Required.' } });
   const section = (GUIDANCE_SECTIONS as readonly string[]).includes(String(input.section)) ? (input.section as GuidanceSection) : 'probable_cause';
   const orgId = orgOfUnit(ctx, row.unit_id);
-  if (!orgId) throw badRequest('This case’s unit is not in a Unit Instance.');
+  if (!orgId) throw badRequest('This document’s unit is not in a Unit Instance.');
   const resolvedOn = zonedDay(zoneOf(ctx, user), 0, new Date(row.resolved_at || now()));
-  const citation = `Case ${row.reference || row.title}, resolved ${resolvedOn}`.slice(0, 300);
+  const citation = `Document ${row.reference || row.title}, resolved ${resolvedOn}`.slice(0, 300);
   const id = newId();
   ctx.db.prepare(
     `INSERT INTO case_guidance (id, org_id, authority, issue, section, text, citation, effective_on, work_item_id, unit_id, cause, recorded_by, recorded_at)
@@ -224,7 +224,7 @@ export function withdrawExample(ctx: AppContext, user: SessionUser, scope: Scope
   const row = getItem(ctx, itemId);
   if (!row || !readable(scope, user, row)) throw notFound('No such work item.');
   const current = exampleRow(ctx, row.id);
-  if (!current) throw notFound('This case is not a validated example.');
+  if (!current) throw notFound('This document is not a validated example.');
   if (!leads(scope, row)) throw forbidden('A unit leader who can reassign this unit’s work withdraws an example.');
   const why = retire(ctx, user, current, reason);
   audit(ctx, { actor_id: user.id, action: 'case_example_withdrawn', entity: 'case_guidance', entity_id: current.id, org_id: current.org_id, unit_id: row.unit_id, detail: `${describe(current)}: ${why}`, ip });

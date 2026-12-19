@@ -135,7 +135,7 @@ export function createContext(config: AppConfig): AppContext {
   if (!metaGet(db, 'case_seals_backfilled')) {
     const sealed = sealBacklog(ctx);
     metaSet(db, 'case_seals_backfilled', now());
-    if (sealed) console.log(`Sealed ${sealed} existing case-history entries.`);
+    if (sealed) console.log(`Sealed ${sealed} existing document-history entries.`);
   }
   // The newest entry this start leaves, noted beside the database: what the next start checks it against (ADR-0014).
   writeLineage(ctx, { force: true });
@@ -638,7 +638,7 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
     // start sweeps them too. It removes files, so it runs only on its schedule.
     job('export_spools', 'Export file sweep', 60 * 60_000, () => { const n = sweepSpools(); if (n) console.log(`${now()} removed ${n} export files a stopped process left`); return `${plural(n, 'export file')} a stopped process left removed.`; }),
     job('stale_claims', 'Stale claim sweep', 60 * 60_000, () => { const n = releaseStaleClaims(ctx); if (n) console.log(`${now()} released ${n} stale work claims`); return `${plural(n, 'stale work claim')} released.`; }, {}),
-    job('case_anchor', 'Case history anchor', 24 * 60 * 60_000, () => `Anchored the histories of ${plural(anchorCaseHeads(ctx).cases, 'case')}.`, {}),
+    job('case_anchor', 'Document history anchor', 24 * 60 * 60_000, () => `Anchored the histories of ${plural(anchorCaseHeads(ctx).cases, 'document')}.`, {}),
     // The audit chain's head, written into the chain and so forwarded off the host, each day something was written (ADR-0013).
     job('audit_anchor', 'Audit chain anchor', 24 * 60 * 60_000, () => { const head = anchorAuditChainIfChanged(ctx); return head ? `Anchored the chain at entry ${head.seq}.` : 'Nothing written since the last anchor.'; }, {}),
     // A backup taken on the server and a restore drill run beside the service go in the audit trail (ADR-0014, ADR-0041),

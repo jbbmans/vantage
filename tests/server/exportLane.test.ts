@@ -13,6 +13,7 @@ import { EXPORTS_PER_PERSON, inExportLine } from '../../server/services/exportLa
 import { UNIT_EXPORT_BATCH, UNIT_EXPORT_TABLES, unitExport } from '../../server/services/unitExport.ts';
 import { drawInstanceArchive, exportInstance } from '../../server/services/exports.ts';
 import { SPOOL_IN_MEMORY, SPOOL_OWNER, SPOOL_PREFIX, Spool, sweepSpools } from '../../server/lib/spool.ts';
+import { todayOf } from '../../server/lib/zone.ts';
 import { sessionDigest, currentSessionUser } from '../../server/auth/sessions.ts';
 import { scopeFor } from '../../server/authz/scope.ts';
 import { hydrate } from '../../server/services/records.ts';
@@ -363,7 +364,7 @@ test('a unit export is read in batches into the same JSON it always was, and a r
   const file = await download(op.token, '/api/org/units/G8/export');
   assert.equal(file.status, 200);
   assert.equal(file.headers.get('content-type'), 'application/json; charset=utf-8');
-  assert.match(file.headers.get('content-disposition')!, new RegExp(`^attachment; filename="vantage-G8-${new Date().toISOString().slice(0, 10)}\\.json"$`));
+  assert.match(file.headers.get('content-disposition')!, new RegExp(`^attachment; filename="vantage-G8-${todayOf(app.ctx)}\\.json"$`), 'named for the local day');
   const body = JSON.parse(file.buffer!.toString('utf8'));
   assert.deepEqual(Object.keys(body), ['unit', 'units', 'range', 'generated_at', 'members', ...UNIT_EXPORT_TABLES], 'the same keys, in the same order');
   assert.equal(body.range, null);
@@ -392,7 +393,7 @@ test('a unit export is read in batches into the same JSON it always was, and a r
     assert.equal(again.activities.length, ids.length - 1, 'the record made private is left out');
     assert.ok(!again.activities.some((a: { id: string }) => a.id === late));
     assert.deepEqual(again.activities.map((a: { id: string }) => a.id), ids.filter((id) => id !== late), 'the rest in the order their ids were taken');
-    assert.equal(drawn.filename, `vantage-G8-${new Date().toISOString().slice(0, 10)}.json`);
+    assert.equal(drawn.filename, `vantage-G8-${todayOf(app.ctx)}.json`);
   } finally {
     await spool.discard();
     app.ctx.db.prepare("UPDATE activities SET visibility = 'unit' WHERE id = ?").run(late);

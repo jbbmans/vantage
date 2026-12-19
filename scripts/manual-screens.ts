@@ -260,7 +260,7 @@ try {
 
   // Chapter 9: the unit's casework in figures.
   await l.goto(`${base}/team/dashboard`);
-  await l.getByRole('tab', { name: 'Casework' }).click();
+  await l.getByRole('tab', { name: 'Documents' }).click();
   await l.waitForTimeout(500);
   await shot(l, 'unit-dashboard');
 

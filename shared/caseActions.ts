@@ -15,7 +15,7 @@ export const ACTION_KINDS = [
   { key: 'requisition_amendment', label: 'Requisition amendment', meaning: 'Amend or cancel the requisition that holds the commitment.' },
   { key: 'award_modification', label: 'Award modification', meaning: 'Modify the award, order or acceptance that holds the obligation.' },
   { key: 'document_correction', label: 'Document correction', meaning: 'Correct a receipt, the financial data or a travel document through the process that owns it.' },
-  { key: 'documentation', label: 'More supporting documentation', meaning: 'Obtain a document the case needs before it can be corrected or closed.' },
+  { key: 'documentation', label: 'More supporting documentation', meaning: 'Obtain the supporting document it needs before it can be corrected or closed.' },
   { key: 'coordination', label: 'Coordination with another office', meaning: 'Another office does the work: DFAS, contracting, the performing agency, the traveler or HQMC.' },
   { key: 'escalation', label: 'Escalation', meaning: 'Someone with the authority approves it or decides it.' },
 ] as const;

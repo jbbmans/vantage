@@ -28,7 +28,7 @@ export function AvailableWork({ holding }: { holding: boolean }) {
               ? <Button size="sm" disabled={moves.busy.has(r.id)} aria-label={`Claim ${r.reference || r.natural_key}`} onClick={() => { void moves.claim(r); }}><Hand className="h-3.5 w-3.5" aria-hidden />Claim</Button>
               : undefined} />
         ))}</ul>
-      ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its items appear here." />}
+      ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its documents appear here." />}
     </Panel>
   );
 }

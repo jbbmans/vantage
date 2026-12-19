@@ -5,20 +5,20 @@ export const MODULES: ManualChapter = {
   number: 5,
   title: 'Financial management modules',
   readers: EVERY_READER,
-  summary: 'The parts of Vantage built for financial management work: the queue of cases, tasks and projects, error reports, correspondence and the desk reference, and which of them a Unit Instance can turn off.',
+  summary: 'The parts of Vantage built for financial management work: the queue of documents, tasks and projects, error reports, correspondence and the desk reference, and which of them a Unit Instance can turn off.',
   sections: [
     {
       id: 'the-modules',
       title: 'The modules and what each holds',
       paragraphs: [
-        'The **Work** group of the menu holds the work a Financial Management Resource Analyst (FMRA) does each day. Each page keeps one kind of work, and each links to the others: a thread of correspondence links to the case it is about, and a finished task becomes an entry on your record.',
+        'The **Work** group of the menu holds the work a Financial Management Resource Analyst (FMRA) does each day. Each page keeps one kind of work, and each links to the others: a thread of correspondence links to the document it is about, and a finished task becomes an entry on your record.',
         'A Unit Instance can turn a module off for all its people. Its pages then leave the menu, and nothing kept in them is lost; turning the module on again brings them back as they were.',
       ],
       table: {
         caption: 'The financial management modules',
         columns: ['Group', 'Page', 'What it holds', 'Can be turned off'],
         rows: [
-          ['Work', 'Queue', 'Cases to claim and the cases you hold: unliquidated obligations (ULOs), unmatched transactions (UMTs) and the other conditions a financial report shows. Chapters 7 and 8 explain them.', 'No'],
+          ['Work', 'Queue', 'Documents to claim and the documents you hold: unliquidated obligations (ULOs), unmatched transactions (UMTs) and the other conditions a financial report shows. Chapters 7 and 8 explain them.', 'No'],
           ['Work', 'Tasks', 'Your to-dos and the ones assigned to you, each with a status, a priority and a due date.', 'No'],
           ['Work', 'Projects', 'Taskers and projects, with the tasks that roll up to each and how far along they are.', 'Yes'],
           ['Work', 'Error reports', 'Each report of a kind, such as a ULO report, filed as it stood on its day and compared with the one before.', 'Yes'],
@@ -39,7 +39,7 @@ export const MODULES: ManualChapter = {
           id: 'add-task',
           title: 'Add a task',
           purpose: 'Keep track of something you owe, or assign it to a member of your unit.',
-          when: 'You are given work that is not a case in the queue, such as a brief to build or a tasker to answer.',
+          when: 'You are given work that is not a document in the queue, such as a brief to build or a tasker to answer.',
           needs: ['A title that says what is owed, and the due date if there is one.', 'To assign it, the unit to share it with and the member who will do it.'],
           steps: [
             { text: 'Open **Work → Tasks** and select **New task**.' },
@@ -110,7 +110,7 @@ export const MODULES: ManualChapter = {
       id: 'correspondence',
       title: 'Correspondence',
       paragraphs: [
-        'Correspondence keeps the emails behind the work as threads: one thread for one conversation about one thing, with who it is with, its state, and the date a reply is owed. A thread is linked to the case or task it concerns once that exists. Each thread moves through these states.',
+        'Correspondence keeps the emails behind the work as threads: one thread for one conversation about one thing, with who it is with, its state, and the date a reply is owed. A thread is linked to the document or task it concerns once that exists. Each thread moves through these states.',
       ],
       table: {
         caption: 'The states of a thread',
@@ -151,7 +151,7 @@ export const MODULES: ManualChapter = {
       id: 'reference',
       title: 'The desk reference',
       paragraphs: [
-        '**Work → Reference** is the FMRA desk reference, marked as a training reference and not current policy. Its tabs cover the financial lifecycle, the purchase methods and the evidence each needs, open balances, holds, rejects and UMTs, the roles and authority involved, financial data, a glossary, and the reference’s sources and limits. Its **Diagnose** tab reads one document’s figures and opens the balance as a case; chapter 8 explains it.',
+        '**Work → Reference** is the FMRA desk reference, marked as a training reference and not current policy. Its tabs cover the financial lifecycle, the purchase methods and the evidence each needs, open balances, holds, rejects and UMTs, the roles and authority involved, financial data, a glossary, and the reference’s sources and limits. Its **Diagnose** tab reads one document’s figures and opens the balance as a document; chapter 8 explains it.',
       ],
       screen: 'reference',
       workflows: [

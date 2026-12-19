@@ -1,7 +1,7 @@
 import { groupFor, pageFor } from '@/config/nav';
 
 // A page about one thing (a case, an entry) is named for what it is, under its group, not "Vantage".
-const DETAIL_PAGES: Array<[RegExp, string]> = [[/^\/work\/items\/[^/]+/, 'Case'], [/^\/records\/[^/]+\/[^/]+/, 'Item'], [/^\/records\/[^/]+/, 'Entry'], [/^\/support\/[^/]+/, 'Request']];
+const DETAIL_PAGES: Array<[RegExp, string]> = [[/^\/work\/items\/[^/]+/, 'Document'], [/^\/records\/[^/]+\/[^/]+/, 'Item'], [/^\/records\/[^/]+/, 'Entry'], [/^\/support\/[^/]+/, 'Request']];
 
 export function placeOf(pathname: string): { title: string; detail: string; group?: string } {
   const page = pageFor(pathname);

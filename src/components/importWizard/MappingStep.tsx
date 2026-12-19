@@ -66,7 +66,7 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
         </table>
       </div>
       <p className="text-xs text-ink-3">Each field takes one column. Choosing a different column keeps the previous one with the source row. Only ignored columns are left out.</p>
-      <Field label="Put new rows under a procedure" hint="Optional. Each case is pinned to the procedure version current now, and you are recorded as having applied it.">
+      <Field label="Put new rows under a procedure" hint="Optional. Each document is pinned to the procedure version current now, and you are recorded as having applied it.">
         <Select value={procedure} onValueChange={setProcedure} options={PROCEDURE_OPTIONS} />
       </Field>
       {procedure !== 'none' && (
@@ -74,7 +74,7 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
           {procedure === 'auto'
             ? 'Rows whose commitment, obligation, delivered and paid figures show an open condition get that condition’s research procedure; rows whose text names a UMT, hold or reject get that one. Rows nothing fits stay plain work.'
             : `New rows follow ${PROCEDURES[procedure]?.title}.`}{' '}
-          Mapped figures enter each case labelled as coming from the sheet, so the research can cite them without retyping. The figures describe the sheet; they are never treated as proof of what caused a balance.
+          Mapped figures enter each document labelled as coming from the sheet, so the research can cite them without retyping. The figures describe the sheet; they are never treated as proof of what caused a balance.
         </p>
       )}
     </div>

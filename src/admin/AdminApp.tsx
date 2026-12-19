@@ -69,7 +69,7 @@ function sectionsFor(permissions: string[]): ConsoleSection[] {
       { path: 'metrics', label: 'Metrics', icon: BarChart3, title: 'Metrics', lede: 'The value types and categories every record is counted in.', render: () => <Sections.MetricsSettings />, hidden: !can('platform.settings') },
     ]),
     ...inCategory('Guidance', [
-      { path: 'guidance', label: 'Official guidance', icon: BookCheck, title: 'Official guidance', lede: 'Official policy and official system guidance the case diagnoser cites in every Unit Instance, ranked above a command’s SOP and the training reference.', render: () => <OfficialGuidance canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
+      { path: 'guidance', label: 'Official guidance', icon: BookCheck, title: 'Official guidance', lede: 'Official policy and official system guidance the document diagnoser cites in every Unit Instance, ranked above a command’s SOP and the training reference.', render: () => <OfficialGuidance canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
       { path: 'courses', label: 'Course sources', icon: GraduationCap, title: 'Approved course sources', lede: 'The authoritative sources whose published catalogs verify the course code, title, provider, hours and CEUs on a training. Vantage fetches no course list; anything a catalog does not list is kept as manual.', render: () => <CourseSources canEdit={can('platform.settings')} />, hidden: !can('platform.view') },
     ]),
     ...inCategory('Running the service', [

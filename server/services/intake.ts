@@ -334,9 +334,9 @@ const dueDateProblem = (value: string) => (isDayFirstDate(value)
 function columnWarnings(mapped: Record<'amount' | 'due_date' | 'quantity', { filled: number; unread: number; first: string }>): string[] {
   const all = (field: keyof typeof mapped) => mapped[field].filled >= 2 && mapped[field].unread === mapped[field].filled;
   const out: string[] = [];
-  if (all('due_date')) out.push(`None of the ${mapped.due_date.filled} due dates in this sheet could be read (the first is “${mapped.due_date.first.slice(0, 40)}”), so every case would come in with no due date. Vantage reads 12/30/2026, 2026-12-30, 30-Dec-2026 and December 30, 2026.`);
-  if (all('amount')) out.push(`None of the ${mapped.amount.filled} amounts in this sheet could be read (the first is “${mapped.amount.first.slice(0, 40)}”), so every case would come in with no amount. Vantage reads 1234.56, 1,234.56, (1,234.56), 1,234.56- and 1,234.56 CR.`);
-  if (all('quantity')) out.push(`None of the ${mapped.quantity.filled} quantities in this sheet could be read (the first is “${mapped.quantity.first.slice(0, 40)}”), so every case would come in with no quantity.`);
+  if (all('due_date')) out.push(`None of the ${mapped.due_date.filled} due dates in this sheet could be read (the first is “${mapped.due_date.first.slice(0, 40)}”), so every document would come in with no due date. Vantage reads 12/30/2026, 2026-12-30, 30-Dec-2026 and December 30, 2026.`);
+  if (all('amount')) out.push(`None of the ${mapped.amount.filled} amounts in this sheet could be read (the first is “${mapped.amount.first.slice(0, 40)}”), so every document would come in with no amount. Vantage reads 1234.56, 1,234.56, (1,234.56), 1,234.56- and 1,234.56 CR.`);
+  if (all('quantity')) out.push(`None of the ${mapped.quantity.filled} quantities in this sheet could be read (the first is “${mapped.quantity.first.slice(0, 40)}”), so every document would come in with no quantity.`);
   return out;
 }
 
@@ -491,7 +491,7 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
       rejections.push({
         source_row: row.source_row,
         value: row.natural_key.split(KEY_SEPARATOR).join(' / '),
-        reason: `A case from a different report already uses this identifier (“${String(match.title).slice(0, 80)}”), so it was left as it is. To bring both in, key this sheet by more than one column (the document number and its line, say), or import it privately.`,
+        reason: `A document from a different report already uses this identifier (“${String(match.title).slice(0, 80)}”), so it was left as it is. To bring both in, key this sheet by more than one column (the document number and its line, say), or import it privately.`,
       });
       continue;
     }
@@ -587,7 +587,7 @@ export function runImport(
     if ((e as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {
       const taken = ctx.db.prepare('SELECT 1 FROM work_items WHERE unit_id IS ? AND natural_key = ? AND deleted_at IS NULL');
       const keys = preview.will_insert.map((r) => r.natural_key).filter((k) => taken.get(plan.unit_id, k)).slice(0, 20);
-      throw conflict('Another case in this unit already uses some of these key values, so nothing was imported. Import privately, or ask whoever owns those cases.', 'import_key_conflict', { keys });
+      throw conflict('Another document in this unit already uses some of these key values, so nothing was imported. Import privately, or ask whoever owns those documents.', 'import_key_conflict', { keys });
     }
     throw e;
   }

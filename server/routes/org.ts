@@ -2,7 +2,7 @@ import { Router, json, type NextFunction, type Response } from 'express';
 import type { AppContext } from '../context.ts';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { HttpError, badRequest, forbidden, notFound, tooMany } from '../lib/errors.ts';
+import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { requireAuth, stepUpOnInstanceAuthority, assertSudo } from '../auth/middleware.ts';
 import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, visibleUserIds, detailUnitsFor, unitsWith, sameInstance, orgOfUnit, orgCan } from '../authz/scope.ts';
 import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, type RoleRow } from '../services/org.ts';
@@ -254,12 +254,55 @@ orgRouter.post('/units/:unitId/members', wrap((req, res) => {
     }
     return joining;
   })();
-  const revoked = invalidateUserSessions(ctx, user_id);
+  // Joining a unit only adds authority, and each request reads memberships afresh, so the person stays signed in (U8).
+  const revoked = 0;
   audit(ctx, { actor_id: req.user.id, action: 'add_member', entity: 'unit', entity_id: unitId, subject_id: user_id, unit_id: unitId, detail: `${role?.name || 'default role'}; sessions revoked: ${revoked}`, ip: clientIp(req) });
   // Told only when they join. Enrolling someone already in the unit (a retry, or two leaders at once) is not news. The
   // key is dated, so someone added again after a removal is told again.
-  if (joined) notify(ctx, user_id, { kind: 'unit', title: 'Added to a unit', message: `${req.user.first_name} ${req.user.last_name} added you to ${getUnit(ctx, unitId)?.name}. Sign in again to see it.`, actionUrl: '/', actorId: req.user.id, orgId: orgOfUnit(ctx, unitId), dedupeKey: `member:${unitId}:${user_id}:${now()}` });
+  if (joined) notify(ctx, user_id, { kind: 'unit', title: 'Added to a unit', message: `${req.user.first_name} ${req.user.last_name} added you to ${getUnit(ctx, unitId)?.name}. It is on your Today now.`, actionUrl: '/', actorId: req.user.id, orgId: orgOfUnit(ctx, unitId), dedupeKey: `member:${unitId}:${user_id}:${now()}` });
   res.status(201).json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
+}));
+
+/**
+ * A person who already has an account, named by their exact username, brought into the unit by a leader who may manage
+ * its members (owner's decision, 18 December 2026, U9). Two ways, the leader's choice:
+ * - invite: the person is sent the same invitation a link carries, in their notices, and joins when they accept it;
+ * - add: they are a member at once, with the role chosen, and told who added them and whom to ask to be removed.
+ * A join code still works as before. Either way the person stays signed in: joining only adds authority.
+ */
+orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
+  const ctx = req.ctx;
+  const unitId = String(req.params.unitId);
+  const scope = scopeFor(ctx, req.user, req);
+  // Who may ask is decided before what they asked is read, so a refusal says nothing about the body.
+  const unit = getUnit(ctx, unitId);
+  if (!unit) throw notFound('No such unit.');
+  if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot add members to that unit.');
+  stepUpOnInstanceAuthority(req, scope, [unitId]);
+  const { username, mode, role_id, billet } = parse(z.object({ username: z.string().trim().min(1).max(40), mode: z.enum(['invite', 'add']), role_id: z.string().max(120).nullish(), billet: z.string().max(80).nullish() }), req.body);
+  const target = ctx.db.prepare('SELECT id, first_name, last_name, email FROM users WHERE lower(username) = ? AND active = 1').get(username.toLowerCase()) as { id: string; first_name: string; last_name: string; email: string | null } | undefined;
+  if (!target) throw notFound('No active account has that username. Check it with the person, or send an invitation link instead.');
+  if (target.id === req.user.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
+  if (ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(target.id, unitId)) throw conflict(`${target.first_name} ${target.last_name} is already in ${unit.name}.`, 'already_member');
+  const role = role_id ? (ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(role_id) as RoleRow | undefined) : undefined;
+  // The role is one the leader may hand out; for an added member it is checked again once they are in the unit.
+  if (role_id) { if (!role || role.unit_id !== unitId) throw badRequest('No such role in this unit.'); assertMayGrantRole(ctx, req.user, scope, role, unitId); }
+  const leader = `${req.user.first_name} ${req.user.last_name}`;
+  if (mode === 'invite') {
+    const { token } = issueToken(ctx, 'invite', { email: target.email || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: role_id || null, billet: billet || null, first_name: target.first_name, last_name: target.last_name, rank_id: null } });
+    notify(ctx, target.id, { kind: 'unit', title: `Invitation to join ${unit.name}`, message: `${leader} invited you to ${unit.name}${role ? ` as ${role.name}` : ''}. Open it to accept or leave it; it lasts 7 days.`, actionUrl: `/invite?token=${encodeURIComponent(token)}`, actorId: req.user.id });
+    audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: 'in-app, to an existing account', ip: clientIp(req) });
+    res.status(201).json({ ok: true, mode, name: `${target.first_name} ${target.last_name}` });
+    return;
+  }
+  ctx.db.transaction(() => {
+    addMember(ctx, target.id, unitId, { invitedBy: req.user.id, primary: false, billet: billet || null, reason: 'enrolled' });
+    if (role_id) validateRoleGrant(ctx, req.user, scope, role, unitId, target.id);
+    if (role_id) ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, role_id) DO NOTHING').run(target.id, role_id, unitId, req.user.id, now());
+  })();
+  audit(ctx, { actor_id: req.user.id, action: 'add_member', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: `${role?.name || 'default role'}; added by username; sessions revoked: 0`, ip: clientIp(req) });
+  notify(ctx, target.id, { kind: 'unit', title: `Added to ${unit.name}`, message: `${leader} added you to ${unit.name}${role ? ` as ${role.name}` : ''}. If you did not expect this, ask ${leader} or the unit's Unit Manager to remove you.`, actionUrl: '/', actorId: req.user.id });
+  res.status(201).json({ ok: true, mode, name: `${target.first_name} ${target.last_name}` });
 }));
 
 // One membership and the Marine's personnel record in its Unit Instance: billet (from the catalogue or typed), primary
@@ -596,7 +639,10 @@ orgRouter.post('/team/:userId/roles', wrap((req, res) => {
   ctx.db.prepare(`INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)
                   ON CONFLICT(user_id, role_id) DO UPDATE SET granted_by = excluded.granted_by, expires_at = excluded.expires_at`)
     .run(userId, role_id, unit_id, req.user.id, now(), until ? until.toISOString() : null);
-  const revoked = invalidateUserSessions(ctx, userId);
+  // A role given adds authority, and each request reads the person's roles afresh (scopeFor), so it applies at once and
+  // they stay signed in (owner's decision, 18 December 2026, U8). A role taken away, ended or changed still ends their
+  // sessions (ADR-0035): there the danger is a session that keeps what it no longer has.
+  const revoked = 0;
   audit(ctx, { actor_id: req.user.id, action: 'grant_role', entity: 'role', entity_id: role_id, subject_id: userId, unit_id, detail: `${role!.name}${until ? ` until ${until.toISOString().slice(0, 10)}` : ''}; sessions revoked: ${revoked}`, ip: clientIp(req) });
   res.json({ ok: true, sessionsRevoked: revoked, expires_at: until ? until.toISOString() : null } satisfies RoleGranted);
 }));

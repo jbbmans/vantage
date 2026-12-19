@@ -281,12 +281,12 @@ function CaseHistories() {
   const toast = useToast();
   const [result, setResult] = useState<CaseSealCheck | null>(null); const [busy, setBusy] = useState(false);
   const check = async () => { setBusy(true); try { setResult((await withSudo(() => api.platformIntegrity())).cases); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
-  const anchor = async () => { try { const r = await withSudo(() => api.platformAnchorCases()); toast.success(`${r.cases} case ${r.cases === 1 ? 'history' : 'histories'} and the audit chain’s head written into the audit chain.`); } catch (e) { toast.error(api.errorText(e)); } };
+  const anchor = async () => { try { const r = await withSudo(() => api.platformAnchorCases()); toast.success(`${r.cases} document ${r.cases === 1 ? 'history' : 'histories'} and the audit chain’s head written into the audit chain.`); } catch (e) { toast.error(api.errorText(e)); } };
   return (
     <div className="mt-3 border-t border-line pt-3">
-      <p className="text-sm text-ink-2">Case histories</p>
+      <p className="text-sm text-ink-2">Document histories</p>
       {result && <p className="mt-1 text-sm"><Badge tone={result.ok ? 'good' : 'bad'}>{result.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{result.checked} checked{result.unsealed ? ` · ${result.unsealed} from before sealing` : ''}</span></p>}
-      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b) => <li key={b.work_item_id}><a className="link" href={`/work/items/${b.work_item_id}`}>Case {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
+      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b) => <li key={b.work_item_id}><a className="link" href={`/work/items/${b.work_item_id}`}>Document {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
       <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={check} loading={busy}><ShieldCheck className="h-3.5 w-3.5" />Check them</Button><Button size="sm" variant="ghost" onClick={anchor}>Anchor now</Button></div>
     </div>
   );

@@ -14,7 +14,7 @@ import { BULK_WORK_LIMIT, type BulkWorkInput, type BulkWorkResponse, type BulkWo
 const schema = z.object({
   action: z.enum(['claim', 'release', 'assign']),
   items: z.array(z.object({ id: z.string().min(1).max(64), version: z.number().int().min(1) })).min(1).max(BULK_WORK_LIMIT)
-    .refine((items) => new Set(items.map((item) => item.id)).size === items.length, 'Choose each case only once.'),
+    .refine((items) => new Set(items.map((item) => item.id)).size === items.length, 'Choose each document only once.'),
   to_user_id: z.string().min(1).max(64).optional(),
   note: z.string().trim().max(1000).optional(),
 });
@@ -70,7 +70,7 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
     t.ids.push(row.id);
     into.set(at, t);
   };
-  const cases = (n: number) => (n === 1 ? 'a case' : `${n} cases`);
+  const cases = (n: number) => (n === 1 ? 'a document' : `${n} documents`);
   const keyOf = (t: Summary) => `${t.who}:${t.orgId ?? 'none'}:${createHash('sha256').update([...t.ids].sort().join(',')).digest('hex').slice(0, 16)}`;
   const tell = () => {
     for (const t of handedTo.values()) {
@@ -122,7 +122,7 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
   } catch (error) {
     // Each case commits on its own, so the cases applied before an infrastructure error stay applied and their people are
     // told. A notice that then fails too must not replace the error that stopped the run.
-    try { tell(); } catch (noticeError) { console.error('Bulk work: telling the people whose cases changed failed too:', (noticeError as Error).message); }
+    try { tell(); } catch (noticeError) { console.error('Bulk work: telling the people whose documents changed failed too:', (noticeError as Error).message); }
     throw error;
   }
   tell();

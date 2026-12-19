@@ -38,8 +38,8 @@ const latest = (issue: boolean) => `
 
 /** The people who work the case give feedback on its diagnosis, on a unit's case: where it can help the next one. */
 export function mayGiveFeedback(scope: Scope, user: SessionUser, row: WorkItemRow): { ok: boolean; reason: string | null } {
-  if (!row.unit_id) return { ok: false, reason: 'Feedback on a diagnosis is kept for a unit’s cases.' };
-  if (!mayAct(scope, user, row) && !can(scope, PERMISSIONS.EDIT_WORK, row.unit_id)) return { ok: false, reason: 'The people who work this case give feedback on its diagnosis.' };
+  if (!row.unit_id) return { ok: false, reason: 'Feedback on a diagnosis is kept for a unit’s documents.' };
+  if (!mayAct(scope, user, row) && !can(scope, PERMISSIONS.EDIT_WORK, row.unit_id)) return { ok: false, reason: 'The people who work this document give feedback on its diagnosis.' };
   return { ok: true, reason: null };
 }
 
@@ -61,13 +61,13 @@ export function recordFeedback(ctx: AppContext, user: SessionUser, scope: Scope,
   if (!verdict) throw badRequest('Say whether the recommendation was accepted, rejected or corrected.', { fieldErrors: { verdict: 'Required.' } });
   const section = diagnosis.sections.find((s) => s.key !== 'issue_type' && s.statements.some((st) => st.key === input.key));
   const statement = section?.statements.find((st) => st.key === input.key);
-  if (!section || !statement) throw conflict('That recommendation is not in this case’s diagnosis now. Open the case again to see it as it stands.', 'stale_recommendation');
-  if (!diagnosis.issue.key) throw badRequest('Feedback is given once the case has an issue type.');
+  if (!section || !statement) throw conflict('That recommendation is not in this case’s diagnosis now. Open the document again to see it as it stands.', 'stale_recommendation');
+  if (!diagnosis.issue.key) throw badRequest('Feedback is given once the document has an issue type.');
   const note = verdict === 'accepted' ? null : clean(input.note);
   if (verdict === 'corrected' && !note) throw badRequest('Write what it should have said.', { fieldErrors: { note: 'Required.' } });
   if (note && note.length > 1000) throw badRequest('Keep it to 1,000 characters.', { fieldErrors: { note: 'Too long.' } });
   const orgId = orgOfUnit(ctx, row.unit_id!);
-  if (!orgId) throw badRequest('This case’s unit is not in a Unit Instance.');
+  if (!orgId) throw badRequest('This document’s unit is not in a Unit Instance.');
   // Later than the person's last word on this recommendation, so the latest is one row (idx_diagnosis_feedback_latest).
   const last = (ctx.db.prepare('SELECT MAX(recorded_at) AS at FROM diagnosis_feedback WHERE work_item_id = ? AND rec_key = ? AND recorded_by = ?')
     .get(row.id, statement.key, user.id) as { at: string | null }).at;
@@ -106,7 +106,7 @@ export function feedbackSignals(ctx: AppContext, user: SessionUser, scope: Scope
     const signal = byKey.get(r.rec_key) ?? { key: r.rec_key, accepted: 0, rejected: 0, corrected: 0, corrections: [] };
     signal[r.verdict] += 1;
     const w = r.verdict === 'corrected' && r.note && signal.corrections.length < 5 ? open(r.work_item_id) : null;
-    if (w) signal.corrections.push({ text: r.note!, citation: `Feedback on case ${w.reference || w.title}, ${zonedDay(zone, 0, new Date(r.recorded_at))}`.slice(0, 300), case_id: w.id });
+    if (w) signal.corrections.push({ text: r.note!, citation: `Feedback on document ${w.reference || w.title}, ${zonedDay(zone, 0, new Date(r.recorded_at))}`.slice(0, 300), case_id: w.id });
     byKey.set(r.rec_key, signal);
   }
   return [...byKey.values()];

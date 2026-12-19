@@ -317,7 +317,7 @@ function fromOf(input: DiagnosisInput, e: CaseEvent): string {
 
 const isClosed = (input: DiagnosisInput) => input.item.stage === 'resolved' || input.item.stage === 'not_applicable';
 
-const importedFrom = (input: DiagnosisInput) => (input.item.filename ? `Imported from ${input.item.filename}${input.item.source_row ? `, row ${input.item.source_row}` : ''}` : 'Entered with the case');
+const importedFrom = (input: DiagnosisInput) => (input.item.filename ? `Imported from ${input.item.filename}${input.item.source_row ? `, row ${input.item.source_row}` : ''}` : 'Entered with the document');
 
 function read(input: DiagnosisInput): Reading {
   const events = standing(input.events.map((e, i) => ({ ...e, seq: e.seq ?? i })));
@@ -596,7 +596,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         if (d && d.body.choice !== 'refer_for_review') action.push(fact(`${step.title}: ${choice?.label || d.body.choice}.`, fromOf(input, d), { detail: d.body.rationale || null, evidence: [d.id] }));
         else action.push(decide(`${step.title}.`, d ? `Referred for review${d.body.rationale ? `: ${d.body.rationale}` : '.'}` : step.help.what, { evidence: d ? [d.id] : [] }));
         if (d && rule?.ok && !rule.allowed.includes(String(d.body.choice))) {
-          action.push(decide(`${step.title} again.`, 'The figures on the case no longer support the decision recorded.', { evidence: [d.id] }));
+          action.push(decide(`${step.title} again.`, 'The figures on the document no longer support the decision recorded.', { evidence: [d.id] }));
         }
       }
     }
@@ -689,9 +689,9 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   }
   for (const rep of input.reports || []) {
     if (!rep.on_latest && rep.listed_as_of) {
-      verification.push(derived(`Not on the latest ${reportName(rep.report)} (as of ${rep.latest_as_of}). The one as of ${rep.listed_as_of} listed it.`, 'Compared the filed reports by the case’s identifier.', null, { detail: 'A lead, not proof it cleared: a report can leave a row out for other reasons. Verify in the system of record.' }));
+      verification.push(derived(`Not on the latest ${reportName(rep.report)} (as of ${rep.latest_as_of}). The one as of ${rep.listed_as_of} listed it.`, 'Compared the filed reports by the document’s identifier.', null, { detail: 'A lead, not proof it cleared: a report can leave a row out for other reasons. Verify in the system of record.' }));
     } else if (rep.on_latest && !rep.closed) {
-      verification.push(derived(`Still open on the latest ${reportName(rep.report)} (as of ${rep.latest_as_of}).`, 'Read the filed report’s status for the case’s identifier.'));
+      verification.push(derived(`Still open on the latest ${reportName(rep.report)} (as of ${rep.latest_as_of}).`, 'Read the filed report’s status for the document’s identifier.'));
     }
   }
   addGuidance(r, 'verification', verification);
@@ -703,31 +703,31 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
       if (checkStep && applies(checkStep) === false) continue;
       const v = latestVerification(r.events, check.check);
       if (v?.body.result === 'verified') resolution.push(fact(`Met: ${lower(check.label)}.`, fromOf(input, v), { evidence: [v.id] }));
-      else if (!met) resolution.push(rec(`Resolve when: ${lower(check.label)}.`, procBasis(), { detail: r.trusted ? 'Vantage refuses to resolve the case before one of these is verified.' : null }));
+      else if (!met) resolution.push(rec(`Resolve when: ${lower(check.label)}.`, procBasis(), { detail: r.trusted ? 'Vantage refuses to resolve the document before one of these is verified.' : null }));
     }
     // What the procedure needs verified besides the outcome itself: each is met or still asked for, never assumed.
     for (const need of plan.resolveNeeds ?? []) {
       const v = latestVerification(r.events, need.check);
       const needStep = plan.steps.find((x) => x.kind === 'verification' && x.check === need.check);
       if (v?.body.result === 'verified') resolution.push(fact(`Met: ${lower(need.label)}.`, fromOf(input, v), { evidence: [v.id] }));
-      else resolution.push(rec(`Resolve only when, as well: ${lower(need.label)}.`, procBasis(needStep), { detail: r.trusted ? 'Vantage refuses to resolve the case until this is verified too.' : null }));
+      else resolution.push(rec(`Resolve only when, as well: ${lower(need.label)}.`, procBasis(needStep), { detail: r.trusted ? 'Vantage refuses to resolve the document until this is verified too.' : null }));
     }
     if (r.issue === 'umt' || r.issue === 'umt_2way') resolution.push(rec(`Done means: ${UMT_COMPLETION.join(' ')}`, fmrac(citeText(UMT.cite)), { detail: 'Editorial completion criteria drawn from the reference.' }));
   }
   const resolved = input.item.stage === 'resolved' ? [...r.events].reverse().find((e) => e.kind === 'resolved') : null;
   if (resolved) {
-    resolution.push(fact('The case is resolved.', fromOf(input, resolved), { evidence: [resolved.id] }));
+    resolution.push(fact('The document is resolved.', fromOf(input, resolved), { evidence: [resolved.id] }));
     // Said wherever the resolution is: the same person verified the outcome and closed the case.
     if (selfResolved(plan, r.events)?.self) {
-      resolution.push(derived('The person who verified the outcome also resolved the case. No second person checked it.', 'Compared who recorded the verified result with who resolved the case.', null, { evidence: [resolved.id] }));
+      resolution.push(derived('The person who verified the outcome also resolved the document. No second person checked it.', 'Compared who recorded the verified result with who resolved the document.', null, { evidence: [resolved.id] }));
     }
   } else if (input.item.stage === 'resolved') {
     // Closed without Vantage's resolution step: it came in closed, or was closed some other way. It is not asked to be
     // resolved again, and it is never shown as a verified resolution.
     const closedBy = [...r.events].reverse().find((e) => e.kind === 'stage_changed' && e.body.to === 'resolved');
-    resolution.push(fact('The case is marked resolved.', closedBy ? fromOf(input, closedBy) : `${importedFrom(input)}, which marked it resolved`, { evidence: closedBy ? [closedBy.id] : [] }));
+    resolution.push(fact('The document is marked resolved.', closedBy ? fromOf(input, closedBy) : `${importedFrom(input)}, which marked it resolved`, { evidence: closedBy ? [closedBy.id] : [] }));
     resolution.push(unknown('Whether its resolution was verified.', 'No resolution is recorded in Vantage, so nothing here shows what closed it or how it was checked. Confirm it in the system of record before relying on it.'));
-  } else if (input.item.stage !== 'not_applicable') resolution.push(decide('Resolve the case.', 'A person resolves it, on the evidence. Vantage does not resolve a case on its own.'));
+  } else if (input.item.stage !== 'not_applicable') resolution.push(decide('Resolve the document.', 'A person resolves it, on the evidence. Vantage does not resolve a document on its own.'));
   addGuidance(r, 'resolution_criteria', resolution);
 
   applyFeedback(s, input.feedback || []);
@@ -741,9 +741,9 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   }));
   const info = issueType(r.issue);
   const limits = [
-    'Vantage’s rules read this case; they do not decide it. A recommendation is only as strong as the source shown beside it.',
+    'Vantage’s rules read this document; they do not decide it. A recommendation is only as strong as the source shown beside it.',
     ...(r.guidance.some((g) => g.authority === 'official_policy' || g.authority === 'official_system_guidance') ? [] : ['No official policy or system guidance is on file for this issue. The FMRAC is a training reference, not current policy.']),
-    ...(r.how === 'words' ? ['The issue type is a lead from the words on the case. Nothing else here is built on it until a person confirms it or applies the procedure that fits.'] : []),
+    ...(r.how === 'words' ? ['The issue type is a lead from the words on the document. Nothing else here is built on it until a person confirms it or applies the procedure that fits.'] : []),
     ...(plan ? plan.limitations : []),
     'No AI wrote this diagnosis.',
   ];
@@ -808,7 +808,7 @@ function downstreamSection(r: Reading, out: Statement[], correction: ProcedureSt
     out.push(rec(ABNORMAL.consequence, fmrac(ABNORMAL_CITE), { detail: ABNORMAL.definition }));
   }
   if (correction.some((step) => ['requisition_amendment', 'award_modification', 'document_correction'].includes(STEP_ACTION[step.key].kind))) {
-    out.push(unknown('What else the correction reaches.', 'Only this line of the document is on the case. Read the document’s other lines, and the funds on this one, in the system of record before the correction is submitted.'));
+    out.push(unknown('What else the correction reaches.', 'Only this line is on the document. Read the document’s other lines, and the funds on this one, in the system of record before the correction is submitted.'));
   }
 }
 
@@ -834,14 +834,14 @@ function confidenceOf(r: Reading, plan: Procedure | null, decided: CauseOption |
   const reasons: string[] = [];
   const picked = r.appliedEvent?.body.picked as string | undefined;
   let issue = 0;
-  if (!r.issue) reasons.push('Nothing on the case names the issue yet.');
-  else if (r.how === 'words') reasons.push('Only the words on the case suggest the issue type: a lead, not a reading.');
+  if (!r.issue) reasons.push('Nothing on the document names the issue yet.');
+  else if (r.how === 'words') reasons.push('Only the words on the document suggest the issue type: a lead, not a reading.');
   else if (r.how === 'figures') { issue = 1; reasons.push('The lifecycle figures show the condition. No procedure is applied yet.'); }
   else if (r.how === 'error_label') { issue = 2; reasons.push(`The report names the error exactly: “${r.label!.label}”.`); }
   else {
     issue = 2;
-    reasons.push(r.wordPick ? 'The import picked the procedure from the words, and the case’s error text or figures agree.'
-      : picked === 'figures' ? 'The import put the case under its procedure from the row’s figures.' : 'A person put the case under its procedure.');
+    reasons.push(r.wordPick ? 'The import picked the procedure from the words, and the document’s error text or figures agree.'
+      : picked === 'figures' ? 'The import put the document under its procedure from the row’s figures.' : 'A person put the document under its procedure.');
   }
   let cause = 0;
   if (plan && !r.causeStep) cause = 2;
@@ -885,7 +885,7 @@ function applyFeedback(s: Record<SectionKey, Statement[]>, signals: FeedbackSign
       if (!f) continue;
       st.feedback = { accepted: f.accepted, rejected: f.rejected, corrected: f.corrected };
       for (const c of f.corrections.slice(0, 2)) {
-        added.push(rec(`On an earlier case like this one, a person corrected it to: “${c.text}”`, basisOf('case_feedback', c.citation, { case_id: c.case_id }), { detail: `What it corrected: “${st.text.length > 160 ? `${st.text.slice(0, 157)}…` : st.text}”` }));
+        added.push(rec(`On an earlier document like this one, a person corrected it to: “${c.text}”`, basisOf('case_feedback', c.citation, { case_id: c.case_id }), { detail: `What it corrected: “${st.text.length > 160 ? `${st.text.slice(0, 157)}…` : st.text}”` }));
       }
     }
     s[section.key].push(...added);
@@ -927,7 +927,7 @@ function addGuidance(r: Reading, section: GuidanceSection, out: Statement[]) {
     if (g.authority === 'historical_case') {
       const causeLabel = g.cause ? r.causeStep?.decision?.choices.find((c) => c.key === g.cause)?.label || g.cause.replace(/_/g, ' ') : null;
       const which = g.case ? ` (“${g.case.title}”)` : '';
-      out.push(rec(`A validated past case${which}${causeLabel ? ` had cause “${lower(causeLabel)}”` : ''}: ${g.text}`, basisOf('historical_case', g.citation, { guidance_id: g.id, case_id: g.case?.id ?? null })));
+      out.push(rec(`A validated past document${which}${causeLabel ? ` had cause “${lower(causeLabel)}”` : ''}: ${g.text}`, basisOf('historical_case', g.citation, { guidance_id: g.id, case_id: g.case?.id ?? null })));
       continue;
     }
     out.push(rec(g.text, basisOf(g.authority, g.citation, { guidance_id: g.id, approved_by: g.approved_by ?? null }), { detail: g.enterprise ? 'On file for the whole service.' : null }));
@@ -938,7 +938,7 @@ function issueSection(r: Reading, out: Statement[]) {
   const { input } = r;
   // A closed case takes no procedure until it is reopened, so it is not asked for one.
   const closed = isClosed(input);
-  out.push(fact(`The case reads “${input.item.title}”${input.item.reference ? `, reference ${input.item.reference}` : ''}.`, importedFrom(input)));
+  out.push(fact(`The document reads “${input.item.title}”${input.item.reference ? `, reference ${input.item.reference}` : ''}.`, importedFrom(input)));
   for (const rep of input.reports || []) {
     if (!rep.listed_as_of) continue;
     const bits = [rep.status ? `status ${rep.status}` : null, rep.amount_cents != null ? formatCents(rep.amount_cents) : null, rep.age_days != null ? `${rep.age_days} days old` : null].filter(Boolean);
@@ -954,7 +954,7 @@ function issueSection(r: Reading, out: Statement[]) {
       : appliedEvent.body.confirms ? `Confirmed by ${who || 'Vantage'} on ${when}`
         : picked ? `Applied by the import${who ? ` ${who} ran` : ''} on ${when}, ${picked === 'words' ? 'from the words on the row alone' : picked === 'figures' ? 'from the row’s figures' : 'as the import was told to'}`
           : who ? `Applied by ${who} on ${when}` : `Applied by the import on ${when}`;
-    out.push(fact(`The case follows “${r.applied.title}” v${r.applied.version}.`, from, { evidence: appliedEvent ? [appliedEvent.id] : [] }));
+    out.push(fact(`The document follows “${r.applied.title}” v${r.applied.version}.`, from, { evidence: appliedEvent ? [appliedEvent.id] : [] }));
   }
   if (r.label) {
     const text = r.label.issue === 'umt_2way'
@@ -974,19 +974,19 @@ function issueSection(r: Reading, out: Statement[]) {
     const conflicts: string[] = [];
     if (r.label && family(r.label.issue) !== family(appliedIssue)) conflicts.push(`the report’s error text names a ${issueType(r.label.issue)!.short} error`);
     if (isNormal(appliedIssue) && r.balance && !r.balance.findings.some((f) => f.condition === appliedIssue)) conflicts.push(r.balance.complete ? 'the figures show nothing open' : `the figures show ${listText(r.balance.findings.map((f) => f.abbr).concat(r.balance.anomalies.map((a) => lower(a.title))))}`);
-    if (conflicts.length) out.push(decide('Confirm the issue type.', `The case follows the ${issueType(appliedIssue)!.short} procedure, but ${listText(conflicts)}.`));
+    if (conflicts.length) out.push(decide('Confirm the issue type.', `The document follows the ${issueType(appliedIssue)!.short} procedure, but ${listText(conflicts)}.`));
     else if (r.wordPick && !r.trusted) {
-      if (r.lead?.issue === appliedIssue) out.push(rec(`It may be this: ${lower(issueType(appliedIssue)!.label)}. ${r.lead.why}`, basisOf('vantage_inference', null), { detail: 'Read from the words on the case only. Confirm it against the report before relying on it.' }));
-      if (!closed) out.push(decide('Confirm the issue type.', 'The import chose this procedure from the words on the row alone. Nothing else on the case confirms it yet: confirm it, or apply the procedure that fits.'));
+      if (r.lead?.issue === appliedIssue) out.push(rec(`It may be this: ${lower(issueType(appliedIssue)!.label)}. ${r.lead.why}`, basisOf('vantage_inference', null), { detail: 'Read from the words on the document only. Confirm it against the report before relying on it.' }));
+      if (!closed) out.push(decide('Confirm the issue type.', 'The import chose this procedure from the words on the row alone. Nothing else on the document confirms it yet: confirm it, or apply the procedure that fits.'));
     }
   } else if (r.issue) {
     if (r.how === 'words' && r.lead) {
-      out.push(rec(`It may be this: ${lower(issueType(r.lead.issue)!.label)}. ${r.lead.why}`, basisOf('vantage_inference', null), { detail: 'Read from the words on the case only. Confirm it against the report before relying on it.' }));
+      out.push(rec(`It may be this: ${lower(issueType(r.lead.issue)!.label)}. ${r.lead.why}`, basisOf('vantage_inference', null), { detail: 'Read from the words on the document only. Confirm it against the report before relying on it.' }));
     }
     const info = issueType(r.issue)!;
     if (!closed) out.push(decide(`Apply a procedure: “${PROCEDURES[info.procedure]?.title || info.label}”, or the one that fits.`, 'Applying it confirms the issue type and lets Vantage track each step.'));
   } else {
-    out.push(unknown('The issue type.', 'Nothing on the case names an error the reference knows, and no lifecycle figures are recorded.'));
+    out.push(unknown('The issue type.', 'Nothing on the document names an error the reference knows, and no lifecycle figures are recorded.'));
     if (!closed) out.push(decide('Decide what kind of issue this is, and apply the procedure that fits.'));
   }
 }

@@ -35,7 +35,7 @@ test('selected work is previewed, then claimed from the keyboard', async ({ page
   // The Preview button is gone, so focus lands on what the preview found rather than on the dialog box.
   await expect(summary).toBeFocused();
   expect(await claimedBy(page, item.id)).toBeNull();
-  const apply = dialog.getByRole('button', { name: 'Apply to 1 case' });
+  const apply = dialog.getByRole('button', { name: 'Apply to 1 document' });
   await expect(apply).toBeEnabled();
   for (let i = 0; i < 6 && !(await apply.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');
   await expect(apply).toBeFocused();
@@ -68,7 +68,7 @@ test.describe('on a touch phone', () => {
     expect(await claimedBy(page, item.id)).toBeNull();
     await expect(dialog.getByText(/ applied · /)).toHaveCount(0);
     // Once the preview has been on screen for a moment, a tap on Apply goes through.
-    const apply = dialog.getByRole('button', { name: 'Apply to 1 case' });
+    const apply = dialog.getByRole('button', { name: 'Apply to 1 document' });
     await expect(apply).toBeEnabled();
     // A double tap on Apply: the second tap lands where Close now is, and must not close the results unread.
     const at = (await apply.boundingBox())!;
@@ -91,7 +91,7 @@ test('a case changed after preview is refused and remains selected for review', 
   await dialog.getByRole('button', { name: 'Preview changes' }).click();
   await expect(dialog.getByText('1 ready · 0 cannot be changed')).toBeVisible();
   await page.request.post(`/api/work/items/${item.id}/claim`, { headers: H, data: { version: item.version } });
-  await dialog.getByRole('button', { name: 'Apply to 1 case' }).click();
+  await dialog.getByRole('button', { name: 'Apply to 1 document' }).click();
   await expect(dialog.getByText('0 applied · 1 not changed')).toBeVisible();
   await expect(dialog.getByText(/changed since selection/i)).toBeVisible();
   await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
@@ -111,7 +111,7 @@ test('only the cases that passed preview are sent, and the refused one stays sel
   page.on('request', (req) => { if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/work/bulk') sent.push(req.postDataJSON()); });
   await dialog.getByRole('button', { name: 'Preview changes' }).click();
   await expect(dialog.getByText('1 ready · 1 cannot be changed')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Apply to 1 case' }).click();
+  await dialog.getByRole('button', { name: 'Apply to 1 document' }).click();
   await expect(dialog.getByText('1 applied · 1 not changed')).toBeVisible();
   await expect(dialog.getByText('You already hold this work.')).toBeVisible();
   expect(sent).toHaveLength(1);

@@ -63,3 +63,26 @@ test('signing out empties the queue on this device, so the next person cannot re
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   expect(await queued()).toBe(0);
 });
+
+test('while a deploy restarts the service, a page shows Vantage being updated instead of the host error, and reopens once it is back', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // The worker is in control and has kept the page, as for anyone who has opened Vantage before.
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(async () => Boolean(await caches.match('/updating.html'))), { timeout: 15_000 }).toBe(true);
+
+  // The host's answer while the service restarts: a bare 502 page for every request (the test server's switch).
+  const restarting = (on: boolean) => request.get(`/api/__test/restarting?${on ? 'on' : 'off'}=${on ? 'on' : 'off'}`);
+  await restarting(true);
+  try {
+    await page.goto('/work/queue');
+    await expect(page.getByRole('heading', { name: 'Vantage is being updated' })).toBeVisible();
+    await expect(page.getByText('Bad Gateway')).toHaveCount(0);
+    await expect(page.getByRole('status')).toContainText(/Not back yet|Checking now/);
+  } finally { await restarting(false); }
+
+  // Back: the page notices on its own and opens the address that was asked for.
+  await page.getByRole('button', { name: 'Try now' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Queue' })).toBeVisible({ timeout: 15_000 });
+});

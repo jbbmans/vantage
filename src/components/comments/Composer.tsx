@@ -79,7 +79,7 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
   const where = privateNow && between
     ? `What you say here now stays between you and ${between}.`
     : host.kind === 'work'
-      ? 'Only people who can already open this case can be asked.'
+      ? 'Only people who can already open this document can be asked.'
       : asking ? 'Only people who can already see this record can be asked. They are told you asked.' : 'A remark is only visible to whoever can already see this record.';
   const SendIcon = asking ? Send : MessageSquare;
 

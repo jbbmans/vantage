@@ -91,16 +91,16 @@ test('whoever held open work that was deleted is told once, and not left with th
   const before = told(mills.id, /deleted/).length;
   ok(await post(op.token, '/api/work/items/delete', { ids }));
   const news = told(mills.id, /deleted/).slice(before);
-  assert.deepEqual(news.map((n) => n.title), ['Evan Bolger deleted 3 cases you held']);
+  assert.deepEqual(news.map((n) => n.title), ['Evan Bolger deleted 3 documents you held']);
   assert.equal(news[0].kind, 'work_moved');
-  assert.equal(news[0].entity_id, null, 'it names no case: a deleted case cannot be opened');
+  assert.equal(news[0].entity_id, null, 'it names no case: a deleted document cannot be opened');
 
   // Two of the three come back: the news still stands for the third.
   ok(await post(op.token, '/api/work/items/restore', { ids: ids.slice(0, 2) }));
-  assert.equal(told(mills.id, /deleted 3 cases/).length, 1);
+  assert.equal(told(mills.id, /deleted 3 documents/).length, 1);
   // The last one back, and the news they had not read is gone.
   ok(await post(op.token, '/api/work/items/restore', { ids: ids.slice(2) }));
-  assert.equal(told(mills.id, /deleted 3 cases/).length, 0);
+  assert.equal(told(mills.id, /deleted 3 documents/).length, 0);
   assert.equal(told(mills.id, /restored/).length, 0, 'nobody is told about what they never heard went');
   for (const id of ids) assert.equal(item(id).claimed_by, mills.id, 'each is back in the same hands');
 });
@@ -108,7 +108,7 @@ test('whoever held open work that was deleted is told once, and not left with th
 test('a holder who had read that their work was deleted is told when it is back', async () => {
   const id = await unitCase(mills);
   ok(await post(op.token, '/api/work/items/delete', { ids: [id] }));
-  const news = told(mills.id, /deleted a case you held/);
+  const news = told(mills.id, /deleted a document you held/);
   assert.equal(news.length, 1);
   app.ctx.db.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(new Date().toISOString(), news[0].id);
   ok(await post(op.token, `/api/work/items/${id}/restore`));
@@ -128,7 +128,7 @@ test('nobody is told about their own deletion, or about closed work that went', 
   const leaderBefore = notices(op.id).length;
   ok(await post(op.token, '/api/work/items/delete', { ids: [mine, own] }));
   assert.equal(notices(op.id).length, leaderBefore);
-  assert.equal(told(mills.id, /deleted a case you held/).length >= 1, true);
+  assert.equal(told(mills.id, /deleted a document you held/).length >= 1, true);
 });
 
 test('Clear queue says what it would take before it takes it: how many, how many closed, and whose open work', async () => {
@@ -155,8 +155,8 @@ test('Clear queue says what it would take before it takes it: how many, how many
   // And it is what clearing then takes.
   const cleared = ok(await post(op.token, '/api/work/items/delete', { all: true })) as { deleted: string[] };
   assert.deepEqual([...cleared.deleted].sort(), [...held, satos, unheld, done].sort());
-  assert.equal(told(mills.id, /deleted 2 cases you held/).length, 1);
-  assert.equal(told(sato.id, /deleted a case you held/).length, 1);
+  assert.equal(told(mills.id, /deleted 2 documents you held/).length, 1);
+  assert.equal(told(sato.id, /deleted a document you held/).length, 1);
   assert.equal((await get(sato.token, '/api/work/clearable')).status, 200);
 });
 
@@ -197,7 +197,7 @@ test('a reopening that is not an undo, or is somebody else’s, or goes to anoth
   ok(await stage(op.token, elsewhere, { stage: 'resolved' }));
   const other = from === 'researching' ? 'ready_for_action' : 'researching';
   ok(await stage(op.token, elsewhere, { stage: other, undo: true }));
-  assert.equal(request(q3.id).state, 'closed', 'an undo goes back to where the case was');
+  assert.equal(request(q3.id).state, 'closed', 'an undo goes back to where the document was');
 });
 
 test('the Undo of a close is for moments after it: later, the reopening is a plain one', async (t) => {
@@ -209,7 +209,7 @@ test('the Undo of a close is for moments after it: later, the reopening is a pla
   try {
     ok(await stage(op.token, id, { stage: from, undo: true }));
   } finally { t.mock.timers.reset(); }
-  assert.equal(item(id).stage, from, 'the case is reopened all the same');
+  assert.equal(item(id).stage, from, 'the document is reopened all the same');
   assert.equal(request(question.id).state, 'closed');
 });
 

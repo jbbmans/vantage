@@ -36,7 +36,7 @@ export const HELP: HelpSection[] = [
         q: 'What should I do in my first week?',
         a: [
           'Log one thing a day, at the end of the day, for five days. Press N from anywhere and write a sentence.',
-          'At the end of the week open Reports & Analytics → Analysis and look at what it produced. That tells you whether your entries carry numbers and outcomes, which is the only thing that matters about them.',
+          'At the end of the week open Evaluations & Reports → Analysis and look at what it produced. That tells you whether your entries carry numbers and outcomes, which is the only thing that matters about them.',
           'To learn one part of Vantage at a time, take its tutorial: Help → Field guide lists them under Tutorials, starting with Getting started.',
           'Do not try to backfill six months of history first. It is the fastest way to give up, and reconstructed entries are the weakest ones you will have.',
         ],
@@ -46,7 +46,7 @@ export const HELP: HelpSection[] = [
         id: 'tutorials',
         q: 'Is there a tutorial?',
         a: [
-          'One for each task, and each takes a few minutes: getting started, logging work, personnel, import and export, error reports, case diagnosis, duty, training, certificates, counselings, reports and analytics. You see only the ones for what you may do.',
+          'One for each task, and each takes a few minutes: getting started, logging work, personnel, import and export, error reports, document diagnosis, duty, training, certificates, counselings, reports and analytics. You see only the ones for what you may do.',
           'A page that has one names it under its title, and Tutorials, near the top of this guide, lists them all. A tutorial opens beside the page rather than over it and takes you to the screens it is about, so you do the task as you read it; Show me points at each control.',
           'Turn the line under page titles off in Settings → Appearance. Search (⌘K) still finds every tutorial by name.',
         ],
@@ -157,7 +157,7 @@ export const HELP: HelpSection[] = [
         id: 'workbook',
         q: 'How do I bring a workbook in?',
         a: [
-          'Work → Queue → Import work brings taskers and cases into the queue and walks you through it. The file is quarantined and read, never executed: no macros, no external links, cached values only. Your original file is never modified. A workbook of your own records, such as awards, training or duty, goes through Import records in Settings → Your data instead.',
+          'Work → Queue → Import work brings taskers and documents into the queue and walks you through it. The file is quarantined and read, never executed: no macros, no external links, cached values only. Your original file is never modified. A workbook of your own records, such as awards, training or duty, goes through Import records in Settings → Your data instead.',
           'You see exactly what would be written before anything is written. Nothing lands until you say so.',
         ],
         also: ['excel', 'xlsx', 'spreadsheet', 'import'],
@@ -184,16 +184,16 @@ export const HELP: HelpSection[] = [
         q: 'How do I compare this week’s ULO report with last week’s?',
         a: [
           'Work → Error reports, if you read the unit’s shared records. File a report files the ULO, OCMT, UMT or another kind of report as it stood on its day, and the next one of its kind is compared with it: what is new, still open, reopened or resolved.',
-          'Every figure opens the rows it counts, each with the file and row it came from. Filing a report never creates or changes a case; where the unit imported the same report into its queue, a row leads to its case.',
+          'Every figure opens the rows it counts, each with the file and row it came from. Filing a report never creates or changes a document; where the unit imported the same report into its queue, a row leads to its document.',
         ],
         also: ['ulo', 'ocmt', 'umt', 'error report', 'compare', 'unliquidated'],
       },
       {
         id: 'case-diagnosis',
-        q: 'How does Vantage diagnose a case, and can I trust it?',
+        q: 'How does Vantage diagnose a document, and can I trust it?',
         a: [
-          'By rules, from what is on the case and on file; no AI writes it. Each statement says how it is known: a known fact, a derived value, a recommendation, an unknown, or a decision a person must make.',
-          'A recommendation names its source, and sources are weighed in order: official policy first, then official system guidance, an approved command SOP (which binds its own command only), a validated SME workflow, the FMRAC training reference, a validated historical case, an SME walkthrough not yet validated, and inference last. Work → Reference reads a balance and opens it as a case under the procedure that fits.',
+          'By rules, from what is on the document and on file; no AI writes it. Each statement says how it is known: a known fact, a derived value, a recommendation, an unknown, or a decision a person must make.',
+          'A recommendation names its source, and sources are weighed in order: official policy first, then official system guidance, an approved command SOP (which binds its own command only), a validated SME workflow, the FMRAC training reference, a validated historical document, an SME walkthrough not yet validated, and inference last. Work → Reference reads a balance and opens it as a document under the procedure that fits.',
         ],
         also: ['diagnosis', 'diagnoser', 'provenance', 'sop', 'policy', 'recommendation', 'fmra', 'balance'],
       },
@@ -201,8 +201,8 @@ export const HELP: HelpSection[] = [
         id: 'claim',
         q: 'What does claiming a row do?',
         a: [
-          'It marks the case as yours, so two people do not work it at once, and whoever holds a case records on it. Claiming alone is not credit for anything.',
-          'Each step you record is credited to you in Records → Contributions as you record it, so the work and the evidence of the work are the same keystroke. On a case you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
+          'It marks the document as yours, so two people do not work it at once, and whoever holds a document records on it. Claiming alone is not credit for anything.',
+          'Each step you record is credited to you in Records → Contributions as you record it, so the work and the evidence of the work are the same keystroke. On a document you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
         ],
         also: ['assign', 'take', 'own'],
       },
@@ -222,7 +222,7 @@ export const HELP: HelpSection[] = [
         a: [
           'Open the record and, in its discussion, choose Ask a question or Ask for review, then choose whom to ask. You can ask someone who already reads the record and belongs to its Unit Instance, or its Marine. Only the person asked answers, and you can withdraw it while it is open.',
           'A question is answered in words. A review comes back Looks right, or Needs changes with what needs changing. Requests and answers stay on the record as they were said. Open ones are listed under Notifications → Asked of you / You asked.',
-          'On a counseling, sharing it with the Marine is the review, so ask a question instead. On a duty, a review request goes only to someone who may decide it. A work case takes questions and review requests but no free comments, because its notes are its own sealed history.',
+          'On a counseling, sharing it with the Marine is the review, so ask a question instead. On a duty, a review request goes only to someone who may decide it. A work document takes questions and review requests but no free comments, because its notes are its own sealed history.',
           'Name someone in a comment with @ and their username, and they are told. At most 10 people in one message; Vantage says who was told, and which names matched nobody who reads the record.',
         ],
         also: ['question', 'review', 'clarification', 'mention', '@', 'comment', 'discussion', 'answer', 'withdraw'],
@@ -248,7 +248,7 @@ export const HELP: HelpSection[] = [
         id: 'statistics',
         q: 'Where do I see my statistics, or a Marine’s?',
         a: [
-          'Reports & Analytics → Analysis, By month, shows your own record over the period you choose: entries and outcomes, the areas they cover, duty and the points that count, training and awards, counseling, and what you added in Vantage, month by month. Your private entries count, and only you see them. The figures are the ones the Analysis and the Duty report give for the same period.',
+          'Evaluations & Reports → Analysis, By month, shows your own record over the period you choose: entries and outcomes, the areas they cover, duty and the points that count, training and awards, counseling, and what you added in Vantage, month by month. Your private entries count, and only you see them. The figures are the ones the Analysis and the Duty report give for the same period.',
           'A Marine’s page has a Statistics tab for a leader who may open their records. It counts what they shared with your units in one Unit Instance, never a private entry, and says which units it was drawn from. When you lead them in two Unit Instances, choose which one. A leader who manages them also sees when they last signed in; nobody sees which pages they opened or how long they spent in Vantage.',
           'Each look at another Marine’s statistics is written to the access log of each unit it reads, and they see it in Who has looked at your record. Statistics are one Marine’s own history: nobody is ranked, scored or compared.',
           'Export statistics takes the Statistics report: a PDF, or a spreadsheet, workbook or data file where you may export in every unit it reads. When your deployment sets a Privacy Act statement, it is shown above the figures and printed on the report.',
@@ -260,7 +260,7 @@ export const HELP: HelpSection[] = [
         q: 'How is my JEPES or FITREP narrative written?',
         a: [
           'For JEPES, as the billet accomplishments MCO 1616.1 Appendix E describes. They sit under the three command input lines (Individual Character; MOS and/or Mission Accomplishment; Leadership), each a dash, a past-tense verb, the number and the result, with acronyms spelled out once. Required annual training is held back, as the order says it is not an accomplishment. For FITREP, as the MRO worksheet asks: a Section C draft of major accomplishments, one list of dash bullets ordered by the section each line gives evidence for, results only, no superlatives, 1,232 characters; and beside it the worksheet’s PME and Other blocks. Readiness reads each entry for the same FITREP attribute the draft does.',
-          'The writer weighs every entry, gives each area its strongest sentence first, totals the same work when it would not all fit, and credits your case histories. On Analysis, select any sentence to see the entries behind it and why it made the cut. You can keep it, leave it out, ask for another wording or edit the text yourself. Work on the same thing that ends in one result is offered as one statement, which you can take, add to or put back apart, and a statement that can be said more than one way lists its versions side by side; the one you choose stays. Under Sources, every entry of the period is listed with where it went: in the text, left for want of room, left out by you, or held by a rule, with the rule. Leave one out, put one back or keep one from its row. The reviewer grades the result out of 100 on five parts (areas covered, outcomes stated, numbers, strong openings and length), says which field of your entries each part read and what would raise it, and says what would make it stronger and whether each point comes from an order, guidance or style. Text you edit is graded on the same scale: a sentence you leave as written keeps its grade, and one you type is read from its words.',
+          'The writer weighs every entry, gives each area its strongest sentence first, totals the same work when it would not all fit, and credits your document histories. On Analysis, select any sentence to see the entries behind it and why it made the cut. You can keep it, leave it out, ask for another wording or edit the text yourself. Work on the same thing that ends in one result is offered as one statement, which you can take, add to or put back apart, and a statement that can be said more than one way lists its versions side by side; the one you choose stays. Under Sources, every entry of the period is listed with where it went: in the text, left for want of room, left out by you, or held by a rule, with the rule. Leave one out, put one back or keep one from its row. The reviewer grades the result out of 100 on five parts (areas covered, outcomes stated, numbers, strong openings and length), says which field of your entries each part read and what would raise it, and says what would make it stronger and whether each point comes from an order, guidance or style. Text you edit is graded on the same scale: a sentence you leave as written keeps its grade, and one you type is read from its words.',
           'It writes your input, not your evaluation: marks, word pictures, rankings and recommendations are your reporting chain’s. It runs inside Vantage and sends nothing anywhere.',
         ],
         also: ['narrative', 'writer', 'jepes', 'fitrep', 'billet accomplishments', 'section c', 'appendix e', 'reviewer', 'bullets'],
@@ -335,7 +335,7 @@ export const HELP: HelpSection[] = [
         id: 'unit-dashboard',
         q: 'What does the unit dashboard show?',
         a: [
-          'Its Output tab counts only entries people shared with the unit, and Casework, Duty and Training count only the cases, duty and training shared with it. Personnel is the roster as it stands today.',
+          'Its Output tab counts only entries people shared with the unit, and Documents, Duty and Training count only the documents, duty and training shared with it. Personnel is the roster as it stands today.',
           'A quiet figure may mean a quiet window or may mean nobody shared anything, and those are different problems. A figure that is a button, such as a total, a bar or a column, opens the records it counts, where you may read them. Some, such as Members and Needs attention on the Output tab, are counts only and open nothing.',
         ],
         also: ['team view', 'roster', 'workload'],

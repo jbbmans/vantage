@@ -29,7 +29,7 @@ function secretThatSignedTheChain(db: Db, candidates: string[]): string | null {
   const caseHeads = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_event_heads'").get());
   const caseHead = caseHeads ? db.prepare('SELECT work_item_id, hash, count, mac FROM work_event_heads LIMIT 1').get() as { work_item_id: string; hash: string; count: number; mac: string } | undefined : undefined;
   if (caseHead) {
-    for (const s of candidates) if (hmac(s, `case-head:${caseHead.work_item_id}:${caseHead.hash}:${caseHead.count}`) === caseHead.mac) return s;
+    for (const s of candidates) if (hmac(s, `document-head:${caseHead.work_item_id}:${caseHead.hash}:${caseHead.count}`) === caseHead.mac) return s;
   }
   return null;
 }

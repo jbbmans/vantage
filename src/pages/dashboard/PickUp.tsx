@@ -17,7 +17,7 @@ export function PickUp() {
             <Link to={r.to} className="group flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2">
               <History className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-ink">{r.title}</span>
-              <span className="shrink-0 text-2xs text-ink-3">{r.kind === 'case' ? 'case' : r.kind === 'marine' ? 'Marine' : 'entry'}</span>
+              <span className="shrink-0 text-2xs text-ink-3">{r.kind === 'case' ? 'document' : r.kind === 'marine' ? 'Marine' : 'entry'}</span>
             </Link>
           </li>
         ))}

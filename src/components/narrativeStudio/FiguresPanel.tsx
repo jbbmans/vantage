@@ -7,7 +7,7 @@ const short = (text: string, max = 64) => (text.length > max ? `${text.slice(0, 
 
 /** Where a figure comes from, in words: the entry, the entries added up, or the case histories. */
 function from(line: LedgerLine, entry: (id: string) => string | null): string {
-  if (line.how === 'casework') return 'From the case histories you worked.';
+  if (line.how === 'casework') return 'From the document histories you worked.';
   const named = line.sources.map(entry).filter((t): t is string => Boolean(t));
   if (line.how === 'total') return `Adds up ${line.of ?? `${line.sources.length} entries`}${named.length ? `: ${named.slice(0, 2).map((t) => short(t, 40)).join('; ')}${named.length > 2 ? `; and ${named.length - 2} more` : ''}` : ''}.`;
   return named.length ? `From: ${short(named[0])}${named.length > 1 ? `, and ${named.length - 1} more that ${named.length === 2 ? 'gives' : 'give'} the same figure` : ''}.` : 'From your record.';

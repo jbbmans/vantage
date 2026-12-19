@@ -11,7 +11,7 @@ export const CONTRIBUTION_DEFINITIONS = {
 export const WORKLOAD_LIMITATIONS = [
   'Counts show what was recorded in Vantage during the window. Work done outside Vantage, or not yet recorded, does not appear.',
   'Zero recorded activity is not evidence of zero work.',
-  'Counts do not measure effort, difficulty or quality. Compare them with assigned workload, case type, and time spent waiting.',
+  'Counts do not measure effort, difficulty or quality. Compare them with assigned workload, document type, and time spent waiting.',
   'Individual totals can add up to more than the section total, because several Marines can research the same document.',
   'Waiting time is elapsed time on the calendar. It is not active work and is never added to it.',
 ] as const;

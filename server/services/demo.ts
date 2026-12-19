@@ -510,7 +510,7 @@ export const LEADER_SEED: ReadonlyArray<[number, string, string, string | null, 
   [45, 'Checked on every section Marine during the barracks move', 'Leadership', 'Leadership', 6, 'Marines', null, null, 'No missed duty or pay problems during the move.'],
   [9, 'Volunteered for the no-notice audit response team', 'Fiscal & Financial', 'Individual Character', 120, 'documents', null, null, 'Produced all 120 supporting documents inside the 48-hour window.'],
   [60, 'Completed the SNCO Academy Advanced Course DEP', 'Training & PME', 'Intellect and Wisdom', null, null, null, null, 'Graduated with a 92 average.'],
-  [25, 'Recommended moving UMT research to a daily triage', 'Fiscal & Financial', null, null, null, null, null, 'Overdue cases fell from 11 to 2 in a month.'],
+  [25, 'Recommended moving UMT research to a daily triage', 'Fiscal & Financial', null, null, null, null, null, 'Overdue documents fell from 11 to 2 in a month.'],
   [15, 'Submitted JEPES command input for 5 section Marines', 'Leadership', null, 5, 'Marines', null, null, 'All on time, each backed by logged entries.'],
 ];
 

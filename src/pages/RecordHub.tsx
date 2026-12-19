@@ -31,7 +31,7 @@ export type RecordSection = 'overview' | 'contributions' | 'drafts';
 
 const HEADINGS: Record<RecordSection, [string, string]> = {
   overview: ['Your record', 'What you hold, what you did, and what you logged yourself. Built from the work, so you do not type it twice.'],
-  contributions: ['Contributions', 'What you did on each case you worked, counted the way a reviewer would count it.'],
+  contributions: ['Contributions', 'What you did on each document you worked, counted the way a reviewer would count it.'],
   drafts: ['Drafts', 'Everything you started and have not finished, wherever it lives. Each opens where you finish it.'],
 };
 
@@ -86,10 +86,10 @@ function Practiced() {
   const { data, isPending } = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
   const rows = data?.procedures || [];
   return (
-    <Panel title="What you can do" subtitle="Procedures you have worked, from the case histories. Yours to cite, and to keep practising." padded={false}
+    <Panel title="What you can do" subtitle="Procedures you have worked, from the document histories. Yours to cite, and to keep practising." padded={false}
       action={<Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>
       {isPending ? <Skeleton className="m-4 h-20" /> : !rows.length ? (
-        <EmptyState title="No procedures worked yet" description="Work a case through its procedure and it is counted here: how many you acted on, and how many reached a verified outcome." />
+        <EmptyState title="No procedures worked yet" description="Work a document through its procedure and it is counted here: how many you acted on, and how many reached a verified outcome." />
       ) : (
         <ul className="stagger divide-y divide-line">
           {rows.map((r, i) => (

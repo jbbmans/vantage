@@ -525,7 +525,7 @@ export function planConfigurationImport(ctx: AppContext, orgId: string, file: Un
   // A file that says nothing of the rule leaves it as it is here; one that turns it off says so on its own line.
   if (typeof file.settings?.work?.resolveBySecondPerson === 'boolean' && wanted.work.resolveBySecondPerson !== current.work.resolveBySecondPerson) {
     settings.work = { ...settings.work, resolveBySecondPerson: wanted.work.resolveBySecondPerson };
-    lines.push({ kind: 'setting', label: wanted.work.resolveBySecondPerson ? 'A second person resolves a verified case' : 'Whoever verified a case may also resolve it (a second person is no longer required)', outcome: 'add' });
+    lines.push({ kind: 'setting', label: wanted.work.resolveBySecondPerson ? 'A second person resolves a verified document' : 'Whoever verified a document may also resolve it (a second person is no longer required)', outcome: 'add' });
   }
   if (file.settings?.reports?.defaultPeriod !== undefined && wanted.reports.defaultPeriod !== current.reports.defaultPeriod) {
     settings.reports = { defaultPeriod: wanted.reports.defaultPeriod };

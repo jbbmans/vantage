@@ -142,6 +142,8 @@ test('Vantage support can unlock a locked account', async () => {
   try {
     const op = await app.setupOperator();
     const m = await app.register('lockedout');
+    // On MCEN three wrong passwords lock the account itself (AC-7); elsewhere they lock only the address.
+    (app.ctx.config.deployment as { profile: string }).profile = 'mcen';
     for (let i = 0; i < 3; i += 1) await app.login('lockedout', 'not-the-password');
     assert.equal((await app.login('lockedout')).status, 429);
     const users = await app.call('GET', '/api/platform/accounts', { token: op.token });

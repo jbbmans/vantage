@@ -150,15 +150,15 @@ export const MAINTENANCE_TASKS: Record<string, MaintenanceTask> = {
     },
   },
   verify_integrity: {
-    label: 'Verify the audit trail and case histories',
-    hint: 'Recomputes the audit trail’s chain and every case history’s seal. Changes nothing.',
+    label: 'Verify the audit trail and document histories',
+    hint: 'Recomputes the audit trail’s chain and every document history’s seal. Changes nothing.',
     needsMaintenance: false,
     run: (ctx) => {
       const chain = verifyAuditChain(ctx);
       const cases = verifyAllCases(ctx);
       return {
         ok: chain.ok && cases.ok,
-        summary: `Audit trail ${chain.ok ? `intact across ${plural(chain.count, 'entry', 'entries')}` : `broken: ${chain.reason}`}. ${plural(cases.checked, 'case history', 'case histories')} checked, ${cases.broken.length} broken, ${cases.unsealed} not yet sealed.`,
+        summary: `Audit trail ${chain.ok ? `intact across ${plural(chain.count, 'entry', 'entries')}` : `broken: ${chain.reason}`}. ${plural(cases.checked, 'document history', 'document histories')} checked, ${cases.broken.length} broken, ${cases.unsealed} not yet sealed.`,
         detail: [],
       };
     },

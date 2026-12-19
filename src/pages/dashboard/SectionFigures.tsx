@@ -43,7 +43,7 @@ export function SectionDetail({ unitId }: { unitId: string }) {
   if (w.isPending || w.isError || !w.data) return null;
   // The same figure as a chart and as a table, so it can be read either way and prints with its numbers.
   const holders = clientVisual({
-    id: 'holders', kind: 'bars', format: 'number', noun: 'item', question: 'Who holds what',
+    id: 'holders', kind: 'bars', format: 'number', noun: 'document', question: 'Who holds what',
     buckets: (w.data.members_visible ? w.data.members : []).filter((m) => m.assigned || m.documents_researched).map((m) => ({
       key: m.id, label: `${m.rank_abbr ? `${m.rank_abbr} ` : ''}${m.name}`, values: [m.assigned], counts: [m.assigned],
       hint: `${m.assigned} held · ${m.documents_researched} documents researched${m.waiting ? `, ${m.waiting} waiting` : ''}${m.blocked ? `, ${m.blocked} blocked` : ''}`,

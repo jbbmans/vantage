@@ -27,7 +27,7 @@ test('a case moves Open, Working, Done from its header, and Working claims it in
   await toast(page, 'Moved to Working.');
   await expect(stage.getByRole('button', { name: 'Working', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const held = await (await page.request.get(`/api/work/items/${item.id}`)).json();
-  expect(held.item.claimed_by, 'Working on a case is holding it').toBeTruthy();
+  expect(held.item.claimed_by, 'Working on a document is holding it').toBeTruthy();
   expect(held.item.stage).toBe('researching');
 
   await stage.getByRole('button', { name: 'Done', exact: true }).click();

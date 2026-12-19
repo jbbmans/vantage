@@ -351,7 +351,7 @@ function useQueueAssign({ toast, qc, identity, refresh, setSelected }: Pick<Retu
     try {
       const result = await api.runBulkWork({ action: 'assign', items: items.map(({ id, version }) => ({ id, version })), to_user_id: person.id }, crypto.randomUUID());
       const refused = result.results.filter((r) => !r.ok);
-      if (result.succeeded) toast.success(items.length === 1 ? `${items[0].reference || items[0].natural_key} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'case is' : 'cases are'} with ${who} now.`);
+      if (result.succeeded) toast.success(items.length === 1 ? `${items[0].reference || items[0].natural_key} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`);
       if (refused.length) toast.error(refused.length === 1 ? refused[0].message : `${refused.length} could not be assigned. ${refused[0].message}`);
       // Assigned from the selection, what went through leaves it. A row assigned from its own menu leaves the selection be.
       if (fromSelection) setSelected(new Set(refused.map((r) => r.id)));
@@ -384,7 +384,7 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
     const n = r.deleted.length;
     const kept = r.refused.length;
     if (!n) { toast.error(r.refused[0]?.reason || 'Nothing was deleted.'); return; }
-    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${n} ${n === 1 ? 'case' : 'cases'}.`;
+    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${n} ${n === 1 ? 'document' : 'documents'}.`;
     toast.success(`${said}${kept ? ` ${kept} ${kept === 1 ? 'is' : 'are'} not yours to delete.` : ''}`, { label: 'Undo', onClick: () => { void undoDelete(r.deleted); } });
   }, [toast, undoDelete]);
 

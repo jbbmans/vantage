@@ -95,7 +95,7 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
       title="Discussion"
       className={className}
       subtitle={isCase
-        ? 'Ask someone a question about this case, or ask them to review it. Its own notes stay in its history.'
+        ? 'Ask someone a question about this document, or ask them to review it. Its own notes stay in its history.'
         : count ? `${count} ${count === 1 ? 'remark' : 'remarks'}` : 'Ask a question, or leave a note for whoever picks this up'}
     >
       {thread.isPending ? <Skeleton className="h-16" />
@@ -110,7 +110,7 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
                   ))}
                 </ol>
               ) : (
-                <p className="mb-4 text-sm text-ink-3">{isCase ? 'Nobody has asked anything about this case yet.' : 'Nothing has been said here yet.'}</p>
+                <p className="mb-4 text-sm text-ink-3">{isCase ? 'Nobody has asked anything about this document yet.' : 'Nothing has been said here yet.'}</p>
               )}
               <Composer host={host} modes={modes} privateNow={privateNow} between={between} say={say} refresh={refresh} textarea={composer} />
             </>

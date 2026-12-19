@@ -49,8 +49,8 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
         <GuidanceList entries={entries} label="Command guidance" empty="None on file. Diagnoses here rank the training reference first after any official guidance."
           onReplace={can ? (g) => setDraft(draftFor(g.authority, g)) : undefined} onRetire={can ? setRetiring : undefined} />
       </Panel>
-      <Panel title="Validated examples" subtitle="Resolved, verified cases a unit leader held up for the next one like it. A diagnosis offers one only to a reader who may open its case.">
-        <GuidanceList entries={examples} label="Validated examples" empty="None yet. A unit leader validates one from a resolved case, never one they resolved themselves."
+      <Panel title="Validated examples" subtitle="Resolved, verified documents a unit leader held up for the next one like it. A diagnosis offers one only to a reader who may open its document.">
+        <GuidanceList entries={examples} label="Validated examples" empty="None yet. A unit leader validates one from a resolved document, never one they resolved themselves."
           onRetire={can ? setRetiring : undefined} retireLabel="Withdraw" />
       </Panel>
       <FeedbackPanel items={feedback} can={can} onPutOnFile={putOnFile} />

@@ -66,7 +66,7 @@ export const TRANSFER_CATEGORIES: readonly TransferCategory[] = [
   { key: 'profile', label: 'Profile and readiness', hint: 'Name, rank, MOS, EAS, PFT and CFT, qualifications, education level, preferences. An export also carries the fitness reports you entered.', table: null, imports: true },
   { key: 'activities', label: 'Activities', hint: 'Work you did, every category.', table: 'activities', imports: true },
   { key: 'volunteer', label: 'Volunteer service', hint: 'Activities in Volunteer Service.', table: 'activities', filter: { column: 'category', value: 'Volunteer Service' }, partOf: 'activities', imports: true },
-  { key: 'fm_work', label: 'Financial management work', hint: 'Activities drawn from the financial cases you worked.', table: 'activities', filter: { column: 'from_work' }, partOf: 'activities', imports: true },
+  { key: 'fm_work', label: 'Financial management work', hint: 'Activities drawn from the financial documents you worked.', table: 'activities', filter: { column: 'from_work' }, partOf: 'activities', imports: true },
   { key: 'awards', label: 'Awards and recognition', hint: 'Personal and unit awards, masts, certificates, letters, coins; recommendations included.', table: 'awards', imports: true },
   { key: 'trainings', label: 'Training, every kind', hint: 'Courses, PME, education, certifications, qualifications, skills.', table: 'trainings', imports: true },
   { key: 'pme', label: 'PME', hint: 'Professional military education.', table: 'trainings', filter: { column: 'type', value: 'pme' }, partOf: 'trainings', imports: true },
@@ -81,7 +81,7 @@ export const TRANSFER_CATEGORIES: readonly TransferCategory[] = [
   { key: 'duty', label: 'Duty', hint: 'Duty you stood: its type, times, conditions and the points it was scored.', table: 'duties', imports: true },
   { key: 'personnel', label: 'Personnel history', hint: 'Units served in, billets, responsibilities and every change to them.', table: null, imports: 'Those who manage your membership in each Unit Instance keep it; an import cannot write it.' },
   { key: 'attachments', label: 'Attachments', hint: 'The files on the records exported (ZIP only).', table: null, imports: true },
-  { key: 'account', label: 'Account history', hint: 'Memberships, roles, notifications, comments, your audit trail, AI use, email log, drafts and saved forms, case contributions, moves, sign-in security.', table: null, imports: 'It is the record of what happened in Vantage: kept in the export, never written back.' },
+  { key: 'account', label: 'Account history', hint: 'Memberships, roles, notifications, comments, your audit trail, AI use, email log, drafts and saved forms, document contributions, moves, sign-in security.', table: null, imports: 'It is the record of what happened in Vantage: kept in the export, never written back.' },
 ];
 
 export const CATEGORY_KEYS = TRANSFER_CATEGORIES.map((c) => c.key);

@@ -56,7 +56,7 @@ export const MENU_GROUPS = [
   { id: 'records', label: 'Records' },
   { id: 'personnel', label: 'Personnel' },
   { id: 'development', label: 'Training & Development' },
-  { id: 'reports', label: 'Reports & Analytics' },
+  { id: 'reports', label: 'Evaluations & Reports' },
   { id: 'admin', label: 'Administration' },
 ] as const;
 

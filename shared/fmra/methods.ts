@@ -132,7 +132,7 @@ export const METHODS: Record<MethodKey, PurchaseMethod> = {
     keyLink: 'DAI POET, loaded from the FCCCB POET Load Sheet.',
     identifier: { id: 'DAI POET', generator: 'FCCCB POET Load Sheet', owner: 'HQMC (P&R), L1' },
     setup: 'Shared POET setup only.',
-    critical: 'The merchant is paid through the card transaction. The later DFAS payment settles the Marine Corps’ obligation to US Bank. Do not close a case merely because the merchant was paid.',
+    critical: 'The merchant is paid through the card transaction. The later DFAS payment settles the Marine Corps’ obligation to US Bank. Do not close a document merely because the merchant was paid.',
     phases: [
       { title: 'Request and commitment', steps: [
         SHARED_SETUP,

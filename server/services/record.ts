@@ -321,7 +321,7 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   if (!mine.length) throw forbidden('A draft is built from your own recorded work, and you have none on this item.');
   const facts = factsFor(item, events, user.id, zoneOf(ctx, user));
   if (!facts.length) {
-    throw conflict('There is nothing of yours on this case to draft from yet. Holding or moving work is not a contribution; record research, a decision, a submission or a verification first.', 'nothing_to_draft');
+    throw conflict('There is nothing of yours on this document to draft from yet. Holding or moving work is not a contribution; record research, a decision, a submission or a verification first.', 'nothing_to_draft');
   }
   const others = [...new Set(events.filter((e) => e.actor_id && e.actor_id !== user.id && !NOT_CONTRIBUTION.has(e.kind)).map((e) => e.actor_id!))];
   const names = others.length
@@ -380,7 +380,7 @@ function templateWording(item: ItemRow, facts: Fact[], collaborators: string[]):
   if (has('Decided')) verbs.push('decided the correction the evidence supported');
   if (has('Submitted')) verbs.push('submitted the required actions');
   if (has('Verified')) verbs.push('verified the outcome in the system of record');
-  if (has('Resolved')) verbs.push('closed the case');
+  if (has('Resolved')) verbs.push('closed the document');
   const doc = item.reference || item.natural_key;
   const body = verbs.length ? verbs.join(', ').replace(/, ([^,]*)$/, ', and $1') : 'contributed to the work';
   const withWhom = collaborators.length ? ` Worked alongside ${collaborators.join(', ')}.` : '';
@@ -402,13 +402,13 @@ export function updateDraft(ctx: AppContext, user: SessionUser, id: string, body
 export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string): SavedDraft {
   const row = draftRow(ctx, user.id, id);
   if (row.activity_id) throw conflict('This draft is already in your record.');
-  if (!row.facts.length) throw conflict('This draft has no recorded facts behind it, so it cannot become a completed entry. Delete it, or draft again once you have recorded work on the case.', 'nothing_to_draft');
+  if (!row.facts.length) throw conflict('This draft has no recorded facts behind it, so it cannot become a completed entry. Delete it, or draft again once you have recorded work on the document.', 'nothing_to_draft');
   if (!row.wording.trim()) throw badRequest('Write the entry before saving it to your record.');
   const date = row.facts.map((f) => f.date).sort().at(-1) || zonedDay(zoneOf(ctx, user));
   const item = row.work_item_id ? (ctx.db.prepare('SELECT * FROM work_items WHERE id = ?').get(row.work_item_id) as ItemRow | undefined) : undefined;
   const fingerprint = row.work_item_id ? `case:${row.work_item_id}` : `draft:${id}`;
   const existing = ctx.db.prepare('SELECT id FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL').get(user.id, fingerprint) as { id: string } | undefined;
-  if (existing) throw conflict('Your record already has an entry drawn from this case. Edit that entry instead of adding a second one.', 'already_recorded', { activity_id: existing.id });
+  if (existing) throw conflict('Your record already has an entry drawn from this document. Edit that entry instead of adding a second one.', 'already_recorded', { activity_id: existing.id });
 
   let quantity: number | null = null;
   let unitLabel: string | null = null;
@@ -417,7 +417,7 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
   const credit: string[] = [];
   if (item) {
     const actionRecorded = ctx.db.prepare("SELECT 1 FROM activities WHERE user_id = ? AND fingerprint LIKE ? AND deleted_at IS NULL").get(user.id, `work:${item.id}:%`);
-    if (actionRecorded) credit.push('Count and amount are not repeated here: an action on this case is already in your record with its own.');
+    if (actionRecorded) credit.push('Count and amount are not repeated here: an action on this document is already in your record with its own.');
     else {
       const procedure = procedureOf(item).procedure;
       quantity = 1;
@@ -429,13 +429,13 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
       if (item.amount != null && resolved && verifiedByMe) {
         dollars = roundMoney(Number(item.amount));
         dollarType = 'reconciled';
-        credit.push(`Amount credited as reconciled: the case is resolved and you recorded its verified outcome.`);
+        credit.push(`Amount credited as reconciled: the document is resolved and you recorded its verified outcome.`);
       } else if (item.amount != null) {
-        credit.push(resolved ? 'Amount not credited: the verified outcome on this case was recorded by somebody else.' : 'Amount not credited yet: the case is not resolved.');
+        credit.push(resolved ? 'Amount not credited: the verified outcome on this document was recorded by somebody else.' : 'Amount not credited yet: the document is not resolved.');
       }
     }
   }
-  const links = item ? [{ label: `Vantage case ${item.reference || item.natural_key}`, url: `/work/items/${item.id}` }] : [];
+  const links = item ? [{ label: `Vantage document ${item.reference || item.natural_key}`, url: `/work/items/${item.id}` }] : [];
   const notes = ['Facts from recorded work:', ...row.facts.map((f) => `- ${f.date}: ${f.text} [${f.source.kind} ${f.source.event_id}]`), ...(credit.length ? ['', ...credit] : [])].join('\n').slice(0, 8000);
 
   const activityId = newId();

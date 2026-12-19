@@ -10,7 +10,7 @@ export const INFERENCE_RULE = 'A hold-report check supplies evidence. It is not 
 
 export const CASE_RECORD = [
   { field: 'Identity', capture: 'Case ID, source system, report and date, document/requisition/award IDs; line and distribution where available.', vantage: 'The work item: document number, source file and row, imported fields.' },
-  { field: 'Requirement', capture: 'What is being supported, purchase method, responsible using unit, and relevant performance or delivery period.', vantage: 'Observations on the case, including the purchase method.' },
+  { field: 'Requirement', capture: 'What is being supported, purchase method, responsible using unit, and relevant performance or delivery period.', vantage: 'Observations on the document, including the purchase method.' },
   { field: 'Financial observations', capture: 'Commitment, obligation, receipt/delivered, posted payment and unmatched amount; totals versus remaining balances.', vantage: 'Observations in exact cents, each with its source and where it was read.' },
   { field: 'Classification', capture: 'Lifecycle phase, normal or abnormal condition, exact error label, and confidence and unknowns.', vantage: 'The procedure applied, the calculation, and the recorded decision with its reason.' },
   { field: 'Evidence', capture: 'Request, award/acceptance, receipt, invoice, payment, and source-page references.', vantage: 'KSD observations by group, attachments, and references on every entry.' },
