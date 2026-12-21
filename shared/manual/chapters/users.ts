@@ -111,12 +111,14 @@ export const USERS: ManualChapter = {
           needs: ['The Marine, and the unit or team they go to.'],
           steps: [
             { text: 'To enroll, open **Personnel → Roster**, select **Enroll an existing account**, find the Marine by username or last name, choose their **Role** and **Billet**, and select **Enroll**.' },
+            { text: 'For anyone else with an account, type their username under **Anyone else, by username**. Choose **Send an invitation**, which waits in their notices until they accept it, or **Add them now** if they are already in your Unit Instance. Either way they are told who did it.' },
             { text: 'To move, select the move button beside the Marine, which shows two arrows. Pick the **New team**, and decide whether to **Take their shared entries with them**. Select **Move**.' },
           ],
-          result: 'The Marine is in the new unit or team, and sees it when they next sign in. Their roles move with them where the new team has the same role and you may grant it.',
+          result: 'The Marine is in the new unit or team at once, without signing in again. Their roles move with them where the new team has the same role and you may grant it.',
           mistakes: ['Moving a Marine without telling them their claimed work was released. Open work they claimed on the old team goes back to its queue.'],
           troubleshooting: [
-            { problem: 'Nobody you lead matches.', fix: 'Enrolling is for Marines you already lead in another unit you manage. Send anyone else an invitation.' },
+            { problem: 'Nobody you lead matches.', fix: 'Enrolling is for Marines you already lead in another unit you manage. Use **Anyone else, by username** for everyone else.' },
+            { problem: 'Vantage says the account is not in this Unit Instance and cannot be added directly.', fix: 'Adding skips the person’s consent, so it only reaches people already in your Unit Instance. Choose **Send an invitation** instead; they join when they accept it.' },
             { problem: 'The Marine’s old entries did not move.', fix: 'Unless you took them along, shared entries stay with the old team, where the work was done, read-only, and still count toward the command.' },
           ],
           permissions: MEMBERS,

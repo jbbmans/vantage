@@ -1,6 +1,6 @@
 # Dynamic scan record
 
-OWASP ZAP scans the API of the demo build on GitHub Actions every Monday, on demand, and on a pull request that
+OWASP ZAP scans the API of the demo build on GitHub Actions on the 1st and 15th of each month, on demand, and on a pull request that
 changes the scan (`.github/workflows/zap.yml`). Its first complete run, on 2026-12-15 (run 49614935149, commit
 `f49fc48`), found no high-risk or medium-risk alert, no active rule raised one, and the server logged no unhandled
 error.

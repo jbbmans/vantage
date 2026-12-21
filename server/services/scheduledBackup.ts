@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { readdirSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { AppContext } from '../context.ts';
 import { PROJECT_ROOT } from '../config.ts';
 
@@ -17,10 +17,14 @@ const stamp = (at: Date) => at.toISOString().replace(/[-:]/g, '').replace(/\.\d{
  */
 export function takeScheduledBackup(ctx: AppContext, at = new Date()): Promise<string> {
   const plan = ctx.config.operations.scheduledBackups;
-  if (!plan) return Promise.resolve('Scheduled backups are off: VANTAGE_BACKUP_DIR is not set.');
+  if (!plan) return Promise.resolve('Scheduled backups are off: VANTAGE_BACKUP_DIR is off, or unset where there is no default.');
   const newest = newestScheduledBackup(plan.dir);
   // Due once the newest copy is as old as the schedule, less a few minutes so an hourly look does not slip an hour.
   if (newest && at.getTime() - newest.at < plan.everyHours * 60 * 60_000 - 10 * 60_000) return Promise.resolve(`Not due: the newest scheduled backup is ${newest.name}.`);
+  // A full disk stops the live database too, so a copy is taken only with room to spare; otherwise the run fails, says
+  // what it needs, and the copies already there stay.
+  const short = noRoomForBackup(ctx.config.databasePath, plan.dir);
+  if (short) return Promise.reject(new Error(short));
   const dest = join(plan.dir, `vantage-scheduled-${stamp(at)}.db`);
   return new Promise((done, fail) => {
     execFile(process.execPath, [join(PROJECT_ROOT, 'scripts', 'backup.ts'), dest], {
@@ -31,6 +35,25 @@ export function takeScheduledBackup(ctx: AppContext, at = new Date()): Promise<s
       done(`Backed up to ${dest}, checked and recorded${removed ? `; ${removed} older scheduled ${removed === 1 ? 'copy' : 'copies'} removed` : ''}.`);
     });
   });
+}
+
+/**
+ * Why another copy would not fit, or null when it does. A copy takes about the database's size (its write-ahead log
+ * included), and the disk keeps a tenth of itself, at least 64 MB, free after it for the live database. Free space is
+ * read where the copies go, or the nearest folder above it that exists yet. When the disk cannot be read the copy is
+ * tried, and fails on its own if it must.
+ */
+export function noRoomForBackup(databasePath: string, dir: string, read = (at: string) => statfsSync(at)): string | null {
+  try {
+    const size = [databasePath, `${databasePath}-wal`].reduce((sum, file) => sum + (existsSync(file) ? statSync(file).size : 0), 0);
+    let at = dir;
+    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+    const disk = read(at);
+    const free = disk.bavail * disk.bsize;
+    const need = size + Math.max(64 * 1_048_576, Math.ceil(disk.blocks * disk.bsize * 0.1));
+    if (free >= need) return null;
+    return `Not taken: a copy needs about ${Math.ceil(need / 1_048_576)} MB free in ${dir}, the database's size and room for it to keep working, and there are ${Math.floor(free / 1_048_576)} MB. Free space on that disk or keep fewer copies (VANTAGE_BACKUPS_KEPT).`;
+  } catch { return null; }
 }
 
 /** The newest scheduled copy in the directory and when it was taken, by the time in its name; null when there is none. */

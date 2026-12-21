@@ -1,11 +1,11 @@
 name: HawkScan
 
-# A dynamic security scan of the API on every pushed branch: the demo build runs on the runner, signed in as its
-# demo Marine, and HawkScan works every route the app serves (stackhawk.yml). It needs a StackHawk plan, so it runs
-# only where the repository variable VANTAGE_HAWKSCAN is true; without one the job is skipped, and the free ZAP scan
-# (zap.yml) is the dynamic scan.
+# A dynamic security scan of the API: the demo build runs on the runner, signed in as its demo Marine, and HawkScan
+# works every route the app serves (stackhawk.yml). It needs a StackHawk plan and the HAWK_API_KEY secret, and runs
+# only where the repository variable VANTAGE_HAWKSCAN is true. It runs by hand (Actions, HawkScan, Run workflow): on
+# every push it used about 780 runner minutes a month, failing each time once the plan lapsed, and a private
+# repository's Actions allowance cannot carry that. The free ZAP scan (zap.yml) is the scheduled dynamic scan.
 on:
-  push:
   workflow_dispatch:
 
 permissions:

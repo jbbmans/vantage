@@ -238,7 +238,7 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   unit('DELETE', '/units/:unitId', ['MANAGE_UNITS'], writes('archive_unit', ...DEPARTURE)),
   unit('POST', '/units/:unitId/owner', ['unit_leader', 'org.units'], writes('transfer_ownership')),
   unit('POST', '/units/:unitId/members', ['MANAGE_MEMBERS'], writes('add_member', 'unit_role_withheld'), 'Only Marines the caller already leads in the Unit Instance; anyone else is invited.'),
-  unit('POST', '/units/:unitId/members/by-username', ['MANAGE_MEMBERS'], writes('invite_created', 'add_member'), 'An active account by its exact username: an invitation in their notices, or added at once and told who did it. Never one’s own.'),
+  unit('POST', '/units/:unitId/members/by-username', ['MANAGE_MEMBERS'], writes('invite_created', 'add_member'), 'An active account by its exact username: an invitation in their notices, or, only for someone already in the same Unit Instance, added at once and told who did it. Never one’s own.'),
   unit('PUT', '/units/:unitId/members/:userId', ['MANAGE_MEMBERS'], writes('edit_membership'), 'Billet, primary unit, assignment dates, supervisor and check-in, above the Marine’s position; the Marine’s own billet and primary unit only for themselves (ADR-0017).'),
   unit('POST', '/units/:unitId/members/:userId/responsibilities', ['MANAGE_MEMBERS'], writes('add_responsibility'), 'Above the Marine’s position; never one’s own.'),
   unit('POST', '/responsibilities/:id/end', ['MANAGE_MEMBERS'], writes('end_responsibility'), 'MANAGE_MEMBERS in a unit of the Marine in that Unit Instance, above their position; never one’s own.'),
