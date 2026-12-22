@@ -114,7 +114,8 @@ test('signed out, the commercial site opens on the information page, with no sal
   const text = await page.locator('body').innerText();
   expect(text.match(SAAS)?.[0] ?? null, 'sales or sign-up wording').toBeNull();
   expect(text.match(APPROVAL)?.[0] ?? null, 'a claim of approval').toBeNull();
-  await expect(page.locator('#statement')).toHaveCount(0);
+  // The site statement (owner's decision, 18 December 2026) names who runs this copy and says it is not official.
+  await expect(page.locator('#statement')).toContainText('It is not an official Marine Corps or Department of Defense website.');
 });
 
 test('a trust page served where there is no public page hides its links into it, and keeps its own', async ({ page, request }) => {
