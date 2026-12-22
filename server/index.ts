@@ -8,6 +8,7 @@ import { writeLineage } from './services/recovery.ts';
 import { readCrls, crlStamp } from './auth/crl.ts';
 import { sweepSpools } from './lib/spool.ts';
 import { acquireWriterLease } from './db/writerLease.ts';
+import { provisionCommandDirectory } from './services/commandDirectory.ts';
 
 const config = loadConfig();
 // A file a stopped process was drawing for download holds someone's records: what an earlier run left is removed (ADR-0057).
@@ -15,6 +16,13 @@ sweepSpools();
 const ctx = createContext(config);
 // One server per database: a second start waits for the first to stop, and is refused if it does not (VANTAGE-ARC-004).
 const lease = await acquireWriterLease(ctx.db);
+// An ambiguous directory or a rolled-back change must not take the site offline.
+try {
+  const result = provisionCommandDirectory(ctx);
+  if (result) console.log(`Command directory: ${result}`);
+} catch {
+  console.error('Command directory: setup rolled back. Check the existing Unit Instances.');
+}
 const app = createApp(ctx);
 const stopSchedulers = startSchedulers(ctx);
 // Audit records the last process wrote and never got to the collector go first.
