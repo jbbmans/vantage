@@ -67,9 +67,15 @@ export function orgCounts(ctx: AppContext, orgId: string): OrgCounts {
 }
 
 export function listOrganizations(ctx: AppContext): OrgListing[] {
-  const orgs = ctx.db.prepare('SELECT * FROM organizations ORDER BY status, name COLLATE NOCASE').all() as OrgRow[];
+  const orgs = ctx.db.prepare(`SELECT o.*, higher.id AS higher_command_id, root.echelon AS root_echelon
+      FROM organizations o
+      LEFT JOIN units root ON root.id = o.root_unit_id AND root.org_id = o.id
+      LEFT JOIN meta link ON link.key = 'higher_command:' || o.id
+      LEFT JOIN organizations higher ON higher.id = link.value AND higher.id <> o.id
+      ORDER BY o.status, o.name COLLATE NOCASE`).all() as Array<OrgRow & { higher_command_id: string | null; root_echelon: string | null }>;
   return orgs.map((o) => ({
     ...publicOrg(o),
+    higher_command_id: o.higher_command_id, duty_station: o.root_echelon === 'duty_station',
     counts: orgCounts(ctx, o.id),
     owners: ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr FROM org_roles r JOIN users u ON u.id = r.user_id LEFT JOIN ranks rk ON rk.id = u.rank_id
                             WHERE r.org_id = ? AND r.role = 'owner' AND (r.expires_at IS NULL OR r.expires_at > ?) AND ${seatedOrgRole('r')} ORDER BY u.last_name`).all(o.id, now()) as AccountRef[],

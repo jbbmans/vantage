@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Texta
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
+import { treeOf } from '@/lib/unitTree';
 import * as api from '@/lib/api';
 import { copyToClipboard, formatStamp, humanize, timeAgo } from '@/lib/utils';
 import {
@@ -41,7 +42,14 @@ export function Organizations() {
   const [q, setQ] = useState('');
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <div className="card"><EmptyState title="Could not load Unit Instances" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
-  const shown = data.organizations.filter((o) => !q.trim() || `${o.name} ${o.short_name || ''} ${o.slug}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const byId = new Map(data.organizations.map((o) => [o.id, o]));
+  const rows = data.organizations.map((o) => ({ ...o, parent_id: o.higher_command_id, higher: byId.get(o.higher_command_id ?? '') }));
+  const tree = rows.some((o) => o.higher) ? treeOf(rows) : [];
+  // A malformed link from a restored archive must never hide an instance or its controls.
+  const ordered = tree.length === rows.length ? tree : rows.map((o) => ({ ...o, depth: 0 }));
+  const query = q.trim().toLowerCase();
+  const shown = ordered.filter((o) => !query || [o.name, o.short_name, o.slug, o.higher?.name, o.higher?.short_name,
+    o.higher?.slug, o.duty_station ? 'duty station' : ''].join(' ').toLowerCase().includes(query));
 
   const create = async () => {
     const made = await act('Unit Instance created.', () => api.platformCreateOrg({ name: draft.name, short_name: draft.short_name || null, code: draft.code || null, owner_user_id: owner?.id ?? null }), () => refetch());
@@ -61,8 +69,11 @@ export function Organizations() {
             {shown.map((o) => (
               <tr key={o.id}>
                 <td>
-                  <span className="block font-medium text-ink">{o.name}</span>
-                  <span className="block text-xs text-ink-3">{o.short_name ? `${o.short_name} · ` : ''}{o.slug}{o.settings.vantageAccess === 'notify' ? ' · told, not asked, about Vantage access' : ''}</span>
+                  <div style={{ paddingInlineStart: `${o.depth * 1.25}rem` }}>
+                    {o.higher && <span className="block text-xs text-ink-3">Higher command · {o.higher.short_name || o.higher.name}</span>}
+                    <span className="block font-medium text-ink">{o.name}</span>
+                    <span className="block text-xs text-ink-3">{o.duty_station && 'Duty station · '}{o.short_name && o.short_name !== o.name && o.short_name !== o.slug ? `${o.short_name} · ` : ''}{o.slug}{o.settings.vantageAccess === 'notify' ? ' · told, not asked, about Vantage access' : ''}</span>
+                  </div>
                   {o.status !== 'active' && o.suspended_reason && <span className="block text-xs text-warn">{o.suspended_reason}</span>}
                 </td>
                 <td><Badge tone={ORG_STATUS_TONE[o.status]}>{humanize(o.status)}</Badge>{o.counts.pendingAccess ? <Badge tone="warn" className="ml-1" title="Vantage access requests waiting on its Lead Unit Managers">{o.counts.pendingAccess}</Badge> : null}</td>
@@ -83,7 +94,7 @@ export function Organizations() {
           </Table>
         )}
       </div>
-      <p className="mt-3 text-xs text-ink-3">Vantage sees a Unit Instance as a container: its name, its counts and its Lead Unit Managers. What is inside it opens only through an access request its Lead Unit Managers approve.</p>
+      <p className="mt-3 text-xs text-ink-3">Each Unit Instance keeps its own roster, records and permissions. A higher command does not inherit access. Vantage staff can see records only through an approved access request.</p>
 
       <Dialog open={creating} onOpenChange={setCreating} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>

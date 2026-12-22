@@ -451,7 +451,11 @@ export interface PlatformHome { at: string; overview: PlatformOverview; instance
 
 // Unit Instances, as containers
 
-export interface OrgListing extends PublicOrg { counts: OrgCounts; owners: AccountRef[] }
+/** A higher command groups Unit Instances in the administrator directory. It conveys no access. */
+export interface OrgListing extends PublicOrg {
+  counts: OrgCounts; owners: AccountRef[];
+  higher_command_id: string | null; duty_station: boolean;
+}
 export interface PlatformOrgs { organizations: OrgListing[] }
 /** A role holder as the Vantage Administrator console lists them: without the username. */
 export type PlatformRoleHolder = Omit<OrgRoleHolder, 'username'>;

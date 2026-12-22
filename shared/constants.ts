@@ -157,6 +157,7 @@ export const RIFLE_QUALS = ['Unqualified', 'Marksman', 'Sharpshooter', 'Expert']
 
 export const ECHELONS = [
   { value: 'command', label: 'Command' },
+  { value: 'duty_station', label: 'Duty station' },
   { value: 'msc', label: 'Major Subordinate Command' },
   { value: 'regiment', label: 'Regiment / Group' },
   { value: 'battalion', label: 'Battalion / Squadron' },
