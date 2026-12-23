@@ -126,8 +126,9 @@ export interface OperationsConfig {
   upgradeCopies: { dir: string | null; keep: number };
   /**
    * Backups the service takes on its own schedule, each by scripts/backup.ts so each is checked and recorded as one
-   * taken by hand is: the directory they go in (VANTAGE_BACKUP_DIR; none, and no schedule, when it is not set), how
-   * often (VANTAGE_BACKUP_EVERY_HOURS, 24 by default) and how many stay there, newest first (VANTAGE_BACKUPS_KEPT, 7).
+   * taken by hand is: the directory they go in (VANTAGE_BACKUP_DIR, or `off`; unset, a `backups` folder beside the
+   * database in production outside MCEN, and no schedule elsewhere), how often (VANTAGE_BACKUP_EVERY_HOURS, 24 by
+   * default) and how many stay there, newest first (VANTAGE_BACKUPS_KEPT: 7 in a directory set, 3 in the default one).
    */
   scheduledBackups: { dir: string; everyHours: number; keep: number } | null;
   /**
@@ -316,6 +317,19 @@ function envInt(env: NodeJS.ProcessEnv, name: string, fallback: number, min: num
   const n = /^\d{1,16}$/.test(text) ? Number(text) : Number.NaN;
   if (!Number.isSafeInteger(n) || n < min || n > max) throw new Error(`${name} must be a whole number from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}.`);
   return n;
+}
+
+/**
+ * Where scheduled backups go, if anywhere. VANTAGE_BACKUP_DIR names the directory, or `off` turns them off. Unset, a
+ * production service outside MCEN backs its database file up into a `backups` folder beside it, three copies deep, so a
+ * copy the service checked exists even where nobody set one up; the host's own snapshots of that disk then hold a
+ * consistent copy as well. An MCEN host keeps its own backup plan, and a database in memory has nothing to copy.
+ */
+function scheduledBackupPlan(env: NodeJS.ProcessEnv, databasePath: string, byDefault: boolean): { dir: string; everyHours: number; keep: number } | null {
+  const set = (env.VANTAGE_BACKUP_DIR || '').trim();
+  if (databasePath === ':memory:' || set.toLowerCase() === 'off' || (!set && !byDefault)) return null;
+  const dir = set ? (isAbsolute(set) ? set : resolve(ROOT, set)) : resolve(dirname(databasePath), 'backups');
+  return { dir, everyHours: envInt(env, 'VANTAGE_BACKUP_EVERY_HOURS', 24, 1, 168), keep: envInt(env, 'VANTAGE_BACKUPS_KEPT', set ? 7 : 3, 1, 60) };
 }
 
 const KIB = 1024;
@@ -530,7 +544,6 @@ export function loadConfig(env = process.env): AppConfig {
   const databasePath = dbPath === ':memory:' || isAbsolute(dbPath) ? dbPath : resolve(ROOT, dbPath);
   const lineage = (env.VANTAGE_LINEAGE_FILE || '').trim();
   const upgradeCopyDir = (env.VANTAGE_UPGRADE_COPY_DIR || '').trim();
-  const backupDir = (env.VANTAGE_BACKUP_DIR || '').trim();
   const emailProvider = (env.VANTAGE_EMAIL_PROVIDER || 'none') as AppConfig['email']['provider'];
   if (!['none', 'resend', 'smtp', 'direct', 'memory'].includes(emailProvider)) throw new Error('VANTAGE_EMAIL_PROVIDER must be none, direct, resend, or smtp.');
   if (emailProvider === 'direct' && production && !/@[a-z0-9-]+(\.[a-z0-9-]+)+>?\s*$/i.test(env.VANTAGE_EMAIL_FROM || '')) throw new Error('Direct email needs VANTAGE_EMAIL_FROM on your own domain, such as "Vantage <no-reply@example.com>".');
@@ -693,9 +706,7 @@ export function loadConfig(env = process.env): AppConfig {
         dir: upgradeCopyDir ? (isAbsolute(upgradeCopyDir) ? upgradeCopyDir : resolve(ROOT, upgradeCopyDir)) : null,
         keep: envInt(env, 'VANTAGE_UPGRADE_COPIES_KEPT', 3, 1, 20),
       },
-      scheduledBackups: backupDir && databasePath !== ':memory:'
-        ? { dir: isAbsolute(backupDir) ? backupDir : resolve(ROOT, backupDir), everyHours: envInt(env, 'VANTAGE_BACKUP_EVERY_HOURS', 24, 1, 168), keep: envInt(env, 'VANTAGE_BACKUPS_KEPT', 7, 1, 60) }
-        : null,
+      scheduledBackups: scheduledBackupPlan(env, databasePath, production && !test && deployment.profile !== 'mcen'),
       upkeepHours: envInt(env, 'VANTAGE_DB_UPKEEP_HOURS', 24, 1, 168),
     },
   };

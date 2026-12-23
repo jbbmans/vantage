@@ -267,7 +267,8 @@ orgRouter.post('/units/:unitId/members', wrap((req, res) => {
  * A person who already has an account, named by their exact username, brought into the unit by a leader who may manage
  * its members (owner's decision, 18 December 2026, U9). Two ways, the leader's choice:
  * - invite: the person is sent the same invitation a link carries, in their notices, and joins when they accept it;
- * - add: they are a member at once, with the role chosen, and told who added them and whom to ask to be removed.
+ * - add: someone already in this Unit Instance is a member at once, with the role chosen, and told who added them and
+ *   whom to ask to be removed. Anyone else can only be invited.
  * A join code still works as before. Either way the person stays signed in: joining only adds authority.
  */
 orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
@@ -284,6 +285,12 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   if (!target) throw notFound('No active account has that username. Check it with the person, or send an invitation link instead.');
   if (target.id === req.user.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
   if (ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(target.id, unitId)) throw conflict(`${target.first_name} ${target.last_name} is already in ${unit.name}.`, 'already_member');
+  // Adding skips the person's consent, so it stops at the Unit Instance's edge (docs/security.md): anyone from outside
+  // it can only be invited, joins only by accepting, and the leader learns nothing of them but the username given.
+  const instance = orgOfUnit(ctx, unitId);
+  const inInstance = Boolean(instance && ctx.db.prepare('SELECT 1 FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = ? AND u.org_id = ? LIMIT 1').get(target.id, instance));
+  if (mode === 'add' && !inInstance) throw forbidden('That account is not in this Unit Instance, so it cannot be added directly. Send an invitation instead: they join when they accept it.', 'outside_instance');
+  const shown = inInstance ? `${target.first_name} ${target.last_name}` : username;
   const role = role_id ? (ctx.db.prepare('SELECT * FROM roles WHERE id = ?').get(role_id) as RoleRow | undefined) : undefined;
   // The role is one the leader may hand out; for an added member it is checked again once they are in the unit.
   if (role_id) { if (!role || role.unit_id !== unitId) throw badRequest('No such role in this unit.'); assertMayGrantRole(ctx, req.user, scope, role, unitId); }
@@ -291,8 +298,8 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   if (mode === 'invite') {
     const { token } = issueToken(ctx, 'invite', { email: target.email || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: role_id || null, billet: billet || null, first_name: target.first_name, last_name: target.last_name, rank_id: null } });
     notify(ctx, target.id, { kind: 'unit', title: `Invitation to join ${unit.name}`, message: `${leader} invited you to ${unit.name}${role ? ` as ${role.name}` : ''}. Open it to accept or leave it; it lasts 7 days.`, actionUrl: `/invite?token=${encodeURIComponent(token)}`, actorId: req.user.id });
-    audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: 'in-app, to an existing account', ip: clientIp(req) });
-    res.status(201).json({ ok: true, mode, name: `${target.first_name} ${target.last_name}` });
+    audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: `in-app, to an existing account${inInstance ? '' : ' outside this Unit Instance'}`, ip: clientIp(req) });
+    res.status(201).json({ ok: true, mode, name: shown });
     return;
   }
   ctx.db.transaction(() => {
@@ -302,7 +309,7 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   })();
   audit(ctx, { actor_id: req.user.id, action: 'add_member', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: `${role?.name || 'default role'}; added by username; sessions revoked: 0`, ip: clientIp(req) });
   notify(ctx, target.id, { kind: 'unit', title: `Added to ${unit.name}`, message: `${leader} added you to ${unit.name}${role ? ` as ${role.name}` : ''}. If you did not expect this, ask ${leader} or the unit's Unit Manager to remove you.`, actionUrl: '/', actorId: req.user.id });
-  res.status(201).json({ ok: true, mode, name: `${target.first_name} ${target.last_name}` });
+  res.status(201).json({ ok: true, mode, name: shown });
 }));
 
 // One membership and the Marine's personnel record in its Unit Instance: billet (from the catalogue or typed), primary
