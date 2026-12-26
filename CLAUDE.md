@@ -9,6 +9,7 @@ Help a Marine do the work once, keep an accurate record and see what needs atten
 - Use invented people, units and transactions. Keep private data, secrets, real rosters, databases, exports and personnel records out of prompts, git and test output. Read code, schemas and synthetic tests, never live accounts or production data.
 - Keep reviews in the session. Follow SECURITY.md for private handling. No publishing, remote writes, deployments, resets, access changes, live probes or production maintenance as part of a review.
 - For implementation requests, start with a failing regression example. Keep the change narrow. Preserve existing user edits, attribution and the repository's test budgets. Do not change identity settings or bypass checks.
+- Commit messages carry no co-author, session or generated-with line for a tool; scripts/commit-identity.ts refuses them. A commit made in a session under a tool's name or address fails the commit identity check until the owner re-authors it (docs/engineering/HANDOFF.md, section 1). Report that, and run typecheck, build and the tests on their own.
 
 ## Orientation
 
