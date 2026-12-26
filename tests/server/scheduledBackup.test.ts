@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, type StatsFs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../../server/config.ts';
 import { backupHistory } from '../../server/services/backupLog.ts';
-import { newestScheduledBackup, pruneScheduledBackups, takeScheduledBackup } from '../../server/services/scheduledBackup.ts';
+import { newestScheduledBackup, noRoomForBackup, pruneScheduledBackups, takeScheduledBackup } from '../../server/services/scheduledBackup.ts';
 import { scheduledJobs } from '../../server/app.ts';
 import { startApp } from './helpers.ts';
 
@@ -22,6 +22,33 @@ test('the schedule is off until VANTAGE_BACKUP_DIR names a place, and then reads
   assert.equal(configFor({ VANTAGE_DB: ':memory:', VANTAGE_BACKUP_DIR: '/var/data/backups' }).operations.scheduledBackups, null, 'nothing to back up in memory');
   assert.deepEqual(configFor({ VANTAGE_BACKUP_DIR: '/var/data/backups' }).operations.scheduledBackups, { dir: '/var/data/backups', everyHours: 24, keep: 7 });
   assert.deepEqual(configFor({ VANTAGE_BACKUP_DIR: '/var/data/backups', VANTAGE_BACKUP_EVERY_HOURS: '6', VANTAGE_BACKUPS_KEPT: '14' }).operations.scheduledBackups, { dir: '/var/data/backups', everyHours: 6, keep: 14 });
+});
+
+/** A production start, as the commercial copy runs on Render, with nothing about backups set. */
+const productionFor = (env: Record<string, string>) => loadConfig({
+  PATH: process.env.PATH, NODE_ENV: 'production', VANTAGE_DB: '/var/data/vantage.db', VANTAGE_SECRET: 'x'.repeat(64), VANTAGE_SETUP_TOKEN: 'y'.repeat(32), VANTAGE_PUBLIC_URL: 'https://vantageusmc.com', ...env,
+} as NodeJS.ProcessEnv);
+
+test('in production the database is backed up beside itself unless told otherwise; an MCEN host keeps its own plan', () => {
+  assert.deepEqual(productionFor({}).operations.scheduledBackups, { dir: '/var/data/backups', everyHours: 24, keep: 3 }, 'three copies beside the database');
+  assert.equal(productionFor({ VANTAGE_BACKUP_DIR: 'off' }).operations.scheduledBackups, null, 'off turns it off');
+  assert.deepEqual(productionFor({ VANTAGE_BACKUP_DIR: '/mnt/copies' }).operations.scheduledBackups, { dir: '/mnt/copies', everyHours: 24, keep: 7 }, 'a directory set keeps its own number');
+  const mcen = productionFor({ VANTAGE_PUBLIC_URL: '', VANTAGE_DEPLOYMENT_PROFILE: 'mcen', VANTAGE_APP_URL: 'https://vantage.example.mil', CAC_MODE: 'proxy', CAC_PROXY_SECRET: 'z'.repeat(64), VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514' });
+  assert.equal(mcen.operations.scheduledBackups, null);
+});
+
+test('a backup is taken only with room for the copy and a margin left for the live database', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-room-'));
+  try {
+    const db = join(dir, 'vantage.db');
+    writeFileSync(db, Buffer.alloc(8 * 1_048_576));
+    const disk = (freeMb: number) => (_at: string) => ({ bavail: freeMb * 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs;
+    // A 1 GB disk keeps about 102 MB free after the copy, so an 8 MB database needs about 111 MB.
+    assert.equal(noRoomForBackup(db, join(dir, 'backups'), disk(500)), null, 'plenty of room');
+    assert.match(noRoomForBackup(db, join(dir, 'backups'), disk(100)) ?? '', /^Not taken: a copy needs about 111 MB free in .*backups.*and there are 100 MB\./);
+    const real = noRoomForBackup(db, join(dir, 'backups', 'not', 'yet'));
+    assert.ok(real === null || real.startsWith('Not taken:'), 'the real disk is read from the nearest folder that exists, whatever it holds');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a scheduled backup is taken, checked and recorded, is not taken again before it is due, and the oldest go past the number kept', async () => {

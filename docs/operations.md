@@ -176,16 +176,20 @@ trail and its `.sha256`) without upgrading it, then put it back with this build'
 
 ### Scheduled backups
 
-The service can take its own backups. Set `VANTAGE_BACKUP_DIR` to a directory and it takes one when the newest copy
-there is a day old, looking each hour and from 15 minutes after each start. Each is taken by `scripts/backup.ts`, so it
+The service takes its own backups. In production outside MCEN it does so with nothing set, into a `backups` folder
+beside the database (on Render, the service's disk), keeping three; set `VANTAGE_BACKUP_DIR` to choose the directory,
+or to `off` to stop them. It takes one when the newest copy there is a day old, looking each hour and from 15 minutes
+after each start. Each is taken by `scripts/backup.ts`, so it
 is checked, gets its `.sha256` and is recorded and audited as a backup taken by hand. A copy that fails its check is
 removed and the run shows as failed under Scheduled jobs in the console.
 
-- `VANTAGE_BACKUP_DIR`: where the copies go, named `vantage-scheduled-<UTC time>.db`. Unset (the default), nothing is
-  scheduled. On Render, a folder on the service's disk, such as `/var/data/backups`: the disk then holds the database
-  and its copies, so leave room for as many copies as are kept.
+- `VANTAGE_BACKUP_DIR`: where the copies go, named `vantage-scheduled-<UTC time>.db`, or `off`. Unset, a `backups`
+  folder beside the database in production outside MCEN, and nothing scheduled elsewhere. The disk then holds the
+  database and its copies, so leave room for as many copies as are kept: a copy is not taken when it would leave less
+  than a tenth of the disk (64 MB at least) free, and the run fails and says how much it needs.
 - `VANTAGE_BACKUP_EVERY_HOURS`: how old the newest copy may get (default 24, 1 to 168).
-- `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7, 1 to 60). Older ones are removed
+- `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7 in a directory you set, 3 in the
+  default folder; 1 to 60). Older ones are removed
   only after a new one passes its check. Other files in the directory are never touched.
 
 A copy on the same disk guards against a bad change or a damaged file, not against losing the disk. Move copies off

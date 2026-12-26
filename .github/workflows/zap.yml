@@ -2,12 +2,13 @@ name: ZAP scan
 
 # A dynamic security scan of the API with OWASP ZAP, which needs no paid plan and runs on a private repository as on a
 # public one. The demo build runs on the runner, in memory and signed in as its demo Marine, and ZAP works every route
-# the app serves (scripts/openapi.ts): passive rules on every answer, then its active rules for APIs. It runs weekly,
+# the app serves (scripts/openapi.ts): passive rules on every answer, then its active rules for APIs. It runs on the
+# 1st and 15th of each month (about 45 minutes a run, so twice a month fits a private repository's Actions allowance),
 # on demand, and on a pull request that changes the scan, so its minutes are spent where they tell something. Any
 # high-risk alert fails the job, as HawkScan's threshold did (stackhawk.yml); the rest are listed for review.
 on:
   schedule:
-    - cron: '23 5 * * 1'
+    - cron: '23 5 1,15 * *'
   workflow_dispatch:
   pull_request:
     paths:

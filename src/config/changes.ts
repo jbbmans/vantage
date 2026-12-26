@@ -7,6 +7,14 @@ export interface Change { date: string; title: string; items: string[] }
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-21',
+    title: 'Adding people stays inside your Unit Instance, and daily backups',
+    items: [
+      'Add them now works only for someone already in your Unit Instance. Anyone else is sent an invitation, and joins when they accept it.',
+      'Vantage now keeps a checked copy of its database every day, beside the database, without anyone setting it up.',
+    ],
+  },
+  {
     date: '2026-12-18',
     title: 'Bring people in by name, and one word for the work',
     items: [

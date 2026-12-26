@@ -249,7 +249,8 @@ test('a Unit Manager turns every optional module off in one step with Essentials
     await every('Off');
     // A member's menu is down to the essentials: the queue and tasks stay, and the optional pages have left it.
     await member.goto('/work/queue');
-    await expect(workPages().getByRole('link', { name: 'Tasks', exact: true })).toBeVisible();
+    // The link's name ends with a count of open tasks when there are any, so it is matched by how the name starts.
+    await expect(workPages().getByRole('link', { name: /^Tasks\b/ })).toBeVisible();
     for (const gone of ['Correspondence', 'Projects', 'Error reports', 'Reference']) await expect(workPages().getByRole('link', { name: new RegExp(`^${gone}`) }), `${gone} left out of the menu`).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Everything on' }).click();
