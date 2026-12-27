@@ -168,3 +168,59 @@ test('tabs move with the arrow keys and name their panel', async ({ page, reques
   expect(panel, 'the tab names its panel').toBeTruthy();
   await expect(page.locator(`[id="${panel}"]`)).toHaveAttribute('role', 'tabpanel');
 });
+
+test('in Search, the arrow keys keep the highlighted result in view, and the pointer leaves the list where it is', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // A laptop's screen. With nothing typed, Search lists what was opened lately, Log activity and every page: more than fit.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('combobox', { name: 'Search' });
+  await expect(search).toBeFocused();
+  const list = page.getByRole('listbox');
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight), 'more results than the list shows at once').toBeTruthy();
+  // Focus stays in the search box, which names the highlighted result, so the browser scrolls nothing by itself.
+  const highlighted = async () => page.locator(`[id="${await search.getAttribute('aria-activedescendant')}"]`);
+  for (let press = 1; press <= 12; press += 1) {
+    await page.keyboard.press('ArrowDown');
+    await expect(await highlighted(), `the result highlighted by ArrowDown, press ${press}`).toBeInViewport({ ratio: 1 });
+  }
+  // Tab stays in the dialog after the list has moved.
+  await page.keyboard.press('Tab');
+  await expect(search).toBeFocused();
+  for (let press = 1; press <= 12; press += 1) await page.keyboard.press('ArrowUp');
+  await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option').first()).toBeInViewport({ ratio: 1 });
+
+  // A result the pointer comes to rest on is highlighted where it lies, even one the list's edge cuts in half: the list
+  // does not slide under the pointer.
+  const cut = await list.evaluate((el) => {
+    const row = el.children[9] as HTMLElement;
+    el.scrollTop += row.getBoundingClientRect().top + row.offsetHeight / 2 - el.getBoundingClientRect().bottom;
+    const box = el.getBoundingClientRect();
+    return { id: row.id, x: box.left + box.width / 2, y: box.bottom - row.offsetHeight / 4, at: el.scrollTop };
+  });
+  await page.mouse.move(cut.x, cut.y);
+  await expect(search).toHaveAttribute('aria-activedescendant', cut.id);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await list.evaluate((el) => el.scrollTop), 'the list stays where the pointer found it').toBe(cut.at);
+});
+
+test('in Search, a new list of results starts at its top, where the highlight is', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('combobox', { name: 'Search' });
+  await expect(search).toBeFocused();
+  const list = page.getByRole('listbox');
+  // The list as the arrow keys, a wheel or a finger leave it: scrolled well past its first results.
+  await list.evaluate((el) => { el.scrollTop = 300; });
+  expect(await list.evaluate((el) => el.scrollTop), 'the list scrolled').toBe(300);
+  // Typing lists other results and highlights the first of them, the one Enter opens: it has to be in view.
+  await page.keyboard.type('re');
+  const first = list.getByRole('option').first();
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight), 'still more results than the list shows at once').toBeTruthy();
+  await expect(first).toBeInViewport({ ratio: 1 });
+});

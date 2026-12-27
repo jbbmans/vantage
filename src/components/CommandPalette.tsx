@@ -31,6 +31,7 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
   useReturnFocus(open);
   const leaving = useRef(false);
   const handsOff = useRef(false);
+  const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => { if (open) { setQuery(''); setResults([]); setReference([]); setActive(0); } }, [open]);
   useEffect(() => {
@@ -64,12 +65,27 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, results, reference, nav, onQuickLog, views, view, setView, open, identity?.user.id, extra, keysOn]);
 
-  useEffect(() => { setActive(0); }, [items.length]);
+  // A new list starts at its top, where the highlight is.
+  useEffect(() => { setActive(0); if (list.current) list.current.scrollTop = 0; }, [items.length]);
 
   const choose = (item: Item) => { onOpenChange(false); if (item.ownsFocus) handsOff.current = true; if (item.run) item.run(); else if (item.to) { leaving.current = true; navigate(item.to); } };
+  // Focus stays in the search box, which names the highlighted result, so the browser scrolls nothing by itself: an arrow
+  // key brings the result it moves to into view, inside the list's own padding. The list's own scroll, as the queue moves
+  // its cursor. A result the pointer rests on is highlighted where it lies, so the list never slides under the pointer.
+  const move = (to: number) => {
+    setActive(to);
+    const box = list.current;
+    const row = box?.children[to];
+    if (!box || !row) return;
+    const pad = parseFloat(getComputedStyle(box).paddingTop) || 0;
+    const view = box.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    if (at.top < view.top + pad) box.scrollTop -= view.top + pad - at.top;
+    else if (at.bottom > view.bottom - pad) box.scrollTop += at.bottom - view.bottom + pad;
+  };
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(Math.min(items.length - 1, active + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(Math.max(0, active - 1)); }
     else if (e.key === 'Enter' && items[active]) { e.preventDefault(); choose(items[active]); }
   };
 
@@ -86,7 +102,7 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
             <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder="Search work, records, people, the FMRA reference, or jump to a page…" className="h-14 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-3 focus-visible:shadow-none" aria-label="Search" role="combobox" aria-expanded aria-controls="palette-list" aria-activedescendant={items[active]?.id} />
             <kbd className="kbd">Esc</kbd>
           </div>
-          <ul id="palette-list" role="listbox" className="max-h-[52vh] overflow-y-auto p-2">
+          <ul ref={list} id="palette-list" role="listbox" className="max-h-[52vh] overflow-y-auto p-2">
             {items.map((item, i) => (
               <li key={item.id} id={item.id} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => choose(item)} className={cn('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
                 <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', item.kind === 'action' ? 'bg-accent/10 text-accent' : item.kind === 'reference' ? 'bg-accent-2/10 text-accent-2' : 'bg-surface-2 text-ink-3')}>
