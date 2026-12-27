@@ -1,3 +1,4 @@
+import { readSheetDate, readSheetQuantity } from './sheetValues.ts';
 import { timeframeProblems } from './timeframe.ts';
 
 export const MAX_IMPORT_ROWS = 1000;
@@ -89,8 +90,10 @@ export function guessMapping(columns: string[] = []): Record<string, string> {
   const map: Record<string, string> = {};
   for (const field of ACTIVITY_CSV_COLUMNS) {
     const targets = [field.header, ...(field.aliases || []), field.key].map(norm);
+    // Failing its name exactly, a header and a field's name with one inside the other. A header of a few letters ("#",
+    // "No.", "Age") sits inside names it has nothing to do with, so only a longer one counts that way round.
     const hit = columns.find((c) => targets.includes(norm(c)))
-      || columns.find((c) => targets.some((t) => t.length > 3 && (norm(c).includes(t) || t.includes(norm(c)))));
+      || columns.find((c) => targets.some((t) => t.length > 3 && (norm(c).includes(t) || (norm(c).length > 3 && t.includes(norm(c))))));
     if (hit && !Object.values(map).includes(hit)) map[field.key] = hit;
   }
   return map;
@@ -109,10 +112,16 @@ export function parseCsvText(text: string, delimiter: ',' | '\t' = ','): { colum
   return { columns, rows };
 }
 
+/**
+ * A figure from an imported cell, read as a sheet writes one (readSheetQuantity): its minus in front or behind it, in
+ * parentheses or as CR, with $ and commas between thousands. A cell that is not one figure ("12abc", "1.234,56") is
+ * null, never the digits it starts with. A percent sign after it is left off, as a Percent Complete column writes it.
+ */
 export const toNumber = (v: unknown): number | null => {
-  if (v == null || v === '') return null;
-  const n = parseFloat(String(v).replace(/[$,\s]/g, ''));
-  return Number.isNaN(n) ? null : n;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v == null) return null;
+  const text = String(v).trim().replace(/\s*%$/, '');
+  return text ? readSheetQuantity(text) : null;
 };
 
 export const toISODate = (v: unknown): string | null => {
@@ -127,9 +136,10 @@ export const toISODate = (v: unknown): string | null => {
     if (Number.isNaN(d.getTime()) || d.getUTCFullYear() !== y || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
     return d.toISOString().slice(0, 10);
   }
-  // Free-form dates parse as local midnight, so read the local fields: toISOString would move them a day back east of UTC.
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // Any other way a sheet writes one day (readSheetDate): a month by name, the year first, a day count, a time after
+  // it. Never the machine's own reading of loose text, which made a bare 5 the first of May 2001 and moved a day with
+  // the zone it ran in. A weekday before the date ("Tuesday, September 29, 2026") says nothing the date does not.
+  return readSheetDate(s.replace(/^(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+/i, ''));
 };
 
 /** A time of day as a spreadsheet may hold it ("0800", "800", "08:00", "8:00:00 AM"), as HH:MM; null when it is none. */
@@ -158,7 +168,8 @@ export interface ImportedActivity {
 /** `undated`: an empty Date cell is an undated entry, as the record allows (the import, ADR-0019); one that says something unreadable is still refused. */
 export function applyMapping(rows: Array<Record<string, string>>, mapping: Record<string, string>, opts: { undated?: boolean } = {}) {
   const records: ImportedActivity[] = [];
-  const problems: Array<{ row: number; issue: string }> = [];
+  /** `field`: the one the row is refused for, where the issue is about a figure. */
+  const problems: Array<{ row: number; issue: string; field?: 'quantity' | 'dollar_amount' }> = [];
   rows.forEach((row, i) => {
     const rec: Record<string, unknown> = {};
     for (const [field, column] of Object.entries(mapping)) {
@@ -206,9 +217,13 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
     // An end date given, in a file that does not say otherwise, is the day it ended.
     else if (out.end_date) out.ongoing = false;
     const timeframe = out.date ? timeframeProblems('activities', out) : null;
+    // A figure the file gives and this cannot read is said beside its row: the entry is not brought in without it.
+    const figure = said('dollar_amount') && out.dollar_amount == null ? { issue: 'unreadable transaction value', field: 'dollar_amount' as const }
+      : said('quantity') && out.quantity == null ? { issue: 'unreadable action amount', field: 'quantity' as const } : null;
     if (!out.title) problems.push({ row: i + 2, issue: 'missing title' });
     else if (!out.date && !(opts.undated && mapped('date') && !said('date'))) problems.push({ row: i + 2, issue: 'unreadable date' });
     else if (unreadable) problems.push({ row: i + 2, issue: unreadable });
+    else if (figure) problems.push({ row: i + 2, ...figure });
     else if (timeframe) problems.push({ row: i + 2, issue: timeframe.message });
     else records.push(out);
   });

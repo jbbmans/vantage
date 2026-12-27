@@ -449,7 +449,8 @@ export function readRow(table: ImportTable, row: Record<string, string>, mapping
       // applyMapping refuses the row; read what it could so the row can be corrected.
       const loose: Record<string, unknown> = {};
       for (const [field, column] of Object.entries(mapping)) if (column) loose[field] = cell(row, column);
-      return { record: loose, problem: capitalize(problems[0]?.issue ?? 'unreadable row'), fieldErrors: problems[0]?.issue.includes('title') ? { title: 'Required.' } : { date: problems[0]?.issue ?? 'Unreadable.' } };
+      const figure = problems[0]?.field;
+      return { record: loose, problem: capitalize(problems[0]?.issue ?? 'unreadable row'), fieldErrors: figure ? { [figure]: 'Not a number.' } : problems[0]?.issue.includes('title') ? { title: 'Required.' } : { date: problems[0]?.issue ?? 'Unreadable.' } };
     }
     return { record, problem: null, fieldErrors: {} };
   }
