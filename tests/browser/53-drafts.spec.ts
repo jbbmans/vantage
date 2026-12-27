@@ -210,3 +210,32 @@ test('Drafts and a page with drafts fit a phone', async ({ browser }) => {
   expect(await axe(page), 'the Drafts page, on a phone').toEqual([]);
   await context.close();
 });
+
+test('on a phone a form keeps its note about Save draft on a line of its own, and no button breaks its words', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await registerAs(page, unique('drft'));
+  await page.goto('/work/tasks');
+  await page.getByRole('button', { name: 'New task' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  const note = dialog.getByText('Save draft keeps it to you. Adding it puts it in the record now.');
+  const buttons = ['Cancel', 'Save draft', 'Add task'].map((name) => dialog.getByRole('button', { name, exact: true }));
+  const oneLine = (await buttons[0].boundingBox())!.height;
+  // 390 px is the common phone, 320 px the narrowest one and a desktop window at four times its size.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(note).toBeVisible();
+    const [text, footer] = [(await note.boundingBox())!, (await dialog.locator('footer').boundingBox())!];
+    // Beside the buttons the sentence was left a column one word wide, six lines tall, and the form lost that height.
+    expect(text.width, `the note has the footer's width, at ${width}`).toBeGreaterThan(footer.width * 0.8);
+    expect(text.height, `the note is a line or two, at ${width}`).toBeLessThan(40);
+    for (const button of buttons) {
+      const box = (await button.boundingBox())!;
+      expect(box.y, `a button sits below the note, at ${width}`).toBeGreaterThanOrEqual(text.y + text.height - 1);
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), `a button holds its words on one line, at ${width}`).toBeTruthy();
+      expect(box.height, `a button is one line tall, at ${width}`).toBeLessThanOrEqual(oneLine + 1);
+    }
+    await noSidewaysScroll(page, `the task form at ${width}`);
+  }
+  await context.close();
+});

@@ -34,7 +34,10 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             <DialogPrimitive.Close className="-mr-1.5 -mt-0.5 rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" aria-label="Close"><X className="h-4 w-4" /></DialogPrimitive.Close>
           </header>
           <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-5 py-3 [overscroll-behavior:contain]" tabIndex={overflows ? 0 : undefined}>{children}</div>
-          {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2/60 px-5 pb-[max(.875rem,env(safe-area-inset-bottom))] pt-3.5 max-[420px]:[&>*]:flex-1 max-[420px]:[&>*]:justify-center">{footer}</footer>}
+          {/* On a narrow phone the buttons fill the row between them, each as wide as its words at least, and go to a second
+              row before a word breaks. Only the buttons: a note beside them keeps its own width, so one that asks for a row
+              to itself has it. Stretched like a button, the note was left a column one word wide. */}
+          {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2/60 px-5 pb-[max(.875rem,env(safe-area-inset-bottom))] pt-3.5 max-[420px]:[&>a]:flex-auto max-[420px]:[&>button]:flex-auto">{footer}</footer>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
