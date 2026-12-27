@@ -10,9 +10,9 @@ Build a coverage table by surface, role, path or state, reviewer and evidence le
 | Today | Overdue, review requested, waiting, due soon and missing data | Counts match the opened list in the reader's calendar and selected unit |
 | Spreadsheet | Blank or duplicate headings, signed dollars, dates, a totals row, reimport and a corrected row | Preview agrees with import. Source survives. No duplicate work or credit |
 | Queue | More than 200 rows, keyboard claim, phone preview, filters, back, bulk partial result | Focus and scope survive. No stale action. Rejected rows remain actionable |
-| Financial case | UMT or OCMT, two analysts, transfer, wait, corrected evidence, verification | History, ownership, the calculation and resulting record agree |
+| Financial case | UMT or OCMT, two analysts, handoff, wait, corrected evidence, verification | History, ownership, the calculation and resulting record agree |
 | Log activity | One offline entry, a retry, a conflicting change, reconnect and user switch | No loss or double count. Show the difference between saved, pending and refused |
-| Personnel | Roster change, billet assignment, rotation, expiry and separate instances | Role, menu, console and data agree. Use written policy and local tests |
+| Personnel | Roster change, billet assignment, move or transfer, expiry and separate instances | Role, menu, console and data agree. Use written policy and local tests |
 | Career and duty | Duty review, policy date, training evidence, award, goal and counseling | Correct historical version, acknowledgement, visibility and effective date |
 | Reporting | JEPES or FITREP draft, edited evidence, Analysis, PDF and CSV | Source and export agree by period, cents, authorship and sharing |
 | Communication | Correspondence, task question, notification, help and search | One clear action, correct return destination and no duplicate work |

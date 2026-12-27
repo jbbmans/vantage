@@ -46,7 +46,7 @@ function inventory() {
     menu,
     appRoutePatterns: appPaths,
     outsideAppWidthList: appChecks.length ? menu.filter(p => !appChecks.includes(p) && !['/admin', '/console'].includes(p)) : null,
-    caveat: 'Check role access, redirects, dynamic routes, console lists and other specs manually. An absent literal is a review lead only.',
+    caveat: 'Check role access, redirects, dynamic routes, console lists, public site pages, endpoints declared outside server/routes and other specs manually. The menu list also holds tab and header pages. An absent literal is a review lead only.',
     apiRouteFiles: list(/^server\/routes\/.*\.ts$/),
     serviceFiles: list(/^server\/services\/.*\.ts$/).length,
     schemaTableCount: declared.length,
