@@ -150,6 +150,41 @@ test('F09: a saved draft links its case, counts once, and credits money only for
   assert.equal(act2.dollar_type, 'reconciled');
 });
 
+test('F09: a verification a later check overtook earns no amount; the person whose result stands is credited', async () => {
+  const id = await umt('SYN-AC-9');
+  await post(avery.token, `/api/work/items/${id}/claim`);
+  const passed = await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 09-24' });
+  assert.equal(passed.status, 201, JSON.stringify(passed.body));
+  await post(avery.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: 'Please check it against the next report.' });
+  // The same check, read again later by somebody else: it fails, then passes. The result that stands is Chen's.
+  const failed = await post(chen.token, `/api/work/items/${id}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'not_verified', reference: 'UMT report 09-25 shows it again' });
+  assert.equal(failed.status, 201, JSON.stringify(failed.body));
+  await verifyUmtPrerequisites(app, chen.token, id);
+  const cleared = await post(chen.token, `/api/work/items/${id}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 09-26' });
+  assert.equal(cleared.status, 201, JSON.stringify(cleared.body));
+  const resolved = await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Cleared on the report.' });
+  assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
+
+  const savedFrom = async (token: string) => {
+    const draft = await post(token, '/api/record/drafts/from-work', { work_item_id: id });
+    assert.equal(draft.status, 201, JSON.stringify(draft.body));
+    const saved = await post(token, `/api/record/drafts/${draft.body.id}/save`);
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    return app.ctx.db.prepare('SELECT dollar_amount, dollar_type, notes FROM activities WHERE id = ?').get(saved.body.activity_id) as any;
+  };
+  const overtaken = await savedFrom(avery.token);
+  assert.match(overtaken.notes, /Verified .*UMT report 09-24/, 'the entry still says what was checked');
+  assert.equal(overtaken.dollar_amount, null, 'a pass that a later check overtook earns no amount');
+  assert.equal(overtaken.dollar_type, null);
+  assert.match(overtaken.notes, /Amount not credited: the verified outcome on this document was recorded by somebody else/);
+  assert.doesNotMatch(overtaken.notes, /you recorded its verified outcome/);
+
+  const stands = await savedFrom(chen.token);
+  assert.equal(stands.dollar_amount, 1527.81, 'the amount goes with the result that stands');
+  assert.equal(stands.dollar_type, 'reconciled');
+  assert.match(stands.notes, /you recorded its verified outcome/);
+});
+
 test('F02: leaving the unit releases held work and ends access, but keeps the person’s own history', async () => {
   const leaver = await app.register('leaver');
   await enroll(app, op.token, 'G8', leaver.id);

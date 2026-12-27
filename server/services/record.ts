@@ -422,9 +422,9 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
       const procedure = procedureOf(item).procedure;
       quantity = 1;
       unitLabel = procedure?.family === 'umt' ? 'UMTs' : item.unit_label || 'documents';
-      const events = eventsFor(ctx, item.id);
-      const corrected = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
-      const verifiedByMe = events.some((e) => e.actor_id === user.id && e.kind === 'verification' && JSON.parse(e.body || '{}').result === 'verified' && !corrected.has(e.id));
+      // Verified as the record counts it (verified_outcomes): a pass corrected since, or overtaken by a later check of the
+      // same thing, no longer stands and earns no amount.
+      const verifiedByMe = Boolean(ctx.db.prepare(`SELECT 1 FROM work_events e WHERE e.work_item_id = ? AND e.actor_id = ? AND ${CURRENT_VERIFIED} LIMIT 1`).get(item.id, user.id));
       const resolved = stageOf(item) === 'resolved';
       if (item.amount != null && resolved && verifiedByMe) {
         dollars = roundMoney(Number(item.amount));
