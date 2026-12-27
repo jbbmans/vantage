@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { parseEml } from '../../server/lib/eml.ts';
 import { composeDigest } from '../../server/services/digest.ts';
+import { reconcileInterruptedJobs } from '../../server/services/intake.ts';
 import { parseRoster, planSync, applySync } from '../../server/services/personnel.ts';
 import { audit } from '../../server/services/audit.ts';
 import { buildPersonalExportZip } from '../../server/services/personalExport.ts';
@@ -149,6 +150,18 @@ test('B11c: an import that failed is not answered as done when it is tried again
   assert.equal(replay.body.id, alone.body.id);
   const failed = app.ctx.db.prepare("SELECT COUNT(*) AS n FROM import_jobs WHERE user_id = ? AND status = 'failed' AND idempotency_key IS NOT NULL").get(op.id) as { n: number };
   assert.equal(failed.n, 0, 'a failed job holds no key a retry could be answered with');
+});
+
+test('B11d: an import the restart found unfinished runs when it is tried again from the same wizard', async () => {
+  // What a restart in the middle of an import leaves: a job still marked running, holding the request's retry key.
+  const job = app.ctx.db.prepare("SELECT id FROM import_jobs WHERE user_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1").get(op.id) as { id: string };
+  app.ctx.db.prepare("UPDATE import_jobs SET status = 'running', idempotency_key = ? WHERE id = ?").run(`${op.id}:after-restart`, job.id);
+  assert.equal(reconcileInterruptedJobs(app.ctx), 1);
+  // Its message says to run it again. The wizard still open in the browser sends the key it has had all along.
+  const again = await app.call('POST', '/api/work/imports', { token: op.token, headers: { 'idempotency-key': 'after-restart' }, body: umtPlan(await uploadUmt(op.token, 'G8', 'private'), 'G8', 'private') });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.notEqual(again.body.id, job.id, 'a new job, not the interrupted one handed back');
+  assert.equal(again.body.status, 'completed');
 });
 
 test('B11b: a different report keyed by the same document number does not overwrite the case; a re-export of the same report still updates it', async () => {
