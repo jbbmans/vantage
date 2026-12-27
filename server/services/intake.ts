@@ -526,7 +526,10 @@ export function runImport(
   const plan = placed(requested);
   if (idempotencyKey) {
     const prior = ctx.db.prepare('SELECT * FROM import_jobs WHERE idempotency_key = ?').get(`${user.id}:${idempotencyKey}`) as ImportJobRow | undefined;
-    if (prior) return prior;
+    // Only an import that finished is answered again with the job it made. One that failed gives its key back and the
+    // request runs: answered with the failed job, the wizard showed an import that brought in nothing as done.
+    if (prior?.status === 'completed') return prior;
+    if (prior) ctx.db.prepare('UPDATE import_jobs SET idempotency_key = NULL WHERE id = ?').run(prior.id);
   }
   const preview = previewImport(ctx, user, scope, plan, sourceId);
   const jobId = newId();
@@ -581,7 +584,7 @@ export function runImport(
       ).run(preview.total_rows, preview.will_insert.length, preview.will_update.length, preview.unchanged, preview.rejections.length, now(), now(), jobId);
     })();
   } catch (e) {
-    ctx.db.prepare(`UPDATE import_jobs SET status = 'failed', error = ?, finished_at = ?, updated_at = ? WHERE id = ?`)
+    ctx.db.prepare(`UPDATE import_jobs SET status = 'failed', idempotency_key = NULL, error = ?, finished_at = ?, updated_at = ? WHERE id = ?`)
       .run(String((e as Error).message).slice(0, 500), now(), now(), jobId);
     // A case the preview could not match (someone else's, in the same unit) already holds one of these keys.
     if ((e as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {

@@ -127,6 +127,30 @@ test('B11: a private import never lands in a unit, so preview and commit agree; 
   assert.equal(job.status, 'failed');
 });
 
+test('B11c: an import that failed is not answered as done when it is tried again; the retry runs', async () => {
+  // The state B11 left: G8 holds another Marine's N0001 and N0002, so a shared import of them is refused.
+  const retry = { 'idempotency-key': 'retry-after-clash' };
+  const source = await uploadUmt(op.token, 'G8', 'unit');
+  const first = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(source, 'G8', 'unit') });
+  assert.equal(first.status, 409, JSON.stringify(first.body));
+  // The import button pressed again: the same request, refused for the same reason. It used to come back 201 with the
+  // failed job, which the wizard showed as finished with nothing imported.
+  const again = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(source, 'G8', 'unit') });
+  assert.equal(again.status, 409, JSON.stringify(again.body));
+  assert.equal(again.body.code, 'import_key_conflict');
+  // Then what the refusal advises, in the same wizard and so under the same key: import privately. It runs.
+  const alone = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(await uploadUmt(op.token, 'G8', 'private'), 'G8', 'private') });
+  assert.equal(alone.status, 201, JSON.stringify(alone.body));
+  assert.equal(alone.body.status, 'completed');
+  assert.equal(alone.body.unchanged_rows, 2, 'the two rows this Marine already holds privately');
+  // A finished import asked for again is still answered with the job it made, once.
+  const replay = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(await uploadUmt(op.token, 'G8', 'private'), 'G8', 'private') });
+  assert.equal(replay.status, 201);
+  assert.equal(replay.body.id, alone.body.id);
+  const failed = app.ctx.db.prepare("SELECT COUNT(*) AS n FROM import_jobs WHERE user_id = ? AND status = 'failed' AND idempotency_key IS NOT NULL").get(op.id) as { n: number };
+  assert.equal(failed.n, 0, 'a failed job holds no key a retry could be answered with');
+});
+
 test('B11b: a different report keyed by the same document number does not overwrite the case; a re-export of the same report still updates it', async () => {
   const upload = async (csv: string, name: string) => {
     const r = await app.call('POST', '/api/work/sources', { token: op.token, raw: Buffer.from(csv), headers: { 'content-type': 'text/csv', 'x-filename': name, 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
