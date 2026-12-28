@@ -5,6 +5,7 @@ import { Panel, Button, Textarea, Badge, Skeleton } from '@/components/ui/primit
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
+import { QueryFailure } from '@/components/QueryFailure';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import { useThread, invalidateCorrespondence } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -68,7 +69,9 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
       title={thread?.subject || 'Thread'}
       description={thread ? STATE_MEANING[state] : undefined}
     >
-      {detail.isPending || !thread ? (
+      {detail.isError && !thread ? (
+        <QueryFailure error={detail.error} onRetry={() => detail.refetch()} what="This thread" denied={{ title: 'Not yours to see', description: api.errorText(detail.error) }} className="py-2" />
+      ) : detail.isPending || !thread ? (
         <div className="space-y-3"><Skeleton className="h-10" /><Skeleton className="h-32" /></div>
       ) : (
         <div className="space-y-4">

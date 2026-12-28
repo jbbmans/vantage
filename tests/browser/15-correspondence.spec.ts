@@ -229,3 +229,21 @@ test('words typed on one thread stay with it, and another thread opens with an e
   expect(await words(secondId)).toEqual(['Asked for the receiving report']);
   expect(await words(firstId)).toEqual([]);
 });
+
+test('a thread that cannot be read says why, and one that failed to load can be tried again', async ({ page }) => {
+  const subject = unique('Closed file ');
+  const id = await startThread(page, subject);
+  let answer = { status: 403, error: 'That correspondence is not yours to read.' };
+  await page.route(`**/api/correspondence/threads/${id}`, (route) => route.fulfill({ status: answer.status, json: { error: answer.error } }));
+  await page.goto(`/work/correspondence?thread=${id}`);
+  const drawer = page.getByRole('dialog', { name: 'Thread' });
+  await expect(drawer.getByText('That correspondence is not yours to read.')).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Try again' }), 'asking again would be refused again').toHaveCount(0);
+
+  answer = { status: 500, error: 'Something went wrong.' };
+  await page.reload();
+  await expect(drawer.getByText('This thread could not load')).toBeVisible();
+  await page.unroute(`**/api/correspondence/threads/${id}`);
+  await drawer.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('dialog', { name: subject }).getByText('Written, not sent.')).toBeVisible();
+});
