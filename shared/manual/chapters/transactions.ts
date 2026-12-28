@@ -125,14 +125,13 @@ export const TRANSACTIONS: ManualChapter = {
           when: 'You have done a step: researched a document, made a correction, checked a posting.',
           needs: ['What you did and what you found, and the figures or evidence the step asks for.'],
           steps: [
-            { text: 'Open the document you hold. **Next step** is the first thing under the document’s heading: it says what to do, and its form is where you record it. **How to do this** under it says why, and when the step is done.' },
+            { text: 'Open the document you hold. On one under a procedure, **Next step** is the first thing under the document’s heading: it says what to do, and its form is where you record it. **How to do this** under it says why, and when the step is done.' },
             { text: 'Select **Copy** beside the document number at the top of the document, look the document up in the system and do the step there, then return to the document.' },
-            { text: 'Under **Record what you did**, write it in **What did you do?**. A decision, a verification or a funds check has its own button: **Record the decision**, **Record the verification** or **Record the check**.' },
+            { text: 'Fill in the step’s form and select its button. By the kind of step, that is **Record what you found**, **Record the decision**, **Record as prepared** or **Record as submitted**, **Record the check**, **Record the verification** or, for what the system shows, **Record it**.' },
             { text: 'A calculation step works its figure out from the document, such as with **Calculate the open residual**. To check yourself, enter **Your figure first** before you select it.' },
-            { text: 'To keep the step on your own record too, tick **Also add this to my own record**.' },
-            { text: 'If the step finishes the work, tick **This closes it out**. Then select **Record it**.' },
+            { text: 'A document with no procedure has the form **What did you do?** instead. Write what you did under **What happened**. An entry on your own record is made with it unless you clear **Also add this to my own record**. If the work is finished and **This closes it out** is offered, tick it. Then select **Record what you did**.' },
           ],
-          result: 'The message **Recorded.** appears, or **Recorded, and added to your own record.** The step is in the document’s history for good, and **Next step** moves on with the cursor in its first box.',
+          result: 'A message says what was recorded, such as **Decision recorded.**; with no procedure it is **Recorded.** or **Recorded, and added to your own record.** What you recorded is in the document’s history for good. Under a procedure, **Next step** moves on with the cursor in its first box.',
           mistakes: [
             'Recording a funds check as if it obligated funds. A passed funds check does not obligate funds.',
             'Closing a document before the correction is verified in the system. Record the verification first.',

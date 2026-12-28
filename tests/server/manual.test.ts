@@ -244,6 +244,24 @@ test('grouping statements, moving an award along and marking closed statuses are
   assert.equal(filing.findIndex((t) => /statuses mean closed/.test(t)), preview + 1);
 });
 
+test('recording work on a document names the form its procedure’s step has, and apart from it the form with no procedure', () => {
+  const w = workflowOf('record-step');
+  const steps = screenFile('pages/workItem/StepPanel.tsx') + screenFile('pages/workItem/stepForms.tsx');
+  const plain = screenFile('pages/workItem/ActionForm.tsx');
+  assert.match(screenFile('pages/WorkItemPage.tsx'), /\{!procedure && holding && !closed && <ActionForm /);
+  const under = w.steps.find((s) => s.text.includes('**Record what you found**'));
+  const without = w.steps.find((s) => s.text.includes('no procedure'));
+  assert.ok(under && without, w.steps.map((s) => s.text).join(' '));
+  const buttons = ['Record what you found', 'Record the decision', 'Record as prepared', 'Record as submitted', 'Record the check', 'Record the verification', 'Record it'];
+  assert.deepEqual(boldIn(under.text), buttons);
+  for (const name of buttons) assert.match(steps, new RegExp(`>${name}\\s*</Button>`), `"${name}" is a button of a step`);
+  assert.deepEqual(boldIn(without.text), ['What did you do?', 'What happened', 'Also add this to my own record', 'This closes it out', 'Record what you did']);
+  for (const name of boldIn(without.text)) assert.ok(plain.includes(name), `"${name}" is on the form with no procedure`);
+  // Its box is ticked to start with, so the reader is told to clear it, not to tick it.
+  assert.match(plain, /\[draftRecord, setDraftRecord\] = useState\(true\)/);
+  assert.match(without.text, /clear \*\*Also add this to my own record\*\*/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
