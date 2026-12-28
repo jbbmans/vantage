@@ -411,6 +411,30 @@ test('a question cancelled while it works leaves the next one open and ready', a
   await expect(dialog).toHaveCount(0);
 });
 
+test('Join sends the code the question was about, whatever is typed while it is looked up', async ({ page, request }) => {
+  await ensureSetup(request);
+  const [first, second] = await withJoinCodes(page, 'editor', ['For the budget section', 'For the travel section']);
+  let answer = () => {};
+  await page.route(/\/api\/org\/join-codes\/[^/]+$/, async (route) => {
+    await new Promise<void>((go) => { answer = go; });
+    await route.continue();
+  });
+  const box = page.getByLabel('Join code');
+  await box.fill(first);
+  const looked = page.waitForRequest((r) => /\/api\/org\/join-codes\/[^/]+$/.test(r.url()));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await looked;
+  await box.fill(second);
+  answer();
+  const dialog = page.getByRole('dialog', { name: /^Join / });
+  await expect(dialog).toContainText('For the budget section');
+  const join = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/org\/join-codes\//.test(r.url()));
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click();
+  expect(new URL((await join).url()).pathname).toBe(`/api/org/join-codes/${encodeURIComponent(first)}/join`);
+  await expect(page.getByRole('status').filter({ hasText: /^You joined / })).toBeVisible();
+  await expect(box, 'and the code typed since is still there').toHaveValue(second);
+});
+
 test('on Today, a one-click move keeps focus while it works, and a row that goes hands focus to the next', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
