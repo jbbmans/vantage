@@ -753,7 +753,26 @@ function reviseCase(ctx: AppContext, user: SessionUser, row: NormalizedRow & { e
   }
 }
 
+/**
+ * Uploads a stopped server left while the scanner was still reading them. No answer is coming for one, its sender was
+ * never given it, and its unscanned bytes would count toward their limit until they aged out, so the row goes, as
+ * uploadSource takes back an upload it cannot finish. One that anything refers to stays, and so does one a legal hold covers.
+ */
+function clearUnscannedUploads(ctx: AppContext) {
+  const LEFT = `scan_status = 'quarantined' AND NOT EXISTS (SELECT 1 FROM import_jobs j WHERE j.source_file_id = source_files.id)
+    AND NOT EXISTS (SELECT 1 FROM work_items w WHERE w.source_file_id = source_files.id) AND NOT EXISTS (SELECT 1 FROM error_snapshots s WHERE s.source_file_id = source_files.id)`;
+  const due = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM source_files WHERE ${LEFT}`).get() as { n: number }).n;
+  if (!due) return;
+  const holds = holdState(ctx);
+  if (holds.instance || holds.types.has('source_files') || holds.types.has('work_items')) return;
+  const users = heldUsersClause(holds);
+  const acted = Number(ctx.db.prepare(`DELETE FROM source_files WHERE ${LEFT}${users.sql}`).run(...users.params).changes || 0);
+  if (acted) recordDispositionRun(ctx, { actorId: null, recordType: 'source_files', disposition: 'destroy', eligible: due, acted, held: due - acted, detail: 'uploads a restart cut off before the malware scanner had read them; nothing had used them' });
+}
+
+/** What a stopped server left unfinished: an upload still being scanned is cleared, and an import is failed. Answers how many imports. */
 export function reconcileInterruptedJobs(ctx: AppContext): number {
+  clearUnscannedUploads(ctx);
   const result = ctx.db.prepare(
     `UPDATE import_jobs SET status = 'failed', error = 'This import was interrupted when the server restarted. Nothing was left half-applied; run it again.', finished_at = ?, updated_at = ? WHERE status IN ('pending', 'running')`
   ).run(now(), now());

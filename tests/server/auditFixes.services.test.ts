@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { parseEml } from '../../server/lib/eml.ts';
 import { composeDigest } from '../../server/services/digest.ts';
-import { reconcileInterruptedJobs } from '../../server/services/intake.ts';
+import { reconcileInterruptedJobs, storedBytesFor } from '../../server/services/intake.ts';
 import { parseRoster, planSync, applySync } from '../../server/services/personnel.ts';
 import { audit } from '../../server/services/audit.ts';
 import { buildPersonalExportZip } from '../../server/services/personalExport.ts';
@@ -181,6 +181,29 @@ test('B11d: an import the restart found unfinished runs when it is tried again f
   assert.equal(again.status, 201, JSON.stringify(again.body));
   assert.notEqual(again.body.id, job.id, 'a new job, not the interrupted one handed back');
   assert.equal(again.body.status, 'completed');
+});
+
+test('an upload whose scan a restart cut off is cleared at the start, unless something refers to it or a hold keeps it', () => {
+  const at = new Date().toISOString();
+  const put = app.ctx.db.prepare(`INSERT INTO source_files (id, user_id, filename, content_type, kind, byte_size, sha256, scan_status, content, created_at)
+    VALUES (?, ?, 'tracker.csv', 'text/csv', 'delimited', ?, 'x', ?, zeroblob(8), ?)`);
+  const left = () => (app.ctx.db.prepare("SELECT id FROM source_files WHERE id LIKE 'cut-%' ORDER BY id").all() as Array<{ id: string }>).map((r) => r.id);
+  const held = storedBytesFor(app.ctx, bravo.id);
+  put.run('cut-unread', bravo.id, 1000, 'quarantined', at);
+  put.run('cut-clean', bravo.id, 8, 'clean', at);
+  put.run('cut-used', bravo.id, 8, 'quarantined', at);
+  app.ctx.db.prepare("INSERT INTO import_jobs (id, source_file_id, user_id, sheet_name, status, created_at, updated_at) VALUES ('cut-job', 'cut-used', ?, 'Sheet1', 'failed', ?, ?)").run(bravo.id, at, at);
+  // A hold on the person keeps what they sent, as it does when a source's bytes are released.
+  app.ctx.db.prepare("INSERT INTO legal_holds (id, scope, subject_id, reason, placed_by, placed_at) VALUES ('cut-hold', 'user', ?, 'Preserve pending review', ?, ?)").run(bravo.id, op.id, at);
+  assert.equal(reconcileInterruptedJobs(app.ctx), 0);
+  assert.deepEqual(left(), ['cut-clean', 'cut-unread', 'cut-used']);
+
+  app.ctx.db.prepare("UPDATE legal_holds SET released_at = ? WHERE id = 'cut-hold'").run(at);
+  assert.equal(reconcileInterruptedJobs(app.ctx), 0, 'the count stays the imports it settled');
+  assert.deepEqual(left(), ['cut-clean', 'cut-used']);
+  assert.equal(storedBytesFor(app.ctx, bravo.id), held + 16, 'and it no longer counts toward the person’s limit');
+  app.ctx.db.prepare("DELETE FROM import_jobs WHERE id = 'cut-job'").run();
+  app.ctx.db.prepare("DELETE FROM source_files WHERE id LIKE 'cut-%'").run();
 });
 
 test('B11b: a different report keyed by the same document number does not overwrite the case; a re-export of the same report still updates it', async () => {
