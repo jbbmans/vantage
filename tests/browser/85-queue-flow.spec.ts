@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, logout, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
@@ -26,6 +26,52 @@ test('opening a case and returning keeps search and focus without allowing a fil
   await expect(search).toHaveValue(reference);
   await expect(link).toBeFocused();
   expect(page.url()).not.toContain(reference);
+});
+
+/**
+ * Only the page's clock is moved, and by less than the idle limit, so nobody is signed out on the way. The first account
+ * has a shorter limit than a Marine does (ten minutes, against fifteen), so this one is a Marine's.
+ */
+test('a document worked for more than ten minutes still returns to the search it was opened from, and signing out forgets it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const reference = await makeCase(page);
+  const leader = await browser.newContext();
+  const signedIn = await leader.request.post('/api/auth/login', { headers: { 'x-vantage-client': '1' }, data: { username: OPERATOR.username, password: PASSWORD } });
+  expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
+  await logout(page);
+  await page.clock.install();
+  const username = unique('slowcase');
+  await registerAs(page, username);
+  await joinUnit(leader.request, page.request);
+  await leader.close();
+
+  await page.goto('/work/queue');
+  const search = page.getByLabel('Search the queue');
+  await search.fill(reference);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const link = page.getByRole('link', { name: reference, exact: true });
+  await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(1);
+  await link.click();
+  await expect(page.getByRole('button', { name: 'Copy document number' })).toBeVisible();
+  await page.clock.fastForward(11 * 60_000);
+  await page.getByRole('link', { name: 'Back to queue' }).click();
+  await expect(search).toHaveValue(reference);
+  await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(link).toBeFocused();
+
+  // Signed out from the document, with the queue still behind it in this tab's history: the search went with the session.
+  await link.click();
+  await expect(page.getByRole('button', { name: 'Copy document number' })).toBeVisible();
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Queue', level: 1 })).toBeVisible();
+  await expect(search).toHaveValue('');
 });
 
 test('a phone can page past 200, preview a case and return to the first page', async ({ page }) => {

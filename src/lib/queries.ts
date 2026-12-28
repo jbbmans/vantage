@@ -24,6 +24,9 @@ export const queryClient = new QueryClient({
     mutations: { retry: false, networkMode: 'always' },
   },
 });
+// Where someone was in the queue is kept until they sign out, which clears this cache, and not for the usual ten minutes:
+// a document often takes longer than that to work, and there is nowhere to read it from again.
+queryClient.setQueryDefaults(['queue-return'], { gcTime: Infinity });
 
 export type { Identity, UnitView } from '../../shared/api/me';
 
