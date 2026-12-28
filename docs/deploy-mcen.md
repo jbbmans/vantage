@@ -101,7 +101,7 @@ Each is off until it is set. Each points at a service the enterprise names.
 
 | Need | Setting | Question |
 |---|---|---|
-| Sign-in with CAC/PIV | `CAC_MODE=proxy` (with `CAC_PROXY_SECRET`) or `direct` (with `CAC_CA_BUNDLE`, `CAC_CRL_DIR`) | I-05 |
+| Sign-in with CAC/PIV | `CAC_MODE=proxy` (with `CAC_PROXY_SECRET`) or `direct` (with `CAC_CA_BUNDLE`, `CAC_CRL_DIR` and this server's own `CAC_TLS_CERT` and `CAC_TLS_KEY`; a start that cannot read one of them is refused before the database is opened) | I-05 |
 | Sign-in with the enterprise IdP | `VANTAGE_OIDC_ISSUER`, `VANTAGE_OIDC_CLIENT_ID`, `VANTAGE_OIDC_CLIENT_SECRET` | I-05 |
 | Mail through the enterprise relay | `VANTAGE_EMAIL_PROVIDER=smtp`, `SMTP_URL`, `VANTAGE_EMAIL_FROM`, `VANTAGE_EMAIL_ALLOWED_DOMAINS` | I-15, I-37 |
 | Audit records to the SIEM | `VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514` | I-08 |

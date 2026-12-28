@@ -11,6 +11,7 @@ import { join } from 'node:path';
  */
 
 const ROOT = join(import.meta.dirname, '..', '..');
+const CARDS = join(ROOT, 'tests', 'fixtures', 'cac-crl');
 
 /** What `node server/index.ts` does with these settings, a database that does not exist yet and a directory of its own. */
 async function start(name: string, dir: string, port: number, env: Record<string, string>) {
@@ -34,10 +35,16 @@ async function start(name: string, dir: string, port: number, env: Record<string
 test('a start whose files cannot be read is refused by the name of the setting, before the database is opened', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'vantage-start-order-'));
   try {
+    const direct = { CAC_MODE: 'direct', CAC_TLS_CERT: join(CARDS, 'server.pem'), CAC_TLS_KEY: join(CARDS, 'server.key'), CAC_CA_BUNDLE: join(CARDS, 'ca.pem'), CAC_CRL_DIR: join(CARDS, 'crls') };
     const cases: Array<{ setting: string; env: Record<string, string> }> = [
       { setting: 'VANTAGE_AUDIT_SYSLOG_CA', env: { VANTAGE_AUDIT_SYSLOG: 'tls://127.0.0.1:6514', VANTAGE_AUDIT_SYSLOG_CA: join(dir, 'no-such-ca.pem') } },
+      // The four a direct-mode server reads for itself: its certificate, its key, the issuing CAs and their lists.
+      { setting: 'CAC_TLS_CERT', env: { ...direct, CAC_TLS_CERT: '' } },
+      { setting: 'CAC_TLS_KEY', env: { ...direct, CAC_TLS_KEY: join(dir, 'no-such.key') } },
+      { setting: 'CAC_CA_BUNDLE', env: { ...direct, CAC_CA_BUNDLE: join(dir, 'no-such-bundle.pem') } },
+      { setting: 'CAC_CRL_DIR', env: { ...direct, CAC_CRL_DIR: join(dir, 'no-such-lists') } },
     ];
-    const starts = await Promise.all(cases.map((c, i) => start(c.setting, dir, 8893 + i, c.env)));
+    const starts = await Promise.all(cases.map((c, i) => start(c.setting, dir, 18_890 + i, c.env)));
     for (const s of starts) {
       assert.equal(s.opened, false, `${s.name}: the database was opened before the start was refused`);
       assert.ok(s.code, `${s.name}: the start ends in an error (${s.code})\n${s.output}`);
