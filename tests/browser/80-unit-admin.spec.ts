@@ -217,3 +217,20 @@ test('a join code and an invitation link made for one unit leave the page with i
   await expect(page.locator('[data-invite-url]')).toHaveCount(0);
   await expect(page.getByLabel('First name')).toHaveValue('');
 });
+
+test('granting a role on a Marine’s page says that they stay signed in, and they do', async ({ page, browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('staysin'));
+  await loginAs(page, OPERATOR.username);
+  await joinUnit(page.request, member.request);
+  const id = (await (await member.request.get('/api/me')).json() as { user: { id: string } }).user.id;
+  await page.goto(`/team/${id}?tab=roles`);
+  const main = page.getByRole('main');
+  await expect.soft(main.getByText('Only roles below your own position. A role applies at once, and they stay signed in.')).toBeVisible();
+  await page.getByRole('listitem').filter({ has: page.getByText('NCO', { exact: true }) }).getByRole('button', { name: 'Grant' }).click();
+  const said = page.getByRole('status').filter({ hasText: 'Role granted' }).first();
+  expect(await said.innerText()).not.toContain('sessions');
+  expect((await member.request.get('/api/me')).status()).toBe(200);
+  await context.close();
+});

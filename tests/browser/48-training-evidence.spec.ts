@@ -351,11 +351,11 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   await registerAs(readerPage, readerName);
   await joinUnit(lead.page.request, readerPage.request);
   const them = await (await readerPage.request.get('/api/me')).json();
-  // Off the app while their sessions are reset, so nothing the open page does in answer reaches the new sign-in.
+  // Off the app while the role is given, so nothing the open page does in answer reaches the new sign-in.
   await readerPage.goto('about:blank');
   const granted = await lead.page.request.post(`/api/org/team/${them.user?.id ?? them.id}/roles`, { headers: H, data: { role_id: 'G8:fire-team-leader', unit_id: 'G8' } });
   expect(granted.ok(), await granted.text()).toBeTruthy();
-  // A grant resets their sessions, so the new authority is picked up at the next sign-in.
+  // A role given applies at once and they stay signed in; signing in afresh shows it holds there too.
   await logout(readerPage);
   await loginAs(readerPage, readerName);
 
