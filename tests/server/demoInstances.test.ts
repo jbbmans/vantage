@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type TestApp, PASSWORD } from './helpers.ts';
+import { zonedDateOf } from '../../server/lib/clock.ts';
 import { endExpiredDemoAccess } from '../../server/services/demoInstances.ts';
 import { addMember, ownerRoleId } from '../../server/services/org.ts';
 import type { DemoInstance, DemoPeopleAdded } from '../../shared/demoInstances.ts';
@@ -94,6 +95,20 @@ test('adding a person makes an ordinary account with a temporary password, and t
   assert.equal((await get(token, '/api/orgs/G8/overview')).status, 404, 'and no other Unit Instance');
   assert.equal((await get(token, '/api/platform/orgs')).status, 403, 'nor anything of the service');
   assert.equal(count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id <> ?', added[0].userId, demo.orgId), 0);
+});
+
+test('the last day of access is the one on the reader’s calendar: the notice by the person’s, the trail by the page it was given from', async () => {
+  // A zone where today's date is not the UTC one, whatever the hour this runs at.
+  const [theirs, device] = new Date().getUTCHours() < 10 ? ['Pacific/Honolulu', 'Pacific/Pago_Pago'] : ['Pacific/Kiritimati', 'Pacific/Apia'];
+  const known = await app.register('faraway', { email: 'far.away@example.mil' });
+  app.ctx.db.prepare('UPDATE users SET timezone = ? WHERE id = ?').run(theirs, known.id);
+  const r = await app.call('POST', `/api/platform/demo-instances/${demo.orgId}/people`, { token: admin.token, headers: { 'x-vantage-zone': device }, body: { people: [person('Far', 'Away', 'far.away@example.mil')], access: 'member', days: 30 } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const until = (r.body as DemoPeopleAdded).instance.people.find((p) => p.userId === known.id)!.until!;
+  const { message } = app.ctx.db.prepare("SELECT message FROM notifications WHERE user_id = ? AND title LIKE 'You were added to %'").get(known.id) as { message: string };
+  assert.ok(message.includes(`until ${zonedDateOf(theirs, until)}.`), `${message} (${until})`);
+  assert.ok(lastAudit('demo_person_added')!.detail!.endsWith(`until ${zonedDateOf(device, until)}`), `${lastAudit('demo_person_added')!.detail} (${until})`);
+  assert.notEqual(zonedDateOf(theirs, until), until.slice(0, 10));
 });
 
 test('an account that exists is added as it is, without a new password, and is told', async () => {

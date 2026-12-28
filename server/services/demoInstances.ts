@@ -7,9 +7,11 @@ import { notify } from './notifications.ts';
 import { addMember, ownerRoleId, removeMember } from './org.ts';
 import { createOrganization, getOrg, setOrgStatus } from './organizations.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
+import { zonedDateOf } from '../lib/clock.ts';
 import { hashPassword } from '../lib/crypto.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
+import { lastDayOf, zoneOf } from '../lib/zone.ts';
 import { AUDIT_ACTION_FAMILIES } from '../../shared/auditCatalog.ts';
 import {
   DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoActivity, type DemoInstance, type DemoInstances, type DemoPeopleAdded, type DemoPerson,
@@ -142,7 +144,7 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
     seen.add(p.email);
   }
   const ranks = people.map((p) => rankFor(ctx, p.rank));
-  const existing = people.map((p) => ctx.db.prepare('SELECT id, active, username FROM users WHERE lower(email) = ?').get(p.email) as { id: string; active: number; username: string } | undefined);
+  const existing = people.map((p) => ctx.db.prepare('SELECT id, active, username, timezone FROM users WHERE lower(email) = ?').get(p.email) as { id: string; active: number; username: string; timezone: string | null } | undefined);
   for (const [i, e] of existing.entries()) if (e && !e.active) throw conflict(`The account for ${people[i].email} is deactivated. Reactivate it under Accounts first.`, 'account_inactive');
   // Passwords for the accounts to make, hashed before anything is written: hashing takes a moment each.
   const passwords = people.map((_, i) => (existing[i] ? null : passphrase()));
@@ -184,16 +186,16 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
         .run(orgId, userId, role, leads ? 1 : 0, actor.id, at, until);
       audit(ctx, {
         actor_id: actor.id, action: 'demo_person_added', category: 'enterprise', entity: 'user', entity_id: userId, subject_id: userId, org_id: orgId,
-        detail: `${had ? 'existing account' : 'new account'} ${username}; ${input.access} until ${until.slice(0, 10)}`, ip,
+        detail: `${had ? 'existing account' : 'new account'} ${username}; ${input.access} until ${lastDayOf(ctx, actor, until)}`, ip,
       });
       added.push({ userId, name: `${p.first} ${p.last}`, username, existed: Boolean(had), password: passwords[i] });
     }
   })();
   // An account that was already signed in picks the new access up when it signs in again.
-  for (const a of added) {
-    if (!a.existed) continue;
-    invalidateUserSessions(ctx, a.userId);
-    notify(ctx, a.userId, { kind: 'unit', title: `You were added to ${org.name}`, message: `A demonstration of Vantage with invented people and work, until ${until.slice(0, 10)}. Sign in again to open it.`, actionUrl: '/', orgId });
+  for (const had of existing) {
+    if (!had) continue;
+    invalidateUserSessions(ctx, had.id);
+    notify(ctx, had.id, { kind: 'unit', title: `You were added to ${org.name}`, message: `A demonstration of Vantage with invented people and work, until ${zonedDateOf(zoneOf(ctx, had), until)}. Sign in again to open it.`, actionUrl: '/', orgId });
   }
   return { added, instance: viewOf(ctx, orgId) };
 }
