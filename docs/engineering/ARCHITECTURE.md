@@ -243,7 +243,8 @@ than three people produced.
 The service worker (`public/sw.js`) caches the app shell and hashed assets. API calls never touch the cache. Quick Log
 saves that fail with a network error go to an IndexedDB outbox (`src/lib/outbox.ts`) and replay when `online` fires or
 the user taps the queued badge. Duplicate replays are absorbed by the fingerprint unique index
-(`idx_activities_fingerprint`).
+(`idx_activities_fingerprint`). A queued entry outlasts a session that ends by itself; the next sign-out the server answers
+in that browser empties the queue (VANTAGE-SEC-007).
 
 ## Client conventions
 
