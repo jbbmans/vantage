@@ -1027,7 +1027,7 @@ test('an SMTP_URL whose sign-in holds a % that starts no escape stops the start 
   assert.equal(refusal({ ...smtp, SMTP_URL: 'smtps://mailer:50%25off@relay.example.mil:465' }), null);
   assert.deepEqual(tlsOnlyTransport('smtps://mailer:50%25off@relay.example.mil:465').auth, { user: 'mailer', pass: '50%off' });
   assert.doesNotThrow(() => tlsOnlyTransport('smtps://mailer:50%off@relay.example.mil:465'), 'the transport never throws on what the start would refuse');
-  // 0 keeps uploaded workbooks until their owners remove them.
+  // 0 keeps uploaded workbooks for good.
   assert.equal(refusal({ ...MCEN_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' }), null);
   assert.equal(loadConfig({ ...TEST_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' } as NodeJS.ProcessEnv).intake.retainDays, 0);
 });

@@ -673,7 +673,7 @@ export function loadConfig(env = process.env): AppConfig {
       maxRows: envInt(env, 'VANTAGE_INTAKE_MAX_ROWS', 20000, 1, 10_000_000),
       maxColumns: envInt(env, 'VANTAGE_INTAKE_MAX_COLUMNS', 128, 1, 10_000),
       maxBytesPerUser: envInt(env, 'VANTAGE_INTAKE_MAX_BYTES_PER_USER', 250 * MIB, 1, 1024 * GIB),
-      // 0 keeps uploaded workbooks until their owners remove them.
+      // 0 keeps uploaded workbooks for good: nothing else clears them.
       retainDays: envInt(env, 'VANTAGE_INTAKE_RETAIN_DAYS', 400, 0, 36_500),
       scannerCommand: env.VANTAGE_SCANNER_COMMAND ? String(env.VANTAGE_SCANNER_COMMAND) : null,
       clamd: (env.VANTAGE_CLAMD || '').trim() || null,

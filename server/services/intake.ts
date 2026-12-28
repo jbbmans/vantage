@@ -73,12 +73,15 @@ export function storedBytesFor(ctx: AppContext, userId: string): number {
 
 export function assertCapacity(ctx: AppContext, userId: string, incoming: number) {
   if (incoming >= databaseRoom(ctx.db, ctx.config.limits.maxDatabaseBytes)) {
-    throw new HttpError(507, 'The database is too close to its safety threshold to take another upload. Ask the owner to clear old sources or raise the limit.', 'database_capacity');
+    throw new HttpError(507, 'The database is too close to its safety threshold to take another upload. Ask a Vantage Administrator about its limit.', 'database_capacity');
   }
   const held = storedBytesFor(ctx, userId);
   const quota = limitOf(ctx, 'intakeBytesPerUser');
   if (held + incoming > quota) {
-    throw new HttpError(507, `You are holding ${Math.round(held / 1_048_576)} MB of uploaded workbooks, and the limit here is ${Math.round(quota / 1_048_576)} MB. Remove a source you no longer need.`, 'storage_quota');
+    // Nobody removes an upload by hand: its bytes go by age (pruneSources), or never where the deployment keeps them. A
+    // Vantage Administrator sees the limit, and only the hosting team raises it past the deployment's own.
+    const next = ctx.config.intake.retainDays ? 'Older files are cleared after a time. To upload sooner' : 'To upload more';
+    throw new HttpError(507, `You are holding ${Math.round(held / 1_048_576)} MB of uploaded workbooks, and the limit here is ${Math.round(quota / 1_048_576)} MB. ${next}, ask a Vantage Administrator about the limit.`, 'storage_quota');
   }
 }
 
