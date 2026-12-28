@@ -15,6 +15,7 @@ import {
   fieldsOf, calculationState, decisionRule, midSentence, outcomeVerifier, selfResolved, FORMULAS, PROCEDURES,
   type CaseEvent, type Procedure, type ProcedureStep,
 } from '../../shared/procedures.ts';
+import type { HandoffCandidate } from '../../shared/bulkWork.ts';
 import { formatCents } from '../../shared/money.ts';
 import type { CalculationBody, CaseView, FundsCheckBody } from '../../shared/caseView.ts';
 import type { CaseEntryResult, WorkEventRow as EventRow } from '../../shared/api/work.ts';
@@ -674,7 +675,7 @@ export function seedBody(field: { key: string; label: string; money?: boolean; a
   return { ...base, value_text: text, display: text };
 }
 
-type RosterMember = SessionUser & { rank_abbr: string | null };
+type RosterMember = SessionUser & { rank_abbr: string | null; rank_sort: number | null; joined_order: number };
 
 /**
  * A unit's active members in the order a handoff list shows them: by rank, then last name, then first name, and people
@@ -682,28 +683,43 @@ type RosterMember = SessionUser & { rank_abbr: string | null };
  */
 function handoffRoster(ctx: AppContext, unitId: string): RosterMember[] {
   return ctx.db.prepare(
-    `SELECT u.* , r.abbr AS rank_abbr FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
-      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, u.first_name, um.rowid`
+    `SELECT u.* , r.abbr AS rank_abbr, r.sort AS rank_sort, um.rowid AS joined_order FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
+      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, u.first_name, joined_order`
   ).all(unitId) as RosterMember[];
 }
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** handoffRoster's order for people drawn from more than one list, on the same keys: people with no rank come last there too. */
+const inRosterOrder = (a: RosterMember, b: RosterMember) => (b.rank_sort ?? 0) - (a.rank_sort ?? 0)
+  || byText(a.last_name, b.last_name) || byText(a.first_name, b.first_name) || a.joined_order - b.joined_order;
+const asCandidate = (m: RosterMember): HandoffCandidate => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, rank: m.rank_abbr });
 
 /**
  * Who may be handed each case: everyone in its unit but the person holding it who can open it and claim it. Each unit's
  * roster is read once and everyone's scope is built at once (scopesFor), kept in `scopes` for the next call, rather than
  * several statements for each person on each roster. The cases are ones the caller has already been allowed to hand off.
  */
-export function handoffCandidatesFor(ctx: AppContext, rows: readonly WorkItemRow[], scopes = new Map<string, Scope>()) {
+function handoffCandidatesFor(ctx: AppContext, rows: readonly WorkItemRow[], scopes = new Map<string, Scope>()): RosterMember[][] {
   const rosters = new Map<string, RosterMember[]>();
   for (const row of rows) if (row.unit_id && !rosters.has(row.unit_id)) rosters.set(row.unit_id, handoffRoster(ctx, row.unit_id));
   const missing = [...rosters.values()].flat().map((m) => m.id).filter((id) => !scopes.has(id));
   if (missing.length) for (const [id, s] of scopesFor(ctx, missing)) scopes.set(id, s);
   return rows.map((row) => (row.unit_id ? rosters.get(row.unit_id)! : [])
-    .filter((m) => m.id !== (row.claimed_by || '') && readable(scopes.get(m.id)!, m, row) && mayClaim(scopes.get(m.id)!, m, row))
-    .map((m) => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, rank: m.rank_abbr })));
+    .filter((m) => m.id !== (row.claimed_by || '') && readable(scopes.get(m.id)!, m, row) && mayClaim(scopes.get(m.id)!, m, row)));
+}
+
+/**
+ * Everyone who may be handed at least one of these cases, once each, in the order one case's own list shows them. A
+ * case's list leaves out its holder, so the lists are put in order together rather than one after another.
+ */
+export function handoffCandidatesAcross(ctx: AppContext, rows: readonly WorkItemRow[]): HandoffCandidate[] {
+  const people = new Map<string, RosterMember>();
+  for (const list of handoffCandidatesFor(ctx, rows)) for (const m of list) if (!people.has(m.id)) people.set(m.id, m);
+  return [...people.values()].sort(inRosterOrder).map(asCandidate);
 }
 
 export function handoffCandidates(ctx: AppContext, user: SessionUser, scope: Scope, id: string) {
   const row = load(ctx, user, scope, id);
   if (row.claimed_by !== user.id && !mayReassign(scope, user, row)) throw forbidden('Only the person holding this work, or a leader who can reassign it, can hand it off.');
-  return handoffCandidatesFor(ctx, [row])[0];
+  return handoffCandidatesFor(ctx, [row])[0].map(asCandidate);
 }

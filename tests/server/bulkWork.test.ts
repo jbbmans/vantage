@@ -177,3 +177,18 @@ test('a hand-off of one document from the queue opens that document, and one of 
   assert.equal((await post(op.token, '/api/work/bulk', { action: 'assign', items: [a, b], to_user_id: next.id }, 'bulk-request-pair')).body.succeeded, 2);
   assert.deepEqual(linkOf('bulk-request-pair'), [{ action_url: '/work', entity: null, entity_id: null }]);
 });
+
+test('the queue lists the people who can take a document in the order its own page does: rank, then last name', async () => {
+  const mills = await app.register('bulkmills', { first_name: 'Ada', last_name: 'Mills', rank_id: 'LCpl' });
+  const sato = await app.register('bulksato', { first_name: 'Kei', last_name: 'Sato', rank_id: 'SSgt' });
+  for (const p of [mills, sato]) await enroll(app, op.token, 'G8', p.id);
+  const [a, b] = [await make(), await make()];
+  const fromQueue = async (ids: string[]) => (await post(op.token, '/api/work/bulk/candidates', { ids })).body as Array<{ id: string }>;
+  const onPage = (await app.call('GET', `/api/work/items/${a.id}/handoff-candidates`, { token: op.token })).body as Array<{ id: string }>;
+  assert.deepEqual(onPage.map((p) => p.id).filter((id) => id === mills.id || id === sato.id), [sato.id, mills.id]);
+  assert.deepEqual(await fromQueue([a.id]), onPage, 'the same people, the same order, and nothing more about them');
+  // The staff sergeant holds the first of the two, so only the second lists them: they still come first.
+  const held = await post(op.token, '/api/work/bulk', { action: 'assign', items: [a], to_user_id: sato.id }, 'bulk-request-order');
+  assert.equal(held.body.succeeded, 1, JSON.stringify(held.body));
+  assert.deepEqual((await fromQueue([a.id, b.id])).map((p) => p.id), onPage.map((p) => p.id));
+});

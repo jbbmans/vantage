@@ -377,7 +377,12 @@ function refBulkHandoff(ctx: AppContext, user: SessionUser, scope: Scope, ids: s
     if (!row || !readable(scope, user, row) || (row.claimed_by !== user.id && !mayReassign(scope, user, row))) continue;
     for (const person of refHandoff(ctx, user, scope, id, scopes)) people.set(person.id, person);
   }
-  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // In the order one case's list shows them. The list was sorted by full name, so by first name, until the two were made one.
+  const order = ctx.db.prepare(
+    `SELECT u.id FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (SELECT value FROM json_each(?))
+      ORDER BY r.sort DESC, u.last_name, u.first_name, (SELECT MIN(um.rowid) FROM unit_members um WHERE um.user_id = u.id)`,
+  ).all(JSON.stringify([...people.keys()])) as Array<{ id: string }>;
+  return order.map(({ id }) => people.get(id)!);
 }
 
 /**
@@ -743,8 +748,7 @@ test('who a case can be handed to is who it was, for one case and for a bulk sel
       try { actual = handoffCandidates(ctx, user, scope, id); } catch (error) { actual = (error as Error).message; }
       assert.deepEqual(actual, expected, `${who} handing off ${id}`);
     }
-    // The bulk list sorts by full name, so only people with the very same name could come in another order, and those
-    // joined here in the order their accounts were made.
+    // The bulk list draws on several cases and units, and puts everyone in the order one case's list has them.
     for (const ids of [items, items.slice(0, 5), [...items].reverse(), ['no-such-item', ...items.slice(3, 9)]]) {
       assert.deepEqual(bulkHandoffCandidates(ctx, user, scope, ids), refBulkHandoff(ctx, user, scope, ids));
     }

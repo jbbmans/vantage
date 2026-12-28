@@ -5,7 +5,7 @@ import { scopeFor, orgOfUnit, type Scope } from '../authz/scope.ts';
 import { HttpError, badRequest } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
 import { getItem, readable, mayClaim, mayReassign, claimItem, releaseItem, type WorkItemRow } from './work.ts';
-import { handOff, handoffCandidatesFor } from './cases.ts';
+import { handOff, handoffCandidatesAcross } from './cases.ts';
 import { notify } from './notifications.ts';
 import { whoActs } from './comments.ts';
 import { replayedWorkRequest } from './workRequests.ts';
@@ -139,7 +139,5 @@ export function bulkHandoffCandidates(ctx: AppContext, user: SessionUser, scope:
   const found = new Map((ctx.db.prepare('SELECT * FROM work_items WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL').all(JSON.stringify(ids)) as WorkItemRow[]).map((r) => [r.id, r]));
   const rows = ids.flatMap((id) => found.get(id) ?? [])
     .filter((row) => readable(scope, user, row) && (row.claimed_by === user.id || mayReassign(scope, user, row)));
-  const people = new Map<string, HandoffCandidate>();
-  for (const list of handoffCandidatesFor(ctx, rows)) for (const person of list) people.set(person.id, person);
-  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return handoffCandidatesAcross(ctx, rows);
 }

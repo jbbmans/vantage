@@ -71,8 +71,9 @@ parity-tested against `scopeFor`. The bulk list reads the selected cases in one 
 still decided case by case, by the same `readable` and `mayClaim`. The roster's order now names every key: rank, last
 name, first name, then the order people joined the unit. The old statement sorted by rank and last name only, so people
 who shared both came in whatever order the plan gave (the order their accounts were made once the database had
-statistics, the order they joined before); they now go by first name. The bulk list sorts by full name, as before, so
-there only people with the very same name could change places.
+statistics, the order they joined before); they now go by first name. The bulk list was sorted by full name, which is by
+first name, and this change first left it so. It has since taken the roster's own keys as well, across every unit in the
+selection, so a leader finds the same person in the same place from the queue and from a document's page.
 
 ### 3. Goal progress
 
