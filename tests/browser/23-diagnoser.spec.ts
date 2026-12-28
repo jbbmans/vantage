@@ -171,3 +171,42 @@ test('each Not shown box says which figure it is for, in the diagnoser and on th
   await expect(page.getByLabel('Commitment', { exact: true })).toBeVisible();
   await each();
 });
+
+test('showing the reference’s reading puts focus on the verdict, and nothing glides when motion is reduced', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.addInitScript(() => {
+    const seen: Array<string | undefined> = [];
+    Object.assign(window, { scrolled: seen });
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+      seen.push(typeof arg === 'object' ? arg.behavior : undefined);
+      real.call(this, arg);
+    };
+  });
+  const scrolled = () => page.evaluate(() => (window as unknown as { scrolled: string[] }).scrolled);
+  const reveal = async () => {
+    await page.goto('/reference?tab=diagnose');
+    const figures = page.locator('section[aria-label="The figures"]');
+    const first = figures.getByRole('switch', { name: /Read it yourself first/ });
+    if (await first.getAttribute('aria-checked') === 'false') await first.click();
+    await figures.getByRole('button', { name: 'Example 1', exact: true }).click();
+    const reading = page.locator('section[aria-label="The reading"]');
+    await reading.getByRole('button', { name: 'OCMT' }).click();
+    await reading.getByRole('button', { name: /Show the reference/ }).press('Enter');
+    const focused = page.locator(':focus');
+    await expect(focused).toContainText('the reference');
+    await expect(focused.getByRole('status')).toBeInViewport();
+  };
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reveal();
+  expect(await scrolled()).toEqual(['auto']);
+  await page.goto('/reference?tab=abnormal#umt');
+  await expect(page.locator('#umt')).toBeInViewport();
+  await expect.poll(scrolled).toEqual(['auto']);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await reveal();
+  expect(await scrolled(), 'everyone else keeps the motion').toEqual(['smooth']);
+});

@@ -1,5 +1,7 @@
 // "Show me": find the control a step is about, bring it into view and outline it
 
+import { scrollMotion } from '@/lib/utils';
+
 const shown = (el: Element) => {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -45,8 +47,7 @@ export function unlight() {
  */
 export function spotlight(el: HTMLElement): boolean {
   unlight();
-  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: still ? 'auto' : 'smooth' });
+  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: scrollMotion() });
   el.classList.add('tutorial-spot');
   lit = el;
   litTimer = window.setTimeout(unlight, 4500);

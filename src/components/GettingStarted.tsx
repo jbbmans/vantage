@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, KeyRound, ShieldCheck, UserRound, PenLine, Users, X } from 'lucide-react';
 import { useIdentity, useRecordSummary, useSavePrefs } from '@/lib/queries';
 import { useView, viewLabel } from '@/lib/view';
-import { cn } from '@/lib/utils';
+import { cn, focusPast } from '@/lib/utils';
 import { shortcutsOn } from '@/lib/keyboard';
 import { useTutorials } from '@/lib/tutorialContext';
 
@@ -49,7 +49,7 @@ export default function GettingStarted() {
           <p className="mt-0.5 text-sm text-ink-2">Vantage keeps your work, your records and your training in one place, and turns them into evaluation input. <Link to="/help#find-your-way" className="link font-medium">Where everything is</Link>{tour && <>{' · '}<button type="button" onClick={() => tutorials!.start(tour.id)} className="link font-medium">Take the {tour.title} tutorial</button></>}</p>
           <p className="mt-1 text-xs text-ink-3">{done} of {steps.length} done. Each step ticks itself off.</p>
         </div>
-        <button type="button" onClick={() => save.mutate({ onboardingDone: true })} className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Hide the first-week list"><X className="h-4 w-4" /></button>
+        <button type="button" onClick={(e) => { focusPast(e.currentTarget.closest('section')); save.mutate({ onboardingDone: true }); }} className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Hide the first-week list"><X className="h-4 w-4" /></button>
       </div>
       <div className="mx-5 mb-3 h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="First week progress">
         <div className="bar-grow h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />

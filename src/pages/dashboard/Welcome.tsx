@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import * as api from '@/lib/api';
 import { keys, useIdentity, useSavePrefs } from '@/lib/queries';
+import { focusPast } from '@/lib/utils';
 import type { WelcomeMessage } from '../../../shared/api/orgs';
 
 /** A hidden welcome message, named by its Unit Instance and when it last changed, so a changed one shows again. */
@@ -30,7 +31,7 @@ export function Welcome() {
               <h2 id={`welcome-${w.orgId}`} className="text-md font-semibold text-ink">From {w.orgName}</h2>
               <p className="mt-1 whitespace-pre-line break-words text-sm text-ink-2">{w.message}</p>
             </div>
-            <button type="button" onClick={() => hide(w)} className="shrink-0 rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={`Hide the message from ${w.orgName}`}>
+            <button type="button" onClick={(e) => { focusPast(e.currentTarget.closest('section')); hide(w); }} className="shrink-0 rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={`Hide the message from ${w.orgName}`}>
               <X className="h-4 w-4" />
             </button>
           </div>

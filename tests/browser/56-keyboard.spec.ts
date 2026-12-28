@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, instanceDay, loginAs, logout, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, instanceDay, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -767,4 +767,24 @@ test('in Search, a search that fails says so and can be tried again, and one tha
   await expect(palette.getByRole('status')).toContainText('Cannot reach the Vantage server.');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
+});
+
+test('hiding a card on Today moves focus to what follows it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await page.route('**/api/me/welcome', (route) => route.fulfill({ json: { messages: ['A', 'B'].map((n) => ({ orgId: `ORG-${n}`, orgName: `Example ${n}`, message: 'Start with Today.', updatedAt: '2026-01-05T12:00:00.000Z' })) } }));
+  await registerAs(page, unique('hider'));
+  await page.goto('/');
+  const list = page.getByRole('region', { name: 'Your first week' });
+  await expect(list).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide the message from Example A' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'From Example A' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'From Example B' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Hide the message from Example B' }), 'and Tab goes on from there').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Your first week' })).toBeFocused();
+  await list.getByRole('button', { name: 'Hide the first-week list' }).press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeFocused();
 });

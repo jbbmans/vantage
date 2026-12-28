@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { can, useIdentity } from '@/lib/queries';
 import { PERMISSIONS } from '../../../shared/permissions';
 import * as api from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, scrollMotion } from '@/lib/utils';
 import LifecycleBars from './LifecycleBars';
 import DiagnosisView from './DiagnosisView';
 
@@ -49,7 +49,12 @@ export default function Diagnoser() {
   const [target, setTarget] = useState<Target>(NEW_TARGET);
   const verdictRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setGuess([]); setRevealed(false); }, [s]);
-  useEffect(() => { if (revealed) verdictRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [revealed]);
+  // The button that asked goes with the reading, so focus moves to the answer. One scroll brings it into view, not two.
+  useEffect(() => {
+    if (!revealed) return;
+    verdictRef.current?.focus({ preventScroll: true });
+    verdictRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
+  }, [revealed]);
   // In practice the examples are unnamed and shuffled, so choosing one does not give its answer away.
   const shown = useMemo(() => (practice ? [...examples].sort((a, b) => hash(a.id) - hash(b.id)) : examples), [examples, practice]);
 
@@ -167,7 +172,7 @@ export default function Diagnoser() {
             <LifecycleBars figures={{ commitment: input.commitment ?? null, obligation: input.obligation ?? null, delivered: input.delivered ?? null, paid: input.paid ?? null }} travel={s.method === 'tdy'} quiz={hidden} />
             {hidden ? <YourRead guess={guess} setGuess={setGuess} onReveal={reveal} /> : (
               <>
-                {practice && <div ref={verdictRef} className="scroll-mt-24"><Verdict matched={matched} guess={guess} truth={truth} /></div>}
+                {practice && <div ref={verdictRef} tabIndex={-1} className="scroll-mt-24 rounded-xl"><Verdict matched={matched} guess={guess} truth={truth} /></div>}
                 <div className="mt-6"><DiagnosisView d={result} /></div>
                 {result.procedure && <OpenCase procedure={result.procedure} input={input} method={s.method} target={target} setTarget={setTarget} />}
               </>
