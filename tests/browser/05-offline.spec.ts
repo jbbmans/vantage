@@ -86,3 +86,37 @@ test('while a deploy restarts the service, a page shows Vantage being updated in
   await page.getByRole('button', { name: 'Try now' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Queue' })).toBeVisible({ timeout: 15_000 });
 });
+
+test('opened without a connection after an update installed in the background, Vantage says it is offline instead of showing an empty page', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true);
+
+  // A release goes out while this tab is open: its worker installs, takes over and drops the last build's files.
+  const released = (on: boolean) => request.get(`/api/__test/next-build?${on ? 'on' : 'off'}=${on ? 'on' : 'off'}`);
+  await released(true);
+  try {
+    await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
+    await expect.poll(() => page.evaluate(async () => {
+      const shells = (await caches.keys()).filter((name) => name.startsWith('vantage-shell-'));
+      return shells.length === 1 && shells[0].endsWith('-next') && (await navigator.serviceWorker.ready).active?.state === 'activated';
+    }), { timeout: 20_000 }).toBe(true);
+  } finally { await released(false); }
+
+  // The tab is closed without a reload, so no page has asked for the new release's files: the browser's own cache, which
+  // here still holds them under the same names, is emptied to match.
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Network.clearBrowserCache');
+  await page.close();
+  await context.setOffline(true);
+  const reopened = await context.newPage();
+  await reopened.goto('/');
+  await expect(reopened.getByRole('heading', { name: 'This page could not load offline', level: 1 })).toBeVisible();
+  await expect(reopened.getByRole('button', { name: 'Reload' })).toBeVisible();
+
+  // With the connection back, the same button opens the app.
+  await context.setOffline(false);
+  await reopened.getByRole('button', { name: 'Reload' }).click();
+  await expect(reopened.getByRole('button', { name: /Account menu|account/i }).first()).toBeVisible();
+});
