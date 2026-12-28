@@ -70,12 +70,12 @@ export const SCREENS: readonly ManualScreen[] = [
   {
     id: 'roles-page', file: 'roles-page.jpg',
     caption: 'Administration, Roles: each role of the unit in view, what it carries, and who holds it.',
-    alt: 'The Roles page for an invented section, listing its roles with their permissions, who holds each, and the Grant and Edit buttons.',
+    alt: 'The Roles page for an invented section, listing its roles with their permissions, who holds each, and the Add person, Edit and Delete buttons.',
   },
   {
     id: 'role-editor', file: 'role-editor.jpg',
-    caption: 'A new role: its name, position and description, a standard role to start from, and each permission in its group.',
-    alt: 'The new role form with Name, Color, Position and Description fields, the Start from choices and the permission checkboxes.',
+    caption: 'A new role: its name and description, position and colour under a fold, a standard role to start from, and each permission in its group.',
+    alt: 'The new role form with the Name and Description fields, Position and colour closed between them, the Start from choices and the permission checkboxes.',
   },
   {
     id: 'tasks', file: 'tasks.jpg',

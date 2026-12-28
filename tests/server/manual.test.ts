@@ -454,6 +454,23 @@ test('the Vantage access switch is described as taking effect when it is turned,
   assert.ok(steps.some((t) => t.includes('as soon as you turn it')), steps.join(' '));
 });
 
+test('creating a role names the fold that holds Position and Color, and both pictures of Roles say what they show', () => {
+  const page = srcOf('components/unitAdmin/UnitRoles.tsx');
+  const [, fold] = page.match(/<summary [^>]*>([^<]+)<\/summary>/)!;
+  const folded = [...partOf(page, `>${fold}</summary>`, '</details>').matchAll(/<Field label="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(folded, ['Position', 'Color']);
+  for (const s of workflowOf('create-role').steps) {
+    if (folded.some((name) => boldIn(s.text).includes(name))) assert.ok(boldIn(s.text).includes(fold), `"${s.text}" opens ${fold} first`);
+  }
+  assert.ok(workflowOf('create-role').steps.some((s) => boldIn(s.text).includes(fold)));
+  // The form as pictured, with the fold closed; and the button each role has.
+  const editor = SCREEN_INDEX.get('role-editor')!;
+  assert.ok(editor.alt.includes(fold) && editor.caption.toLowerCase().includes(fold.toLowerCase()), editor.alt);
+  assert.match(page, /<UserPlus [^>]*\/>Add person</);
+  assert.match(SCREEN_INDEX.get('roles-page')!.alt, /Add person/);
+  assert.doesNotMatch(SCREEN_INDEX.get('roles-page')!.alt, /Grant/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
