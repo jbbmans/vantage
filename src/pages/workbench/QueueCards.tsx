@@ -1,6 +1,8 @@
+import { Badge } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
 import { StageBadge } from '@/components/work';
 import { formatDollarsExact } from '../../../shared/metrics';
+import { PROCEDURES } from '../../../shared/procedures';
 import { cn } from '@/lib/utils';
 import { isClosedRow, isOverdue, selectLabel } from './queue';
 import { RowActions, type RowTools } from './RowActions';
@@ -21,6 +23,12 @@ export function QueueCards({ rows, selected, toggleSelected, openItem, identity,
               <StageBadge stage={row.stage || row.state} waiting={row.waiting_category} />
             </span>
             <span className="mt-1 block break-words text-sm text-ink">{row.title}</span>
+            {/* The tags the table puts beside the title, on a line of their own: a phone reads the same facts about a document. */}
+            <span className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
+              {row.procedure_key && PROCEDURES[row.procedure_key] && <Badge tone="accent">{PROCEDURES[row.procedure_key].short}</Badge>}
+              {!row.procedure_key && row.diagnosis?.issue && <Badge title={row.diagnosis.headline}>Reads as {row.diagnosis.issue}</Badge>}
+              {row.source_changed_at && <Badge tone="warn">Source changed</Badge>}
+            </span>
             <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
               {row.due_date && <span className={cn(isOverdue(row) && 'font-medium text-bad')}><DueText value={row.due_date} done={isClosedRow(row)} /></span>}
               {row.amount != null && <span className="fig">{formatDollarsExact(row.amount)}{row.amount_type ? ` ${row.amount_type}` : ''}</span>}
