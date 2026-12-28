@@ -13,7 +13,7 @@ import * as api from '@/lib/api';
 import { formatNumber } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/telemetry';
-import { DEFAULT_QUERY, WINDOW_OVERSCAN, type Query } from './workbench/queue';
+import { DEFAULT_QUERY, WINDOW_OVERSCAN, needsFilterRow, type Query } from './workbench/queue';
 import { useQueueQuery, useQueueRows } from './workbench/useQueue';
 import { QueueFilters, QueueToolbar, SelectionBar, SelectionCount, WhoseWork } from './workbench/QueueControls';
 import { QueueCards } from './workbench/QueueCards';
@@ -57,6 +57,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     const next = { ...DEFAULT_QUERY, ...config } as Query;
     setQuery(next);
     setSearch(next.q);
+    // What the pills cannot say is on shows only in the Filter row. The row opens for it, and never closes on anyone.
+    if (needsFilterRow(next)) setShowFilters(true);
   };
   // A view stays selected only while the queue still shows it; once anything changes, picking it again reapplies it.
   const showing = (config: Record<string, unknown>) => {

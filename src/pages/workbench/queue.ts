@@ -52,6 +52,19 @@ export interface Query {
 
 export const DEFAULT_QUERY: Query = { state: '', active: true, claimed: '', q: '', sort: 'due_date', direction: 'asc', unit_id: '', procedure: '', limit: 200, offset: 0, overdue: false };
 
+/** The pills under "Whose work", and what each sets. */
+export const WHOSE_WORK = [
+  ['open', 'All open work', { active: true, claimed: '', state: '', overdue: false }],
+  ['nobody', 'Open to claim', { active: true, claimed: 'nobody', state: '', overdue: false }],
+  ['me', 'Mine', { active: true, claimed: 'me', state: '', overdue: false }],
+  ['overdue', 'Overdue', { active: true, claimed: '', state: '', overdue: true }],
+  ['resolved', 'Done', { active: false, claimed: '', state: 'resolved', overdue: false }],
+] as const;
+export const pillOn = (query: Query, patch: (typeof WHOSE_WORK)[number][2]) =>
+  query.active === patch.active && query.claimed === patch.claimed && query.state === patch.state && query.overdue === patch.overdue;
+/** Whether something is on that only the Filter row says: a procedure, a unit, or a stage and holder no pill stands for. */
+export const needsFilterRow = (query: Query) => Boolean(query.procedure || query.unit_id) || !WHOSE_WORK.some(([, , patch]) => pillOn(query, patch));
+
 /** The day before today on the viewer's calendar: due on or before it, and still open, is overdue. */
 export const yesterday = () => { const d = calendarNow(); d.setDate(d.getDate() - 1); return isoDay(d); };
 export const isClosedRow = (row: { state?: string }) => ['resolved', 'not_applicable'].includes(String(row.state));

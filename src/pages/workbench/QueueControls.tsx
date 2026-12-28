@@ -3,20 +3,14 @@ import { Bookmark, ChevronDown, ClipboardCopy, Filter, Search, Trash2, UserRound
 import { Button, Input, Select } from '@/components/ui/primitives';
 import { BULK_WORK_LIMIT } from '../../../shared/bulkWork';
 import { AssignMenu } from './AssignMenu';
-import { DEFAULT_QUERY, PROCEDURE_FILTER, STATES } from './queue';
+import { DEFAULT_QUERY, PROCEDURE_FILTER, STATES, WHOSE_WORK, pillOn } from './queue';
 import type { Queue } from './useQueue';
 
 export function WhoseWork({ query, setQuery }: Pick<Queue, 'query' | 'setQuery'>) {
   return (
     <div className="scroll-x-quiet -mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Whose work">
-      {([
-        ['open', 'All open work', { active: true, claimed: '', state: '', overdue: false }],
-        ['nobody', 'Open to claim', { active: true, claimed: 'nobody', state: '', overdue: false }],
-        ['me', 'Mine', { active: true, claimed: 'me', state: '', overdue: false }],
-        ['overdue', 'Overdue', { active: true, claimed: '', state: '', overdue: true }],
-        ['resolved', 'Done', { active: false, claimed: '', state: 'resolved', overdue: false }],
-      ] as const).map(([key, label, patch]) => {
-        const on = query.active === patch.active && query.claimed === patch.claimed && query.state === patch.state && query.overdue === patch.overdue;
+      {WHOSE_WORK.map(([key, label, patch]) => {
+        const on = pillOn(query, patch);
         return <Button key={key} size="sm" variant={on ? 'primary' : 'default'} className="shrink-0" aria-pressed={on} onClick={() => setQuery((q) => ({ ...q, ...patch, offset: 0 }))}>{label}</Button>;
       })}
     </div>

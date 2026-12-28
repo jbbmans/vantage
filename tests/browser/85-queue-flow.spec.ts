@@ -183,6 +183,36 @@ test('a procedure carried in from Today shows in the open Filter row, and a view
   await expect(filter).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('a saved view with a procedure or a unit opens the Filter row, and one the pills already show leaves it closed', async ({ page }) => {
+  const H = { 'x-vantage-client': '1' };
+  const tag = unique('Saved ');
+  const save = async (name: string, config: Record<string, unknown>) => {
+    const saved = await page.request.post('/api/work/views', { headers: H, data: { name: `${tag} ${name}`, shared: false, unit_id: null, config } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+  };
+  await save('mine', { active: true, claimed: 'me' });
+  await save('two-way', { active: true, procedure: 'umt_2way_po_qty', unit_id: 'G8' });
+  await page.goto('/work/queue');
+  const filter = page.getByRole('button', { name: 'Filter', exact: true });
+  const choose = async (name: string) => {
+    await page.getByRole('combobox', { name: 'Saved views' }).click();
+    await page.getByRole('option', { name: `${tag} ${name}` }).click();
+  };
+  await choose('mine');
+  await expect(page.getByRole('button', { name: 'Mine', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(filter).toHaveAttribute('aria-expanded', 'false');
+
+  await choose('two-way');
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
+  // A pill keeps the procedure and unit and drops the view's name, so the row is what says they are still on.
+  await page.getByRole('button', { name: 'Open to claim' }).click();
+  await expect(page.getByRole('combobox', { name: 'Procedure' })).toContainText('2-Way UMT');
+  await expect(page.getByRole('combobox', { name: 'Unit', exact: true })).not.toContainText('Every unit I am in');
+  // Choosing a view never closes a row somebody has open.
+  await choose('mine');
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('a phone can page past 200, preview a case and return to the first page', async ({ page }) => {
   const reference = await makeCase(page);
   await page.setViewportSize({ width: 390, height: 844 });
