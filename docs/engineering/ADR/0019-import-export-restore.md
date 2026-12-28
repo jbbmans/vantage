@@ -78,7 +78,8 @@ The export still holds only the exporter's own data: their records, and the name
    never kept. Infrastructure backups, service archives, unit configuration files and Unit Instance structure files are
    refused by their format, each with where it does belong. One
    import waits per person; a new upload cancels the one before. One left unreviewed for
-   `VANTAGE_RECORD_IMPORT_STAGED_HOURS` (24) loses its bytes to the hourly prune.
+   `VANTAGE_RECORD_IMPORT_STAGED_HOURS` (24) loses its bytes to the hourly prune. An import cancelled, replaced or left
+   also loses its review and what was chosen and typed on it.
 2. **Detect.** A Vantage export (JSON or ZIP, personal or one record), an Excel workbook, or a CSV.
 3. **Map.** A Vantage export maps itself. A spreadsheet's sheet is routed by its name ("Awards", "PME", "Volunteer"),
    a CSV by its file name ("vantage-bolger-awards-….csv"), else by a Record Type column per row, else by its headers;
@@ -106,13 +107,14 @@ The export still holds only the exporter's own data: their records, and the name
 9. **Audit.** `record_import_staged`, `…_committed`, `…_undone`, `…_cancelled`; each record created carries `import <id>`
    in its own trail. Each record an import wrote is listed in `record_import_origins`, so its page says "imported …
    from <file>".
-10. **Undo** (`POST …/undo`, once): what it created goes to the recycle bin, what it updated is put back, files it
-    attached to records that stay come off, profile fields it set go back. A file on a record the undo takes away stays
-    on it, so restoring the record brings both back; files taken off are counted apart from records. Only where nothing
-    changed since; a record edited after the import is kept as it is and counted. A record goes back where it was only
-    where an edit could put it now (its placement, assignee, and nothing others added since crossing an instance's
-    edge), else it is kept. Two rows of one file that update one record are one change to undo. A file comes off only a
-    record its owner may still edit, and a profile field the personnel feed has taken since stays the feed's.
+10. **Undo** (`POST …/undo`, once): what it created goes to the recycle bin, and its open requests close as a delete
+    closes them; what it updated is put back, files it attached to records that stay come off, profile fields it set go
+    back. A file on a record the undo takes away stays on it, so restoring the record brings both back; files taken off
+    are counted apart from records. Only where nothing changed since; a record edited after the import is kept as it is
+    and counted. A record goes back where it was only where an edit could put it now (its placement, assignee, and
+    nothing others added since crossing an instance's edge), else it is kept. Two rows of one file that update one record
+    are one change to undo. A file comes off only a record its owner may still edit, and a profile field the personnel
+    feed has taken since stays the feed's.
 
 **Records keep their type.** An award comes back an award, a course training, a counseling a counseling. A row in
 Activities that only reads like an award or a course is offered to its owner as that type and goes in as one only when

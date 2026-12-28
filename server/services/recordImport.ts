@@ -17,6 +17,7 @@ import { saveCareerStep } from './record.ts';
 import { inspectAttachment } from './attachments.ts';
 import { cleanDescription, isAttachable, isEvidenceKind, takesEvidenceKind, type EvidenceKind } from '../../shared/attachments.ts';
 import { filesChanged, sameClaims } from './duties.ts';
+import { closeRequests } from './comments.ts';
 import { MalwareRejected, scanUpload } from './scanner.ts';
 import { featureOn } from './instanceFlags.ts';
 import { sourcedFieldsFor } from './personnel.ts';
@@ -1123,7 +1124,7 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   if (!sessionStands(ctx, input.sessionId, user.id)) throw unauthorized();
   const at = now();
   ctx.db.transaction(() => {
-    ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
+    ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
     ctx.db.prepare('INSERT INTO record_imports (id, user_id, status, source_kind, filename, size_bytes, sha256, content, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, user.id, 'staged', found.kind, filename, buffer.length, sha256(buffer), buffer, JSON.stringify({ scanned }), at, at);
     audit(ctx, { actor_id: user.id, action: 'record_import_staged', entity: 'record_imports', entity_id: id, detail: `${filename} (${found.kind}, ${buffer.length} bytes)`, ip });
@@ -1261,6 +1262,8 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
       if (o.action === 'created') {
         if (current.deleted_at) continue;
         ctx.db.prepare(`UPDATE ${o.record_table} SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(at, at, o.record_id);
+        // As a delete does: nobody can answer a request on a record in the bin, and restoring the record opens it again.
+        if (o.record_table !== 'career_steps') closeRequests(ctx, o.record_table, o.record_id, user.id);
         removed += 1;
       } else if (o.action === 'updated') {
         // A record destroyed or anonymized since has no snapshot left (forgetImportSnapshots): it stays as it is.
@@ -1285,11 +1288,11 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
   return getImport(ctx, user, row.id, {});
 }
 
-/** Cancel an import not yet made: its file goes. */
+/** Cancel an import not yet made: its file goes, and what the person chose and typed on its review. */
 export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?: string): Ok {
   const row = importRow(ctx, user.id, id);
   if (row.status !== 'staged') throw conflict('That import is no longer waiting.', 'import_closed');
-  ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
+  ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
   audit(ctx, { actor_id: user.id, action: 'record_import_cancelled', entity: 'record_imports', entity_id: row.id, detail: row.filename ?? undefined, ip });
   return { ok: true };
 }
@@ -1299,10 +1302,10 @@ export function listImports(ctx: AppContext, user: SessionUser) {
     .map((r) => ({ id: r.id, status: r.status, source: r.source_kind, filename: r.filename, size_bytes: r.size_bytes, created_at: r.created_at, committed_at: r.committed_at, undone_at: r.undone_at, results: resultsOf(r) }));
 }
 
-/** The files of imports left waiting past their time go; the rows stay. Run by the maintenance loop. */
+/** The files of imports left waiting past their time go, with what was chosen on their review; the rows stay. Run by the maintenance loop. */
 export function pruneStagedImports(ctx: AppContext): number {
   const cutoff = new Date(Date.now() - ctx.config.recordImports.stagedHours * 3_600_000).toISOString();
-  return ctx.db.prepare("UPDATE record_imports SET status = 'expired', content = NULL, review = NULL, updated_at = ? WHERE status = 'staged' AND updated_at < ?").run(now(), cutoff).changes;
+  return ctx.db.prepare("UPDATE record_imports SET status = 'expired', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE status = 'staged' AND updated_at < ?").run(now(), cutoff).changes;
 }
 
 /** Where a record came from, for its page: when it was imported, and who the file says wrote it. */

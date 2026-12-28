@@ -1295,7 +1295,8 @@ CREATE TABLE IF NOT EXISTS career_profiles (
 
 -- A person's import of their own records (ADR-0019, migration 027): the file they uploaded, held until they import it or
 -- cancel (a day at most), what they chose on the way, and what it did. The file's bytes go when it is imported, cancelled
--- or left; the row stays as the record of the import, and is the undo's.
+-- or left, and what they chose goes with one cancelled or left; the row stays as the record of the import, and is the
+-- undo's.
 CREATE TABLE IF NOT EXISTS record_imports (
   id           TEXT PRIMARY KEY,
   user_id      TEXT NOT NULL REFERENCES users(id),

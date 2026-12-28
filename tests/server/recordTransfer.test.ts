@@ -794,6 +794,50 @@ test('an undone import leaves its files on the records it takes away, so a resto
   assert.deepEqual(await files(stays), []);
 });
 
+test('undoing an import closes the open requests on what it takes away, as a delete does, and a restore opens them again', async () => {
+  const staged = await upload(marine.token, 'Title,Date,Visibility,Unit ID\nWalked the ULO listing with the comptroller,2026-07-09,unit,G8\n', 'shared log.csv', 'text/csv');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  assert.equal((await commit(marine.token, staged.body.id, expected(staged.body))).status, 200);
+  const entry = rows(marine.id, 'activities').find((a) => a.title === 'Walked the ULO listing with the comptroller')!;
+  assert.deepEqual([entry.visibility, entry.unit_id], ['unit', 'G8'], 'shared with the unit, as its file says');
+  const asked = await post(marine.token, `/api/records/activities/${entry.id}/requests`, { kind: 'clarification_request', addressee_id: op.id, body: 'Is this the listing from June?' });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  const request = () => (app.ctx.db.prepare('SELECT state FROM comments WHERE id = ?').get(asked.body.id) as { state: string }).state;
+  const told = () => app.ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(op.id, `request:${asked.body.id}`);
+  assert.equal(request(), 'open');
+  assert.ok(told(), 'the person asked is told');
+
+  assert.equal((await post(marine.token, `/api/me/imports/${staged.body.id}/undo`)).body.results.undone.removed, 1);
+  assert.equal(request(), 'closed', 'nobody can answer on a record in the bin');
+  assert.equal(told(), undefined, 'and its unread notice is taken back');
+
+  assert.equal((await post(marine.token, `/api/records/activities/${entry.id}/restore`)).status, 200);
+  assert.equal(request(), 'open');
+  assert.ok(told());
+});
+
+test('what a person chose and typed on the review goes with an import cancelled, replaced or left waiting', async () => {
+  const plan = (id: string) => (app.ctx.db.prepare('SELECT plan FROM record_imports WHERE id = ?').get(id) as { plan: string }).plan;
+  const waiting = async (name: string) => {
+    const staged = await upload(other.token, 'Title,Date\nCounted the vault,07/99/2026\n', name, 'text/csv');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    const ref = staged.body.rows[0].ref as string;
+    assert.equal((await put(other.token, `/api/me/imports/${staged.body.id}`, { rows: { [ref]: { fix: { title: 'Counted the vault with the relief', date: '2026-07-09' } } } })).status, 200);
+    assert.match(plan(staged.body.id), /with the relief/);
+    return staged.body.id as string;
+  };
+  const cancelled = await waiting('cancelled.csv');
+  assert.equal((await app.call('DELETE', `/api/me/imports/${cancelled}`, { token: other.token })).status, 200);
+  assert.equal(plan(cancelled), '{}', 'cancelled');
+  const replaced = await waiting('replaced.csv');
+  const left = await waiting('left.csv');
+  assert.equal(status(replaced), 'cancelled');
+  assert.equal(plan(replaced), '{}', 'replaced by a new upload');
+  app.ctx.db.prepare("UPDATE record_imports SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(left);
+  assert.equal(pruneStagedImports(app.ctx), 1);
+  assert.equal(plan(left), '{}', 'left past its time');
+});
+
 test('a profile edited after the review stops the import, the feed’s fields stay on undo, a counselor’s spreadsheets hold only their own records, and a file named with two dots restores', async () => {
   const me = await app.register('navarro');
   await enroll(app, op.token, 'G8', me.id);
