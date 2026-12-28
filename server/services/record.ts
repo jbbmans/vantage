@@ -47,6 +47,9 @@ export function parseWindow(timezone: string, query: Record<string, unknown>, da
 const LISTED = '(SELECT value FROM json_each(?))';
 const SHARED = `EXISTS (SELECT 1 FROM work_items wi WHERE wi.id = e.work_item_id AND wi.unit_id IN ${LISTED} AND wi.visibility = 'unit' AND wi.deleted_at IS NULL)`;
 const STANDING = 'NOT EXISTS (SELECT 1 FROM work_events s WHERE s.supersedes_id = e.id)';
+/** A resolution is credited while it stands: the Undo of a close names the one it takes back. A later reopening does not. */
+const RESOLVED = `e.kind = 'resolved' AND ${STANDING}`;
+const NOT_UNDONE = `(e.kind <> 'resolved' OR ${STANDING})`;
 const CURRENT_VERIFIED = `e.kind = 'verification' AND json_extract(e.body, '$.result') = 'verified' AND ${STANDING}
   AND NOT EXISTS (
     SELECT 1 FROM work_events l
@@ -71,7 +74,7 @@ export function contributionCounts(ctx: AppContext, userId: string, w: Window, u
     submitted_actions: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'action_submitted'`),
     verified_outcomes: one(`SELECT COUNT(DISTINCT ${CHECK_OF}) AS n ${from}${unitClause} AND ${CURRENT_VERIFIED}`),
     verification_actions: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'verification'`),
-    resolved_work: one(`SELECT COUNT(DISTINCT e.work_item_id) AS n ${from}${unitClause} AND e.kind = 'resolved'`),
+    resolved_work: one(`SELECT COUNT(DISTINCT e.work_item_id) AS n ${from}${unitClause} AND ${RESOLVED}`),
     handoffs: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'handed_off'`),
   };
 }
@@ -96,7 +99,7 @@ function contributionCountsEach(ctx: AppContext, userIds: string[], w: Window, u
             COUNT(CASE WHEN e.kind = 'action_submitted' THEN 1 END) AS submitted_actions,
             COUNT(DISTINCT CASE WHEN ${CURRENT_VERIFIED} THEN ${CHECK_OF} END) AS verified_outcomes,
             COUNT(CASE WHEN e.kind = 'verification' THEN 1 END) AS verification_actions,
-            COUNT(DISTINCT CASE WHEN e.kind = 'resolved' THEN e.work_item_id END) AS resolved_work,
+            COUNT(DISTINCT CASE WHEN ${RESOLVED} THEN e.work_item_id END) AS resolved_work,
             COUNT(CASE WHEN e.kind = 'handed_off' THEN 1 END) AS handoffs
        FROM work_events e WHERE e.actor_id IN ${LISTED} AND e.occurred_at BETWEEN ? AND ? AND ${SHARED}
       GROUP BY e.actor_id`
@@ -202,7 +205,7 @@ export function proceduresPracticed(ctx: AppContext, userId: string): ProcedureP
     `SELECT w.procedure_key AS key, COUNT(DISTINCT w.id) AS worked, MAX(e.occurred_at) AS last,
             COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM work_events v WHERE v.work_item_id = w.id AND ${verified}) THEN w.id END) AS verified
        FROM work_events e JOIN work_items w ON w.id = e.work_item_id
-      WHERE e.actor_id = ? AND e.kind NOT IN (${BOOKKEEPING},'handed_off') AND w.procedure_key IS NOT NULL AND w.deleted_at IS NULL
+      WHERE e.actor_id = ? AND e.kind NOT IN (${BOOKKEEPING},'handed_off') AND ${NOT_UNDONE} AND w.procedure_key IS NOT NULL AND w.deleted_at IS NULL
       GROUP BY w.procedure_key ORDER BY worked DESC, last DESC`
   ).all(userId) as Array<{ key: string; worked: number; verified: number; last: string }>;
   return rows.filter((r) => PROCEDURES[r.key]).map((r) => ({ ...r, title: PROCEDURES[r.key].title, short: PROCEDURES[r.key].short }));
@@ -212,7 +215,7 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
   const [lo, hi] = bounds(ctx.config.timezone, w);
   const events = ctx.db.prepare(
     `SELECT e.* FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ?
-       AND e.kind NOT IN (${BOOKKEEPING})
+       AND e.kind NOT IN (${BOOKKEEPING}) AND ${NOT_UNDONE}
      ORDER BY e.occurred_at DESC, e.created_at DESC LIMIT 2000`
   ).all(user.id, lo, hi) as Array<{ id: string; work_item_id: string; kind: string; step: string | null; body: string; occurred_at: string; subject_id: string | null; supersedes_id: string | null }>;
   const byItem = new Map<string, typeof events>();
@@ -302,7 +305,7 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
     by_waiting: byWaiting,
     by_procedure: [...byProcedure.values()].sort((a, b) => (a.key === 'none' ? 1 : b.key === 'none' ? -1 : b.open - a.open)),
     documents_researched: sectionCount(`COUNT(DISTINCT e.work_item_id)`, `e.actor_id IS NOT NULL AND e.kind IN (${RESEARCH})`),
-    resolved: sectionCount('COUNT(DISTINCT e.work_item_id)', "e.kind = 'resolved'"),
+    resolved: sectionCount('COUNT(DISTINCT e.work_item_id)', RESOLVED),
     verified: sectionCount(`COUNT(DISTINCT ${CHECK_OF})`, CURRENT_VERIFIED),
     submitted: sectionCount('COUNT(*)', "e.kind = 'action_submitted'"),
   };

@@ -55,8 +55,8 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
                 {Boolean(e.body.source) && e.kind === 'observation' && <Badge tone={e.body.source === 'source_file' ? 'neutral' : 'info'}>{e.body.source === 'source_file' ? 'From the imported sheet' : 'Read by hand'}</Badge>}
                 {typeof e.body.reference === 'string' && e.body.reference && <Badge>{e.body.reference}</Badge>}
                 {e.step && stepTitle(e.step) && <span className="text-xs text-ink-3">{stepTitle(e.step)}</span>}
-                {e.superseded && <Badge tone="warn">Corrected later</Badge>}
-                {e.supersedes_id && <Badge tone="info">Correction</Badge>}
+                {e.superseded && <Badge tone="warn">{e.kind === 'resolved' ? 'Undone' : 'Corrected later'}</Badge>}
+                {e.supersedes_id && e.kind !== 'reopened' && <Badge tone="info">Correction</Badge>}
                 {e.body.backfilled ? <span className="text-xs text-ink-3">(from before history was kept)</span> : null}
                 {/* At a desk it waits for the pointer to reach the row. A touch screen has no pointer to wait for, so it is always drawn there. */}
                 {canCorrect && e.kind === 'observation' && !e.superseded && (
@@ -101,7 +101,7 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
     case 'claimed': return 'claimed this';
     case 'released': return 'released this';
     case 'resolved': return b.self_resolved ? 'resolved this, having verified its outcome themselves' : 'resolved this';
-    case 'reopened': return 'reopened this';
+    case 'reopened': return e.supersedes_id ? 'undid the close and reopened this' : 'reopened this';
     case 'created': return 'brought this in';
     case 'source_revised': return `saw the source sheet change${Array.isArray(b.changes) ? ` (${b.changes.length} value${b.changes.length === 1 ? '' : 's'})` : ''}`;
     case 'procedure_applied': return b.confirms ? `confirmed ${procedure?.title || b.procedure} v${b.version}, which the import chose from the words on the row` : b.from_version ? `moved this to procedure v${b.version} from v${b.from_version}` : `put this under ${procedure?.title || b.procedure} v${b.version}`;

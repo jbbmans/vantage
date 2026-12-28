@@ -196,9 +196,11 @@ function contributorsFromEvents(events: EventRow[], caseEvents: CaseEvent[], peo
   // Verified as a person's record counts it: each check once, for whoever recorded the reading of it that stands.
   const checks = [...new Set(caseEvents.filter((e) => e.kind === 'verification').map((e) => String(e.body.check)))];
   const verified = new Set(checks.map((check) => latestVerification(caseEvents, check)).filter((e) => e?.body.result === 'verified').map((e) => e!.id));
+  const undone = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
   const by = new Map<string, { user_id: string; research: number; submitted: number; verified: number; handoffs: number; resolved: number; actions: number; first_at: string; last_at: string }>();
   for (const e of events) {
-    if (!e.actor_id) continue;
+    // A close its closer took back is not a resolution of theirs, as their record counts it.
+    if (!e.actor_id || (e.kind === 'resolved' && undone.has(e.id))) continue;
     const c = by.get(e.actor_id) || { user_id: e.actor_id, research: 0, submitted: 0, verified: 0, handoffs: 0, resolved: 0, actions: 0, first_at: e.occurred_at, last_at: e.occurred_at };
     if (RESEARCH_KINDS.includes(e.kind as never)) c.research += 1;
     if (e.kind === 'action_submitted') c.submitted += 1;
@@ -386,7 +388,7 @@ export function moveStage(
   row: CaseRow,
   actorId: string | null,
   to: Stage,
-  opts: { reason: string | null; category: WaitingCategory | null; expectedBy?: string | null; correlationId?: string | null; selfResolved?: boolean },
+  opts: { reason: string | null; category: WaitingCategory | null; expectedBy?: string | null; correlationId?: string | null; selfResolved?: boolean; undoes?: string | null },
 ) {
   const from = stageOf(row);
   const at = now();
@@ -400,7 +402,7 @@ export function moveStage(
   }
   // A resolution by whoever verified the outcome says so on the sealed history, where no later setting can unsay it.
   if (to === 'resolved') appendEvent(ctx, { item: row, actorId, kind: 'resolved', body: { reason: opts.reason, ...(opts.selfResolved ? { self_resolved: true } : {}) }, correlationId: opts.correlationId });
-  if (CLOSED_STAGES.has(from) && !CLOSED_STAGES.has(to)) appendEvent(ctx, { item: row, actorId, kind: 'reopened', body: { reason: opts.reason }, correlationId: opts.correlationId });
+  if (CLOSED_STAGES.has(from) && !CLOSED_STAGES.has(to)) appendEvent(ctx, { item: row, actorId, kind: 'reopened', body: { reason: opts.reason }, supersedesId: opts.undoes, correlationId: opts.correlationId });
 
   const waiting = to === 'waiting';
   ctx.db.prepare(
@@ -452,12 +454,13 @@ const TAKE_BACK_MS = 2 * 60_000;
 
 /**
  * The Undo on "is done": whoever closed a case reopens it moments later, and says it is an undo. That close is taken
- * back whole. The requests it closed are open again, a holder who has not read that it was closed is not told, and a
- * case that was waiting has waited since when it did. A reopening by anyone else, or later, is a new decision about the
+ * back whole. The requests it closed are open again, a holder who has not read that it was closed is not told, a case
+ * that was waiting has waited since when it did, and nobody is credited with resolving it. A reopening by anyone else, or later, is a new decision about the
  * case, and so is one to another stage than the case was closed from: this does nothing, and the reopening goes ahead
- * as any other. Returns when the wait began, for a case put back to waiting.
+ * as any other. Returns when the wait began, for a case put back to waiting, and the resolution the close wrote down,
+ * for the reopening to name. A close to "Not applicable" wrote none, and one the case had before is left standing.
  */
-function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Stage): { waitingSince: string | null } | null {
+function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Stage): { waitingSince: string | null; resolvedId: string | null } | null {
   const bodyOf = (event: { body: string } | undefined) => { try { return JSON.parse(event?.body || '{}') as Record<string, unknown>; } catch { return {}; } };
   const close = ctx.db.prepare(`SELECT actor_id, created_at, body FROM work_events WHERE work_item_id = ? AND kind = 'stage_changed' ORDER BY created_at DESC LIMIT 1`)
     .get(row.id) as { actor_id: string | null; created_at: string; body: string } | undefined;
@@ -465,12 +468,17 @@ function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Sta
   reopenRequests(ctx, 'work_items', row.id, close.created_at, user.id);
   // The close told the holder under the version the case had before it (caseClosed).
   if (row.claimed_by && row.claimed_by !== user.id) retractNotice(ctx, row.claimed_by, `work-closed:${row.id}:${row.claimed_by}:v${row.version - 1}`);
-  if (to !== 'waiting') return { waitingSince: null };
+  // The last change of stage is the close, so a resolution written with it is the case's last.
+  const resolvedId = bodyOf(close).to === 'resolved'
+    ? (ctx.db.prepare(`SELECT id FROM work_events WHERE work_item_id = ? AND kind = 'resolved' AND created_at >= ? ORDER BY created_at DESC LIMIT 1`)
+      .get(row.id, close.created_at) as { id: string } | undefined)?.id ?? null
+    : null;
+  if (to !== 'waiting') return { waitingSince: null, resolvedId };
   // Leaving "waiting" for the close wrote down since when it had waited, just before the close itself.
   const waited = ctx.db.prepare(`SELECT body FROM work_events WHERE work_item_id = ? AND kind = 'waiting_ended' AND created_at <= ? ORDER BY created_at DESC LIMIT 1`)
     .get(row.id, close.created_at) as { body: string } | undefined;
   const since = bodyOf(waited).since;
-  return { waitingSince: typeof since === 'string' ? since : null };
+  return { waitingSince: typeof since === 'string' ? since : null, resolvedId };
 }
 
 export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown) {
@@ -500,7 +508,7 @@ export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id
     }
     // Before the reopening is written down: the last change of stage on the case is still the close being undone.
     const tookBack = reopening && input.undo ? takeBackClose(ctx, user, row, to) : null;
-    moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null, selfResolved: facts?.selfResolved });
+    moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null, selfResolved: facts?.selfResolved, undoes: tookBack?.resolvedId });
     if (tookBack?.waitingSince) ctx.db.prepare('UPDATE work_items SET waiting_since = ? WHERE id = ?').run(tookBack.waitingSince, id);
     if (closing || reopening) audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${to}; ${SELF_RESOLVED_DETAIL}` : tookBack ? `${to}; close undone` : to });
     if (returning) tellReturned(ctx, user, row);

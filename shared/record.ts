@@ -4,7 +4,7 @@ export const CONTRIBUTION_DEFINITIONS = {
   submitted_actions: 'Actions you recorded as submitted in an authoritative system. Submitted is not approved.',
   verified_outcomes: 'Distinct checks you recorded as verified that still stand: not corrected since, and not overtaken by a later check of the same thing. Each carries the reference you looked at.',
   verification_actions: 'Every verification entry you recorded, including ones later corrected or overtaken. This is what you did, not what currently holds.',
-  resolved_work: 'Distinct work items you resolved.',
+  resolved_work: 'Distinct work items you resolved, leaving out a close you took back with Undo.',
   handoffs: 'Work you handed to somebody else, with a note saying why.',
 } as const;
 

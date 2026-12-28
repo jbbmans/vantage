@@ -350,6 +350,14 @@ test('each one-click move on Today is one click to take back: Undo releases the 
   await notice('Task done.').getByRole('button', { name: 'Undo' }).click();
   await expect(notice('Task open again.')).toBeVisible();
   await expect(check).toBeVisible();
+
+  // The document keeps both, and says the close was undone, not that it was corrected.
+  await page.evaluate(() => localStorage.setItem('vantage.caseView', 'extended'));
+  await page.goto(`/work/items/${id}`);
+  const history = page.locator('li').filter({ has: page.locator('time') });
+  await expect(history.filter({ hasText: 'undid the close and reopened this' })).toBeVisible();
+  await expect(history.filter({ hasText: 'resolved this' }).getByText('Undone', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Corrected later|Correction)$/)).toHaveCount(0);
 });
 
 test('a person in no unit yet is shown on Today how to join one, and joining with the code takes the box away', async ({ page, browser }) => {

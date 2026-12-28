@@ -178,6 +178,34 @@ test('the Undo of a close takes it back whole: its question is open again and it
   assert.equal(item(id).claimed_by, mills.id);
 });
 
+test('the Undo of a close takes back its credit too, and only that close’s', async () => {
+  const id = await unitCase(op);
+  const from = item(id).stage as string;
+  const credit = async () => {
+    const [mine, unit, page] = [ok(await get(op.token, '/api/record/summary')), ok(await get(op.token, '/api/work/workload?unit_id=G8')), ok(await get(op.token, `/api/work/items/${id}`))];
+    return {
+      mine: mine.contributions.resolved_work, unit: unit.section.resolved, member: unit.members.find((m: any) => m.id === op.id).resolved_work,
+      listed: ok(await get(op.token, '/api/record/contributions')).some((c: any) => c.item.id === id),
+      onDocument: page.case.contributors.find((c: any) => c.user_id === op.id)?.resolved ?? 0,
+    };
+  };
+  const before = await credit();
+  ok(await stage(op.token, id, { stage: 'resolved' }));
+  assert.deepEqual(await credit(), { mine: before.mine + 1, unit: before.unit + 1, member: before.member + 1, listed: true, onDocument: 1 });
+  ok(await stage(op.token, id, { stage: from, undo: true }));
+  assert.deepEqual(await credit(), before, 'as it was before the slip');
+
+  // Resolved and reopened by hand, then closed as Not applicable and that close undone: the resolution was not undone.
+  ok(await stage(op.token, id, { stage: 'resolved' }));
+  ok(await stage(op.token, id, { stage: from }));
+  const kept = await credit();
+  assert.equal(kept.mine, before.mine + 1, 'a reopening by hand leaves the credit alone');
+  ok(await stage(op.token, id, { stage: 'not_applicable' }));
+  ok(await stage(op.token, id, { stage: from, undo: true }));
+  assert.deepEqual(await credit(), kept);
+  assert.equal(audited(id, 'work_reopened').at(-1)?.detail, `${from}; close undone`);
+});
+
 test('a reopening that is not an undo, or is somebody else’s, or goes to another stage, leaves the closed question closed', async () => {
   const plain = await unitCase(mills);
   const q1 = ok(await post(sato.token, `/api/work/items/${plain}/requests`, { kind: 'clarification_request', addressee_id: mills.id, body: 'Still open?' }), 201) as { id: string };
