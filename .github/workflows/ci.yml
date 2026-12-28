@@ -79,9 +79,10 @@ jobs:
           retention-days: 90
 
   # A merge to main skips the browser suite only when the pull request that brought it in passed that suite on its last
-  # commit. Anything else (a red, cancelled or unfinished run, or a direct push with no pull request) runs the suite on
-  # main, and Render, which deploys once the checks pass, waits for it. A private repository on GitHub Free cannot
-  # require checks before a merge, so this is what keeps a red pull request from going live.
+  # commit and main now holds exactly the files of that commit. Anything else (a red, cancelled or unfinished run, a
+  # direct push with no pull request, or a branch that lacked something already on main, such as a red pull request merged
+  # before it) runs the suite on main, and Render, which deploys once the checks pass, waits for it. A private repository
+  # on GitHub Free cannot require checks before a merge, so this is what keeps a red pull request from going live.
   browser-proven:
     name: Browser tests passed on the pull request
     runs-on: ubuntu-latest
@@ -104,9 +105,11 @@ jobs:
           proven=false
           if [ -n "$head" ]; then
             passed=$(gh api "repos/$REPO/commits/$head/check-runs?check_name=Browser%20tests%20%28Playwright%29&filter=latest" --jq '[.check_runs[] | select(.conclusion == "success")] | length')
-            if [ "${passed:-0}" -gt 0 ]; then proven=true; fi
+            here=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.tree.sha)
+            there=$(gh api "repos/$REPO/commits/$head" --jq .commit.tree.sha)
+            if [ "${passed:-0}" -gt 0 ] && [ -n "$here" ] && [ "$here" = "$there" ]; then proven=true; fi
           fi
-          echo "Pull request head ${head:-none}; its browser tests passed: $proven"
+          echo "Pull request head ${head:-none}; its browser tests passed on the files now on main: $proven"
           echo "proven=$proven" >> "$GITHUB_OUTPUT"
 
   browser:
@@ -115,7 +118,7 @@ jobs:
     needs: [check, browser-proven]
     # About 40 minutes a run, and a private repository has a monthly Actions allowance, so the suite runs once for each
     # change: on a pull request that is ready for review (a draft skips it), by hand, and on main only when the
-    # browser-proven job above found no passing run for the pull request.
+    # browser-proven job above found no passing run for the files main now holds.
     if: >-
       ${{ !cancelled() && needs.check.result == 'success' && (
       (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
