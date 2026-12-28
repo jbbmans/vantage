@@ -486,6 +486,16 @@ function smtpUrlProblem(raw: string | undefined): string | null {
   return null;
 }
 
+/**
+ * The service's time zone. A name that is no zone stops the start: days would quietly follow the host's clock, and
+ * every message that words a time in the zone would fail.
+ */
+function readTimezone(raw: string | undefined): string {
+  const zone = raw || 'America/New_York';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); } catch { throw new Error('VANTAGE_TIMEZONE must be a time zone name, such as America/Chicago.'); }
+  return zone;
+}
+
 function resolveTrustProxy(raw: string | undefined, production: boolean): boolean | number | string {
   if (raw === undefined || raw === '') return production ? 1 : false;
   const v = raw.trim().toLowerCase();
@@ -597,7 +607,7 @@ export function loadConfig(env = process.env): AppConfig {
     setupToken,
     // Bootstrap platform owners. VANTAGE_OPERATOR is the name this had when Vantage was installed per command.
     operatorUsernames: [...envList(env, 'VANTAGE_PLATFORM_OWNERS', []), ...envList(env, 'VANTAGE_OPERATOR', [])].map((s) => s.toLowerCase()),
-    timezone: env.VANTAGE_TIMEZONE || 'America/New_York',
+    timezone: readTimezone(env.VANTAGE_TIMEZONE),
     trustProxy: resolveTrustProxy(env.TRUST_PROXY, production),
     clientIp,
     sessions: {

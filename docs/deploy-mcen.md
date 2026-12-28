@@ -67,6 +67,10 @@ CA signed needs that CA in `NODE_EXTRA_CA_CERTS`.
 On every profile, a numeric setting that is not a whole number written in digits, within its range, stops the start
 and is named. The ranges are wide; how tight a session limit the accredited host sets is the ISSM's to decide.
 
+`VANTAGE_TIMEZONE` is the service's own time zone, used for its daily counts and where a person's own is not known:
+a name such as `America/Chicago`, and `America/New_York` when it is unset. On every profile a name that is not a time
+zone stops the start.
+
 The Vantage Administrator console cannot turn self-registration or self-service Unit Instances back on.
 
 ## What a deployed instance must have to start

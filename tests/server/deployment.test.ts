@@ -84,6 +84,13 @@ test('MCEN refuses every public-internet service of the legacy site, and names t
   }
 });
 
+test('a time zone that does not exist stops the start and is named, and an empty one keeps the default', () => {
+  for (const zone of ['America/Chigaco', 'Central', ' ']) assert.throws(() => mcen({ VANTAGE_TIMEZONE: zone }), /VANTAGE_TIMEZONE must be a time zone name, such as America\/Chicago\./, JSON.stringify(zone));
+  for (const zone of ['America/Chicago', 'UTC']) assert.equal(mcen({ VANTAGE_TIMEZONE: zone }).timezone, zone);
+  assert.equal(mcen({ VANTAGE_TIMEZONE: '' }).timezone, 'America/New_York');
+  assert.equal(mcen().timezone, 'America/New_York');
+});
+
 test('a document without a public site keeps nothing of the public build', () => {
   const html = `<head><meta name="robots" content="index, follow" /><link rel="canonical" href="https://www.vantageusmc.com/security" /><!--site-verification-->
     <meta property="og:url" content="https://www.vantageusmc.com/security" /><meta name="twitter:image" content="https://www.vantageusmc.com/og.png" />
