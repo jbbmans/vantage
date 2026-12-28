@@ -760,22 +760,35 @@ export function clearQueuePreview(ctx: AppContext, user: SessionUser, scope: Sco
   };
 }
 
+/** A case just brought back: the row as it was while deleted, and whether its claim was released because its holder left. */
+interface BroughtBack { row: WorkItemRow; released: boolean }
+
 /**
  * A holder of open work that was deleted, once all of it from that deletion is back: one who has not yet read that it
  * went is never told, and one who has is told it is back. While some of it is still deleted the first notice stands.
  * One who has left the unit is not told it is back: it is no longer theirs, and they cannot open it.
+ * `back` is everything one restore brought back, so each holder is looked at once for each deletion and Unit Instance.
  */
-function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow, released: boolean) {
-  if (!heldByAnother(row, user) || !row.deleted_at) return;
-  const orgId = orgOfUnit(ctx, row.unit_id);
-  const stillGone = (ctx.db.prepare(`SELECT unit_id FROM work_items WHERE deleted_at = ? AND claimed_by = ? AND state NOT IN ('resolved', 'not_applicable')`)
-    .all(row.deleted_at, row.claimed_by) as Array<{ unit_id: string | null }>).some((other) => orgOfUnit(ctx, other.unit_id) === orgId);
-  if (stillGone) return;
-  const key = deletedNoticeKey(row.deleted_at, orgId);
-  retractNotice(ctx, row.claimed_by, key);
-  if (released) return;
-  const read = ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(row.claimed_by, key);
-  if (read) notify(ctx, row.claimed_by, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${row.deleted_at}:${orgId ?? 'none'}` });
+function tellRestored(ctx: AppContext, user: SessionUser, back: readonly BroughtBack[]) {
+  const holders = new Map<string, { holder: string; deletedAt: string; orgId: string | null; keeps: boolean }>();
+  for (const { row, released } of back) {
+    if (!heldByAnother(row, user) || !row.deleted_at) continue;
+    const orgId = orgOfUnit(ctx, row.unit_id);
+    const key = `${row.claimed_by}|${row.deleted_at}|${orgId ?? ''}`;
+    const seen = holders.get(key);
+    if (!seen) holders.set(key, { holder: row.claimed_by, deletedAt: row.deleted_at, orgId, keeps: !released });
+    else if (!released) seen.keeps = true;
+  }
+  for (const { holder, deletedAt, orgId, keeps } of holders.values()) {
+    const stillGone = (ctx.db.prepare(`SELECT DISTINCT unit_id FROM work_items WHERE deleted_at = ? AND claimed_by = ? AND state NOT IN ('resolved', 'not_applicable')`)
+      .all(deletedAt, holder) as Array<{ unit_id: string | null }>).some((other) => orgOfUnit(ctx, other.unit_id) === orgId);
+    if (stillGone) continue;
+    const key = deletedNoticeKey(deletedAt, orgId);
+    retractNotice(ctx, holder, key);
+    if (!keeps) continue;
+    const read = ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(holder, key);
+    if (read) notify(ctx, holder, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${deletedAt}:${orgId ?? 'none'}` });
+  }
 }
 
 const duplicateRow = () => conflict('The same sheet row is in the queue again as another document. Delete that one first, then restore this one.', 'duplicate');
@@ -789,35 +802,48 @@ const importedAgainPrivately = (ctx: AppContext, row: WorkItemRow) => row.visibi
 
 /**
  * Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion: the requests its deletion closed are
- * open again, and its holder hears what tellRestored says. A holder who left the unit meanwhile no longer holds it.
+ * open again. A holder who left the unit meanwhile no longer holds it. The caller tells the holder (tellRestored).
  */
-export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
+function bringBack(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): BroughtBack {
   const row = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NOT NULL').get(id) as WorkItemRow | undefined;
   if (!row || !readable(scope, user, row)) throw notFound('No such deleted document.');
   if (!mayReassign(scope, user, row)) throw forbidden('Restoring it is not yours to do.');
   if ((row.deleted_at ?? '') < undoCutoff()) throw conflict(`It was deleted more than ${DELETE_UNDO_DAYS} days ago, so it cannot be restored.`, 'restore_expired');
   try {
-    ctx.db.transaction(() => {
+    return ctx.db.transaction(() => {
       if (importedAgainPrivately(ctx, row)) throw duplicateRow();
       ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
       reopenRequests(ctx, 'work_items', id, row.deleted_at!, user.id);
-      tellRestored(ctx, user, row, releaseIfHolderLeft(ctx, id, user.id));
+      const released = releaseIfHolderLeft(ctx, id, user.id);
       audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      return { row, released };
     })();
   } catch (e) {
     if (isUniqueClash(e)) throw duplicateRow();
     throw e;
   }
+}
+
+/** Restores one deleted case, and its holder hears what tellRestored says. */
+export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
+  ctx.db.transaction(() => tellRestored(ctx, user, [bringBack(ctx, user, scope, id, ip)]))();
   return getItem(ctx, id)!;
 }
 
-/** Restores several deleted cases at once (the undo after a delete), each on its own terms; one refused stops none of the rest. */
+/**
+ * Restores several deleted cases at once (the undo after a delete), each on its own terms; one refused stops none of the
+ * rest. Their holders are told at the end, once each. What came back is back by then, so a notice that fails is logged
+ * and does not turn a restored case into a refused one.
+ */
 export function restoreItems(ctx: AppContext, user: SessionUser, scope: Scope, ids: readonly string[], ip?: string): RestoreWorkResult {
   const result: RestoreWorkResult = { restored: [], refused: [] };
+  const back: BroughtBack[] = [];
   for (const id of [...new Set(ids)]) {
-    try { restoreItem(ctx, user, scope, id, ip); result.restored.push(id); }
+    try { back.push(bringBack(ctx, user, scope, id, ip)); result.restored.push(id); }
     catch (e) { result.refused.push({ id, reason: (e as Error).message }); }
   }
+  try { ctx.db.transaction(() => tellRestored(ctx, user, back))(); }
+  catch (e) { console.error('Restoring work: telling the people who held it failed:', (e as Error).message); }
   return result;
 }
 

@@ -343,3 +343,42 @@ test('a comment removed, or edited to name somebody no longer, takes back the un
   ok(await reword('@mills please check the total.'));
   assert.equal(named(edited).length, 1, 'named again, told again');
 });
+
+/** Runs `work` with every statement it prepares shown to `see` first. */
+async function watching(see: (sql: string) => void, work: () => Promise<unknown>) {
+  const { db } = app.ctx;
+  const prepare = db.prepare;
+  db.prepare = ((sql: string) => { see(sql); return prepare.call(db, sql); }) as typeof db.prepare;
+  try { await work(); } finally { db.prepare = prepare; }
+}
+
+test('restoring many cases asks once what their holder still has deleted, not once for each case', async () => {
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) ids.push(await unitCase(mills));
+  ok(await post(op.token, '/api/work/items/delete', { ids }));
+  const readsFor = async (some: string[]) => {
+    let reads = 0;
+    await watching((sql) => { if (/^SELECT .*FROM work_items WHERE deleted_at = \? AND claimed_by = \?/.test(sql)) reads += 1; }, async () => {
+      assert.deepEqual(ok(await post(op.token, '/api/work/items/restore', { ids: some })), { restored: some, refused: [] });
+    });
+    return reads;
+  };
+  assert.equal(await readsFor(ids.slice(0, 6)), 1);
+  const news = told(mills.id, /deleted 12 documents/);
+  assert.equal(news.length, 1, 'the news stands while six are still deleted');
+  app.ctx.db.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(new Date().toISOString(), news[0].id);
+  const before = told(mills.id, /restored/).length;
+  assert.equal(await readsFor(ids.slice(6)), 1);
+  assert.equal(told(mills.id, /restored/).length, before + 1, 'and one who read it is told once that all of it is back');
+});
+
+test('cases that came back are reported restored even when telling their holder fails', async (t) => {
+  const ids = [await unitCase(mills), await unitCase(mills)];
+  ok(await post(op.token, '/api/work/items/delete', { ids }));
+  const logged = t.mock.method(console, 'error', () => {});
+  await watching((sql) => { if (sql.startsWith('DELETE FROM notifications')) throw new Error('synthetic failure'); }, async () => {
+    assert.deepEqual(ok(await post(op.token, '/api/work/items/restore', { ids })), { restored: ids, refused: [] });
+  });
+  assert.equal(logged.mock.callCount(), 1);
+  for (const id of ids) assert.equal(item(id).deleted_at, null);
+});
