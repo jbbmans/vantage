@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, BookOpenCheck, CheckCircle2, Trash2 } from 'lucide-react';
-import { Badge, Button, Field, Input, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Field, Input, Textarea, useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { LeaveDialog } from '@/components/FormDrafts';
@@ -24,7 +24,10 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChan
   const qc = useQueryClient();
   const [title, setTitle] = useState(draft.title);
   const [wording, setWording] = useState(draft.wording);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLElement>(null);
+  const refuse = useRefusal(form, toast.error);
   // The draft these words started from. It can change while it is open: more is recorded on the document, or it is worded in
   // another window. What changed replaces what it came after, never words being typed. Where another window worded by hand
   // what is being typed here, the start stays, so sending this is refused instead of taking those words' place. Right after
@@ -46,16 +49,20 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChan
   useEffect(() => { onUnsaved(dirty); return () => onUnsaved(false); }, [dirty, onUnsaved]);
 
   // Refused because the draft changed, the page reads what it is now, so the next press can go through without a reload.
-  const refused = (e: unknown) => { toast.error(api.errorText(e)); if (e instanceof api.ApiError && e.status === 409) onChanged(); };
+  const refused = (e: unknown) => {
+    setErrors((e instanceof api.ApiError && e.fieldErrors) || {});
+    refuse(api.errorText(e));
+    if (e instanceof api.ApiError && e.status === 409) onChanged();
+  };
   const send = async () => { from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version }); };
   const save = async () => {
-    setBusy(true);
+    setBusy(true); setErrors({});
     try { await send(); toast.success('Saved.'); onChanged(); return true; }
     catch (e) { refused(e); return false; }
     finally { setBusy(false); }
   };
   const keep = async () => {
-    setBusy(true);
+    setBusy(true); setErrors({});
     try {
       // Saved before it is kept, so the list has these words even where keeping them is then refused.
       if (dirty) { await send(); onChanged(); }
@@ -67,10 +74,10 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChan
   };
 
   return (
-    <section className="card p-4 sm:p-5" aria-labelledby="entry-draft-heading">
+    <section ref={form} className="card p-4 sm:p-5" aria-labelledby="entry-draft-heading">
       <h2 id="entry-draft-heading" data-editor-heading tabIndex={-1} className="mb-3 text-base font-semibold text-ink focus:outline-none">Entry from your work</h2>
       {kept && <p role="note" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">This is in your record now. Change the entry there; this draft is what was kept.</p>}
-      <Field label="Title"><Input value={title} readOnly={kept} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <Field label="Title" error={errors.title}><Input value={title} readOnly={kept} onChange={(e) => setTitle(e.target.value)} /></Field>
       <div className="mt-4">
         <h3 className="text-sm font-semibold text-ink">Facts from your recorded work</h3>
         <p className="text-xs text-ink-3">Taken from your own entries. These are not edited here; each points to the entry it came from.</p>
@@ -82,7 +89,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChan
         {draft.work_item_id && <Link to={`/work/items/${draft.work_item_id}`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">Open the work <ArrowRight className="h-3 w-3" /></Link>}
       </div>
       <div className="mt-4">
-        <Field label="Wording" hint={draft.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : draft.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
+        <Field label="Wording" error={errors.wording} hint={draft.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : draft.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
           <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => setWording(e.target.value)} />
         </Field>
       </div>

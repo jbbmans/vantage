@@ -372,6 +372,26 @@ test('an entry from work shows what was recorded on the document since, and leav
   await toast(page, 'Kept in your record as a private entry.');
 });
 
+test('an entry from work worded longer than the record holds says so at the wording, and keeps every word', async ({ page }) => {
+  await registerAs(page, unique('longwords'));
+  const H = { 'x-vantage-client': '1' };
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: unique('DRAFT-') } });
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'The line was paid twice.' } })).ok()).toBeTruthy();
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('button', { name: 'Prepare a private draft from my work' }).click();
+  const wording = page.getByRole('textbox', { name: 'Wording' });
+  const long = `${'Recovered a double payment. '.repeat(75)}Then closed it.`;
+  await wording.fill(long);
+  await page.getByRole('button', { name: 'Keep in my record' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'An entry in your record holds 2,000 characters, and this wording has 2,115.' })).toBeVisible();
+  await expect(wording).toBeFocused();
+  await expect(wording).toHaveValue(long);
+  await wording.fill('Recovered a double payment, then closed it.');
+  await page.getByRole('button', { name: 'Keep in my record' }).click();
+  await toast(page, 'Kept in your record as a private entry.');
+});
+
 test('an entry from work can be typed in again right after Save draft, and saved again', async ({ page }) => {
   await registerAs(page, unique('keeptyping'));
   const H = { 'x-vantage-client': '1' };
