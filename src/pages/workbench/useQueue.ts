@@ -265,6 +265,8 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     // A key typed in a menu opened from a row reaches here through React though the menu is drawn outside the grid: the
     // letters there choose a name, and must not move the cursor or claim the row.
     if (!event.currentTarget.contains(target)) return;
+    // A key held down is one press: on Claim, its repeats would press the Release that takes its place, and Claim again.
+    if (event.key === 'Enter' && event.repeat) { event.preventDefault(); return; }
     if (list.isPlaceholderData || search !== query.q || !keysOn || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTextEntry(target)) return;
     // Enter and Space on a focused link, button or checkbox do what that control does, not what the cursor row does.
     const control = target !== event.currentTarget && Boolean(target.closest('button, a[href], input, [role="button"], [role="link"], [role="checkbox"]'));
@@ -336,17 +338,18 @@ function useQueuePosition(
 /**
  * Claiming, finishing, releasing or deleting a case can take its row out of the view, and the focus on the row with it: it
  * falls to the page, where the queue's keys are not heard. Focus then goes to the row now in its place, or, when that was
- * the last one, to what the page says instead. Only the row that had focus does this, and only while nothing else has been
+ * the last one, to what the page says instead. A row that stays can lose the button that was pressed (Done, once it is
+ * done): the row's own link then has the focus. Only the row that had focus does this, and only while nothing else has been
  * focused or pressed since, so a refresh never pulls anyone back into the rows.
  */
 function useRowFocus({ rows, query, list, scroller }: Pick<ReturnType<typeof useQueueQuery>, 'rows' | 'query' | 'list' | 'scroller'>) {
-  const held = useRef<{ id: string | null; index: number } | null>(null);
+  const held = useRef<{ id: string | null; index: number; control: Element } | null>(null);
   const emptyCard = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const rowOf = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-queue-row]') : null);
     const onFocus = (event: Event) => {
       const row = rowOf(event);
-      held.current = row ? { id: row.dataset.queueRow ?? null, index: Number(row.querySelector<HTMLElement>('[data-queue-index]')?.dataset.queueIndex) || 0 } : null;
+      held.current = row ? { id: row.dataset.queueRow ?? null, index: Number(row.querySelector<HTMLElement>('[data-queue-index]')?.dataset.queueIndex) || 0, control: event.target as Element } : null;
     };
     const onPress = (event: Event) => { if (held.current && rowOf(event)?.dataset.queueRow !== held.current.id) held.current = null; };
     document.addEventListener('focusin', onFocus);
@@ -357,14 +360,15 @@ function useRowFocus({ rows, query, list, scroller }: Pick<ReturnType<typeof use
     const at = held.current;
     if (!at || !list.isSuccess || list.isPlaceholderData) return;
     const index = cursorIndex(at, rows);
-    if (rows[index]?.id === at.id) { at.index = index; return; }
+    // Only the rows in view are drawn.
+    const drawn = document.querySelector<HTMLElement>(`[data-queue-index="${index}"]`);
+    if (rows[index]?.id === at.id && (at.control.isConnected || !drawn)) { at.index = index; return; }
     // The last row of a later page: the page before it is on its way.
     if (!rows.length && query.offset > 0) return;
     held.current = null;
     if (document.activeElement !== document.body) return;
-    // Only the rows in view are drawn; for one that is not, the rows themselves take focus and hear the keys.
-    const next = rows.length ? document.querySelector<HTMLElement>(`[data-queue-index="${index}"]`) ?? scroller.current : emptyCard.current;
-    next?.focus({ preventScroll: true });
+    // For a row that is not drawn, the rows themselves take focus and hear the keys.
+    (rows.length ? drawn ?? scroller.current : emptyCard.current)?.focus({ preventScroll: true });
   }, [rows, query.offset, list.isSuccess, list.isPlaceholderData, scroller]);
   return emptyCard;
 }

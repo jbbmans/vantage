@@ -273,17 +273,18 @@ test('on Today, a one-click move keeps focus while it works, and a row that goes
   await expect(needs.getByRole('button', { name: `Complete task: ${task}` })).toBeVisible();
 
   const claim = await held(page, /\/api\/work\/items\/[^/]+\/claim$/);
-  for (const i of [0, 1]) {
+  for (const [sent, i] of [1, 0].entries()) {
     const button = page.getByRole('button', { name: `Claim ${references[i]}` });
     await button.focus();
     await page.keyboard.press('Enter');
-    await expect.poll(() => claim.sent).toBe(i + 1);
+    await expect.poll(() => claim.sent).toBe(sent + 1);
     await expect(button, 'Claim while it works').toBeFocused();
     await page.keyboard.press('Enter');
     claim.go();
     await expect(button).toHaveCount(0);
-    await expect(page.locator('li a:focus'), 'the row now in its place').toContainText(references[i + 1]);
-    expect(claim.sent, 'a second press while busy sends nothing').toBe(i + 1);
+    // The second was claimed first, so the third stands in its place, and then in the place of the first.
+    await expect(page.locator('li a:focus'), 'the row now in its place').toContainText(references[2]);
+    expect(claim.sent, 'a second press while busy sends nothing').toBe(sent + 1);
   }
 
   const stage = await held(page, /\/api\/work\/items\/[^/]+\/stage$/);
@@ -308,6 +309,56 @@ test('on Today, a one-click move keeps focus while it works, and a row that goes
   await expect(circle).toHaveCount(0);
   await expect.poll(inNeeds, { message: 'a row of the list has focus once the task is gone' }).toBe(true);
   expect(check.sent, 'a second press while busy sends nothing').toBe(1);
+});
+
+test('a row that a re-read takes from Today hands focus to the one now in its place', async ({ page, request }) => {
+  await ensureSetup(request);
+  await page.clock.install();
+  await loginAs(page, OPERATOR.username);
+  const references = [unique('GONE-A'), unique('GONE-B'), unique('GONE-C')];
+  const made = [];
+  for (const [i, reference] of references.entries()) made.push(await openDocument(page, reference, { due_date: `1997-01-0${i + 1}` }));
+  await page.goto('/');
+  // Focus on the second row, and nothing drawn again before somebody else takes that document.
+  await page.getByRole('main').locator('li').filter({ hasText: references[1] }).getByRole('link').first().focus();
+  const taken = await page.request.post(`/api/work/items/${made[1].id}/claim`, { headers: H, data: {} });
+  expect(taken.ok(), await taken.text()).toBeTruthy();
+  await page.clock.fastForward('01:00');
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('button', { name: `Claim ${references[1]}` })).toHaveCount(0);
+  await expect(page.locator('li a:focus')).toContainText(references[2]);
+});
+
+test('in the queue, a finished document that stays in the list keeps focus on its row, and a key held down presses once', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const reference = unique('STAYS-');
+  await openDocument(page, reference);
+  await page.goto('/work/queue?view=open');
+  await page.getByLabel('Search the queue').fill(reference);
+  const row = page.getByRole('row').filter({ hasText: reference });
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Stage' }).click();
+  await page.getByRole('option', { name: 'Any stage' }).click();
+  await expect(row.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
+  const moves: string[] = [];
+  page.on('request', (sent) => { const move = /\/api\/work\/items\/[^/]+\/(claim|release)$/.exec(sent.url()); if (move && sent.method() === 'POST') moves.push(move[1]); });
+  await row.getByRole('button', { name: 'Claim', exact: true }).focus();
+  await page.keyboard.down('Enter');
+  const release = row.getByRole('button', { name: 'Release', exact: true });
+  await expect(release).toBeFocused();
+  await expect(release).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(release).toBeFocused();
+  expect(moves, 'the key held on what is now Release gives nothing back').toEqual(['claim']);
+
+  const done = row.getByRole('button', { name: `Mark ${reference} done` });
+  await done.focus();
+  await page.keyboard.press('Enter');
+  await expect(done).toHaveCount(0);
+  await expect(row, 'Any stage still lists it').toHaveCount(1);
+  await expect(row.getByRole('link', { name: new RegExp(reference) })).toBeFocused();
 });
 
 test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {
