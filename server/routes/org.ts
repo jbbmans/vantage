@@ -38,7 +38,7 @@ import { formatFileSize } from '../../shared/attachments.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import type { Request } from 'express';
-import { zoneOf } from '../lib/zone.ts';
+import { lastDayOf, zoneOf } from '../lib/zone.ts';
 import { membershipHistory } from '../services/membership.ts';
 import { withDutyNames, type StoredDuty } from '../services/duties.ts';
 import { withCounselingDetail, type CounselingRow } from '../services/counselings.ts';
@@ -660,7 +660,7 @@ orgRouter.post('/team/:userId/roles', wrap((req, res) => {
   // they stay signed in (owner's decision, 18 December 2026, U8). A role taken away, ended or changed still ends their
   // sessions (ADR-0035): there the danger is a session that keeps what it no longer has.
   const revoked = 0;
-  audit(ctx, { actor_id: req.user.id, action: 'grant_role', entity: 'role', entity_id: role_id, subject_id: userId, unit_id, detail: `${role!.name}${until ? ` until ${until.toISOString().slice(0, 10)}` : ''}; sessions revoked: ${revoked}`, ip: clientIp(req) });
+  audit(ctx, { actor_id: req.user.id, action: 'grant_role', entity: 'role', entity_id: role_id, subject_id: userId, unit_id, detail: `${role!.name}${until ? ` until ${lastDayOf(ctx, req.user, until)}` : ''}; sessions revoked: ${revoked}`, ip: clientIp(req) });
   res.json({ ok: true, sessionsRevoked: revoked, expires_at: until ? until.toISOString() : null } satisfies RoleGranted);
 }));
 

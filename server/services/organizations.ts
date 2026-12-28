@@ -2,6 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { ORG_ROLES, ORG_ROLE_KEYS, PERMISSIONS, listPermissions, type OrgRole, type UnitManagerRole } from '../../shared/permissions.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
+import { lastDayOf } from '../lib/zone.ts';
 import { endOpenAccess } from './accessEnding.ts';
 import { audit } from './audit.ts';
 import type { AuditCategory } from '../../shared/auditCatalog.ts';
@@ -189,11 +190,12 @@ export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string,
                   ON CONFLICT(org_id, user_id, role) DO UPDATE SET granted_by = excluded.granted_by, expires_at = excluded.expires_at, created_at = excluded.created_at`)
     .run(orgId, target.id, input.role, actor.id, expires ? expires.toISOString() : null, now());
   invalidateUserSessions(ctx, target.id);
-  audit(ctx, { actor_id: actor.id, action: 'org_role_granted', category, entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: target.id, detail: `${input.role}${expires ? ` until ${expires.toISOString().slice(0, 10)}` : ''}`, ip });
+  const lastDay = expires && lastDayOf(ctx, actor, expires);
+  audit(ctx, { actor_id: actor.id, action: 'org_role_granted', category, entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: target.id, detail: `${input.role}${lastDay ? ` until ${lastDay}` : ''}`, ip });
   const label = ORG_ROLES[input.role as OrgRole].label;
   const orgName = getOrg(ctx, orgId)?.name ?? 'a Unit Instance';
   notify(ctx, target.id, { kind: 'unit', title: `You are now ${label} of ${orgName}`, message: `${ORG_ROLES[input.role as OrgRole].description} Sign in again to pick it up.`, actionUrl: `/console/${orgId}`, orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${target.first_name} ${target.last_name} was made ${label}`, message: `By ${actor.first_name} ${actor.last_name}${expires ? `, until ${expires.toISOString().slice(0, 10)}` : ''}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, target.id]);
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${target.first_name} ${target.last_name} was made ${label}`, message: `By ${actor.first_name} ${actor.last_name}${lastDay ? `, until ${lastDay}` : ''}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, target.id]);
   return orgRoleHolders(ctx, orgId);
 }
 

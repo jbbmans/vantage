@@ -3,6 +3,7 @@ import { ROLE_TEMPLATE, PERMISSIONS, has, ALL_PERMISSIONS, NAMED_ONLY_BITS, RECO
 import { assertSameInstance, can, chainBits, isUnitOwner, orgCan, orgOfUnit, positionIn, scopeFor, type Scope } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
+import { lastDayOf } from '../lib/zone.ts';
 import { audit } from './audit.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { RECORD_TABLE_NAMES } from './records.ts';
@@ -574,7 +575,7 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
         // that has not signed in as its own, whatever it held in the old one (ADR-0013).
         guardUnprovenOwnAccount(ctx, actor, userId, { scope, unitId: toId, bits: role.permissions });
         ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, role.id, toId, actor.id, now(), h.expires_at);
-        roles.push(h.expires_at ? `${role.name} until ${h.expires_at.slice(0, 10)}` : role.name);
+        roles.push(h.expires_at ? `${role.name} until ${lastDayOf(ctx, actor, h.expires_at)}` : role.name);
       } catch { rolesSkipped.push(h.name); }
     }
     return { entriesMoved, recordsFrozen: removed.recordsFrozen, claimsReleased: removed.claimsReleased };

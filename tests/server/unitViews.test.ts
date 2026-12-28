@@ -159,7 +159,9 @@ test('a Marine whose primary unit is the command, as an imported roster makes it
 });
 
 test('a role given until a date keeps that date in the new team, and one whose date has passed is not given again', async () => {
-  const until = new Date(Date.now() + 14 * 86_400_000).toISOString();
+  // The page sends the end of the day chosen, on its own calendar: in the Eastern zone, already the next day in UTC.
+  const lastDay = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const until = `${new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10)}T03:59:00.000Z`;
   for (const name of ['acting', 'lapsed']) {
     const account = await app.register(name);
     people[name] = { id: account.id, token: '' };
@@ -171,17 +173,26 @@ test('a role given until a date keeps that date in the new team, and one whose d
   app.ctx.db.prepare('UPDATE member_roles SET expires_at = ? WHERE user_id = ? AND role_id = ?').run(new Date(Date.now() - 60_000).toISOString(), people.lapsed.id, 'ALPHA:nco');
   const rolesOf = (name: string) => app.ctx.db.prepare('SELECT role_id, expires_at FROM member_roles WHERE user_id = ? ORDER BY role_id').all(people[name].id);
   const move = (name: string) => app.call('POST', `/api/org/units/ALPHA/members/${people[name].id}/move`, { token: as('g8sn'), body: { to: 'BRAVO' } });
-  const trail = (name: string) => (app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'move_member' AND subject_id = ?").get(people[name].id) as { detail: string }).detail;
+  const trail = (name: string, action = 'move_member') => (app.ctx.db.prepare('SELECT detail FROM audit_log WHERE action = ? AND subject_id = ? ORDER BY seq DESC LIMIT 1').get(action, people[name].id) as { detail: string }).detail;
+  assert.match(trail('acting', 'grant_role'), new RegExp(`^NCO until ${lastDay};`), 'the day the leader chose, not the UTC date');
 
   const moved = await move('acting');
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
   assert.deepEqual(rolesOf('acting'), [{ role_id: 'BRAVO:marine', expires_at: null }, { role_id: 'BRAVO:nco', expires_at: until }], 'an acting role does not become a standing one by a move');
-  assert.match(trail('acting'), new RegExp(`roles kept: NCO until ${until.slice(0, 10)};`), 'and the trail says until when');
+  assert.match(trail('acting'), new RegExp(`roles kept: NCO until ${lastDay};`), 'and the trail says until when');
 
   const late = await move('lapsed');
   assert.equal(late.status, 200, JSON.stringify(late.body));
   assert.deepEqual(rolesOf('lapsed'), [{ role_id: 'BRAVO:marine', expires_at: null }], 'a role that had ended is not given again');
   assert.deepEqual(late.body.rolesSkipped, ['NCO']);
+
+  // From a device in another zone than the one its owner saved, the day is the device's: that is where it was chosen.
+  app.ctx.db.prepare("UPDATE users SET timezone = 'America/New_York' WHERE id = ?").run(op.id);
+  const pacific = `${until.slice(0, 10)}T06:59:00.000Z`;
+  const again = await app.call('POST', `/api/org/team/${people.acting.id}/roles`, { token: op.token, headers: { 'x-vantage-zone': 'America/Los_Angeles' }, body: { role_id: 'BRAVO:nco', unit_id: 'BRAVO', expires_at: pacific } });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  app.ctx.db.prepare('UPDATE users SET timezone = NULL WHERE id = ?').run(op.id);
+  assert.match(trail('acting', 'grant_role'), new RegExp(`^NCO until ${lastDay};`));
 });
 
 test('average scores and how many reported are drawn only from Marines whose records the reader may open', async () => {

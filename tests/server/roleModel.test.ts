@@ -580,6 +580,18 @@ test('a leader the roster separated by mistake leads again on restore, unless a 
   assert.equal((scopeFor(app.ctx, { id: leader.id }).permissions.FDLC ?? 0) & PERMISSIONS.ADMINISTRATOR, 0);
 });
 
+test('a Unit Instance role’s last day is named as its granter chose it, in the trail and to the Lead Unit Managers', async () => {
+  // The page sends the end of the day chosen: in the Eastern zone, the instance's, already the next day in UTC.
+  const lastDay = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const expires_at = `${new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10)}T03:59:00.000Z`;
+  assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: marine.id, role: 'auditor', expires_at })).status, 201);
+  const { detail } = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'org_role_granted' AND subject_id = ? ORDER BY seq DESC LIMIT 1").get(marine.id) as { detail: string };
+  assert.equal(detail, `auditor until ${lastDay}`);
+  const { message } = app.ctx.db.prepare("SELECT message FROM notifications WHERE user_id = ? AND title LIKE 'Plainmarine % was made %' ORDER BY created_at DESC, rowid DESC LIMIT 1").get(org.owner!.id) as { message: string };
+  assert.equal(message, `By Evan Bolger, until ${lastDay}.`);
+  assert.equal((await app.call('DELETE', `/api/orgs/G8/roles/${marine.id}/auditor`, { token: op.token })).status, 200);
+});
+
 test('giving up one’s own role needs nobody else, and is never silent; ending someone else’s tells them', async () => {
   // register: role-self-revoke-asymmetry. Granting oneself a role is refused (self_grant); ending one's own is not,
   // on purpose: it reduces authority (ADR-0010). What the missing second person would have seen is told instead: the
