@@ -19,6 +19,7 @@ import { orgDraftSource } from '@/components/SettingDraftBanner';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { OrgPermission } from '../../shared/permissions';
 import { WELCOME_MESSAGE_MAX } from '../../shared/messages';
 import { localTomorrow } from '@/lib/calendar';
@@ -266,7 +267,7 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const pending = data.grants.filter((g) => g.status === 'pending');
   const active = data.grants.filter((g) => g.status === 'active');
   const past = data.grants.filter((g) => g.status !== 'pending' && g.status !== 'active');

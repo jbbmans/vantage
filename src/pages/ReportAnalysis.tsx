@@ -8,6 +8,7 @@ import { Table, StatusBadge } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import { keys, useMetrics } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDollars, formatNumber, NO_VALUE } from '../../shared/metrics';
 import { hasOutcome } from '../../shared/outcome';
 import type { Analysis, Kpi, LedgerRow } from '../../shared/analytics';
@@ -62,7 +63,7 @@ export default function ReportAnalysis({ q, areaLabel, onDownload }: { q: Q; are
   const [measure, setMeasure] = useState<Measure>('entries');
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   if (query.isPending) return <Skeleton className="h-96" />;
-  if (query.isError) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The analysis" />;
+  if (readFailed(query) || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The analysis" />;
   const a = query.data;
   const ledger = a.appendix.slice(0, ledgerShown);
   const money = cfg.currency_label;

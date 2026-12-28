@@ -9,6 +9,7 @@ import { Table } from '@/components/common';
 import { HistoryDisclosure, HistoryTable, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { LIMIT_GROUPS, formatLimit, limitSetting, limitSpec, type LimitUnit } from '../../shared/limits';
 import { platformHistory } from './sections';
@@ -185,7 +186,7 @@ export function Limits() {
   const qc = useQueryClient();
   const refreshHistory = useHistoryRefresh();
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState icon={Gauge} title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState icon={Gauge} title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const editable = can('platform.settings');
   // The Overview's Waiting on you counts requests to answer.
   const changed = async () => { refreshHistory(); void qc.invalidateQueries({ queryKey: ['admin'], refetchType: 'none' }); await refetch(); };

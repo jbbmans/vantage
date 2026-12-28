@@ -4,6 +4,7 @@ import { PageHeader, Button, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import { useCareer, useIdentity, useRecordTimeline } from '@/lib/queries';
 import { fullName } from '@/lib/utils';
+import { readFailed } from '@/lib/loadState';
 import { formatDate, formatNumber } from '../../shared/metrics';
 import { RECORD_KINDS } from '../../shared/recordKindTable';
 import type { CareerOverview } from '../../shared/api/record';
@@ -82,7 +83,7 @@ function Recent() {
         <h2 id="profile-recent" className="text-md font-semibold text-ink">Recent record</h2>
         <Link to="/record/timeline" className="link inline-flex items-center gap-1 text-sm">Timeline<ArrowRight className="h-3.5 w-3.5" aria-hidden /></Link>
       </div>
-      {timeline.isError ? <QueryFailure className="card" error={timeline.error} what="Your recent record" onRetry={() => timeline.refetch()} />
+      {readFailed(timeline) ? <QueryFailure className="card" error={timeline.error} what="Your recent record" onRetry={() => timeline.refetch()} />
         : timeline.isPending ? <Skeleton className="h-40" />
         : !items.length ? <p className="card px-4 py-3 text-sm text-ink-3">Nothing recorded yet. Press N anywhere to log your first entry.</p>
         : (
@@ -133,8 +134,8 @@ export default function Profile() {
         <Fact label="Billet" value={primary?.billet} />
       </dl>
 
-      {career.isError ? <QueryFailure className="card mb-8" error={career.error} what="Your readiness" onRetry={() => career.refetch()} />
-        : career.isPending ? <Skeleton className="mb-8 h-32" />
+      {readFailed(career) ? <QueryFailure className="card mb-8" error={career.error} what="Your readiness" onRetry={() => career.refetch()} />
+        : career.isPending || !career.data ? <Skeleton className="mb-8 h-32" />
         : <><Readiness career={career.data} /><NextSteps career={career.data} /></>}
       <Recent />
     </div>

@@ -9,6 +9,7 @@ import { ProjectWork } from '@/components/ProjectWork';
 import { can, keys, useIdentity, unitName, useOrg } from '@/lib/queries';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { usePageTitle } from '@/lib/title';
 import type { BaseRecord, Goal, Project, Task } from '../../shared/types';
 
@@ -59,7 +60,7 @@ export default function WorkDetail() {
     );
   }
   if (isPending) return <div className="page space-y-3"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /><Skeleton className="h-48" /></div>;
-  if (error || !row) {
+  if (readFailed({ data: row, error }) || !row) {
     return (
       <div className="page">
         <h1 className="sr-only">{missing}</h1>

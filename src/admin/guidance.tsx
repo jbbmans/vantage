@@ -6,6 +6,7 @@ import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { ENTERPRISE_GUIDANCE_AUTHORITIES } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 import { useAdmin } from './useAdmin';
@@ -26,7 +27,7 @@ export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
   };
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (q.isError || !q.data) return <Panel title="Official guidance"><p className="text-sm text-bad">{api.errorText(q.error)}</p></Panel>;
+  if (readFailed(q) || !q.data) return <Panel title="Official guidance"><p className="text-sm text-bad">{api.errorText(q.error)}</p></Panel>;
   const live = q.data.entries.filter((g) => !g.retired_at);
   const retired = q.data.entries.filter((g) => g.retired_at);
   return (

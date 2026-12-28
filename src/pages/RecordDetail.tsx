@@ -18,6 +18,7 @@ import DownloadMenu, { recordDownloads } from '@/components/DownloadMenu';
 import { can, keys, useDeleteRecord, useIdentity, useRestoreRecord, useTrack, unitName, useOrg, useMetrics } from '@/lib/queries';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import { composeBullet, STRENGTH_MAX, STRENGTH_TOOLTIP, type BulletStyle } from '../../shared/bullets';
 import { coachEntry } from '../../shared/writer/coach';
@@ -78,7 +79,7 @@ export default function RecordDetail() {
   const canMove = Boolean(a && mine && !a.deleted_at && !a.frozen_at && !isDrawnFromWork(a.fingerprint));
 
   if (isPending) return <div className="page space-y-3"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
-  if (error || !a) return <div className="page"><div className="card"><EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted, or it is private to another Marine.'} action={<Button onClick={() => navigate('/records')}>Back to records</Button>} /></div></div>;
+  if (readFailed({ data: a, error }) || !a) return <div className="page"><div className="card"><EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted, or it is private to another Marine.'} action={<Button onClick={() => navigate('/records')}>Back to records</Button>} /></div></div>;
 
   const upload = async (file: File) => {
     setUploading(true);

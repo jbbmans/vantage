@@ -2,6 +2,7 @@ import { Save, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Panel, Badge, NumberInput, Skeleton, Switch } from '@/components/ui/primitives';
 import { PageShell } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { ARQ_BANDS, fitnessClass } from '../../shared/jepes';
 import { MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
 import { EVIDENCE_LEVELS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
@@ -94,7 +95,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               </div>
             </Panel>
             <Panel title="Your fitness reports" subtitle="From your Master Brief Sheet. Only you see them unless you share one.">
-              {fitness.isPending ? <Skeleton className="h-24" /> : fitness.isError ? <p role="alert" className="text-sm text-bad">{api.errorText(fitness.error)}</p> : <MyFitnessReports reports={reports} grade={readiness?.rank_grade ? String(readiness.rank_grade) : null} />}
+              {fitness.isPending ? <Skeleton className="h-24" /> : readFailed(fitness) ? <p role="alert" className="text-sm text-bad">{api.errorText(fitness.error)}</p> : <MyFitnessReports reports={reports} grade={readiness?.rank_grade ? String(readiness.rank_grade) : null} />}
             </Panel>
             <Panel title="The coming report" subtitle="Where it would sit in an RS profile, and the average each third needs">
               <ComingReport reports={reports} />

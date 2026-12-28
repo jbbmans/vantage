@@ -5,6 +5,7 @@ import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { useDutyReviews, useReviewDuty } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { DUTY_REVIEW_EVENT_LABELS, DUTY_REVIEW_LIMITS, hasReviewOptions, isOverridden, overridePoints, type DutyReviewAction, type DutyReviewEntry } from '../../shared/dutyReview';
@@ -184,9 +185,9 @@ function outcome(e: DutyReviewEntry): string | null {
 
 export function DutyReviewHistory({ id, className }: { id: string; className?: string }) {
   const uid = useId();
-  const { data, isError, error } = useDutyReviews(id);
+  const { data, error } = useDutyReviews(id);
   const reviews = data?.reviews ?? [];
-  if (isError) return <p role="alert" className={className ? `${className} text-xs text-ink-3` : 'text-xs text-ink-3'}>Its review history could not be read: {api.errorText(error)}</p>;
+  if (readFailed({ data, error })) return <p role="alert" className={className ? `${className} text-xs text-ink-3` : 'text-xs text-ink-3'}>Its review history could not be read: {api.errorText(error)}</p>;
   if (!reviews.length) return null;
   return (
     <section aria-labelledby={`${uid}-history`} className={className}>

@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { useConnectors, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { MAILBOX_LABEL_MAX } from '../../../shared/api/correspondence';
 
 const MAILBOX_RETURN: Record<string, string> = {
@@ -87,7 +88,7 @@ export function Mailboxes() {
       </Panel>
 
       <Panel title="Mailboxes">
-        {connectors.isPending ? <Skeleton className="h-20" /> : connectors.isError ? (
+        {connectors.isPending ? <Skeleton className="h-20" /> : readFailed(connectors) ? (
           <EmptyState icon={ShieldAlert} title="Mailboxes could not load" description={api.errorText(connectors.error)} action={<Button size="sm" onClick={() => connectors.refetch()}>Try again</Button>} />
         ) : connectors.data?.connectors.length ? (
           <ul className="space-y-2">

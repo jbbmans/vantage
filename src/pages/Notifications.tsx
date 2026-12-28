@@ -8,6 +8,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { useParam } from '@/components/common';
 import { keys, useMyRequests, useNotifications } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import {
   GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, NOTICE_KINDS, NOTICE_RETENTION_DAYS, inAppLink, isMutableGroup, isNoticeKind,
@@ -244,7 +245,7 @@ function excerpt(body: string, max = 140): string {
 function Asked() {
   const requests = useMyRequests();
   if (requests.isPending) return <div className="space-y-4" aria-hidden><Skeleton className="h-40" /><Skeleton className="h-40" /></div>;
-  if (requests.isError) return <QueryFailure error={requests.error} onRetry={() => requests.refetch()} what="Your questions and review requests" />;
+  if (readFailed(requests) || !requests.data) return <QueryFailure error={requests.error} onRetry={() => requests.refetch()} what="Your questions and review requests" />;
   const { asked_of_you: asked, you_asked: sent } = requests.data;
   return (
     <div className="space-y-4">

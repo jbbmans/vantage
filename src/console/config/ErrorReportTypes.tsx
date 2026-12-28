@@ -5,6 +5,7 @@ import { Button, EmptyState, Field, Input, Skeleton, Textarea } from '@/componen
 import { Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import { Failed, useAct } from '../sections';
@@ -25,7 +26,7 @@ export function ErrorReportTypes({ org }: { org: OrgSummary }) {
   const [editing, setEditing] = useState<DutyDraft | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const save = async () => {
     if (!editing) return;
     const r = await act(editing.id ? 'Error report type saved.' : 'Error report type added.', () => api.orgSaveErrorReportType(org.id, { code: editing.code || editing.name, name: editing.name, description: editing.description || null }, editing.id), refresh);

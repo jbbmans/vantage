@@ -14,6 +14,7 @@ import { keys, signOutEverywhere } from '@/lib/queries';
 import { usePlatformCan } from './people';
 import type { PlatformPermission } from '../../shared/permissions';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import UsageConsole from '@/components/UsageConsole';
 export { UsageConsole };
 import EmailConsole from '@/components/EmailConsole';
@@ -270,7 +271,7 @@ export function DataAdmin() {
   const exportJson = async () => { setBusy('export'); try { await withSudo(() => api.platformOverview()); const n = await api.downloadFile('/api/platform/export', 'vantage-service.json'); toast.success(`Downloaded ${n}.`); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(''); } };
   const runImport = async () => { if (!importFile) return; setBusy('import'); try { const archive = JSON.parse(await importFile.text()); const r = await withSudo(() => api.platformImport(archive)); toast.success(`Imported: ${Object.entries(r.counts || {}).map(([k, v]) => `${v} ${k}`).join(', ')}. ${r.note}`); setTimeout(() => signOutEverywhere(), 2500); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(''); } };
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const { backups, restores } = data;
   const exports = DATA_TRANSFERS.filter((t) => t.kind === 'data');
   const shownRestore = restores.history.find((r) => r.id === openRestore) ?? null;

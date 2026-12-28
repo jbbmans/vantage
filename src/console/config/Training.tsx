@@ -5,6 +5,7 @@ import { Button, EmptyState, Field, Input, NumberInput, Select, Skeleton, Textar
 import { Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { humanize } from '@/lib/utils';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
@@ -24,7 +25,7 @@ export function Training({ org }: { org: OrgSummary }) {
   const [editing, setEditing] = useState<RequirementDraft | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const active = (units.data?.units ?? []).filter((u) => u.active);
   const months = typedNumber(editing?.interval_months);
   const save = async () => {

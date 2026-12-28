@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { LINKS } from '@/lib/links';
 import { copyToClipboard, formatStamp, timeAgo } from '@/lib/utils';
 import { DEMO_ACCESS, DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoInstance, type DemoPeopleAdded } from '../../shared/demoInstances';
@@ -25,7 +26,7 @@ const day = (iso: string | null) => (iso ? formatStamp(iso).split(' ').slice(0, 
 export function Demonstration() {
   const { data, isPending, error, refetch } = useAdmin(KEY, api.platformDemoInstances);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => void refetch()}>Try again</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => void refetch()}>Try again</Button>} /></div>;
   return (
     <div className="space-y-4">
       {data.instances.length ? data.instances.map((i) => <Instance key={i.orgId} instance={i} />) : <MakeInstance />}

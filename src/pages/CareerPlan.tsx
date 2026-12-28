@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { useCareer, caseKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { CAREER_CATEGORIES, CAREER_CATEGORY_LABEL, CAREER_STATUSES } from '../../shared/record';
 import { humanize } from '@/lib/utils';
 import { QueryFailure } from '@/components/QueryFailure';
@@ -25,7 +26,7 @@ export default function CareerPlan() {
   const refresh = () => qc.invalidateQueries({ queryKey: caseKeys.career });
 
   if (career.isPending) return <div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-48" /><Skeleton className="h-48 lg:col-span-2" /></div>;
-  if (career.isError || !career.data) return <QueryFailure error={career.error} what="Your career plan" onRetry={() => career.refetch()} />;
+  if (readFailed(career) || !career.data) return <QueryFailure error={career.error} what="Your career plan" onRetry={() => career.refetch()} />;
   const data = career.data;
   const p = data.profile;
   const open = data.steps.filter((s) => s.status === 'planned' || s.status === 'in_progress');

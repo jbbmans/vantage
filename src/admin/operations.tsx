@@ -10,6 +10,7 @@ import { Table } from '@/components/common';
 import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE } from '@/components/InstanceOperations';
 import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { platformHistory } from './sections';
 import { useAdmin } from './useAdmin';
@@ -106,7 +107,7 @@ export function InstanceOperationsPage() {
   const setOpenId = (id: string | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('open', id); else next.delete('open'); return next; }, { replace: true });
   const [reviewing, setReviewing] = useState<UpgradeRecord | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const { service, instances, summary, canReview } = data;
   const names = new Map(instances.map((i) => [i.id, i.name]));
   const q = query.trim().toLowerCase();
@@ -271,7 +272,7 @@ export function FeatureFlags() {
   const [pending, setPending] = useState<{ flag: RuntimeFlag; on: boolean } | null>(null);
   const [limit, setLimit] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const editable = can('platform.settings');
   const apply = async (patch: Record<string, unknown>, done: string) => {
     setBusy(true);
@@ -345,7 +346,7 @@ export function Maintenance() {
   const refreshHistory = useHistoryRefresh();
   const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const allowed = can('platform.maintenance');
   const refresh = () => { refetch(); qc.invalidateQueries({ queryKey: ['admin'] }); };
   const reasonOk = draft.reason.trim().length >= 10;

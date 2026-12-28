@@ -10,6 +10,7 @@ import { recordDownloads, type DownloadChoice } from '@/components/DownloadMenu'
 import { onText } from '@/components/common';
 import { useCounselingRevisions, useCounselingStep } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, humanize, isoDay, todayIso } from '@/lib/utils';
 import { COUNSELING_TYPES } from '../../shared/constants';
 import { formatDate } from '../../shared/metrics';
@@ -360,7 +361,7 @@ export function CounselingPreview({ row }: { row: Counseling }) {
   const { data, error, isPending } = useWorksheet(row.id, row.version);
   const [adding, setAdding] = useState(false);
   if (isPending) return <div aria-busy="true"><Skeleton className="h-64" /></div>;
-  if (error || !data) return <EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} />;
+  if (readFailed({ data, error }) || !data) return <EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} />;
   // The reader's own EDIPI box is empty: they type it here, and it saves to their profile (ADR-0033).
   const missing = data.edipi.yours !== null && !data.edipi[data.edipi.yours];
   return (

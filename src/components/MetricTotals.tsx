@@ -10,6 +10,7 @@ import type { MetricFigure } from '../../shared/metricEngine';
 import { QueryFailure } from '@/components/QueryFailure';
 import { cn } from '@/lib/utils';
 import { useReturnFocus } from '@/components/analytics';
+import { readFailed } from '@/lib/loadState';
 
 export function formatMetric(total: Pick<MetricFigure, 'kind' | 'value' | 'unit'>, exact = false): string {
   if (total.kind === 'money') return exact ? formatDollarsExact(total.value) : formatDollars(total.value);
@@ -111,7 +112,7 @@ export function ContributorsDialog({ total, params, onClose, figure, title }: {
     >
       {query.isPending ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <QueryFailure error={query.error} onRetry={() => query.refetch()} what="These outcomes" className="py-2" />
       ) : rows.length === 0 ? (
         <EmptyState title="Nothing counted here" description="No outcome in this period contributed to this figure." />

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
 import { Button, Field, NumberInput, Panel, Select, Skeleton, Switch } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import type { PeriodKey } from '../../../shared/metrics';
@@ -27,7 +28,7 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
   const [period, setPeriod] = useState<PeriodKey | null>(null);
   const [second, setSecond] = useState<boolean | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const limit = data.limits.claimExpiryHours;
   const shownHours = hours ?? String(data.settings.work.claimExpiryHours);
   const shownPeriod = period ?? data.settings.reports.defaultPeriod;

@@ -8,6 +8,7 @@ import { Table } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import { treeOf } from '@/lib/unitTree';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { copyToClipboard, formatStamp, humanize, timeAgo } from '@/lib/utils';
 import {
   ACCESS_LABEL, ACCESS_TONE, ORG_STATUS_TONE, personName, remaining,
@@ -41,7 +42,7 @@ export function Organizations() {
   const [asking, setAsking] = useState<OrgListing | null>(null);
   const [q, setQ] = useState('');
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load Unit Instances" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load Unit Instances" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const byId = new Map(data.organizations.map((o) => [o.id, o]));
   const rows = data.organizations.map((o) => ({ ...o, parent_id: o.higher_command_id, higher: byId.get(o.higher_command_id ?? '') }));
   const tree = rows.some((o) => o.higher) ? treeOf(rows) : [];

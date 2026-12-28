@@ -7,6 +7,7 @@ import { DescriptionList, Table } from '@/components/common';
 import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, todayIso } from '@/lib/utils';
 import { formatNumber, pluralFormatted } from '../../shared/metrics';
 import { CATALOG_FIELD_LABELS, CATALOG_HEADERS, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, STAGED_CATALOG_HOURS, type CatalogField, type CatalogLoadRecord, type CourseSourceRecord } from '../../shared/courses';
@@ -35,7 +36,7 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
   };
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (q.isError || !q.data) return <Panel title="Approved course sources"><p className="text-sm text-bad">{api.errorText(q.error)}</p></Panel>;
+  if (readFailed(q) || !q.data) return <Panel title="Approved course sources"><p className="text-sm text-bad">{api.errorText(q.error)}</p></Panel>;
   const live = q.data.sources.filter((s) => !s.withdrawn_at);
   const withdrawn = q.data.sources.filter((s) => s.withdrawn_at);
   return (
@@ -209,7 +210,7 @@ function BrowseDialog({ target, onClose }: { target: { source: CourseSourceRecor
       description={target ? `${pluralFormatted(target.load.courses, 'course')} from ${target.load.file_name}${target.load.status === 'staged' ? ', not applied yet' : target.load.status === 'superseded' ? ', since replaced' : ''}.` : undefined}>
       <div className="space-y-3">
         <Field label="Find a course" hint="by code or name"><Input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} /></Field>
-        {query.isPending || (busy && !data?.entries.length) ? <Skeleton className="h-40" /> : query.isError ? <p className="text-sm text-bad">{api.errorText(query.error)}</p> : !data?.entries.length ? <EmptyState title="No course matches" /> : (
+        {query.isPending || (busy && !data?.entries.length) ? <Skeleton className="h-40" /> : readFailed(query) ? <p className="text-sm text-bad">{api.errorText(query.error)}</p> : !data?.entries.length ? <EmptyState title="No course matches" /> : (
           <>
             <Table label="Courses in this catalog" head={<><th className="w-32">Code</th><th>Name</th><th className="w-40">Provider</th><th className="w-20 text-right">Hours</th><th className="w-20 text-right">CEUs</th><th className="w-32">Category</th></>}>
               {data.entries.map((e) => <tr key={e.entry_id}><td className="text-xs">{e.code}</td><td className="text-sm">{e.name}</td><td className="text-xs">{e.provider ?? ''}</td><td className="fig text-right text-xs">{e.hours ?? ''}</td><td className="fig text-right text-xs">{e.ceus ?? ''}</td><td className="text-xs">{e.category ?? ''}</td></tr>)}

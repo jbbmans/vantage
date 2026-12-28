@@ -9,6 +9,7 @@ import { can, useIdentity } from '@/lib/queries';
 import { subtreeOf, useView, viewLabel } from '@/lib/view';
 import { usePlace } from '@/lib/place';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { PERMISSIONS } from '../../shared/permissions';
 import { errorKeys, READ } from './errorReports/shared';
 import { Overview } from './errorReports/Overview';
@@ -55,7 +56,7 @@ export default function ErrorReports() {
       actions={canFile && overview.data ? <Button variant="primary" onClick={() => startFiling()} data-tutorial="error-reports-file"><Upload className="h-4 w-4" aria-hidden />File a report</Button> : null}
     >
       {overview.isPending ? <Skeleton className="h-64" />
-        : overview.isError || !overview.data ? (
+        : readFailed(overview) || !overview.data ? (
           <QueryFailure error={overview.error} what="The unit’s error reports" onRetry={() => overview.refetch()}
             denied={{ title: 'Error reports are not available for this unit', description: 'They need permission to view the unit’s shared records.' }} />
         ) : typeId ? (

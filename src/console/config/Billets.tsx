@@ -5,6 +5,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Texta
 import { Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { personName, type OrgMember, type OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import { Failed, useAct } from '../sections';
@@ -30,7 +31,7 @@ export function Billets({ org }: { org: OrgSummary }) {
   const [assigning, setAssigning] = useState<{ id: string; title: string; userId: string } | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (config.isPending || units.isPending) return <Skeleton className="h-64" />;
-  if (config.error || !config.data) return <Failed error={config.error} retry={() => config.refetch()} />;
+  if (readFailed(config) || !config.data) return <Failed error={config.error} retry={() => config.refetch()} />;
   const active = (units.data?.units ?? []).filter((u) => u.active);
   const nameOf = (id: string | null) => (id ? unitName(units.data?.units ?? [], id) : 'Any unit');
   const shownUnit = unitId || org.root_unit_id || active[0]?.id || '';

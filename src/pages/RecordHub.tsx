@@ -11,6 +11,7 @@ import { DraftMeta, lostFrom } from '@/components/FormDrafts';
 import { StageBadge, WorkRow } from '@/components/work';
 import { useAssignedWork, useContributions, useDrafts, useFormDraft, useRecordDrafts, useRecordSummary, invalidateDomains } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { cn, formatRange, humanize, timeAgo } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
 import { windowDays, writeWindow } from '@/lib/periodParams';
@@ -61,7 +62,7 @@ export default function RecordHub({ section }: { section: RecordSection }) {
           <div className="flex flex-wrap items-center gap-2"><DateRangePicker label="Reporting window" presets={RECORD_WINDOW.options} seed={recordSeed} value={range} ignored={range.ignored} onChange={range.set} className="w-40" /></div>
         </div>
       )}
-      {section === 'overview' && (summary.isError ? <QueryFailure error={summary.error} what="Your Record" onRetry={() => summary.refetch()} /> : <Overview summary={summary.data} loading={summary.isPending} kept={kept} onTimeline={onTimeline} />)}
+      {section === 'overview' && (readFailed(summary) ? <QueryFailure error={summary.error} what="Your Record" onRetry={() => summary.refetch()} /> : <Overview summary={summary.data} loading={summary.isPending} kept={kept} onTimeline={onTimeline} />)}
       {section === 'contributions' && <Contributions params={params} />}
       {section === 'drafts' && <Drafts />}
     </div>
@@ -132,7 +133,7 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title="Assigned to you" subtitle="Claimed work lands here at once. Holding work is not credit for it." padded={false}
           action={<Link to="/work/queue" className="text-xs text-accent hover:underline">Find more work</Link>}>
-          {assigned.isPending ? <Skeleton className="m-4 h-20" /> : assigned.isError ? (
+          {assigned.isPending ? <Skeleton className="m-4 h-20" /> : readFailed(assigned) ? (
             <QueryFailure className="" error={assigned.error} what="Your assigned work" onRetry={() => assigned.refetch()} />
           ) : !assigned.data?.length ? (
             <EmptyState title="Nothing assigned" description="Claim an item from the queue and it appears here immediately." />
@@ -167,7 +168,7 @@ function Contributions({ params }: { params: { from: string; to: string } }) {
   const list = useContributions(params);
   const { rows, showMore } = usePagedRows(list, contributionId);
   if (list.isPending) return <Skeleton className="h-64" />;
-  if (list.isLoadingError) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
+  if (readFailed(list)) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
   if (!rows.length) {
     return <div className="card"><EmptyState icon={BookOpenCheck} title="No recorded contributions in this window" description="Research, submissions and verifications you record on work show up here, attributed to you, even after the work moves on." action={<Button asChild><Link to="/work">Go to Work</Link></Button>} /></div>;
   }
@@ -246,7 +247,7 @@ function Drafts() {
   }, [openId, readId, open?.id, reading.data?.id, all.isPending]);
 
   if (all.isPending) return <Skeleton className="h-64" />;
-  if (all.isError) return <QueryFailure error={all.error} what="Your drafts" onRetry={() => all.refetch()} />;
+  if (readFailed(all)) return <QueryFailure error={all.error} what="Your drafts" onRetry={() => all.refetch()} />;
   const data = all.data!;
   const privacy = (
     <p className="mb-3 flex items-start gap-2 text-xs text-ink-3"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -347,8 +348,8 @@ function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => 
   const q = useFormDraft(id);
   if (q.isPending) return <Skeleton className="h-48" />;
   // Only a draft that is gone is said to be; offline or a server error, it can be tried again.
-  if (q.error && lostFrom(q.error)?.why !== 'gone') return <QueryFailure error={q.error} what="This draft" onRetry={() => q.refetch()} />;
-  if (q.error || !q.data) return <div className="card"><EmptyState title="That draft is no longer here" description="It was sent or discarded." action={<Button onClick={onClose}>Close</Button>} /></div>;
+  if (readFailed(q) && lostFrom(q.error)?.why !== 'gone') return <QueryFailure error={q.error} what="This draft" onRetry={() => q.refetch()} />;
+  if (readFailed(q) || !q.data) return <div className="card"><EmptyState title="That draft is no longer here" description="It was sent or discarded." action={<Button onClick={onClose}>Close</Button>} /></div>;
   const d = q.data;
   const values = d.kind === 'personnel_change' ? ((d.payload as { changes?: Record<string, unknown> }).changes || {}) : d.payload;
   const items = Object.entries(values).filter(([k, v]) => v !== null && v !== '' && typeof v !== 'object' && k !== 'unit_id' && k !== 'user_id')

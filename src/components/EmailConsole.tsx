@@ -5,6 +5,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton } from '@/comp
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { copyToClipboard, timeAgo } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
@@ -69,7 +70,7 @@ export default function EmailConsole() {
   };
 
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !view) return <div className="card"><EmptyState title="Could not load email settings" description={api.errorText(error)} /></div>;
+  if (readFailed({ data: view, error }) || !view) return <div className="card"><EmptyState title="Could not load email settings" description={api.errorText(error)} /></div>;
 
   const direct = view.provider === 'direct';
   const testPanel = (

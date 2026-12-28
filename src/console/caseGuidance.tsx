@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { Button, Panel, Skeleton } from '@/components/ui/primitives';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { OrgSummary } from '@/lib/tenancy';
 import { GUIDANCE_SECTIONS, UNIT_GUIDANCE_AUTHORITIES, type GuidanceSection } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
@@ -25,7 +26,7 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id, 'case-guidance'] });
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (q.isError || !q.data) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (readFailed(q) || !q.data) return <Failed error={q.error} retry={() => q.refetch()} />;
   const { entries, examples, enterprise, feedback } = q.data;
   // A correction put on file starts as an SOP entry of its issue, in the section it spoke to where guidance may speak to it.
   const putOnFile = (f: FeedbackSummary, note: FeedbackSummary['notes'][number]) => setDraft({

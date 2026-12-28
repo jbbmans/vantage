@@ -6,6 +6,7 @@ import { Button, EmptyState, Select, Skeleton } from '@/components/ui/primitives
 import { QueryFailure } from '@/components/QueryFailure';
 import { appHref } from '@/lib/links';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { Identity } from '@/lib/queries';
 import { NO_VALUE } from '../../shared/metrics';
 import { PERMISSIONS, has } from '../../shared/permissions';
@@ -28,7 +29,7 @@ function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
     { label: 'Unit access log', path: '/team/access-log', allowed: has(bits, PERMISSIONS.VIEW_AUDIT) },
   ];
   if (query.isPending) return <Skeleton className="h-64" />;
-  if (query.error || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team dashboard" />;
+  if (readFailed(query) || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team dashboard" />;
   const t = query.data.totals;
   return <div className="space-y-4">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -46,7 +47,7 @@ function TeamRoster({ team }: { team: Team }) {
   const id = team.unit_id;
   const query = useQuery({ queryKey: ['team-console-roster', id], queryFn: () => api.personnelRoster(id), ...AUDITED_READ });
   if (query.isPending) return <Skeleton className="h-64" />;
-  if (query.error || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team roster" />;
+  if (readFailed(query) || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team roster" />;
   return <div className="card overflow-hidden">
     <ul className="divide-y divide-line">{query.data.rows.map((m) => <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="min-w-0"><p className="font-medium">{[m.rank_abbr, m.first_name, m.last_name].filter(Boolean).join(' ')}</p><p className="text-xs text-ink-3">{m.team_label} · {m.assignment.billet || 'No billet assigned'}</p><p className="text-xs text-ink-3">{m.roles.map((r) => r.name).join(', ')}</p></div>

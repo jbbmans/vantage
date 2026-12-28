@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { HistoryTable, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
 import { NOTICES_KEY } from '@/components/AnnouncementBanner';
 import { ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_MAX, type Announcement, type AnnouncementState } from '../../shared/announcements';
@@ -126,7 +127,7 @@ export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { 
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (q.error || !q.data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} /></div>;
+  if (readFailed(q) || !q.data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} /></div>;
   const refresh = async () => { refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); await q.refetch(); };
   const open = q.data.announcements.filter((a) => a.state === 'showing' || a.state === 'scheduled');
   const closed = q.data.announcements.filter((a) => a.state === 'ended' || a.state === 'withdrawn');

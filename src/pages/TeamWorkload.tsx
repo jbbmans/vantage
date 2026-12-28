@@ -12,6 +12,7 @@ import { windowDays } from '@/lib/periodParams';
 import { useWindowParam } from '@/lib/usePeriodParam';
 import { WORKLOAD_WINDOW, windowSeed } from '@/lib/windows';
 import { QueryFailure } from '@/components/QueryFailure';
+import { readFailed } from '@/lib/loadState';
 import type { WorkloadMember } from '../../shared/caseView';
 
 const workloadSeed = windowSeed(WORKLOAD_WINDOW);
@@ -47,7 +48,7 @@ export default function TeamWorkload({ unitId }: { unitId: string }) {
     </div>
   );
 
-  if (w.isPending || w.isError || !w.data) {
+  if (w.isPending || readFailed(w) || !w.data) {
     return (
       <div className="space-y-4">
         {head(null)}

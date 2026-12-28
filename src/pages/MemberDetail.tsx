@@ -16,6 +16,7 @@ import { TimeframeText, timeframeCheck } from '@/components/Timeframe';
 import { can, canCorrectDuty, invalidateRoster, keys } from '@/lib/queries';
 import { MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
 import { trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
 import { humanize, fullName } from '@/lib/utils';
@@ -46,7 +47,7 @@ export default function MemberDetail() {
 
   // The page paints once the personnel record is in; their records fill their tabs when they arrive.
   if (personnel.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
-  if (personnel.error || !record || !person) return <div className="page"><div className="card"><EmptyState title="Cannot open this Marine" description={api.errorText(personnel.error)} action={<Button onClick={() => navigate('/team')}>Back to Personnel</Button>} /></div></div>;
+  if (readFailed(personnel) || !record || !person) return <div className="page"><div className="card"><EmptyState title="Cannot open this Marine" description={api.errorText(personnel.error)} action={<Button onClick={() => navigate('/team')}>Back to Personnel</Button>} /></div></div>;
   // Their records, when this reader may open them; otherwise the Personnel tab alone.
   const records = record.canOpenRecords && !error ? data ?? null : null;
   const recordsLoading = record.canOpenRecords && isPending;

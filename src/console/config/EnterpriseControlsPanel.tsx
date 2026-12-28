@@ -1,10 +1,11 @@
 import { Panel, Skeleton } from '@/components/ui/primitives';
+import { readFailed } from '@/lib/loadState';
 import { useConfiguration } from './common';
 
 /** What Vantage decides for every Unit Instance, so a Unit Manager sees where their own settings stop. */
 export function EnterpriseControlsPanel({ orgId }: { orgId: string }) {
   const { data, error } = useConfiguration(orgId);
-  if (error) return null;
+  if (readFailed({ data, error })) return null;
   if (!data) return <Skeleton className="h-40" />;
   const e = data.enterprise;
   const onOff = (b: boolean) => (b ? 'On' : 'Off');

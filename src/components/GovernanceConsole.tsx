@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table, DateText } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
 import type { Disposition, DispositionRunResult, LegalHold, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
@@ -51,7 +52,7 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
   };
 
   if (stats.isPending) return <Skeleton className="h-64" />;
-  if (stats.error) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load the roster" description={api.errorText(stats.error)} /></div>;
+  if (readFailed(stats) || !stats.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load the roster" description={api.errorText(stats.error)} /></div>;
 
   const s = stats.data;
   return (
@@ -211,7 +212,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
   const { toast, data, draft, setDraft, holdDraft, setHoldDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run } = useRetention(orgId);
 
   if (data.isPending) return <Skeleton className="h-64" />;
-  if (data.error) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
+  if (readFailed(data) || !data.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
 
   const { schedules, retainableTypes, holdableTypes, holds, history } = data.data;
   const byType = new Map(schedules.map((s) => [s.record_type, s]));
@@ -389,7 +390,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
     finally { setExporting(false); }
   };
   if (inv.isPending) return <Skeleton className="h-64" />;
-  if (inv.error) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not build the inventory" description={api.errorText(inv.error)} /></div>;
+  if (readFailed(inv) || !inv.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not build the inventory" description={api.errorText(inv.error)} /></div>;
   const data = inv.data;
 
   return (

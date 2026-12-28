@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Field, Select, Skeleton } from '@/components/ui/primitives';
 import { UnitRolesManager } from '@/components/unitAdmin/UnitRoles';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import { Failed, useOrg } from '../sections';
@@ -22,7 +23,7 @@ export function UnitRoles({ org }: { org: OrgSummary }) {
   const shownUnit = unitId || org.root_unit_id || active[0]?.id || '';
   const members = useUnitMembers(org, shownUnit);
   if (isPending || units.isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   return (
     <UnitRolesManager
       roles={data.roles}

@@ -11,6 +11,7 @@ import { DateText, Table, useParam } from '@/components/common';
 import { keys, useMetrics, useMetricsReport } from '@/lib/queries';
 import { ContributorsDialog, MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDollars, NO_VALUE } from '../../../shared/metrics';
 import { cn, formatRange, todayIso } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -92,7 +93,7 @@ function UnitAnalyticsPanel({ unitId, section, from, to }: { unitId: string; sec
   const q = useQuery({ queryKey: keys.unitAnalytics(unitId, section, from, to), queryFn: () => api.unitAnalytics(unitId, section, from, to), ...AUDITED_READ });
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (q.isError) return <div className="card"><QueryFailure error={q.error} onRetry={() => q.refetch()} what="These figures" /></div>;
+  if (readFailed(q) || !q.data) return <div className="card"><QueryFailure error={q.error} onRetry={() => q.refetch()} what="These figures" /></div>;
   const d = q.data;
   const ask = drill ? { from: d.from, to: d.to, visual: drill.visual.id, key: drill.bucket.key, series: drill.series?.key ?? null } : null;
   const at = drill?.series ? drill.visual.series.findIndex((x) => x.key === drill.series!.key) : -1;
@@ -141,7 +142,7 @@ function UnitOutput({ unitId, unitLabel, from, to, canExport, canDetail }: { uni
   const [opened, setOpened] = useState<{ month?: string; category?: string; value: number; outcomes: number; label: string } | null>(null);
   const [allMembers, setAllMembers] = useState(false);
   const membersId = useId();
-  if (dashboard.isError) return <QueryFailure error={dashboard.error} onRetry={() => dashboard.refetch()} what="The unit’s output" />;
+  if (readFailed(dashboard)) return <QueryFailure error={dashboard.error} onRetry={() => dashboard.refetch()} what="The unit’s output" />;
   if (dashboard.isPending || !data) return <Skeleton className="h-64" />;
   const t = data.totals;
   // The server lists only the Marines the reader may see by Marine; the page shows the first of them, and says so.

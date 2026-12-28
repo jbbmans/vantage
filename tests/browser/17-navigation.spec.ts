@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { ensureSetup, confirmSudoIfAsked, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 
 // A group's page labels, without the "G X" hint the rail shows beside a hovered page, or the count beside one
@@ -224,4 +224,69 @@ test('F12: every page names itself in the browser tab, and a page with nothing t
   await confirmSudoIfAsked(page);
   await expect(page.getByRole('heading', { name: 'Vantage staff', level: 1 })).toBeVisible();
   await expect(page).toHaveTitle('Vantage staff · Vantage Administrator console');
+});
+
+const updating = { status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' };
+const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+
+/** The person comes back to the page after a while and every read of it again fails, `read` among them; then they all answer. */
+async function awayThroughARestart(page: Page, read: string) {
+  const answered = (status: number) => page.waitForResponse((r) => new URL(r.url()).pathname === read && r.status() === status);
+  const reads = (url: URL) => url.pathname.startsWith('/api/');
+  await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(updating) : route.continue()));
+  await page.clock.fastForward(61_000);
+  const failed = answered(502);
+  await comeBack(page);
+  await failed;
+  await page.unroute(reads);
+  const back = answered(200);
+  await comeBack(page);
+  await back;
+}
+
+test('a form open on a page keeps what was typed when the page cannot be read again', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title: 'Reconciled 4 MIPRs', date: '2026-08-01', visibility: 'private' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  const forms: Array<[string, string, string, string]> = [
+    [`/records/${id}`, 'Edit', 'Title', `/api/records/activities/${id}`],
+    ['/career', 'Add a step', 'Step', '/api/record/career'],
+    ['/console/G8/billets', 'New billet', 'Title', '/api/orgs/G8/configuration'],
+  ];
+  for (const [address, open, field, read] of forms) {
+    await page.goto(address);
+    if (address.startsWith('/console')) await confirmSudoIfAsked(page);
+    await page.getByRole('button', { name: open, exact: true }).first().click();
+    const typed = page.getByRole('dialog').getByLabel(field).first();
+    await typed.fill('Half written');
+    await awayThroughARestart(page, read);
+    await expect(typed, address).toHaveValue('Half written');
+  }
+});
+
+test('a page that cannot be read again stays as it was', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  const pages: Array<[string, string, string]> = [
+    ['/', 'Outcomes you logged', '/api/metrics'],
+    ['/record', 'Assigned to you', '/api/record/summary'],
+    ['/profile', 'Recent record', '/api/record/career'],
+    ['/notifications?tab=asked', 'Asked of you', '/api/me/requests'],
+  ];
+  for (const [address, name, read] of pages) {
+    await page.goto(address);
+    const heading = page.getByRole('heading', { name });
+    await expect(heading).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    // Marked on the page itself: one drawn afresh in its place would carry no mark.
+    await page.getByRole('main').evaluate((main) => { for (const el of main.querySelectorAll('h1, h2, h3, p, dt, li')) el.setAttribute('data-was', ''); });
+    const before = await page.locator('[data-was]').count();
+    await awayThroughARestart(page, read);
+    await expect(heading, address).toBeVisible();
+    expect(await page.locator('[data-was]').count(), `${address} was drawn afresh`).toBe(before);
+  }
 });

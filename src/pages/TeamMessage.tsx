@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Paperclip } from 'lucide-react';
 import { PageHeader, Panel, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDate } from '../../shared/metrics';
 import { formatStamp } from '@/lib/utils';
 import { ATTACHMENT_TYPE_NAMES, formatFileSize } from '../../shared/attachments';
@@ -29,7 +30,7 @@ export default function TeamMessage() {
   const { id = '' } = useParams();
   const message = useQuery({ queryKey: ['team-message', id], queryFn: () => api.teamMessage(id), retry: false });
   if (message.isPending) return <div className="space-y-4"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>;
-  if (message.isError) return <QueryFailure error={message.error} onRetry={() => void message.refetch()} what="This message" />;
+  if (readFailed(message) || !message.data) return <QueryFailure error={message.error} onRetry={() => void message.refetch()} what="This message" />;
   const m = message.data;
   return (
     <div className="space-y-6">
