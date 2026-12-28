@@ -320,6 +320,8 @@ test('Today’s “Who holds what” is a figure with a table, and analytics fit
 test('a page printed from the dark theme is dark ink on white paper, in a palette with an ink of its own', async ({ page }) => {
   await page.goto('/team/dashboard?unit=G8');
   await expect(page.getByRole('tab', { name: 'Output', selected: true })).toBeVisible();
+  // The tabs are drawn before the unit's figures arrive, and there is no card to read until they do.
+  await expect(page.getByRole('tabpanel', { name: 'Output' }).locator('.card').first()).toBeVisible();
   // A tone's contrast on white paper, read as the page resolves it.
   const look = (mode: 'light' | 'dark', accent: string) => page.evaluate(([t, a]) => {
     const root = document.documentElement;
