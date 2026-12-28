@@ -293,6 +293,7 @@ test('on Today, the link on the Open to claim panel is named for the view of the
   // Due long ago and held by nobody, so the panel has something to show whatever other tests have left.
   const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic link check', reference: unique('LINK-'), due_date: '2001-01-01' } });
   expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
 
   await page.goto('/');
   const link = page.locator('a[href="/work/queue?claimed=nobody"]').filter({ hasText: /^All / });
@@ -302,6 +303,8 @@ test('on Today, the link on the Open to claim panel is named for the view of the
   const view = page.getByRole('group', { name: 'Whose work' }).locator('button[aria-pressed="true"]');
   await expect(view).toHaveText('Open to claim');
   expect(words).toContain((await view.innerText()).toLowerCase());
+  // Due before everything else, it would stand first on Today for every test after this one.
+  expect((await page.request.post('/api/work/items/delete', { headers: H, data: { ids: [id] } })).ok()).toBeTruthy();
 });
 
 test('each one-click move on Today is one click to take back: Undo releases the claim, reopens the case and unchecks the task', async ({ page }) => {
@@ -378,7 +381,8 @@ test('compact rows fit one line to a case, the whole cell around a tick box answ
   // The rows take clicks once the search has caught up with what was typed (the body is inert until then).
   await expect(page.locator('main table tbody[inert]')).toHaveCount(0);
   // Whole pixels: a collapsed border adds half of one to the box.
-  const height = async () => Math.floor((await page.locator('main table tbody tr:not([aria-hidden])').first().boundingBox())!.height);
+  // No box for a moment, as while the table is drawn again after a reload, reads as 0 and is asked for again.
+  const height = async () => Math.floor((await page.locator('main table tbody tr:not([aria-hidden])').first().boundingBox())?.height ?? 0);
   expect(await height()).toBe(52);
   // The box is drawn at 16 pixels, and a click anywhere in its cell, not only on the box, ticks it.
   expect(Math.round((await box.boundingBox())!.width)).toBe(16);
@@ -393,6 +397,8 @@ test('compact rows fit one line to a case, the whole cell around a tick box answ
   await expect.poll(height).toBe(36);
   await page.reload();
   await page.getByLabel('Search the queue').fill(tag);
+  await expect(box).toHaveCount(1);
+  await expect(page.locator('main table tbody[inert]')).toHaveCount(0);
   await expect(page.getByLabel(/^Compact rows/)).toBeChecked();
   await expect.poll(height).toBe(36);
   await page.getByLabel(/^Compact rows/).uncheck();
