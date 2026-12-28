@@ -204,6 +204,9 @@ test('evidence strength grades each attribute by the writer’s strength points,
   assert.equal(attr(fitrepEvidence([STRONG_1] as never, window), 'Developing Subordinates').level, 'some');
   const leadership = ev.find((s) => s.section === 'F')!;
   assert.equal(leadership.tagged, 3);
+  // Work logged twice is one entry in both counts of the section, so it never reads "1 entry, 2 tagged here".
+  const twice = fitrepEvidence([STRONG_1, { ...STRONG_1, id: 'again' }] as never, window).find((s) => s.section === 'F')!;
+  assert.deepEqual([twice.entries, twice.tagged], [1, 1]);
   assert.equal(leadership.counts.strong + leadership.counts.some + leadership.counts.thin + leadership.counts.none, leadership.attributes.length);
   // An award for an earlier period is not this period's evidence.
   const award = fitrepEvidence([{ date: '2026-08-02', title: "Awarded a NAM for last year's deployment", eval_area: 'Leadership' }] as never, window);

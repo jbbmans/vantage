@@ -62,7 +62,7 @@ export interface AttributeEvidence {
 
 export interface SectionEvidence {
   key: string; title: string; section: string;
-  /** Entries in the period tagged to the section by the Marine. */
+  /** Entries in the period tagged to the section by the Marine, work logged twice counted once. */
   tagged: number;
   /** Entries in the period that speak to any of the section's attributes. */
   entries: number;
@@ -96,13 +96,16 @@ export function fitrepEvidence(activities: EvalActivity[] = [], window: { from?:
   const cfg = narrativeConfig('fitrep');
   const period = inPeriod(activities, window);
   const facts = period.map((a) => ({ a, f: readEntry({ ...a, eval_area: mapAreaToTrack(a.eval_area, 'fitrep') }, { names: cfg.names, areas: cfg.areas, track: 'fitrep' }) }));
+  const ruled = new Set(facts.filter(({ f }) => f.held).map(({ f }) => f));
   markRepeats(facts.map(({ f }) => f), new Set());
+  // Work logged twice is one entry in every count here.
+  const once = facts.filter(({ f }) => !f.held || ruled.has(f));
   const read = facts
     // Routed to another block of the worksheet (PME, community involvement) is still evidence.
     .filter(({ f }) => !f.held || f.held.route)
     .map((x) => ({ ...x, s: strengthOf(x.f) }));
   return FITREP_SECTIONS.map((section) => {
-    const tagged = period.filter((a) => mapAreaToTrack(a.eval_area, 'fitrep') === section.key).length;
+    const tagged = once.filter(({ a }) => mapAreaToTrack(a.eval_area, 'fitrep') === section.key).length;
     const attributes = section.attributes.map((attr): AttributeEvidence => {
       const hits = read.filter(({ f }) => f.attributes.includes(attr)).sort((x, y) => y.s.points - x.s.points);
       const strong = hits.filter((h) => h.s.points >= STRONG_ENTRY).length;
