@@ -53,6 +53,9 @@ test('the console’s entry says what it opens for someone who has only the Team
   assert.doesNotMatch(theirs.hint, /Unit Instance/, 'it promises no authority they do not hold');
   const console = readFileSync(new URL('../../src/console/TeamConsole.tsx', import.meta.url), 'utf8');
   assert.ok(console.includes(`lede: '${theirs.hint}.'`), 'the hint is the line the Team console opens with');
+  assert.equal(theirs.label, 'Team console', 'it goes by the name the console gives itself');
+  assert.ok(console.includes(`railLabel="${theirs.label}"`));
+  assert.match(theirs.keywords ?? '', /unit manager console/, 'and is still found by the name the sign-in screen uses');
   assert.equal(theirs.to, '/console');
   assert.equal(theirs.key, 'o');
   for (const teamOnly of [false, undefined]) assert.equal(consoleEntry(entry, teamOnly), entry);

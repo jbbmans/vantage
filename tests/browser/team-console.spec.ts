@@ -45,8 +45,16 @@ test('a Fire Team Leader finds the Team console by its name, and the account men
   await expect(page.getByRole('option').filter({ hasText: INSTANCE_HINT }), 'and promises no Unit Instance').toHaveCount(0);
   await page.keyboard.press('Escape');
 
+  // It is the one page they have under Administration, so the group opens it and the shortcut list is where it is named.
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Administration' })).toHaveAttribute('href', '/console');
+  await page.keyboard.press('?');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(shortcuts.getByText('Go to Team console', { exact: true })).toBeVisible();
+  await expect(shortcuts.getByText('Go to Unit Manager console', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Account menu/ }).first().click();
-  await page.getByRole('menuitem', { name: /console$/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Unit Manager console' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Team console', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/console/_team/${team}$`));
   await expect(page.getByRole('heading', { level: 1, name: short })).toBeVisible();
   await expect(page.getByText(`${LEDE}.`)).toBeVisible();

@@ -223,11 +223,12 @@ export const MOVED: Record<string, string> = {
 
 /**
  * The console's entry as this reader should see it. Someone with no Unit Instance role who leads a fire team opens the
- * Team console at the same address, so for them it is described in that console's own words and found by its name.
+ * Team console at the same address, so for them it is named and described as that console names itself, and still
+ * found by the name on its sign-in screen.
  */
 export function consoleEntry(page: NavPage, teamOnly: boolean | undefined): NavPage {
   if (!teamOnly || page.to !== '/console') return page;
-  return { ...page, hint: 'Your assigned team and its shared operational figures', keywords: 'team console' };
+  return { ...page, label: 'Team console', hint: 'Your assigned team and its shared operational figures', keywords: 'unit manager console' };
 }
 
 export function movedTo(pathname: string, search: string): string | null {
