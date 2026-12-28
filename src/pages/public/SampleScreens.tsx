@@ -27,11 +27,10 @@ const PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-4-4',
   today: 'M4 17h16M7 17a5 5 0 0 1 10 0M12 5v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8',
   work: 'M4 13h4l2 3h4l2-3h4M4 13l2.5-7h11L20 13v6H4z',
-  mail: 'M3.5 6h17v12h-17zM4 6.6l8 6 8-6',
   records: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6',
-  readiness: 'M3 12h4l2-5 4 10 2-5h6',
+  people: 'M9 5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M3 20a6 6 0 0 1 12 0M16 5.5a3.5 3.5 0 0 1 0 6M18 15a6 6 0 0 1 3 5',
+  training: 'M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.5V16c3 2.5 8 2.5 11 0v-4.5',
   reports: 'M5 20V11M11 20V5M17 20v-6M3 20h18',
-  reference: 'M4 5.5c3-1 6-.7 8 1v13c-2-1.7-5-2-8-1zM20 5.5c-3-1-6-.7-8 1v13c2-1.7 5-2 8-1z',
   check: 'M5 12l5 5 9-11',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   arrow: 'M5 12h14M13 6l6 6-6 6',
@@ -47,11 +46,12 @@ export function Glyph({ name, size = 16, weight = 1.8 }: { name: GlyphName; size
   );
 }
 
-const SIDE: Array<[GlyphName, string, string?]> = [
-  ['today', 'Today'], ['work', 'Work', '12'], ['mail', 'Correspondence'], ['records', 'Records'],
-  ['readiness', 'Readiness'], ['reports', 'Reports'], ['reference', 'Reference'],
+// The menu's own groups, written out: src/config/nav.ts brings its icons with it, and this page must not load them. The
+// labels are held to it, and the figures and panels below to Today's, in tests/server/landingPage.test.ts.
+const SIDE: Array<[GlyphName, string]> = [
+  ['today', 'Today'], ['work', 'Work'], ['records', 'Records'], ['people', 'Personnel'],
+  ['training', 'Training & Development'], ['reports', 'Evaluations & Reports'],
 ];
-const PINNED: Array<[Tone, string]> = [['orange', '2-Way UMT: Item 0004'], ['blue', 'OCMT research'], ['pink', 'Q1 open balances report']];
 
 interface Row { title: string; sub: string; tone: Tone; tag: string; due: string; amount: string; muted?: boolean }
 const NEEDS: Row[] = [
@@ -85,17 +85,17 @@ function MovingRow() {
   );
 }
 
+/** What Today reads before the case moves on, and what it reads once the case waits on posting. */
+function Moved({ from, to }: { from: string; to: string }) {
+  return <span className="ps-swap"><span className="ps-a3">{from}</span><span className="ps-b3">{to}</span></span>;
+}
+
 function HeroSide() {
   return (
     <div className="ps-app-side">
       <div className="ps-app-org"><PublicMark size={24} /><span><b>Vantage</b><small>Finance section</small></span></div>
-      <div className="ps-app-nav is-quiet"><Glyph name="search" />Search<span className="ps-app-count ps-mono">Ctrl K</span></div>
-      {SIDE.map(([icon, label, count]) => (
-        <div key={label} className={label === 'Today' ? 'ps-app-nav is-on' : 'ps-app-nav'}><Glyph name={icon} />{label}{count && <span className="ps-app-count">{count}</span>}</div>
-      ))}
-      <div className="ps-app-group">Pinned</div>
-      {PINNED.map(([tone, label]) => <div key={label} className="ps-app-nav"><span className={`ps-app-pin t-${tone}`} />{label}</div>)}
-      <div className="ps-app-me"><span className="ps-avatar">SR</span><span><b>Sgt Sam Rivera</b><small>Finance section</small></span></div>
+      {SIDE.map(([icon, label]) => <div key={label} className={label === 'Today' ? 'ps-app-nav is-on' : 'ps-app-nav'}><Glyph name={icon} />{label}</div>)}
+      <div className="ps-app-me"><span className="ps-avatar">SR</span><span><b>Sgt Sam Rivera</b><small>Section lead</small></span></div>
     </div>
   );
 }
@@ -122,7 +122,7 @@ function HeroPanel() {
 }
 
 /**
- * Today, as a section's analyst sees it, under the hero. It plays a case on a twelve-second loop: the pointer opens the
+ * Today, as a section lead sees it, under the hero: the section's figures, then what needs the lead. It plays a case on a twelve-second loop: the pointer opens the
  * 2-Way UMT row, its procedure slides in, the funds check reads PASSED, the modification is submitted, and the row's tag
  * changes. It is a picture: inert, hidden from assistive technology, and described in its caption.
  */
@@ -134,19 +134,19 @@ export function HeroScreen() {
         <div className="ps-shot-body">
           <HeroSide />
           <div className="ps-app-main">
-            <div className="ps-app-top"><span className="ps-app-quiet">Finance section</span><span className="ps-app-quiet">/</span><span>Today</span><span className="ps-fill" /><span className="ps-app-fresh">Updated 2 min ago</span><span className="ps-app-log">Log activity</span></div>
+            <div className="ps-app-top"><span className="ps-app-quiet">Finance section</span><span className="ps-app-quiet">/</span><span>Today</span><span className="ps-fill" /><span className="ps-app-find"><Glyph name="search" size={14} />Search work, records, reference…</span><span className="ps-app-log">Log activity</span></div>
             <div className="ps-app-page">
-              <div className="ps-app-title"><span className="ps-app-icon"><Glyph name="today" size={22} /></span><span><b>Today</b><small>Thursday, December 10 · Finance section</small></span></div>
-              <div className="ps-app-alert">One item is overdue. It is at the top of Needs you.</div>
+              <div className="ps-app-title"><span className="ps-app-icon"><Glyph name="today" size={22} /></span><span><b>Today</b><small><Moved from="7 things need you, 1 of them overdue." to="6 things need you, 1 of them overdue. 1 is waiting on someone else." /></small></span></div>
+              <div className="ps-app-head is-section"><b>Finance section</b><span>Full workload</span></div>
               <div className="ps-app-stats">
-                <div><span>Needs you</span><b className="ps-swap"><span className="ps-a3">7</span><span className="ps-b3">6</span></b><small>1 overdue</small></div>
-                <div><span>Work you hold</span><b>12</b><small>3 due this week</small></div>
-                <div><span>Waiting on others</span><b>5</b><small>Longest: 6 days</small></div>
-                <div><span>Resolved this week</span><b>14</b><small className="is-up">4 more than last week</small></div>
+                <div><span>Unassigned</span><b>4</b><small>open to claim or assign</small></div>
+                <div><span>Overdue</span><b className="is-red">1</b><small>past due and still open</small></div>
+                <div><span>Blocked</span><b>1</b><small>something is in the way</small></div>
+                <div><span>Waiting</span><b><Moved from="5" to="6" /></b><small><Moved from="3 approval, 2 posting" to="3 approval, 3 posting" /></small></div>
               </div>
               <div className="ps-app-cols">
                 <div className="ps-app-list">
-                  <div className="ps-app-head"><b>Needs you</b><span>Overdue, reviews, due soon, held, drafts</span></div>
+                  <div className="ps-app-head"><b>Needs you</b><span>In the order to take it</span></div>
                   <NeedsRow row={NEEDS[0]} />
                   <NeedsRow row={NEEDS[1]} />
                   <MovingRow />
@@ -155,14 +155,14 @@ export function HeroScreen() {
                 </div>
                 <div className="ps-app-aside">
                   <div>
-                    <div className="ps-app-head"><b>Resolved per week</b></div>
-                    <div className="ps-chart">{[56, 74, 50, 86, 68, 100].map((h, i) => <span key={i} className={i === 5 ? 'is-now' : undefined} style={{ height: `${h}%` }} />)}</div>
-                    <div className="ps-chart-axis"><span>Nov 3</span><span>This week</span></div>
+                    <div className="ps-app-head"><b>Since you last looked</b></div>
+                    <div className="ps-app-entry">J. Park handed you work<small>Award 0117 · 2h ago</small></div>
+                    <div className="ps-app-entry">M. Reyes mentioned you<small>Voucher 2210 · 1d ago</small></div>
                   </div>
                   <div>
-                    <div className="ps-app-head"><b>Your log</b></div>
-                    <div className="ps-app-entry">Researched 18 OCMT lines in DAI<small>Dec 9 · Open balances</small></div>
-                    <div className="ps-app-entry">Matched the payment for Award 0117<small>Dec 8 · Unmatched transactions</small></div>
+                    <div className="ps-app-head"><b>Pick up where you left off</b></div>
+                    <div className="ps-app-entry">Open commitment (OCMT): research and correct<small>document</small></div>
+                    <div className="ps-app-entry">Researched 18 OCMT lines in DAI<small>entry</small></div>
                   </div>
                 </div>
               </div>

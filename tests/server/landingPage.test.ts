@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { FAQS, OFFICIAL, contactHref, statementParagraphs } from '../../src/config/site.ts';
 import { ALSO, COMPARE, FEATURES, HOW, ROLES } from '../../src/pages/public/landingCopy.ts';
+import { TODAY_PANELS } from '../../shared/todayLayout.ts';
 
 // The public landing page (ADR-0055): an official information page, not a product page. These read the page as it is
 // prerendered, the way a crawler or a reader with scripts off gets it.
@@ -86,7 +87,7 @@ test('the public page and llms.txt say a report revision is exported only in the
     ...[...ROLES, ...FEATURES].map((item): [string, string] => ['landingCopy.ts', item.text]),
     ...[...ALSO, ...HOW, ...COMPARE].map((row): [string, string] => ['landingCopy.ts', row.join(' ')]),
     ...source('public/llms.txt').split('\n').map((line): [string, string] => ['llms.txt', line]),
-    ...[...tour.matchAll(/\btext="([^"]*)"/g)].map((m): [string, string] => ['the Screens tour', m[1]]),
+    ...[...tour.matchAll(/\b(?:text|more)="([^"]*)"/g)].map((m): [string, string] => ['the Screens tour', m[1]]),
     ['the Export list in the Screens tour', `revision ${tour.match(/<b>Export<\/b>\s*(.*)/)![1].replace(/<[^>]*>/g, ' ')}`],
     ['the picture on the reports card', `revision ${source('src/pages/public/FeatureArt.tsx').match(/\n {2}reports: \([\s\S]*?\n {2}\),/)![0].replace(/<[^>]*>/g, ' ')}`],
   ];
@@ -95,4 +96,30 @@ test('the public page and llms.txt say a report revision is exported only in the
   for (const [where, text] of about) {
     for (const [format, word] of named) if (!offered.has(format)) assert.doesNotMatch(text, word, `${where} says a revision is exported as ${format}`);
   }
+});
+
+// The sample screens are a picture of the application, so what they draw is held to what it has. The menu and Today are
+// read as text: nav.ts brings its icons with it, and the public page must not load them.
+test('the picture of Today on the public page has the menu, the figures and the panels Today has', () => {
+  const source = (path: string) => readFileSync(join(PROJECT_ROOT, path), 'utf8');
+  const hero = source('src/pages/public/SampleScreens.tsx');
+  const tour = source('src/pages/public/ScreensTour.tsx').match(/function TodayPanel\(\)[\s\S]*?\n\}/)![0];
+
+  const groups = [...source('src/config/nav.ts').matchAll(/^ {4}id: '\w+', label: '([^']+)'/gm)].map((m) => m[1]);
+  assert.ok(groups.includes('Work') && groups.includes('Evaluations & Reports'), 'the menu is still read from nav.ts');
+  const menu = [...hero.match(/const SIDE\b[\s\S]*?\n\];/)![0].matchAll(/\['\w+', '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(menu.length > 3, 'the sample menu is still read');
+  assert.deepEqual(menu.filter((label) => label !== 'Today' && !groups.includes(label)), [], 'labels in the sample menu that are not in the menu');
+
+  const figures = [...source('src/pages/dashboard/SectionFigures.tsx').matchAll(/<Tile label="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(figures.length, 4);
+  const drawn = (text: string, box: string) => [...text.slice(text.indexOf(`className="${box}"`)).matchAll(/<div><span>([^<]+)<\/span><b/g)].map((m) => m[1]);
+  assert.deepEqual(drawn(hero, 'ps-app-stats'), figures, 'the figures under the hero');
+  assert.deepEqual(drawn(tour, 'ps-d-stats'), figures, 'the figures in the tour');
+
+  const panels = ['Needs you', 'Finance section', ...TODAY_PANELS.map((p) => p.label)];
+  const heads = [...hero.matchAll(/className="ps-app-head"><b>([^<]+)</g)].map((m) => m[1]);
+  assert.ok(heads.length > 1, 'the sample panels are still read');
+  assert.deepEqual(heads.filter((head) => !panels.includes(head)), [], 'panels in the sample that Today does not have');
+  for (const gone of ['Resolved this week', 'Resolved per week', 'Pinned']) assert.ok(!`${hero}${tour}`.includes(gone), gone);
 });

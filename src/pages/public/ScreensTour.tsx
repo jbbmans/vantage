@@ -75,10 +75,10 @@ function TodayPanel() {
         <div className="ps-d-bar">Finance section /<b>Today</b></div>
         <div className="ps-d-pad">
           <div className="ps-d-stats">
-            <div><span>Needs you</span><b>7</b></div>
+            <div><span>Unassigned</span><b>4</b></div>
             <div><span>Overdue</span><b className="is-red">1</b></div>
-            <div><span>Waiting on others</span><b>5</b></div>
-            <div><span>Resolved this week</span><b className="is-green">14</b></div>
+            <div><span>Blocked</span><b>1</b></div>
+            <div><span>Waiting</span><b>5</b></div>
           </div>
           <div className="ps-d-sub">Needs you, in one order</div>
           <div className="ps-d-list">
