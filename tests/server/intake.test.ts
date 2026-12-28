@@ -131,6 +131,8 @@ test('a changed row updates in place and keeps the claim on it', async () => {
     // A Status the sheet did change is kept under its own column: it does not move the case, so it is not a change of state.
     const closed = revised.replace('deobligated,Open', 'deobligated,Closed');
     const source3 = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(closed), headers: H('work-v3.csv', 'text/csv') });
+    const previewed = await fresh.call('POST', '/api/work/imports/preview', { token: owner.token, body: { ...plan, source_file_id: source3.body.id, sheet_name: 'work-v3.csv' } });
+    assert.deepEqual(previewed.body.will_update.map((r: any) => r.changes), [['Status']], 'the preview names the column that changed');
     const third = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...plan, source_file_id: source3.body.id, sheet_name: 'work-v3.csv' } });
     assert.equal(third.body.updated_rows, 1);
     const last = await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token });

@@ -461,7 +461,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
 
 /**
  * What a reimport writes over on a case, so what it can say it changed. The state is not here: people move it, the
- * reimport leaves it alone, and a Status the sheet did change is kept with its other columns (previewImport).
+ * reimport leaves it alone, and a Status the sheet did change is kept, and named, with its other columns (previewImport).
  */
 const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label'];
 
@@ -531,10 +531,14 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
     }
     const changes = CHANGE_FIELDS.filter((f) => String(match[f] ?? '') !== String(row[f] ?? ''));
     const revisions: Array<{ field: string; from: string | null; to: string | null }> = changes.map((f) => ({ field: f, from: match[f] == null ? null : String(match[f]), to: row[f] == null ? null : String(row[f]) }));
+    // A changed column is named by its heading, unless a field above already says what it changed.
+    const columns: string[] = [];
     for (const key of new Set([...Object.keys(before), ...Object.keys(row.data)])) {
-      if ((before[key] ?? null) !== (row.data[key] ?? null)) revisions.push({ field: key, from: before[key] ?? null, to: row.data[key] ?? null });
+      if ((before[key] ?? null) === (row.data[key] ?? null)) continue;
+      revisions.push({ field: key, from: before[key] ?? null, to: row.data[key] ?? null });
+      if (!(changes as string[]).includes(plan.mapping[key] ?? '')) columns.push(key);
     }
-    willUpdate.push({ ...row, existing_id: String(match.id), claimed_by: (match.claimed_by as string | null) ?? null, changes, revisions: revisions.slice(0, 60) });
+    willUpdate.push({ ...row, existing_id: String(match.id), claimed_by: (match.claimed_by as string | null) ?? null, changes: [...changes, ...columns].slice(0, 60), revisions: revisions.slice(0, 60) });
   }
 
   const procedures: Record<string, number> = {};

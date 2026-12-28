@@ -59,6 +59,7 @@ export interface PreviewResult {
   sheet_name: string;
   total_rows: number;
   will_insert: NormalizedRow[];
+  /** `changes`: the fields a row changes, then the heading of each changed column that none of those fields was read from. */
   will_update: Array<NormalizedRow & { existing_id: string; claimed_by: string | null; changes: string[]; revisions: Array<{ field: string; from: string | null; to: string | null }> }>;
   procedures?: Record<string, number>;
   readings: PreviewReading[];

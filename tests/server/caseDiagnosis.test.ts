@@ -96,6 +96,25 @@ test('an import is read before it is brought in, each case opens with its diagno
   assert.ok(statements(d).every((s) => s.label !== 'recommendation' || s.basis), 'every recommendation names its source');
 });
 
+test('after a reimport that no longer maps a column, the figure that stands from it is not credited to the newest file', async () => {
+  const head = 'Document,Condition,Method,Commitment,Obligation,Delivered,Paid,Error';
+  const bring = async (filename: string, mapping: Record<string, string>, ...lines: string[]) => {
+    const src = await upload(op.token, filename, [head, ...lines].join('\n'));
+    assert.equal(src.status, 201, JSON.stringify(src.body));
+    const job = await post(op.token, '/api/work/imports', { source_file_id: src.body.id, sheet_name: filename, header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure: 'auto', mapping });
+    assert.equal(job.status, 201, JSON.stringify(job.body));
+  };
+  await bring('first.csv', MAPPING, 'RE-2,Undelivered order,GCSS-MC,100.00,100.00,50.00,40.00,');
+  await bring('later.csv', { ...MAPPING, Delivered: 'keep' }, 'RE-1,Open commitment,GPC,100.00,-,-,-,', 'RE-2,Undelivered order,GCSS-MC,100.00,100.00,80.00,45.00,');
+
+  const id = (await get(op.token, '/api/work/items?q=RE-2')).body.items[0].id;
+  const { diagnosis: d } = await diagnosis(op.token, id);
+  const from = (text: string) => statements(d).find((s) => s.text === text)?.from;
+  assert.equal(from('Delivered: $50.00.'), 'Imported from an earlier sheet', 'row 3 of the later file says 80.00');
+  assert.equal(from('Paid: $45.00.'), 'Imported from later.csv, row 3');
+  assert.equal(from('Commitment: $100.00.'), 'Imported from later.csv, row 3', 'both files say it');
+});
+
 test('a Unit Manager puts the command’s SOPs on file; nobody else does, and nothing on file is ever edited or removed', async () => {
   const seq = lastSeq();
   assert.equal((await post(nco.token, '/api/orgs/G8/case-guidance', SOP)).status, 404, 'a member with no Unit Instance role is not told the console exists');

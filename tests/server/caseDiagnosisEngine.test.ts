@@ -167,6 +167,46 @@ test('a cell that holds something nobody can read is said to be unread, not a fi
   assert.match(String(fact(under([...base, seen('delivered_amount', { amount_cents: 5000 }, 'u1')]))?.from), /^Recorded by A former member/);
 });
 
+test('a figure the newest import did not bring in names no file, and one its row still says keeps the file and row', () => {
+  const imported = (field: string, body: Record<string, unknown>) => ev('observation', { field, source: 'source_file', system: 'Imported sheet', ...body }, null);
+  const first = [
+    ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }),
+    imported('commitment_amount', { amount_cents: 10000 }), imported('obligation_amount', { amount_cents: 10000 }),
+    imported('delivered_amount', { amount_cents: 5000 }), imported('paid_amount', { amount_cents: 5000 }),
+    imported('purchase_method', { value_text: 'gcss' }),
+  ];
+  const revised = (...changes: string[]) => ev('source_revised', { source_row: 7, changes: changes.map((field) => ({ field, from: 'x', to: 'y' })) });
+  const at = item({ title: 'Undelivered order', reference: 'OB-2', filename: 'later.csv', source_row: 7 });
+  const read = (events: DiagnosisInput['events'], sheet = udouSheet.sheet!) => {
+    const d = diagnoseCase({ item: at, sheet, events, procedure: PROCEDURES.udou_research, today: '2026-11-02' });
+    return (figure: string) => section(d, 'calculations').find((s) => s.text.startsWith(`${figure}: $`))?.from;
+  };
+  const without = (field: string) => udouSheet.sheet!.filter((s) => s.field !== field);
+
+  assert.equal(read(first)('Delivered'), 'Imported from later.csv, row 7', 'imported once, it is the case\u2019s own file');
+  const unmapped = read([...first, revised('Note')], without('delivered'));
+  assert.equal(unmapped('Delivered'), 'Imported from an earlier sheet', 'the newest import read no Delivered column');
+  assert.equal(unmapped('Commitment'), 'Imported from later.csv, row 7', 'its row says the same, so nothing new was recorded');
+  const blank = read([...first, revised('Paid')], [...without('paid'), { field: 'paid', column: 'Paid', value: '' }]);
+  assert.equal(blank('Paid'), 'Imported from an earlier sheet', 'the cell is blank now');
+
+  const again = { ...imported('delivered_amount', { amount_cents: 8000 }), supersedes_id: first[3].id };
+  assert.equal(read([...first, revised('Delivered'), again], without('delivered'))('Delivered'), 'Imported from later.csv, row 7', 'one recorded by the newest import is its own');
+
+  // An unmatched amount is read from the row's own amount, which the history says a reimport changed.
+  const umt = PROCEDURES.umt_four_stage;
+  const step = umt.steps.find((s) => s.fields?.some((f) => f.key === 'umt_amount'))!.key;
+  const brought = [
+    ev('procedure_applied', { procedure: umt.key, version: umt.version }),
+    imported('error_text', { step, value_text: 'No matching record' }), imported('umt_amount', { step, amount_cents: 2500 }),
+  ];
+  const doneFrom = (events: DiagnosisInput['events']) => section(diagnoseCase({
+    item: at, sheet: [{ field: 'error_text', column: 'Error', value: 'No matching record' }], events, procedure: umt, today: '2026-11-02',
+  }), 'research').find((s) => s.text.startsWith('Done: '))?.from;
+  assert.equal(doneFrom([...brought, revised('title')]), 'Imported from later.csv, row 7');
+  assert.equal(doneFrom([...brought, revised('amount', 'Amount')]), 'Imported from an earlier sheet');
+});
+
 test('a decided cause and a verified resolution become known facts, with who recorded them', () => {
   const events = [
     ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }, null),

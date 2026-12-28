@@ -67,7 +67,7 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
             {preview.will_update.slice(0, 50).map((r) => (
               <li key={r.existing_id} className="border-b border-line py-1">
                 <span className="fig font-medium text-ink">{r.natural_key}</span>
-                <span className="ml-2 text-ink-3">{r.changes.join(', ') || 'a kept column'}</span>
+                <span className="ml-2 text-ink-3">{r.changes.join(', ') || 'no value'}</span>
               </li>
             ))}
           </ul>

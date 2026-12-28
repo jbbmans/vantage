@@ -309,8 +309,36 @@ function latestObservation(events: CaseEvent[], field: string): CaseEvent | null
   return best;
 }
 
+/** The sheet's column each value an import records is read from. A hold's or a UMT's amount is read from the row's own. */
+const SHEET_FIELD_OF: Partial<Record<string, SheetField>> = {
+  commitment_amount: 'commitment', obligation_amount: 'obligation', delivered_amount: 'delivered', paid_amount: 'paid',
+  purchase_method: 'purchase_method', error_text: 'error_text',
+};
+
+/**
+ * Whether the case's file and row, which are those of the newest import that changed it, hold what this entry recorded.
+ * A reimport records only a value that changed, so an entry from before it still comes from the newest file where that
+ * file's row says the same. Where it does not (a column no longer mapped, or a cell now blank), an earlier sheet said it.
+ */
+function inNewestImport(input: DiagnosisInput, e: CaseEvent): boolean {
+  const later = input.events.slice(input.events.findIndex((x) => x.id === e.id) + 1).filter((x) => x.kind === 'source_revised');
+  if (!later.length) return true;
+  const field = SHEET_FIELD_OF[e.body.field];
+  if (!field) return !later.some((x) => (x.body.changes as Array<{ field: string }> | undefined)?.some((c) => c.field === 'amount'));
+  return (input.sheet || []).some((s) => {
+    if (s.field !== field) return false;
+    if (field === 'purchase_method') return methodFromText(s.value) === e.body.value_text;
+    if (field === 'error_text') return s.value.trim().slice(0, 500) === e.body.value_text;
+    const held = readCell(s.value);
+    return held.unread == null && held.cents === (e.body.not_shown ? null : e.body.amount_cents);
+  });
+}
+
 function fromOf(input: DiagnosisInput, e: CaseEvent): string {
-  if (e.body.source === 'source_file') return importedFrom(input);
+  if (e.body.source === 'source_file') {
+    if (inNewestImport(input, e)) return importedFrom(input);
+    return e.body.system === 'Entered with the work' ? 'Entered with the document' : 'Imported from an earlier sheet';
+  }
   const who = e.actor_id ? input.people?.[e.actor_id] || 'A former member' : 'Vantage';
   const where = e.body.system ? `, read in ${e.body.system}` : '';
   const ref = e.body.reference ? `, reference ${e.body.reference}` : '';
