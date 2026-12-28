@@ -7,14 +7,16 @@ function xlsx(options: {
   sheets: Array<{ name: string; xml: string; hidden?: boolean }>;
   shared?: string[];
   styles?: string;
+  /** The workbook's own properties, as attributes: date1904="1" counts its days from 1904. */
+  properties?: string;
   extraParts?: Record<string, string>;
 } ): Buffer {
-  const { sheets, shared = [], styles, extraParts = {} } = options;
+  const { sheets, shared = [], styles, properties, extraParts = {} } = options;
   const sheetTags = sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('');
   const rels = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
   const entries = [
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types/>' },
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><workbook xmlns:r="r"><sheets>${sheetTags}</sheets></workbook>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><workbook xmlns:r="r">${properties ? `<workbookPr ${properties}/>` : ''}<sheets>${sheetTags}</sheets></workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0"?><Relationships>${rels}</Relationships>` },
     { name: 'xl/sharedStrings.xml', data: `<?xml version="1.0"?><sst count="${shared.length}">${shared.map((s) => `<si><t>${s}</t></si>`).join('')}</sst>` },
     ...(styles ? [{ name: 'xl/styles.xml', data: styles }] : []),
@@ -101,6 +103,25 @@ test('a date cell comes back as a date, not as a serial number', () => {
   }));
   assert.equal(wb.sheets[0].rows[0][0], '2023-03-15');
   assert.equal(wb.sheets[0].rows[0][1], '45000', 'a plain number stays a number');
+});
+
+test('a workbook that counts its days from 1904 reads each date as the day it shows', () => {
+  const read = (properties: string | undefined, value: string) => readWorkbook(xlsx({
+    styles: '<?xml version="1.0"?><styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+    properties,
+    sheets: [{ name: 'Dates', xml: sheet(`<row r="1"><c r="A1" s="1"><v>${value}</v></c><c r="B1"><v>${value}</v></c></row>`) }],
+  })).sheets[0].rows[0];
+
+  for (const properties of ['date1904="1"', 'date1904="true"', 'filterPrivacy="1" date1904="1" defaultThemeVersion="124226"']) {
+    assert.deepEqual(read(properties, '44834'), ['2026-10-01', '44834'], `${properties}: the date moves and the plain number does not`);
+    assert.equal(read(properties, '1')[0], '1904-01-02', `${properties}: the first days of the count, before the leap day the 1900 count invents`);
+  }
+  for (const properties of [undefined, 'date1904="0"', 'date1904="false"', 'defaultThemeVersion="124226"']) {
+    assert.deepEqual(read(properties, '44834'), ['2022-09-30', '44834'], `${properties}: counted from 1900`);
+  }
+  // Zero and below is not a day in either count, and stays the number that was saved.
+  assert.equal(read('date1904="1"', '0')[0], '0');
+  assert.equal(read('date1904="1"', '-5')[0], '-5');
 });
 
 /** A styles part whose second cell style (s="1") shows numbers in this custom format. The first is General. */

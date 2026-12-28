@@ -94,6 +94,9 @@ function serialToIso(serial: number): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
 }
 
+/** The day a workbook that counts from 1904 numbers 0 is the day one that counts from 1900 numbers 1,462. */
+const DAYS_TO_1904 = 1462;
+
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
 
 /**
@@ -124,7 +127,7 @@ function dateStyles(stylesXml: string | undefined): Set<number> {
   return out;
 }
 
-function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number>, limits: Required<WorkbookLimits>, name: string): Sheet {
+function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number>, from1904: boolean, limits: Required<WorkbookLimits>, name: string): Sheet {
   assertNoEntities(xml, name);
   const rows: string[][] = [];
   let cells = 0;
@@ -156,7 +159,7 @@ function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number
         else if (type === 'str') value = decode(v);
         else {
           const num = Number(v);
-          const asDate = dateStyleIndexes.has(style) ? serialToIso(num) : null;
+          const asDate = dateStyleIndexes.has(style) && num > 0 ? serialToIso(from1904 ? num + DAYS_TO_1904 : num) : null;
           value = asDate ?? decode(v);
         }
       }
@@ -207,6 +210,8 @@ export function readWorkbook(buf: Buffer, limits: WorkbookLimits = {}): Workbook
 
   const strings = sharedStrings(text('xl/sharedStrings.xml') || '');
   const styleIndexes = dateStyles(text('xl/styles.xml'));
+  // Excel for Mac long saved workbooks that count their days from 1904, and Excel still offers it.
+  const from1904 = /^(?:1|true)$/.test(attr(elements(workbookXml, 'workbookPr').next().value?.attrs ?? '', 'date1904') ?? '');
 
   const sheets: Sheet[] = [];
   const sheetsXml = workbookXml.split('<sheets')[1]?.split('</sheets>')[0] ?? workbookXml;
@@ -219,7 +224,7 @@ export function readWorkbook(buf: Buffer, limits: WorkbookLimits = {}): Workbook
     const path = target ? (target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`) : `xl/worksheets/sheet${sheets.length + 1}.xml`;
     const sheetXml = text(path);
     if (!sheetXml) { notes.push(`The sheet "${name}" could not be read from this workbook.`); continue; }
-    sheets.push(parseSheet(sheetXml, strings, styleIndexes, bounds, name));
+    sheets.push(parseSheet(sheetXml, strings, styleIndexes, from1904, bounds, name));
   }
   if (!sheets.length) throw new WorkbookError('This workbook has no readable sheet.');
   return { sheets, notes };
