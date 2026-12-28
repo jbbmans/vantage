@@ -10,6 +10,7 @@ import { assertIntakeOn, normalizeRows, parseDate, readableSource, sameReport, s
 import { errorReportTypesOf } from './unitConfig.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
 import { writtenOut } from '../../shared/sheetValues.ts';
+import { keyText } from '../../shared/documentName.ts';
 import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
   ageOf, centsOf, closedByDefault, compareRows, groupLines, groupRow, groupValue, inDrill, normalOwner, normalStatus, shownRow, summarize,
@@ -572,9 +573,6 @@ function labeller(ctx: AppContext, compared: readonly ComparedRow[]) {
   };
 }
 
-/** An identifier as people read it: the parts of a two-column identifier with a slash between. */
-export const identifierOf = (key: string) => key.split('\u001f').join(' / ');
-
 /** A comparison and its table of changes, for the report center's Error report comparison. */
 export function comparisonWithChanges(ctx: AppContext, scope: Scope, q: ComparisonQuery): ComparisonResult & { changes: ChangeLine[] } {
   const c = compareSeries(ctx, readSeries(ctx, scope, q), q);
@@ -584,7 +582,7 @@ export function comparisonWithChanges(ctx: AppContext, scope: Scope, q: Comparis
     const row = groupRow(r);
     const age = isOpenRow(r.after) ? ageOf(r.after, c.after.as_of, c.facts.firstOpenOn.get(r.key) ?? null).days : null;
     return {
-      identifier: identifierOf(r.key), reference: row.reference, description: row.description, category: row.category, unit: row.unit,
+      identifier: keyText(r.key), reference: row.reference, description: row.description, category: row.category, unit: row.unit,
       owner: row.owner, marine: row.owner_user_id ? names.get(row.owner_user_id) ?? null : null, status: r.after?.status ?? r.before?.status ?? null,
       standing: r.standing, flags: r.flags, before_cents: r.before?.amount_cents ?? null, after_cents: r.after?.amount_cents ?? null, age_days: age,
     };
@@ -612,7 +610,7 @@ function comparisonOf(ctx: AppContext, c: Compared): ComparisonResult {
     reports: [...c.all].reverse().map((s) => summaryOf(s, names)),
     after: summaryOf(c.after, names), before: c.before ? summaryOf(c.before, names) : null,
     summary,
-    oldest: aged.map((a) => ({ key: a.key, identifier: identifierOf(a.key), reference: a.row.reference, description: a.row.description, category: a.row.category, owner: a.row.owner, amount_cents: a.row.amount_cents, days: a.days, basis: a.basis })),
+    oldest: aged.map((a) => ({ key: a.key, identifier: keyText(a.key), reference: a.row.reference, description: a.row.description, category: a.row.category, owner: a.row.owner, amount_cents: a.row.amount_cents, days: a.days, basis: a.basis })),
     groups: {
       category: groupLines(c.compared, 'category', label('category')),
       unit: groupLines(c.compared, 'unit', label('unit')),
@@ -681,7 +679,7 @@ export function drillRows(ctx: AppContext, user: SessionUser, scope: Scope, q: D
     const snapshot = row === r.before ? c.before! : c.after;
     const age = ageOf(row, snapshot.as_of, c.facts.firstOpenOn.get(r.key) ?? null);
     const line: DrillRow = {
-      key: r.key, identifier: identifierOf(r.key), filename: snapshot.filename, as_of: snapshot.as_of, source_row: row.source_row,
+      key: r.key, identifier: keyText(r.key), filename: snapshot.filename, as_of: snapshot.as_of, source_row: row.source_row,
       reference: row.reference, description: row.description, category: row.category, unit: row.unit, owner: row.owner,
       marine: c.reader.detail && row.owner_user_id ? label(row, `user:${row.owner_user_id}`) : null,
       status: row.status, closed: row.closed, amount_cents: r.after?.amount_cents ?? null, before_amount_cents: r.before?.amount_cents ?? null,

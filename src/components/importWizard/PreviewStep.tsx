@@ -1,5 +1,6 @@
 import { formatNumber } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
+import { keyText } from '../../../shared/documentName';
 import { PROCEDURES } from '../../../shared/procedures';
 import type { PreviewResult } from '../../../shared/api/work';
 import { RowsToCheck } from './RowsToCheck';
@@ -69,7 +70,7 @@ export function PreviewStep({ preview, mapping }: { preview: PreviewResult; mapp
           <ul className="space-y-1 px-3 pb-3 text-xs">
             {preview.will_update.slice(0, 50).map((r) => (
               <li key={r.existing_id} className="border-b border-line py-1">
-                <span className="fig font-medium text-ink">{r.natural_key}</span>
+                <span className="fig font-medium text-ink">{keyText(r.natural_key)}</span>
                 <span className="ml-2 text-ink-3">{r.changes.map(changed).join(', ') || 'no value'}</span>
               </li>
             ))}

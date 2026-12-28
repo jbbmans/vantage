@@ -17,6 +17,12 @@ test('a document is called by its reference, then by the key of the row it came 
   assert.equal(documentName({ ...typed, reference: 'SYN-NAME-3' }), 'SYN-NAME-3');
 });
 
+test('a document its sheet names by two columns is given both, with a slash between', () => {
+  const twoColumns = { reference: null, natural_key: 'N0012\u001f1', title: 'Synthetic name check' };
+  assert.equal(documentNumber(twoColumns), 'N0012 / 1');
+  assert.equal(documentName(twoColumns), 'N0012 / 1');
+});
+
 test('search, a thread’s linked work, a drafted entry and the audit trail never give a typed document’s key as its number', async () => {
   const app = await startApp();
   try {

@@ -24,6 +24,7 @@ import { governingInstance, isWithheld } from './instanceFlags.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import { KEY_SEPARATOR, keyText } from '../../shared/documentName.ts';
 import type {
   ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
 } from '../../shared/api/work.ts';
@@ -313,9 +314,6 @@ function damagedIdentifier(value: string): string | null {
   return null;
 }
 
-/** Joins the parts of a key of several columns. A character no cell holds, so N0012 + 1 and N001 + 21 stay two keys. */
-const KEY_SEPARATOR = '\u001f';
-
 const VALID_STATES = new Set(['open', 'in_progress', 'waiting', 'resolved', 'not_applicable']);
 
 const STATE_WORDS: Record<string, string> = {
@@ -537,7 +535,7 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
     if (!sameReport(Object.keys(before), Object.keys(row.data))) {
       rejections.push({
         source_row: row.source_row,
-        value: row.natural_key.split(KEY_SEPARATOR).join(' / '),
+        value: keyText(row.natural_key),
         reason: `A document from a different report already uses this identifier (“${String(match.title).slice(0, 80)}”), so it was left as it is. To bring both in, key this sheet by more than one column (the document number and its line, say), or import it privately.`,
       });
       continue;
