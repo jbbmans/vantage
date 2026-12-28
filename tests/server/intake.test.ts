@@ -114,6 +114,8 @@ test('a changed row updates in place and keeps the claim on it', async () => {
 
     const revised = CSV.replace('1118.38', '2236.76');
     const source2 = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(revised), headers: H('work-v2.csv', 'text/csv') });
+    const preview = await fresh.call('POST', '/api/work/imports/preview', { token: owner.token, body: { ...plan, source_file_id: source2.body.id, sheet_name: 'work-v2.csv' } });
+    assert.deepEqual(preview.body.will_update.map((r: any) => r.changes), [['amount']], 'picking the document up is not a change the sheet made');
     const job = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...plan, source_file_id: source2.body.id, sheet_name: 'work-v2.csv' } });
     assert.equal(job.body.updated_rows, 1);
     assert.equal(job.body.unchanged_rows, 2);
@@ -123,6 +125,17 @@ test('a changed row updates in place and keeps the claim on it', async () => {
     assert.equal(after.body.item.amount, 2236.76);
     assert.equal(after.body.item.claimed_by, owner.id, 'a reimport describes the work, not who is doing it');
     assert.ok(after.body.item.source_changed_at, 'the person holding it is told the source moved under them');
+    const changesIn = (events: any[]) => events.filter((e) => e.kind === 'source_revised').at(-1).body.changes.map((c: any) => [c.field, c.from, c.to]);
+    assert.deepEqual(changesIn(after.body.case.events), [['amount', '1118.38', '2236.76'], ['Amount', '1118.38', '2236.76']], 'the history holds what the sheet changed and nothing else');
+
+    // A Status the sheet did change is kept under its own column: it does not move the case, so it is not a change of state.
+    const closed = revised.replace('deobligated,Open', 'deobligated,Closed');
+    const source3 = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(closed), headers: H('work-v3.csv', 'text/csv') });
+    const third = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...plan, source_file_id: source3.body.id, sheet_name: 'work-v3.csv' } });
+    assert.equal(third.body.updated_rows, 1);
+    const last = await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token });
+    assert.deepEqual(changesIn(last.body.case.events), [['Status', 'Open', 'Closed']]);
+    assert.equal(last.body.item.state, 'in_progress');
   } finally { await fresh.close(); }
 });
 

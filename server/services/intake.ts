@@ -449,7 +449,11 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   return { rows: out, rejections, headers, column_warnings: columnWarnings(mapped) };
 }
 
-const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label', 'state'];
+/**
+ * What a reimport writes over on a case, so what it can say it changed. The state is not here: people move it, the
+ * reimport leaves it alone, and a Status the sheet did change is kept with its other columns (previewImport).
+ */
+const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label'];
 
 // Private work belongs to its owner, not a unit. Keys are unique per unit regardless of owner, so a private
 // row placed in a unit could collide with someone else's case that the preview (own rows only) never sees.
