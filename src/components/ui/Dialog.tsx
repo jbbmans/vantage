@@ -76,11 +76,29 @@ export function useReturnFocus(open: boolean) {
 
 export function ConfirmDialog({ open, onOpenChange, title, body, confirmLabel = 'Delete', onConfirm, danger = true, loading }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; body: React.ReactNode; confirmLabel?: string; onConfirm: () => void | Promise<void>; danger?: boolean; loading?: boolean }) {
   useReturnFocus(open);
+  // Busy from the press until its answer, whether or not the caller says so with `loading`, so a second press sends
+  // nothing. The answer belongs to the question it was given to: one cancelled meanwhile, and asked again about something
+  // else, is neither held busy nor closed by it.
+  const [working, setWorking] = React.useState(false);
+  const pressed = React.useRef<symbol | null>(null);
+  React.useEffect(() => () => { pressed.current = null; setWorking(false); }, [open]);
+  const confirm = async () => {
+    if (pressed.current) return;
+    const mine = Symbol('press');
+    pressed.current = mine;
+    setWorking(true);
+    try {
+      await onConfirm();
+      if (pressed.current === mine) onOpenChange(false);
+    } finally {
+      if (pressed.current === mine) { pressed.current = null; setWorking(false); }
+    }
+  };
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={title} size="sm" footer={
       <>
         <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={async () => { await onConfirm(); onOpenChange(false); }}>{confirmLabel}</Button>
+        <Button variant={danger ? 'danger' : 'primary'} loading={loading || working} onClick={confirm}>{confirmLabel}</Button>
       </>
     }>
       <div className="text-sm leading-relaxed text-ink-2">{body}</div>

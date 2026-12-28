@@ -340,6 +340,68 @@ test('Claim and Release on a queue row keep focus while they work, and take one 
   await expect(row.getByRole('button', { name: /^Held by Nobody/ })).toBeFocused();
 });
 
+/** A join code for G-8 made by its leader, and the page signed in as a new Marine at the box it is typed into. */
+async function withJoinCodes(page: Page, name: string, notes: string[]) {
+  await loginAs(page, OPERATOR.username);
+  const codes: string[] = [];
+  for (const note of notes) {
+    const made = await page.request.post('/api/org/units/G8/join-codes', { headers: H, data: { max_uses: 1, note } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    codes.push(((await made.json()) as { code: string }).code);
+  }
+  // The page is left first, so no page still open for the leader moves itself as the Marine arrives.
+  await page.goto('about:blank');
+  await logout(page);
+  await registerAs(page, unique(name));
+  await page.goto('/settings');
+  await expect(page.getByLabel('Join code')).toBeVisible();
+  return codes;
+}
+
+test('Join keeps focus and says it is busy while it works, and takes one press', async ({ page, request }) => {
+  await ensureSetup(request);
+  const [code] = await withJoinCodes(page, 'joiner', ['For the budget section']);
+  await page.getByLabel('Join code').fill(code);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Join / });
+  const button = dialog.getByRole('button', { name: 'Join', exact: true });
+  const join = await held(page, /\/api\/org\/join-codes\/[^/]+\/join$/);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => join.sent).toBe(1);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(join.sent, 'a second press while busy sends nothing').toBe(1);
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await expect(button, 'while it works').toBeFocused();
+  join.go();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: /^You joined / })).toHaveCount(1);
+  await expect(page.getByText(/You are already in|is not valid/)).toHaveCount(0);
+  expect(join.sent).toBe(1);
+});
+
+test('a question cancelled while it works leaves the next one open and ready', async ({ page, request }) => {
+  await ensureSetup(request);
+  const [first, second] = await withJoinCodes(page, 'canceller', ['For the budget section', 'For the travel section']);
+  const dialog = page.getByRole('dialog', { name: /^Join / });
+  await page.getByLabel('Join code').fill(first);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const join = await held(page, /\/api\/org\/join-codes\/[^/]+\/join$/);
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect.poll(() => join.sent).toBe(1);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByLabel('Join code').fill(second);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(dialog).toContainText('For the travel section');
+  await expect(dialog.getByRole('button', { name: 'Join', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  join.go();
+  await expect(page.getByRole('status').filter({ hasText: /^You joined / })).toBeVisible();
+  await expect(dialog, 'the answer to the first closes nothing it did not open').toContainText('For the travel section');
+});
+
 test('on Today, a one-click move keeps focus while it works, and a row that goes hands focus to the next', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

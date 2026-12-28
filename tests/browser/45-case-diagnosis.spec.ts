@@ -247,7 +247,21 @@ test('a leader who did not resolve a verified case validates it as an example, t
   const lesson = `A vendor’s ship date in writing is what made the balance valid (${tag}).`;
   await dialog.getByLabel('What it shows the next person').fill(lesson);
   expect(await axeDialog(page), 'validating an example').toEqual([]);
-  await dialog.getByRole('button', { name: 'Validate', exact: true }).click();
+  // Held on its way, a second press sends nothing, and the button says it is busy.
+  let sent = 0;
+  let release = () => {};
+  const letGo = new Promise<void>((go) => { release = go; });
+  await page.route(/\/api\/work\/items\/[^/]+\/example$/, async (route) => { sent += 1; await letGo; await route.continue(); });
+  const validate = dialog.getByRole('button', { name: 'Validate', exact: true });
+  await validate.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent).toBe(1);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(sent, 'a second press while busy sends nothing').toBe(1);
+  await expect(validate).toHaveAttribute('aria-disabled', 'true');
+  await expect(validate).toBeFocused();
+  release();
   await toast(page, 'Validated. Documents like it will offer it.');
   await expect(panel.getByText('A validated example for the next document like it')).toBeVisible();
   await expect(panel.getByRole('list', { name: 'This document as an example' })).toContainText('Validated historical document · rank 6');
