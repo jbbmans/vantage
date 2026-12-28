@@ -477,6 +477,23 @@ test('one failed email in a day is a warning on Health, naming the kinds that fa
   } finally { await mail.close(); }
 });
 
+test('email chosen without the setting it needs is a warning on Health that names the setting, and email turned off is not', async () => {
+  const emailWith = async (env: Record<string, string>) => {
+    const on = await startApp({ RESEND_API_KEY: '', SMTP_URL: '', ...env });
+    try { return healthReport(on.ctx).checks.find((c) => c.id === 'email')!; } finally { await on.close(); }
+  };
+  const resend = await emailWith({ VANTAGE_EMAIL_PROVIDER: 'resend' });
+  assert.equal(resend.status, 'warn');
+  assert.match(resend.summary, /RESEND_API_KEY is not set/);
+  // A key left over from the other provider is not repeated on the page.
+  const smtp = await emailWith({ VANTAGE_EMAIL_PROVIDER: 'smtp', RESEND_API_KEY: 'synthetic-key-0001' });
+  assert.equal(smtp.status, 'warn');
+  assert.match(smtp.summary, /SMTP_URL is not set/);
+  assert.doesNotMatch(smtp.summary, /synthetic-key/);
+  assert.equal((await emailWith({ VANTAGE_EMAIL_PROVIDER: 'none' })).status, 'info');
+  assert.equal((await emailWith({ VANTAGE_EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'synthetic-key-0001' })).status, 'ok');
+});
+
 test('Health names the addresses answered 404, by path alone, with ids folded, as a note that never lowers the status', async () => {
   const probe = await startApp();
   try {

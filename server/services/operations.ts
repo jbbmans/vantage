@@ -342,6 +342,10 @@ function backupCheck(ctx: AppContext, at: number): HealthCheck {
 }
 
 function emailCheck(ctx: AppContext, at: number): HealthCheck {
+  // Email somebody chose but did not finish setting up is a fault to fix; email left off is a choice.
+  const { provider } = ctx.config.email;
+  const missing = ctx.mailer.enabled ? null : provider === 'resend' ? 'RESEND_API_KEY' : provider === 'smtp' ? 'SMTP_URL' : null;
+  if (missing) return { id: 'email', label: 'Email', status: 'warn', summary: `VANTAGE_EMAIL_PROVIDER is ${provider}, but ${missing} is not set, so nothing is sent by email.` };
   if (!ctx.mailer.enabled) return { id: 'email', label: 'Email', status: 'info', summary: 'No mail relay is set, so nothing is sent by email.' };
   const since = new Date(at - 86_400_000).toISOString();
   const failures = ctx.db.prepare("SELECT kind, COUNT(*) AS n FROM email_log WHERE status = 'failed' AND created_at >= ? GROUP BY kind ORDER BY n DESC, kind").all(since) as Array<{ kind: string; n: number }>;
