@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { startApp, today, type TestApp } from './helpers.ts';
 import { parseQuickLog } from '../../shared/quickLog.ts';
 import { unitKeyOf, quantityMetricId, canonicalMetricId, totals, totalFor, measuresOfAll } from '../../shared/metricEngine.ts';
-import { aggregateMetrics, rangeForPeriod } from '../../shared/metrics.ts';
+import { aggregateMetrics, dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 import { buildPackage, groupByAreas } from '../../shared/bullets.ts';
 import { comparePeriods } from '../../shared/delta.ts';
+import { rangeOfDays } from '../../shared/dateRange.ts';
 import { areasFor, daysUntil, mapAreaToTrack } from '../../shared/evaluationTracks.ts';
 
 let app: TestApp;
@@ -222,4 +223,24 @@ test('B10: daysUntil counts calendar days where the reader is, whatever the hour
   }
   assert.equal(daysUntil(null), null);
   assert.equal(daysUntil('not a date'), null);
+});
+
+test('the period before holds as many calendar days, whatever the clocks did, and an award counts on its own day', () => {
+  const zone = process.env.TZ;
+  const priorOf = (from: string, to: string) => { const p = previousRange(rangeOfDays(from, to)); return [dayKey(p.start), dayKey(p.end)]; };
+  try {
+    for (const tz of ['UTC', 'America/New_York', 'Asia/Tokyo']) {
+      process.env.TZ = tz;
+      // Across the end of daylight saving time, across its start, and a single day.
+      assert.deepEqual(priorOf('2026-10-01', '2026-12-31'), ['2026-07-01', '2026-09-30'], tz);
+      assert.deepEqual(priorOf('2026-04-01', '2026-06-30'), ['2025-12-31', '2026-03-31'], tz);
+      assert.deepEqual(priorOf('2026-03-01', '2026-03-31'), ['2026-01-29', '2026-02-28'], tz);
+      assert.deepEqual(priorOf('2026-11-01', '2026-11-01'), ['2026-10-31', '2026-10-31'], tz);
+      const cmp = comparePeriods([{ date: '2026-06-30' }, { date: '2026-07-01' }], rangeOfDays('2026-10-01', '2026-12-31'), { awards: [{ date: '2026-10-01' }, { date: '2026-09-30' }, { date: '2026-12-31' }, { date: '2027-01-01' }, { date: null }] });
+      assert.deepEqual([cmp.extras.awards.current, cmp.extras.awards.prior], [2, 1], `${tz}: an award on the first or the last day is this period’s`);
+      assert.equal(cmp.counts.prior, 1, `${tz}: 30 June is before the period before`);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
 });

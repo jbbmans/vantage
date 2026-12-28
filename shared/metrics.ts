@@ -9,6 +9,7 @@ import { endOfYear } from 'date-fns/endOfYear';
 import { subDays } from 'date-fns/subDays';
 import { subMonths } from 'date-fns/subMonths';
 import { addDays } from 'date-fns/addDays';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
 import { parseISO } from 'date-fns/parseISO';
 import { isValid } from 'date-fns/isValid';
 import { format } from 'date-fns/format';
@@ -210,10 +211,13 @@ export function delta(current: number, previous: number): number | null {
   return Math.round(((current - previous) / Math.abs(previous)) * 100);
 }
 
+/**
+ * The period before, as many calendar days long. Counted in days and not in hours: across a clock change a quarter is
+ * an hour longer or shorter, and taking that time away from local midnight lands on the day before.
+ */
 export function previousRange(range: DateRange): DateRange {
-  const span = range.end.getTime() - range.start.getTime();
-  const end = new Date(range.start.getTime() - 1);
-  return { start: new Date(end.getTime() - span), end };
+  const days = differenceInCalendarDays(range.end, range.start) + 1;
+  return { start: startOfDay(subDays(range.start, days)), end: endOfDay(subDays(range.start, 1)) };
 }
 
 const nf = new Intl.NumberFormat('en-US');

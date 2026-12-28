@@ -70,7 +70,8 @@ export function comparePeriods(
   const priorRate = before.length ? Math.round((headline.withOutcome.prior / before.length) * 100) : 0;
   if (now.length >= 3) notes.push(`${outcomeRate}% of entries carry a stated outcome, against ${priorRate}% last period. Entries without one do not survive a follow-up question.`);
 
-  const inRange = (value: unknown, r: DateRange) => { if (!value) return false; const d = new Date(String(value)); return !Number.isNaN(d.getTime()) && d >= r.start && d <= r.end; };
+  // By the day written: read as an instant, a day is midnight UTC, which is the evening before on a US clock.
+  const inRange = (value: unknown, r: DateRange) => { const d = value ? String(value).slice(0, 10) : ''; return d !== '' && d >= dayKey(r.start) && d <= dayKey(r.end); };
   const countIn = (list: Array<{ date?: string | null }> = [], r: DateRange) => list.filter((x) => inRange(x.date, r)).length;
   // Training is in a period when any day of it is, as activities are (ADR-0018); an award by its date.
   const sumIn = (list: Array<{ date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; hours?: number | null }> = [], r: DateRange) =>
