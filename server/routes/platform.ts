@@ -36,7 +36,7 @@ import { separationOfDuties } from '../services/separationOfDuties.ts';
 import { verifyAllCases, anchorCaseHeads } from '../services/caseSeal.ts';
 import { sendSignInDetails, MAX_SIGN_IN_BATCH } from '../services/signInMail.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
-import { unlockAccount } from '../auth/lockout.ts';
+import { clearFailures, unlockAccount } from '../auth/lockout.ts';
 import { hashPassword } from '../lib/crypto.ts';
 import { isEdipi } from '../services/personnel.ts';
 import { endSupervisionsOf, withPersonnelNote } from '../services/personnelRecords.ts';
@@ -691,20 +691,23 @@ platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('pla
   const password = `${hex.slice(0, 8)}-${hex.slice(8, 16)}-${hex.slice(16)}`;
   const hash = await hashPassword(password);
   // Decided again once the hash is ready (ADR-0035): the session still live and confirmed, the staff member still holding
-  // the permission, and the account read as it stands, then the approval spent with the write.
+  // the permission, and the account read as it stands, then the approval spent with the write. The sessions it ends, its
+  // entry and the people told are kept with it or not at all: this handler waited, so no transaction stands around it.
   const actor = freshPlatformAuthority(ctx, req.sessionId, req.user.id, 'platform.accounts');
   const target = accountTarget(req, actor);
-  const approval = ctx.db.transaction(() => {
-    const used = useApproval(ctx, actor, target.id, 'temporary_password', approvalId);
-    // A new password is support's answer to a locked account, so it unlocks it too.
-    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, failed_sign_ins = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(hash, now(), target.id);
+  const revoked = ctx.db.transaction(() => {
+    const approval = useApproval(ctx, actor, target.id, 'temporary_password', approvalId);
+    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id = ?').run(hash, now(), target.id);
     revokeTokens(ctx, 'reset', target.id);
-    return used;
-  })();
-  const revoked = invalidateUserSessions(ctx, target.id);
-  audit(ctx, { actor_id: req.user.id, action: 'temporary_password', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}${approvedBy(approval)}`, ip: ip(req) });
-  tellInstancesOfSupport(ctx, req.user, target.id, 'set a temporary password', ip(req), approval?.approverName);
-  notify(ctx, target.id, { kind: 'security', title: 'Vantage support set a temporary password on your account', message: 'If you did not ask for this, contact Vantage support.', actionUrl: '/settings' });
+    const ended = invalidateUserSessions(ctx, target.id);
+    audit(ctx, { actor_id: req.user.id, action: 'temporary_password', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${ended}${approvedBy(approval)}`, ip: ip(req) });
+    tellInstancesOfSupport(ctx, req.user, target.id, 'set a temporary password', ip(req), approval?.approverName);
+    notify(ctx, target.id, { kind: 'security', title: 'Vantage support set a temporary password on your account', message: 'If you did not ask for this, contact Vantage support.', actionUrl: '/settings' });
+    // A new password is support's answer to a locked account, so it unlocks it too, at the address the wrong guesses came
+    // from as well. Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, target.id);
+    return ended;
+  }).immediate();
   res.json({ ok: true, password, sessionsRevoked: revoked } satisfies TemporaryPassword);
 }));
 

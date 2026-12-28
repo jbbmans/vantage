@@ -182,6 +182,40 @@ test('a password reset is kept whole or not at all: one whose audit entry cannot
   } finally { await app.close(); }
 });
 
+test('changing a password, one’s own or for somebody else, is kept whole or not at all', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const marine = await app.register('reyes');
+    const other = (await app.login('reyes')).body.token;
+    const refuse = (action: string) => app.ctx.db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+    const allow = () => app.ctx.db.exec('DROP TRIGGER refuse_entry');
+    const signedIn = async (token: string) => (await app.call('GET', '/api/me', { token })).status === 200;
+    const password = 'a-new-strong-passphrase-77';
+    const change = () => app.call('POST', '/api/me/password', { token: marine.token, body: { current_password: PASSWORD, new_password: password } });
+
+    refuse('password_change');
+    assert.equal((await change()).status, 500);
+    assert.equal(await signedIn(other), true, 'the other session stands');
+    assert.equal((await app.login('reyes', PASSWORD)).status, 200, 'and the password is the one it was');
+    allow();
+    assert.equal((await change()).status, 200);
+    assert.equal(await signedIn(other), false);
+    assert.equal(await signedIn(marine.token), true, 'the session that made the change goes on');
+
+    const issue = () => app.call('POST', `/api/platform/accounts/${marine.id}/temporary-password`, { token: op.token, body: {} });
+    refuse('temporary_password');
+    assert.equal((await issue()).status, 500);
+    assert.equal(await signedIn(marine.token), true, 'a temporary password that was not recorded ends nobody’s session');
+    assert.equal((await app.login('reyes', password)).status, 200, 'and replaces no password');
+    allow();
+    const issued = await issue();
+    assert.equal(issued.status, 200, JSON.stringify(issued.body));
+    assert.equal(await signedIn(marine.token), false);
+    assert.equal((await app.login('reyes', issued.body.password)).body.mustChangePassword, true);
+  } finally { await app.close(); }
+});
+
 test('a slow scheduled job skips overlapping ticks and can run again after completion or failure', async () => {
   const app = await startApp();
   try {

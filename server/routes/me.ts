@@ -226,10 +226,12 @@ meRouter.post('/password', wrap(async (req, res) => {
     if (changed !== 1) throw credentialsChanged();
     // A reset link sent before this change would undo it (register: reset-links-survive-credential-changes).
     revokeTokens(ctx, 'reset', req.user.id);
-    return invalidateUserSessions(ctx, req.user.id, req.sessionId);
-  })();
-  clearFailures(ctx, req.user.id);
-  audit(ctx, { actor_id: req.user.id, action: 'password_change', detail: `other sessions revoked: ${revoked}`, ip: clientIp(req) });
+    const others = invalidateUserSessions(ctx, req.user.id, req.sessionId);
+    audit(ctx, { actor_id: req.user.id, action: 'password_change', detail: `other sessions revoked: ${others}`, ip: clientIp(req) });
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, req.user.id);
+    return others;
+  }).immediate();
   res.json({ ok: true, otherSessionsRevoked: revoked } satisfies PasswordChanged);
 }));
 

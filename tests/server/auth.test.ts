@@ -117,6 +117,22 @@ test('wrong passwords from changing addresses are answered the same whether or n
   } finally { await proxied.close(); }
 });
 
+test('a temporary password from support signs in at once, from the address whose wrong guesses locked it too', async () => {
+  const own = await startApp();
+  try {
+    const op = await own.setupOperator();
+    const marine = await own.register('reyes');
+    let code = '';
+    for (let i = 0; i < 3; i += 1) code = (await own.login('reyes', 'wrong-password-value')).body.code;
+    assert.equal(code, 'account_locked');
+    const issued = await own.call('POST', `/api/platform/accounts/${marine.id}/temporary-password`, { token: op.token, body: {} });
+    assert.equal(issued.status, 200, JSON.stringify(issued.body));
+    const signed = await own.login('reyes', issued.body.password);
+    assert.equal(signed.status, 200, JSON.stringify(signed.body));
+    assert.equal(signed.body.mustChangePassword, true);
+  } finally { await own.close(); }
+});
+
 test('unauthenticated and CSRF-missing requests are rejected', async () => {
   assert.equal((await app.call('GET', '/api/me')).status, 401);
   const res = await fetch(`${app.base}/api/records/activities`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: 'vantage_session=fake' }, body: '{}' });
