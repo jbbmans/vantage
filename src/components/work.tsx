@@ -58,7 +58,7 @@ export function WorkRow({ item, showNext = true, trailing, action }: {
     <>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="fig text-sm font-semibold text-ink">{item.reference || item.natural_key}</span>
+          <span className="fig min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{item.reference || item.natural_key}</span>
           <StageBadge stage={item.stage} waiting={item.waiting_category} />
           {overdue && <Badge tone="bad">Overdue</Badge>}
         </span>

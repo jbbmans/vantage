@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 import { PERMISSIONS } from '../../shared/permissions';
 
@@ -434,4 +434,55 @@ test('Workload links a document only where its reader can open it: a team’s ow
     // Taken away again, so the lists other tests read do not start with them.
     await page.request.post('/api/work/items/delete', { headers: H, data: { ids: [theirs, ours] } });
   }
+});
+
+test('a sixty-character document number with no space in it wraps on a phone, on Today, in Deleted work and in what the source said', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const tag = unique('WIDE').toUpperCase();
+  const reference = tag.padEnd(60, 'X7');
+  const noSidewaysScroll = async (what: string) => {
+    const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    expect(scroll, `${what} scrolls sideways`).toBeLessThanOrEqual(width + 1);
+  };
+  // The page clips what runs past its edge, so each number is also measured against the box that holds it.
+  const within = async (text: Locator, holder: Locator, what: string) => {
+    await expect(text).toBeVisible();
+    const [inner, outer] = [(await text.boundingBox())!, (await holder.boundingBox())!];
+    expect(inner.x + inner.width, `${what} runs past the edge of its box`).toBeLessThanOrEqual(outer.x + outer.width + 1);
+    expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth), `${what} is cut off`).toBeLessThanOrEqual(1);
+  };
+
+  // On Today the number ends before the row's own button starts.
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic wide number', reference, due_date: '1999-01-01' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  await page.goto('/');
+  const claim = page.getByRole('button', { name: `Claim ${reference}` });
+  await expect(claim).toBeVisible();
+  const row = page.getByRole('listitem').filter({ has: claim });
+  await within(row.getByText(reference, { exact: true }), row.getByRole('link'), 'the number on Today');
+  await noSidewaysScroll('Today');
+
+  // Deleted work shows the whole number, beside its Restore button.
+  expect((await page.request.post('/api/work/items/delete', { headers: H, data: { ids: [id] } })).ok()).toBeTruthy();
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Deleted', exact: true }).click();
+  const deleted = page.getByRole('dialog', { name: 'Deleted work' }).getByRole('listitem').filter({ has: page.getByRole('button', { name: `Restore ${reference}` }) });
+  await within(deleted.getByText(reference, { exact: true }), deleted.locator('> div'), 'the number in Deleted work');
+  await noSidewaysScroll('Deleted work');
+  await page.keyboard.press('Escape');
+
+  // An imported row keeps every cell as it came, and a short heading beside a long value keeps its words whole.
+  const dialog = await openImport(page);
+  await page.getByLabel('Spreadsheet to import').setInputFiles(asFile('wide.csv', ['Document,Description,Due,Amount', `${tag}-1${reference},Synthetic wide row,2026-12-30,412.50`].join('\n')));
+  await dialog.getByRole('button', { name: 'Import 1 row' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Imported' })).toBeVisible();
+  const found = await (await page.request.get(`/api/work/items?q=${tag}-1`)).json();
+  await page.goto(`/work/items/${found.items[0].id}`);
+  await page.getByText('Everything the source said').click();
+  const cells = page.getByRole('complementary', { name: 'About this work' }).locator('dl > div');
+  const cell = cells.filter({ hasText: reference });
+  await within(cell.locator('dd'), cell, 'the number in what the source said');
+  expect((await cell.locator('dt').boundingBox())!.height, 'the heading stays on one line').toBeLessThan(24);
+  await noSidewaysScroll('the case page');
 });
