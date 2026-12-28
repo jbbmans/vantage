@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, instanceDay, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, instanceDay, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -379,6 +379,38 @@ test('Join keeps focus and says it is busy while it works, and takes one press',
   await expect(page.getByRole('status').filter({ hasText: /^You joined / })).toHaveCount(1);
   await expect(page.getByText(/You are already in|is not valid/)).toHaveCount(0);
   expect(join.sent).toBe(1);
+});
+
+test('Save on a setting edited in place keeps focus while it works and when it is refused', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/settings');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: 'Edit short name' }).click();
+  const setting = page.locator('[data-setting="Short name"]');
+  await setting.getByRole('textbox', { name: 'Short name' }).fill('Held');
+  // The save is held, then refused, so nothing is changed for the tests that share this server.
+  const state = { sent: 0, refuse: () => {} };
+  await page.route(/\/api\/orgs\/G8$/, async (route) => {
+    if (route.request().method() === 'GET') return route.continue();
+    state.sent += 1;
+    await new Promise<void>((go) => { state.refuse = go; });
+    await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'That short name is taken.' }) });
+  });
+  const save = setting.getByRole('button', { name: 'Save', exact: true });
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state.sent).toBe(1);
+  await expect(save, 'while it works').toBeFocused();
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await setting.getByRole('textbox', { name: 'Short name' }).press('Enter');
+  await save.focus();
+  state.refuse();
+  await expect(setting.getByRole('alert')).toHaveText('That short name is taken.');
+  await expect(save, 'once it is refused').toBeFocused();
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+  expect(state.sent, 'a second press while busy sends nothing').toBe(1);
 });
 
 test('a question cancelled while it works leaves the next one open and ready', async ({ page, request }) => {
