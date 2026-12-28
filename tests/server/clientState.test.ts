@@ -6,8 +6,9 @@ interface ClientModule {
   listWorkItems: (params: Record<string, string>, options: { signal: AbortSignal }) => Promise<unknown>;
   ApiError: new (...args: never[]) => Error & { status: number; code: string | null };
   sessionExpiresAt: () => number | null;
+  downloadFile: (url: string, fallbackName: string) => Promise<string>;
 }
-const { api, ApiError, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
+const { api, ApiError, downloadFile, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
 const { storedTheme } = await import(new URL('../../src/lib/theme.ts', import.meta.url).href) as { storedTheme: () => string };
 
 test('an unreadable successful response is refused instead of masquerading as a saved null result', async () => {
@@ -122,4 +123,49 @@ test('a browser closed without signing out forgets what was opened there at its 
   assert.deepEqual(await start('signed-out', { cookie: 'other=1' }), kept, 'signed out: the list goes, and the Marine’s own unsaved text and choices stay');
   assert.deepEqual(await start('signed-in', { cookie: 'other=1; vantage_signed_in=abc' }), [...kept, 'vantage.recent.u1'].sort(), 'still signed in: the list is offered back');
   assert.deepEqual(await start('unreadable', { get cookie(): string { throw new Error('SecurityError'); } }), [...kept, 'vantage.recent.u1'].sort(), 'cookies that cannot be read say nothing about who is signed in');
+});
+
+test('a download that gets no answer from Vantage says so in the words every other action uses', async () => {
+  const failure = async (answer: () => Response, action: () => Promise<unknown>) => {
+    const fetch = mock.method(globalThis, 'fetch', async () => answer());
+    try { await action(); } catch (error) { return error; } finally { fetch.mock.restore(); }
+    return assert.fail('it was refused');
+  };
+  const lost = () => { throw new TypeError('Failed to fetch'); };
+  const restarting = () => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+  for (const [answer, status, code] of [[lost, 0, 'offline'], [restarting, 502, 'updating']] as const) {
+    const saved = await failure(answer, () => api.get('/synthetic'));
+    const downloaded = await failure(answer, () => downloadFile('/api/synthetic', 'synthetic.csv'));
+    assert.ok(saved instanceof ApiError && downloaded instanceof ApiError, `an ApiError, not the browser's own: ${String(downloaded)}`);
+    assert.deepEqual([downloaded.status, downloaded.code, downloaded.message], [status, code, saved.message]);
+  }
+  // The connection goes while the file is on its way: the answer began, and there is no whole file to save.
+  const cut = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network error')) }));
+  const halfway = await failure(cut, () => downloadFile('/api/synthetic', 'synthetic.csv'));
+  assert.ok(halfway instanceof ApiError && halfway.code === 'offline', String(halfway));
+});
+
+test('a download Vantage itself refuses keeps the reason it gave, and one refused for want of a session signs out', async () => {
+  const saved = ['document', 'window'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
+  const events: string[] = [];
+  const win = new EventTarget();
+  win.addEventListener('vantage:signed-out', () => events.push('signed-out'));
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { cookie: '' } });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: win });
+  let answer = new Response('{}');
+  const fetch = mock.method(globalThis, 'fetch', async () => answer);
+  try {
+    await api.get('/synthetic');
+    for (const [status, body] of [[503, { error: 'Exports are paused while the backup runs.' }], [403, { error: 'Confirm your password.', code: 'sudo_required' }]] as const) {
+      answer = Response.json(body, { status });
+      await assert.rejects(downloadFile('/api/synthetic', 'synthetic.csv'), (error) => error instanceof ApiError && error.status === status && error.message === body.error && error.code === ('code' in body ? body.code : null));
+    }
+    assert.deepEqual(events, []);
+    answer = Response.json({ error: 'Sign in.' }, { status: 401 });
+    await assert.rejects(downloadFile('/api/synthetic', 'synthetic.csv'), (error) => error instanceof ApiError && error.status === 401);
+    assert.deepEqual(events, ['signed-out']);
+  } finally {
+    fetch.mock.restore();
+    for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
+  }
 });

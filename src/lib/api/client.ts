@@ -93,6 +93,16 @@ export function announceSignedOut(why: SignedOutWhy) {
  */
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 
+/**
+ * Why a request or a download did not go through, in the words the page shows. Status 0 is no answer at all. 502 to 504
+ * with no answer of Vantage's own is the host's page while a deploy restarts the service.
+ */
+function refusal(status: number, payload: Record<string, unknown> | null = null, fallback = ''): ApiError {
+  if (status === 0) return new ApiError('Cannot reach the Vantage server. Check your connection.', 0, { code: 'offline' });
+  if (status >= 502 && status <= 504 && !payload) return new ApiError('Vantage is being updated, so this did not go through. Try again in a minute.', status, { code: 'updating' });
+  return new ApiError((payload?.error as string) || fallback, status, payload || {});
+}
+
 export async function request<T = unknown>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   let res: Response;
   const sentWith = signedInMarker();
@@ -106,7 +116,7 @@ export async function request<T = unknown>(method: string, path: string, body?: 
     });
   } catch (error) {
     if (init.signal?.aborted) throw error;
-    throw new ApiError('Cannot reach the Vantage server. Check your connection.', 0, { code: 'offline' });
+    throw refusal(0);
   }
   if (res.status === 401) {
     sessionEnded(sentWith);
@@ -127,11 +137,7 @@ export async function request<T = unknown>(method: string, path: string, body?: 
       if (res.ok) throw new ApiError('The server returned an unreadable response. Refresh to check whether your change was applied before submitting it again.', 502, { code: 'invalid_response' });
     }
   }
-  // 502 to 504 with no answer of Vantage's own is the host's page while a deploy restarts the service.
-  if (res.status >= 502 && res.status <= 504 && !payload) {
-    throw new ApiError('Vantage is being updated, so this did not go through. Try again in a minute.', res.status, { code: 'updating' });
-  }
-  if (!res.ok) throw new ApiError(payload?.error || `Request failed (${res.status}).`, res.status, payload || {});
+  if (!res.ok) throw refusal(res.status, payload, `Request failed (${res.status}).`);
   if (!/^\/auth\/(setup|forgot|reset|invite|passkey)/.test(path) && path !== '/health') sessionState = 'active';
   return payload as T;
 }
@@ -153,10 +159,11 @@ export const homeRead = <T>(path: string, background: boolean, signal?: AbortSig
 export async function downloadFile(url: string, fallbackName: string) {
   const sentWith = signedInMarker();
   // A report drawn as a file counts its days where this page does, as the screen it was opened from.
-  const res = await fetch(url, { credentials: 'same-origin', headers: { 'x-vantage-zone': DEVICE_ZONE } });
+  const res = await fetch(url, { credentials: 'same-origin', headers: { 'x-vantage-zone': DEVICE_ZONE } }).catch(() => { throw refusal(0); });
   if (res.status === 401) { sessionEnded(sentWith); throw new ApiError('Your session has expired.', 401); }
-  if (!res.ok) { let payload: Record<string, unknown> = {}; try { payload = await res.json(); } catch {} throw new ApiError((payload.error as string) || `Download failed (${res.status}).`, res.status, payload); }
-  const blob = await res.blob();
+  if (!res.ok) throw refusal(res.status, await res.json().catch(() => null), `Download failed (${res.status}).`);
+  // The connection can go while the file is on its way, and part of a file is not saved.
+  const blob = await res.blob().catch(() => { throw refusal(0); });
   const name = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] || fallbackName;
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
