@@ -47,7 +47,8 @@ export const INTERFACE: ManualChapter = {
       id: 'today',
       title: 'Today',
       paragraphs: [
-        '**Today** is the first page after sign-in and the first entry in the menu. Its main column opens with **Needs you**: the work, questions and reviews waiting on you, in the order to take them. A leader sees the figures of the section in view above it. The other panels sit beside it and below it, and each can be shown, hidden and moved for yourself.',
+        '**Today** is the first page after sign-in and the first entry in the menu. At its top, tiles start the usual work: **Log what you did**, **Add a task**, **Pick up work** and, for a leader, **Hand out work**. They stay where they are: **Arrange** does not hide or move them.',
+        'Under the tiles, the main column opens with **Needs you**: the work, questions and reviews waiting on you, in the order to take them. A leader sees the figures of the section in view above it. The other panels sit beside it and below it, and each can be shown, hidden and moved for yourself.',
         'In your first weeks, a **Your first week** card at the top lists the first things to do, such as protecting your sign-in and checking your profile. Each step ticks itself off when it is done, and the card’s close button puts it away.',
       ],
       table: {

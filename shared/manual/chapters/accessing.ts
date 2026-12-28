@@ -308,7 +308,7 @@ export const ACCESSING: ManualChapter = {
           when: 'You have an account but are not yet in your unit, or you are moving to another section that uses join codes.',
           needs: ['The join code: ten letters and numbers in two groups of five, such as `ABCDE-FGHJK`.'],
           steps: [
-            { text: 'While you are in no unit, **Today** shows **Join your unit** first. Otherwise open **Settings → Profile**.' },
+            { text: 'While you are in no unit, **Today** shows **Join your unit** near the top. Otherwise open **Settings → Profile**.' },
             { text: 'Enter the code in the box and select **Continue**.' },
             { text: 'Read the confirmation, which names the unit, then select **Join**.' },
           ],

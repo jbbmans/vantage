@@ -320,6 +320,17 @@ test('the manual says which notices have Mark read, and that a request you can n
   assert.match(stuck, /Ask whoever sent it to withdraw it/);
 });
 
+test('the account of Today names the tiles above everything else, and says Arrange leaves them alone', () => {
+  const tiles = [...screenFile('pages/dashboard/StartHere.tsx').matchAll(/<Words [^>]*title="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(tiles.length, 4);
+  const today = MANUAL.flatMap((c) => c.sections).find((s) => s.id === 'today')!;
+  const told = today.paragraphs.find((p) => tiles.every((name) => boldIn(p).includes(name)));
+  assert.ok(told, `one paragraph names ${tiles.join(', ')}`);
+  assert.match(told, /for a leader, \*\*Hand out work\*\*/);
+  assert.match(told, /\*\*Arrange\*\* does not/);
+  assert.doesNotMatch(workflowOf('join-with-code').steps[0].text, /\*\*Join your unit\*\* first/, 'it follows the tiles');
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
