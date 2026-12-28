@@ -690,9 +690,12 @@ const billetBody = z.object({ unit_id: z.string().max(64).nullish(), title: text
 const dutyTypeBody = z.object({ code: text(20).optional(), name: text(60).optional(), description: text(300).nullish(), active: z.boolean().optional() });
 const errorTypeBody = z.object({ code: text(20).optional(), name: text(80).optional(), description: text(300).nullish(), active: z.boolean().optional() });
 const trainingTypes = TRAINING_TYPES as unknown as [(typeof TRAINING_TYPES)[number], ...Array<(typeof TRAINING_TYPES)[number]>];
+// Said in the words saveTrainingRequirement uses for the same limit, since a value past it is refused here first.
+const MONTHS = '1 to 120 months.';
+const intervalMonths = z.number().int(MONTHS).min(1, MONTHS).max(120, MONTHS).nullish();
 const requirementBody = z.object({
   unit_id: z.string().max(64).nullish(), title: text(120).optional(), type: z.enum(trainingTypes).optional(), course_code: text(40).nullish(),
-  interval_months: z.number().int().min(1).max(120).nullish(), description: text(300).nullish(), active: z.boolean().optional(),
+  interval_months: intervalMonths, description: text(300).nullish(), active: z.boolean().optional(),
 });
 
 orgsRouter.post('/:orgId/billets', inOrg('org.config'), wrap((req, res) => {
@@ -792,7 +795,7 @@ const configurationFile = z.object({
   dutyTypes: z.array(z.object({ code: text(20).default(''), name: text(60).trim().min(1), description: text(300).nullish() })).max(500).default([]),
   trainingRequirements: z.array(z.object({
     unit_id: z.string().max(64).nullish(), title: text(120).trim().min(1), type: z.enum(trainingTypes), course_code: text(40).nullish(),
-    interval_months: z.number().int().min(1).max(120).nullish(), description: text(300).nullish(),
+    interval_months: intervalMonths, description: text(300).nullish(),
   })).max(2000).default([]),
   errorReportTypes: z.array(z.object({ code: text(20).default(''), name: text(80).trim().min(1), description: text(300).nullish() })).max(500).default([]),
   settings: z.object({

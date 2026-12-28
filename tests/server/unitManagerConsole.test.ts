@@ -154,8 +154,12 @@ test('training requirements: kinds and intervals are what Vantage records', asyn
   const um = org.admin!.token;
   assert.equal((await post(um, '/api/orgs/G8/training-requirements', { title: 'Rifle Qualification', type: 'qualification', interval_months: 12, unit_id: 'BUD' })).status, 201);
   assert.equal((await post(um, '/api/orgs/G8/training-requirements', { title: 'Anything', type: 'hobby' })).status, 400);
-  assert.equal((await post(um, '/api/orgs/G8/training-requirements', { title: 'Anything', interval_months: 0 })).status, 400);
-  assert.equal((await post(um, '/api/orgs/G8/training-requirements', { title: 'Anything', interval_months: 121 })).status, 400);
+  // Outside the range, or not whole months, the answer names the range and its unit.
+  for (const months of [0, 121, 240, 1.5]) {
+    const refused = await post(um, '/api/orgs/G8/training-requirements', { title: 'Anything', interval_months: months });
+    assert.equal(refused.status, 400, `${months} months`);
+    assert.deepEqual(refused.body.fieldErrors, { interval_months: '1 to 120 months.' }, `${months} months`);
+  }
   assert.equal((await post(um, '/api/orgs/G8/training-requirements', { title: 'rifle qualification', unit_id: 'BUD' })).status, 409);
 });
 
