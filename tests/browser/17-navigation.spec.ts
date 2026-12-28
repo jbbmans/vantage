@@ -267,6 +267,50 @@ test('a form open on a page keeps what was typed when the page cannot be read ag
   }
 });
 
+test('what was found about an upgrade, and a job’s open history, stay when their page cannot be read again', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  // No upgrade here has ever lost a row, so one that did is laid over the page's own report.
+  const lost = { id: 'upgrade-that-lost-rows', at: '2026-08-01T12:00:00.000Z', status: 'changed' };
+  const changes = [{ table: 'activities', before: 12, after: 11 }];
+  const report = '/api/platform/instances/operations';
+  await page.route(`**${report}`, async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const instances = body.instances.map((i: { id: string; upgrade: object }) => (i.id === 'G8' ? { ...i, upgrade: { ...i.upgrade, state: 'attention', record: { ...lost, changes, failed: null, reviewed: null } } } : i));
+    const upgrade = { ...lost, kind: 'schema', version: '5.0.0', schema: { from: 64, to: 65 }, ms: 40, migrations: [65], service: changes, instances: [{ org_id: 'G8', changes }], checked: 90, audited: true, reviewed: null };
+    await route.fulfill({ response: answer, json: { ...body, canReview: true, instances, service: { ...body.service, upgrades: [upgrade] } } });
+  });
+  await page.goto('/admin/instances?open=G8');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark reviewed' }).click();
+  const found = page.getByRole('dialog', { name: 'Mark this upgrade reviewed' }).getByLabel('What you found');
+  await found.fill('The entry was a copy of another');
+  await awayThroughARestart(page, report);
+  await expect(found).toHaveValue('The entry was a copy of another');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+  // This server runs no schedulers, so the page would list no job to open.
+  const job = {
+    name: 'digest', label: 'Weekly digest', everyMs: 3_600_000, runs: 1, failures: 0, consecutiveFailures: 0, running: false, skipped: 0, lastRunAt: lost.at, lastOkAt: lost.at,
+    lastError: null, lastMs: 40, registeredAt: lost.at, lastSummary: 'Sent none.', byHand: true, overdue: false, status: 'ok',
+  };
+  await page.route('**/api/platform/jobs', (route) => route.fulfill({ json: { jobs: [job], canRun: true, kept: { newest: 50, exceptions: 50, days: 30 } } }));
+  await page.route('**/api/platform/jobs/digest/runs', (route) => route.fulfill({ json: { runs: [] } }));
+  await page.goto('/admin/jobs');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: 'History of Weekly digest' }).click();
+  const history = page.getByRole('heading', { name: /^History: / });
+  await expect(history).toBeVisible();
+  await page.evaluate(() => { for (const el of document.querySelectorAll('main h2')) el.setAttribute('data-was', ''); });
+  const before = await page.locator('[data-was]').count();
+  expect(before).toBeGreaterThan(1);
+  await awayThroughARestart(page, '/api/platform/jobs');
+  await expect(history).toBeVisible();
+  expect(await page.locator('[data-was]').count(), 'the page was drawn afresh').toBe(before);
+});
+
 test('a page that cannot be read again stays as it was', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
@@ -399,6 +443,18 @@ test('Check again on Unit Instance operations says when it could not', async ({ 
   await page.route('**/api/platform/instances/operations', (route) => route.fulfill(updating));
   await page.getByRole('button', { name: 'Check again' }).click();
   await expect(page.getByText('Vantage is being updated')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The service they run on' })).toBeVisible();
+
+  // The other pages of checks do the same: a check that could not be made takes none of the last one away.
+  for (const [address, heading, read] of [['operations', 'Health', 'operations'], ['sign-in', 'Sign-in checks', 'sign-in-health'], ['separation', 'Vantage staff with a Unit Instance role', 'separation-of-duties']]) {
+    await page.goto(`/admin/${address}`);
+    await confirmSudoIfAsked(page);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await page.route(`**/api/platform/${read}`, (route) => route.fulfill(updating));
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Vantage is being updated' }), address).toBeVisible();
+    await expect(page.getByRole('heading', { name: heading, exact: true }), address).toBeVisible();
+  }
 });
 
 test('a console address for a Unit Instance the reader does not hold says so and stays put; one with no Unit Instance still finds its section', async ({ page, request }) => {

@@ -85,7 +85,7 @@ export function Jobs() {
   const [open, setOpen] = useState<string | null>(null);
   const now = useRunNow((name) => { setOpen(name); void refetch(); void qc.invalidateQueries({ queryKey: ['admin', `job-runs:${name}`] }); });
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const { jobs, canRun, kept } = data;
   const shown = jobs.find((j) => j.name === open) ?? null;
   return (
