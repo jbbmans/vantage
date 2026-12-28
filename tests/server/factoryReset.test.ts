@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startApp, type TestApp } from './helpers.ts';
 import { backupDatabase } from '../../server/db/index.ts';
+import { scheduledJobs } from '../../server/app.ts';
 import { audit } from '../../server/services/audit.ts';
 import { writeLineage } from '../../server/services/recovery.ts';
 import { readLineage, restoreHistory } from '../../server/services/restoreLog.ts';
@@ -110,4 +111,25 @@ test('work done after a copy was put over the database of a running service is s
     assert.equal(found?.lost?.entries, 1);
     assert.equal(replacements(next), 2, 'once in the platform trail and once in that of the Unit Instance the copy holds');
   });
+});
+
+test('the lineage job says why nothing was written once the database file is no longer the one the service opened', async () => {
+  await withService(async (path, app) => {
+    await app.setupOperator();
+    const run = () => scheduledJobs(app.ctx).find((j) => j.name === 'lineage')!.run();
+    assert.equal(run(), 'Lineage brought up to date.');
+    assert.equal(run(), 'Nothing new to write.');
+    reset(path);
+    audit(app.ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'after the reset' });
+    assert.equal(run(), 'Not written: the database file was removed or replaced while the service was running, so work saved since then is lost when it stops.');
+    assert.equal(readLineage(`${path}.lineage`), null);
+  });
+});
+
+test('the lineage job says when the service keeps no lineage', async () => {
+  const app = await startApp();
+  try {
+    assert.equal(app.ctx.config.operations.lineageFile, null, 'a database held in memory has none');
+    assert.equal(scheduledJobs(app.ctx).find((j) => j.name === 'lineage')!.run(), 'Not written: this service keeps no lineage.');
+  } finally { await app.close(); }
 });

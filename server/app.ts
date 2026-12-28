@@ -70,7 +70,7 @@ import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance 
 import { auditMigrations, recordRelease, trackedJob, type ByHand } from './services/operations.ts';
 import { takeScheduledBackup } from './services/scheduledBackup.ts';
 import { tallyNotFound } from './lib/notFoundTally.ts';
-import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, writeLineage } from './services/recovery.ts';
+import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, runLineageJob, writeLineage } from './services/recovery.ts';
 import { plural } from '../shared/metrics.ts';
 export { loadRuntime };
 
@@ -661,7 +661,7 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
       if (n || d) console.log(`${now()} audited ${n} server backups and ${d} restore drills`);
       return `${plural(n, 'server backup')} and ${plural(d, 'restore drill')} entered in the trail.`;
     }, {}),
-    job('lineage', 'Database lineage', 60_000, () => (writeLineage(ctx) ? 'Lineage brought up to date.' : 'Nothing new to write.'), {}),
+    job('lineage', 'Database lineage', 60_000, () => runLineageJob(ctx), {}),
   ];
   // A backup on the service's own schedule, where VANTAGE_BACKUP_DIR names a place for it. It looks each hour, and from
   // 15 minutes after a start, whether one is due by the age of the newest copy there, so a host that restarts often

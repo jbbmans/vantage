@@ -218,6 +218,13 @@ export function writeLineage(ctx: AppContext, { force = false } = {}) {
   return lineage;
 }
 
+/** The scheduled job's run, in a sentence: a lineage that is not kept, or a database file that is gone, is not a quiet minute. */
+export function runLineageJob(ctx: AppContext): string {
+  if (!keeps(ctx)) return 'Not written: this service keeps no lineage.';
+  if (writeLineage(ctx)) return 'Lineage brought up to date.';
+  return stillAtItsPath(ctx.db) ? 'Nothing new to write.' : 'Not written: the database file was removed or replaced while the service was running, so work saved since then is lost when it stops.';
+}
+
 /** For the operations views: the restores this database records, newest first, and whether its lineage is kept. */
 export function restoreStatus(ctx: AppContext): RestoreStatus {
   const history = [...restoreHistory(ctx.db)].reverse();
