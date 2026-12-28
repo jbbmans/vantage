@@ -9,34 +9,85 @@ import { ensureSetup, loginAs, logout, unique, OPERATOR, PASSWORD } from './fixt
  */
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
+interface Stop { name: string; outline: number; changed: boolean; chrome: boolean; covered: string | null }
+
+/** What the page can say about the control that has focus. */
+async function focused(page: Page): Promise<Stop> {
+  return page.evaluate(async () => {
+    // The page keeps focus clear of its chrome a frame after focus moves; read it after that.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body) return { name: 'BODY', outline: 0, changed: false, chrome: true, covered: null };
+    const style = getComputedStyle(el);
+    // An outline can be there and not be drawn: Tailwind's outline-none is 2px, solid and transparent.
+    const clear = style.outlineStyle === 'none' || style.outlineColor === 'transparent' || /^rgba\(.*,\s*0\)$|\/\s*0%?\)$/.test(style.outlineColor);
+    // A field may show focus by its border and its halo. It has a shadow at rest too, so having one says nothing: it is
+    // read against the same field without focus, a copy that is gone before the page is drawn again.
+    let changed = false;
+    if (el.matches('input, select, textarea, .field')) {
+      const rest = el.cloneNode(false) as HTMLElement;
+      rest.removeAttribute('name');
+      el.after(rest);
+      const still = getComputedStyle(rest);
+      changed = still.boxShadow !== style.boxShadow || still.borderColor !== style.borderColor;
+      rest.remove();
+    }
+    const rect = el.getBoundingClientRect();
+    // What is drawn at the middle of the focused control: the sticky header or the tab bar there means it is hidden
+    // under them (2.4.11). A control that is itself fixed on top, like the skip link, is never covered.
+    const hit = document.elementFromPoint(Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1), Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1));
+    const over = hit && !el.contains(hit) && !hit.contains(el) ? hit.closest('header.sticky, nav.tabbar') : null;
+    return {
+      name: `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 40) || ''}`,
+      outline: clear ? 0 : parseFloat(style.outlineWidth) || 0,
+      changed,
+      chrome: Boolean(el.closest('header.sticky, nav.tabbar, [role=dialog], aside')),
+      covered: over ? (over.matches('nav.tabbar') ? 'the tab bar' : 'the header') : null,
+    };
+  });
+}
+
+/** Whether a person looking at the page can tell this control has focus. */
+const showsFocus = (stop: Stop) => stop.outline >= 2 || stop.changed;
+
 /** Tab `n` times; for each stop, what the page can say about it. */
 async function walk(page: Page, n: number) {
-  const stops: Array<{ name: string; outline: number; shadow: boolean; field: boolean; chrome: boolean; covered: string | null }> = [];
+  const stops: Stop[] = [];
   for (let i = 0; i < n; i += 1) {
     await page.keyboard.press('Tab');
-    stops.push(await page.evaluate(async () => {
-      // The page keeps focus clear of its chrome a frame after focus moves; read it after that.
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return { name: 'BODY', outline: 0, shadow: false, field: false, chrome: true, covered: null };
-      const style = getComputedStyle(el);
-      const rect = el.getBoundingClientRect();
-      // What is drawn at the middle of the focused control: the sticky header or the tab bar there means it is hidden
-      // under them (2.4.11). A control that is itself fixed on top, like the skip link, is never covered.
-      const hit = document.elementFromPoint(Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1), Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1));
-      const over = hit && !el.contains(hit) && !hit.contains(el) ? hit.closest('header.sticky, nav.tabbar') : null;
-      return {
-        name: `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 40) || ''}`,
-        outline: style.outlineStyle === 'none' ? 0 : parseFloat(style.outlineWidth) || 0,
-        shadow: style.boxShadow !== 'none',
-        field: el.matches('input, select, textarea, .field'),
-        chrome: Boolean(el.closest('header.sticky, nav.tabbar, [role=dialog], aside')),
-        covered: over ? (over.matches('nav.tabbar') ? 'the tab bar' : 'the header') : null,
-      };
-    }));
+    stops.push(await focused(page));
   }
   return stops;
 }
+
+test('the walk tells a control that shows focus from one that draws nothing', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // Controls put in ahead of everything else on the page, each with its own answer to focus.
+  await page.evaluate(() => {
+    const controls: Array<[string, string, string]> = [
+      ['button', 'the shared outline', ''],
+      ['button', 'a transparent outline', 'outline: 2px solid transparent'],
+      ['button', 'no outline', 'outline: none'],
+      ['input', 'a field that draws its own focus', ''],
+      ['input', 'a field with the same shadow either way', 'outline: 2px solid transparent; border-color: gray; box-shadow: 0 0 0 3px red'],
+    ];
+    document.body.prepend(...controls.map(([tag, label, css]) => {
+      const el = document.createElement(tag);
+      el.setAttribute('aria-label', label);
+      el.style.cssText = css;
+      if (tag === 'input') el.className = 'field';
+      return el;
+    }));
+  });
+  expect((await walk(page, 5)).map((stop) => `${stop.name}: ${showsFocus(stop) ? 'shown' : 'not shown'}`)).toEqual([
+    'button the shared outline: shown',
+    'button a transparent outline: not shown',
+    'button no outline: not shown',
+    'input a field that draws its own focus: shown',
+    'input a field with the same shadow either way: not shown',
+  ]);
+});
 
 test('every Tab stop shows where focus is', async ({ page, request }) => {
   await ensureSetup(request);
@@ -46,7 +97,7 @@ test('every Tab stop shows where focus is', async ({ page, request }) => {
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     for (const stop of await walk(page, 30)) {
       if (stop.name === 'BODY') continue;
-      expect(stop.outline >= 2 || (stop.field && stop.shadow), `${path}: ${stop.name}`).toBeTruthy();
+      expect(showsFocus(stop), `${path}: ${stop.name}`).toBeTruthy();
     }
   }
 });
@@ -127,6 +178,7 @@ test('a refused save puts focus on the first field to fix', async ({ page, reque
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect(first).toHaveAttribute('aria-invalid', 'true');
   await expect(first).toBeFocused();
+  expect(showsFocus(await focused(page)), 'the field to fix shows it has focus').toBeTruthy();
   // The field that took focus looks focused: a field to fix is red either way, so red alone does not say where focus is.
   const outline = () => first.evaluate((el) => { const s = getComputedStyle(el); return `${s.outlineWidth} ${s.outlineStyle} ${s.outlineColor}`; });
   const bad = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--bad').trim().split(/\s+/).join(', ')})`);
@@ -190,6 +242,7 @@ test('the view switcher outlines the view the arrow keys move to, inside the lis
   await page.keyboard.press('ArrowDown');
   const next = options.nth(1);
   await expect(next).toBeFocused();
+  expect(showsFocus(await focused(page)), 'the view the arrow key moved to shows it has focus').toBeTruthy();
   const accent = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ')})`);
   await expect(next).toHaveCSS('outline-style', 'solid');
   await expect(next).toHaveCSS('outline-width', '2px');
