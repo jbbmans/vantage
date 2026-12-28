@@ -16,7 +16,7 @@ export {
 export { UNIT_WINDOW_INDEXES, SCHEMA_VERSION, BUILD_MIGRATIONS, MIGRATION_CATALOG } from './migrations.ts';
 export { NEW_DATABASE, AUDITED_FROM, upgradeSchema, runMigrations, migrationHistory } from './migrate.ts';
 export type { MigrationRun } from './migrate.ts';
-export { openDatabase } from './open.ts';
+export { openDatabase, stillAtItsPath } from './open.ts';
 export type { OpenOptions } from './open.ts';
 export { backupDatabase, copyFilePrivate } from './privateCopy.ts';
 export { metaGet, metaSet } from './upgrades.ts';

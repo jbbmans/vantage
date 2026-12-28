@@ -2,6 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { whoActs } from '../context.ts';
 import { now } from '../lib/ids.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
+import { stillAtItsPath } from '../db/index.ts';
 import { upgradeHistory, updateUpgrade, type UpgradeRecord } from '../db/upgrades.ts';
 import { audit } from './audit.ts';
 import { backupHistory, markBackupsAudited } from './backupLog.ts';
@@ -199,10 +200,14 @@ export function detectReplacement(ctx: Pick<AppContext, 'db' | 'config'>) {
   return found;
 }
 
-/** Notes the newest audit entry beside the database, when it changed since the last note. */
+/**
+ * Notes the newest audit entry beside the database, when it changed since the last note. A server whose database was
+ * erased or replaced under it notes nothing: the lineage is about the file at that path, and noting the old one would
+ * have the next start take the operator's own reset for a replacement.
+ */
 export function writeLineage(ctx: AppContext, { force = false } = {}) {
   const file = keeps(ctx);
-  if (!file) return null;
+  if (!file || !stillAtItsPath(ctx.db)) return null;
   const point = chainPoint(ctx.db);
   const key = `${point.database_id}|${point.seq}|${point.hash}`;
   if (!force && lastWritten.get(ctx)?.key === key) return null;

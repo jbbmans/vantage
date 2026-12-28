@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startApp, type TestApp } from './helpers.ts';
+import { backupDatabase } from '../../server/db/index.ts';
+import { audit } from '../../server/services/audit.ts';
+import { writeLineage } from '../../server/services/recovery.ts';
+import { readLineage, restoreHistory } from '../../server/services/restoreLog.ts';
+
+// The reset for a host with no shell to stop the service from (docs/operations.md): it runs beside the server, and the
+// restart comes after it.
+
+const SECRET = 'test-secret-test-secret-test-secret-1234';
+const replacements = (app: TestApp) => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'database_replaced'").get() as { n: number }).n;
+
+/** Runs `body` on a service with a file database, and removes it after. */
+async function withService(body: (path: string, app: TestApp, start: () => Promise<TestApp>) => Promise<void>) {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-reset-'));
+  const path = join(dir, 'vantage.db');
+  const started: TestApp[] = [];
+  const start = async () => { const app = await startApp({ VANTAGE_DB: path }); started.push(app); return app; };
+  try { await body(path, await start(), start); } finally {
+    for (const app of started) await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function reset(path: string) {
+  const env = { ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: path, VANTAGE_SECRET: SECRET, VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false' };
+  const ran = spawnSync(process.execPath, ['scripts/factory-reset.ts', 'ERASE-EVERYTHING'], { env: { ...env, VANTAGE_FACTORY_RESET: '1' }, encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(!existsSync(path) && !existsSync(`${path}.lineage`), 'the database and its lineage are gone');
+}
+
+test('a reset beside the running service is not taken for a replaced database at the next start', async () => {
+  await withService(async (path, app, start) => {
+    await app.setupOperator();
+    writeLineage(app.ctx);
+    assert.ok(readLineage(`${path}.lineage`));
+    reset(path);
+
+    // Someone is still at work in the running server, which notes its newest entry each minute and as it stops.
+    audit(app.ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'after the reset' });
+    writeLineage(app.ctx);
+    assert.equal(readLineage(`${path}.lineage`), null, 'the running server writes nothing about the database that was erased');
+    await app.close();
+
+    const next = await start();
+    assert.equal(next.ctx.db.prepare('SELECT 1 FROM users').get(), undefined, 'first-run setup again');
+    assert.deepEqual(restoreHistory(next.ctx.db), []);
+    assert.equal(replacements(next), 0);
+    const kept = readLineage(`${path}.lineage`);
+    assert.ok(kept?.database_id, 'the new database has a lineage of its own');
+  });
+});
+
+test('a server still stopping leaves the lineage of the new server’s database alone', async () => {
+  await withService(async (path, app, start) => {
+    await app.setupOperator();
+    reset(path);
+    const next = await start();
+    const mine = readLineage(`${path}.lineage`);
+    audit(app.ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'after the reset' });
+    writeLineage(app.ctx);
+    assert.deepEqual(readLineage(`${path}.lineage`), mine, 'another file is at the path now');
+    // The new server goes on noting its own.
+    await next.setupOperator();
+    assert.ok(writeLineage(next.ctx));
+    await next.close();
+    await app.close();
+    const again = await start();
+    assert.equal(replacements(again), 0);
+  });
+});
+
+test('an older copy put over the database of a running service is still noticed at the next start', async () => {
+  await withService(async (path, app, start) => {
+    const older = join(path, '..', 'older.db');
+    await backupDatabase(app.ctx.db, older);
+    await app.setupOperator();
+    assert.ok(writeLineage(app.ctx));
+    for (const suffix of ['-wal', '-shm']) if (existsSync(`${path}${suffix}`)) unlinkSync(`${path}${suffix}`);
+    renameSync(older, path);
+    writeLineage(app.ctx, { force: true });
+    await app.close();
+    const next = await start();
+    assert.equal(restoreHistory(next.ctx.db).at(-1)?.method, 'detected');
+    assert.equal(replacements(next), 1);
+  });
+});
