@@ -225,6 +225,9 @@ to disable).
   schema.
 - **When it is written:** at every start, every minute, and at shutdown. It is written whole (a temporary file,
   renamed) and readable by its owner only.
+- **When the trail no longer holds the entry the lineage names:** the running service leaves the lineage as it was, so
+  the next start can still compare, and the integrity page, the health report and the maintenance check say so. A
+  start, an archive import and starting over change the trail on purpose and write it anew.
 - **When the file at the path is no longer the one the server opened:** the server writes the lineage only while
   the one there still names its own database.
   - A reset run beside the service (`scripts/factory-reset.ts`) erases the lineage too, so the old server writes

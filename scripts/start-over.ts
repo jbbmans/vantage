@@ -111,6 +111,10 @@ try {
   db.pragma('foreign_keys = ON');
 }
 audit(ctx, { actor_id: adminId, action: 'setup', entity: 'instance', unit_id: unitId, detail: `started over from the shell; ${tables.length} tables emptied` });
+// The audit log was emptied: the lineage beside the database notes the new chain at once, so a server still running does
+// not report the old trail missing while a roster is imported, and the next start does not take it for a database
+// replaced behind the service's back (ADR-0014).
+writeLineage(ctx, { force: true });
 console.log(`Erased all accounts, units and records. ${username} is Lead Vantage Administrator, and Lead Unit Manager and leader of ${unitName}. Hand the last two over (docs/deploy-mcen.md).`);
 
 if (roster.length) {
@@ -128,8 +132,6 @@ if (roster.length) {
   }
 }
 
-// The audit log was emptied: the lineage beside the database notes the new chain, so the next start does not take it for
-// a database replaced behind the service's back (ADR-0014).
 writeLineage(ctx, { force: true });
 db.close();
 console.log('Done. Everyone signed in before has been signed out; sign in at the site with the new account.');

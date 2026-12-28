@@ -9,8 +9,11 @@ import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
 import { loadConfig } from '../../server/config.ts';
 import { createContext, startSchedulers } from '../../server/app.ts';
 import { anchorAuditChainIfChanged, audit, auditHead, lastAuditAnchor, verifyAuditChain } from '../../server/services/audit.ts';
-import { clearJobs, jobStatus, recordRelease } from '../../server/services/operations.ts';
-import { auditAppendOnlyTriggers, metaGet, metaSet, MIGRATION_CATALOG, SCHEMA_VERSION } from '../../server/db/index.ts';
+import { clearJobs, healthReport, jobStatus, recordRelease } from '../../server/services/operations.ts';
+import { MAINTENANCE_TASKS } from '../../server/services/maintenance.ts';
+import { writeLineage } from '../../server/services/recovery.ts';
+import { readLineage } from '../../server/services/restoreLog.ts';
+import { auditAppendOnlyTriggers, dropAuditAppendOnlyTriggers, metaGet, metaSet, MIGRATION_CATALOG, SCHEMA_VERSION } from '../../server/db/index.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import type { AppContext } from '../../server/context.ts';
 
@@ -206,6 +209,58 @@ test('an entry is written while another process writes to the database at the sa
     assert.equal(verifyAuditChain(ctx).ok, true);
     ctx.db.close();
   } finally { file.done(); }
+});
+
+test('a trail that no longer holds the entry noted beside the database is not reported intact, and the note is kept', async () => {
+  const file = scratch();
+  const own = await startApp({ VANTAGE_DB: file.path });
+  try {
+    const lead = await own.setupOperator();
+    const { ctx } = own;
+    const note = `${file.path}.lineage`;
+    const integrity = async () => (await own.call('GET', '/api/platform/integrity', { token: lead.token })).body.audit as { ok: boolean; reason?: string };
+    const health = () => healthReport(ctx).checks.find((c) => c.id === 'audit_chain')!;
+    assert.ok(writeLineage(ctx), 'the minute’s note');
+    const noted = readLineage(note)!;
+    assert.equal((await integrity()).ok, true);
+    assert.equal(health().status, 'ok');
+    assert.equal(MAINTENANCE_TASKS.verify_integrity.run(ctx).ok, true);
+
+    ctx.db.transaction(() => {
+      dropAuditAppendOnlyTriggers(ctx.db);
+      ctx.db.prepare('DELETE FROM audit_log').run();
+      ctx.db.prepare("DELETE FROM meta WHERE key = 'audit_head'").run();
+      auditAppendOnlyTriggers(ctx.db);
+    })();
+    assert.equal(verifyAuditChain(ctx).ok, true, 'the chain alone has nothing to compare with');
+    assert.equal(writeLineage(ctx), null);
+    assert.deepEqual(readLineage(note), noted, 'the earlier note stays for the next start to compare');
+    const read = await integrity();
+    assert.equal(read.ok, false);
+    assert.match(read.reason!, /last noted beside the database/);
+    assert.equal(health().status, 'fail');
+    const ran = MAINTENANCE_TASKS.verify_integrity.run(ctx);
+    assert.equal(ran.ok, false);
+    assert.match(ran.summary, /last noted beside the database/);
+    // Entries written since make a chain of their own; the note still says what is gone.
+    audit(ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'written since' });
+    assert.equal((await integrity()).ok, false);
+    assert.equal(writeLineage(ctx), null);
+
+    // A change of trail made on purpose notes the new one itself.
+    assert.ok(writeLineage(ctx, { force: true }));
+    assert.equal((await integrity()).ok, true);
+  } finally { await own.close(); file.done(); }
+});
+
+test('a database with no entry noted yet, or no note kept, is checked by its chain alone', async () => {
+  const file = scratch();
+  const own = await startApp({ VANTAGE_DB: file.path, VANTAGE_LINEAGE_FILE: 'off' });
+  try {
+    assert.equal(writeLineage(own.ctx), null);
+    assert.equal(healthReport(own.ctx).checks.find((c) => c.id === 'audit_chain')!.status, 'ok');
+  } finally { await own.close(); file.done(); }
+  assert.equal(healthReport(app.ctx).checks.find((c) => c.id === 'audit_chain')!.status, 'ok', 'a database in memory');
 });
 
 test('a new database says which schema it was created at; each migration after is audited once, and restarts add nothing', () => {

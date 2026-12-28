@@ -8,7 +8,8 @@ import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { conflict, notFound } from '../lib/errors.ts';
-import { audit, recentChainCheck, type ChainCheck } from './audit.ts';
+import { audit, type ChainCheck } from './audit.ts';
+import { recentTrailCheck } from './recovery.ts';
 import { auditForwardingStatus } from './auditSink.ts';
 import { backupHistory } from './backupLog.ts';
 import { drillHistory } from './drillLog.ts';
@@ -321,7 +322,7 @@ function diskCheck(ctx: AppContext): HealthCheck | null {
 
 function auditChecks(ctx: AppContext, verified?: ChainCheck): HealthCheck[] {
   // Every health report shares the chain check of the last minute: verifying walks the whole service's log.
-  const chain = verified ?? recentChainCheck(ctx);
+  const chain = verified ?? recentTrailCheck(ctx);
   const checks: HealthCheck[] = [{ id: 'audit_chain', label: 'Audit trail', status: chain.ok ? 'ok' : 'fail', summary: chain.ok ? `Intact across ${chain.count} entries.` : `Broken: ${chain.reason}.` }];
   const forwarding = auditForwardingStatus(ctx);
   const mcen = ctx.config.deployment.profile === 'mcen';

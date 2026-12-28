@@ -4,11 +4,11 @@ import { now } from '../lib/ids.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { stillAtItsPath } from '../db/index.ts';
 import { upgradeHistory, updateUpgrade, type UpgradeRecord } from '../db/upgrades.ts';
-import { audit } from './audit.ts';
+import { audit, recentChainCheck, verifyAuditChain, type ChainCheck } from './audit.ts';
 import { backupHistory, markBackupsAudited } from './backupLog.ts';
 import { drillHistory, markDrillsAudited, type DrillRecord } from './drillLog.ts';
 import { notify, notifyOrg, notifyStaff } from './notifications.ts';
-import { chainPoint, checkLineage, markRestoreAudited, readLineage, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
+import { chainPoint, checkLineage, lineageFinding, markRestoreAudited, readLineage, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
 import type { RestoreStatus } from '../../shared/api/platform.ts';
 
 /**
@@ -205,6 +205,9 @@ export function detectReplacement(ctx: Pick<AppContext, 'db' | 'config'>) {
  * at its path notes it only while the lineage there is still its own database's. After a reset the lineage is gone, or is
  * the new database's, and noting the old one would have the next start take the operator's own reset for a replacement.
  * After a copy put over the file by hand the lineage is still there, and the work done since is what the copy lacks.
+ *
+ * A trail that no longer holds the entry the lineage names leaves the lineage as it is: written over, the next start
+ * would have nothing to compare. A start, an import and starting over have changed the trail on purpose, and force it.
  */
 export function writeLineage(ctx: AppContext, { force = false } = {}) {
   const file = keeps(ctx);
@@ -212,17 +215,47 @@ export function writeLineage(ctx: AppContext, { force = false } = {}) {
   const point = chainPoint(ctx.db);
   if (!stillAtItsPath(ctx.db) && readLineage(file)?.database_id !== point.database_id) return null;
   const key = `${point.database_id}|${point.seq}|${point.hash}`;
-  if (!force && lastWritten.get(ctx)?.key === key) return null;
+  if (!force && (lastWritten.get(ctx)?.key === key || lineageConflict(ctx))) return null;
   const lineage = writeLineageFile(file, point);
   lastWritten.set(ctx, { key, at: lineage.at });
   return lineage;
 }
 
+const CONFLICTS = {
+  other_database: 'the audit entry last noted beside the database is another database’s',
+  missing_entry: 'the audit trail does not hold the entry last noted beside the database',
+  different_entry: 'the audit trail holds a different entry from the one last noted beside the database',
+} as const;
+
+/**
+ * How the trail contradicts the lineage kept beside the database, or null. A database whose file is no longer at its
+ * path is not compared: the lineage there may be the file's that took its place.
+ */
+export function lineageConflict(ctx: AppContext): string | null {
+  const lineage = readLineage(keeps(ctx));
+  const finding = lineage && stillAtItsPath(ctx.db) ? lineageFinding(ctx.db, lineage) : null;
+  return finding ? CONFLICTS[finding] : null;
+}
+
+/**
+ * The chain's check beside the lineage's: a chain proves the entries it holds, not that none before them is gone, so a
+ * trail is called intact only when it also holds the entry last noted. An import checks the chain it brings by itself.
+ */
+function againstLineage<Chain extends ChainCheck>(ctx: AppContext, chain: Chain): Chain {
+  const reason = chain.ok ? lineageConflict(ctx) : null;
+  return reason ? { ...chain, ok: false, reason } : chain;
+}
+
+/** A fresh check of the whole trail, as the integrity page and the maintenance task run it. */
+export const verifyAuditTrail = (ctx: AppContext) => againstLineage(ctx, verifyAuditChain(ctx));
+/** The same with the chain's answer of the last minute, as the health report and the console's pages show it. */
+export const recentTrailCheck = (ctx: AppContext) => againstLineage(ctx, recentChainCheck(ctx));
+
 /** The scheduled job's run, in a sentence: a lineage that is not kept, or a database file that is gone, is not a quiet minute. */
 export function runLineageJob(ctx: AppContext): string {
   if (!keeps(ctx)) return 'Not written: this service keeps no lineage.';
   const wrote = Boolean(writeLineage(ctx));
-  if (stillAtItsPath(ctx.db)) return wrote ? 'Lineage brought up to date.' : 'Nothing new to write.';
+  if (stillAtItsPath(ctx.db)) return wrote ? 'Lineage brought up to date.' : lineageConflict(ctx) ? 'Left as it was: the audit trail does not hold the entry it names.' : 'Nothing new to write.';
   return `${wrote ? 'Lineage brought up to date, but' : 'Not written:'} the database file was removed or replaced while the service was running, so work saved since then is lost when it stops.`;
 }
 

@@ -7,7 +7,8 @@ import { whoActs } from '../context.ts';
 import { badRequest, conflict } from '../lib/errors.ts';
 import { now } from '../lib/ids.ts';
 import { pruneSessions, sessionCount } from '../auth/sessions.ts';
-import { audit, verifyAuditChain } from './audit.ts';
+import { audit } from './audit.ts';
+import { verifyAuditTrail } from './recovery.ts';
 import { verifyAllCases } from './caseSeal.ts';
 import { notifyStaff } from './notifications.ts';
 import { installTopologyGuard } from './deployment.ts';
@@ -154,7 +155,7 @@ export const MAINTENANCE_TASKS: Record<string, MaintenanceTask> = {
     hint: 'Recomputes the audit trail’s chain and every document history’s seal. Changes nothing.',
     needsMaintenance: false,
     run: (ctx) => {
-      const chain = verifyAuditChain(ctx);
+      const chain = verifyAuditTrail(ctx);
       const cases = verifyAllCases(ctx);
       return {
         ok: chain.ok && cases.ok,

@@ -12,7 +12,7 @@ import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/err
 import { notify, notifyOrg, notifyStaff } from '../services/notifications.ts';
 import { limitConsoleReads, requireAuth, requirePlatform, requireSudo } from '../auth/middleware.ts';
 import { freshPlatformAuthority } from '../auth/fresh.ts';
-import { anchorAuditChain, audit, auditHead, lastAuditAnchor, recentChainCheck, verifyAuditAnchor, verifyAuditChain, type AuditAnchor } from '../services/audit.ts';
+import { anchorAuditChain, audit, auditHead, lastAuditAnchor, verifyAuditAnchor, type AuditAnchor } from '../services/audit.ts';
 import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
@@ -70,7 +70,7 @@ import { MAX_CATALOG_BYTES, type CourseSources } from '../../shared/courses.ts';
 import { instanceFlagStatus, isInstanceFlag, setInstanceFlag } from '../services/instanceFlags.ts';
 import { instanceOperations, operationsSummary } from '../services/instanceOperations.ts';
 import { instanceTiles, platformWaiting } from '../services/consoleHome.ts';
-import { restoreStatus, reviewUpgrade } from '../services/recovery.ts';
+import { recentTrailCheck, restoreStatus, reviewUpgrade, verifyAuditTrail } from '../services/recovery.ts';
 import { checkBackupOffThread, fileFaults } from '../services/backupCheck.ts';
 import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
@@ -122,7 +122,7 @@ function overviewOf(req: Request): PlatformOverview {
   const { db } = req.ctx;
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
   // The chain's state as the trail's first page shows it: one verification a minute, not one per visit.
-  const chain = recentChainCheck(req.ctx);
+  const chain = recentTrailCheck(req.ctx);
   const health = healthReport(req.ctx, Date.now(), { chain });
   // The size the health check and every refusal measure (ADR-0042), with the check's verdict, so the page shows one size.
   const size = databaseSize(db);
@@ -917,7 +917,7 @@ platformRouter.get('/audit', requirePlatform('platform.audit'), wrap((req, res) 
     next: rows.length > limit ? page.at(-1)!.seq : null,
     // The chain's state on the first page only, not on every page back, and from a check at most a minute old: a
     // filter applied again and again is not a walk of the whole log each time. The integrity panel checks afresh.
-    chain: q.before ? null : recentChainCheck(req.ctx),
+    chain: q.before ? null : recentTrailCheck(req.ctx),
     // The action list, the whole trail's, on a first page that nothing narrows but one person at most; any other filter
     // keeps the one it was given (carriesActionList).
     actions: carriesActionList(q) ? auditActions(req.ctx, PLATFORM_TRAIL) : null,
@@ -957,7 +957,7 @@ const anchorView = (ctx: AppContext, anchor: AuditAnchor | null) => {
 
 // The integrity panel's check is always a fresh one, as an anchor check's is (verifyAuditAnchor) and the maintenance task's.
 platformRouter.get('/integrity', requirePlatform('platform.audit'), wrap((req, res) => res.json({
-  audit: verifyAuditChain(req.ctx), cases: verifyAllCases(req.ctx),
+  audit: verifyAuditTrail(req.ctx), cases: verifyAllCases(req.ctx),
   // The chain's head now, and the last head written into it, for whoever keeps a copy of anchors off the host.
   head: auditHead(req.ctx), lastAnchor: anchorView(req.ctx, lastAuditAnchor(req.ctx)),
 } satisfies Integrity)));
