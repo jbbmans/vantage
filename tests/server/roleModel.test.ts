@@ -425,7 +425,10 @@ test('a Vantage Administrator adds and removes Unit Managers in a running Unit I
   const removed = await app.call('DELETE', `/api/platform/orgs/G8/managers/${pick.id}/admin`, { token: va.token });
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM org_roles WHERE org_id = 'G8' AND user_id = ?").get(pick.id), undefined);
-  assert.ok(toldPick() > pickBefore && toldLead() > leadMid, 'the person and its Lead Unit Managers are told');
+  assert.deepEqual([toldPick() - pickBefore, toldLead() - leadMid], [1, 1], 'the person and its Lead Unit Managers are told, once each');
+  const lastTold = (userId: string) => (app.ctx.db.prepare('SELECT message FROM notifications WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(userId) as { message: string }).message;
+  assert.equal(lastTold(pick.id), 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.');
+  assert.match(lastTold(org.owner!.id), /^Removed by Vantage \(.+\)\.$/);
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'org_role_revoked' AND org_id = 'G8' AND subject_id = ?").get(pick.id));
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'platform_manager_removed' AND org_id IS NULL AND subject_id = ?").get(pick.id));
 

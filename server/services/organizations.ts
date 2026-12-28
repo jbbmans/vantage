@@ -204,8 +204,9 @@ export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string,
  * giving a role up reduces authority, as leaving one's own last unit does (ADR-0010 sections 3 and 4), and the last
  * Lead Unit Manager still cannot go. What stands in for the second person is that it is never silent: the trail names
  * the actor as its own subject, the other Lead Unit Managers are told, and so is anyone whose role someone else ended.
+ * `words` stands in for "Ended by" where the caller says who ended it in other terms, so each is still told once.
  */
-export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, role: string, ip?: string, category?: AuditCategory) {
+export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, role: string, ip?: string, category?: AuditCategory, words?: { holder: string; leads: string }) {
   if (!ORG_ROLE_KEYS.includes(role as OrgRole)) throw badRequest('That is not a Unit Instance role.');
   if (role === 'owner') {
     const owners = liveOwners(ctx, orgId);
@@ -219,8 +220,8 @@ export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string
   const own = userId === actor.id;
   const who = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
   const by = `${actor.first_name} ${actor.last_name}`;
-  if (!own) notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${getOrg(ctx, orgId)?.name ?? 'a Unit Instance'}`, message: `Ended by ${by}.`, actionUrl: '/settings', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : `Ended by ${by}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, userId]);
+  if (!own) notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${getOrg(ctx, orgId)?.name ?? 'a Unit Instance'}`, message: words?.holder ?? `Ended by ${by}.`, actionUrl: '/settings', orgId });
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : words?.leads ?? `Ended by ${by}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, userId]);
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -276,13 +277,12 @@ export function removeManager(ctx: AppContext, actor: SessionUser, orgId: string
   const org = getOrg(ctx, orgId);
   if (!org) throw notFound('No such Unit Instance.');
   if (userId === actor.id) throw forbidden('A Vantage Administrator never changes their own Unit Instance roles from the Vantage Administrator console.', 'self_grant');
-  const person = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
-  if (!person) throw notFound('No such account.');
-  const roles = revokeOrgRole(ctx, actor, orgId, userId, role, ip, 'enterprise');
-  const label = ORG_ROLES[role].label;
-  audit(ctx, { actor_id: actor.id, action: 'platform_manager_removed', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: ${role} (${label})`, ip });
-  notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${org.name}`, message: 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.', actionUrl: '/settings', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${person.first_name} ${person.last_name} is no longer ${label}`, message: `Removed by Vantage (${actor.first_name} ${actor.last_name}).`, actionUrl: `/console/${orgId}/people` }, userId);
+  if (!ctx.db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) throw notFound('No such account.');
+  const roles = revokeOrgRole(ctx, actor, orgId, userId, role, ip, 'enterprise', {
+    holder: 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.',
+    leads: `Removed by Vantage (${actor.first_name} ${actor.last_name}).`,
+  });
+  audit(ctx, { actor_id: actor.id, action: 'platform_manager_removed', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: ${role} (${ORG_ROLES[role].label})`, ip });
   return roles;
 }
 
