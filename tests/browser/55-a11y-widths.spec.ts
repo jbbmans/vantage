@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, logout, confirmSudoIfAsked, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, logout, confirmSudoIfAsked, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * WCAG 2.2 AA at every width people use Vantage at (ADR-0032): a phone held upright at 320 and 390 px, a tablet
@@ -9,6 +9,7 @@ import { ensureSetup, loginAs, logout, confirmSudoIfAsked, OPERATOR } from './fi
  */
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
+const H = { 'x-vantage-client': '1' };
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const WIDTHS = [
   { name: 'phone 320', width: 320, height: 640 },
@@ -76,6 +77,14 @@ for (const size of WIDTHS) {
       test.setTimeout(240_000);
       await ensureSetup(request);
       await loginAs(page, OPERATOR.username);
+      // An anchor puts a hash of 64 characters with no space in it at the head of the trail, which the home and audit pages print.
+      const sudo = await page.request.post('/api/auth/sudo', { headers: H, data: { password: PASSWORD } });
+      expect(sudo.ok(), await sudo.text()).toBeTruthy();
+      const anchored = await page.request.post('/api/platform/integrity/anchor', { headers: H });
+      expect(anchored.ok(), await anchored.text()).toBeTruthy();
+      await page.goto('/admin');
+      await confirmSudoIfAsked(page);
+      await expect(page.getByRole('list', { name: 'Recent activity' }).getByText(/hash [0-9a-f]{64}/).first()).toBeVisible();
       for (const path of [...CONSOLE, ...ADMIN]) {
         await page.goto(path);
         await confirmSudoIfAsked(page);
