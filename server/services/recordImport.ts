@@ -13,6 +13,7 @@ import { readWorkbook, WorkbookError } from '../lib/workbook.ts';
 import { orgOfUnit, scopeFor, type Scope } from '../authz/scope.ts';
 import { canEdit, canPlace, canPlaceOwnDuty, readsUnfinalized, unfinalized, type RecordRow } from '../authz/records.ts';
 import { TABLES, activityFingerprint, assertRestorable, capacityProblem, createRecord, finishedImport, getRecord, updateRecord } from './records.ts';
+import { earlierIds, movedTo } from './recordMoves.ts';
 import { saveCareerStep } from './record.ts';
 import { inspectAttachment } from './attachments.ts';
 import { cleanDescription, isAttachable, isEvidenceKind, takesEvidenceKind, type EvidenceKind } from '../../shared/attachments.ts';
@@ -544,16 +545,20 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     if (c.problem && !fixed) { push('problem', { reason: c.problem, fieldErrors: c.fieldErrors, include: false, toggle: false }); continue; }
 
     // Already here: a Vantage export's record is never overwritten; a spreadsheet's Vantage ID updates the person's own.
-    const mine = c.sourceId ? ownRecord(ctx, as, c.sourceId, user.id) : null;
-    if (mine) {
-      const ref = { table: as, id: String(mine.id), title: titleOf(as, mine) };
+    const here = c.sourceId ? recordHere(ctx, c.from, as, c.sourceId, user.id) : null;
+    if (here) {
+      const mine = here.row;
+      const ref = { table: here.table, id: String(mine.id), title: titleOf(here.table, mine) };
       if (as === 'projects') projectIds.set(c.sourceId!, String(mine.id));
+      // It is not coming in, so there is nothing to import it as: an entry that is here moves from its own page.
+      const present = (reason: string, extra: Partial<ImportReviewRow> = {}) => push('present', { reason, include: false, toggle: false, suggestion: null, duplicateOf: ref, ...extra });
       if (mine.deleted_at) {
         // A career step has no restore. Every other type has one, which the review offers on the row.
-        const reason = as === 'career_steps' ? 'You deleted it here, so it is not brought in again.' : 'It was deleted here, so it is not brought in again. Restore brings it back.';
-        push('present', { reason, include: false, toggle: false, duplicateOf: ref, deleted: true }); continue;
+        present(as === 'career_steps' ? 'You deleted it here, so it is not brought in again.' : 'It was deleted here, so it is not brought in again. Restore brings it back.', { deleted: true });
+        continue;
       }
-      if (c.vantage) { push('present', { reason: 'Already in Vantage. An import never overwrites a record that is here.', include: false, toggle: false, duplicateOf: ref }); continue; }
+      if (here.table !== as) { present(`Already in Vantage, under ${TABLE_LABELS[here.table].many}. This row does not change it.`); continue; }
+      if (c.vantage) { present('Already in Vantage. An import never overwrites a record that is here.'); continue; }
       if (choice.include === false) { push('excluded', { reason: 'You left it out.', duplicateOf: ref }); continue; }
       // What the reader filled in for a new record (a course's type from its title) never overwrites what this one holds.
       const said = as === c.from && c.inferred?.length ? Object.fromEntries(Object.entries(record).filter(([k]) => !c.inferred!.includes(k))) : record;
@@ -584,17 +589,18 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
       const typed = withDutyType(ctx, record, place(ctx, scope, as, record, placementMode).unitId);
       if (typed.problem) { push('problem', { reason: typed.problem, fieldErrors: { duty_type: typed.problem }, include: false, toggle: false }); continue; }
     }
-    const before = c.sourceId ? importedBefore(ctx, user.id, as, c.sourceId) : null;
+    const before = c.sourceId ? importedBefore(ctx, user.id, as, c) : null;
     const fingerprint = as === 'activities' ? (c.fingerprint && as === c.from ? importedWorkFingerprint(user.id, c.fingerprint) : activityFingerprint(user.id, record as never)) : null;
     const key = as === 'activities' ? fingerprint! : contentKey(as, record);
     const twin = seenKeys.get(`${as}:${key}`);
-    const same = before ?? twins(as, key);
+    const same: { table?: ImportTable; id: string; title: string } | null = before ?? twins(as, key);
     if (twin || same) {
       if (as === 'projects' && same && c.sourceId) projectIds.set(c.sourceId, same.id);
-      const reason = twin ? `The same as ${twin} in this file.` : before ? `Imported before, on ${zonedDateOf(zoneOf(ctx, user), before.at)}.` : 'The same is already in Vantage.';
+      const reason = twin ? `The same as ${twin} in this file.`
+        : before ? `Imported before, on ${zonedDateOf(zoneOf(ctx, user), before.at)}.${before.table === as ? '' : ` It is under ${TABLE_LABELS[before.table].many} now.`}` : 'The same is already in Vantage.';
       // An activity the account already holds can never go in twice; another record type may, when its owner says so.
       if (as === 'activities' || twin || choice.include !== true) {
-        push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, duplicateOf: same ? { table: as, id: same.id, title: same.title } : null });
+        push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, duplicateOf: same ? { table: same.table ?? as, id: same.id, title: same.title } : null, ...(before && before.table !== as ? { suggestion: null } : {}) });
         continue;
       }
     }
@@ -702,11 +708,32 @@ function ownRecord(ctx: AppContext, table: ImportTable, id: string, userId: stri
   return unfinalized(asRecord) && !readsUnfinalized(userId, asRecord) ? null : row;
 }
 
-function importedBefore(ctx: AppContext, userId: string, table: ImportTable, sourceId: string): { id: string; title: string; at: string } | null {
-  const hits = ctx.db.prepare(`SELECT record_id, created_at AS at FROM record_import_origins WHERE user_id = ? AND record_table = ? AND source_id = ? AND action = 'created' ORDER BY created_at DESC`).all(userId, table, sourceId) as Array<{ record_id: string; at: string }>;
+/**
+ * The person's own record a row's id names: of the type the row goes in as, of the type the file has it under, or where
+ * it has moved since the file was made (ADR-0015).
+ */
+function recordHere(ctx: AppContext, from: ImportTable, as: ImportTable, id: string, userId: string): { table: ImportTable; row: Row } | null {
+  for (const table of new Set([as, from])) {
+    const row = ownRecord(ctx, table, id, userId);
+    if (row) return { table, row };
+  }
+  const moved = movedTo(ctx, from, id);
+  const row = moved && ownRecord(ctx, moved.table, moved.id, userId);
+  return row ? { table: moved.table, row } : null;
+}
+
+/**
+ * The live record an earlier import made of this row, wherever it has moved since. A Vantage export's row is found
+ * whatever type it was read as then; an id a spreadsheet gives is one sheet's own, so it is looked for under that type.
+ */
+function importedBefore(ctx: AppContext, userId: string, as: ImportTable, c: Candidate): { table: ImportTable; id: string; title: string; at: string } | null {
+  const types = c.vantage ? [...IMPORT_TABLES] : [as];
+  const hits = ctx.db.prepare(`SELECT record_table, record_id, created_at AS at FROM record_import_origins WHERE user_id = ? AND record_table IN (${types.map(() => '?').join(',')}) AND source_id = ? AND action = 'created' ORDER BY created_at DESC`)
+    .all(userId, ...types, c.sourceId) as Array<{ record_table: ImportTable; record_id: string; at: string }>;
   for (const h of hits) {
-    const live = ctx.db.prepare(`SELECT * FROM ${table} WHERE id = ? AND deleted_at IS NULL`).get(h.record_id) as Row | undefined;
-    if (live) return { id: h.record_id, title: titleOf(table, live), at: h.at };
+    const now: { table: ImportTable; id: string } = movedTo(ctx, h.record_table, h.record_id) ?? { table: h.record_table, id: h.record_id };
+    const live = ctx.db.prepare(`SELECT * FROM ${now.table} WHERE id = ? AND deleted_at IS NULL`).get(now.id) as Row | undefined;
+    if (live) return { ...now, title: titleOf(now.table, live), at: h.at };
   }
   return null;
 }
@@ -1308,10 +1335,13 @@ export function pruneStagedImports(ctx: AppContext): number {
   return ctx.db.prepare("UPDATE record_imports SET status = 'expired', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE status = 'staged' AND updated_at < ?").run(now(), cutoff).changes;
 }
 
-/** Where a record came from, for its page: when it was imported, and who the file says wrote it. */
+/** Where a record came from, for its page: when it was imported, and who the file says wrote it. It still did once it moved. */
 export function importedFrom(ctx: AppContext, table: string, id: string, viewerId: string): RecordImportOrigin | null {
-  const hit = ctx.db.prepare(`SELECT o.created_at AS at, o.author, o.user_id, i.filename FROM record_import_origins o JOIN record_imports i ON i.id = o.import_id
-    WHERE o.record_table = ? AND o.record_id = ? AND o.action = 'created' ORDER BY o.created_at DESC LIMIT 1`).get(table, id) as { at: string; author: string | null; user_id: string; filename: string | null } | undefined;
+  const origin = ctx.db.prepare(`SELECT o.created_at AS at, o.author, o.user_id, i.filename FROM record_import_origins o JOIN record_imports i ON i.id = o.import_id
+    WHERE o.record_table = ? AND o.record_id = ? AND o.action = 'created' ORDER BY o.created_at DESC LIMIT 1`);
+  const found = (at: { table: string; id: string }) => origin.get(at.table, at.id) as { at: string; author: string | null; user_id: string; filename: string | null } | undefined;
+  let hit = found({ table, id });
+  if (!hit) for (const was of earlierIds(ctx, table, id)) if ((hit = found(was))) break;
   if (!hit) return null;
   // The file's name is its importer's; anyone else who may read the record sees only that it was imported, and by whose word.
   return { at: hit.at, author: hit.author, filename: hit.user_id === viewerId ? hit.filename : null };

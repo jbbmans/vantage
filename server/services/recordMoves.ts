@@ -207,6 +207,27 @@ function lineageOf(ctx: AppContext, table: LineageTable, id: string): LineageRow
   return [...found.values()].sort((a, b) => b.at.localeCompare(a.at) || b.seq - a.seq);
 }
 
+/**
+ * Where the entry that once had this id is now, if it has moved since (ADR-0015): what its newest move or undo left it as,
+ * standing or in the bin.
+ */
+export function movedTo(ctx: AppContext, table: string, id: string): { table: LineageTable; id: string } | null {
+  const last = isLineageTable(table) ? lineageOf(ctx, table, id)[0] : undefined;
+  return last && (last.to_table !== table || last.to_id !== id) ? { table: last.to_table, id: last.to_id } : null;
+}
+
+/**
+ * The ids an entry had before its moves, newest first, for what is kept under the id it had then. None once a retention
+ * schedule has anonymized it: what a legal hold keeps of it from before is not read back.
+ */
+export function earlierIds(ctx: AppContext, table: string, id: string): Array<{ table: LineageTable; id: string }> {
+  const moves = isLineageTable(table) ? lineageOf(ctx, table, id) : [];
+  if (moves.some((l) => l.kept_for_hold_at)) return [];
+  const had = new Map(moves.flatMap((l) => [{ table: l.to_table, id: l.to_id }, { table: l.from_table, id: l.from_id }]).map((e) => [`${e.table}:${e.id}`, e]));
+  had.delete(`${table}:${id}`);
+  return [...had.values()];
+}
+
 /** Puts back the entry this one was moved from, exactly as it was, with the files and comments it has gathered since. */
 export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string): MoveUndone {
   const current = inLineage(table);

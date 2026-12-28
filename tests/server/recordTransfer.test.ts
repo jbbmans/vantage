@@ -794,6 +794,67 @@ test('an undone import leaves its files on the records it takes away, so a resto
   assert.deepEqual(await files(stays), []);
 });
 
+test('an entry moved to another record type since the file was made is not brought in again, and still says it was imported', async () => {
+  const marineIn = await app.register('movedsince');
+  await enroll(app, op.token, 'G8', marineIn.id);
+  const token = await login('movedsince');
+  const title = 'Received the Navy Achievement Medal at formation';
+  const entry = (await post(token, '/api/records/activities', { title, date: '2026-06-02' })).body;
+  assert.equal((await app.call('POST', `/api/records/activities/${entry.id}/attachments`, { token, raw: Buffer.from('%PDF-1.4\n% citation\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'citation.pdf' } })).status, 201);
+  const file = JSON.stringify((await get(token, '/api/me/export?format=json&sections=activities')).body);
+  const zip = (await app.call('GET', '/api/me/export?format=zip&sections=activities,attachments', { token, binary: true })).buffer!;
+  const review = async (as: string, data: string | Buffer = file) => {
+    const staged = await upload(as, data, data === file ? 'my-record.json' : 'my-record.zip');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    return staged.body;
+  };
+  const toAwards = async (as: string, id: string) => {
+    const res = await post(as, `/api/records/activities/${id}/move`, { to: 'awards' });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  const found = (r: { outcome: string; duplicateOf?: { table: string; id: string } | null }) => [r.outcome, r.duplicateOf?.table, r.duplicateOf?.id];
+
+  // While it is here as an activity it does not come in, so it is not offered as an award either: that would be a second copy.
+  const [plain] = (await review(token)).rows;
+  assert.deepEqual([plain.outcome, plain.suggestion], ['present', null]);
+
+  // Written here, exported, then moved to Awards: the file's row, or a sheet's row with its id, is the award already here.
+  const award = await toAwards(token, entry.id);
+  const [row] = (await review(token)).rows;
+  assert.deepEqual(found(row), ['present', 'awards', award], JSON.stringify(row));
+  assert.equal(row.reason, 'Already in Vantage, under Awards. This row does not change it.');
+  const sheet = await upload(token, `Vantage ID,Title,Date\n${entry.id},${title},2026-06-02\n`, 'activities.csv', 'text/csv');
+  assert.deepEqual(found(sheet.body.rows[0]), ['present', 'awards', award], JSON.stringify(sheet.body.rows[0]));
+
+  // Imported into an account that never held it, then moved: the export again finds it, its file goes on it where it is
+  // now, and its page still says where it came from.
+  const { token: elsewhere, id: otherId } = await app.register('movedthere');
+  const first = await review(elsewhere);
+  assert.equal((await commit(elsewhere, first.id, expected(first))).status, 200);
+  const moved = await toAwards(elsewhere, rows(otherId, 'activities')[0].id);
+  const again = await review(elsewhere, zip);
+  assert.deepEqual(found(again.rows[0]), ['duplicate', 'awards', moved], JSON.stringify(again.rows[0]));
+  assert.match(again.rows[0].reason, /^Imported before, on .*\. It is under Awards now\.$/);
+  assert.equal((await commit(elsewhere, again.id, expected(again))).body.results.attachments, 1);
+  assert.deepEqual((await get(elsewhere, `/api/records/awards/${moved}/attachments`)).body.attachments.map((f: { original_name: string }) => f.original_name), ['citation.pdf']);
+  assert.deepEqual([rows(otherId, 'activities').length, rows(otherId, 'awards').length], [0, 1], 'one record of it');
+  assert.equal((await get(elsewhere, `/api/records/awards/${moved}`)).body.imported?.filename, 'my-record.json');
+
+  // Read as an award the first time, the same file finds that award the next time.
+  const { token: third, id: thirdId } = await app.register('readasaward');
+  const asked = await review(third);
+  const chosen = await put(third, `/api/me/imports/${asked.id}`, { rows: { [asked.rows[0].ref]: { as: 'awards' } } });
+  assert.equal((await commit(third, asked.id, { rows: { [asked.rows[0].ref]: { as: 'awards' } }, ...expected(chosen.body) })).status, 200);
+  const [kept] = rows(thirdId, 'awards');
+  assert.deepEqual(found((await review(third)).rows[0]), ['duplicate', 'awards', kept.id]);
+
+  // Deleted since, it is still not brought in again: the review offers it back from where it is.
+  assert.equal((await app.call('DELETE', `/api/records/awards/${award}`, { token })).status, 200);
+  const [binned] = (await review(token)).rows;
+  assert.deepEqual([...found(binned), binned.deleted], ['present', 'awards', award, true], JSON.stringify(binned));
+});
+
 test('undoing an import closes the open requests on what it takes away, as a delete does, and a restore opens them again', async () => {
   const staged = await upload(marine.token, 'Title,Date,Visibility,Unit ID\nWalked the ULO listing with the comptroller,2026-07-09,unit,G8\n', 'shared log.csv', 'text/csv');
   assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));

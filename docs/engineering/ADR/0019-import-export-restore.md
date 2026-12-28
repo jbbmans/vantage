@@ -93,7 +93,9 @@ The export still holds only the exporter's own data: their records, and the name
    activities have a recycle bin on screen (a career step has no restore, and its row says so). A spreadsheet's Vantage
    ID updates the importer's own record and nobody else's. A record imported before, or the same thing already here (an
    activity by its fingerprint; the others by what they are called and when), or twice in one file, is held back; the
-   person may include any of them but an activity.
+   person may include any of them but an activity. An entry that has moved to another record type since the file was made
+   (ADR-0015), or that an earlier import read as another type, is found where it is now, says so, and is left as it is;
+   the files that came with it go on it there. A row that is already here is not offered as another type.
 6. **Preview and correct.** Each row shows what it is read as, where it goes and why. The person leaves rows out,
    corrects a field the review could not read, says what a row really is ("import as"), chooses who sees the records
    ("as the file says" or "only me"), how the profile is treated, and whether files come in. Each choice re-runs the
