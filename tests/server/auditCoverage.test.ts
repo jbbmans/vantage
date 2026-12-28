@@ -4,10 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Socket } from 'node:net';
+import Database from 'better-sqlite3';
 import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
 import { loadConfig } from '../../server/config.ts';
 import { createContext, startSchedulers } from '../../server/app.ts';
-import { anchorAuditChainIfChanged, auditHead, lastAuditAnchor, verifyAuditChain } from '../../server/services/audit.ts';
+import { anchorAuditChainIfChanged, audit, auditHead, lastAuditAnchor, verifyAuditChain } from '../../server/services/audit.ts';
 import { clearJobs, jobStatus, recordRelease } from '../../server/services/operations.ts';
 import { auditAppendOnlyTriggers, metaGet, metaSet, MIGRATION_CATALOG, SCHEMA_VERSION } from '../../server/db/index.ts';
 import { totpCode } from '../../server/auth/totp.ts';
@@ -180,6 +181,32 @@ const contextFor = (path: string, env: Record<string, string> = {}) => createCon
   VANTAGE_SECRET: 'test-secret-test-secret-test-secret-1234', ...env,
 } as NodeJS.ProcessEnv));
 const migrated = (ctx: AppContext) => ctx.db.prepare("SELECT entity_id, detail, category FROM audit_log WHERE action = 'schema_migrated' ORDER BY seq").all() as Array<{ entity_id: string; detail: string; category: string }>;
+
+test('an entry is written while another process writes to the database at the same moment', () => {
+  const file = scratch();
+  try {
+    const ctx = contextFor(file.path);
+    // A second connection, as an operator's script holds beside the server. It never waits: refused, it goes on.
+    const beside = new Database(file.path, { timeout: 0 });
+    const prepare = ctx.db.prepare;
+    let tried = 0;
+    ctx.db.prepare = ((sql: string) => {
+      const statement = prepare.call(ctx.db, sql);
+      if (!/FROM meta/.test(sql)) return statement;
+      return { get: (key: string) => {
+        const value = statement.get(key);
+        // The chain's head has been read and the entry is not yet written: the other process commits now if it can.
+        if (key === 'audit_head') { tried += 1; try { metaSet(beside, 'written_beside', String(tried)); } catch { /* it is this connection's turn */ } }
+        return value;
+      } };
+    }) as typeof ctx.db.prepare;
+    try { audit(ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'beside another writer' }); } finally { ctx.db.prepare = prepare; beside.close(); }
+    assert.ok(tried, 'the other process tried between the read and the write');
+    assert.equal((ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE detail = 'beside another writer'").get() as { n: number }).n, 1);
+    assert.equal(verifyAuditChain(ctx).ok, true);
+    ctx.db.close();
+  } finally { file.done(); }
+});
 
 test('a new database says which schema it was created at; each migration after is audited once, and restarts add nothing', () => {
   const file = scratch();
