@@ -777,12 +777,8 @@ test('the short view shows the note a document was handed over with, and a quest
   await context.close();
 });
 
-test('"Ask someone to check it" opens ready to name who, and the person named has the request once it moves', async ({ page, browser }) => {
-  const context = await browser.newContext();
-  const checker = await context.newPage();
-  const name = unique('checker');
-  await registerAs(checker, name);
-  await joinUnit(page.request, checker.request);
+/** A feeder reject held by whoever is signed in on the page, every step recorded, so what is left is for someone to check it. */
+async function readyToCheck(page: Page) {
   const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic reject to close', reference: unique('ASK-') } });
   const { id } = await made.json();
   const verified = (step: string, check: string) => entry({ kind: 'verification', step, check, result: 'verified', reference: 'SYN-1' });
@@ -798,6 +794,16 @@ test('"Ask someone to check it" opens ready to name who, and the person named ha
     const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
     expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
   }
+  return id as string;
+}
+
+test('"Ask someone to check it" opens ready to name who, and the person named has the request once it moves', async ({ page, browser }) => {
+  const context = await browser.newContext();
+  const checker = await context.newPage();
+  const name = unique('checker');
+  await registerAs(checker, name);
+  await joinUnit(page.request, checker.request);
+  const id = await readyToCheck(page);
   await page.goto(`/work/items/${id}`);
   await page.getByRole('button', { name: 'Ask someone to check it' }).click();
   const dialog = page.getByRole('dialog', { name: 'Move to verification required' });
@@ -819,6 +825,61 @@ test('"Ask someone to check it" opens ready to name who, and the person named ha
   await expect(page.getByRole('status').filter({ hasText: 'is asked to verify it.' })).toBeVisible();
   const { asked_of_you: asked } = await (await checker.request.get('/api/me/requests')).json();
   expect(asked.map((r: { record_id: string; body: string }) => [r.record_id, r.body])).toEqual([[id, 'The posted transaction, please.']]);
+  await context.close();
+});
+
+test('a request that was not sent once the document moved keeps its note, and only the request goes again', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const context = await browser.newContext();
+  const checker = await context.newPage();
+  const name = unique('checker');
+  await registerAs(checker, name);
+  await joinUnit(page.request, checker.request);
+  const moved = page.getByRole('dialog', { name: 'Ask someone to verify it' });
+  const moveAndAsk = async (note: string) => {
+    const id = await readyToCheck(page);
+    await page.goto(`/work/items/${id}`);
+    await page.getByRole('button', { name: 'Ask someone to check it' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Move to verification required' });
+    await dialog.getByRole('combobox', { name: 'Ask whom' }).fill(name);
+    await dialog.getByRole('option', { name: new RegExp(name, 'i') }).click();
+    await dialog.getByLabel('What should they check').fill(note);
+    await dialog.getByRole('button', { name: 'Move it' }).click();
+    // The document has moved: only the request is left, with what was typed.
+    await expect(moved).toContainText('It has moved to verification required.');
+    await expect(moved.getByLabel('What should they check')).toHaveValue(note);
+    await expect(moved.getByLabel('Reason')).toHaveCount(0);
+    return id;
+  };
+  const asked = async (id: string) => ((await (await checker.request.get('/api/me/requests')).json()).asked_of_you as Array<{ record_id: string; body: string }>)
+    .filter((r) => r.record_id === id).map((r) => r.body);
+  const moves = async (id: string) => ((await (await page.request.get(`/api/work/items/${id}`)).json()).case.events as Array<{ kind: string; body: { to?: string } }>)
+    .filter((e) => e.body.to === 'verification_required').length;
+  const unavailable = (route: Route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The service is not available.' }) });
+
+  // Refused outright: nobody was asked, and the next press asks them once.
+  await page.route('**/api/work/items/*/requests', unavailable, { times: 1 });
+  const first = await moveAndAsk('The posted transaction, please.');
+  expect(await asked(first)).toEqual([]);
+  await moved.getByRole('button', { name: 'Ask for review' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'is asked to verify it.' })).toBeVisible();
+  await expect(moved).toHaveCount(0);
+  expect([await asked(first), await moves(first)]).toEqual([['The posted transaction, please.'], 1]);
+
+  // Sent, and the answer lost on the way back: the next press finds them asked already, and asks nobody twice.
+  await page.route('**/api/work/items/*/requests', async (route) => { await route.fetch(); await route.abort(); }, { times: 1 });
+  const second = await moveAndAsk('The closing balance, please.');
+  await moved.getByRole('button', { name: 'Ask for review' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'is asked to verify it.' })).toBeVisible();
+  await expect(moved).toHaveCount(0);
+  expect([await asked(second), await moves(second)]).toEqual([['The closing balance, please.'], 1]);
+
+  // Closed without asking: the page behind shows the document where it now stands.
+  await page.route('**/api/work/items/*/requests', unavailable, { times: 1 });
+  await moveAndAsk('Never sent.');
+  await moved.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(moved).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask someone to check it' })).toHaveCount(0);
   await context.close();
 });
 
