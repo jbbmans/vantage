@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useId, useReducer, useState } from 'react';
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, LogOut, Moon, ShieldCheck, Sun, type LucideIcon } from 'lucide-react';
 import Logo from '@/components/Logo';
@@ -78,8 +78,12 @@ export function ConsoleFrame({ basename, documentTitle, loaderLabel, variant, ad
   );
 }
 
+/** The sign-in page's own addresses. Signing in there, or coming back to one, opens the console's first page, as in the app. */
+const SIGN_IN_ADDRESS = /^\/(login|register|reset|setup)\/?$/;
+
 function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }: Omit<Parameters<typeof ConsoleFrame>[0], 'basename'>) {
   const qc = useQueryClient();
+  const location = useLocation();
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const identity = useIdentity();
   const signedOut = !hasSession() || statusOf(identity.error) === 401;
@@ -124,6 +128,7 @@ function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }:
       </div>
     );
   }
+  if (SIGN_IN_ADDRESS.test(location.pathname)) return <Navigate to="/" replace />;
   return <>{children(identity.data)}</>;
 }
 

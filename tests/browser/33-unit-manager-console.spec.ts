@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The Unit Manager console's structure and configuration pages (ADR-0012): each opens and reads cleanly to
@@ -395,4 +395,17 @@ test('“Why can they?” names each permission as the page that makes roles doe
   const why = page.getByRole('dialog');
   await expect(why.getByRole('listitem').filter({ hasText: 'Leadership' }).first()).toContainText('Full unit authority');
   await expect(why).not.toContainText('Everything');
+});
+
+test('signing in at a console’s own sign-in address opens its first page', async ({ page }) => {
+  for (const [path, heading, address] of [['/console/login', 'G-8 Comptroller', /\/console\/G8$/], ['/admin/login', 'The service', /\/admin\/?$/]] as const) {
+    await page.goto('about:blank');
+    await logout(page);
+    await page.goto(path);
+    await page.getByLabel('Username', { exact: true }).fill(OPERATOR.username);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+    await expect(page).toHaveURL(address);
+  }
 });
