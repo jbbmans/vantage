@@ -60,10 +60,16 @@ export function mayEditRecord(ctx: AppContext, scope: Scope, userId: string, row
   return !(counselorWritten(row) && row.stage && row.counselor_id === userId) || stillCounsels(ctx, scope, userId, row);
 }
 
-/** Why the generic record routes refuse to change a record, or null: a counselor who moved on is told why. */
+/**
+ * Why the generic record routes refuse to change a record, or null: a counselor who moved on is told why, and one whose
+ * form was open while the counseling became final is told what still changes it.
+ */
 export function editRefusal(ctx: AppContext, scope: Scope, userId: string, row: RecordRow, verb: 'edit' | 'delete' | 'restore'): HttpError | null {
   if (mayEditRecord(ctx, scope, userId, row)) return null;
   if (canEdit(scope, userId, row)) return forbidden(`Only its counselor, who still counsels this Marine, may ${verb} a counseling draft.`, 'counseling_counselor_only');
+  if (verb === 'edit' && row.counselor_id === userId && optionsFor(ctx, scope, userId, row as CounselingRow).amend) {
+    return forbidden('This counseling is final. Amend it to change what it says.', 'counseling_final');
+  }
   if (verb === 'edit') return forbidden(row.frozen_at ? 'That record is frozen because the author left the unit.' : 'That record is not yours to edit.');
   return forbidden(`That record is not yours to ${verb}.`);
 }

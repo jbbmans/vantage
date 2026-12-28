@@ -486,6 +486,25 @@ test('an amendment keeps what it replaced, why and by whom; the Marine acknowled
   }
 });
 
+test('a counselor who saves over a counseling they finalized in another tab is told to amend it', async () => {
+  const draft = await written();
+  const path = `/api/records/counselings/${draft.id}`;
+  await finalize(draft);
+  const kept = stored(draft.id);
+  const late = await put(lopez.token, path, { version: draft.version, summary: 'Typed in the other tab.' });
+  assert.equal(late.status, 403, JSON.stringify(late.body));
+  assert.equal(late.body.code, 'counseling_final');
+  assert.equal(late.body.error, 'This counseling is final. Amend it to change what it says.');
+  // Nobody else hears it: a records manager, a reader and the Marine did not write it, and it was never theirs to edit.
+  for (const who of [reyes, nguyen, diaz]) {
+    const other = await put(who.token, path, { version: draft.version, summary: 'Rewritten.' });
+    assert.equal(other.status, 403);
+    assert.equal(other.body.code, 'forbidden');
+    assert.equal(other.body.error, 'That record is not yours to edit.');
+  }
+  assert.deepEqual(stored(draft.id), kept, 'and nothing changed');
+});
+
 test('a counselor who no longer counsels the Marine reads what they wrote but no longer moves it', async () => {
   const draft = await written();
   const final = await finalize(await written());
@@ -500,6 +519,8 @@ test('a counselor who no longer counsels the Marine reads what they wrote but no
     const read = await get(lopez.token, `/api/records/counselings/${final.id}`);
     assert.equal(read.status, 200, 'its counselor still reads it');
     assert.equal(read.body.workflow.amend, false);
+    const edit = await put(lopez.token, `/api/records/counselings/${final.id}`, { version: final.version, summary: 'Late correction.' });
+    assert.deepEqual([edit.status, edit.body.code], [403, 'forbidden'], 'nor told to amend what they may not');
     assert.equal((await post(lopez.token, `/api/records/counselings/${final.id}/amend`, { version: final.version, summary: 'Late correction.', reason: 'x' })).status, 403);
     assert.equal((await post(lopez.token, `/api/records/counselings/${draft.id}/share`, { version: draft.version })).status, 403);
     assert.equal((await post(lopez.token, `/api/records/counselings/${draft.id}/finalize`, { version: draft.version })).status, 403);
