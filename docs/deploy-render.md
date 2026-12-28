@@ -134,7 +134,7 @@ SQLite on the Render disk handles this workload comfortably. The app refuses new
 
 ## Upgrades
 
-Push to `main`. Schema migrations run automatically at boot inside a transaction. Take a backup first from **Vantage Administrator console → Backup and restore** when a release note says so. The organizations migration (`015_organizations`) runs once on the first boot of this release: each top-level unit becomes an organization, former operators become Lead Vantage Administrators, and each organization's Lead Unit Manager is its top unit's leader.
+Push to `main`. Schema migrations run automatically at boot inside a transaction. When a release note says to take a backup first, open the `vantage` service → **Shell** and run, in `/app`, `node scripts/backup.ts /data/vantage-$(date +%F).db`: the copy goes on the disk, since the rest of the host is replaced at each release, and is checked and recorded. **Vantage Administrator console → Database → Backups and drills** then shows it. Move it off the host as the data's classification allows and delete it from the disk with its `.sha256` once the release is confirmed. The organizations migration (`015_organizations`) runs once on the first boot of this release: each top-level unit becomes an organization, former operators become Lead Vantage Administrators, and each organization's Lead Unit Manager is its top unit's leader.
 
 ## If Render goes away
 

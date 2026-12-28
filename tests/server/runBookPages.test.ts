@@ -31,3 +31,13 @@ test('the run books find backups, migrations and access requests on the console 
   const said = operations.indexOf('These copies are for undoing an upgrade');
   assert.ok(said > operations.indexOf('`VANTAGE_UPGRADE_COPIES_KEPT`') && said < operations.indexOf('### Scheduled backups'));
 });
+
+test('the Render page takes the backup before a release in the service\u2019s Shell, where one can be taken', () => {
+  const render = read('docs/deploy-render.md');
+  const upgrades = render.slice(render.indexOf('\n## Upgrades\n'), render.indexOf('\n## If Render goes away'));
+  // Browser downloads are off unless set, and the blueprint does not set them: Backup and restore cannot take one there.
+  assert.ok(!read('render.yaml').includes('VANTAGE_BROWSER_BACKUPS'));
+  assert.doesNotMatch(upgrades, /Take a backup first from/);
+  assert.match(upgrades, /\*\*Shell\*\*/);
+  assert.match(upgrades, /`node scripts\/backup\.ts \/data\/[^`]+\.db`/, 'onto the disk: the rest of the host is lost at the next release');
+});
