@@ -179,6 +179,38 @@ test('the command’s SOP and official policy reach the diagnosis, ranked above 
   await expect(page.locator('#diagnosis')).not.toContainText(policy.text);
 });
 
+test('retiring guidance shows it is working, takes no second press, and keeps the reason when it is refused', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const citation = `G-8 SOP 7300.3 (${unique('RT')})`;
+  await page.goto('/console/case-guidance');
+  await confirmSudoIfAsked(page);
+  await ok(await page.request.post('/api/orgs/G8/case-guidance', { headers: H, data: { authority: 'approved_local_sop', issue: 'any', section: 'verification', text: 'Read the balance again after the correction posts.', citation, approved_by: 'Comptroller, G-8' } }));
+  await page.reload();
+  await page.getByRole('button', { name: `Retire ${citation}` }).click();
+  const dialog = page.getByRole('dialog', { name: 'Retire this guidance' });
+  const why = dialog.getByLabel('Why');
+  const retire = dialog.getByRole('button', { name: 'Retire it' });
+  await why.fill('Superseded');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/orgs/G8/case-guidance/*/retire', async (route) => {
+    sent += 1; await held;
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The service is being updated.' }) });
+  });
+  await retire.click();
+  await expect(retire).toHaveAttribute('aria-busy', 'true');
+  await retire.click({ force: true });
+  release();
+  await expect(page.getByText('The service is being updated.')).toBeVisible();
+  expect(sent, 'the second press sends nothing').toBe(1);
+  await expect(why, 'a refusal keeps the reason').toHaveValue('Superseded');
+  await page.unroute('**/api/orgs/G8/case-guidance/*/retire');
+  await retire.click();
+  await toast(page, 'Retired. It is kept with your reason.');
+  await expect(dialog).toBeHidden();
+});
+
 test('a leader who did not resolve a verified case validates it as an example, the next case is offered it, and it is withdrawn', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await loginAs(page, OPERATOR.username);

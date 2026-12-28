@@ -156,7 +156,7 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
         <p className="flex items-center gap-2 text-sm font-medium text-ink"><BadgeCheck className="h-4 w-4 text-good" aria-hidden />A validated example for the next document like it</p>
         <GuidanceList entries={[example.current]} label="This document as an example" empty="" onRetire={example.may_withdraw ? setWithdrawing : undefined} retireLabel="Withdraw" />
         <RetireDialog entry={withdrawing} title="Withdraw this example" action="Withdraw it" onClose={() => setWithdrawing(null)}
-          onRetire={async (reason) => { if (await run(() => api.withdrawCaseExample(itemId, reason), 'Example withdrawn. It is kept with your reason.')) setWithdrawing(null); }} />
+          onRetire={(reason) => run(() => api.withdrawCaseExample(itemId, reason), 'Example withdrawn. It is kept with your reason.')} />
       </div>
     );
   }

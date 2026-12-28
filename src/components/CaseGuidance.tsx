@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Save } from 'lucide-react';
 import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
+import { usePending } from '@/lib/useAct';
 import { formatStamp } from '@/lib/utils';
 import { GUIDANCE_SECTIONS, ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
@@ -132,13 +133,16 @@ export function GuidanceDialog({ draft, setDraft, authorities, saving, onSave }:
 }
 
 /** Ask for the reason an entry is retired, which is kept with it. */
-export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRetire }: { entry: GuidanceRecord | null; title: string; action?: string; onClose: () => void; onRetire: (reason: string) => void }) {
+export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRetire }: { entry: GuidanceRecord | null; title: string; action?: string; onClose: () => void; onRetire: (reason: string) => Promise<boolean> }) {
   const [reason, setReason] = useState('');
+  const [during, retiring] = usePending();
   const close = () => { setReason(''); onClose(); };
+  // It closes once the entry is retired. Refused, it stays with the reason as typed.
+  const retire = async () => { if (await during(() => onRetire(reason.trim()))) close(); };
   return (
     <Dialog open={Boolean(entry)} onOpenChange={(o) => { if (!o) close(); }} size="sm" title={title}
       description="It stops being given to documents. It is kept, with your reason, who retired it and when."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" disabled={!reason.trim()} onClick={() => { onRetire(reason.trim()); setReason(''); }}>{action}</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" loading={retiring} disabled={!reason.trim()} onClick={retire}>{action}</Button></>}>
       {entry && (
         <div className="space-y-3">
           <p className="text-sm text-ink-2">{entry.text}</p>

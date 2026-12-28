@@ -47,7 +47,7 @@ export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
       <GuidanceDialog draft={draft} setDraft={setDraft} authorities={ENTERPRISE_GUIDANCE_AUTHORITIES} saving={sending}
         onSave={async (d) => { if (await during(() => act(d.supersedes_id ? 'New wording on file. The old one is retired and kept.' : 'Guidance on file.', () => api.platformAddCaseGuidance(bodyOf(d))))) setDraft(null); }} />
       <RetireDialog entry={retiring} title="Retire this guidance" onClose={() => setRetiring(null)}
-        onRetire={async (reason) => { if (retiring && await act('Retired. It is kept with your reason.', () => api.platformRetireCaseGuidance(retiring.id, reason))) setRetiring(null); }} />
+        onRetire={async (reason) => Boolean(retiring && await act('Retired. It is kept with your reason.', () => api.platformRetireCaseGuidance(retiring.id, reason)))} />
     </div>
   );
 }

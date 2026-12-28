@@ -41,9 +41,9 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
     if (r) setDraft(null);
   };
   const retire = async (reason: string) => {
-    if (!retiring) return;
+    if (!retiring) return false;
     const r = await act(retiring.authority === 'historical_case' ? 'Example withdrawn.' : 'Retired. It is kept with your reason.', () => api.orgRetireCaseGuidance(org.id, retiring.id, reason), refresh);
-    if (r) setRetiring(null);
+    return Boolean(r);
   };
   return (
     <div className="space-y-5">
