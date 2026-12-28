@@ -171,7 +171,7 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, restore, unrestore
                       <Button size="xs" variant="soft" disabled={disabled} onClick={() => choose(r.ref, { as: r.suggestion!.to })}>Import as {one(r.suggestion.to)}</Button></p>
                   )}
                 </div>
-                <span className="flex shrink-0 items-center gap-2"><Badge tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</Badge>{r.deleted && r.as !== 'career_steps' && <Button size="xs" variant="soft" disabled={disabled} aria-label={`Restore ${r.title || 'this record'}`} onClick={() => restore(r)}>Restore</Button>}{canChoose && <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => setOpenRow(expanded ? null : r.ref)}>{r.outcome === 'problem' ? 'Fix' : 'Change'}</Button>}</span>
+                <span className="flex shrink-0 items-center gap-2"><Badge tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</Badge>{r.deleted && r.duplicateOf?.table !== 'career_steps' && <Button size="xs" variant="soft" disabled={disabled} aria-label={`Restore ${r.title || 'this record'}`} onClick={() => restore(r)}>Restore</Button>}{canChoose && <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => setOpenRow(expanded ? null : r.ref)}>{r.outcome === 'problem' ? 'Fix' : 'Change'}</Button>}</span>
               </div>
               {expanded && canChoose && <RowEditor row={r} disabled={disabled} onApply={(c) => { choose(r.ref, c); setOpenRow(null); }} />}
             </li>

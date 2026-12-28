@@ -299,7 +299,12 @@ test('a record deleted here is flagged in the review with a way back that its ty
   assert.deepEqual([held.outcome, held.include, held.toggle], ['present', false, false], JSON.stringify(held));
   assert.doesNotMatch(held.reason, /recycle bin/, 'only activities have one on screen');
   assert.equal(held.deleted, true);
-  assert.equal(row(staged.body, step.id).reason, 'You deleted it here, so it is not brought in again.');
+  const gone = row(staged.body, step.id);
+  assert.equal(gone.reason, 'You deleted it here, so it is not brought in again.');
+  // Whatever it is asked to come in as: what has no way back is the step that is here.
+  const asked = await put(marine.token, `/api/me/imports/${staged.body.id}`, { rows: { [gone.ref]: { as: 'trainings' } } });
+  assert.equal(row(asked.body, step.id).reason, 'You deleted it here, so it is not brought in again.');
+  await put(marine.token, `/api/me/imports/${staged.body.id}`, {});
   assert.deepEqual(staged.body.attachments.problems, [], 'its file is not aimed at a deleted record');
 
   // Restored, it reads as any record already here.
@@ -853,6 +858,51 @@ test('an entry moved to another record type since the file was made is not broug
   assert.equal((await app.call('DELETE', `/api/records/awards/${award}`, { token })).status, 200);
   const [binned] = (await review(token)).rows;
   assert.deepEqual([...found(binned), binned.deleted], ['present', 'awards', award, true], JSON.stringify(binned));
+});
+
+test('a row that is already an activity here is offered as nothing else, and a project that came in as a task holds nothing up', async () => {
+  const marineIn = await app.register('sheettwice');
+  await enroll(app, op.token, 'G8', marineIn.id);
+  const token = await login('sheettwice');
+  const title = 'Received the Navy Achievement Medal at formation';
+  const review = async (data: string, name: string, type = 'text/csv') => {
+    const staged = await upload(token, data, name, type);
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    return staged.body;
+  };
+
+  // The same sheet twice, and the same row twice in one sheet: read as an award it would be a second record of one thing.
+  const sheet = `Title,Date\n${title},2026-06-02\n${title},2026-06-02\n`;
+  const first = await review(sheet, 'activities.csv');
+  assert.deepEqual(first.rows.map((r: { outcome: string; suggestion: { to: string } | null }) => [r.outcome, r.suggestion?.to ?? null]), [['new', 'awards'], ['duplicate', null]]);
+  assert.equal((await commit(token, first.id, expected(first))).status, 200);
+  const again = await review(sheet, 'activities.csv');
+  assert.deepEqual(again.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['duplicate', null], ['duplicate', null]]);
+
+  // A row that corrects an activity by its Vantage ID corrects it: read as an award it would change nothing.
+  const id = rows(marineIn.id, 'activities')[0].id as string;
+  const fix = await review(`Vantage ID,Title,Date,Result\n${id},${title},2026-06-02,Presented by the G-8\n`, 'activities.csv');
+  assert.deepEqual(fix.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['update', null]]);
+
+  // A project the person brought in as a task, or has deleted since, is no project here, so what a later export files
+  // under it comes in without one instead of being refused.
+  const author = await app.register('projectowner');
+  const project = (await post(author.token, '/api/records/projects', { name: 'Close out FY25' })).body;
+  const exported = async () => JSON.stringify((await get(author.token, '/api/me/export?format=json&sections=projects,activities')).body);
+  const before = await exported();
+  assert.equal((await post(author.token, '/api/records/activities', { title: 'Reconciled 14 ULOs', date: '2026-06-03', project_id: project.id })).status, 201);
+  const after = await exported();
+  for (const [name, as] of [['projecttask', 'tasks'], ['projectgone', 'projects']] as const) {
+    const reader = await app.register(name);
+    const asked = (await upload(reader.token, before, 'my-record.json')).body;
+    const chosen = { rows: { [asked.rows[0].ref]: { as } } };
+    const planned = await put(reader.token, `/api/me/imports/${asked.id}`, chosen);
+    assert.equal((await commit(reader.token, asked.id, { ...chosen, ...expected(planned.body) })).status, 200);
+    if (as === 'projects') assert.equal((await app.call('DELETE', `/api/records/projects/${rows(reader.id, 'projects')[0].id}`, { token: reader.token })).status, 200);
+    const later = (await upload(reader.token, after, 'my-record.json')).body;
+    const entry = later.rows.find((r: { from: string }) => r.from === 'activities');
+    assert.deepEqual([entry.outcome, entry.reason], ['new', null], `${name}: ${JSON.stringify(later.rows)}`);
+  }
 });
 
 test('undoing an import closes the open requests on what it takes away, as a delete does, and a restore opens them again', async () => {

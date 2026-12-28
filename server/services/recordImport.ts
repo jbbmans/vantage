@@ -549,12 +549,14 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     if (here) {
       const mine = here.row;
       const ref = { table: here.table, id: String(mine.id), title: titleOf(here.table, mine) };
-      if (as === 'projects') projectIds.set(c.sourceId!, String(mine.id));
-      // It is not coming in, so there is nothing to import it as: an entry that is here moves from its own page.
-      const present = (reason: string, extra: Partial<ImportReviewRow> = {}) => push('present', { reason, include: false, toggle: false, suggestion: null, duplicateOf: ref, ...extra });
+      // Only a live project takes what the file holds under it. Under one deleted here it comes in without a project.
+      if (here.table === 'projects' && !mine.deleted_at) projectIds.set(c.sourceId!, String(mine.id));
+      // What is here is not coming in, so there is nothing to import it as: an entry moves from its own page.
+      base.suggestion = null;
+      const present = (reason: string, extra: Partial<ImportReviewRow> = {}) => push('present', { reason, include: false, toggle: false, duplicateOf: ref, ...extra });
       if (mine.deleted_at) {
         // A career step has no restore. Every other type has one, which the review offers on the row.
-        present(as === 'career_steps' ? 'You deleted it here, so it is not brought in again.' : 'It was deleted here, so it is not brought in again. Restore brings it back.', { deleted: true });
+        present(here.table === 'career_steps' ? 'You deleted it here, so it is not brought in again.' : 'It was deleted here, so it is not brought in again. Restore brings it back.', { deleted: true });
         continue;
       }
       if (here.table !== as) { present(`Already in Vantage, under ${TABLE_LABELS[here.table].many}. This row does not change it.`); continue; }
@@ -595,12 +597,14 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     const twin = seenKeys.get(`${as}:${key}`);
     const same: { table?: ImportTable; id: string; title: string } | null = before ?? twins(as, key);
     if (twin || same) {
-      if (as === 'projects' && same && c.sourceId) projectIds.set(c.sourceId, same.id);
+      // An earlier import may have read the project as something else: then there is no project here to file under.
+      if (same && c.sourceId && (same.table ?? as) === 'projects') projectIds.set(c.sourceId, same.id);
       const reason = twin ? `The same as ${twin} in this file.`
         : before ? `Imported before, on ${zonedDateOf(zoneOf(ctx, user), before.at)}.${before.table === as ? '' : ` It is under ${TABLE_LABELS[before.table].many} now.`}` : 'The same is already in Vantage.';
       // An activity the account already holds can never go in twice; another record type may, when its owner says so.
+      // Nor is it offered as another type, which would be that second copy.
       if (as === 'activities' || twin || choice.include !== true) {
-        push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, duplicateOf: same ? { table: same.table ?? as, id: same.id, title: same.title } : null, ...(before && before.table !== as ? { suggestion: null } : {}) });
+        push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, suggestion: null, duplicateOf: same ? { table: same.table ?? as, id: same.id, title: same.title } : null });
         continue;
       }
     }
