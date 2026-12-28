@@ -86,6 +86,9 @@ test('the Render page restores into a new file, since its Shell goes when the se
   for (const [i, step] of order.entries()) assert.ok(at[i] > (i ? at[i - 1] : -1), `${step} comes after ${order[i - 1] ?? 'nothing'}`);
   assert.match(restore, /Everything saved since the backup is lost/);
   assert.match(restore, /Rehearse this on a throwaway service first/);
+  // A lineage file named in the settings is still written by the running service, so the restored database needs its own.
+  assert.match(restore, /If `VANTAGE_LINEAGE_FILE` is set, .* give the restored database a new one/);
+  assert.ok(restore.indexOf('VANTAGE_LINEAGE_FILE') < at[4], 'said before the settings are changed over');
   assert.ok(read('docs/operations.md').includes('(deploy-render.md#restoring-a-backup)'));
 });
 
