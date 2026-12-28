@@ -116,15 +116,16 @@ export const DIAGNOSIS: ManualChapter = {
           steps: [
             { text: 'Open **Work → Queue** and select **Import work**. Dropping the file anywhere on the queue opens the same window with the file already being read.' },
             { text: 'Under **Who is this work for**, choose the unit, or **Just me** to keep it to yourself. Then select **Choose a file, or drop one here** and pick the spreadsheet.' },
-            { text: 'A file with one sheet, its headings on row 1, and columns Vantage knows as the identifier and as what the work is goes straight to **Here is exactly what will happen**. A note there says how the sheet was read and who the work is for. If that is right, go to the last two steps. If not, select **Change how it is read** or **Change who it is for**.' },
+            { text: 'A file with one sheet, its headings on row 1, and columns Vantage knows as the identifier and as what the work is goes straight to **Here is exactly what will happen**. A note there says how the sheet was read and who the work is for. If that is right, go to the last three steps. If not, select **Change how it is read** or **Change who it is for**.' },
             { text: 'For any other file, choose the **Sheet** and its **Heading row**, the row that names the columns, then select **Next**.' },
             { text: 'Under **Which column identifies each row**, choose the column, such as the document number, and a **Second identifying column** if one is not enough.' },
             { text: 'Say what each other column holds, such as **Obligation amount**, **Paid (disbursed) amount** or **Due date**. Anything you do not map is still kept with the row.' },
             { text: 'Under **Put new rows under a procedure**, choose a procedure, **Choose per row from its figures and text**, or none. Then select **Preview**.' },
             { text: 'Read **Here is exactly what will happen**, including **Rows to check**, then select the **Import** button, which counts the rows.' },
+            { text: 'Under **Imported**, read **Rows to check** again if it is there: it lists the rows Vantage skipped and the fields it left blank, each with its reason. Note the rows to fix now, because nothing else in Vantage shows the list once the window closes.' },
             { text: 'Select **Open the queue**.' },
           ],
-          result: 'The new documents are in the queue, each opening with its full diagnosis. Rows already imported are updated or left unchanged, never duplicated, and rows Vantage refused are listed with the reason.',
+          result: 'The new documents are in the queue, each opening with its full diagnosis. Rows already imported are updated or left unchanged, never duplicated, and rows Vantage skipped are listed with the reason, before the import and again under **Imported**.',
           mistakes: [
             'Importing for the wrong unit. A file imported for one unit and again for another makes two sets of documents.',
             'Letting a spreadsheet program reformat document numbers. Format the column as text before saving, then export the file again.',
@@ -132,7 +133,7 @@ export const DIAGNOSIS: ManualChapter = {
           troubleshooting: [
             { problem: 'Rows are refused because their identifiers were damaged.', fix: 'The spreadsheet stored them in scientific notation, rounded them, or replaced them with an error. Fix the column in the source, export again and reimport.' },
             { problem: 'The sheet says it is larger than Vantage reads in one pass.', fix: 'Only the first rows are shown and imported. Split the sheet and import the rest as a second file.' },
-            { problem: 'A due date or an amount came in blank.', fix: 'It was written in a way that could mean more than one thing, and **Rows to check** said so before the import. A date of numbers is read month first (12/30/2026). A date is also read as 2026-12-30, 30-Dec-2026 or December 30, 2026, and a date written day first (30/12/2026) is not turned round. An amount is read as 1,234.56, with a minus before or after it, in parentheses, or marked as a credit or a debit after it. An amount with a third decimal place, or with commas anywhere but between thousands, is left blank and never rounded or guessed. Commitment, obligation, delivered and paid figures are read the same way. Fix the column in the source and import the file again: the rows update in place.' },
+            { problem: 'A due date or an amount came in blank.', fix: 'It was written in a way that could mean more than one thing, and **Rows to check** said so before the import and again under **Imported**. A date of numbers is read month first (12/30/2026). A date is also read as 2026-12-30, 30-Dec-2026 or December 30, 2026, and a date written day first (30/12/2026) is not turned round. An amount is read as 1,234.56, with a minus before or after it, in parentheses, or marked as a credit or a debit after it. An amount with a third decimal place, or with commas anywhere but between thousands, is left blank and never rounded or guessed. Commitment, obligation, delivered and paid figures are read the same way. Fix the column in the source and import the file again: the rows update in place.' },
             { problem: 'The sheet’s total row is listed under Rows to check.', fix: 'A row whose identifier says Total is the sheet’s own total, not a line to work, so it is not imported.' },
           ],
           permissions: 'Everyone, for their own work. Importing for a unit takes Post tasks and projects there.',

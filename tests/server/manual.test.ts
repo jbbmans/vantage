@@ -140,6 +140,21 @@ test('loading the personnel feed names what is on its page, and says who an extr
   assert.deepEqual(told.filter((text) => /tick/i.test(text)), []);
 });
 
+test('importing work says the rows to check are listed again after the import, on the step that shows them', () => {
+  const read = (file: string) => readFileSync(join(PROJECT_ROOT, 'src/components', file), 'utf8');
+  // The last step draws the same list as the preview, and nothing shows it once the window closes.
+  assert.match(read('importWizard/DoneStep.tsx'), /<RowsToCheck /);
+  assert.match(read('importWizard/RowsToCheck.tsx'), />Rows to check</);
+  const done = /done: '([^']+)'/.exec(read('ImportWizard.tsx'))![1];
+  const { steps, troubleshooting } = workflowsOf().find(({ workflow }) => workflow.id === 'import-work')!.workflow;
+  const imports = steps.findIndex((s) => s.text.includes('select the **Import** button'));
+  assert.ok(imports >= 0);
+  const after = steps.slice(imports + 1).map((s) => s.text);
+  assert.ok(after.some((t) => t.includes(`**${done}**`) && t.includes('**Rows to check**')), after.join(' '));
+  const blank = troubleshooting.find((t) => t.problem.includes('came in blank'))!;
+  assert.ok(blank.fix.includes(`**${done}**`), 'and so does the row about a value that came in blank');
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
