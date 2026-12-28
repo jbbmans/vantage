@@ -232,6 +232,27 @@ test('on a phone the import review fits and reads cleanly', async ({ page }) => 
   await expect(dialog).toBeHidden();
 });
 
+test('the files an import leaves out can be read to the end from the keyboard, and the list says how many more there are', async ({ page }) => {
+  await registerAs(page, unique('filesout'));
+  // The review as the server gives it, with sixty files it could not take.
+  await page.route('**/api/me/imports', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const res = await route.fetch();
+    const body = await res.json();
+    body.attachments.problems = Array.from({ length: 60 }, (_, i) => ({ name: `certificate-${i + 1}.pdf`, reason: 'No record in this file holds it.' }));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'my records.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook() });
+  await expect(dialog.getByRole('heading', { name: '60 files stay out' })).toBeVisible();
+  const files = dialog.getByRole('region', { name: 'Files that stay out, and why' });
+  await files.focus();
+  await page.keyboard.press('End');
+  await expect(files.getByText('certificate-50.pdf')).toBeInViewport();
+  await expect(dialog.getByText('…and 10 more')).toBeVisible();
+});
+
 /** Import activities on the Activities page, with a CSV chosen in it. */
 const importActivities = async (page: Page, csv: string) => {
   await page.goto('/records?import=1&period=all');

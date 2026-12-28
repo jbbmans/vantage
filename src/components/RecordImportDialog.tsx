@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileUp, AlertTriangle, CheckCircle2, Undo2, Info } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Badge, Field, Input, Select, Segmented, Switch, type Tone } from '@/components/ui/primitives';
 import { placeName } from '@/config/nav';
@@ -128,7 +129,8 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
           {review.attachments.problems.length > 0 && (
             <section aria-labelledby="ri-files" className="rounded-md border border-warn/40 bg-warn/5 p-3 text-sm">
               <h3 id="ri-files" className="flex items-center gap-2 font-medium text-ink"><AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{review.attachments.problems.length === 1 ? 'One file stays out' : `${review.attachments.problems.length} files stay out`}</h3>
-              <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-ink-2">{review.attachments.problems.slice(0, 50).map((p, i) => <li key={`${p.name}-${i}`}>{p.name}: {p.reason}</li>)}</ul>
+              <ScrollRegion label="Files that stay out, and why" axis="y" className="mt-1 max-h-32 overflow-y-auto"><ul className="list-disc space-y-0.5 pl-5 text-xs text-ink-2">{review.attachments.problems.slice(0, 50).map((p, i) => <li key={`${p.name}-${i}`}>{p.name}: {p.reason}</li>)}</ul></ScrollRegion>
+              {review.attachments.problems.length > 50 && <p className="mt-1 text-xs text-ink-3">…and {review.attachments.problems.length - 50} more</p>}
             </section>
           )}
           {review.notImported.length > 0 && (
