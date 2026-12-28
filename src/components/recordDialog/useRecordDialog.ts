@@ -41,7 +41,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
   const [lost, setLost] = useState<Lost | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  // What the form held when it was opened or last saved as a draft: closing with anything else asks first.
+  // What the form held when it was opened or last saved, as a draft or as the record: closing with anything else asks first.
   const [baseline, setBaseline] = useState('');
   // The action a conflict interrupted, so overwriting finishes what was asked.
   const pending = useRef<SaveAction<T> | undefined>(undefined);
@@ -143,7 +143,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
       if (action?.then) {
         // What was saved stays saved if the next step is refused: the form carries on from it, at its new version.
         try { saved = await action.then(saved); }
-        catch (err: any) { setDraft((d) => (d ? { ...d, id: saved.id, version: saved.version } : d)); refused(errorText(err), err?.fieldErrors); onSaved?.(saved); return; }
+        catch (err: any) { setDraft((d) => (d ? { ...d, id: saved.id, version: saved.version } : d)); setBaseline(JSON.stringify({ ...draft, id: saved.id, version: saved.version })); refused(errorText(err), err?.fieldErrors); onSaved?.(saved); return; }
       }
       capture.current?.completed({
         had_measure: draft.quantity != null || draft.dollar_amount != null,

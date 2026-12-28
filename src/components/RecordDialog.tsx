@@ -60,7 +60,7 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
   const askToClose = (o: boolean) => {
     if (o) return onOpenChange(true);
     if (saving) return;
-    if (drafting && dirty) return setLeaving(true);
+    if (dirty) return setLeaving(true);
     close();
   };
   const loadNewer = (current: FormDraft) => {
@@ -69,6 +69,13 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
     setBaseline(JSON.stringify(next));
     savedRef.current = { id: current.id, version: current.version };
     setLost(null);
+  };
+  // What is loaded is what the record holds, so closing the form then loses nothing.
+  const loadNewest = () => {
+    const next = { ...draft, ...(fromCurrent ? fromCurrent(conflict as never) : conflict) };
+    setDraft(next);
+    setBaseline(JSON.stringify(next));
+    setConflict(null);
   };
   const keepMine = (current: FormDraft | null) => {
     if (current && savedRef.current) savedRef.current = { id: current.id, version: current.version };
@@ -94,8 +101,8 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
         {lost && <LostDraft lost={lost} busy={busy} addLabel={`Add it as a new ${noun.toLowerCase()}`} onAddNew={() => { startOver(); save(); }} onSaveNew={() => { startOver(); saveDraft(); }} onLoadNewer={loadNewer} onKeepMine={keepMine} />}
         <form ref={form} className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>{fields(draft, set, errors)}<button type="submit" className="hidden" aria-hidden /></form>
       </Dialog>
-      <ConflictDialog conflict={conflict} onClose={() => setConflict(null)} onOverwrite={() => { const v = conflict.version; setConflict(null); save(v, pending.current); }} onReload={() => { setDraft({ ...draft, ...(fromCurrent ? fromCurrent(conflict as never) : conflict) }); setConflict(null); }} />
-      <LeaveDialog open={leaving} resumed={resumed} noun={noun.toLowerCase()} saving={saving === 'draft'} canSave={!blocked} onStay={() => setLeaving(false)} onSave={saveDraft}
+      <ConflictDialog conflict={conflict} onClose={() => setConflict(null)} onOverwrite={() => { const v = conflict.version; setConflict(null); save(v, pending.current); }} onReload={loadNewest} />
+      <LeaveDialog open={leaving} resumed={resumed} noun={noun.toLowerCase()} saving={saving === 'draft'} existing={Boolean(draft.id)} canSave={drafting && !blocked} onStay={() => setLeaving(false)} onSave={saveDraft}
         onLeave={leave} />
       <ConfirmDialog open={discarding} onOpenChange={setDiscarding} title="Discard this draft?" confirmLabel="Discard"
         body="It is removed and cannot be brought back. Nothing was sent, so nobody else is affected." onConfirm={discardDraft} />

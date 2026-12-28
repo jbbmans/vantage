@@ -185,6 +185,8 @@ no longer applies. Every run records a disposition run, including those a hold s
   - While Save draft is on its way, nothing else can be chosen: the form closes when it is saved.
   - A draft its author may no longer send cannot be saved again, so Save draft is not offered; the check says the
     changes will be lost.
+  - An edit of an existing record, or a new one of a kind with no drafts, asks too, with Keep editing and Discard
+    changes. A form nobody changed closes without asking.
   - If Save draft finds the draft gone or changed, the check closes and the form says what happened.
 - **Opening a draft.**
   - A page opens one of its own drafts from `?draft=<id>`. The form is seeded once, and the draft's id and version are

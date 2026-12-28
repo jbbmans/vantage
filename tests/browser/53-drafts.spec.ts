@@ -104,6 +104,108 @@ test('a goal saved as a draft waits on its page and in Drafts, only its author s
   expect(errors).toEqual([]);
 });
 
+test('closing an edit with changes nobody saved asks first, by Escape or by a tap outside, and an edit nobody changed just closes', async ({ page }) => {
+  test.setTimeout(90_000);
+  await registerAs(page, unique('edit'));
+  const H = { 'x-vantage-client': '1' };
+  const title = `Close every aged ULO before FY close ${unique('g')}`;
+  const made = await page.request.post('/api/records/goals', { headers: H, data: { title, metric: 'manual' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const goal = await made.json() as { id: string; version: number };
+  await page.goto('/goals');
+  const open = page.locator('article').filter({ hasText: title }).getByRole('button', { name: 'Edit', exact: true });
+  const form = page.getByRole('dialog', { name: 'Edit goal' });
+  const leave = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  // Any dialog at all: the form behind an open question is hidden from its role, so its own count would not show one.
+  const dialogs = page.getByRole('dialog');
+
+  await open.click();
+  await expect(form.getByLabel('Goal')).toHaveValue(title);
+  await page.keyboard.press('Escape');
+  await expect(dialogs, 'nothing was typed, so nothing is asked').toHaveCount(0);
+
+  await open.click();
+  await form.getByLabel('Goal').fill(`${title}, and brief it`);
+  await page.keyboard.press('Escape');
+  await expect(leave).toContainText('Your changes to this goal are not saved. Discard them and they will be lost.');
+  // The goal is already in the record: there is no draft to keep it as.
+  await expect(leave.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+  expect(await axe(page), 'the leave check on an edit').toEqual([]);
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(form.getByLabel('Goal')).toHaveValue(`${title}, and brief it`);
+  await expect(form.getByLabel('Goal'), 'back where they were typing').toBeFocused();
+
+  // The dim strip above the form on a phone is the easy one to touch by mistake.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.mouse.click(195, 12);
+  await expect(leave).toBeVisible();
+  await noSidewaysScroll(page, 'the leave check on a phone');
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(dialogs).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 3, name: title, exact: true }), 'the goal is as it was').toBeVisible();
+
+  // Someone saved it meanwhile. Once the newest copy is loaded, the form holds what is in the record and closes unasked.
+  await open.click();
+  await form.getByLabel('Goal').fill(`${title}, by hand`);
+  const newer = await page.request.put(`/api/records/goals/${goal.id}`, { headers: H, data: { title: `${title}, by the 15th`, version: goal.version } });
+  expect(newer.ok(), await newer.text()).toBeTruthy();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('dialog', { name: 'This record changed while you were editing' }).getByRole('button', { name: 'Load the newest copy' }).click();
+  await expect(form.getByLabel('Goal')).toHaveValue(`${title}, by the 15th`);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialogs, 'nothing on the form is unsaved').toHaveCount(0);
+
+  await page.reload();
+  await open.click();
+  await form.getByLabel('Goal').fill(`${title}, saved`);
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await toast(page, 'Goal updated.');
+  await expect(dialogs, 'a saved form has nothing to ask about').toHaveCount(0);
+});
+
+test('a new record with no drafts of its kind asks before it is let go, and says it will be lost', async ({ page }) => {
+  await registerAs(page, unique('nodr'));
+  await page.goto('/record/activities?period=all');
+  await page.getByRole('button', { name: 'New activity' }).first().click();
+  const form = page.getByRole('dialog', { name: 'New activity' });
+  const title = form.getByRole('textbox', { name: 'Title' });
+  await title.fill('Reconciled the GTCC report');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  const leave = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await expect(leave).toContainText('This activity is not saved anywhere yet. Discard your changes and they will be lost.');
+  await expect(leave.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(title).toHaveValue('Reconciled the GTCC report');
+  await page.keyboard.press('Escape');
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(form).toHaveCount(0);
+});
+
+test('a counseling saved before its next step was refused closes without asking about what was saved', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('step'));
+  await joinUnit(lead.page.request, page.request);
+  const me = (await (await page.request.get('/api/me')).json()).user;
+  const summary = `Discussed the GTCC delinquency report ${unique('s')}`;
+  await lead.page.goto(`/team/${me.id}?tab=counseling`);
+  await lead.page.getByRole('button', { name: 'New counseling' }).first().click();
+  await lead.page.getByRole('dialog', { name: /New counseling for/ }).getByLabel('Summary').fill(summary);
+  await lead.page.getByRole('dialog', { name: /New counseling for/ }).getByRole('button', { name: 'Save draft' }).click();
+  await toast(lead.page, 'Draft saved. Only you can see it.');
+
+  await lead.page.route('**/api/records/counselings/*/share', (route) => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'You no longer counsel this Marine.' }) }));
+  await lead.page.locator('article').filter({ hasText: summary }).getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = lead.page.getByRole('dialog', { name: /counseling/i }).filter({ has: lead.page.getByLabel('Goals set') });
+  await form.getByLabel('Goals set').fill('Clear the oldest UMT first.');
+  await form.getByRole('button', { name: 'Share with Marine' }).click();
+  await expect(lead.page.getByText('You no longer counsel this Marine.').first()).toBeVisible();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(lead.page.getByRole('dialog'), 'what was typed is saved, so nothing is asked').toHaveCount(0);
+  await lead.context.close();
+});
+
 test('a leader’s drafted award recommendation stays theirs; its Marine sees and hears nothing until it is added', async ({ page, browser }) => {
   test.setTimeout(150_000);
   const lead = await leader(browser);

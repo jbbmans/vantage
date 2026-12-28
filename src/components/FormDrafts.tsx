@@ -190,9 +190,10 @@ export function LostDraft({ lost, busy, addLabel, onAddNew, onSaveNew, onLoadNew
 
 /**
  * Closing a form with changes nobody saved asks first: keep editing, let them go, or save them as a draft. A draft its
- * author may no longer send cannot be saved again, so it is not offered. Keep editing goes back to where they were typing.
+ * author may no longer send cannot be saved again, so it is not offered; nor is it for an `existing` record, already in the
+ * record, or a kind with no drafts. Keep editing goes back to where they were typing.
  */
-export function LeaveDialog({ open, resumed, noun, saving, canSave = true, onStay, onLeave, onSave }: { open: boolean; resumed: boolean; noun: string; saving: boolean; canSave?: boolean; onStay: () => void; onLeave: () => void; onSave: () => void }) {
+export function LeaveDialog({ open, resumed, noun, saving, existing = false, canSave = true, onStay, onLeave, onSave }: { open: boolean; resumed: boolean; noun: string; saving: boolean; existing?: boolean; canSave?: boolean; onStay: () => void; onLeave: () => void; onSave: () => void }) {
   useReturnFocus(open);
   // While its save is on its way, nothing else is chosen: the form closes when it is saved.
   return (
@@ -202,8 +203,10 @@ export function LeaveDialog({ open, resumed, noun, saving, canSave = true, onSta
       {canSave && <Button variant="primary" onClick={onSave} loading={saving}>Save draft</Button>}
     </>}>
       <p className="text-sm leading-relaxed text-ink-2">
-        {resumed ? 'Your changes since you last saved this draft are not saved.' : `This ${noun} is not saved anywhere yet.`}
-        {canSave ? ' Save it as a draft to finish later. Only you can see it.' : ' This draft can no longer be saved again, so they will be lost.'}
+        {existing ? `Your changes to this ${noun} are not saved.` : resumed ? 'Your changes since you last saved this draft are not saved.' : `This ${noun} is not saved anywhere yet.`}
+        {canSave ? ' Save it as a draft to finish later. Only you can see it.'
+          : existing ? ' Discard them and they will be lost.'
+            : resumed ? ' This draft can no longer be saved again, so they will be lost.' : ' Discard your changes and they will be lost.'}
       </p>
     </Dialog>
   );
