@@ -165,6 +165,45 @@ test('what happened says how much the record takes before it is sent, and a long
   await expect(what).toHaveValue('');
 });
 
+/** Opens a document under a procedure, held by whoever is signed in on the page, with the values `recorded` on it. */
+async function openUnder(page: Page, procedure: string, recorded: Array<Record<string, unknown>> = []) {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic document', reference: unique('PROC-') } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json() as { id: string };
+  for (const [path, data] of [['procedure', { key: procedure }], ['claim', {}], ...recorded.map((body) => ['entries', { kind: 'observation', ...body }] as const)] as const) {
+    const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+  }
+  await page.goto(`/work/items/${id}`);
+}
+
+test('a quantity is recorded as a count from the box beside it, and a figure typed as money does not become one', async ({ page }) => {
+  await openUnder(page, 'invoice_hold');
+  await page.getByRole('button', { name: 'Record a value' }).click();
+  const form = page.getByRole('region', { name: 'Add to the history' });
+  const choose = async (which: string) => {
+    await form.getByLabel('Which value').click();
+    await page.getByRole('option', { name: which, exact: true }).click();
+  };
+  await choose('Quantity billed');
+  await form.getByLabel('How many').fill('30');
+  await form.getByLabel('What you saw').fill('Line 0003 of the invoice.');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const entry = page.getByRole('listitem').filter({ hasText: 'recorded quantity billed' });
+  await expect(entry).toContainText('quantity billed: 30 (DAI)');
+  await expect(entry).toContainText('“Line 0003 of the invoice.”');
+  await expect(entry).not.toContainText('$');
+
+  await page.getByRole('button', { name: 'Record a value' }).click();
+  await choose('Amount on hold');
+  await form.getByLabel('Amount').fill('1,250.00');
+  await choose('Billed amount');
+  await expect(form.getByLabel('Amount')).toHaveValue('1,250.00');
+  await choose('Quantity received');
+  await expect(form.getByLabel('How many')).toHaveValue('');
+});
+
 test('an identifier the spreadsheet mangled is refused with the reason, not repaired', async ({ page }) => {
   const damaged = ['Document,Description', '1.23457E+14,A number Excel turned into a float', 'FINE-1,A row that is fine'].join('\n');
   const res = await page.request.post('/api/work/sources', {

@@ -291,6 +291,8 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
             const key = String(input.value_text || '');
             if (!field.options.some((o) => o.key === key)) throw badRequest(`Choose one of: ${field.options.map((o) => o.label).join(', ')}.`, { fieldErrors: { value_text: 'Choose an option.' } });
           }
+          // Refused even with the count beside it: the entry would show the dollars and be compared by the count.
+          if (field?.quantity && cents) throw badRequest(`${field.label} is a count, not an amount.`, { fieldErrors: { amount: 'Enter a count, not an amount.' } });
           if (field?.quantity && !/^\d+(\.\d+)?$/.test(String(input.value_text || '').replace(/,/g, ''))) {
             throw badRequest(`${field.label} needs a count.`, { fieldErrors: { value_text: 'Enter a number.' } });
           }

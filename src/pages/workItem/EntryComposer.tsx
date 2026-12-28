@@ -22,7 +22,11 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
   const [field, setField] = useState('other');
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(newKey);
-  const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else' }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label }))], [procedure]);
+  const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else', count: false }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label, count: Boolean(f.quantity) }))], [procedure]);
+  const isCount = (value: string) => fieldOptions.some((f) => f.value === value && f.count);
+  const count = isCount(field);
+  /** Dollars and a count are not the same figure, so one typed for the other goes. */
+  const chooseField = (next: string) => { if (isCount(next) !== count) setAmount(''); setField(next); };
 
   const figure = amount.trim();
   const submit = async () => {
@@ -30,8 +34,8 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
     try {
       const body = kind === 'observation'
         // With a figure, the words go beside it; without one, they are the value. "Something else" has no name to show, and
-        // the words are not one: cut to fit a label, they would be said twice.
-        ? { kind, field, label: field === 'other' ? 'Observation' : null, ...(figure ? { amount: figure, text } : { value_text: text }), system: 'DAI' }
+        // the words are not one: cut to fit a label, they would be said twice. A count is a value and never an amount.
+        ? { kind, field, label: field === 'other' ? 'Observation' : null, ...(figure ? { ...(count ? { value_text: figure } : { amount: figure }), text } : { value_text: text }), system: 'DAI' }
         : { kind, text };
       await api.recordEntry(itemId, body, key);
       toast.success('Added to the history.');
@@ -60,8 +64,8 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
         <Field label="Kind"><Select value={kind} onValueChange={setKind} options={FREE_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></Field>
         {kind === 'observation' ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Which value"><Select value={field} onValueChange={setField} options={fieldOptions} /></Field>
-            <Field label="Amount" hint="Leave blank to describe it instead"><NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></Field>
+            <Field label="Which value"><Select value={field} onValueChange={chooseField} options={fieldOptions} /></Field>
+            <Field label={count ? 'How many' : 'Amount'} hint={count ? 'A count, not dollars' : 'Leave blank to describe it instead'}><NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={count ? '0' : '0.00'} /></Field>
           </div>
         ) : <span />}
       </div>

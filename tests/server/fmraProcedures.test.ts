@@ -174,6 +174,18 @@ test('a DOU cause cannot be chosen before the payment evidence is reviewed', asy
   assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'dou_cause', choice: 'payment_pending', rationale: 'Internal checks clean; payment scheduled.' })).status, 201);
 });
 
+test('a quantity is a count: an amount is refused on it, alone or beside the count', async () => {
+  const id = await caseUnder('invoice_hold');
+  for (const body of [{ amount: '30' }, { amount: '30', value_text: '30' }]) {
+    const r = await entry(avery.token, id, { kind: 'observation', field: 'quantity_billed', ...body });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.equal(r.body.error, 'Quantity billed is a count, not an amount.');
+  }
+  const counted = await entry(avery.token, id, { kind: 'observation', field: 'quantity_billed', value_text: '30', text: 'Line 0003 of the invoice.' });
+  assert.equal(counted.status, 201, JSON.stringify(counted.body));
+  assert.equal(JSON.parse(counted.body.event.body).display, '30');
+});
+
 test('a UMT billed above its PO line: shortfall calculated, award change gated on a validated bill, NON-1081 before clearing', async () => {
   const id = await caseUnder('umt_four_stage', 'UMT: Billed AMT is greater than PO line AMT');
   await entry(avery.token, id, { kind: 'observation', field: 'error_text', value_text: 'Billed AMT is greater than PO line AMT', step: 'identify' });
