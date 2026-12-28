@@ -279,7 +279,9 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
   const today = zonedDay(w.timezone || ctx.config.timezone);
   const items = ctx.db.prepare(
     `SELECT w.*, p.name AS project_name FROM work_items w LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
-      WHERE w.unit_id IN ${LISTED} AND w.visibility = 'unit' AND w.deleted_at IS NULL`
+      WHERE w.unit_id IN ${LISTED} AND w.visibility = 'unit' AND w.deleted_at IS NULL
+        -- Closed work is left where it is: a unit closes more every year, and nothing below reads it.
+        AND w.state IN ('open','in_progress','waiting')`
   ).all(units) as ItemRow[];
   const open = items.filter((i) => !['resolved', 'not_applicable'].includes(stageOf(i)));
   const ageDays = (i: ItemRow) => Math.floor((Date.now() - Date.parse(i.created_at)) / 86_400_000);

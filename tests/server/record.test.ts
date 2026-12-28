@@ -262,3 +262,35 @@ test('work that needs a decision comes soonest due first, says how much there is
   assert.equal(listed.at(-1), 'SYN-D-BLOCKED', 'overdue work does not push it off the list');
   assert.equal(read.attention_total, 14, 'and the count is of all of it');
 });
+
+test('the workload reads the open documents alone, however many the unit has closed, and answers the same', async () => {
+  assert.equal((await post(op.token, '/api/org/units', { name: 'G8 Archive', short_name: 'ARCHIVE', code: 'archive', parent_id: 'G8' })).status, 201);
+  const db = app.ctx.db;
+  const at = '2026-09-01T12:00:00.000Z';
+  const document = db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, source_row, title, due_date, state, stage, data, created_at, updated_at)
+                               VALUES (?, 'ARCHIVE', ?, 'unit', ?, 'x', 0, 'Synthetic aged obligation', ?, ?, ?, '{}', ?, ?)`);
+  const add = db.transaction((prefix: string, count: number, stands: ReadonlyArray<readonly [string, string]>) => {
+    for (let n = 0; n < count; n += 1) document.run(`${prefix}-${n}`, op.id, `${prefix}-${n}`, `2026-10-${String(1 + (n % 28)).padStart(2, '0')}`, ...stands[n % stands.length], at, at);
+  });
+  const prepare = db.prepare;
+  const read = async () => {
+    let rows = 0;
+    db.prepare = ((sql: string) => {
+      const statement = prepare.call(db, sql);
+      if (!/FROM work_items w LEFT JOIN projects/.test(sql)) return statement;
+      return { all: (units: string) => { const got = statement.all(units); rows += got.length; return got; } };
+    }) as typeof db.prepare;
+    try {
+      const res = await get(op.token, '/api/work/workload?unit_id=ARCHIVE');
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return { rows, body: res.body };
+    } finally { db.prepare = prepare; }
+  };
+  add('GROW-OPEN', 50, [['open', 'not_started'], ['in_progress', 'researching'], ['waiting', 'waiting'], ['in_progress', 'blocked'], ['in_progress', 'verification_required']]);
+  const few = await read();
+  add('GROW-DONE', 500, [['resolved', 'resolved'], ['not_applicable', 'not_applicable']]);
+  const many = await read();
+  assert.deepEqual([few.rows, few.body.section.open], [50, 50]);
+  assert.equal(many.rows, 50, 'the closed documents are not read');
+  assert.deepEqual(many.body, few.body);
+});
