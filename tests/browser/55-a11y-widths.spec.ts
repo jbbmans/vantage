@@ -78,13 +78,15 @@ for (const size of WIDTHS) {
       await ensureSetup(request);
       await loginAs(page, OPERATOR.username);
       // An anchor puts a hash of 64 characters with no space in it at the head of the trail, which the home and audit pages print.
+      // The home masks a run of exactly ten digits as an EDIPI, and about one hash in fourteen holds one: six bullets and
+      // the last four digits stand in its place, so what it prints is still 64 characters long.
       const sudo = await page.request.post('/api/auth/sudo', { headers: H, data: { password: PASSWORD } });
       expect(sudo.ok(), await sudo.text()).toBeTruthy();
       const anchored = await page.request.post('/api/platform/integrity/anchor', { headers: H });
       expect(anchored.ok(), await anchored.text()).toBeTruthy();
       await page.goto('/admin');
       await confirmSudoIfAsked(page);
-      await expect(page.getByRole('list', { name: 'Recent activity' }).getByText(/hash [0-9a-f]{64}/).first()).toBeVisible();
+      await expect(page.getByRole('list', { name: 'Recent activity' }).getByText(/hash [0-9a-f•]{64}/).first()).toBeVisible();
       for (const path of [...CONSOLE, ...ADMIN]) {
         await page.goto(path);
         await confirmSudoIfAsked(page);
