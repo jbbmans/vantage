@@ -212,12 +212,13 @@ export function claimItem(ctx: AppContext, user: SessionUser, scope: Scope, id: 
     if (!readable(scope, user, row)) throw forbidden('That work is not yours to claim.');
     if (replayedWorkRequest(ctx, user, id, request, 'claimed')) return hydrate(row);
     if (!mayClaim(scope, user, row)) throw forbidden('You can see this work but you are not cleared to pick it up.');
-    if (expectedVersion != null && row.version !== expectedVersion) throw conflict('This row changed while you were looking at it. Reload and try again.');
+    // Before the version: a claim that lost to another is always on an old version, and whose row it is now says more.
     if (row.claimed_by && row.claimed_by !== user.id) {
       const holder = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(row.claimed_by) as { first_name: string; last_name: string } | undefined;
       throw conflict(holder ? `${holder.first_name} ${holder.last_name} already picked this up.` : 'Someone else already picked this up.');
     }
     if (CLOSED_STATES.has(row.state)) throw conflict('This work is already closed.');
+    if (expectedVersion != null && row.version !== expectedVersion) throw conflict('This row changed while you were looking at it. Reload and try again.');
     // Claiming what you already hold changes nothing, and must not add a second entry to the sealed history.
     if (row.claimed_by === user.id) return hydrate(row);
     const at = now();

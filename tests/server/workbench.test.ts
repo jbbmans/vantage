@@ -63,6 +63,35 @@ test('claiming is decided by the server: the second person to reach a row is tol
   await app.call('POST', `/api/work/items/${ulo1.id}/release`, { token: alex.token, body: {} });
 });
 
+test('two people who read the same row and both pick it up: the second is told who has it, or that it is closed', async () => {
+  // Both read this version; only the first claim still matches it.
+  const claimed = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: alex.token, body: { version: ulo1.version } });
+  assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+  const second = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: bree.token, body: { version: ulo1.version } });
+  assert.equal(second.status, 409, JSON.stringify(second.body));
+  assert.match(second.body.error, /^Alex .*already picked this up\.$/i);
+  // Somebody who cannot open the row learns nothing about who holds it.
+  const outside = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: outsider.token, body: { version: ulo1.version } });
+  assert.equal(outside.status, 403, JSON.stringify(outside.body));
+  assert.doesNotMatch(outside.body.error, /Alex/i);
+
+  // Let go again, the row is free but has changed since: a claim on the old version is still refused.
+  await app.call('POST', `/api/work/items/${ulo1.id}/release`, { token: alex.token, body: {} });
+  const stale = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: bree.token, body: { version: ulo1.version } });
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  assert.match(stale.body.error, /changed while you were looking at it/i);
+
+  const made = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8', title: 'Synthetic row closed before a claim' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const closed = await app.call('PATCH', `/api/work/items/${made.body.id}`, { token: op.token, body: { state: 'not_applicable', version: made.body.version } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  const late = await app.call('POST', `/api/work/items/${made.body.id}/claim`, { token: bree.token, body: { version: made.body.version } });
+  assert.equal(late.status, 409, JSON.stringify(late.body));
+  assert.equal(late.body.error, 'This work is already closed.');
+  // The tests below count the seeded rows alone.
+  await app.call('POST', '/api/work/items/delete', { token: op.token, body: { ids: [made.body.id] } });
+});
+
 test('a stale version is refused rather than overwriting what changed', async () => {
   const before = await byKey(op.token, 'ULO-2');
   const claimed = await app.call('POST', `/api/work/items/${before.id}/claim`, { token: alex.token, body: { version: before.version } });
