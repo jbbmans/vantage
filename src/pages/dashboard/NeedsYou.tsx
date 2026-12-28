@@ -1,6 +1,7 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/primitives';
+import { useFocusHandoff } from '@/lib/focusHandoff';
 import { RECORD_COUNTED, RECORD_PAGE_MAX } from '../../../shared/recordLists';
 import { formatNumber } from '../../../shared/metrics';
 import type { Need, NeedTier, TodayList } from '../../../shared/today';
@@ -37,6 +38,8 @@ export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list
   const [all, setAll] = useState(false);
   const listId = useId();
   const moves = useTodayMoves();
+  const listed = useRef<HTMLDivElement>(null);
+  useFocusHandoff(listed);
   const shown = all ? list.needs : list.needs.slice(0, NEEDS_SHOWN);
   const groups: Array<{ tier: NeedTier; needs: Need[] }> = [];
   for (const need of shown) {
@@ -56,7 +59,7 @@ export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list
           <p className="mt-0.5 text-xs leading-relaxed text-ink-3">In the order to take it: what is overdue, what you are asked, what is due soon, what you hold, then what you started. Check a task off with its circle, or open a row to work it.</p>
         </div>
       </header>
-      <div className="card-body" id={listId}>
+      <div ref={listed} className="card-body" id={listId}>
         {failed && <NeedsFailed onRetry={onRetry} />}
         {loading ? <Skeleton className="m-4 h-24" /> : list.needs.length === 0 ? failed ? null : (
           <p className="px-4 py-3 text-sm text-ink-2">Nothing needs you right now. When work comes to you, someone asks you something, or something you hold falls due, it is listed here first.</p>

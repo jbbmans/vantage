@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateWork } from '@/lib/queries';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { DateText } from '@/components/common';
 import { StageBadge, elapsed, personName } from '@/components/work';
 import TutorialPrompt from '@/components/TutorialPrompt';
 import * as api from '@/lib/api';
+import { useFocusHandoff } from '@/lib/focusHandoff';
 import { todayIso } from '@/lib/utils';
 import { SIMPLE_STAGES, SIMPLE_STAGE_LABEL, SIMPLE_TO_STAGE, simpleStageOf, type SimpleStage, type Stage } from '../../../shared/caseModel';
 import { formatCents } from '../../../shared/money';
@@ -23,8 +24,11 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
   stageOpen: Stage | null; setStageOpen: (stage: Stage | null) => void; extended: boolean; setExtended: (on: boolean) => void;
 }) {
   const reference = item.reference || item.natural_key;
+  // Claim and Release go once they have worked: focus moves to the stage the document is at now.
+  const header = useRef<HTMLElement>(null);
+  useFocusHandoff(header, () => header.current?.querySelector<HTMLElement>('[role="group"] [aria-pressed="true"]'));
   return (
-    <header className="mb-5">
+    <header ref={header} className="mb-5">
       <p className="eyebrow mb-2.5 flex flex-wrap items-center gap-x-2">
         {project ? <span>{project.name}</span> : null}
         {project ? <span aria-hidden>·</span> : null}
@@ -104,7 +108,10 @@ function StageButtons({ item, c, id, closed, holding, procedure, busy, run, setS
     <div role="group" aria-label="Stage" className="inline-flex gap-1">
       {SIMPLE_STAGES.map((s) => (
         <Button key={s} size="sm" variant={s === current ? 'primary' : 'default'} aria-pressed={s === current}
-          disabled={!canMove(s)} onClick={() => move(s)}>
+          // The stage it is at and a stage at work keep focus and do nothing when pressed: the button pressed becomes the
+          // stage, so disabled it would drop focus to the page. Its focus outline is never dimmed with it.
+          disabled={!allowed(s) && s !== current} aria-disabled={!canMove(s) || undefined} onClick={() => move(s)}
+          className="aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-disabled:focus-visible:opacity-100">
           {SIMPLE_STAGE_LABEL[s]}
         </Button>
       ))}

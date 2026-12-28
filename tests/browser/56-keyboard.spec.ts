@@ -169,6 +169,192 @@ test('a busy button keeps focus, and a refused sign-in leaves it there', async (
   await expect(signIn).toBeFocused();
 });
 
+const H = { 'x-vantage-client': '1' };
+
+/** A document nobody holds, made for one test. */
+async function openDocument(page: Page, reference: string, data: Record<string, unknown> = {}) {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic focus check', reference, ...data } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  return (await made.json()) as { id: string };
+}
+
+/** Holds each request to `url` until `go`, and counts them, so what a control does while it is busy can be read. */
+async function held(page: Page, url: RegExp) {
+  const state = { sent: 0, go: () => {} };
+  await page.route(url, async (route) => {
+    if (route.request().method() === 'GET') return route.continue();
+    state.sent += 1;
+    await new Promise<void>((go) => { state.go = go; });
+    await route.continue();
+  });
+  return state;
+}
+
+test('the stage button pressed on a document keeps focus while it works and once it is the stage', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const { id } = await openDocument(page, unique('STAGE-'));
+  await page.goto(`/work/items/${id}`);
+  const stage = page.getByRole('group', { name: 'Stage' });
+  const working = stage.getByRole('button', { name: 'Working', exact: true });
+  const claim = await held(page, /\/api\/work\/items\/[^/]+\/claim$/);
+  await working.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => claim.sent).toBe(1);
+  await expect(working, 'while the request runs').toBeFocused();
+  await page.keyboard.press('Enter');
+  claim.go();
+  await expect(page.getByRole('status').filter({ hasText: 'Moved to Working.' })).toBeVisible();
+  await expect(working).toHaveAttribute('aria-pressed', 'true');
+  await expect(working, 'once it is the stage').toBeFocused();
+  expect(showsFocus(await focused(page))).toBeTruthy();
+  expect(claim.sent, 'a second press while busy sends nothing').toBe(1);
+
+  // Release goes away once nobody holds the document: focus moves to the stage it is left at, not to the top of the page.
+  const release = page.getByRole('button', { name: 'Release', exact: true });
+  await release.focus();
+  await page.keyboard.press('Enter');
+  await expect(release).toHaveCount(0);
+  await expect(stage.locator('button[aria-pressed="true"]')).toBeFocused();
+});
+
+test('Claim and Release on a queue row keep focus while they work, and take one press', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const reference = unique('HOLDROW-');
+  await openDocument(page, reference);
+  await page.goto('/work/queue?view=open');
+  await page.getByLabel('Search the queue').fill(reference);
+  await page.getByRole('group', { name: 'Whose work' }).getByRole('button', { name: 'All open work' }).click();
+  await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(1);
+  await expect(page.getByRole('main').locator('[inert]')).toHaveCount(0);
+  const row = page.getByRole('row').filter({ hasText: reference });
+  for (const [press, then, path] of [['Claim', 'Release', 'claim'], ['Release', 'Claim', 'release']]) {
+    const move = await held(page, new RegExp(`/api/work/items/[^/]+/${path}$`));
+    const button = row.getByRole('button', { name: press, exact: true });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => move.sent).toBe(1);
+    await expect(button, `${press} while it works`).toBeFocused();
+    await page.keyboard.press('Enter');
+    move.go();
+    await expect(row.getByRole('button', { name: then, exact: true }), `after ${press}`).toBeFocused();
+    expect(move.sent, `a second ${press} while busy sends nothing`).toBe(1);
+  }
+
+  // The menu under the holder's name gives focus back to the name, also when what was chosen locks the row.
+  await page.unrouteAll();
+  await row.getByRole('button', { name: 'Claim', exact: true }).click();
+  await expect(row.getByRole('button', { name: 'Release', exact: true })).toBeVisible();
+  const release = await held(page, /\/api\/work\/items\/[^/]+\/release$/);
+  await row.getByRole('button', { name: /^Held by You/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Back to the queue' }).press('Enter');
+  await expect.poll(() => release.sent).toBe(1);
+  const holder = row.getByRole('button', { name: /^Held by / });
+  await expect(holder, 'while the release runs').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem'), 'the menu stays shut while the row is busy').toHaveCount(0);
+  release.go();
+  await expect(row.getByRole('button', { name: /^Held by Nobody/ })).toBeFocused();
+});
+
+test('on Today, a one-click move keeps focus while it works, and a row that goes hands focus to the next', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // Due long ago, so they are first in lists that other tests have filled.
+  const references = [unique('NEXT-A'), unique('NEXT-B'), unique('NEXT-C')];
+  for (const [i, reference] of references.entries()) await openDocument(page, reference, { due_date: `2000-01-0${i + 1}` });
+  const task = unique('File the synthetic memo ');
+  const added = await page.request.post('/api/records/tasks', { headers: H, data: { visibility: 'private', title: task, due_date: '2000-01-01' } });
+  expect(added.status(), await added.text()).toBe(201);
+  await page.goto('/');
+  const needs = page.getByRole('region', { name: 'Needs you' });
+  await expect(needs.getByRole('button', { name: `Complete task: ${task}` })).toBeVisible();
+
+  const claim = await held(page, /\/api\/work\/items\/[^/]+\/claim$/);
+  for (const i of [0, 1]) {
+    const button = page.getByRole('button', { name: `Claim ${references[i]}` });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => claim.sent).toBe(i + 1);
+    await expect(button, 'Claim while it works').toBeFocused();
+    await page.keyboard.press('Enter');
+    claim.go();
+    await expect(button).toHaveCount(0);
+    await expect(page.locator('li a:focus'), 'the row now in its place').toContainText(references[i + 1]);
+    expect(claim.sent, 'a second press while busy sends nothing').toBe(i + 1);
+  }
+
+  const stage = await held(page, /\/api\/work\/items\/[^/]+\/stage$/);
+  const done = needs.getByRole('button', { name: `Mark ${references[0]} done` });
+  await done.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => stage.sent).toBe(1);
+  await expect(done, 'Done while it works').toBeFocused();
+  stage.go();
+  await expect(done).toHaveCount(0);
+  const inNeeds = () => page.evaluate(() => { const el = document.activeElement; return el?.tagName === 'A' && Boolean(el.closest('[aria-labelledby="needs-you"] li')); });
+  await expect.poll(inNeeds, { message: 'a row of the list has focus once the one that had it is gone' }).toBe(true);
+
+  const check = await held(page, /\/api\/records\/tasks\/[^/]+$/);
+  const circle = needs.getByRole('button', { name: `Complete task: ${task}` });
+  await circle.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => check.sent).toBe(1);
+  await expect(circle, 'the circle while it works').toBeFocused();
+  await page.keyboard.press('Enter');
+  check.go();
+  await expect(circle).toHaveCount(0);
+  await expect.poll(inNeeds, { message: 'a row of the list has focus once the task is gone' }).toBe(true);
+  expect(check.sent, 'a second press while busy sends nothing').toBe(1);
+});
+
+test('a row that leaves Today takes no focus from someone who has moved on', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const reference = unique('MOVED-');
+  await openDocument(page, reference, { due_date: '1999-01-01' });
+  await page.goto('/');
+  const claim = await held(page, /\/api\/work\/items\/[^/]+\/claim$/);
+  const button = page.getByRole('button', { name: `Claim ${reference}` });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => claim.sent).toBe(1);
+  const find = page.getByRole('main').getByRole('button', { name: 'Find work' });
+  await find.focus();
+  claim.go();
+  await expect(button).toHaveCount(0);
+  await expect(find).toBeFocused();
+});
+
+test('a recorded step whose next one has no field puts focus on that step’s heading', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const { id } = await openDocument(page, unique('LAST-'));
+  const entry = (data: Record<string, unknown>) => ['entries', data] as const;
+  const verified = (step: string, check: string) => entry({ kind: 'verification', step, check, result: 'verified', reference: 'SYN-1' });
+  for (const [path, data] of [
+    ['procedure', { key: 'feeder_reject' }], ['claim', {}],
+    ...[['document_number', 'SYN-1'], ['feeder_system', 'dts'], ['reject_text', 'Synthetic reject']].map(([field, value_text]) => entry({ kind: 'observation', step: 'identify', field, value_text })),
+    entry({ kind: 'decision', step: 'cause', decision: 'reject_cause', choice: 'data_mismatch', rationale: 'Synthetic cause.' }),
+    entry({ kind: 'action_submitted', step: 'correct_data', reference: 'SYN-1' }),
+    entry({ kind: 'external_event', step: 'correct_data', event: 'effective', system: 'DAI', reference: 'SYN-1' }),
+    verified('verify_transaction', 'transaction_posted'),
+  ] as const) {
+    const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+  }
+  await page.goto(`/work/items/${id}`);
+  const last = page.getByRole('region', { name: /^Step: Verify/ });
+  await last.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Verified', exact: true }).click();
+  await last.getByLabel('What you checked').fill('SYN-2');
+  await last.getByRole('button', { name: 'Record the verification' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Step: Resolve' }).getByRole('heading', { name: 'Resolve', exact: true })).toBeFocused();
+});
+
 test('a refused save puts focus on the first field to fix', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

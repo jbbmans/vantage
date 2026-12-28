@@ -146,6 +146,8 @@ What every one of them keeps (ADR-0032, `tests/browser/56-keyboard.spec.ts`):
   they scroll with it.
 - **`Tabs`** take a `label` and the id of their `TabPanel`, and move with the arrow keys, Home and End.
 - **A busy `Button`** stays focusable (`aria-disabled`, `aria-busy`) and ignores presses.
+- **A control that goes away with what it did** hands focus on: to the row now in its place, or to what its owner names
+  (`useFocusHandoff`, `src/lib/focusHandoff.ts`), and never away from someone who has moved on.
 - **A refused save** puts each message on its `Field` and focus on the first (`useRefusal`, `missing()`).
 - **Single-key shortcuts** obey the person's `shortcuts` preference (`shortcutsOn`).
 

@@ -30,6 +30,13 @@ function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: b
   );
 }
 
+/** Puts the cursor in a step's first field. A step with none, such as Resolve, takes focus on its heading when nothing else has it. */
+function putCursorIn(step: HTMLElement) {
+  const field = step.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)');
+  if (field) field.focus();
+  else if (document.activeElement === document.body) step.querySelector<HTMLElement>('h2')?.focus();
+}
+
 export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, takeFocus = false, onBackToNext, onDone, onFailed, onResolve, onAskCheck, onJump }: {
   itemId: string; procedure: Procedure; step: ProcedureStep; status: { status: string; note: string | null } | null; caseData: CaseView; events: CaseEvent[]; canAct: boolean; focused: boolean;
   /** True once a step has been recorded on this case in this visit: the step that opens next puts the cursor in its first field. */
@@ -47,7 +54,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
   // focus to the page.
   const [pickAgain, setPickAgain] = useState(0);
   useEffect(() => {
-    if (takeFocus || pickAgain) root.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)')?.focus();
+    if ((takeFocus || pickAgain) && root.current) putCursorIn(root.current);
   }, [takeFocus, pickAgain]);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -97,7 +104,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <p className={cn('eyebrow', status?.status === 'attention' && 'text-warn', status?.status === 'done' && 'text-good')}>{status?.status === 'done' ? 'Done' : status?.status === 'attention' ? 'Needs attention' : status?.status === 'skipped' ? 'Not needed' : status?.status === 'conditional' ? 'Depends on a decision' : focused ? 'Step' : 'Next step'}</p>
-        <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink">{step.title}</h2>
+        <h2 tabIndex={-1} className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink">{step.title}</h2>
         {/* What to do, in the step's own sentence, where it is read without opening anything. */}
         <p className="mt-1 max-w-prose text-sm text-ink-2">{step.help.what}{step.help.system ? ` In ${step.help.system}.` : ''}</p>
         {status?.note && status.status !== 'conditional' && <p className="mt-1 text-sm text-warn">{status.note}</p>}

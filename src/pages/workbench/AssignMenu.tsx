@@ -10,7 +10,7 @@ import type { HandoffCandidate } from '../../../shared/bulkWork';
  * done. Who may take the work is the server's answer, asked only when the menu opens, so a list of two hundred rows
  * makes no request until somebody reaches for one. The same people the case page's Assign and "Update selected" offer.
  */
-export function AssignMenu({ ids, heading, onAssign, onRelease, disabled, children }: {
+export function AssignMenu({ ids, heading, onAssign, onRelease, disabled, busy = false, children }: {
   /** The cases to assign: one row, or the selection. */
   ids: string[];
   heading: string;
@@ -18,13 +18,16 @@ export function AssignMenu({ ids, heading, onAssign, onRelease, disabled, childr
   /** Offered when the work is held and the reader may put it back. */
   onRelease?: () => void;
   disabled?: boolean;
+  /** A move is running on the row: the control keeps focus, and the menu stays shut. */
+  busy?: boolean;
   /** The control that opens the menu. */
   children: ReactNode;
 }) {
   const [wanted, setWanted] = useState(false);
+  const [open, setOpen] = useState(false);
   const people = useQuery({ queryKey: ['bulk-candidates', ids], queryFn: () => api.bulkHandoffCandidates(ids), enabled: wanted && ids.length > 0, staleTime: 60_000, retry: false });
   return (
-    <Menu onOpenChange={(open) => { if (open) setWanted(true); }}>
+    <Menu open={open} onOpenChange={(to) => { if (to && busy) return; if (to) setWanted(true); setOpen(to); }}>
       <MenuTrigger asChild disabled={disabled}>{children}</MenuTrigger>
       <MenuContent align="start" className="max-h-80 w-64 overflow-y-auto">
         <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-ink-3">{heading}</p>
