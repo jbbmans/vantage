@@ -33,6 +33,10 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
   const [searched, setSearched] = useState('');
   useEffect(() => { const t = setTimeout(() => setSearched(search.trim()), 250); return () => clearTimeout(t); }, [search]);
   const [openId, setOpenId] = useParam('thread', '');
+  // The thread last opened keys its drawer, so nothing typed on one thread is still in the box on another. Closing the
+  // drawer keeps the key: the same thread opened again holds what was being written.
+  const [drawerFor, setDrawerFor] = useState(openId);
+  if (openId && openId !== drawerFor) setDrawerFor(openId);
   const [composing, setComposing] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [editingContact, setEditingContact] = useState<api.ContactRow | null>(null);
@@ -177,7 +181,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
         defaultUnit={primaryUnit}
         onSaved={() => { qc.invalidateQueries({ queryKey: correspondenceKeys.contacts }); setContactOpen(false); setEditingContact(null); toast.success('Contact saved.'); }}
       />
-      <ThreadDetail id={openId || null} onClose={() => setOpenId('')} />
+      <ThreadDetail key={drawerFor || 'none'} id={openId || null} onClose={() => setOpenId('')} />
     </PageShell>
   );
 }

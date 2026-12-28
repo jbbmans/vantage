@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { ensureSetup, loginAs, unique, OPERATOR } from './fixtures';
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
@@ -14,6 +14,14 @@ const EML = [
   '<p>Pulled the file. <img src="https://tracker.example.com/pixel.gif"><script>alert(1)</script></p>',
   '',
 ].join('\r\n');
+
+/** A thread started through the API, for a test about what is done with one. */
+const startThread = async (page: Page, subject: string, visibility: 'private' | 'unit' = 'private'): Promise<string> => {
+  const res = await page.request.post('/api/correspondence/threads', { headers: { 'x-vantage-client': '1' }, data: { subject, visibility, unit_id: visibility === 'unit' ? 'G8' : null } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return (await res.json()).id;
+};
+const WHAT_YOU_WROTE = 'What you wrote, or the facts you want drafted into a request.';
 
 test('a thread records a reply, the knowledge, and the close as three separate facts', async ({ page }) => {
   const subject = unique('Aged obligation review ');
@@ -186,4 +194,38 @@ test('a search is asked once typing pauses, with the last list on screen meanwhi
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(box).toHaveValue('');
   await expect(rows).toHaveCount(50);
+});
+
+test('words typed on one thread stay with it, and another thread opens with an empty box', async ({ page }) => {
+  const first = unique('Vendor call notes ');
+  const second = unique('ULO follow-up ');
+  const firstId = await startThread(page, first);
+  const secondId = await startThread(page, second);
+  await page.goto('/work/correspondence');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill(first);
+  await page.getByRole('button', { name: new RegExp(first) }).click();
+  const drawer = page.getByRole('dialog', { name: first });
+  await drawer.getByPlaceholder(WHAT_YOU_WROTE).fill('Vendor says the invoice is disputed');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  // Closed by mistake, the same thread still holds what was being written.
+  await page.getByRole('button', { name: new RegExp(first) }).click();
+  await expect(drawer.getByPlaceholder(WHAT_YOU_WROTE)).toHaveValue('Vendor says the invoice is disputed');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill(second);
+  await page.getByRole('button', { name: new RegExp(second) }).click();
+  const other = page.getByRole('dialog', { name: second });
+  const box = other.getByPlaceholder(WHAT_YOU_WROTE);
+  await expect(box).toBeVisible();
+  await expect(box).toHaveValue('');
+  await box.fill('Asked for the receiving report');
+  await other.getByRole('button', { name: 'Record message' }).click();
+  await expect(other.getByRole('listitem').filter({ hasText: 'Asked for the receiving report' })).toHaveCount(1);
+
+  const words = async (id: string) => (await (await page.request.get(`/api/correspondence/threads/${id}`)).json()).messages.map((m: { body_text: string }) => m.body_text);
+  expect(await words(secondId)).toEqual(['Asked for the receiving report']);
+  expect(await words(firstId)).toEqual([]);
 });
