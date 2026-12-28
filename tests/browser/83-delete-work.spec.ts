@@ -62,6 +62,31 @@ test('Delete selected removes every chosen case, and the Deleted list restores o
   expect(await gone(page, second.id)).toBe(true);
 });
 
+test('the Deleted list shows the whole date a document can be restored until, on a phone and beside a long title', async ({ page }) => {
+  const tag = unique('DEL-DATE-');
+  const make = async (reference: string, title: string) => {
+    const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title, reference } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return (await made.json()).id as string;
+  };
+  const ids = [await make(`${tag}-A`, 'Synthetic delete check'), await make(`${tag}-B`, 'Synthetic delete check with a title longer than one line of the list '.repeat(3).trim())];
+  expect((await page.request.post('/api/work/items/delete', { headers: H, data: { ids } })).ok()).toBeTruthy();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/work/queue');
+    await page.getByRole('button', { name: 'Deleted', exact: true }).click();
+    const list = page.getByRole('dialog', { name: 'Deleted work' }).getByRole('list', { name: 'Deleted documents' });
+    for (const reference of [`${tag}-A`, `${tag}-B`]) {
+      const row = list.getByRole('listitem').filter({ hasText: reference });
+      const date = row.getByText(/restorable until \d{2} \w{3} \d{2}$/);
+      await expect(date).toBeVisible();
+      expect(await date.evaluate((el) => el.scrollWidth - el.clientWidth), `the date for ${reference} is cut off at ${width} px`).toBeLessThanOrEqual(1);
+      const [inner, outer] = [(await date.boundingBox())!, (await row.locator('> div').boundingBox())!];
+      expect(inner.x + inner.width, `the date for ${reference} runs under its button at ${width} px`).toBeLessThanOrEqual(outer.x + outer.width + 1);
+    }
+  }
+});
+
 test('Delete on the case page goes back to the queue, and Undo opens the case again', async ({ page }) => {
   const reference = unique('DEL-CASE-');
   const item = await makeCase(page, reference);
