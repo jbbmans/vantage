@@ -142,6 +142,59 @@ test('discarding a draft saved again in another window says so and offers that v
   expect((await page.request.get(`/api/drafts/forms/${id}`)).status()).toBe(404);
 });
 
+test('a form’s draft, once discarded or sent, is not looked for again, and the notice says what was done with it', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('told'));
+  await joinUnit(lead.page.request, page.request);
+  const me = (await (await page.request.get('/api/me')).json()).user;
+  const H = { 'x-vantage-client': '1' };
+  const drafted = async (who: Page, body: object) => {
+    const made = await who.request.post('/api/drafts/forms', { headers: H, data: body });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return (await made.json() as { id: string }).id;
+  };
+  /** Every notice shown from now on, and every read of the draft: a notice can be replaced before anyone could read it. */
+  const watch = async (who: Page, id: string) => {
+    const reads: number[] = [];
+    who.on('response', (r) => { if (r.request().method() === 'GET' && r.url().endsWith(`/api/drafts/forms/${id}`)) reads.push(r.status()); });
+    await who.evaluate(() => {
+      const said: string[] = [];
+      Object.assign(window, { said });
+      new MutationObserver((changes) => {
+        for (const c of changes) for (const n of c.addedNodes) if (n instanceof HTMLElement && n.matches('[role]')) said.push(n.innerText.trim());
+      }).observe(document.querySelector('[data-toasts]')!, { childList: true });
+    });
+    return async () => ({ reads, said: await who.evaluate(() => (window as unknown as { said: string[] }).said) });
+  };
+
+  for (const [press, said] of [['Discard draft', 'Draft discarded.'], ['Add goal', 'Goal added.']] as const) {
+    const id = await drafted(page, { kind: 'goal', payload: { title: unique('Close every aged ULO '), target: 5, unit: 'documents' } });
+    await page.goto(`/goals?draft=${id}`);
+    const form = page.getByRole('dialog', { name: 'New goal' });
+    await expect(form.getByLabel('Goal')).toHaveValue(/Close every aged ULO/);
+    const told = await watch(page, id);
+    await form.getByRole('button', { name: press }).click();
+    if (press === 'Discard draft') await page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page).not.toHaveURL(/draft=/);
+    await page.waitForLoadState('networkidle');
+    expect(await told(), press).toEqual({ reads: [], said: [said] });
+  }
+
+  const id = await drafted(lead.page, { kind: 'personnel_change', subject_id: me.id, unit_id: 'G8', payload: { changes: { billet: 'Budget Analyst', reason: 'Took over the desk' } } });
+  await lead.page.goto(`/team/${me.id}?draft=${id}`);
+  const form = lead.page.getByRole('dialog').filter({ hasText: 'Discard draft' });
+  await expect(form).toBeVisible();
+  const told = await watch(lead.page, id);
+  await form.getByRole('button', { name: 'Discard draft' }).click();
+  await lead.page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await lead.page.waitForLoadState('networkidle');
+  expect(await told(), 'a drafted billet change').toEqual({ reads: [], said: ['Draft discarded.'] });
+  await lead.context.close();
+});
+
 test('a draft read in Drafts, and a drafted billet change, are not discarded over a version saved in another window', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);

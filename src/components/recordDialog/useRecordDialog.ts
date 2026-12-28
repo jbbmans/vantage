@@ -66,8 +66,9 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
   const drafting = Boolean(formDraft) && !draft.id;
   const dirty = JSON.stringify(draft) !== baseline;
   const draftsChanged = (id?: string) => {
-    invalidateDomains(qc, 'draft');
+    // One that is gone is let go of first, so it is not read again with the rest.
     if (id) qc.removeQueries({ queryKey: keys.formDraft(id) });
+    invalidateDomains(qc, 'draft');
   };
   const close = () => { setLeaving(false); onOpenChange(false); };
 

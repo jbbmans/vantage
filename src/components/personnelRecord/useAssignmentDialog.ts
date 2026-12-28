@@ -84,7 +84,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
     return payload;
   };
   // Drafts, the menu count and the record overview count it (ADR-0030).
-  const draftsChanged = (id?: string) => { invalidateDomains(qc, 'draft'); if (id) qc.removeQueries({ queryKey: keys.formDraft(id) }); target?.onDraft?.(); };
+  const draftsChanged = (id?: string) => { if (id) qc.removeQueries({ queryKey: keys.formDraft(id) }); invalidateDomains(qc, 'draft'); target?.onDraft?.(); };
   const close = () => { setLeaving(false); onClose(); };
   const askToClose = () => { if (busy) return; if (dirty) setLeaving(true); else close(); };
   const saveDraft = async () => {

@@ -44,13 +44,17 @@ export function DraftMeta({ d, className }: { d: Pick<DraftItem, 'updated_at' | 
 export function useResumeDraft(kind: FormDraftKind, open: (d: FormDraft, done: () => void) => void, opts: { subjectId?: string | null; enabled?: boolean; quiet?: boolean } = {}) {
   const [id, setId] = useParam('draft');
   const toast = useToast();
-  const query = useFormDraft(opts.enabled === false ? null : id || null);
+  // The one this page is done with: sent, discarded or only closed. The address names it until the next draw, and it may be
+  // gone, so it is not read again.
+  const [finished, setFinished] = useState('');
+  useEffect(() => { setFinished((was) => (was === id ? was : '')); }, [id]);
+  const query = useFormDraft(opts.enabled === false || id === finished ? null : id);
   const [saved, setSaved] = useState<FormDraft | null>(null);
   const opened = useRef<string | null>(null);
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; });
   const subject = opts.subjectId ?? null;
-  const done = useCallback(() => { opened.current = null; setSaved(null); if (id) setId(''); }, [id, setId]);
+  const done = useCallback(() => { opened.current = null; setSaved(null); setFinished(id); if (id) setId(''); }, [id, setId]);
   useEffect(() => {
     const d = query.data;
     if (!d || d.id !== id || opened.current === d.id) return;
