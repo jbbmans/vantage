@@ -169,6 +169,7 @@ export const DIAGNOSIS: ManualChapter = {
             { problem: 'File a report is not offered.', fix: 'Filing takes Post tasks and projects in the unit as well as View shared records.' },
             { problem: 'The comparison says no earlier report stands in this series.', fix: 'This is the first report of its kind for the unit. The comparison starts with the next one.' },
             { problem: 'A report was filed with the wrong file, day or unit.', fix: 'Open its series, find it under **Every report filed**, select **Withdraw**, write **Why**, and select **Withdraw it**. Then file the right one. A withdrawn report is kept, shown as withdrawn, and left out of every comparison.' },
+            { problem: 'A row of the sheet is missing from the report.', fix: 'It may have been refused. Open the series and select the number under **Refused** beside the report to list those rows, each with its row number and why. Fix the sheet, withdraw the report and file it again.' },
             { problem: 'The preview says a report for that day is already filed.', fix: 'One report of a kind stands on each day. Withdraw the one filed before, then file again.' },
           ],
           permissions: 'In a Unit Instance that offers Error reports: reading a unit’s reports takes View shared records there, and filing or withdrawing one also takes Post tasks and projects. Figures by Marine take Open member records, and taking a file away takes Export unit data.',

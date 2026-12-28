@@ -1,10 +1,10 @@
 import { AlertTriangle } from 'lucide-react';
-import { ScrollRegion } from '@/components/common';
 import { cn } from '@/lib/utils';
 import { formatCents } from '../../../shared/money';
 import { formatNumber, pluralFormatted } from '../../../shared/metrics';
 import { FLAG_LABELS, STANDING_LABELS, normalStatus, type ErrorReportPreview } from '../../../shared/errorReports';
 import { day } from './shared';
+import { RowNotes } from './RowNotes';
 import type { FileFlow } from './useFileDialog';
 
 export function PreviewStep({ preview, asOf, busy, closed, toggleClosed }: Pick<FileFlow, 'asOf' | 'busy' | 'closed' | 'toggleClosed'> & { preview: ErrorReportPreview }) {
@@ -49,13 +49,7 @@ export function PreviewStep({ preview, asOf, busy, closed, toggleClosed }: Pick<
         {preview.rejection_count > 0 && (
           <div>
             <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{pluralFormatted(preview.rejection_count, 'note')} on the file</h3>
-            <ScrollRegion label="Notes on the file" axis="y" className="max-h-48 overflow-y-auto">
-              <ul className="space-y-1 text-xs">
-                {preview.rejections.map((x, i) => (
-                  <li key={`${x.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5"><span className="font-medium text-ink">Row {x.source_row}{x.value ? `: ${x.value}` : ''}</span><span className="block text-ink-3">{x.reason}</span></li>
-                ))}
-              </ul>
-            </ScrollRegion>
+            <RowNotes label="Notes on the file" notes={preview.rejections} className="max-h-48" />
           </div>
         )}
       </div>

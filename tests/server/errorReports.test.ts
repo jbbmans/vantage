@@ -9,7 +9,7 @@ import { parseSheetMoney } from '../../shared/money.ts';
 import { primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import {
   FLAG_LABELS, STANDARD_ERROR_REPORT_TYPES, STANDING_LABELS, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
-  type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type SeriesHistory, type SnapshotRow,
+  type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type RefusedRows, type SeriesHistory, type SnapshotRow,
 } from '../../shared/errorReports.ts';
 
 /**
@@ -440,6 +440,33 @@ test('a report filed in error is withdrawn with a reason, kept, and left out of 
   assert.deepEqual(lines.sort(), expected.sort());
   assert.deepEqual(lines.find((l) => l[0] === 'OCMT'), ['OCMT', 0, 1, null, null], 'a series withdrawn in full is listed, with none standing');
   assert.equal(overview.series.find((s) => s.code === 'ULO')!.withdrawn, 2, 'the wrong day and its refiling');
+});
+
+test('the rows a report refused are read back from it, each with its row and reason, once it is withdrawn too', async () => {
+  const umt = ((await get(op.token, '/api/error-reports?unit_id=G8')).body as ErrorReportsOverview).types.find((t) => t.code === 'UMT')!;
+  // Row 2 is filed with a note on its amount; rows 3 and 4 are refused.
+  const filed = await fileReport(nco.token, 'UMT.csv', [HEAD, 'U1,1,Bad amount,Unmatched,lots,,Open,,G8', ',1,No identifier,Unmatched,5.00,,Open,,G8', 'U1,1,Repeated,Unmatched,6.00,,Open,,G8'].join('\n'), { type_id: umt.id, as_of: R1_DAY });
+  assert.equal(filed.rejected_rows, 2);
+  const path = `/api/error-reports/snapshots/${filed.id}/refused`;
+  const seq = lastSeq();
+  const read = await get(reader.token, path);
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const refused = read.body as RefusedRows;
+  assert.deepEqual(refused.report, { id: filed.id, as_of: R1_DAY, filename: 'UMT.csv' });
+  assert.equal(refused.total, 2);
+  assert.deepEqual(refused.rows.map((r) => [r.source_row, r.value ?? null]), [[3, null], [4, 'U1']], 'the refused rows, not the note on a row that was filed');
+  assert.match(refused.rows[0].reason, /nothing identifies it/);
+  assert.match(refused.rows[1].reason, /same identifier is on row 2/);
+  const logged = auditSince(seq).filter((e) => e.action === 'view_error_report');
+  assert.deepEqual(logged.map((e) => [e.actor_id, e.unit_id, e.entity_id, e.detail]), [[reader.id, 'G8', filed.id, `UMT as of ${R1_DAY}: refused rows (2)`]]);
+  for (const who of [marine, g1lead]) assert.equal((await get(who.token, path)).status, 404, 'without the unit’s shared records it is not there');
+  assert.equal((await post(nco.token, `/api/error-reports/snapshots/${filed.id}/withdraw`, { reason: 'Filed against the wrong day' })).status, 200);
+  assert.deepEqual((await get(reader.token, path)).body, refused, 'a withdrawn report keeps them');
+
+  // A report keeps the first 500 it refused, and still says how many there were.
+  const many = await fileReport(nco.token, 'UMT long.csv', [HEAD, 'U1,1,Kept,Unmatched,5.00,,Open,,G8', ...Array.from({ length: 503 }, () => ',1,No identifier,Unmatched,5.00,,Open,,G8')].join('\n'), { type_id: umt.id, as_of: R1_DAY });
+  const long = (await get(reader.token, `/api/error-reports/snapshots/${many.id}/refused`)).body as RefusedRows;
+  assert.deepEqual([long.total, long.rows.length], [503, 500]);
 });
 
 test('a filed report is never changed or deleted, in the database itself', async () => {

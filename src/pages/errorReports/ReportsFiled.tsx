@@ -7,19 +7,22 @@ import { formatNumber, NO_VALUE, pluralFormatted } from '../../../shared/metrics
 import type { SnapshotSummary } from '../../../shared/errorReports';
 import { day } from './shared';
 import { RowHead } from './RowHead';
+import { RefusedDialog } from './RefusedDialog';
 
 /** The reports a series lists before it is asked for every one: those its trend shows. */
 const REPORTS_SHOWN = 26;
 
 /**
  * Every report of a series, newest first: a withdrawn one is kept, with who withdrew it and why. A long series lists
- * its latest reports, as many as its trend shows, and says so, until it is asked for every one.
+ * its latest reports, as many as its trend shows, and says so, until it is asked for every one. The number a report
+ * refused opens those rows.
  */
 export function ReportsFiled({ reports, afterId, beforeId, onCompare, onWithdraw }: {
   reports: SnapshotSummary[]; afterId?: string; beforeId?: string;
   onCompare?: (s: SnapshotSummary) => void; onWithdraw?: (s: SnapshotSummary) => void;
 }) {
   const [every, setEvery] = useState(false);
+  const [refused, setRefused] = useState<SnapshotSummary | null>(null);
   const long = reports.length > REPORTS_SHOWN;
   const shown = every ? reports : reports.slice(0, REPORTS_SHOWN);
   const cut = shown.length < reports.length;
@@ -39,7 +42,7 @@ export function ReportsFiled({ reports, afterId, beforeId, onCompare, onWithdraw
             <td className="fig text-right">{formatNumber(s.row_count)}</td>
             <td className="fig text-right">{formatNumber(s.open_count)}</td>
             <td className="fig text-right">{formatCents(s.open_cents)}</td>
-            <td className="fig text-right">{s.rejected_rows ? formatNumber(s.rejected_rows) : NO_VALUE}</td>
+            <td className="fig text-right">{s.rejected_rows ? <button type="button" className="link" onClick={() => setRefused(s)} aria-label={`Refused in the report of ${day(s.as_of)}: ${formatNumber(s.rejected_rows)}. Show the rows`}>{formatNumber(s.rejected_rows)}</button> : NO_VALUE}</td>
             <td className="text-xs">{s.filed_by}<span className="block text-ink-3">{formatStamp(s.filed_at)}</span>
               {s.withdrawn ? <span className="mt-1 block"><Badge tone="warn">Withdrawn</Badge> <span className="text-ink-2">{s.withdrawn.by}, {formatStamp(s.withdrawn.at)}: {s.withdrawn.reason}</span></span> : null}
             </td>
@@ -50,6 +53,7 @@ export function ReportsFiled({ reports, afterId, beforeId, onCompare, onWithdraw
           </tr>
         ))}
       </Table>
+      {refused ? <RefusedDialog report={refused} onClose={() => setRefused(null)} /> : null}
     </Panel>
   );
 }

@@ -393,6 +393,40 @@ test('a long series lists its latest reports, and the rows behind a figure come 
   expect(errors).toEqual([]);
 });
 
+test('the rows a report refused are listed from the last step and from Every report filed', async ({ page }) => {
+  test.setTimeout(120_000);
+  const H = { 'x-vantage-client': '1' };
+  await loginAs(page, OPERATOR.username);
+  const short = unique('EF').toUpperCase();
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: `Refusal Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const team = (await made.json()) as { id: string };
+  await page.goto(`/work/error-reports?unit=${encodeURIComponent(team.id)}`);
+  const columns = await fileReport(page, `ULO ${short}.csv`, [LAST_WEEK, ',1,A row with no identifier,Unmatched,5.00,,Open,,G8'].join('\n'), day(1), 'File the first report');
+  await columns.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('dialog', { name: 'Here is what will be filed' }).getByRole('button', { name: 'File 3 rows' }).click();
+
+  const done = page.getByRole('dialog', { name: 'Filed' });
+  await expect(done).toContainText('1 row was refused and is listed with the report.');
+  const fromStep = done.getByRole('button', { name: 'Show the refused rows' });
+  await fromStep.click();
+  const refused = page.getByRole('dialog', { name: `Refused in the report of ${shown(day(1))}` });
+  const line = refused.getByRole('listitem').filter({ hasText: 'Row 5' });
+  await expect(line).toContainText('This row has no value in its key column, so nothing identifies it.');
+  expect(await axe(page), 'the refused rows').toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(refused).toBeHidden();
+  await expect(fromStep).toBeFocused();
+  await done.getByRole('button', { name: 'Open the comparison' }).click();
+
+  const fromList = page.getByRole('button', { name: `Refused in the report of ${shown(day(1))}: 1. Show the rows` });
+  await fromList.click();
+  await expect(line).toContainText('nothing identifies it');
+  await page.keyboard.press('Escape');
+  await expect(refused).toBeHidden();
+  await expect(fromList).toBeFocused();
+});
+
 test('a Unit Manager keeps the Unit Instance’s kinds of error report in the console', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto('/console/G8/error-reports');

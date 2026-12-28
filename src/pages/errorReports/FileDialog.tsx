@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { ArrowRight, Check, FileSpreadsheet } from 'lucide-react';
 import { Button, EmptyState } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
@@ -11,6 +11,7 @@ import { FileStep } from './FileStep';
 import { SheetStep } from './SheetStep';
 import { ColumnsStep } from './ColumnsStep';
 import { PreviewStep } from './PreviewStep';
+import { RefusedDialog } from './RefusedDialog';
 
 export function FileDialog({ types, units, initial, onClose, onFiled }: {
   types: ErrorReportType[]; units: Array<{ id: string; label: string }>; initial: { unitId: string; typeId: string };
@@ -21,6 +22,7 @@ export function FileDialog({ types, units, initial, onClose, onFiled }: {
     headerRow, setHeaderRow, keys, setKeys, roles, setRoles, closed, preview, filed, type, errorOf, changed, sheet, headers, twice, pick, toColumns, runPreview,
     toggleClosed, file, why, kept, blocked, titles,
   } = useFileDialog(types, initial);
+  const [refusedOpen, setRefusedOpen] = useState(false);
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="lg" title={titles[step]}
@@ -52,7 +54,13 @@ export function FileDialog({ types, units, initial, onClose, onFiled }: {
         {step === 'done' && filed && (
           <div className="space-y-2">
             <p className="flex items-center gap-2 text-sm text-good"><Check className="h-4 w-4" aria-hidden />Filed the {type?.code} report of {day(filed.as_of)}: {pluralFormatted(filed.row_count, 'row')}, {formatNumber(filed.open_count)} open ({formatCents(filed.open_cents)}).</p>
-            {filed.rejected_rows ? <p className="text-sm text-warn">{pluralFormatted(filed.rejected_rows, 'row was', 'rows were')} refused. They are listed with the report.</p> : null}
+            {filed.rejected_rows ? (
+              <>
+                <p className="text-sm text-warn">{pluralFormatted(filed.rejected_rows, 'row was refused and is', 'rows were refused and are')} listed with the report.</p>
+                <Button size="sm" onClick={() => setRefusedOpen(true)}>Show the refused rows</Button>
+                {refusedOpen ? <RefusedDialog report={filed} onClose={() => setRefusedOpen(false)} /> : null}
+              </>
+            ) : null}
             <p className="text-xs text-ink-3">The file is kept exactly as uploaded, so the report can be checked against it later.</p>
           </div>
         )}

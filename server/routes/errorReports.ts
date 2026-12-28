@@ -6,12 +6,12 @@ import { scopeFor } from '../authz/scope.ts';
 import { isoDate, text } from '../../shared/schemas.ts';
 import { COLUMN_ROLES, DRILLS, DRILL_GROUPS, type FilingPlan, type LastLayout } from '../../shared/errorReports.ts';
 import {
-  DRILL_PAGE, DRILL_PAGE_MAX, drillRows, errorReportsOverview, fileSnapshot, lastLayout, previewSnapshot, reportChoices, viewComparison, withdrawSnapshot,
+  DRILL_PAGE, DRILL_PAGE_MAX, drillRows, errorReportsOverview, fileSnapshot, lastLayout, previewSnapshot, refusedRows, reportChoices, viewComparison, withdrawSnapshot,
 } from '../services/errorReports.ts';
 
 /**
  * Financial error reports (ADR-0021): a unit's series, filing a report from an upload, a comparison of two of a
- * series' reports, the rows behind each figure, and withdrawing a report filed in error. The file itself is uploaded and
+ * series' reports, the rows behind each figure, the rows a report refused, and withdrawing a report filed in error. The file itself is uploaded and
  * scanned through /api/work/sources, as an import's is. Who may read or file is decided in server/services/errorReports.ts.
  */
 export const errorReportsRouter = Router();
@@ -56,6 +56,10 @@ errorReportsRouter.post('/preview', wrap((req, res) => {
 
 errorReportsRouter.post('/snapshots', wrap((req, res) => {
   res.status(201).json(fileSnapshot(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parse(planSchema, req.body) as FilingPlan, clientIp(req)));
+}));
+
+errorReportsRouter.get('/snapshots/:id/refused', wrap((req, res) => {
+  res.json(refusedRows(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), clientIp(req)));
 }));
 
 errorReportsRouter.post('/snapshots/:id/withdraw', wrap((req, res) => {

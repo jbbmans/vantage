@@ -332,7 +332,7 @@ came from the same report (`sameReport`, as the import decides).
   demo database). A withdrawal needs a reason (CHECK) and is final (trigger). The same file twice in a series, or a
   second report for one day while the first stands, is refused.
 - **Audited.** `error_snapshot_filed`, `error_snapshot_withdrawn` with the reason, `view_error_report` for every
-  overview, comparison and drill read with what was read, and the unit-configuration family for kinds of report. Taking
+  overview, comparison, drill and refused-rows read with what was read, and the unit-configuration family for kinds of report. Taking
   the comparison as a file is the report center's (`export_report`, `EXPORT_DATA`), a bulk route in the
   privileged-route manifest, as are the console's routes for kinds of report.
 

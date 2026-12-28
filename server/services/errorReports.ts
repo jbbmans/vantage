@@ -15,7 +15,7 @@ import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
   ageOf, centsOf, closedByDefault, compareRows, groupLines, groupRow, groupValue, inDrill, normalOwner, normalStatus, shownRow, summarize,
   type ChangeFlag, type ChangeLine, type ColumnRole, type ComparedRow, type ComparisonResult, type Drill, type DrillGroup, type DrillResult, type DrillRow,
-  type ErrorReportChoices, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type ErrorReportsOverview, type FiledSnapshot, type FilingPlan,
+  type ErrorReportChoices, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type ErrorReportsOverview, type FiledSnapshot, type FilingPlan, type RefusedRows,
   type SeriesFacts, type SeriesHistory, type SnapshotRow, type SnapshotSummary, type Standing,
 } from '../../shared/errorReports.ts';
 
@@ -51,7 +51,8 @@ export interface SnapshotRecord {
 
 /**
  * What a series reads of each of its reports: what the page lists and a comparison picks by. Not the refusals (up to
- * REJECTIONS_KEPT of them) or the layout a report was filed with, which only the next filing's layout reads, one report.
+ * REJECTIONS_KEPT of them), which refusedRows reads for one report when they are asked for, or the layout a report was
+ * filed with, which only the next filing's layout reads, one report.
  */
 const SUMMARY_FIELDS = [
   'id', 'org_id', 'unit_id', 'type_id', 'as_of', 'filename', 'sha256', 'row_count', 'open_count', 'open_cents', 'rejected_rows', 'note',
@@ -386,6 +387,25 @@ export function withdrawSnapshot(ctx: AppContext, user: SessionUser, scope: Scop
   })();
   const after = ctx.db.prepare('SELECT * FROM error_snapshots WHERE id = ?').get(id) as SnapshotRecord;
   return summaryOf(after, namesOf(ctx, [after.filed_by, after.withdrawn_by]));
+}
+
+/**
+ * The rows a filed report refused, as it kept them, for whoever may read the report; a withdrawn one's too. The notes on
+ * rows that were filed are kept after the refusals (readReport), so the count of rows refused is where those end.
+ */
+export function refusedRows(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): RefusedRows {
+  const row = ctx.db.prepare('SELECT id, org_id, unit_id, type_id, as_of, filename, rejected_rows, rejections FROM error_snapshots WHERE id = ?').get(id) as
+    Pick<SnapshotRecord, 'id' | 'org_id' | 'unit_id' | 'type_id' | 'as_of' | 'filename' | 'rejected_rows' | 'rejections'> | undefined;
+  if (!row || !can(scope, PERMISSIONS.VIEW_RECORDS, row.unit_id)) throw notFound('No such error report.');
+  const type = typeOf(ctx, row.org_id, row.type_id);
+  audit(ctx, {
+    actor_id: user.id, action: 'view_error_report', entity: 'error_snapshots', entity_id: row.id, unit_id: row.unit_id,
+    detail: `${type.code} as of ${row.as_of}: refused rows (${row.rejected_rows})`, ip,
+  });
+  return {
+    report: { id: row.id, as_of: row.as_of, filename: row.filename }, total: row.rejected_rows,
+    rows: (JSON.parse(row.rejections) as Rejection[]).slice(0, row.rejected_rows),
+  };
 }
 
 /** How the next report of a series starts: the sheet, header row, identifier, columns and closed statuses of the last. */
