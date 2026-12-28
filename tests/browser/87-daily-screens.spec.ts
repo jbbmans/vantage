@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, instanceDay, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
+import { clearLongAgo, dueLongAgo, ensureSetup, instanceDay, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 import { PERMISSIONS } from '../../shared/permissions';
 
 /**
@@ -21,6 +21,7 @@ test.beforeEach(async ({ page, request }) => {
     } catch { /* no storage */ }
   });
 });
+test.afterEach(clearLongAgo);
 
 const sheet = (tag: string) => ['Document,Description,Due,Amount', `${tag}-1,Clear an aged obligation,2026-12-30,412.50`, `${tag}-2,Settle a travel order,2027-01-15,96.20`].join('\n');
 const asFile = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
@@ -258,9 +259,7 @@ test('Today claims open work, closes plain work and checks a task off on the row
   const reference = unique('TODAY-');
   const task = unique('Send the status notes ');
   // Due long ago, so both are first in lists that other tests have filled.
-  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic one-click check', reference, due_date: '2001-01-01' } });
-  expect(made.ok(), await made.text()).toBeTruthy();
-  const { id } = await made.json();
+  const { id } = await dueLongAgo(page, { title: 'Synthetic one-click check', reference, due_date: '2001-01-01' });
   const added = await page.request.post('/api/records/tasks', { headers: H, data: { visibility: 'private', title: task, due_date: '2001-01-01' } });
   expect(added.status(), await added.text()).toBe(201);
 
@@ -293,9 +292,7 @@ test('Today claims open work, closes plain work and checks a task off on the row
 
 test('on Today, the link on the Open to claim panel is named for the view of the queue it opens', async ({ page }) => {
   // Due long ago and held by nobody, so the panel has something to show whatever other tests have left.
-  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic link check', reference: unique('LINK-'), due_date: '2001-01-01' } });
-  expect(made.ok(), await made.text()).toBeTruthy();
-  const { id } = await made.json();
+  const { id } = await dueLongAgo(page, { title: 'Synthetic link check', reference: unique('LINK-'), due_date: '2001-01-01' });
 
   await page.goto('/');
   const link = page.locator('a[href="/work/queue?claimed=nobody"]').filter({ hasText: /^All / });
@@ -312,9 +309,7 @@ test('on Today, the link on the Open to claim panel is named for the view of the
 test('each one-click move on Today is one click to take back: Undo releases the claim, reopens the case and unchecks the task', async ({ page }) => {
   const reference = unique('UNDO-');
   const task = unique('File the trip report ');
-  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic undo check', reference, due_date: '2001-01-01' } });
-  expect(made.ok(), await made.text()).toBeTruthy();
-  const { id } = await made.json();
+  const { id } = await dueLongAgo(page, { title: 'Synthetic undo check', reference, due_date: '2001-01-01' });
   const added = await page.request.post('/api/records/tasks', { headers: H, data: { visibility: 'private', title: task, due_date: '2001-01-01' } });
   expect(added.status(), await added.text()).toBe(201);
   const now = async () => (await (await page.request.get(`/api/work/items/${id}`)).json()) as { item: { claimed_by: string | null }; case: { stage: string } };

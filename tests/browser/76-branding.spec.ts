@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { crc32, deflateSync } from 'node:zlib';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { clearLongAgo, dueLongAgo, ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Branding, bounded (ADR-0078): a Vantage Administrator chooses the service's palette and uploads its mark, and the
@@ -12,6 +12,7 @@ import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique,
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+test.afterEach(clearLongAgo);
 
 const H = { 'x-vantage-client': '1' };
 const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
@@ -184,8 +185,7 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
     expect(res.ok(), await res.text()).toBeTruthy();
   };
   const reference = unique('SIZE-');
-  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic size check with a title long enough to need a second line in the column it stands in, and a third', reference, due_date: '1999-01-01' } });
-  expect(made.ok(), await made.text()).toBeTruthy();
+  await dueLongAgo(page, { title: 'Synthetic size check with a title long enough to need a second line in the column it stands in, and a third', reference, due_date: '1999-01-01' });
   const size = (selector: string) => page.locator(selector).first().evaluate((el) => { const c = getComputedStyle(el); return [parseFloat(c.fontSize), parseFloat(c.lineHeight)]; });
   /** The font size and line height of what a person reads, on the page of the person's own look. */
   const measure = async () => {

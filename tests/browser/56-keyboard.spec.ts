@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, instanceDay, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, instanceDay, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -252,9 +252,12 @@ test.describe('on a touch screen, where no field takes focus by itself', () => {
 
 const H = { 'x-vantage-client': '1' };
 
-/** A document nobody holds, made for one test. */
-async function openDocument(page: Page, reference: string, data: Record<string, unknown> = {}) {
-  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic focus check', reference, ...data } });
+test.afterEach(clearLongAgo);
+
+/** A document nobody holds, made for one test; with a due date long gone, one of the five Today lists. */
+async function openDocument(page: Page, reference: string, { due_date }: { due_date?: string } = {}) {
+  if (due_date) return dueLongAgo(page, { reference, title: 'Synthetic focus check', due_date });
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic focus check', reference } });
   expect(made.ok(), await made.text()).toBeTruthy();
   return (await made.json()) as { id: string };
 }
@@ -549,6 +552,8 @@ test('in the queue, a finished document that stays in the list keeps focus on it
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
   await page.getByRole('combobox', { name: 'Stage' }).click();
   await page.getByRole('option', { name: 'Any stage' }).click();
+  // The choice gives the focus back to its box, and would take it from the row again.
+  await expect(page.getByRole('combobox', { name: 'Stage' })).toBeFocused();
   await expect(row.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
   const moves: string[] = [];
   page.on('request', (sent) => { const move = /\/api\/work\/items\/[^/]+\/(claim|release)$/.exec(sent.url()); if (move && sent.method() === 'POST') moves.push(move[1]); });
@@ -672,6 +677,7 @@ test('a recorded step whose next one has no field puts focus on that step’s he
   const last = page.getByRole('region', { name: /^Step: Verify/ });
   await last.getByRole('combobox').click();
   await page.getByRole('option', { name: 'Verified', exact: true }).click();
+  await expect(last.getByRole('combobox'), 'the choice gives the focus back to its box').toBeFocused();
   await last.getByLabel('What you checked').fill('SYN-2');
   await last.getByRole('button', { name: 'Record the verification' }).focus();
   await page.keyboard.press('Enter');
@@ -712,6 +718,7 @@ test('who can see an entry is one Tab stop, moves with the arrow keys, marks the
     const unit = dialog.getByRole('combobox', { name: 'Unit' });
     await unit.click();
     await page.getByRole('option', { name: short }).click();
+    await expect(unit, 'the choice gives the focus back to its box').toBeFocused();
     await share.focus();
     await page.keyboard.press('ArrowLeft');
     await expect(onlyMe).toBeFocused();
@@ -897,7 +904,8 @@ test('in Search, a new list of results starts at its top, where the highlight is
 test('in Search, another list of the same length starts at its top too, so Enter never opens a result nobody chose', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  // Three results for either search, none of them the same.
+  // Three results for either search, none of them the same. What other tests have made is searched too, and their names end
+  // in letters and digits drawn from the clock: the mark keeps those out.
   await page.route('**/api/search?*', (route) => {
     const q = new URL(route.request().url()).searchParams.get('q');
     return route.fulfill({ json: { results: [1, 2, 3].map((n) => ({ type: 'activity', id: `${q}-${n}`, title: `Example ${q} ${n}`, subtitle: null, to: `/records/${q}-${n}` })) } });
@@ -906,18 +914,18 @@ test('in Search, another list of the same length starts at its top too, so Enter
   const search = page.getByRole('combobox', { name: 'Search' });
   await expect(search).toBeFocused();
   const options = page.getByRole('listbox').getByRole('option');
-  await page.keyboard.type('zq');
-  await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
+  await page.keyboard.type('z~');
+  await expect(options.first()).toHaveAttribute('id', 'activity-z~-1');
   const length = await options.count();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await expect(search).toHaveAttribute('aria-activedescendant', 'activity-zq-3');
+  await expect(search).toHaveAttribute('aria-activedescendant', 'activity-z~-3');
   await page.keyboard.type('x');
-  await expect(options.first()).toHaveAttribute('id', 'activity-zqx-1');
+  await expect(options.first()).toHaveAttribute('id', 'activity-z~x-1');
   expect(await options.count(), 'the new list is as long as the one before').toBe(length);
-  await expect(search, 'the highlight is on the first of the new results').toHaveAttribute('aria-activedescendant', 'activity-zqx-1');
+  await expect(search, 'the highlight is on the first of the new results').toHaveAttribute('aria-activedescendant', 'activity-z~x-1');
   await page.keyboard.press('Enter');
-  await expect(page, 'and Enter opens that one').toHaveURL(/\/records\/zqx-1$/);
+  await expect(page, 'and Enter opens that one').toHaveURL(/\/records\/z~x-1$/);
 });
 
 test('in Search, Enter waits for the answer to the words in the box, and opens at once a result the arrow keys reached', async ({ page, request }) => {
@@ -928,31 +936,31 @@ test('in Search, Enter waits for the answer to the words in the box, and opens a
   const waiting = new Promise<void>((resolve) => { answer = resolve; });
   await page.route('**/api/search?*', async (route) => {
     const q = new URL(route.request().url()).searchParams.get('q');
-    if (q === 'zqx') await waiting;
+    if (q === 'z~x') await waiting;
     await route.fulfill({ json: { results: [1, 2].map((n) => ({ type: 'activity', id: `${q}-${n}`, title: `Example ${q} ${n}`, subtitle: null, to: `/records/${q}-${n}` })) } }).catch(() => undefined);
   });
   const search = page.getByRole('combobox', { name: 'Search' });
   const options = page.getByRole('listbox').getByRole('option');
   await page.keyboard.press('Control+k');
   await expect(search).toBeFocused();
-  await page.keyboard.type('zq');
-  await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
+  await page.keyboard.type('z~');
+  await expect(options.first()).toHaveAttribute('id', 'activity-z~-1');
   await page.keyboard.type('x');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page, 'a result the reader moved to opens at once').toHaveURL(/\/records\/zq-2$/);
+  await expect(page, 'a result the reader moved to opens at once').toHaveURL(/\/records\/z~-2$/);
 
   await page.keyboard.press('Control+k');
   await expect(search).toBeFocused();
-  await page.keyboard.type('zq');
-  await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
+  await page.keyboard.type('z~');
+  await expect(options.first()).toHaveAttribute('id', 'activity-z~-1');
   await page.keyboard.type('x');
   await page.keyboard.press('Enter');
   await expect(search, 'Search stays open: nothing listed answers these words yet').toBeFocused();
   answer();
-  await expect(options.first()).toHaveAttribute('id', 'activity-zqx-1');
+  await expect(options.first()).toHaveAttribute('id', 'activity-z~x-1');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/records\/zqx-1$/);
+  await expect(page).toHaveURL(/\/records\/z~x-1$/);
 });
 
 test('in Search, a search that fails says so and can be tried again, and one that finds nothing does not', async ({ page, request }) => {

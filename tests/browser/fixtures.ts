@@ -91,6 +91,27 @@ export async function quickLog(page: Page, text: string) {
   return dialog;
 }
 
+const longAgo: string[] = [];
+/**
+ * A document nobody holds, due so long ago that it is among the five Today lists. The suite shares one database, and five
+ * of these left behind would keep every later test's own document off that list: a spec that makes them clears them away
+ * after each test, with `test.afterEach(clearLongAgo)`.
+ */
+export async function dueLongAgo(page: Page, data: { reference: string; title: string; due_date: string }) {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', ...data } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const item = (await made.json()) as { id: string };
+  longAgo.push(item.id);
+  return item;
+}
+
+export async function clearLongAgo({ page }: { page: Page }) {
+  const ids = longAgo.splice(0);
+  if (!ids.length) return;
+  const gone = await page.request.post('/api/work/items/delete', { headers: H, data: { ids } });
+  expect(gone.ok(), await gone.text()).toBeTruthy();
+}
+
 /**
  * Seat an account in a unit the way the product does: a leader (signed in on `leader`) makes a join code and the Marine
  * (signed in on `member`) joins with it. Nobody is pulled into a unit without their own step.

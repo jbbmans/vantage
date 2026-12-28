@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
+import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 /**
  * What the section asked for on 2026-12-17: pages that do not make a slow computer wait, and work and roles handed out
@@ -21,6 +21,7 @@ const gzippedSize = (name: string) => {
   return existsSync(`${file}.gz`) ? statSync(`${file}.gz`).size : gzipSync(readFileSync(file), { level: 9 }).length;
 };
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
+test.afterEach(clearLongAgo);
 
 /** A Marine registered on their own, who joined G8 with a join code from the leader signed in on `page`. */
 async function enrolledMarine(page: Page, browser: Browser, last: string) {
@@ -185,8 +186,7 @@ test('Today opens on Start here, and each choice does what it says', async ({ pa
 test('coming back to Today does not read the section’s workload again, and claiming a document still does', async ({ page }) => {
   // Each read of a section's workload is written to the unit's audit trail, so a change of tab must not ask for another.
   const reference = unique('RETURN-');
-  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic return check', reference, due_date: '2001-01-01' } });
-  expect(made.ok(), await made.text()).toBeTruthy();
+  await dueLongAgo(page, { title: 'Synthetic return check', reference, due_date: '2001-01-01' });
   await page.clock.install();
   let asked = 0;
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/work/workload') asked += 1; });
