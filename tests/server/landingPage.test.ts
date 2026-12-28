@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../server/config.ts';
+import { OVERVIEW_MIN_CONTRIBUTORS } from '../../server/services/dashboard.ts';
 import { FAQS, OFFICIAL, contactHref, statementParagraphs } from '../../src/config/site.ts';
 import { ALSO, COMPARE, FEATURES, HOW, ROLES } from '../../src/pages/public/landingCopy.ts';
 import { TODAY_PANELS } from '../../shared/todayLayout.ts';
@@ -111,6 +112,18 @@ test('the public page names a page of the application by the label its menu give
   for (const page of ['Workload', 'Report library']) {
     assert.ok(copy.includes(page) && labels.includes(page), page);
   }
+});
+
+// Totals from a few people are withheld on Personnel (server/services/dashboard.ts); Workload lists each person by name,
+// for a role that may open their records (server/services/record.ts). The public page promises each where it holds.
+test('llms.txt promises withheld totals of Personnel, and says that Workload names people and to whom', () => {
+  const line = readFileSync(join(PROJECT_ROOT, 'public/llms.txt'), 'utf8').split('\n').find((l) => /\bWorkload\b/.test(l))!;
+  const [personnel, workload] = line.split(/(?=\bWorkload shows\b)/);
+  assert.match(personnel, /\bPersonnel\b/);
+  assert.equal(OVERVIEW_MIN_CONTRIBUTORS, 3);
+  assert.match(personnel, /fewer than three people is withheld from anyone who cannot read the records/);
+  assert.match(workload ?? '', /by name, only to a role that may open member records/);
+  assert.doesNotMatch(workload ?? '', /withheld|singled out/, 'Workload withholds nothing');
 });
 
 // The sample screens are a picture of the application, so what they draw is held to what it has. The menu and Today are

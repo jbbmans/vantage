@@ -12,7 +12,7 @@
 - JEPES and FITREP input: Analysis drafts evaluation input from entries a reviewer can open and check, and a written report locks each saved version to the records it cited.
 - Financial management analysts: open balances are read in lifecycle order (commitment, obligation, delivered, paid), the open condition is named, and documents follow versioned, cited procedures with evidence gates.
 - Goals, career planning, training, awards, counselings and readiness.
-- Views and Workload: section totals and who holds what, by chain of command, with small groups withheld so nobody is singled out.
+- Personnel and Workload: a unit's totals by chain of command, where a total drawn from fewer than three people is withheld from anyone who cannot read the records behind it. Workload shows who holds what, by name, only to a role that may open member records.
 - Security: passkeys, authenticator codes, optional CAC sign-in, a hash-chained audit log, retention schedules and legal holds.
 
 ## Where records of record live
