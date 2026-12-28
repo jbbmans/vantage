@@ -519,15 +519,21 @@ meRouter.get('/activity', wrap((req, res) => {
   res.json({ rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies AccessLogPage<MyActivityRow>);
 }));
 
+/**
+ * The digest's reader as the weekly run has them (server/services/digest.ts): on the time zone they chose, or the
+ * instance's when they chose none. This device's zone is left out, so what is shown and sent here is what the week's email says.
+ */
+const digestReader = (u: express.Request['user']) => ({ id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, prefs: u.prefs, digest_last_sent_at: null, timezone: u.timezone });
+
 meRouter.get('/digest/preview', wrap((req, res) => {
-  const digest = composeDigest(req.ctx, { id: req.user.id, email: req.user.email, first_name: req.user.first_name, last_name: req.user.last_name, prefs: req.user.prefs, digest_last_sent_at: null });
+  const digest = composeDigest(req.ctx, digestReader(req.user));
   res.json({ subject: digest.subject, text: digest.text, stats: digest.stats, emailEnabled: req.ctx.mailer.enabled, hasEmail: Boolean(req.user.email) } satisfies DigestPreview);
 }));
 meRouter.post('/digest/send-now', wrap(async (req, res) => {
   if (!req.ctx.mailer.enabled) throw badRequest('Email is off on Vantage right now.');
   mailAllowance(req.user.id);
   if (!req.user.email) throw badRequest('Add an email address to your profile first.');
-  const result = await sendDigest(req.ctx, { id: req.user.id, email: req.user.email, first_name: req.user.first_name, last_name: req.user.last_name, prefs: req.user.prefs, digest_last_sent_at: null }, req.user.id);
+  const result = await sendDigest(req.ctx, digestReader(req.user), req.user.id);
   // The allow-list's reason is meant for the reader; a provider's own error stays in the mail log.
   if (!result.ok) throw badRequest(notSentMessage(result, 'The digest'));
   res.json({ ok: true } satisfies Ok);
