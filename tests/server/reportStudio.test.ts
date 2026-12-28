@@ -128,6 +128,25 @@ test('a report says which of its sources have drifted since the revision was sav
   assert.equal(drifted.body.draft.latest_revision, 1, 'the revision itself did not change');
 });
 
+test('a cited record moved outside the period is still given as it stands now, and one closed to the author is not', async () => {
+  const moved = await activity(peer.token, 'A record whose date is put right');
+  const closed = await activity(peer.token, 'A record its Marine takes back');
+  const report = await draft(op.token, { subject_id: peer.id, unit_id: 'G8', visibility: 'unit' });
+  const saved = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token, body: { sections: section('A claim about both.'), sources: [moved, closed].map((r) => ({ table: 'activities', id: r.id, version: r.version })) },
+  });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const edit = (id: string, body: Record<string, unknown>) => app.call('PUT', `/api/records/activities/${id}`, { token: peer.token, body });
+  assert.equal((await edit(moved.id, { date: day(-60), quantity: 11, version: moved.version })).status, 200);
+  assert.equal((await edit(closed.id, { visibility: 'private', title: 'Its private title', version: closed.version })).status, 200);
+
+  const opened = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
+  assert.ok(!opened.body.sources.some((s: { id: string }) => s.id === moved.id), 'only what falls in the period is offered');
+  assert.deepEqual(opened.body.cited.map((s: { table: string; id: string; date: string; quantity: number; version: number }) => [s.table, s.id, s.date, s.quantity, s.version]),
+    [['activities', moved.id, day(-60), 11, moved.version + 1]]);
+  assert.ok(!opened.text.includes('Its private title'), 'nothing written after the author lost sight of it');
+});
+
 test('two saves from the same starting revision do not overwrite each other', async () => {
   const record = await activity(op.token, 'A record two people cite');
   const report = await draft(op.token);

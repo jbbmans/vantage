@@ -176,6 +176,21 @@ export function availableSources(ctx: AppContext, user: SessionUser, scope: Scop
   return out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 
+/**
+ * The records a saved revision cites as they stand now, whether or not the list above still reaches them: one whose date
+ * was corrected to outside the period is still cited, and its author keeps, updates or removes it. The list's other
+ * checks hold, so a record the reader may no longer open is left out, and the revision's own snapshot stands for it.
+ */
+export function citedNow(ctx: AppContext, user: SessionUser, scope: Scope, draft: ReportDraft, saved: ReportRevision | null): SourceSnapshot[] {
+  if (!saved) return [];
+  const rows = citedRows(ctx, saved.source_snapshots);
+  const citable = citableIn(ctx, draft);
+  return saved.source_snapshots.flatMap((snap) => {
+    const row = rows.get(`${snap.table}:${snap.id}`);
+    return row && String(row.user_id) === draft.subject_id && canRead(scope, user.id, row as never) && citable(row) && settled(row) ? [snapshotOf(snap.table, row)] : [];
+  });
+}
+
 function snapshotOf(table: RecordTable, row: Record<string, unknown>): SourceSnapshot {
   return {
     table, id: String(row.id), version: Number(row.version) || 1,

@@ -10,7 +10,7 @@ import { sendExport, type Authority } from '../services/exportLane.ts';
 import { scopeFor, can, PERMISSIONS, detailUnitsFor, subjectUnits } from '../authz/scope.ts';
 import { buildReport, periodBounds, subjectWhere, trackOf } from '../services/reports.ts';
 import { metricsReport, metricContributors, defaultPeriod } from '../services/metrics.ts';
-import { createDraft, listDrafts, readableDraft, listRevisions, getRevision, availableSources, saveRevision, revisionDrift, renderRevisionText, StaleSourceError } from '../services/reportStudio.ts';
+import { createDraft, listDrafts, readableDraft, listRevisions, getRevision, availableSources, citedNow, saveRevision, revisionDrift, renderRevisionText, StaleSourceError } from '../services/reportStudio.ts';
 import { buildAnalysisReport } from '../services/analytics.ts';
 import { marineStatistics } from '../services/statistics.ts';
 import { renderAnalysisPdf } from '../services/analyticsPdf.ts';
@@ -174,6 +174,7 @@ miscRouter.get('/studio/reports/:id', wrap((req, res) => {
   res.json({
     draft, revisions, latest,
     sources: availableSources(req.ctx, req.user, scope, draft),
+    cited: citedNow(req.ctx, req.user, scope, draft, latest),
     drift: draft.latest_revision ? revisionDrift(req.ctx, draft.id, draft.latest_revision, latest) : [],
   } satisfies ReportDraftView);
 }));

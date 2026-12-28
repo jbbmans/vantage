@@ -57,12 +57,13 @@ export interface RevisionListing {
   first_name: string; last_name: string;
 }
 
-/** GET /api/studio/reports/:id: the package, its revisions, the newest one, what it may cite, and what changed since. */
+/** GET /api/studio/reports/:id: the package, its revisions, the newest one, what it may cite, what it cites as that stands now, and what changed since. */
 export interface ReportDraftView {
   draft: ReportDraft;
   revisions: RevisionListing[];
   latest: ReportRevision | null;
   sources: SourceSnapshot[];
+  cited: SourceSnapshot[];
   drift: StaleSource[];
 }
 

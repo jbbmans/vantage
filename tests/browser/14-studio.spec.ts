@@ -112,6 +112,96 @@ test('a cited record deleted while the author writes stops being cited once they
   await expect(page.getByText('Saved as a new revision.')).toBeVisible();
 });
 
+/** A course beside the entries: a package cites both, and only the kind it is sent under finds it again. */
+async function seedCourse(page: any, title: string) {
+  const res = await page.request.post('/api/records/trainings', { headers: H, data: { title, visibility: 'private', date: daysAgo(3), hours: 8 } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return res.json();
+}
+
+test('a course and an entry moved outside the period stay cited, are marked as changed, and can be kept or removed', async ({ page }) => {
+  const entry = await seedRecord(page, 'An entry moved before the period');
+  const course = await seedCourse(page, 'A course moved before the period');
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title: 'Moved out check', period_start: daysAgo(30), period_end: today() },
+  })).json();
+  const saved = await page.request.post(`/api/studio/reports/${draft.id}/revisions`, {
+    headers: H,
+    data: {
+      sections: [{ heading: 'Mission accomplishment', body: 'A claim that rests on both.', source_ids: [] }],
+      sources: [{ table: 'activities', id: entry.id, version: entry.version }, { table: 'trainings', id: course.id, version: course.version }],
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+
+  // Both dates are put right: the work was done before this package's period began.
+  for (const [table, record] of [['activities', entry], ['trainings', course]] as const) {
+    const moved = await page.request.put(`/api/records/${table}/${record.id}`, { headers: H, data: { date: daysAgo(60), version: record.version } });
+    expect(moved.ok(), await moved.text()).toBeTruthy();
+  }
+
+  await page.goto('/reports');
+  await page.getByText('Moved out check').click();
+  await expect(page.getByText('2 cited records')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove An entry moved before the period' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove A course moved before the period' })).toBeVisible();
+  await expect(page.getByText('This changed after you cited it.')).toHaveCount(2);
+
+  // The picker still offers only what falls in the period.
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await expect(picker.getByRole('button', { name: /Use 2 selected/ })).toBeVisible();
+  await expect(picker.getByText('A course moved before the period')).toHaveCount(0);
+  await picker.getByRole('button', { name: /Use 2 selected/ }).click();
+
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  const refusal = page.getByRole('alert').filter({ hasText: 'This was not saved' });
+  await expect(refusal.getByText('Its facts changed after this wording was written.')).toHaveCount(2);
+  await expect(refusal.getByText('A course moved before the period')).toBeVisible();
+  await expect(refusal.getByText('It was deleted', { exact: false })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'I have read the updated facts' }).click();
+  await expect(page.getByText('This changed after you cited it.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 2.')).toBeVisible();
+  const kept = await (await page.request.get(`/api/studio/reports/${draft.id}`, { headers: H })).json();
+  expect(kept.latest.source_snapshots.map((s: { table: string; date: string }) => `${s.table} ${s.date}`).sort()).toEqual([`activities ${daysAgo(60)}`, `trainings ${daysAgo(60)}`]);
+
+  await page.getByRole('button', { name: 'Remove An entry moved before the period' }).click();
+  await expect(page.getByText('1 cited record', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 3.')).toBeVisible();
+});
+
+test('a course chosen and then moved outside the period before the first save is still saved as a course', async ({ page }) => {
+  const course = await seedCourse(page, 'A course moved while writing');
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title: 'Moved while writing check', period_start: daysAgo(30), period_end: today() },
+  })).json();
+
+  await page.goto('/reports');
+  await page.getByText('Moved while writing check').click();
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await picker.getByText('A course moved while writing').click();
+  await picker.getByRole('button', { name: /Use 1 selected/ }).click();
+  await page.getByLabel('Mission accomplishment text').fill('A claim about the course.');
+
+  const moved = await page.request.put(`/api/records/trainings/${course.id}`, { headers: H, data: { date: daysAgo(60), version: course.version } });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByRole('alert').getByText('Its facts changed after this wording was written.', { exact: false })).toBeVisible();
+
+  // Reading the facts reads the list again, and the list no longer reaches the course.
+  await page.getByRole('button', { name: 'I have read the updated facts' }).click();
+  await expect(page.getByText('1 cited record', { exact: true })).toBeVisible();
+  await expect(page.getByText('This changed after you cited it.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 1.')).toBeVisible();
+  const kept = await (await page.request.get(`/api/studio/reports/${draft.id}`, { headers: H })).json();
+  expect(kept.latest.source_snapshots.map((s: { table: string }) => s.table)).toEqual(['trainings']);
+});
+
 test('an exported revision carries the facts as they were, not as they are now', async ({ page }) => {
   const record = await seedRecord(page, 'Original wording of the source', { quantity: 11 });
   const draft = await (await page.request.post('/api/studio/reports', {
