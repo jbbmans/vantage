@@ -202,15 +202,16 @@ const FIGURES: ReadonlyArray<readonly unknown[]> = [
 
 // A project on its list counts the tasks and activities filed under it (ADR-0032 §1): a change to either reads it again.
 // A unit's overview counts shared activities and lists unit goals, so those two read it again; a roster change does
-// too, through invalidateRoster.
+// too, through invalidateRoster. A Marine's page lists what they shared of every kind but projects, so a change
+// to any of those reads it again; each read is logged, so the page asks for none of its own after such a change.
 const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
-  activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['unit-overview'], ['record-timeline'], ['move-candidates'], ['duty-candidates']],
-  training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['drafts']],
-  award: [['records', 'awards'], ['record', 'awards'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['drafts']],
+  activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['unit-overview'], ['record-timeline'], ['member'], ['move-candidates'], ['duty-candidates']],
+  training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['member'], ['drafts']],
+  award: [['records', 'awards'], ['record', 'awards'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['member'], ['drafts']],
   counseling: [['records', 'counselings'], ['record', 'counselings'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['member'], ['personnel'], ['notifications'], ['counseling-revisions'], ['counseling-worksheet'], ['drafts'], ['record-summary']],
   duty: [['records', 'duties'], ['record', 'duties'], ['report'], ['statistics'], ['unit-analytics'], ['record-timeline'], ['member'], ['personnel'], ['duty-review-queue'], ['duty-reviews']],
-  goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['unit-overview'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['drafts']],
-  task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['project-work'], ['drafts']],
+  goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['unit-overview'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['member'], ['drafts']],
+  task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['member'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
   work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
@@ -235,7 +236,7 @@ export function invalidateDomains(qc: QueryClient, ...domains: Domain[]) {
  */
 export function invalidateRoster(qc: QueryClient) {
   invalidateDomains(qc, 'work');
-  for (const key of [['personnel'], keys.team, ['unit-overview'], ['dashboard']]) qc.invalidateQueries({ queryKey: key });
+  for (const key of [['personnel'], ['member'], keys.team, ['unit-overview'], ['dashboard']]) qc.invalidateQueries({ queryKey: key });
 }
 
 const STORE_DOMAIN: Record<Store, Domain> = {

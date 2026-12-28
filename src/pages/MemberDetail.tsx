@@ -64,7 +64,9 @@ export default function MemberDetail() {
   const trainingViewed = trainingView ? records?.trainings.find((t) => t.id === trainingView.id) ?? trainingView : null;
   const canEditProfile = record.canEditProfile;
   const sourced = new Set(record.sourced);
-  const reload = () => { personnel.refetch(); if (records) refetch(); invalidateRoster(qc); };
+  // Each read of their record is logged, so a change reads it once: the shared lists in queries.ts read it again after a
+  // change to anything it holds, and only what they do not cover (a role) asks here.
+  const reload = () => invalidateRoster(qc);
 
   const download = async () => { try { const name = await api.downloadFile(api.reportPdfUrl({ user_id: id, unit_id: unitId, period: DEFAULT_PERIOD, limit: 12 }), 'vantage-report.pdf'); toast.success(`Downloaded ${name}.`); } catch (e) { toast.error(api.errorText(e)); } };
   const grant = async (roleId: string, unit: string) => { try { await api.grantRole(id, { role_id: roleId, unit_id: unit, expires_at: endOfDay(until) }); refetch(); why.refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success(until ? `Role granted until ${new Date(`${until}T12:00:00`).toLocaleDateString()}.` : 'Role granted.'); } catch (e) { toast.error(api.errorText(e)); } };
@@ -148,7 +150,7 @@ export default function MemberDetail() {
             <CounselingHistory row={c} className="mt-3" />
             <div className="mt-2 flex flex-wrap justify-end gap-1">
               {c.takes_out && <Button size="xs" variant="ghost" onClick={() => openCounselingPrint(c.id)}><Printer className="h-3.5 w-3.5" aria-hidden />Print</Button>}
-              <CounselingActions row={c} size="xs" onEdit={() => setCounseling({ draft: counselingDraft(c), row: c })} onAmend={() => setAmending(c)} onMoved={() => refetch()} />
+              <CounselingActions row={c} size="xs" onEdit={() => setCounseling({ draft: counselingDraft(c), row: c })} onAmend={() => setAmending(c)} />
             </div>
           </article>
         ))}</div>
@@ -173,13 +175,13 @@ export default function MemberDetail() {
       </>}
       </TabPanel>
 
-      <CounselingDialog open={Boolean(counseling)} onOpenChange={(o) => { if (!o) setCounseling(null); }} initial={counseling?.draft ?? null} row={counseling?.row} leader={!counseling?.row || counselorWritten(counseling.row)} title={counseling?.draft.id ? (counseling.row && !counselorWritten(counseling.row) ? `Edit ${person.last_name}’s own counseling notes` : `Edit counseling for ${person.last_name}`) : `New counseling for ${person.last_name}`} onSaved={() => { refetch(); setTab('counseling'); }} />
-      <AmendDialog row={amending} open={Boolean(amending)} onOpenChange={(o) => { if (!o) setAmending(null); }} onAmended={() => refetch()} />
+      <CounselingDialog open={Boolean(counseling)} onOpenChange={(o) => { if (!o) setCounseling(null); }} initial={counseling?.draft ?? null} row={counseling?.row} leader={!counseling?.row || counselorWritten(counseling.row)} title={counseling?.draft.id ? (counseling.row && !counselorWritten(counseling.row) ? `Edit ${person.last_name}’s own counseling notes` : `Edit counseling for ${person.last_name}`) : `New counseling for ${person.last_name}`} onSaved={() => setTab('counseling')} />
+      <AmendDialog row={amending} open={Boolean(amending)} onOpenChange={(o) => { if (!o) setAmending(null); }} />
       <RecordDialog store="awards" open={Boolean(award)} onOpenChange={(o) => { if (!o) { setAward(null); resumeAward.done(); } }} initial={award} title={`Recommend ${person.last_name} for an award`} noun="Award" size="lg"
-        formDraft={{ kind: 'award', subjectId: id, unitId, saved: resumeAward.saved, restore: restoreAward, told: () => fullName(person), onChange: resumeAward.done }} validate={(d: any) => (!d.name.trim() ? 'The award name is required.' : timeframeCheck('awards', d))} onSaved={() => refetch()} fields={(d: any, set, errors) => <AwardFields d={d} set={set} errors={errors} ai={<AiAction workflow="award_citation" input={{ award: d.name, facts: `${d.citation}\n${d.notes}`.trim(), user_id: id, unit_id: unitId, to: d.date || undefined }} label="Draft citation" onResult={(out) => { if (out.citation) set('citation', String(out.citation)); }} />} />} />
-      <DutyDialog mode={duty} open={Boolean(duty)} onOpenChange={(o) => { if (!o) setDuty(null); }} onSaved={() => { refetch(); setTab('duty'); }} />
+        formDraft={{ kind: 'award', subjectId: id, unitId, saved: resumeAward.saved, restore: restoreAward, told: () => fullName(person), onChange: resumeAward.done }} validate={(d: any) => (!d.name.trim() ? 'The award name is required.' : timeframeCheck('awards', d))} fields={(d: any, set, errors) => <AwardFields d={d} set={set} errors={errors} ai={<AiAction workflow="award_citation" input={{ award: d.name, facts: `${d.citation}\n${d.notes}`.trim(), user_id: id, unit_id: unitId, to: d.date || undefined }} label="Draft citation" onResult={(out) => { if (out.citation) set('citation', String(out.citation)); }} />} />} />
+      <DutyDialog mode={duty} open={Boolean(duty)} onOpenChange={(o) => { if (!o) setDuty(null); }} onSaved={() => setTab('duty')} />
       <Dialog open={Boolean(dutyViewed)} onOpenChange={(o) => { if (!o) setDutyView(null); }} title={dutyViewed ? dutyViewed.title || dutyViewed.duty_type_name || 'Duty' : ''} description={dutyViewed ? dutyTimes(dutyViewed) : undefined} size="lg">
-        {dutyViewed && <DutyViewBody row={dutyViewed} identity={identity} onDecided={(saved) => { setDutyView(saved); refetch(); }} onCorrect={(r) => { setDutyView(null); setDuty({ kind: 'edit', row: r }); }} onFiles={refreshDutyView}
+        {dutyViewed && <DutyViewBody row={dutyViewed} identity={identity} onDecided={setDutyView} onCorrect={(r) => { setDutyView(null); setDuty({ kind: 'edit', row: r }); }} onFiles={refreshDutyView}
           onUndone={(entry) => { setDutyView(null); navigate(entryHref(entry.table, entry.id)); }} />}
       </Dialog>
       {/* A shared training, with the evidence it holds (ADR-0025): opened by whoever reads the unit's shared records. */}

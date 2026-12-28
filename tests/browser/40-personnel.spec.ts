@@ -528,3 +528,107 @@ test('Workload shows who left and who joined, and their documents back in Unassi
   await expect(workload.getByRole('row').filter({ hasText: joining })).toBeVisible();
   await expect.poll(() => asked, { message: 'read again after enrolling a Marine' }).toBe(3);
 });
+
+test('one change on a Marine’s page reads their record once, so the access log has one entry for it', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const last = `Okoro${unique('')}`;
+  const marine = await marineInG8(page, browser, last);
+  expect((await page.request.post('/api/orgs/G8/duty-types/standard', { headers: H })).ok()).toBeTruthy();
+  expect((await page.request.post('/api/__test/duty-scoring?org=G8', { headers: H })).ok()).toBeTruthy();
+  // A duty the Marine recorded, for the leader to decide.
+  const own = await browser.newContext();
+  expect((await own.request.post('/api/auth/login', { headers: H, data: { username: marine.username, password: PASSWORD } })).ok()).toBeTruthy();
+  const types = (await (await own.request.get('/api/record/duty/options')).json()).types as Array<{ id: string; code: string }>;
+  const watch = `Phone watch ${unique('')}`;
+  const stood = await own.request.post('/api/records/duties', { headers: H, data: { duty_type_id: types.find((t) => t.code === 'DNCO')!.id, unit_id: 'G8', title: watch, date: instanceDay(6), start_time: '0800', end_date: instanceDay(6), end_time: '1600', visibility: 'unit' } });
+  expect(stood.ok(), await stood.text()).toBeTruthy();
+  await own.close();
+
+  const reads = { personnel: 0, record: 0 };
+  page.on('request', (r) => {
+    const { pathname } = new URL(r.url());
+    if (r.method() !== 'GET') return;
+    if (pathname === `/api/org/team/${marine.id}/personnel`) reads.personnel += 1;
+    if (pathname === `/api/org/team/${marine.id}`) reads.record += 1;
+  });
+  // What the last step read, once the page has gone quiet, so that a second request sent after the first is counted.
+  const since = async () => {
+    await page.waitForLoadState('networkidle');
+    const seen = { ...reads };
+    reads.personnel = 0; reads.record = 0;
+    return seen;
+  };
+  await page.goto(`/team/${marine.id}`);
+  await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
+  expect(await since(), 'on opening').toEqual({ personnel: 1, record: 1 });
+
+  const billet = unique('Fiscal Clerk ');
+  await page.getByRole('button', { name: `Change ${last}’s assignment in G8` }).click();
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await dialog.getByLabel('Billet', { exact: true }).fill(billet);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Billet saved');
+  await expect(page.getByRole('list', { name: 'Assignments' })).toContainText(billet);
+  expect(await since(), 'after a new billet').toEqual({ personnel: 1, record: 1 });
+
+  await page.getByRole('button', { name: 'Record duty' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Record duty' });
+  await form.getByLabel('Duty type').click();
+  await page.getByRole('option', { name: 'SAF (SAF)', exact: true }).click();
+  await form.getByLabel('Start date').fill(instanceDay(4));
+  await form.getByLabel('Start time').fill('0800');
+  await form.getByLabel('End time').fill('1600');
+  await form.getByRole('button', { name: 'Record duty' }).click();
+  await toast(page, /^Duty recorded for /);
+  const row = page.getByRole('row').filter({ hasText: 'SAF' });
+  await expect(row).toContainText('Submitted');
+  expect(await since(), 'after a duty').toEqual({ personnel: 1, record: 1 });
+
+  // Decided in the open dialog, which goes on to show the duty as it now stands.
+  await page.getByRole('row').filter({ hasText: watch }).getByRole('button', { name: 'Review' }).click();
+  const duty = page.getByRole('dialog', { name: watch });
+  await duty.getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
+  await toast(page, 'Approved for 3 points.');
+  await expect(duty.getByRole('region', { name: 'Review history' })).toContainText('Approved by You');
+  await expect(duty.getByRole('button', { name: /^Approve 3 points for .+$/ })).toHaveCount(0);
+  expect(await since(), 'after a decision').toEqual({ personnel: 1, record: 1 });
+  await expect(duty.getByRole('button', { name: 'Reopen…' }), 'still as it was decided').toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('row').filter({ hasText: watch })).toContainText('Approved');
+});
+
+test('a Marine’s page lists an entry as it is after a leader corrected it, and no longer once they deleted it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('');
+  const marine = await marineInG8(page, browser, `Vance${tag}`);
+  const own = await browser.newContext();
+  expect((await own.request.post('/api/auth/login', { headers: H, data: { username: marine.username, password: PASSWORD } })).ok()).toBeTruthy();
+  const title = `Reconciled a travel voucher ${tag}`;
+  const made = await own.request.post('/api/records/activities', { headers: H, data: { title, date: instanceDay(), dollar_amount: 1200, dollar_type: 'reconciled', visibility: 'unit', unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await own.close();
+
+  await page.goto(`/team/${marine.id}?tab=activities`);
+  const row = page.getByRole('table', { name: 'Shared activities' }).getByRole('row').filter({ hasText: title });
+  await expect(row).toContainText('$1,200');
+  await row.getByRole('link').click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit activity' });
+  await edit.getByLabel('Transaction value').fill('2100');
+  await edit.getByRole('button', { name: /^Save/ }).click();
+  await expect(edit).toHaveCount(0);
+  // Back inside the app: a reload would read everything again whatever the change did.
+  await page.goBack();
+  await expect(row).toContainText('$2,100');
+
+  await row.getByRole('link').click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await toast(page, 'Entry deleted.');
+  await page.goBack();
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
+  await expect(row).toHaveCount(0);
+});
