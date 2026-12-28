@@ -70,6 +70,10 @@ test('a Vantage Administrator chooses the service’s palette and mark, and a ne
     await page.getByRole('dialog', { name: 'Remove the mark?' }).getByRole('button', { name: 'Remove' }).click();
     await toast(page, 'Mark removed.');
     await expect(page.getByText('None. Vantage’s own mark shows instead.')).toBeVisible();
+    await page.getByRole('button', { name: 'History of mark' }).click();
+    const removed = page.getByRole('table', { name: 'History of mark' }).getByRole('row').nth(1).getByRole('cell');
+    await expect(removed.nth(2), 'never the file’s fingerprint').toHaveText('A mark');
+    await expect(removed.nth(3)).toHaveText('No mark');
   } finally {
     await page.request.delete('/api/platform/brand/mark', { headers: H });
     await page.request.put('/api/platform/runtime', { headers: H, data: { accent: null, density: null, textSize: null } });

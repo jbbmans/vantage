@@ -44,6 +44,12 @@ test('a Unit Manager turns Correspondence off for the Unit Instance, and its mem
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await sideways(page), 'no sideways scroll at 390px').toBeLessThanOrEqual(1);
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'History of modules' }).click();
+    const history = page.getByRole('table', { name: 'History of modules' });
+    const latest = history.getByRole('row').nth(1).getByRole('cell');
+    await expect(latest.nth(3), 'a change in the words of the page').toHaveText('Correspondence: Off');
+    await expect(latest.nth(2)).toHaveText('Every module follows the service');
+    await expect(history, 'and none as it is stored').not.toContainText('{');
 
     await member.goto('/work/queue');
     const workPages = member.getByRole('list', { name: 'Work pages' });
@@ -87,6 +93,13 @@ test('a Vantage Administrator puts the menu in another order and turns a module 
     await page.getByRole('tablist', { name: 'Readiness' }).getByRole('tab', { name: 'Off' }).click();
     await toast(page, 'Readiness saved.');
     await axe(page, '/admin/modules');
+    const latest = (what: string) => page.getByRole('table', { name: `History of ${what}` }).getByRole('row').nth(1).getByRole('cell');
+    await page.getByRole('button', { name: 'History of modules' }).click();
+    await expect(latest('modules').nth(2)).toHaveText('Every module on');
+    await expect(latest('modules').nth(3)).toHaveText('Off: Readiness');
+    await page.getByRole('button', { name: 'History of menu order' }).click();
+    await expect(latest('menu order').nth(2)).toHaveText('Vantage’s order');
+    await expect(latest('menu order').nth(3)).toHaveText('Records, Work, Personnel, Training & Development, Evaluations & Reports, Administration');
 
     await member.goto('/career/training');
     await expect(member.getByRole('list', { name: 'Training & Development pages' }).getByRole('link', { name: 'Training', exact: true })).toBeVisible();

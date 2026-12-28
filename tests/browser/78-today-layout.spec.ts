@@ -83,6 +83,31 @@ test('a Unit Manager lays out Today for the Unit Instance; a member sees it, arr
   }
 });
 
+test('the history of Today’s layout names its panels, and so does the question before a layout is put back', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const put = async (layout: unknown) => { const r = await page.request.put('/api/orgs/G8/today-layout', { headers: H, data: { layout } }); expect(r.ok(), await r.text()).toBeTruthy(); };
+  const order = ['figures', 'available', 'waiting', 'changes', 'personal', 'pickUp', 'unit', 'outcomes'];
+  try {
+    await put({ hidden: ['outcomes'], order });
+    await put({ hidden: [], order: [] });
+    await page.goto('/console/G8/today');
+    await confirmSudoIfAsked(page);
+    await page.getByRole('button', { name: 'History of today’s layout' }).click();
+    const history = page.getByRole('table', { name: 'History of today’s layout' });
+    const cells = (row: number) => history.getByRole('row').nth(row).getByRole('cell');
+    await expect(cells(1).nth(2)).toHaveText('Hidden: Outcomes you logged; in its own order');
+    await expect(cells(1).nth(3)).toHaveText('Every panel shown');
+    await expect(cells(2).nth(2)).toHaveText('No layout chosen here');
+    await expect(history).not.toContainText('{');
+    await history.getByRole('row').nth(1).getByRole('button', { name: /^Put back/ }).click();
+    const question = page.getByRole('dialog', { name: 'Put back an earlier value' });
+    await expect(question).toContainText('goes back to Hidden: Outcomes you logged; in its own order, what it held before');
+    await question.getByRole('button', { name: 'Cancel' }).click();
+  } finally {
+    await put(null);
+  }
+});
+
 test('the unit panel counts what a member shares from Today as soon as it is saved', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await loginAs(page, OPERATOR.username);

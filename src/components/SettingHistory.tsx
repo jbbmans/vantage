@@ -10,7 +10,9 @@ import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { formatLimit, limitSpec } from '../../shared/limits';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
+import { MENU_GROUPS, MODULE_IDS, moduleLabel, readMenuOrder, readModuleChoices, readModulesOff } from '../../shared/modules';
 import { mayRestore } from '../../shared/settingsRegistry';
+import { DEFAULT_TODAY_LAYOUT, TODAY_PANELS, readTodayLayout, sameLayout } from '../../shared/todayLayout';
 import type { SettingChange, SettingHistoryPage, SettingScope } from '../../shared/settings';
 
 /**
@@ -35,12 +37,38 @@ const PERIODS = new Map<string, string>(PERIOD_OPTIONS.map((p) => [p.value, p.la
 interface MetricsShape { currency_label?: string; currency_symbol?: string; value_types?: Array<{ key?: string; label?: string }>; categories?: Array<{ name?: string; color?: string }>; unit_suggestions?: string[] }
 const metricsOf = (v: unknown): MetricsShape | null => (isRecord(v) ? v as MetricsShape : null);
 
+/**
+ * The modules, the menu's order, Today's layout and a mark in the words of their own pages. Each is kept as ids, or as
+ * nothing at all where what is above it applies, and both are said. Undefined for any other setting.
+ */
+function describeArrangement(setting: string, value: unknown): string | undefined {
+  if (setting === 'modules') {
+    const choices = readModuleChoices(value);
+    return MODULE_IDS.filter((id) => choices[id] !== undefined).map((id) => `${moduleLabel(id)}: ${choices[id] ? 'On' : 'Off'}`).join('; ') || 'Every module follows the service';
+  }
+  if (setting === 'modulesOff') {
+    const off = readModulesOff(value);
+    return off.length ? `Off: ${off.map(moduleLabel).join(', ')}` : 'Every module on';
+  }
+  if (setting === 'menuOrder') return readMenuOrder(value)?.map((id) => MENU_GROUPS.find((g) => g.id === id)?.label ?? id).join(', ') ?? 'Vantage’s order';
+  if (setting === 'todayLayout') {
+    const layout = readTodayLayout(value);
+    if (!layout) return 'No layout chosen here';
+    const shown = layout.hidden.length ? `Hidden: ${TODAY_PANELS.filter((p) => layout.hidden.includes(p.id)).map((p) => p.label).join(', ')}` : 'Every panel shown';
+    return sameLayout({ hidden: [], order: layout.order }, DEFAULT_TODAY_LAYOUT) ? shown : `${shown}; in its own order`;
+  }
+  if (setting === 'mark') return value ? 'A mark' : 'No mark';
+  return undefined;
+}
+
 /** A value as a person reads it: "On", "10 MB", "“Drill weekend”, from 05 Dec 26 0800 until withdrawn". */
 export function describeValue(setting: string, value: unknown): string {
   if (setting.startsWith('limits.')) {
     const spec = limitSpec(setting.slice('limits.'.length));
     return typeof value === 'number' && spec ? formatLimit(spec.unit, value) : 'The deployment’s value';
   }
+  const arranged = describeArrangement(setting, value);
+  if (arranged !== undefined) return arranged;
   if (value === null || value === undefined) return setting === 'announcement' || setting === 'scheduledMaintenance' ? 'None' : 'Not set';
   if (setting === 'announcement' && isRecord(value)) {
     return `“${String(value.message ?? '')}”, from ${stamp(value.startsAt)} ${value.endsAt ? `to ${stamp(value.endsAt)}` : 'until withdrawn'}`;
