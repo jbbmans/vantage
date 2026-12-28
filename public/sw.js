@@ -12,7 +12,7 @@ const ICONS = '__ICONS__';
 const SHELL_URLS = [
   '/', `/manifest.webmanifest?v=${ICONS}`, `/favicon.svg?v=${ICONS}`, `/favicon.ico?v=${ICONS}`, `/icon-192.png?v=${ICONS}`, `/icon-512.png?v=${ICONS}`,
   '/mark.svg', '/brand/mark-reversed.svg', '/updating.html', '/updating.js',
-  '/fonts/geist-normal.woff2', '/fonts/inter-normal.woff2', '/fonts/jetbrains-normal.woff2',
+  '/fonts/figtree-normal.woff2', '/fonts/inter-normal.woff2', '/fonts/jetbrains-normal.woff2',
 ];
 
 /**

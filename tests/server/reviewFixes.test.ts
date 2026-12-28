@@ -155,6 +155,10 @@ test('the app shell precaches fonts that actually ship', () => {
     if (url === '/') continue;
     assert.ok(existsSync(new URL(`../../public${url}`, import.meta.url)), `${url} is precached but does not ship`);
   }
+  const css = readFileSync(new URL('../../src/styles/index.css', import.meta.url), 'utf8');
+  const declared = [...css.matchAll(/@font-face\s*\{[^}]*url\('(\/fonts\/[^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(declared.length > 0, 'the stylesheet declares its fonts');
+  assert.deepEqual(urls.filter((url) => url.startsWith('/fonts/')).sort(), declared.sort(), 'the fonts kept for offline are the ones the stylesheet declares');
   assert.ok(!/cache\.addAll\(SHELL_URLS\)/.test(sw), 'one missing file must not take the whole shell down with it');
 });
 
