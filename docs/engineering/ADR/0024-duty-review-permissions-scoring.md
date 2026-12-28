@@ -135,6 +135,7 @@ names Review duty without View shared records reviews nothing: nobody decides wh
 - **Reject**, with a reason. `rejected`. It counts for nothing and stays as decided.
 - **Reopen**, with a reason. A reviewer takes back an approval, a rejection or a return; the duty waits again and any
   approved points are withdrawn. This is how a wrong decision is corrected: a decided duty is still refused every edit.
+  A returned or rejected duty does not wait again beside the same duty recorded since (ADR-0023 §4).
 - A decision is for the duty as the reviewer saw it: the request carries its `version`, and the update is guarded on
   version and status (409 `stale`, with the current duty).
 

@@ -906,12 +906,33 @@ test('one duty is recorded once: the same Marine, type and start is refused howe
   assert.equal((await post(vance.token, '/api/records/duties', duty(night))).status, 409);
   const counted = app.ctx.db.prepare("SELECT SUM(approved_points) AS n FROM duties WHERE user_id = ? AND duty_type_id = ? AND start_time = '08:00'").get(vance.id, T.dnco) as { n: number };
   assert.equal(counted.n, 3, 'credited once');
+  // The one rejected is not reopened beside the one recorded since.
+  const reopened = await post(nguyen.token, `/api/records/duties/${first.id}/review`, { action: 'reopen', version: rowOf('duties', first.id)!.version, reason: 'It was right after all.' });
+  assert.deepEqual([reopened.status, reopened.body.code, reopened.body.duplicate_id], [409, 'duplicate', second.id], JSON.stringify(reopened.body));
+  assert.equal(rowOf('duties', first.id)!.approval_status, 'rejected');
+  // An approved one is still reopened, so a duty credited twice before this was asked can be undone.
+  await review(second.id, 'reopen');
+  await review(second.id, 'approve');
 
   // In the bin it holds no place, and it does not come back beside the one recorded since.
   assert.equal((await del(vance.token, `/api/records/duties/${evening.id}`)).status, 200);
   const later = await recorded(vance.token, { ...night, start_time: '2000' });
   const restored = await post(vance.token, `/api/records/duties/${evening.id}/restore`);
   assert.deepEqual([restored.status, restored.body.code, restored.body.duplicate_id], [409, 'duplicate', later.id], JSON.stringify(restored.body));
+
+  // A returned one does not come back beside the one recorded since, corrected or sent back as it is, until that one goes.
+  await review(later.id, 'return');
+  const since = await recorded(vance.token, { ...night, start_time: '2000', title: 'Recorded since' });
+  const corrected = await put(vance.token, `/api/records/duties/${later.id}`, { title: 'Corrected title' });
+  assert.deepEqual([corrected.status, corrected.body.code, corrected.body.duplicate_id], [409, 'duplicate', since.id], JSON.stringify(corrected.body));
+  const resubmit = () => post(vance.token, `/api/records/duties/${later.id}/review`, { action: 'resubmit', version: rowOf('duties', later.id)!.version });
+  const sent = await resubmit();
+  assert.deepEqual([sent.status, sent.body.code, sent.body.duplicate_id], [409, 'duplicate', since.id], JSON.stringify(sent.body));
+  assert.equal(rowOf('duties', later.id)!.approval_status, 'returned');
+  assert.equal((await del(vance.token, `/api/records/duties/${since.id}`)).status, 200);
+  assert.equal((await resubmit()).body.approval_status, 'pending');
+  await review(later.id, 'return');
+  assert.equal((await put(vance.token, `/api/records/duties/${later.id}`, { title: 'Corrected title' })).body.approval_status, 'pending');
 
   // A sheet's row that is already here is left out, unless its owner says to bring it in.
   const staged = await upload(vance.token, 'Duty Type,Start Date,Start Time,End Date,End Time,Title\nDNCO,2026-05-19,0800,2026-05-20,0800,Kept twice on purpose\n', 'duty.csv');

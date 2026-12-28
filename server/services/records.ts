@@ -639,7 +639,8 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   const derived = rescored
     ? dutyColumns(ctx, { ...row, ...given, unit_id: finalUnit }, { typeChanged: given.duty_type_id !== undefined && given.duty_type_id !== row.duty_type_id })
     : null;
-  if (derived && becomesAnotherDuty(row as Record<string, unknown>, given)) assertDutyOnce(ctx, scope, user.id, { ...row, ...given }, id);
+  // A returned duty held no place while it was returned, so any correction that sends it back asks again.
+  if (table === 'duties' && (row.approval_status === 'returned' || (derived && becomesAnotherDuty(row as Record<string, unknown>, given)))) assertDutyOnce(ctx, scope, user.id, { ...row, ...given }, id);
   // Not scored again, its conditions are the ones it has: the same claims, beside the weekend and overnight its times give.
   if (derived) data.conditions = derived.conditions;
   else if (table === 'duties') delete data.conditions;

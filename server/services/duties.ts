@@ -127,8 +127,9 @@ export const becomesAnotherDuty = (row: Row, data: Row) => SAME_DUTY.some((k) =>
 
 /**
  * One duty is recorded once, whoever records it, or its points would add twice: two of one type never start at the same
- * moment (the import's rule too, ADR-0023 §7). `duty` is the duty as it would be saved. One that was returned or rejected
- * holds no place, so the same duty can be sent in again. The one already there is named only to someone who may read it.
+ * moment (the import's rule too, ADR-0023 §7). `duty` is the duty as it would be saved, and `exceptId` that duty itself
+ * when it is here already. One that was returned or rejected holds no place, so the same duty can be recorded again; this
+ * is asked of it before it waits for review once more. The one already there is named only to someone who may read it.
  */
 export function assertDutyOnce(ctx: AppContext, scope: Scope, userId: string, duty: Row, exceptId = ''): void {
   const twin = ctx.db.prepare(`SELECT * FROM duties WHERE user_id = ? AND duty_type_id = ? AND date = ? AND start_time = ? AND id <> ?
@@ -137,7 +138,7 @@ export function assertDutyOnce(ctx: AppContext, scope: Scope, userId: string, du
   if (!twin) return;
   if (!canRead(scope, userId, twin)) throw conflict('This duty is already recorded for that Marine.', 'duplicate');
   const name = (!isAnonymizedDuty(twin as Row) && twin.title) || typeById(ctx, twin.duty_type_id)?.name || 'Duty';
-  throw conflict(`This duty is already recorded (“${String(name)}”, from ${formatDate(twin.date, 'd MMM yyyy')} ${militaryTime(twin.start_time as string)}). Open that one instead of recording it again.`, 'duplicate', { duplicate_id: twin.id });
+  throw conflict(`This duty is already recorded (“${String(name)}”, from ${formatDate(twin.date, 'd MMM yyyy')} ${militaryTime(twin.start_time as string)}). ${exceptId ? 'Open that one instead.' : 'Open that one instead of recording it again.'}`, 'duplicate', { duplicate_id: twin.id });
 }
 
 /** A duty a reviewer has decided is refused any change, with words that say why. */
