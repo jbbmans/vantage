@@ -118,7 +118,7 @@ export function createOrganization(ctx: AppContext, actor: Pick<SessionUser, 'id
     }
   })();
   audit(ctx, { actor_id: actor.id, action: 'organization_created', entity: 'organization', entity_id: code, org_id: code, subject_id: owner?.id ?? null, detail: name, ip });
-  if (owner) notify(ctx, owner.id, { kind: 'unit', title: `You are Lead Unit Manager of ${name} on Vantage`, message: 'Open the Unit Manager console to set it up: units, members, roles and the personnel feed.', actionUrl: '/console', orgId: code, dedupeKey: `org-owner:${code}:${owner.id}` });
+  if (owner) notify(ctx, owner.id, { kind: 'unit', title: `You are Lead Unit Manager of ${name} on Vantage`, message: 'Open the Unit Manager console to set it up: units, members, roles and the personnel feed.', actionUrl: `/console/${code}`, orgId: code, dedupeKey: `org-owner:${code}:${owner.id}` });
   return publicOrg(getOrg(ctx, code)!);
 }
 
@@ -154,7 +154,7 @@ export function setOrgStatus(ctx: AppContext, actor: SessionUser, orgId: string,
   // Anything open into the organization ends with it.
   if (status !== 'active') endOpenAccess(ctx, actor, { orgId }, `the Unit Instance was ${status}`, ip);
   audit(ctx, { actor_id: actor.id, action: `organization_${status === 'active' ? 'restored' : status}`, entity: 'organization', entity_id: orgId, org_id: orgId, detail: reason ?? null, ip });
-  notifyOrg(ctx, orgId, 'org.view', { kind: 'system', title: status === 'active' ? `${org.name} is active again` : `${org.name} was ${status} by Vantage`, message: reason ?? undefined, actionUrl: '/console' });
+  notifyOrg(ctx, orgId, 'org.view', { kind: 'system', title: status === 'active' ? `${org.name} is active again` : `${org.name} was ${status} by Vantage`, message: reason ?? undefined, actionUrl: `/console/${orgId}` });
   return publicOrg(getOrg(ctx, orgId)!);
 }
 
@@ -192,8 +192,8 @@ export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string,
   audit(ctx, { actor_id: actor.id, action: 'org_role_granted', category, entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: target.id, detail: `${input.role}${expires ? ` until ${expires.toISOString().slice(0, 10)}` : ''}`, ip });
   const label = ORG_ROLES[input.role as OrgRole].label;
   const orgName = getOrg(ctx, orgId)?.name ?? 'a Unit Instance';
-  notify(ctx, target.id, { kind: 'unit', title: `You are now ${label} of ${orgName}`, message: `${ORG_ROLES[input.role as OrgRole].description} Sign in again to pick it up.`, actionUrl: '/console', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${target.first_name} ${target.last_name} was made ${label}`, message: `By ${actor.first_name} ${actor.last_name}${expires ? `, until ${expires.toISOString().slice(0, 10)}` : ''}.`, actionUrl: '/console/people' }, [actor.id, target.id]);
+  notify(ctx, target.id, { kind: 'unit', title: `You are now ${label} of ${orgName}`, message: `${ORG_ROLES[input.role as OrgRole].description} Sign in again to pick it up.`, actionUrl: `/console/${orgId}`, orgId });
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${target.first_name} ${target.last_name} was made ${label}`, message: `By ${actor.first_name} ${actor.last_name}${expires ? `, until ${expires.toISOString().slice(0, 10)}` : ''}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, target.id]);
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -218,7 +218,7 @@ export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string
   const who = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
   const by = `${actor.first_name} ${actor.last_name}`;
   if (!own) notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${getOrg(ctx, orgId)?.name ?? 'a Unit Instance'}`, message: `Ended by ${by}.`, actionUrl: '/settings', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : `Ended by ${by}.`, actionUrl: '/console/people' }, [actor.id, userId]);
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : `Ended by ${by}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, userId]);
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -247,7 +247,7 @@ export function nameFirstOwner(ctx: AppContext, actor: Pick<SessionUser, 'id'>, 
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: actor.id, action: 'org_owner_named', entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: userId, detail: 'owner', ip });
   audit(ctx, { actor_id: actor.id, action: 'platform_owner_named', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: owner`, ip });
-  notify(ctx, userId, { kind: 'unit', title: `You are Lead Unit Manager of ${org.name} on Vantage`, message: 'A Vantage Administrator named you because it had none. Sign in again and open the Unit Manager console.', actionUrl: '/console', orgId });
+  notify(ctx, userId, { kind: 'unit', title: `You are Lead Unit Manager of ${org.name} on Vantage`, message: 'A Vantage Administrator named you because it had none. Sign in again and open the Unit Manager console.', actionUrl: `/console/${orgId}`, orgId });
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -280,7 +280,7 @@ export function removeManager(ctx: AppContext, actor: SessionUser, orgId: string
   const label = ORG_ROLES[role].label;
   audit(ctx, { actor_id: actor.id, action: 'platform_manager_removed', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: ${role} (${label})`, ip });
   notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${org.name}`, message: 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.', actionUrl: '/settings', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${person.first_name} ${person.last_name} is no longer ${label}`, message: `Removed by Vantage (${actor.first_name} ${actor.last_name}).`, actionUrl: '/console/people' }, userId);
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${person.first_name} ${person.last_name} is no longer ${label}`, message: `Removed by Vantage (${actor.first_name} ${actor.last_name}).`, actionUrl: `/console/${orgId}/people` }, userId);
   return roles;
 }
 

@@ -165,8 +165,8 @@ test('a schema upgrade counts every Unit Instance’s rows before and after; one
   auditUpgrades(app.ctx);
   assert.equal(entries(app, 'upgrade_rows_lost').length, 2, 'audited once');
   assert.equal(notes(app, staff.admin!.id, '/admin/database').length, 1, 'Vantage staff are told');
-  assert.equal(notes(app, op.id, '/console/operations').length, 1, 'and the Unit Instance’s Lead Unit Managers');
-  assert.equal(notes(app, g1lead.id, '/console/operations').length, 0, 'not another Unit Instance’s');
+  assert.equal(notes(app, op.id, '/console/G8/operations').length, 1, 'and the Unit Instance’s Lead Unit Managers');
+  assert.equal(['G1', 'G8'].flatMap((id) => notes(app, g1lead.id, `/console/${id}/operations`)).length, 0, 'not another Unit Instance’s');
 
   const mine = (await get(org.auditor!.token, '/api/orgs/G8/operations')).body;
   assert.equal(mine.upgrade.state, 'attention');
@@ -275,7 +275,7 @@ test('a Vantage Administrator withholds a feature from one Unit Instance, with a
   // In the platform trail and in G-8's.
   assert.deepEqual(entries(app, 'instance_feature_withheld').map((e) => e.org_id), [null, 'G8']);
   for (const entry of entries(app, 'instance_feature_withheld')) assert.match(entry.detail, /File attachments off for .*: Paused while/);
-  assert.match(notes(app, op.id, '/console/operations').at(-1)!.title, /turned file attachments off/);
+  assert.match(notes(app, op.id, '/console/G8/operations').at(-1)!.title, /turned file attachments off/);
 
   const listed = await get(marine.token, `/api/records/activities/${record.body.id}/attachments`);
   assert.equal(listed.body.enabled, false);
@@ -461,7 +461,7 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.match(restored[0].detail, /Authorized by Evan Bolger \(bolger\), run as .* under INC-4471: Ransomware on the host/);
     assert.equal(restored[0].actor_id, owner.id);
     assert.ok(notes(back, owner.id, '/admin/data').some((n) => n.title === 'The restore you authorized is in place'));
-    assert.equal(notes(back, owner.id, '/console/operations').length, 1, 'G-8’s Lead Unit Manager is told');
+    assert.equal(notes(back, owner.id, '/console/G8/operations').length, 1, 'G-8’s Lead Unit Manager is told');
 
     const token = await login(back, 'bolger');
     const recovery = (await back.call('GET', '/api/platform/recovery', { token })).body;

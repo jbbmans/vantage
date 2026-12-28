@@ -81,7 +81,7 @@ function Elsewhere({ href, label }: { href: string; label: string }) {
 
 /**
  * The Unit Manager console and the Vantage Administrator console are apps of their own. A link into either from inside the application (a
- * notification's /console/access, the menu's /admin, an old /operator) leaves the application for it.
+ * notification's /console/G8/access, the menu's /admin, an old /operator) leaves the application for it.
  */
 function ToConsole() {
   const { pathname, search } = useLocation();

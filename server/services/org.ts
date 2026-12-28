@@ -168,7 +168,7 @@ export function endLeadershipOnDeparture(ctx: AppContext, userId: string, unitId
   if (unit.org_id) {
     const person = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
     const who = person ? `${person.first_name} ${person.last_name}` : 'Its leader';
-    notifyOrg(ctx, unit.org_id, 'org.owners', { kind: 'unit', title: `${unit.short_name || unit.name} has no leader`, message: `${who} no longer belongs to it, so no longer leads it. It is led from above until a Unit Manager names its leader.`, actionUrl: '/console/units' });
+    notifyOrg(ctx, unit.org_id, 'org.owners', { kind: 'unit', title: `${unit.short_name || unit.name} has no leader`, message: `${who} no longer belongs to it, so no longer leads it. It is led from above until a Unit Manager names its leader.`, actionUrl: `/console/${unit.org_id}/units` });
   }
   return true;
 }

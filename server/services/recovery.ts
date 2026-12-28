@@ -58,7 +58,7 @@ export function auditUpgrades(ctx: AppContext) {
     const title = record.status === 'failed' ? `An upgrade of Vantage failed at ${record.failed?.name ?? 'a migration'}` : `The upgrade to schema ${record.schema.to} left fewer rows`;
     notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: 'Review it on the Database page before relying on the data.', actionUrl: '/admin/database', dedupeKey: `upgrade:${record.id}` });
     for (const instance of losses) {
-      notifyOrg(ctx, instance.org_id, 'org.owners', { kind: 'system', title: 'A Vantage upgrade changed your Unit Instance’s records', message: `Some tables hold fewer rows than before the upgrade to schema ${record.schema.to}. Vantage staff have been told.`, actionUrl: '/console/operations', dedupeKey: `upgrade:${record.id}:${instance.org_id}` });
+      notifyOrg(ctx, instance.org_id, 'org.owners', { kind: 'system', title: 'A Vantage upgrade changed your Unit Instance’s records', message: `Some tables hold fewer rows than before the upgrade to schema ${record.schema.to}. Vantage staff have been told.`, actionUrl: `/console/${instance.org_id}/operations`, dedupeKey: `upgrade:${record.id}:${instance.org_id}` });
     }
   }
 }
@@ -180,7 +180,7 @@ export function auditRestores(ctx: AppContext) {
     notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: `${restoreSummary(r)}${r.undone?.count ? ` ${r.undone.count} changes to accounts, authority or holds made after it are undone; review them under Backup and restore.` : ''}`, actionUrl: '/admin/data', dedupeKey: `restore:${r.id}` });
     for (const org of instances) {
       const own = r.lost?.instances?.[org.id];
-      notifyOrg(ctx, org.id, 'org.owners', { kind: 'system', title: `${org.name} went back to an earlier state`, message: `${restoreSummary(r)}${own ? ` ${own} of your Unit Instance’s audited actions after it are undone; check the roles, members and holds you changed since.` : ''}`, actionUrl: '/console/operations', dedupeKey: `restore:${r.id}:${org.id}` });
+      notifyOrg(ctx, org.id, 'org.owners', { kind: 'system', title: `${org.name} went back to an earlier state`, message: `${restoreSummary(r)}${own ? ` ${own} of your Unit Instance’s audited actions after it are undone; check the roles, members and holds you changed since.` : ''}`, actionUrl: `/console/${org.id}/operations`, dedupeKey: `restore:${r.id}:${org.id}` });
     }
     if (actor) notify(ctx, actor, { kind: 'system', title: 'The restore you authorized is in place', message: restoreSummary(r), actionUrl: '/admin/data', dedupeKey: `restore-by:${r.id}` });
   }

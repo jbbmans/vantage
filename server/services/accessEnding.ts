@@ -21,7 +21,7 @@ export function recordAccess(ctx: AppContext, actorId: string | null, g: Grant, 
 export const staffEnding = (status: AccessGrant['status']) => (status === 'pending' ? 'withdrawn' : 'ended');
 
 export function tellStaffEnded(ctx: AppContext, g: Grant & Pick<AccessGrant, 'staff_name'>, status: 'withdrawn' | 'ended') {
-  notifyOrg(ctx, g.org_id, 'org.access', { kind: 'system', title: `Vantage support ${status === 'withdrawn' ? 'withdrew its request' : 'finished looking'}`, message: `${g.staff_name}.`, actionUrl: '/console/access' });
+  notifyOrg(ctx, g.org_id, 'org.access', { kind: 'system', title: `Vantage support ${status === 'withdrawn' ? 'withdrew its request' : 'finished looking'}`, message: `${g.staff_name}.`, actionUrl: `/console/${g.org_id}/access` });
 }
 
 /**

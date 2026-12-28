@@ -664,7 +664,7 @@ function tellInstancesOfSupport(ctx: AppContext, actor: SessionUser, targetId: s
     audit(ctx, { actor_id: actor.id, action: 'vantage_account_support', entity: 'user', entity_id: targetId, subject_id: targetId, org_id, detail: `Vantage support ${what}${approval}`, ip: from });
     const authority = ctx.db.prepare(`SELECT 1 FROM org_roles WHERE org_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?)
       UNION ALL SELECT 1 FROM units WHERE org_id = ? AND owner_user_id = ? AND active = 1 LIMIT 1`).get(org_id, targetId, now(), org_id, targetId);
-    if (authority) notifyOrg(ctx, org_id, 'org.owners', { kind: 'security', title: `Vantage support ${what} for ${person.first_name} ${person.last_name}`, message: `They hold authority in this Unit Instance.${approvedBy ? ` ${actor.first_name} ${actor.last_name} made the change and ${approvedBy} of Vantage staff approved it.` : ''} If nobody here asked for it, raise it with Vantage.`, actionUrl: '/console/audit' }, targetId);
+    if (authority) notifyOrg(ctx, org_id, 'org.owners', { kind: 'security', title: `Vantage support ${what} for ${person.first_name} ${person.last_name}`, message: `They hold authority in this Unit Instance.${approvedBy ? ` ${actor.first_name} ${actor.last_name} made the change and ${approvedBy} of Vantage staff approved it.` : ''} If nobody here asked for it, raise it with Vantage.`, actionUrl: `/console/${org_id}/audit` }, targetId);
   }
 }
 

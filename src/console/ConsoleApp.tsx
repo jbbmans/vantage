@@ -96,7 +96,7 @@ function OrgConsole({ identity }: { identity: Identity }) {
   const current = orgs.find((o) => o.id === first);
   useEffect(() => { if (current) { try { localStorage.setItem(STORE, current.id); } catch { /* per-browser convenience only */ } } }, [current]);
   if (!current) {
-    // "/", or a link written without an organization (a notification's /console/access): the last one used, or the first.
+    // "/", or a link written without an organization (/console/access, as older notifications have it): the last one used, or the first.
     let remembered: string | null = null;
     try { remembered = localStorage.getItem(STORE); } catch { /* none */ }
     const target = orgs.find((o) => o.id === remembered) ?? orgs[0];

@@ -57,7 +57,7 @@ export function requestAccess(ctx: AppContext, staff: SessionUser, orgId: string
     title: immediate ? `Vantage support is looking at ${org.name}` : `Vantage support asks to look at ${org.name}`,
     // Who and for how long; the reason is read in the console, never carried in a notice (ADR-0031).
     message: `${staff.first_name} ${staff.last_name}, for ${hours}.${immediate ? ' Your Unit Instance is set to be told rather than asked; you can end it now.' : ' Read the reason, then approve or deny it, in the Unit Manager console.'}`,
-    actionUrl: '/console/access',
+    actionUrl: `/console/${orgId}/access`,
     dedupeKey: `access:${id}`,
   });
   return g;
