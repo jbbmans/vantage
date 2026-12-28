@@ -128,7 +128,7 @@ export const REPORTING: ManualChapter = {
       id: 'unit-dashboard',
       title: 'The unit dashboard',
       paragraphs: [
-        '**Evaluations & Reports → Unit dashboard** shows the unit in view in figures, under five tabs: **Output**, **Documents**, **Duty**, **Training** and **Personnel**. Output counts only entries people shared with the unit, and Casework, Duty and Training only what was shared with it, for the window of dates you choose; Personnel is the roster as it stands today. A quiet figure may mean a quiet period or that nobody shared anything, and those are different problems.',
+        '**Evaluations & Reports → Unit dashboard** shows the unit in view in figures, under five tabs: **Output**, **Documents**, **Duty**, **Training** and **Personnel**. Output counts only entries people shared with the unit, and Documents, Duty and Training only what was shared with it, for the window of dates you choose; Personnel is the roster as it stands today. A quiet figure may mean a quiet period or that nobody shared anything, and those are different problems.',
       ],
       screen: 'unit-dashboard',
       workflows: [

@@ -12,7 +12,7 @@ export const DIAGNOSIS: ManualChapter = {
       title: 'How a document is diagnosed',
       paragraphs: [
         'Every document has a **Diagnosis**, shown on its page once **Extended view** is turned on in its heading. It is worked out by rules from what is on the document and on file; no artificial intelligence writes it. Its statements fall under twelve headings: Issue type, Probable cause, Missing information, Research needed, Systems to inspect, Calculations, Corrective action, Supporting documents, Approvals, Downstream effects, Verification and Resolution criteria. Each statement says how it is known, and each recommendation names its source.',
-        'Where sources disagree, the diagnosis weighs them in this order: official policy first, then official system guidance, an approved command standing operating procedure (SOP), which binds its own command only, a validated subject matter expert (SME) workflow, the Financial Management Resource Analyst Course (FMRAC) training reference, a validated earlier document, an SME walkthrough not yet validated, feedback someone gave on an earlier document, and inference last.',
+        'Where sources disagree, the diagnosis weighs them in this order: official policy first, then official system guidance, an approved command standing operating procedure (SOP), which binds its own command only, a validated subject matter expert (SME) workflow, the Financial Management Resource Analyst Course (FMRAC) training reference, a validated historical document, an SME walkthrough not yet validated, feedback someone gave on an earlier document, and inference last.',
         'The diagnosis ends with its **Confidence**, high, moderate or low, with the reasons under **Why this confidence**, and the **Next action**. Confidence is high only when the document’s issue is known exactly, from a procedure a person or the import applied or from the report’s own error label, its cause has been decided, nothing it asks for is unknown, and a source no lower than a validated SME workflow speaks to it. It is low while nothing, or only the words on the document, names the issue.',
       ],
       table: {
@@ -181,7 +181,7 @@ export const DIAGNOSIS: ManualChapter = {
       id: 'examples',
       title: 'Keeping a solved document as an example',
       paragraphs: [
-        'Once a unit’s document is resolved and its resolution verified, a leader of the unit who did not resolve it may validate it as an example. The next document like it then offers it as a source, ranked as a validated earlier document, with what told the cause apart and what fixed it.',
+        'Once a unit’s document is resolved and its resolution verified, a leader of the unit who did not resolve it may validate it as an example. The next document like it then offers it as a source, ranked as a validated historical document, with what told the cause apart and what fixed it.',
       ],
       workflows: [
         {

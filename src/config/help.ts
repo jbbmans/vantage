@@ -193,7 +193,7 @@ export const HELP: HelpSection[] = [
         q: 'How does Vantage diagnose a document, and can I trust it?',
         a: [
           'By rules, from what is on the document and on file; no AI writes it. Turn on Extended view in a document’s heading to read its Diagnosis. Each statement says how it is known: a known fact, a derived value, a recommendation, an unknown, or a decision a person must make.',
-          'A recommendation names its source, and sources are weighed in order: official policy first, then official system guidance, an approved command SOP (which binds its own command only), a validated SME workflow, the FMRAC training reference, a validated historical document, an SME walkthrough not yet validated, and inference last. Work → Reference reads a balance and opens it as a document under the procedure that fits.',
+          'A recommendation names its source, and sources are weighed in order: official policy first, then official system guidance, an approved command SOP (which binds its own command only), a validated SME workflow, the FMRAC training reference, a validated historical document, an SME walkthrough not yet validated, feedback someone gave on an earlier document, and inference last. Work → Reference reads a balance and opens it as a document under the procedure that fits.',
         ],
         also: ['diagnosis', 'diagnoser', 'provenance', 'sop', 'policy', 'recommendation', 'fmra', 'balance'],
       },

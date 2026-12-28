@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { MANUAL, textsOf, wordsOf } from '../../shared/manual/index.ts';
+import { PROVENANCE } from '../../shared/procedureTypes.ts';
 
 // Help and the manual send a reader to a place by its name, so the name has to be the one on the screen. A page renamed
 // in the menu leaves the old name behind in prose, where nothing else looks for it. The menu, Settings and Help are the
@@ -51,4 +53,32 @@ test('Help and the manual call a document a document, as the screens do', () => 
 test('Help says that signing out clears what still waits on the device, not only that nobody else gets it', () => {
   const offline = ALL_ANSWERS.find((a) => a.id === 'offline')!;
   assert.match(offline.a.join(' '), /signing out clears them/i);
+});
+
+test('Help, the manual and Find your way call the unit dashboard’s Documents tab by its name', () => {
+  const screen = (file: string) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
+  assert.match(screen('pages/team/UnitDashboard.tsx'), /value: 'work', label: 'Documents'/);
+  const old = /\bcasework\b/i;
+  for (const { id, q, a } of ALL_ANSWERS) for (const text of [q, ...a]) assert.doesNotMatch(text, old, id);
+  for (const c of MANUAL) for (const text of textsOf(c)) assert.doesNotMatch(wordsOf(text), old, c.id);
+  assert.doesNotMatch(screen('components/FindYourWay.tsx'), old);
+});
+
+test('Help and the manual name every source a diagnosis weighs, by its name and in the order the document lists them', () => {
+  // How each reads in a sentence. The two kinds of inference are one there, and the acronyms may be spelled out.
+  const said: Record<string, RegExp> = {
+    official_policy: /official policy first/, official_system_guidance: /official system guidance/, approved_local_sop: /an approved command /,
+    validated_sme_workflow: /a validated (?:SME|subject matter expert \(SME\)) workflow/, training_reference: /training reference/, historical_case: /a validated historical document/,
+    sme_walkthrough: /an SME walkthrough not yet validated/, case_feedback: /feedback someone gave on an earlier document/, vantage_inference: /inference last/, ai_inference: /inference last/,
+  };
+  const manual = MANUAL.flatMap((c) => c.sections).find((s) => s.id === 'how-a-case-is-diagnosed')!.paragraphs.find((p) => p.includes('in this order'))!;
+  const help = ALL_ANSWERS.find((a) => a.id === 'case-diagnosis')!.a.find((p) => p.includes('in order'))!;
+  for (const [where, text] of [['the manual', manual], ['Help', help]]) {
+    let after = 0;
+    for (const { authority, label } of PROVENANCE) {
+      const at = text.search(said[authority]);
+      assert.ok(at >= after, `${where} names "${label}" in its place`);
+      after = at;
+    }
+  }
 });
