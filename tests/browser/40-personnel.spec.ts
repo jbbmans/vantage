@@ -631,6 +631,9 @@ test('a Marine’s page lists an entry as it is after a leader corrected it, and
   await page.goBack();
   await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
   await expect(row).toHaveCount(0);
+  // The Personnel tab counts the same entries from a read of its own, and says the same number as the tab above it.
+  await page.getByRole('tab', { name: 'Personnel', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('button', { name: /^Activities/ })).toHaveText('Activities0');
 });
 
 test('a leader whose form is older than another leader’s change is told both choices before one replaces the other', async ({ page, browser }) => {
