@@ -86,12 +86,19 @@ export function useFileDialog(types: ErrorReportType[], initial: { unitId: strin
     finally { setBusy(false); }
   };
 
+  // The file, sheet and heading row the column choices were made for. While they stand, going back and on again keeps
+  // every choice. Choosing another unit or report means reading a file again, which is another source.
+  const chosenFor = useRef('');
   const toColumns = () => {
-    const from = layout?.columns ?? {};
-    setRoles(Object.fromEntries(headers.map((h) => [h, from[h] ?? guessRole(h)])));
-    const kept = (layout?.key_columns ?? []).filter((k) => headers.includes(k));
-    setKeys(kept.length ? [kept[0], kept[1] ?? ''] : [guessKey(headers), '']);
-    setClosed(layout ? layout.closed_statuses : null);
+    const selection = JSON.stringify([source?.id, sheet?.name, headerRow]);
+    if (selection !== chosenFor.current) {
+      const from = layout?.columns ?? {};
+      setRoles(Object.fromEntries(headers.map((h) => [h, from[h] ?? guessRole(h)])));
+      const kept = (layout?.key_columns ?? []).filter((k) => headers.includes(k));
+      setKeys(kept.length ? [kept[0], kept[1] ?? ''] : [guessKey(headers), '']);
+      setClosed(layout ? layout.closed_statuses : null);
+      chosenFor.current = selection;
+    }
     setStep('columns');
   };
 

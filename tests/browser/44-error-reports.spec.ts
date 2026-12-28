@@ -459,3 +459,46 @@ test('one press of Enter moves a filing one step, and focus goes to the start of
   await expect(dialog.getByRole('button', { name: 'File 3 rows' })).toBeVisible();
   expect(asked, 'the press after the preview files nothing').toEqual(['/api/error-reports/preview']);
 });
+
+test('going back while filing keeps what each column holds, until the headings are another row', async ({ page }) => {
+  const dialog = await readForNewTeam(page);
+  const next = dialog.getByRole('button', { name: 'Next' });
+  const back = dialog.getByRole('button', { name: 'Back' });
+  const holds = (column: string) => dialog.getByRole('combobox', { name: `What ${column} holds` });
+  const second = dialog.getByRole('combobox', { name: 'Second identifying column' });
+  await next.click();
+  await expect(holds('Office')).toHaveText('Unit or office');
+  await holds('Office').click();
+  await page.getByRole('option', { name: 'Leave out' }).click();
+  await second.click();
+  await page.getByRole('option', { name: 'Line' }).click();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  const research = dialog.getByRole('checkbox', { name: /^In research/ });
+  await research.check();
+  await expect(dialog).toContainText('$1,000.00');
+
+  // Back as far as the first step, where the day is corrected, and forward again with the same file.
+  await back.click();
+  await back.click();
+  await back.click();
+  await dialog.getByLabel('Stands on').fill(day(2));
+  await next.click();
+  await next.click();
+  await expect(holds('Office')).toHaveText('Leave out');
+  await expect(second).toHaveText('Line');
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(research).toBeChecked();
+  await back.click();
+
+  // Other headings are other columns, so they are worked out again; so are these when the row is changed back.
+  await back.click();
+  await dialog.getByLabel('Heading row').fill('2');
+  await next.click();
+  await expect(holds('B-101')).toBeVisible();
+  await expect(second).toHaveText('No second column');
+  await back.click();
+  await dialog.getByLabel('Heading row').fill('1');
+  await next.click();
+  await expect(holds('Office')).toHaveText('Unit or office');
+  await expect(second).toHaveText('No second column');
+});
