@@ -203,6 +203,17 @@ test('one press of Enter moves the import one step, and focus goes to the start 
   await expect(start('What does each column mean?')).toBeFocused();
 });
 
+test('what each column means can be scrolled from the keyboard where it is wider than a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = await sheetStepOf(page, ['Document,Office', `${unique('WIDE').toUpperCase()}-1,Travel desk`]);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByRole('table', { name: 'What each column means' })).toBeVisible();
+  const columns = dialog.getByRole('region', { name: 'What each column means' });
+  await columns.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => columns.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+});
+
 test('a step of the import opens at its top, however far down the one before was read', async ({ page }) => {
   // A 1366 by 768 screen at twice its size, where the preview is longer than the dialog as well.
   await page.setViewportSize({ width: 683, height: 384 });
