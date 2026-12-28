@@ -48,8 +48,9 @@ test('what is sent in is kept with its audit entry or not at all', async () => {
     assert.deepEqual(seen, cases.map(({ action, status }) => `${action}: 500, 0 left; again ${status}, 1 kept`));
 
     // A leader who has sent all the email an account may is told so, and no invitation nobody was given is left open.
-    const open = () => app.call('GET', '/api/org/units/G8/invites', { token: op.token }).then((r) => r.body.length as number);
+    const open = async () => ((await app.call('GET', '/api/org/units/G8/invites', { token: op.token })).body.invites as unknown[]).length;
     const before = await open();
+    assert.ok(before > 0, 'the invitations made above are listed, so the count is a real one');
     while (!limiters.mailUser.limited(op.id)) limiters.mailUser.bump(op.id);
     assert.equal((await post('/api/org/units/G8/invites', { email: 'another@example.mil' })).status, 429);
     assert.equal(await open(), before);
