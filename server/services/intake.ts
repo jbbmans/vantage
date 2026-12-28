@@ -538,6 +538,9 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
       revisions.push({ field: key, from: before[key] ?? null, to: row.data[key] ?? null });
       if (!(changes as string[]).includes(plan.mapping[key] ?? '')) columns.push(key);
     }
+    // The hash also covers how a column was read and the order the columns stood in. With no value changed, the sheet did not
+    // change, and whoever holds the case is not told it did.
+    if (!revisions.length) { unchanged += 1; continue; }
     willUpdate.push({ ...row, existing_id: String(match.id), claimed_by: (match.claimed_by as string | null) ?? null, changes: [...changes, ...columns].slice(0, 60), revisions: revisions.slice(0, 60) });
   }
 

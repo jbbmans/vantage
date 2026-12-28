@@ -141,6 +141,37 @@ test('a changed row updates in place and keeps the claim on it', async () => {
   } finally { await fresh.close(); }
 });
 
+test('a reimport of the same values, read another way or with its columns moved, changes nothing and tells nobody the source changed', async () => {
+  const fresh = await startApp();
+  try {
+    const owner = await fresh.setupOperator();
+    const bring = async (csv: string, status: string) => {
+      const source = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(csv), headers: H('work.csv', 'text/csv') });
+      const plan = { ...PLAN, mapping: { ...PLAN.mapping, Status: status }, source_file_id: source.body.id, sheet_name: 'work.csv' };
+      const job = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: plan });
+      assert.equal(job.status, 201, JSON.stringify(job.body));
+      return [job.body.inserted_rows, job.body.updated_rows, job.body.unchanged_rows];
+    };
+    assert.deepEqual(await bring(CSV, 'keep'), [3, 0, 0]);
+    const target = (await fresh.call('GET', '/api/work/items', { token: owner.token })).body.items.find((i: any) => i.natural_key === 'ULO-0265');
+    const claimed = await fresh.call('POST', `/api/work/items/${target.id}/claim`, { token: owner.token, body: { version: target.version } });
+    assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+    const held = (await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token })).body;
+
+    const same = async (why: string) => {
+      const now = (await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token })).body;
+      assert.equal(now.item.source_changed_at, null, why);
+      assert.equal(now.item.version, held.item.version, why);
+      assert.equal(now.case.events.length, held.case.events.length, why);
+    };
+    assert.deepEqual(await bring(CSV, 'state'), [0, 0, 3], 'the same file with Status read as the state');
+    await same('nothing on the sheet changed');
+    const moved = CSV.split('\n').map((line) => { const [document, description, ...rest] = line.split(','); return [description, document, ...rest].join(','); }).join('\n');
+    assert.deepEqual(await bring(moved, 'keep'), [0, 0, 3], 'the same rows with two columns the other way round');
+    await same('only the order of the columns changed');
+  } finally { await fresh.close(); }
+});
+
 test('an identifier the spreadsheet destroyed is refused rather than reconstructed', async () => {
   const damaged = [
     'Document,Description',
