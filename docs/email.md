@@ -56,7 +56,8 @@ Resend accepts a few requests a second. When it answers 429 (or is briefly unava
 
 ## SMTP
 
-Any SMTP relay works: `VANTAGE_EMAIL_PROVIDER=smtp` and `SMTP_URL=smtps://user:pass@smtp.example.com:465`.
+Any SMTP relay works: `VANTAGE_EMAIL_PROVIDER=smtp` and `SMTP_URL=smtps://user:pass@smtp.example.com:465`. An address
+that does not begin with `smtp://` or `smtps://` stops the start.
 
 On MCEN the relay is reached only over TLS 1.2 or later, to a certificate that checks: `smtps://` (465), or `smtp://`
 that must start TLS (587). An `SMTP_URL` that sets its own TLS terms in its query stops the start, as does a `%` in

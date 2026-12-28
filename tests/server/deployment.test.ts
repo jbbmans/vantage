@@ -93,6 +93,19 @@ test('a time zone that does not exist stops the start and is named, and an empty
   assert.equal(mcen().timezone, 'America/New_York');
 });
 
+test('a mail relay written as no address a relay has stops the start before the database is opened, and the setting is named', () => {
+  const legacy = (extra: Record<string, string>) => prod({ VANTAGE_PUBLIC_URL: 'https://vantage.example.com', ...extra }).email;
+  const read = (SMTP_URL: string) => legacy({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL }).smtpUrl;
+  // The mailer refused these too, but only once the database had been opened and upgraded, and in its own terms.
+  for (const wrong of ['relay.example.com:587', 'relay.example.com', 'http://relay.example.com', 'smtp://relay.example.com:port', '//relay.example.com']) {
+    assert.throws(() => read(wrong), /^Error: SMTP_URL must be the mail relay's address, such as smtp:\/\/relay\.example\.com:587 /, wrong);
+  }
+  assert.throws(() => read('mailer:hunter2-secret@relay.example.com'), (e: Error) => !e.message.includes('hunter2'), 'a password in the address stays out of the log');
+  for (const right of ['smtp://relay.example.com:587', 'smtps://mailer:50%off@relay.example.com:465', 'smtp://relay.example.com?ignoreTLS=true', 'SMTP://relay.example.com', '']) assert.equal(read(right), right);
+  assert.equal(read(' smtp://relay.example.com:587 '), 'smtp://relay.example.com:587');
+  assert.equal(legacy({ SMTP_URL: 'relay.example.com:587' }).provider, 'none', 'a setting mail does not use stops nothing');
+});
+
 test('a document without a public site keeps nothing of the public build', () => {
   const html = `<head><meta name="robots" content="index, follow" /><link rel="canonical" href="https://www.vantageusmc.com/security" /><!--site-verification-->
     <meta property="og:url" content="https://www.vantageusmc.com/security" /><meta name="twitter:image" content="https://www.vantageusmc.com/og.png" />

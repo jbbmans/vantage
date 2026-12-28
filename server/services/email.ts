@@ -129,7 +129,8 @@ export function tlsOnlyTransport(smtpUrl: string) {
 /**
  * The relay connection outside MCEN: SMTP_URL as written, with the limits above where its own query sets none. A
  * greeting limit it does set is added to the connection limit, which would otherwise cut it short; a connection limit of
- * its own still wins. A value that is no relay address goes to the mailer as it is, which refuses it at the start.
+ * its own still wins. A value that is no relay address goes to the mailer as it is, which refuses it; the settings refuse
+ * it first, before the database is opened (server/config.ts).
  */
 export function relayTransport(smtpUrl: string) {
   if (!/^smtps?:/i.test(smtpUrl)) return nodemailer.createTransport(smtpUrl);

@@ -584,6 +584,12 @@ export function loadConfig(env = process.env): AppConfig {
   if (!['none', 'resend', 'smtp', 'direct', 'memory'].includes(emailProvider)) throw new Error('VANTAGE_EMAIL_PROVIDER must be none, direct, resend, or smtp.');
   if (emailProvider === 'direct' && production && !/@[a-z0-9-]+(\.[a-z0-9-]+)+>?\s*$/i.test(env.VANTAGE_EMAIL_FROM || '')) throw new Error('Direct email needs VANTAGE_EMAIL_FROM on your own domain, such as "Vantage <no-reply@example.com>".');
   if (emailProvider === 'memory' && production) throw new Error('The memory email provider is for tests only.');
+  // Read with the other settings, before the database is opened and upgraded: the mailer, built after that, takes no other
+  // address. Left empty, email is off and the console says so. MCEN asks more of the address, below.
+  const smtpUrl = (env.SMTP_URL || '').trim();
+  if (emailProvider === 'smtp' && smtpUrl && deployment.profile !== 'mcen' && !(/^smtps?:/i.test(smtpUrl) && URL.canParse(smtpUrl))) {
+    throw new Error("SMTP_URL must be the mail relay's address, such as smtp://relay.example.com:587 (STARTTLS) or smtps://relay.example.com:465.");
+  }
   const allowed = parseAllowedDomains(env.VANTAGE_EMAIL_ALLOWED_DOMAINS);
   if (allowed.problems.length) {
     const named = allowed.problems.map((p) => `"${p}"`).join(', ');
@@ -699,7 +705,7 @@ export function loadConfig(env = process.env): AppConfig {
       from: env.VANTAGE_EMAIL_FROM || 'Vantage <no-reply@localhost>',
       replyTo: env.VANTAGE_EMAIL_REPLY_TO || '',
       resendApiKey: env.RESEND_API_KEY || '',
-      smtpUrl: env.SMTP_URL || '',
+      smtpUrl,
       dkimSelector: (env.VANTAGE_DKIM_SELECTOR || 'vantage').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'vantage',
       helo: (env.VANTAGE_EMAIL_HELO || '').trim(),
       directRoute: test ? (env.VANTAGE_EMAIL_DIRECT_ROUTE || '') : '',
