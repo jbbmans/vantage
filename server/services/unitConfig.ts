@@ -388,7 +388,7 @@ export function enterpriseControls(ctx: AppContext): EnterpriseControls {
       organizationSignIn: config.oidc.enabled,
       passwords: !config.cac.exclusive && !config.oidc.exclusive,
     },
-    sessions: { idleMinutes: idleMinutes(ctx, false), consoleIdleMinutes: idleMinutes(ctx, true), absoluteHours: limitOf(ctx, 'sessionHours'), reconfirmMinutes: limitOf(ctx, 'stepUpMinutes') },
+    sessions: { idleMinutes: idleMinutes(ctx, false), staffIdleMinutes: idleMinutes(ctx, true), absoluteHours: limitOf(ctx, 'sessionHours'), reconfirmMinutes: limitOf(ctx, 'stepUpMinutes') },
     attachments: { enabled: runtime.attachmentsEnabled, maxMegabytes: Math.round((limitOf(ctx, 'attachmentMaxBytes') / 1_048_576) * 10) / 10, types: config.attachments.allowedTypes.length },
     audit: { tamperEvident: true, forwarded: Boolean(config.audit.stdout || config.audit.syslog) },
     features: { ai: runtime.aiEnabled && Boolean(config.ai.apiKey), email: ctx.mailer.enabled, maradmins: runtime.maradminsEnabled },

@@ -40,7 +40,8 @@ test('the configuration pages open for a Lead Unit Manager and have no serious a
   }
   await openConsole(page, 'settings', 'Settings');
   await expect(page.getByRole('heading', { name: 'Set by Vantage' })).toBeVisible();
-  await expect(page.getByText('Idle sign-out')).toBeVisible();
+  // The shorter limit goes with a Vantage staff role, not with the console: a Unit Manager has everyone's.
+  await expect(page.locator('dl > div').filter({ hasText: 'Idle sign-out' }).locator('dd')).toHaveText('15 min, 10 min for Vantage staff');
 });
 
 test('a Unit Manager lists a billet, sees it vacant, and assigns it to a member of the unit', async ({ page, request }) => {

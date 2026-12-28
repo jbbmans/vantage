@@ -309,7 +309,7 @@ export interface UnitRoles { roles: UnitRole[]; template: RoleTemplate[] }
 export interface EnterpriseControls {
   version: string;
   signIn: { cac: boolean; cacRequired: boolean; organizationSignIn: boolean; passwords: boolean };
-  sessions: { idleMinutes: number; consoleIdleMinutes: number; absoluteHours: number; reconfirmMinutes: number };
+  sessions: { idleMinutes: number; staffIdleMinutes: number; absoluteHours: number; reconfirmMinutes: number };
   attachments: { enabled: boolean; maxMegabytes: number; types: number };
   audit: { tamperEvident: boolean; forwarded: boolean };
   features: { ai: boolean; email: boolean; maradmins: boolean };
