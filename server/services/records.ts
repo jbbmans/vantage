@@ -1048,6 +1048,8 @@ export function purgeDeleted(ctx: AppContext, days = 30): { records: number; att
       }
     }
     const guard = keep.length ? ` AND NOT (${keep.join(' OR ')})` : '';
+    // A file taken off a record that stays goes here, so what its import says of where it was found goes here too (ADR-0019).
+    forgetImportedFiles(ctx, (ctx.db.prepare(`SELECT id FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at < ?${guard}`).all(cutoff, ...keepParams) as Array<{ id: string }>).map((a) => a.id));
     attachments += ctx.db.prepare(`DELETE FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at < ?${guard}`).run(cutoff, ...keepParams).changes;
     // A comment its author or a moderator removed goes with the bin too (ADR-0031), unless a hold keeps it: a hold on its
     // author, on the Marine whose record it is on or whoever wrote that record, or on its record type.

@@ -176,6 +176,7 @@ wrote). Both are in the infrastructure backup and the privacy inventory. Nothing
 Once an import has gone in, its review and plan are kept without their rows, corrections or file names: its counts,
 sheets, choices and results stay. When a record it wrote is anonymized or destroyed, who the file said wrote it and
 where its files were found go too. An import that went in before this was so is emptied of its rows at the same time.
+Where a file was found also goes when the recycle-bin purge takes a file removed from a record that stays.
 
 ## Consequences
 

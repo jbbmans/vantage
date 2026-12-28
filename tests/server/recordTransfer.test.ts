@@ -4,7 +4,7 @@ import { startApp, enroll, type TestApp } from './helpers.ts';
 import { writeWorkbook, readWorkbook } from '../../server/lib/workbook.ts';
 import { listZip, readZip } from '../../server/lib/zip.ts';
 import { pruneStagedImports } from '../../server/services/recordImport.ts';
-import { forgetImportSnapshots } from '../../server/services/records.ts';
+import { forgetImportSnapshots, purgeDeleted } from '../../server/services/records.ts';
 import { removeMember } from '../../server/services/org.ts';
 import { runDisposition, saveSchedule } from '../../server/services/retention.ts';
 import { ACTIVITY_CSV_COLUMNS } from '../../shared/csv.ts';
@@ -555,6 +555,9 @@ test('what an import says about a record goes when a schedule anonymizes or dest
     finally { for (const record_type of types) saveSchedule(app.ctx, 'G8', { record_type, retain_days: 5000, disposition, enabled: false }, op.id); }
   };
 
+  // An anonymized copy still stands, so the same file would find it was imported before.
+  const startOver = () => { for (const table of ['awards', 'trainings']) app.ctx.db.prepare(`DELETE FROM ${table} WHERE user_id = ? AND date < '2010-01-01'`).run(other.id); };
+
   const first = await bringIn();
   const award = copy('awards');
   assert.match(String((await get(other.token, `/api/records/awards/${award}`)).body.imported.author), /Bolger/, 'while it stands, the record says by whose word it came in');
@@ -569,8 +572,7 @@ test('what an import says about a record goes when a schedule anonymizes or dest
   assert.deepEqual(undone.body.results.created, { awards: 1, trainings: 1 });
 
   // An import finished before its rows were left out is emptied with the record it brought in.
-  app.ctx.db.prepare("DELETE FROM awards WHERE user_id = ? AND date < '2010-01-01'").run(other.id);
-  app.ctx.db.prepare("DELETE FROM trainings WHERE user_id = ? AND date < '2010-01-01'").run(other.id);
+  startOver();
   const second = await bringIn();
   app.ctx.db.prepare('UPDATE record_imports SET review = ?, plan = ? WHERE id = ?').run(JSON.stringify(second.review), JSON.stringify(second.plan), second.id);
   assert.match(kept(), /Invented course for J\. Doe/);
@@ -581,12 +583,27 @@ test('what an import says about a record goes when a schedule anonymizes or dest
   assert.deepEqual([after.status, after.body.rows, after.body.counts.new, after.body.results.created], [200, [], 2, { awards: 1, trainings: 1 }]);
 
   // An imported award its owner has since moved to Activities is still known to the import as the award it was.
+  for (const disposition of ['destroy', 'anonymize'] as const) {
+    await bringIn();
+    const moved = await post(other.token, `/api/records/awards/${copy('awards')}/move`, { to: 'activities' });
+    assert.equal(moved.status, 201, JSON.stringify(moved.body));
+    run(disposition);
+    assert.equal(Boolean(app.ctx.db.prepare('SELECT 1 FROM activities WHERE id = ?').get(moved.body.id)), disposition === 'anonymize');
+    assert.doesNotMatch(kept(), words);
+  }
+
+  // An imported file its owner takes off a record that stays is let go by the recycle-bin purge, and its name with it.
+  startOver();
   await bringIn();
-  const moved = await post(other.token, `/api/records/awards/${copy('awards')}/move`, { to: 'activities' });
-  assert.equal(moved.status, 201, JSON.stringify(moved.body));
-  run('destroy');
-  assert.equal(app.ctx.db.prepare('SELECT 1 FROM activities WHERE id = ?').get(moved.body.id), undefined);
-  assert.doesNotMatch(kept(), words);
+  const standing = copy('trainings');
+  const file = (app.ctx.db.prepare("SELECT id FROM attachments WHERE record_table = 'trainings' AND record_id = ?").get(standing) as { id: string }).id;
+  assert.equal((await app.call('DELETE', `/api/records/trainings/${standing}/attachments/${file}`, { token: other.token })).status, 200);
+  purgeDeleted(app.ctx);
+  assert.match(kept(), /roster-of-j-doe/, 'while the file is in the recycle bin, so is where it came from');
+  app.ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ?').run(new Date(Date.now() - 31 * 86_400_000).toISOString(), file);
+  assert.equal(purgeDeleted(app.ctx).attachments, 1);
+  assert.doesNotMatch(kept(), /roster-of-j-doe/);
+  assert.equal(rows(other.id, 'trainings').find((r) => r.id === standing)?.title, 'Invented course for J. Doe', 'the record itself stays');
 });
 
 test('an undo never takes back across an instance what others added since, two rows of one record undo as one, and undated entries and goals without filters round-trip', async () => {
