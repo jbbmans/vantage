@@ -596,3 +596,50 @@ test('a restore made during maintenance leaves it on until somebody ends it, and
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a backup restores into a new file beside the running service, which then starts on it', async () => {
+  // The way back where stopping the service ends the only shell on its disk (docs/deploy-render.md), and the way a
+  // service too large for its archive moves to a new host: no file is at VANTAGE_DB yet, so nothing has to be stopped.
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-restore-beside-'));
+  const path = join(dir, 'vantage.db');
+  const beside = join(dir, 'vantage-restored.db');
+  const nightly = join(dir, 'nightly.db');
+  const closedCopy = join(dir, 'closed.db');
+  const env = { ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_SECRET: SECRET, VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false' };
+  const backUp = (to: string) => execFileSync(process.execPath, ['scripts/backup.ts', to], { env: { ...env, VANTAGE_DB: path }, stdio: 'pipe' });
+  const restoreTo = (db: string, from: string) => spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', from, '--by', 'bolger', '--reason', 'The database on the disk is damaged'], { env: { ...env, VANTAGE_DB: db, VANTAGE_RESTORE: '1' }, encoding: 'utf8' });
+  const running = await startApp({ VANTAGE_DB: path });
+  const started: TestApp[] = [running];
+  try {
+    const owner = await running.setupOperator();
+    backUp(nightly);
+    assert.equal((await running.call('POST', '/api/platform/maintenance', { token: owner.token, body: { enabled: true, reason: 'Restoring last night, INC-4471' } })).status, 200);
+    backUp(closedCopy);
+
+    const ran = restoreTo(beside, nightly);
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(ran.stdout, /Replaces: nothing readable at .*vantage-restored\.db/);
+    assert.doesNotMatch(ran.stdout, /Undoes:|is kept as/, 'it cannot say what it undoes, and keeps no copy: the old file is still there');
+    assert.equal((await running.call('GET', '/api/health')).status, 200, 'the running service was not touched');
+    assert.equal(running.ctx.runtime.maintenance, true);
+
+    const next = await startApp({ VANTAGE_DB: beside });
+    started.push(next);
+    assert.ok(entries(next, 'database_restored').length > 0, 'the start writes the restore into the trail');
+    assert.equal(entries(next, 'database_replaced').length, 0, 'and does not take it for a database put there by hand');
+    assert.equal(next.ctx.runtime.maintenance, false, 'maintenance started after the backup is not carried over');
+    assert.equal((await next.login('bolger')).status, 200);
+    assert.equal(restoreHistory(next.ctx.db).at(-1)?.lost, null);
+    assert.match(restoreTo(beside, nightly).stderr, /Stop Vantage/, 'a file already there needs its service stopped');
+
+    // A backup taken in maintenance brings it along.
+    const moved = join(dir, 'moved.db');
+    assert.equal(restoreTo(moved, closedCopy).status, 0);
+    const there = await startApp({ VANTAGE_DB: moved });
+    started.push(there);
+    assert.equal(there.ctx.runtime.maintenance, true);
+  } finally {
+    for (const one of started) await one.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

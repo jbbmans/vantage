@@ -136,6 +136,39 @@ SQLite on the Render disk handles this workload comfortably. The app refuses new
 
 Push to `main`. Schema migrations run automatically at boot inside a transaction. When a release note says to take a backup first, open the `vantage` service → **Shell** and run, in `/app`, `node scripts/backup.ts /data/vantage-$(date +%F).db`: the copy goes on the disk, since the rest of the host is replaced at each release, and is checked and recorded. **Vantage Administrator console → Database → Backups and drills** then shows it. Before the push, move it off the host as the data's classification allows and delete it from the disk with its `.sha256`, unless the disk still has room for one more copy of the database: a start that migrates keeps its own copy there first, and stops when there is no room for it. The organizations migration (`015_organizations`) runs once on the first boot of this release: each top-level unit becomes an organization, former operators become Lead Vantage Administrators, and each organization's Lead Unit Manager is its top unit's leader.
 
+## Restoring a backup
+
+[Restoring from a backup](operations.md#restoring-from-a-backup) stops the service and then runs a command on its disk.
+Here the **Shell** belongs to the running service, so stopping it may take the Shell away. Restore into a new file on
+the disk instead, with the service running, and then have the service start on that file.
+
+**Rehearse this on a throwaway service first**, with invented data. The restore into a new file beside a running service
+is tested; Render's side of it, the Shell and the switch of `VANTAGE_DB`, has not been tried. It also needs a service
+that is up: a database too damaged for Vantage to start on may leave no Shell to work from.
+
+What it does not do, because it replaces no file: it cannot list what is undone, it does not notice a backup of another
+Vantage database, it does not carry over maintenance started after the backup, and the restored database shows this
+host's history of backups, upgrades and drills as the backup had it. Everything saved since the backup is lost from the
+service, and stays only in the old file. Everyone signs in again.
+
+1. **Shell**, in `/app`: `ls /data/backups` for the copies the service took, then drill the one to restore:
+   `node scripts/restore.ts DRILL --from /data/backups/<copy>.db`. Where the damaged database can still be read, the
+   drill says what a restore would undo. Check with `df -h /data` that the disk has room for one more copy.
+2. **Vantage Administrator console → Maintenance → Start maintenance**, so nobody saves work that will be left behind.
+3. **Shell** again, naming a file that is not there yet:
+   ```sh
+   VANTAGE_DB=/data/vantage-restored-$(date +%F).db VANTAGE_RESTORE=1 node scripts/restore.ts REPLACE-DATABASE \
+     --from /data/backups/<copy>.db --by <your username> --reason "<why>"
+   ```
+   It must say that it replaces nothing readable at the new path, and then "Restored".
+4. **Environment**: note the value of `VANTAGE_DB`, set `VANTAGE_DB` to the new file and save. Render restarts the
+   service on it.
+5. The service opens as soon as it is up, unless the backup was taken in maintenance. Sign in at once and start
+   maintenance again, then check it: the records, **Backup and restore → Restores** and **Operations**. If it is not
+   right, set `VANTAGE_DB` back to the value you noted.
+6. **End maintenance.** Keep the old file until nobody needs what it holds, then delete it with the `-wal`, `-shm` and
+   `.lineage` files beside it. Until then the disk holds both databases and the scheduled copies.
+
 ## If Render goes away
 
 The Vantage Administrator console exports the whole service as JSON (organizations, accounts, credentials, units, roles, records, attachments, the audit trail), once `VANTAGE_BROWSER_BACKUPS=true` is set for the export. A fresh Vantage on another host, under the same `VANTAGE_SECRET`, imports it, up to 512 MB. An archive from before organizations is adopted the way the migration would. Take the steps in the order [Moving the service to another host](operations.md#moving-the-service-to-another-host) gives: the new host is set up under a temporary address, because a service with an address for each part answers only at those.

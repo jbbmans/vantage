@@ -71,3 +71,13 @@ test('the guides say self-registration is on unless it is set to false, as it is
   assert.match(read('render.yaml'), /key: VANTAGE_SELF_REGISTRATION\n\s+value: "false"/);
   assert.match(read('.env.example'), /VANTAGE_SELF_REGISTRATION=/);
 });
+
+test('the Render page restores into a new file, since its Shell goes when the service stops', () => {
+  const restore = section(read('docs/deploy-render.md'), 'Restoring a backup');
+  const order = ['restore.ts DRILL', 'Start maintenance', 'VANTAGE_DB=/data/vantage-restored-', 'REPLACE-DATABASE', 'set `VANTAGE_DB` to the new file', 'End maintenance'];
+  const at = order.map((step) => restore.indexOf(step));
+  for (const [i, step] of order.entries()) assert.ok(at[i] > (i ? at[i - 1] : -1), `${step} comes after ${order[i - 1] ?? 'nothing'}`);
+  assert.match(restore, /Everything saved since the backup is lost/);
+  assert.match(restore, /Rehearse this on a throwaway service first/);
+  assert.ok(read('docs/operations.md').includes('(deploy-render.md#restoring-a-backup)'));
+});

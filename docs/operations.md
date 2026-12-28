@@ -78,7 +78,9 @@ scratch copy (`.vantage-drill-<stamp>-<pid>.db`) beside the database, to delete.
 ## Restoring from a backup
 
 Restoring is done on the host, with the service stopped, by a Lead Vantage Administrator's authority, and it is
-audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
+audited (ADR-0014). `node scripts/restore.ts` is the only supported way. Where the only shell on the database's disk is
+the running service's own, as on Render, restore into a new file beside it instead: see
+[Restoring a backup](deploy-render.md#restoring-a-backup) in the Render guide.
 
 1. **Drill the backup** with the service running, as above. With `--dry-run`, the restore command runs the same drill
    and also checks who authorized it, still with the service running:
@@ -268,7 +270,8 @@ as a backup instead (below).
    `VANTAGE_APP_URL`, `VANTAGE_CONSOLE_URL`, `VANTAGE_ADMIN_URL` and `VANTAGE_RP_ID`, as the old host had them.
 8. **Point DNS at the new host.**
 9. **Check it at the final address:** sign in, open a record and an attachment, and look at **Audit chain** on
-   the console's Overview and at **Operations**. If it is not right, point DNS back; the old service still holds everything up to step 1.
+   the console's Overview and at **Operations**. If it is not right, point DNS back; the old service still holds
+   everything up to step 1.
 10. **End maintenance** on the new host, then stop the old one.
 
 **A service whose archive is over 512 MB** moves as a backup. In place of steps 2 to 4, take one on the old host with
