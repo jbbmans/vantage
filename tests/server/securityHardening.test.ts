@@ -183,6 +183,15 @@ test('someone reporting a vulnerability is not sent to the health address for a 
   }
 });
 
+test('the MCEN first start looks for the profile in the log line, not at the health address that keeps it back', () => {
+  const guide = readFileSync(new URL('../../docs/deploy-mcen.md', import.meta.url), 'utf8');
+  const step = /## First start[^#]*?\n1\. ([\s\S]*?)\n2\. /.exec(guide)?.[1] ?? '';
+  assert.match(step, /profile=mcen/, 'the step says what to look for');
+  assert.doesNotMatch(step, /\/api\/health/, 'the step sends an installer to an address that does not report the profile');
+  const start = readFileSync(new URL('../../server/index.ts', import.meta.url), 'utf8');
+  assert.match(start, /profile=\$\{config\.deployment\.profile\} topology=\$\{config\.deployment\.topology\}/, 'the log line prints both');
+});
+
 test('email HTML cannot break out of an attribute', () => {
   const out = sanitizeEmailHtml(`<a href='https://x" style="position:fixed;inset:0' title='a"b'>go</a><img src='data:image/png;base64,AA" onerror="x' alt='q"r'>`).html;
   assert.doesNotMatch(out, /" style=/);

@@ -127,8 +127,7 @@ one a word processor inserts) is refused.
 
 ## First start and the first administrator
 
-1. Start the service. The log line names the profile and topology. `/api/health` reports
-   `"profile": "mcen"`.
+1. Start the service. The log line names the profile and topology: look for `profile=mcen`.
 2. Open the application. First-run setup asks for `VANTAGE_SETUP_TOKEN`. It creates one account that is,
    for now, three things at once: the Lead Vantage Administrator, the first Unit Instance's Lead Unit
    Manager, and the leader of that instance's top unit. The token is inert afterwards (I-20).
