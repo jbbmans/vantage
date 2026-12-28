@@ -5,15 +5,18 @@ import type { AppContext } from '../context.ts';
 import { PROJECT_ROOT } from '../config.ts';
 
 /** The name a scheduled backup is given, so the service tells its own copies from any other file in the directory. */
-const NAME = /^vantage-scheduled-\d{8}T\d{6}Z\.db$/;
+const NAME = /^vantage-scheduled-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.db$/;
 const stamp = (at: Date) => at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+/** How long one backup may take before it is stopped. */
+const LIMIT_MS = 30 * 60_000;
 
 /**
  * Takes one backup on the service's schedule (VANTAGE_BACKUP_DIR). It runs scripts/backup.ts in a process of its own,
  * so the copy is taken, checked and recorded exactly as one taken by hand is (ADR-0041), and the service's own thread
  * keeps answering while it runs. A copy that fails its check is removed by the script and the run fails, which the
- * console's scheduled jobs show. Only once a copy has passed are the oldest beyond VANTAGE_BACKUPS_KEPT removed, so a
- * failing disk never costs the copies already there.
+ * console's scheduled jobs show. One cut off partway, by a stop of the service or by the time limit, leaves its file
+ * behind: it never counts as a copy, so the next look takes another, and it is removed. Only once a copy has passed are
+ * the oldest beyond VANTAGE_BACKUPS_KEPT removed, so a failing disk never costs the copies already there.
  */
 export function takeScheduledBackup(ctx: AppContext, at = new Date()): Promise<string> {
   const plan = ctx.config.operations.scheduledBackups;
@@ -22,38 +25,57 @@ export function takeScheduledBackup(ctx: AppContext, at = new Date()): Promise<s
   // Due once the newest copy is as old as the schedule, less a few minutes so an hourly look does not slip an hour.
   if (newest && at.getTime() - newest.at < plan.everyHours * 60 * 60_000 - 10 * 60_000) return Promise.resolve(`Not due: the newest scheduled backup is ${newest.name}.`);
   const dest = join(plan.dir, `vantage-scheduled-${stamp(at)}.db`);
+  // Before the copy, so a run that never finishes cannot fill the disk one hour at a time. One begun within the limit is
+  // left alone: a stop can leave its process still writing.
+  removeUnfinished(plan.dir, at.getTime() - LIMIT_MS);
   return new Promise((done, fail) => {
     execFile(process.execPath, [join(PROJECT_ROOT, 'scripts', 'backup.ts'), dest], {
-      cwd: PROJECT_ROOT, env: { ...process.env, VANTAGE_DB: ctx.config.databasePath }, timeout: 30 * 60_000, maxBuffer: 1 << 20,
+      cwd: PROJECT_ROOT, env: { ...process.env, VANTAGE_DB: ctx.config.databasePath }, timeout: LIMIT_MS, maxBuffer: 1 << 20,
     }, (error, _stdout, stderr) => {
       if (error) { fail(new Error(`The scheduled backup failed: ${(String(stderr).trim() || error.message).slice(0, 400)}`)); return; }
+      removeUnfinished(plan.dir, at.getTime());
       const removed = pruneScheduledBackups(plan.dir, plan.keep);
       done(`Backed up to ${dest}, checked and recorded${removed ? `; ${removed} older scheduled ${removed === 1 ? 'copy' : 'copies'} removed` : ''}.`);
     });
   });
 }
 
+/**
+ * The scheduled backups in a directory, oldest first. The script writes a copy's .sha256 last, once the copy has passed
+ * its check, so one without it was cut off partway: a file, not a backup.
+ */
+function scheduledFiles(dir: string): Array<{ name: string; at: number; finished: boolean }> {
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return []; }
+  const there = new Set(names);
+  return names.sort().flatMap((name) => {
+    const m = NAME.exec(name);
+    return m ? [{ name, at: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]), finished: there.has(`${name}.sha256`) }] : [];
+  });
+}
+
+/** Removes a scheduled backup with what SQLite and the script keep beside it. False when it is not a file. */
+function removeCopy(file: string): boolean {
+  try { if (!statSync(file).isFile()) return false; } catch { return false; }
+  for (const suffix of ['', '.sha256', '-journal', '-wal', '-shm']) rmSync(`${file}${suffix}`, { force: true });
+  return true;
+}
+
 /** The newest scheduled copy in the directory and when it was taken, by the time in its name; null when there is none. */
 export function newestScheduledBackup(dir: string): { name: string; at: number } | null {
-  let names: string[];
-  try { names = readdirSync(dir).filter((n) => NAME.test(n)).sort(); } catch { return null; }
-  const name = names.at(-1);
-  if (!name) return null;
-  const m = /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(name)!;
-  return { name, at: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) };
+  const newest = scheduledFiles(dir).filter((f) => f.finished).at(-1);
+  return newest ? { name: newest.name, at: newest.at } : null;
 }
 
 /** Removes the oldest scheduled copies beyond `keep`, each with its checksum file. Other files there are left alone. */
 export function pruneScheduledBackups(dir: string, keep: number): number {
-  let names: string[];
-  try { names = readdirSync(dir).filter((n) => NAME.test(n)); } catch { return 0; }
-  const oldestFirst = names.sort();
+  const copies = scheduledFiles(dir).filter((f) => f.finished);
   let removed = 0;
-  for (const name of oldestFirst.slice(0, Math.max(0, oldestFirst.length - keep))) {
-    const file = join(dir, name);
-    try { if (!statSync(file).isFile()) continue; } catch { continue; }
-    for (const suffix of ['', '.sha256', '-journal', '-wal', '-shm']) rmSync(`${file}${suffix}`, { force: true });
-    removed += 1;
-  }
+  for (const f of copies.slice(0, Math.max(0, copies.length - keep))) if (removeCopy(join(dir, f.name))) removed += 1;
   return removed;
+}
+
+/** Removes what runs begun before `begunBefore` left when they were cut off. */
+function removeUnfinished(dir: string, begunBefore: number) {
+  for (const f of scheduledFiles(dir)) if (!f.finished && f.at < begunBefore) removeCopy(join(dir, f.name));
 }

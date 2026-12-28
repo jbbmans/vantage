@@ -50,6 +50,31 @@ test('a scheduled backup is taken, checked and recorded, is not taken again befo
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a copy cut off partway is not a backup: the next look takes one, and what was left goes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-scheduled-'));
+  const backups = join(dir, 'backups');
+  const app = await startApp({ VANTAGE_DB: join(dir, 'vantage.db'), VANTAGE_BACKUP_DIR: backups, VANTAGE_BACKUPS_KEPT: '1' });
+  const scheduled = () => readdirSync(backups).filter((n) => n.startsWith('vantage-scheduled-')).sort();
+  // What a stop of the service, or a run past its time limit, leaves: the file, and no .sha256, which is written last.
+  const leave = (stamp: string) => { for (const suffix of ['', '-journal']) writeFileSync(join(backups, `vantage-scheduled-${stamp}.db${suffix}`), 'part of a copy'); };
+  try {
+    await app.setupOperator();
+    mkdirSync(backups);
+    leave('20261218T020000Z');
+    assert.equal(newestScheduledBackup(backups), null, 'a file that never passed its check is not a copy');
+    assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-18T03:00:00Z')), /^Backed up to .*20261218T030000Z\.db, checked and recorded\.$/);
+    assert.deepEqual(scheduled(), ['vantage-scheduled-20261218T030000Z.db', 'vantage-scheduled-20261218T030000Z.db.sha256'], 'what was left is gone, and no copy was counted as removed');
+
+    // Newer than the copy there is: it does not put off the next one, and never takes that copy's place.
+    leave('20261219T025000Z');
+    assert.equal(newestScheduledBackup(backups)?.name, 'vantage-scheduled-20261218T030000Z.db');
+    assert.equal(pruneScheduledBackups(backups, 1), 0, 'one copy and one kept: the copy stays');
+    assert.ok(existsSync(join(backups, 'vantage-scheduled-20261218T030000Z.db')));
+    assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-19T03:00:00Z')), /1 older scheduled copy removed/);
+    assert.deepEqual(scheduled(), ['vantage-scheduled-20261219T030000Z.db', 'vantage-scheduled-20261219T030000Z.db.sha256']);
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a backup that cannot be written fails the run and leaves the copies already there', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'vantage-scheduled-'));
   // A file where the directory should be: the copy cannot be made.
@@ -60,6 +85,7 @@ test('a backup that cannot be written fails the run and leaves the copies alread
     await assert.rejects(takeScheduledBackup(app.ctx), /The scheduled backup failed/);
     mkdirSync(join(dir, 'kept'));
     writeFileSync(join(dir, 'kept', 'vantage-scheduled-20261201T000000Z.db'), 'x');
+    writeFileSync(join(dir, 'kept', 'vantage-scheduled-20261201T000000Z.db.sha256'), 'x');
     assert.equal(pruneScheduledBackups(join(dir, 'kept'), 1), 0, 'one copy and one kept: nothing goes');
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });

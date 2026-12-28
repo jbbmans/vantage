@@ -179,14 +179,17 @@ trail and its `.sha256`) without upgrading it, then put it back with this build'
 The service can take its own backups. Set `VANTAGE_BACKUP_DIR` to a directory and it takes one when the newest copy
 there is a day old, looking each hour and from 15 minutes after each start. Each is taken by `scripts/backup.ts`, so it
 is checked, gets its `.sha256` and is recorded and audited as a backup taken by hand. A copy that fails its check is
-removed and the run shows as failed under Scheduled jobs in the console.
+removed and the run shows as failed under Scheduled jobs in the console. One cut off partway, by a stop of the service
+or by its 30-minute limit, is not counted as a copy: the next look takes another and removes what was left.
 
 - `VANTAGE_BACKUP_DIR`: where the copies go, named `vantage-scheduled-<UTC time>.db`. Unset (the default), nothing is
   scheduled. On Render, a folder on the service's disk, such as `/var/data/backups`: the disk then holds the database
   and its copies, so leave room for as many copies as are kept.
 - `VANTAGE_BACKUP_EVERY_HOURS`: how old the newest copy may get (default 24, 1 to 168).
 - `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7, 1 to 60). Older ones are removed
-  only after a new one passes its check. Other files in the directory are never touched.
+  only after a new one passes its check. Other files in the directory are never touched. The `.sha256` beside a copy is
+  written last and is how the service knows the copy is whole, so keep the two together: a scheduled copy left there
+  without its `.sha256` is taken for one that was cut off, and is removed.
 
 A copy on the same disk guards against a bad change or a damaged file, not against losing the disk. Move copies off
 the host as the data's classification allows.
