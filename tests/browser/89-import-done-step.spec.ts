@@ -217,3 +217,26 @@ test('a step of the import opens at its top, however far down the one before was
   await dialog.getByRole('button', { name: 'Back' }).click();
   await expect(dialog.getByLabel('Which column identifies each row')).toBeInViewport({ ratio: 1 });
 });
+
+test('a heading row well down the sheet can be seen in the sample once it is chosen', async ({ page }) => {
+  const titles = Array.from({ length: 9 }, (_, i) => `Invented report title line ${i + 1}`);
+  const tag = unique('HEAD').toUpperCase();
+  const lines = [...titles, 'Voucher,Office', ...Array.from({ length: 12 }, (_, i) => `${tag}-${i + 1},Travel desk`)];
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    const dialog = await sheetStepOf(page, lines);
+    const sample = dialog.getByRole('table', { name: 'First rows of the sheet' });
+    const heading = sample.getByRole('cell', { name: 'Voucher', exact: true });
+    await expect(sample.getByRole('row')).toHaveCount(20);
+    await expect(sample.getByText('Invented report title line 1', { exact: true })).toBeInViewport();
+    const row = dialog.getByLabel('Heading row');
+    await row.fill('10');
+    await expect(heading, `at ${width} px`).toBeInViewport({ ratio: 0.9 });
+    // The sample scrolls by itself: the number being typed stays where it is, with focus in it.
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await row.fill('1');
+    await expect(sample.getByText('Invented report title line 1', { exact: true })).toBeInViewport({ ratio: 0.9 });
+    await page.keyboard.press('Escape');
+  }
+});

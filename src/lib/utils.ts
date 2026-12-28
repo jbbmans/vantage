@@ -66,16 +66,17 @@ export function useMediaQuery(query: string): boolean {
 }
 
 /**
- * Does this element's content overflow it (sideways, or down with `axis="y"`)? Kept current as the element, or what is
- * in it, changes size, so a region takes a Tab stop only while there is something to scroll to. Pass the returned
- * setter as the element's `ref`: it also works for an element that mounts later, such as a dialog's body.
+ * Does this element's content overflow it (sideways, down with `axis="y"`, or either way with `axis="both"`)? Kept
+ * current as the element, or what is in it, changes size, so a region takes a Tab stop only while there is something to
+ * scroll to. Pass the returned setter as the element's `ref`: it also works for an element that mounts later, such as a
+ * dialog's body.
  */
-export function useOverflow<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
+export function useOverflow<T extends HTMLElement>(axis: 'x' | 'y' | 'both' = 'x') {
   const [el, setEl] = useState<T | null>(null);
   const [overflows, setOverflows] = useState(false);
   useLayoutEffect(() => {
     if (!el) { setOverflows(false); return; }
-    const check = () => setOverflows(axis === 'x' ? el.scrollWidth > el.clientWidth + 1 : el.scrollHeight > el.clientHeight + 1);
+    const check = () => setOverflows((axis !== 'y' && el.scrollWidth > el.clientWidth + 1) || (axis !== 'x' && el.scrollHeight > el.clientHeight + 1));
     check();
     if (typeof ResizeObserver === 'undefined') return;
     const sizes = new ResizeObserver(check);

@@ -1,4 +1,5 @@
 import { ShieldAlert } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { formatNumber } from '../../../shared/metrics';
 import type { Rejection } from '../../../shared/api/common';
 
@@ -38,14 +39,16 @@ export function RowsToCheck({ rejections, total, columnWarnings = [] }: { reject
         </ul>
       )}
       {total > LISTED && <p className="text-xs text-ink-2">The first {LISTED} of {formatNumber(total)} are listed.</p>}
-      <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
-        {rejections.slice(0, LISTED).map((r, i) => (
-          <li key={`${r.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5">
-            <span className="font-medium text-ink">{r.field_warning ? 'Field warning' : 'Skipped'} · Row {r.source_row}{r.value ? `: ${r.value}` : ''}</span>
-            <span className="block text-ink-3">{r.reason}</span>
-          </li>
-        ))}
-      </ul>
+      <ScrollRegion label="Rows to check" axis="y" className="max-h-48 overflow-y-auto">
+        <ul className="space-y-1 text-xs">
+          {rejections.slice(0, LISTED).map((r, i) => (
+            <li key={`${r.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5">
+              <span className="font-medium text-ink">{r.field_warning ? 'Field warning' : 'Skipped'} · Row {r.source_row}{r.value ? `: ${r.value}` : ''}</span>
+              <span className="block text-ink-3">{r.reason}</span>
+            </li>
+          ))}
+        </ul>
+      </ScrollRegion>
     </div>
   );
 }

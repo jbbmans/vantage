@@ -214,6 +214,42 @@ test('KB-11: a file is chosen from a control that shows focus, and the input beh
   expect(stops, 'no Tab stop is the hidden file input').not.toContain('file input');
 });
 
+test('a wide sample of a sheet, and a long list of rows to check, are named and take a Tab stop while they scroll', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const read = async (name: string, lines: string[]) => {
+    await page.goto('/work/queue');
+    await page.getByRole('button', { name: 'Import work' }).first().click();
+    await page.getByLabel('Spreadsheet to import').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n')) });
+  };
+  const wizard = page.getByRole('dialog');
+
+  const names = Array.from({ length: 29 }, (_, i) => `Field ${i + 1}`);
+  await read('wide.csv', [['Document', ...names].join(','), [unique('WIDE').toUpperCase(), ...names.map((n) => `${n} value`)].join(',')]);
+  const sample = wizard.getByRole('region', { name: 'First rows of the sheet' });
+  await expect(sample).toHaveAttribute('tabindex', '0');
+  await expect(sample.getByRole('table', { name: 'First rows of the sheet' })).toBeVisible();
+  await sample.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => sample.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(serious((await new AxeBuilder({ page }).include('[role=dialog]').analyze()).violations), 'the sample').toEqual([]);
+
+  // A sheet that fits has nothing to scroll to, so it takes no stop.
+  await read('narrow.csv', ['Voucher,Office', 'V-1,Desk']);
+  await expect(wizard.getByRole('table', { name: 'First rows of the sheet' })).toBeVisible();
+  await expect(sample).toHaveCount(0);
+
+  const tag = unique('CHECK').toUpperCase();
+  await read('checked.csv', ['Document,Description', `${tag}-1,Clear an aged obligation`, ...Array.from({ length: 12 }, (_, i) => `1.2345${i % 10}E+14,Settle a travel order`)]);
+  const toCheck = wizard.getByRole('region', { name: 'Rows to check' });
+  await expect(toCheck).toHaveAttribute('tabindex', '0');
+  await toCheck.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => toCheck.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(serious((await new AxeBuilder({ page }).include('[role=dialog]').analyze()).violations), 'the rows to check').toEqual([]);
+});
+
 test('a cited record, a notice read in place and the headings typed on a report show focus as every other control does', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
