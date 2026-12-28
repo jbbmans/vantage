@@ -637,6 +637,20 @@ test('an amount’s float noise beyond the cent is the cent it stands for, and a
   assert.deepEqual(notes, [['1.005', 'decimals'], ['2.675', 'decimals'], ['1.115', 'decimals'], ['lots', 'unreadable']]);
 });
 
+test('a small amount a workbook stores with an exponent is filed as the figure its cell shows', async () => {
+  const sheet = [HEAD,
+    'S1,1,A nickel,Unmatched,5.0000000000000003E-2,,Open,,G8',
+    'S2,1,A formula that nets to nothing,Unmatched,-1.4551915228366852E-11,,Open,,G8',
+    'S3,1,An eighth,Unmatched,1.25E-1,,Open,,G8',
+    'S4,1,A large figure cut short,Unmatched,1.2345E3,,Open,,G8',
+  ].join('\n');
+  const sync = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'SYNC')!;
+  const pv = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC small.csv', sheet, { type_id: sync.id }));
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  const notes = (pv.body.rejections as Array<{ value: string }>).map((r) => r.value);
+  assert.deepEqual([pv.body.open_cents, notes], [5, ['1.25E-1', '1.2345E3']]);
+});
+
 test('a type a report has been filed under keeps its code and name, so a filed report keeps the type it was filed as', async () => {
   // register: type-recode-relabels-history. A report names its type by the type's row, and reports are kept as they
   // stood. A new code or name on that row relabelled every report already filed under it.

@@ -31,6 +31,15 @@ test('a figure that would have to be guessed is not read as a smaller or a diffe
   for (const written of ['12abc', '4x', '1.234,56', '1,23', '1e3', '(1,234.56)-', '--5', 'twelve', '30 ULOs']) assert.equal(toNumber(written), null, written);
 });
 
+test('a small figure a workbook stores with an exponent is read, and its activity is not refused for it', () => {
+  assert.equal(toNumber('7.0000000000000007E-2'), 0.07);
+  assert.equal(toNumber('-7.0000000000000007E-2'), -0.07);
+  const mapping = { title: 'Title', date: 'Date', dollar_amount: 'Transaction Value', quantity: 'Action Amount' };
+  const read = readRow('activities', { Title: 'Interest posted', Date: '12/30/2026', 'Transaction Value': '7.0000000000000007E-2', 'Action Amount': '1' }, mapping);
+  assert.equal(read.problem, null);
+  assert.equal(read.record.dollar_amount, 0.07);
+});
+
 test('an activity whose amount cannot be read is refused beside its row, not imported without it', () => {
   const parsed = parseCsvText([
     'Title,Date,Transaction Value,Action Amount',

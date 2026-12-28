@@ -9,6 +9,7 @@ import { getUnit } from './org.ts';
 import { assertIntakeOn, normalizeRows, parseDate, readableSource, sameReport, sheetRows, type Rejection } from './intake.ts';
 import { errorReportTypesOf } from './unitConfig.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
+import { writtenOut } from '../../shared/sheetValues.ts';
 import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
   ageOf, centsOf, closedByDefault, compareRows, groupLines, groupRow, groupValue, inDrill, normalOwner, normalStatus, shownRow, summarize,
@@ -216,7 +217,7 @@ function readReport(ctx: AppContext, user: SessionUser, scope: Scope, plan: Fili
     const status = cell('status', 80);
     const amountText = cell('amount', 60);
     // A spreadsheet's float noise beyond the cent is the cent it stands for; anything else is noted, never rounded.
-    const figure = amountText ? parseSheetMoney(amountText) : null;
+    const figure = amountText ? parseSheetMoney(writtenOut(amountText)) : null;
     const amount = figure?.ok ? figure.cents : null;
     if (figure && !figure.ok) notes.push({ source_row: r.source_row, value: amountText!, reason: figure.decimals ? AMOUNT_NOTES.decimals : AMOUNT_NOTES.unreadable });
     const openedText = cell('opened', 40);

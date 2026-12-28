@@ -65,6 +65,18 @@ export function isDayFirstDate(value: string): boolean {
 export type FigureProblem = 'unreadable' | 'commas' | 'decimals' | 'large';
 
 /**
+ * A figure below one that a workbook stores with an exponent (5.0000000000000003E-2 behind a cell that shows 0.05, or
+ * 1.4551915228366852E-11 where a formula nets to nothing), with its digits written out. Only the point moves, so it is
+ * the same figure. An exponent that makes a figure larger is left as it is, and so refused: a sheet that writes one may
+ * have dropped digits.
+ */
+export function writtenOut(text: string): string {
+  const small = /^(-?)(\d)(?:\.(\d+))?e-(\d{1,3})$/i.exec(text.trim());
+  if (!small || Number(small[4]) === 0) return text;
+  return `${small[1]}0.${'0'.repeat(Number(small[4]) - 1)}${small[2]}${small[3] ?? ''}`;
+}
+
+/**
  * The digits and the sign of a figure as sheets and ledgers write one. A comma is a thousands separator and nothing else
  * (1,234.56): a figure whose commas sit anywhere else (1.234,56 or 1,23) is another country's way of writing it or a slip
  * of the hand, and either way is not guessed. A minus leads or trails (1,234.56-), parentheses mean less than nothing,
@@ -87,6 +99,7 @@ function readFigure(value: string): { ok: true; negative: boolean; digits: strin
   take(/^(?:US\$|USD|\$)/i);
   if (take(/^[-\u2212]/)) minus += 1;
   if (take(/[-\u2212]$/)) minus += 1;
+  text = writtenOut(text);
   if (minus > 1 || !text || /[\se]/i.test(text)) return { ok: false, why: 'unreadable' };
   if (text.includes(',')) {
     if (!/^\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(text)) return { ok: false, why: /^[\d.,]+$/.test(text) ? 'commas' : 'unreadable' };

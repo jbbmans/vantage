@@ -61,6 +61,24 @@ test('an amount is read with its sign wherever a ledger puts it, and never round
     assert.equal(read(written), 'unreadable', written);
 });
 
+test('a small figure a workbook stores with an exponent is the figure its cell shows', () => {
+  const read = (written: string) => { const r = readSheetAmount(written); return r.ok ? r.amount : r.why; };
+  for (const [written, amount] of [
+    ['5.0000000000000003E-2', 0.05], ['-5.0000000000000003E-2', -0.05], ['5E-2', 0.05], ['5.0E-01', 0.5], ['(5E-2)', -0.05],
+    // What a formula that nets to nothing leaves.
+    ['1.4551915228366852E-11', 0], ['-1.4551915228366852E-11', 0], ['1e-7', 0],
+  ] as const) assert.equal(read(written), amount, written);
+  // A real third decimal is refused however it is written, and so is a large figure, whose digits an exponent may have cost it.
+  for (const written of ['1.25E-1', '5E-3']) assert.equal(read(written), 'decimals', written);
+  for (const written of ['1.2E+05', '1.2E5', '12E-1', '5E-', 'E-2', '5E-2E-2']) assert.equal(read(written), 'unreadable', written);
+  assert.equal(readSheetQuantity('1.25E-1'), 0.125);
+
+  const sheet = [['Document', 'Amount', 'Paid'], ['DOC-1', '5.0000000000000003E-2', '1.4551915228366852E-11'], ['1.2E-3', '1.00', '1.00']];
+  const imported = normalizeRows(sheet, plan({ Document: 'reference', Amount: 'amount', Paid: 'paid' }));
+  assert.deepEqual(imported.rows.map((r) => [r.natural_key, r.amount]), [['DOC-1', 0.05]]);
+  assert.deepEqual(imported.rejections.map((r) => r.source_row), [3], 'an identifier written that way is still not guessed');
+});
+
 test('a quantity is read by the same rules, with as many decimals as it has', () => {
   assert.equal(readSheetQuantity('1,250'), 1250);
   assert.equal(readSheetQuantity('2.375'), 2.375);
