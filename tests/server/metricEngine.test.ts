@@ -153,6 +153,22 @@ test('progress is typed: increase, decrease, threshold and completion each mean 
   assert.equal(progress({ measures: m, metricId: id, direction: 'completion', completed: false }).percent, 0);
 });
 
+test('a goal to bring a number down stands where it starts until something is measured', () => {
+  const id = quantityMetricId('aged items');
+  const down = (counted: number[], over: { baseline?: number; target?: number } = {}) => progress({
+    measures: measuresOfAll(counted.map((quantity, i) => row({ id: `d${i}`, quantity, unit_label: 'aged items' }))),
+    metricId: id, direction: 'decrease', baseline: 100, target: 50, ...over,
+  });
+  assert.deepEqual(down([]), { current: 100, percent: 0, met: false, outcomes: 0, contributors: [] }, 'nothing measured is not a measured zero');
+  const at = (p: ReturnType<typeof down>) => [p.current, p.percent, p.met];
+  assert.deepEqual(at(down([90])), [90, 20, false]);
+  assert.deepEqual(at(down([60])), [60, 80, false]);
+  assert.deepEqual(at(down([40])), [40, 100, true]);
+  assert.deepEqual(at(down([5, -5])), [0, 100, true], 'entries that add to zero are a measured zero');
+  // "No more than five", from none: logging nothing is the success it always was.
+  assert.deepEqual(at(down([], { baseline: 0, target: 5 })), [0, 100, true]);
+});
+
 test('progress never counts an outcome outside its own period or filter', () => {
   const m = measuresOfAll([
     row({ id: 'in', date: '2026-05-02', quantity: 10, unit_label: 'cases', user_id: 'u1' }),

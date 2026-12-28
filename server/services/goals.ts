@@ -141,14 +141,16 @@ function progressFrom(goal: GoalRow, measures: Measure[]): GoalProgress {
   });
   const filterText = Object.entries(filters).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} is ${v ?? 'unset'}`).join(', ');
   const counted = (only?: string) => totals(only ? measures.filter((m) => m.metricId === only) : measures, { filters, from: opts.from, to: opts.to });
-  let mismatch = '';
+  let note = '';
   if (result.outcomes === 0 && metricId.startsWith('quantity:')) {
     const present = [...new Set(counted().filter((t) => t.kind === 'quantity').map((t) => t.unit))];
-    if (present.length) mismatch = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
+    if (present.length) note = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
   }
+  // Its figure is then the one it starts from, which no work was counted for.
+  if (!note && direction === 'decrease' && result.outcomes === 0 && target != null && !result.met) note = ' Nothing has counted yet, so it stands where it starts.';
   return {
     ...result,
-    basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${mismatch}`,
+    basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${note}`,
     auto: true, measuresEntries: false, metricId,
     // The figure of this metric alone is the one the totals of every metric hold for it.
     unit: counted(metricId)[0]?.unit ?? goal.unit_label,

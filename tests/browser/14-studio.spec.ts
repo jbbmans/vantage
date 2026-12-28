@@ -255,6 +255,39 @@ test('a typed goal tracks itself and opens into what counted', async ({ page }) 
   await expect(dialog.getByText(/2 outcomes, 10 in total/)).toBeVisible();
 });
 
+test('a goal to reduce a number starts where it stands, neither met nor behind, until work is logged', async ({ page }) => {
+  await logout(page);
+  await registerAs(page, unique('rgoal'));
+  const created = await page.request.post('/api/records/goals', {
+    headers: H,
+    data: {
+      title: 'Aged backlog under fifty', status: 'active', visibility: 'private',
+      period_start: daysAgo(30), period_end: inDays(30),
+      metric_id: 'quantity:backlog-item', direction: 'decrease', baseline_value: 100, target_value: 50, aggregation: 'latest', unit_label: 'backlog-items',
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+
+  await page.goto('/goals');
+  const card = page.getByRole('article').filter({ hasText: 'Aged backlog under fifty' });
+  await expect(card).toContainText('100 of 50 backlog-items');
+  await expect(card).toContainText('Nothing has counted yet, so it stands where it starts.');
+  await expect(card.getByText('0%', { exact: true })).toBeVisible();
+  await expect(card.getByText('Met', { exact: true })).toHaveCount(0);
+  await expect(card).not.toContainText('Behind pace');
+  // Today's list of goals says the same.
+  await page.goto('/');
+  const line = page.getByRole('listitem').filter({ hasText: 'Aged backlog under fifty' });
+  await expect(line).toContainText('100 / 50');
+  await expect(line).not.toContainText('Behind pace');
+
+  await seedRecord(page, 'Backlog counted', { quantity: 90, unit_label: 'backlog-items' });
+  await page.goto('/goals');
+  await expect(card).toContainText('90 of 50 backlog-items');
+  await expect(card).toContainText('20%');
+  await expect(card).toContainText('Behind pace');
+});
+
 test('a goal recorded before typed goals says plainly that it counts entries', async ({ page, request }) => {
   await ensureSetup(request);
   await logout(page);

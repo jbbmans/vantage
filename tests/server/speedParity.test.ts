@@ -172,7 +172,7 @@ function refProgress(input: { measures: Measure[]; metricId: string; direction: 
   if (input.direction === 'completion') { const met = Boolean(input.completed); return { current, percent: met ? 100 : 0, met, outcomes, contributors }; }
   if (target == null) return { current, percent: 0, met: false, outcomes, contributors };
   if (input.direction === 'threshold') { const met = current >= target; return { current, percent: met ? 100 : clampPercent((current / target) * 100), met, outcomes, contributors }; }
-  if (input.direction === 'decrease') { const span = baseline - target; const met = current <= target; return { current, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((baseline - current) / span) * 100), met, outcomes, contributors }; }
+  if (input.direction === 'decrease') { const span = baseline - target; const at = outcomes === 0 && span > 0 ? baseline : current; const met = at <= target; return { current: at, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((baseline - at) / span) * 100), met, outcomes, contributors }; }
   const span = target - baseline;
   const met = current >= target;
   return { current, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((current - baseline) / span) * 100), met, outcomes, contributors };
@@ -345,6 +345,7 @@ function refGoalProgress(ctx: AppContext, goal: GoalRow): GoalProgress {
     const present = [...new Set(counted.filter((t) => t.kind === 'quantity').map((t) => t.unit))];
     if (present.length) mismatch = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
   }
+  if (!mismatch && direction === 'decrease' && result.outcomes === 0 && target != null && !result.met) mismatch = ' Nothing has counted yet, so it stands where it starts.';
   return {
     ...result,
     basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${mismatch}`,

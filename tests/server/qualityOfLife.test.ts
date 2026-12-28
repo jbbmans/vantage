@@ -33,6 +33,12 @@ test('a goal says whether it is on pace for the share of its period gone, and on
   assert.equal(goalPace(goal, { percent: 30, met: false }, at(2026, 11, 15))?.pace, 'behind');
   assert.equal(goalPace(goal, { percent: 70, met: false }, at(2026, 11, 15))?.pace, 'ahead');
   assert.equal(goalPace({ ...goal, direction: 'decrease' }, { percent: 30, met: false }, at(2026, 11, 15))?.pace, 'behind');
+  // A goal to bring down a number nobody has measured yet is not behind; one kept by hand, or with an entry, can be.
+  const down = { ...goal, direction: 'decrease' };
+  assert.equal(goalPace(down, { percent: 0, met: false, auto: true, outcomes: 0 }, at(2026, 11, 15)), null);
+  assert.equal(goalPace(down, { percent: 0, met: false, auto: true, outcomes: 1 }, at(2026, 11, 15))?.pace, 'behind');
+  assert.equal(goalPace(down, { percent: 0, met: false, auto: false, outcomes: 0 }, at(2026, 11, 15))?.pace, 'behind');
+  assert.equal(goalPace(goal, { percent: 0, met: false, auto: true, outcomes: 0 }, at(2026, 11, 15))?.pace, 'behind');
   // Too early to say, over, met, or not the kind of goal that builds a little at a time: nothing.
   assert.equal(goalPace(goal, { percent: 0, met: false }, at(2026, 10, 5)), null);
   assert.equal(goalPace(goal, { percent: 40, met: false }, at(2026, 12, 31)), null);
