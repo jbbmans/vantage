@@ -49,7 +49,10 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await openNow.focus();
   await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
   await expect(openNow).toBeFocused();
-  expect(await openNow.evaluate((el) => getComputedStyle(el).boxShadow), 'a focused tile shows its ring').toMatch(/inset/);
+  // The ring stands inside the tile's own edge: the grid cuts off one drawn outside it.
+  const ring = await openNow.evaluate((el) => { const c = getComputedStyle(el); return { style: c.outlineStyle, width: parseFloat(c.outlineWidth), offset: parseFloat(c.outlineOffset) }; });
+  expect(ring.style, 'a focused tile shows its ring').not.toBe('none');
+  expect(ring.offset, 'inside its own edge').toBeLessThanOrEqual(-ring.width);
   await openNow.click();
   const list = page.getByRole('dialog', { name: 'Open now' });
   await expect(list).toBeVisible();

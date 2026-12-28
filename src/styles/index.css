@@ -263,8 +263,8 @@
 
   .hairline-grid { @apply gap-px overflow-hidden rounded-xl bg-surface; box-shadow: 0 0 0 1px rgb(var(--line)); }
   .hairline-grid > * { @apply bg-surface; box-shadow: 0 0 0 1px rgb(var(--line)); }
-  /* The hairline is a shadow, which would hide the focus ring: a focused tile draws its ring inside, past the clip. */
-  .hairline-grid > :focus-visible { box-shadow: inset 0 0 0 2px rgb(var(--accent) / .6); }
+  /* The grid cuts off a ring drawn outside it, and the next tile covers one drawn between the two: a focused tile draws its ring inside. */
+  .hairline-grid > :focus-visible { outline-offset: -2px; }
 
   /* DOCUMENT surfaces: set for long reading, with the page's own face. */
   .doc-body { @apply font-sans text-[15px] leading-[1.75] text-ink; }

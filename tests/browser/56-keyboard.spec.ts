@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, logout, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, instanceDay, loginAs, logout, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -308,6 +308,23 @@ test('on Today, a one-click move keeps focus while it works, and a row that goes
   await expect(circle).toHaveCount(0);
   await expect.poll(inNeeds, { message: 'a row of the list has focus once the task is gone' }).toBe(true);
   expect(check.sent, 'a second press while busy sends nothing').toBe(1);
+});
+
+test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title: unique('Synthetic tile '), date: instanceDay(), quantity: 3, status: 'completed' } });
+  expect(made.status(), await made.text()).toBe(201);
+  await page.goto('/reports/analysis');
+  const tile = page.locator('.hairline-grid > button').first();
+  await tile.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(tile).toBeFocused();
+  // The grid cuts off what is drawn outside it, and the next tile is drawn over what stands between the two.
+  const ring = await tile.evaluate((el) => { const s = getComputedStyle(el); return { width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset) }; });
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  expect(ring.offset).toBeLessThanOrEqual(-ring.width);
 });
 
 test('a row that leaves Today takes no focus from someone who has moved on', async ({ page, request }) => {
