@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { IdCard, Upload, ShieldAlert, FileSearch, Download, AlertTriangle, Play } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
@@ -307,6 +307,28 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
 /** The inventory as this page shows it: a demo visitor's carries no row counts. */
 type InventoryView = Omit<Inventory, 'tables'> & { tables: Array<Omit<InventoryTable, 'rows'> & { rows: number | null }> };
 
+/** One table's authority, who can see it and what each column holds, drawn right after its row. */
+function InventoryDetail({ table: t }: { table: InventoryView['tables'][number] }) {
+  return (
+    // Held to the screen's width while the table scrolls sideways, so on a phone it reads without scrolling.
+    <div className="card sticky left-2.5 w-[min(100%,calc(100vw-4rem))] p-4">
+      <p className="text-md font-semibold text-ink">{t.table}</p>
+      <dl className="mt-2 space-y-1.5 text-sm">
+        <div><dt className="inline font-medium text-ink">Authority: </dt><dd className="inline text-ink-2">{t.authority || 'not declared'}</dd></div>
+        <div><dt className="inline font-medium text-ink">Who can see it: </dt><dd className="inline text-ink-2">{t.access || 'not declared'}</dd></div>
+      </dl>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {t.columns.map((c) => (
+          <Badge key={c.column} tone={c.category === 'unclassified' ? 'warn' : c.category === 'authentication' ? 'bad' : c.category === 'none' || c.category === 'technical' ? 'neutral' : 'accent'}>
+            {c.column} · {c.category}
+          </Badge>
+        ))}
+      </div>
+      {t.stale.length > 0 && <p className="mt-2 text-xs text-warn">Declared but no longer in the schema: {t.stale.join(', ')}</p>}
+    </div>
+  );
+}
+
 /**
  * The privacy inventory: one organization's (orgId), the whole service's (for Vantage staff, neither given), or the
  * schema-derived one a demo visitor may see, without row counts or the export (`demo`).
@@ -319,6 +341,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
   });
   const markdownUrl = orgId ? api.orgPrivacyInventoryUrl(orgId) : '/api/platform/privacy/inventory?format=markdown';
   const [open, setOpen] = useState<string | null>(null);
+  const detailId = useId();
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
   const exportInventory = async () => {
@@ -347,37 +370,20 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
         <div className="-mx-4 -mt-1">
           <Table label="Data inventory" minWidth={680} head={<><th>Table</th><th className="w-24 text-right">Rows</th><th>Purpose</th><th className="w-40">Retention</th><th className="w-24">Gaps</th></>}>
             {data.tables.map((t) => (
-              <tr key={t.table} className="cursor-pointer" onClick={() => setOpen(open === t.table ? null : t.table)}>
-                <td className="font-medium text-ink">{t.table}</td>
-                <td className="fig text-right text-xs">{t.rows == null ? NO_VALUE : t.rows < 0 ? 'Service-wide' : t.rows.toLocaleString()}</td>
-                <td className="text-xs text-ink-2">{t.purpose || <span className="text-warn">not declared</span>}</td>
-                <td className="text-xs">{t.retention ? `${t.retention.retain_days}d ${t.retention.disposition}${t.retention.enabled ? '' : ' (off)'}` : <span className="text-ink-3">none</span>}</td>
-                <td>{t.unclassified.length || t.stale.length ? <Badge tone="warn">{t.unclassified.length + t.stale.length}</Badge> : <Badge tone="good">{NO_VALUE}</Badge>}</td>
-              </tr>
+              <Fragment key={t.table}>
+                {/* The name's button has no handler of its own: its press, by key or by mouse, reaches the row's, once. */}
+                <tr className="cursor-pointer" onClick={() => setOpen(open === t.table ? null : t.table)}>
+                  <td><button type="button" className="text-left font-medium text-ink" aria-expanded={open === t.table} aria-controls={open === t.table ? detailId : undefined}>{t.table}</button></td>
+                  <td className="fig text-right text-xs">{t.rows == null ? NO_VALUE : t.rows < 0 ? 'Service-wide' : t.rows.toLocaleString()}</td>
+                  <td className="text-xs text-ink-2">{t.purpose || <span className="text-warn">not declared</span>}</td>
+                  <td className="text-xs">{t.retention ? `${t.retention.retain_days}d ${t.retention.disposition}${t.retention.enabled ? '' : ' (off)'}` : <span className="text-ink-3">none</span>}</td>
+                  <td>{t.unclassified.length || t.stale.length ? <Badge tone="warn">{t.unclassified.length + t.stale.length}</Badge> : <Badge tone="good">{NO_VALUE}</Badge>}</td>
+                </tr>
+                {open === t.table && <tr id={detailId}><td colSpan={5}><InventoryDetail table={t} /></td></tr>}
+              </Fragment>
             ))}
           </Table>
         </div>
-        {open && (() => {
-          const t = data.tables.find((x) => x.table === open);
-          if (!t) return null;
-          return (
-            <div className="card mt-3 p-4">
-              <p className="text-md font-semibold text-ink">{t.table}</p>
-              <dl className="mt-2 space-y-1.5 text-sm">
-                <div><dt className="inline font-medium text-ink">Authority: </dt><dd className="inline text-ink-2">{t.authority || 'not declared'}</dd></div>
-                <div><dt className="inline font-medium text-ink">Who can see it: </dt><dd className="inline text-ink-2">{t.access || 'not declared'}</dd></div>
-              </dl>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {t.columns.map((c) => (
-                  <Badge key={c.column} tone={c.category === 'unclassified' ? 'warn' : c.category === 'authentication' ? 'bad' : c.category === 'none' || c.category === 'technical' ? 'neutral' : 'accent'}>
-                    {c.column} · {c.category}
-                  </Badge>
-                ))}
-              </div>
-              {t.stale.length > 0 && <p className="mt-2 text-xs text-warn">Declared but no longer in the schema: {t.stale.join(', ')}</p>}
-            </div>
-          );
-        })()}
       </Panel>
     </div>
   );

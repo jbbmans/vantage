@@ -230,6 +230,30 @@ test('releasing a hold asks first, and says what it covers and what follows', as
   await expect(line).toHaveCount(0);
 });
 
+test('a table’s detail in the data inventory opens and closes from the keyboard, right after its row', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/privacy');
+  await confirmSudoIfAsked(page);
+  const table = page.getByRole('table', { name: 'Data inventory' });
+  const users = table.getByRole('button', { name: 'users', exact: true });
+  await expect(users).toHaveAttribute('aria-expanded', 'false');
+  await users.focus();
+  await page.keyboard.press('Enter');
+  await expect(users).toHaveAttribute('aria-expanded', 'true');
+  await expect(users).toBeFocused();
+  const next = users.locator('xpath=ancestor::tr[1]/following-sibling::tr[1]');
+  await expect(next, 'the detail is the next thing read').toContainText('Who can see it:');
+  await expect(next).toContainText('password_hash · authentication');
+  // The table scrolls sideways on a phone; the detail keeps to the screen's width.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = await next.locator('.card').boundingBox();
+  expect(card!.x + card!.width, 'the detail fits a phone').toBeLessThanOrEqual(390);
+  await page.keyboard.press('Enter');
+  await expect(users).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('Who can see it:')).toHaveCount(0);
+});
+
 test('the privacy inventory reads the live schema and names its gaps', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
