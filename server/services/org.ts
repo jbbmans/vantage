@@ -529,7 +529,7 @@ const OWN_ENTRY_TABLES = ['activities', 'trainings'] as const;
  * Moving a Marine between teams is a removal and an enrollment in one step: the actor must manage members of
  * both teams and outrank the Marine in each. Shared entries stay with the team the work was done for (frozen,
  * as on any departure) unless the actor asks for them to move too. Roles carry over where the new team has a
- * role with the same key that the actor may grant.
+ * role with the same key that the actor may grant, each until the date it was given until.
  */
 export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, userId: string, fromId: string, toId: string, { entries = 'stay', billet }: { entries?: 'stay' | 'move'; billet?: string | null } = {}): MoveResult {
   if (fromId === toId) throw badRequest('Pick a different team.');
@@ -547,7 +547,7 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
   for (const unit of [fromId, toId]) {
     if (!isUnitOwner(ctx, actor.id, unit) && positionIn(target, unit) >= positionIn(scope, unit)) throw forbidden('You cannot move a Marine at or above your own position.', 'hierarchy');
   }
-  const held = ctx.db.prepare('SELECT r.key, r.name FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND mr.unit_id = ? AND r.is_default = 0').all(userId, fromId) as Array<{ key: string; name: string }>;
+  const held = ctx.db.prepare('SELECT r.key, r.name, mr.expires_at FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND mr.unit_id = ? AND r.is_default = 0').all(userId, fromId) as Array<{ key: string; name: string; expires_at: string | null }>;
   const roles: string[] = [];
   const rolesSkipped: string[] = [];
   const result = ctx.db.transaction(() => {
@@ -565,13 +565,16 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
     for (const h of held) {
       const role = ctx.db.prepare('SELECT * FROM roles WHERE unit_id = ? AND key = ?').get(toId, h.key) as RoleRow | undefined;
       try {
+        // An acting billet or a leave period ends when it was said to, in the new team too: a move is not the decision to
+        // make it a standing one. One whose date has passed already confers nothing, whether or not the sweep has run.
+        if (h.expires_at && h.expires_at <= now()) throw notFound('That role has ended.');
         if (!role) throw notFound('No such role.');
         assertMayGrantRole(ctx, actor, scope, role, toId);
         // Carrying a role over is granting it in the new team: not one that reads records to an account the actor opened
         // that has not signed in as its own, whatever it held in the old one (ADR-0013).
         guardUnprovenOwnAccount(ctx, actor, userId, { scope, unitId: toId, bits: role.permissions });
-        ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(userId, role.id, toId, actor.id, now());
-        roles.push(role.name);
+        ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, role.id, toId, actor.id, now(), h.expires_at);
+        roles.push(h.expires_at ? `${role.name} until ${h.expires_at.slice(0, 10)}` : role.name);
       } catch { rolesSkipped.push(h.name); }
     }
     return { entriesMoved, recordsFrozen: removed.recordsFrozen, claimsReleased: removed.claimsReleased };

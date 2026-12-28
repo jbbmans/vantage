@@ -157,3 +157,29 @@ test('a Marine whose primary unit is the command, as an imported roster makes it
   const after = app.ctx.db.prepare('SELECT unit_id, is_primary FROM unit_members WHERE user_id = ? ORDER BY unit_id').all(account.id) as Array<{ unit_id: string; is_primary: number }>;
   assert.deepEqual(after, [{ unit_id: 'BRAVO', is_primary: 0 }, { unit_id: 'G8', is_primary: 1 }], 'a move between teams leaves the command as their primary unit');
 });
+
+test('a role given until a date keeps that date in the new team, and one whose date has passed is not given again', async () => {
+  const until = new Date(Date.now() + 14 * 86_400_000).toISOString();
+  for (const name of ['acting', 'lapsed']) {
+    const account = await app.register(name);
+    people[name] = { id: account.id, token: '' };
+    await enroll(app, op.token, 'ALPHA', account.id);
+    const given = await app.call('POST', `/api/org/team/${account.id}/roles`, { token: op.token, body: { role_id: 'ALPHA:nco', unit_id: 'ALPHA', expires_at: until } });
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+  }
+  // The second one's date has passed and the sweep that takes the role away has not run yet.
+  app.ctx.db.prepare('UPDATE member_roles SET expires_at = ? WHERE user_id = ? AND role_id = ?').run(new Date(Date.now() - 60_000).toISOString(), people.lapsed.id, 'ALPHA:nco');
+  const rolesOf = (name: string) => app.ctx.db.prepare('SELECT role_id, expires_at FROM member_roles WHERE user_id = ? ORDER BY role_id').all(people[name].id);
+  const move = (name: string) => app.call('POST', `/api/org/units/ALPHA/members/${people[name].id}/move`, { token: as('g8sn'), body: { to: 'BRAVO' } });
+  const trail = (name: string) => (app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'move_member' AND subject_id = ?").get(people[name].id) as { detail: string }).detail;
+
+  const moved = await move('acting');
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.deepEqual(rolesOf('acting'), [{ role_id: 'BRAVO:marine', expires_at: null }, { role_id: 'BRAVO:nco', expires_at: until }], 'an acting role does not become a standing one by a move');
+  assert.match(trail('acting'), new RegExp(`roles kept: NCO until ${until.slice(0, 10)};`), 'and the trail says until when');
+
+  const late = await move('lapsed');
+  assert.equal(late.status, 200, JSON.stringify(late.body));
+  assert.deepEqual(rolesOf('lapsed'), [{ role_id: 'BRAVO:marine', expires_at: null }], 'a role that had ended is not given again');
+  assert.deepEqual(late.body.rolesSkipped, ['NCO']);
+});

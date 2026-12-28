@@ -113,7 +113,7 @@ export const USERS: ManualChapter = {
             { text: 'To enroll, open **Personnel → Roster**, select **Enroll an existing account**, find the Marine by username or last name, choose their **Role** and **Billet**, and select **Enroll**.' },
             { text: 'To move, select the move button beside the Marine, which shows two arrows. Pick the **New team**, and decide whether to **Take their shared entries with them**. Select **Move**.' },
           ],
-          result: 'The Marine is in the new unit or team, and sees it when they next sign in. Their roles move with them where the new team has the same role and you may grant it.',
+          result: 'The Marine is in the new unit or team, and sees it when they next sign in. Their roles move with them where the new team has the same role and you may grant it. A role given until a date keeps that date.',
           mistakes: ['Moving a Marine without telling them their claimed work was released. Open work they claimed on the old team goes back to its queue.'],
           troubleshooting: [
             { problem: 'Nobody you lead matches.', fix: 'Enrolling is for Marines you already lead in another unit you manage. Send anyone else an invitation.' },
