@@ -498,6 +498,35 @@ test('a custom report adds up only the value types that count, as the activity r
   assert.ok(tableOf(custom, 'rows')!.columns.every((c) => !c.key.startsWith('__')));
 });
 
+test('the activity report’s Area takes in the entries each Marine’s own evaluation counts there, whichever name they were tagged with', async () => {
+  const member = async (username: string, rank_id: string) => { const m = await app.register(username, { rank_id }); await enroll(app, op.token, 'FISCAL', m.id); return { id: m.id, token: await login(username) }; };
+  const [sgt, cpl] = [await member('areasgt', 'Sgt'), await member('areacpl', 'Cpl')];
+  const day = today();
+  const [MOS, MISSION, INTELLECT] = ['MOS / Mission Accomplishment', 'Mission Accomplishment', 'Intellect and Wisdom'];
+  for (const [who, name] of [[sgt, 'Sgt'], [cpl, 'Cpl']] as const) for (const eval_area of [MOS, MISSION, INTELLECT]) {
+    assert.equal((await post(who.token, '/api/records/activities', { title: `${name}, ${eval_area}`, date: dayAfter(day, -2), category: 'Fiscal & Financial', eval_area, visibility: 'unit', unit_id: 'FISCAL' })).status, 201);
+  }
+  const reported = async (token: string, area: string, params: Record<string, string> = {}) =>
+    tableOf((await run(token, { type: 'activity', area, ...params })).body as ReportDocument, 'activities')!.rows.map((r) => String(r.title)).sort();
+  const listed = async (token: string, area: string) => ((await get(token, `/api/record/lists/activities?${new URLSearchParams({ area, owner: 'mine' })}`)).body.rows as Array<{ title: string }>).map((r) => r.title).sort();
+
+  // A Sgt's entries from before promotion keep the JEPES name and count under the FITREP one, by either name.
+  const both = [`Sgt, ${MOS}`, `Sgt, ${MISSION}`].sort();
+  assert.deepEqual(await reported(sgt.token, MISSION), both);
+  assert.deepEqual(await reported(sgt.token, MISSION), await listed(sgt.token, MISSION), 'as the Activities page lists them');
+  assert.deepEqual(await reported(sgt.token, MOS), both, 'a report saved under the other name finds the same');
+  assert.deepEqual(await reported(sgt.token, 'Leadership'), []);
+  assert.deepEqual(await reported(cpl.token, MOS), await listed(cpl.token, MOS));
+
+  // In a unit each entry is read by the evaluation of the Marine who owns it, not the reader's.
+  const unit = { subject: 'unit', unit_id: 'FISCAL' };
+  const all = [...both, ...[MOS, MISSION, INTELLECT].map((a) => `Cpl, ${a}`)].sort();
+  assert.deepEqual(await reported(nco.token, MISSION, unit), all);
+  assert.deepEqual(await reported(nco.token, MOS, unit), all);
+  assert.deepEqual(await reported(nco.token, INTELLECT, unit), [`Cpl, ${INTELLECT}`, `Sgt, ${INTELLECT}`], 'an area JEPES has no name for is only the entries tagged with it');
+  app.ctx.db.prepare('DELETE FROM activities WHERE user_id IN (?, ?)').run(sgt.id, cpl.id);
+});
+
 test('a large custom report groups its records in one pass', async () => {
   const bulk = await app.register('bulk'); bulk.token = await login('bulk');
   const at = new Date().toISOString();

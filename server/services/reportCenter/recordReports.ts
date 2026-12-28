@@ -4,6 +4,7 @@ import type { Scope } from '../../authz/scope.ts';
 import { periodClause } from '../timeframes.ts';
 import { buildAnalysisReport } from '../analytics.ts';
 import { statisticsProfile } from '../statistics.ts';
+import { ownersAreaClause } from '../recordLists.ts';
 import { isSummable, valueType } from '../../../shared/constants.ts';
 import type { FigureFormat, Visual } from '../../../shared/unitAnalytics.ts';
 import {
@@ -166,7 +167,7 @@ export function buildActivity(ctx: AppContext, t: ReportTarget, q: ReportQuery, 
   const where = [own.sql, 't.deleted_at IS NULL', span.sql];
   const params: unknown[] = [...own.params, ...span.params];
   if (q.category) { where.push('t.category = ?'); params.push(q.category); }
-  if (q.area) { where.push('t.eval_area = ?'); params.push(q.area); }
+  if (q.area) { const area = ownersAreaClause(ctx, q.area); where.push(area.sql); params.push(...area.params); }
   // Work done is listed and added up; what is only planned is counted in a note (isDone, shared/constants.ts).
   const planned = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM activities t WHERE ${where.join(' AND ')} AND t.status = 'planned'`).get(...params) as { n: number }).n;
   where.push("t.status <> 'planned'");

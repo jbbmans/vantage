@@ -9,7 +9,7 @@ import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { REDACTED, summableKeys } from '../../shared/constants.ts';
 import { isRangeDay, shiftDay } from '../../shared/dateRange.ts';
-import { areasFor, mapAreaToTrack, type Track } from '../../shared/evaluationTracks.ts';
+import { areasFor, mapAreaToTrack, trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { findDuplicates, screenImport, type DupSource } from '../../shared/duplicates.ts';
 import { strength } from '../../shared/bullets.ts';
 import { MAX_IMPORT_ROWS } from '../../shared/csv.ts';
@@ -134,6 +134,26 @@ function areaClause(track: Track, area: string): { sql: string; params: unknown[
   }
   const matching = named.filter((n) => mapAreaToTrack(n, track) === area);
   return matching.length ? { sql: among('t.eval_area'), params: [JSON.stringify(matching)] } : { sql: '0 = 1', params: [] };
+}
+
+/**
+ * The entries of several Marines that an area takes in, each read by the track of the Marine who owns it and never the
+ * reader's. The area may be either track's name for it: "MOS / Mission Accomplishment" is a Sgt's "Mission
+ * Accomplishment", and the other way round. A name the owner's track has no counterpart for ("Intellect and Wisdom" on
+ * JEPES, where it is only a part of another area) takes in the entries tagged with exactly it.
+ */
+export function ownersAreaClause(ctx: AppContext, area: string): { sql: string; params: unknown[] } {
+  const on = (track: Track) => {
+    const own = mapAreaToTrack(area, track);
+    const counterpart = own === area || mapAreaToTrack(own, track === 'fitrep' ? 'jepes' : 'fitrep') === area;
+    return counterpart ? areaClause(track, own) : { sql: 't.eval_area = ?', params: [area] };
+  };
+  const ranks = (ctx.db.prepare('SELECT id, grade FROM ranks').all() as Array<{ id: string; grade: string | null }>).filter((r) => trackForGrade(r.grade) === 'fitrep').map((r) => r.id);
+  const [fitrep, jepes] = [on('fitrep'), on('jepes')];
+  return {
+    sql: `CASE WHEN t.user_id IN (SELECT u.id FROM users u WHERE ${among('u.rank_id')}) THEN ${fitrep.sql} ELSE ${jepes.sql} END`,
+    params: [JSON.stringify(ranks), ...fitrep.params, ...jepes.params],
+  };
 }
 
 /** LIKE text with its wildcards taken literally, as the work list and correspondence search it. */
