@@ -383,6 +383,10 @@ test('"I MEF" is a command and "mine" can be a thing in the ground: neither is t
 test('typing as it comes: capitals, a second sentence, symbols, number words, the same entry twice, an old award', async () => {
   const { tidy } = await import('../../shared/writer/facts.ts');
   assert.equal(tidy('RECONCILED 40 ULOS IN DAI').text, 'Reconciled 40 ULOs in DAI');
+  // A Roman numeral keeps its capitals, and so does the Marine speaking, which the writer then takes out or holds.
+  assert.equal(tidy('COMPLETED PHASE II OF THE MOVE TO III MEF').text, 'Completed phase II of the move to III MEF');
+  assert.equal(tidy('LED PHASE IV PLANNING FOR I MEF').text, 'Led phase IV planning for I MEF');
+  assert.equal(tidy('YESTERDAY I BRIEFED THE CO').text, 'Yesterday I briefed the CO');
   assert.equal(tidy('Built the tracker. Also trained the section on it.').text, 'Built the tracker; also trained the section on it.');
   assert.equal(tidy('Deobligated $2.5M in expired funds!!! 🚚').text, 'Deobligated $2.5M in expired funds');
   assert.equal(tidy('processed twelve MIPRs for the G-8', { numerals: true }).text, 'processed 12 MIPRs for the G-8');

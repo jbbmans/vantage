@@ -124,7 +124,8 @@ export function tidy(text: string, opts: { numerals?: boolean } = {}): { text: s
     out = out.split(' ').map((w, i) => {
       const bare = w.replace(/[^A-Za-z0-9-]/g, '');
       const plural = /S$/.test(bare) && ACRONYMS.has(bare.slice(0, -1));
-      if (ACRONYMS.has(bare) || /\d/.test(bare)) return w;
+      // "PHASE II", "III MEF", and the Marine speaking, whose "I" is taken out or held further on.
+      if (ACRONYMS.has(bare) || /\d/.test(bare) || /^[IVX]+$/.test(bare)) return w;
       if (plural) return w.replace(bare, `${bare.slice(0, -1)}s`);
       const low = w.toLowerCase();
       return i === 0 ? low.charAt(0).toUpperCase() + low.slice(1) : low;
