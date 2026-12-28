@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { usePending } from '@/lib/useAct';
 import { ENTERPRISE_GUIDANCE_AUTHORITIES } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 import { useAdmin } from './useAdmin';
@@ -22,6 +23,7 @@ export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
   const q = useAdmin('case-guidance', () => api.platformCaseGuidance());
   const [draft, setDraft] = useState<GuidanceDraft | null>(null);
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
+  const [during, sending] = usePending();
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'case-guidance'] });
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
@@ -42,8 +44,8 @@ export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
           <GuidanceList entries={retired} label="Retired official guidance" empty="" />
         </Panel>
       )}
-      <GuidanceDialog draft={draft} setDraft={setDraft} authorities={ENTERPRISE_GUIDANCE_AUTHORITIES}
-        onSave={async (d) => { if (await act(d.supersedes_id ? 'New wording on file. The old one is retired and kept.' : 'Guidance on file.', () => api.platformAddCaseGuidance(bodyOf(d)))) setDraft(null); }} />
+      <GuidanceDialog draft={draft} setDraft={setDraft} authorities={ENTERPRISE_GUIDANCE_AUTHORITIES} saving={sending}
+        onSave={async (d) => { if (await during(() => act(d.supersedes_id ? 'New wording on file. The old one is retired and kept.' : 'Guidance on file.', () => api.platformAddCaseGuidance(bodyOf(d))))) setDraft(null); }} />
       <RetireDialog entry={retiring} title="Retire this guidance" onClose={() => setRetiring(null)}
         onRetire={async (reason) => { if (retiring && await act('Retired. It is kept with your reason.', () => api.platformRetireCaseGuidance(retiring.id, reason))) setRetiring(null); }} />
     </div>

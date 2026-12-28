@@ -365,6 +365,27 @@ test('closing the grant dialog lets go of the person chosen, so Grant waits for 
   }
 });
 
+test('a dialog’s save button shows it is working and takes no second press', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openConsole(page, 'billets', 'Billets');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/orgs/G8/billets', async (route) => { sent += 1; await held; await route.continue(); });
+  await page.getByRole('button', { name: 'New billet' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New billet' });
+  await dialog.getByLabel('Title').fill(unique('Slow Billet '));
+  const save = dialog.getByRole('button', { name: 'Save' });
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  // The busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+  await save.click({ force: true });
+  release();
+  await toast(page, 'Billet added.');
+  await expect(dialog).toBeHidden();
+  expect(sent, 'the second press sends nothing').toBe(1);
+});
+
 test('“Why can they?” names each permission as the page that makes roles does', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

@@ -8,7 +8,7 @@ import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { personName, type OrgListing, type PlatformAccount } from '@/lib/tenancy';
 import { ORG_ROLES, type UnitManagerRole } from '../../../shared/permissions';
-import { useAct } from './useAct';
+import { useAct, usePendingAct } from '@/lib/useAct';
 import { AccountPicker } from './AccountPicker';
 
 /**
@@ -17,6 +17,7 @@ import { AccountPicker } from './AccountPicker';
  */
 export function Managers({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const { data: identity } = useIdentity();
   const [who, setWho] = useState<PlatformAccount | null>(null);
   const [role, setRole] = useState<UnitManagerRole>('admin');
@@ -44,7 +45,7 @@ export function Managers({ org, onClose, onDone }: { org: OrgListing | null; onC
           <AccountPicker value={who} onChange={setWho} label="Add someone" />
           <div className="flex items-end gap-2">
             <Field label="Role" className="flex-1"><Select value={role} onValueChange={(v) => setRole(v as UnitManagerRole)} options={[{ value: 'admin', label: ORG_ROLES.admin.label }, { value: 'owner', label: ORG_ROLES.owner.label }]} /></Field>
-            <Button variant="primary" disabled={!who || self} onClick={async () => { if (!org || !who) return; const r = await act(`${personName(who)} is ${ORG_ROLES[role].label} of ${org.name}.`, () => api.platformAssignManager(org.id, who.id, role), changed); if (r) setWho(null); }}><UserPlus className="h-4 w-4" />Assign</Button>
+            <Button variant="primary" loading={sending} disabled={!who || self} onClick={async () => { if (!org || !who) return; const r = await send(`${personName(who)} is ${ORG_ROLES[role].label} of ${org.name}.`, () => api.platformAssignManager(org.id, who.id, role), changed); if (r) setWho(null); }}><UserPlus className="h-4 w-4" />Assign</Button>
           </div>
           {self && <p className="text-xs text-warn">You never assign yourself a Unit Instance role. Another Vantage Administrator, or its Lead Unit Managers, does.</p>}
         </div>

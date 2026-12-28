@@ -19,7 +19,7 @@ import type { CredentialApproval, StaffRow } from '../../shared/api/platform';
 import type { LegalHold } from '../../shared/api/orgs';
 import type { PlatformPermission } from '../../shared/permissions';
 import { useAdmin } from './useAdmin';
-import { useAct } from './accounts/useAct';
+import { useAct, usePendingAct } from '@/lib/useAct';
 import { AccountPicker } from './accounts/AccountPicker';
 import { Managers } from './accounts/Managers';
 import { ACTION_COPY, APPROVAL_STATUS, changeLabel, useAccounts } from './accounts/useAccounts';
@@ -33,7 +33,7 @@ export function usePlatformCan() {
 export function Organizations() {
   const can = usePlatformCan();
   const { data, isPending, error, refetch } = useAdmin('orgs', api.platformOrgs);
-  const act = useAct();
+  const [send, sending] = usePendingAct();
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ name: '', short_name: '', code: '' });
   const [owner, setOwner] = useState<PlatformAccount | null>(null);
@@ -54,7 +54,7 @@ export function Organizations() {
     o.higher?.slug, o.duty_station ? 'duty station' : ''].join(' ').toLowerCase().includes(query));
 
   const create = async () => {
-    const made = await act('Unit Instance created.', () => api.platformCreateOrg({ name: draft.name, short_name: draft.short_name || null, code: draft.code || null, owner_user_id: owner?.id ?? null }), () => refetch());
+    const made = await send('Unit Instance created.', () => api.platformCreateOrg({ name: draft.name, short_name: draft.short_name || null, code: draft.code || null, owner_user_id: owner?.id ?? null }), () => refetch());
     if (made) { setCreating(false); setDraft({ name: '', short_name: '', code: '' }); setOwner(null); }
   };
 
@@ -99,7 +99,7 @@ export function Organizations() {
       <p className="mt-3 text-xs text-ink-3">Each Unit Instance keeps its own roster, records and permissions. A higher command does not inherit access. Vantage staff can see records only through an approved access request.</p>
 
       <Dialog open={creating} onOpenChange={setCreating} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
         <div className="space-y-3">
           <Field label="Name" required><Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Example Command G-8 Comptroller" maxLength={120} /></Field>
           <div className="grid grid-cols-2 gap-3">
@@ -113,7 +113,7 @@ export function Organizations() {
 
       <Dialog open={Boolean(status)} onOpenChange={(o) => { if (!o) setStatus(null); }} title={status?.to === 'active' ? `Restore ${status?.org.name}?` : `Suspend ${status?.org.name}?`} size="sm"
         description={status?.to === 'active' ? 'Its units and roles work again.' : 'Its units and Unit Instance roles confer nothing while suspended, and any Vantage access into it ends. Members keep their own records. Everyone who holds a role in it is told why.'}
-        footer={<><Button variant="ghost" onClick={() => setStatus(null)}>Cancel</Button><Button variant={status?.to === 'active' ? 'primary' : 'danger'} disabled={status?.to !== 'active' && !status?.reason.trim()} onClick={async () => { if (!status) return; const r = await act(status.to === 'active' ? 'Unit Instance restored.' : 'Unit Instance suspended.', () => api.platformOrgStatus(status.org.id, status.to, status.reason || undefined), () => refetch()); if (r) setStatus(null); }}>{status?.to === 'active' ? 'Restore' : 'Suspend'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setStatus(null)}>Cancel</Button><Button variant={status?.to === 'active' ? 'primary' : 'danger'} loading={sending} disabled={status?.to !== 'active' && !status?.reason.trim()} onClick={async () => { if (!status) return; const r = await send(status.to === 'active' ? 'Unit Instance restored.' : 'Unit Instance suspended.', () => api.platformOrgStatus(status.org.id, status.to, status.reason || undefined), () => refetch()); if (r) setStatus(null); }}>{status?.to === 'active' ? 'Restore' : 'Suspend'}</Button></>}>
         {status && status.to !== 'active' && <Field label="Reason" hint="everyone who holds a role in the Unit Instance reads this"><Textarea rows={3} value={status.reason} onChange={(e) => setStatus({ ...status, reason: e.target.value })} maxLength={500} /></Field>}
       </Dialog>
 
@@ -125,14 +125,14 @@ export function Organizations() {
 }
 
 function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
-  const act = useAct();
+  const [send, sending] = usePendingAct();
   const [who, setWho] = useState<PlatformAccount | null>(null);
   // This outlives each opening: someone chosen for one Unit Instance must not be there, ready to name, for the next.
   const close = () => { setWho(null); onClose(); };
   return (
     <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Name a Lead Unit Manager for ${org?.name}`} size="sm"
       description="Only for a Unit Instance with no Lead Unit Manager left, and never yourself. One that has Lead Unit Managers names its own. Someone who is not yet a member joins its top unit."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" disabled={!who} onClick={async () => { if (!org || !who) return; const r = await act(`${personName(who)} is Lead Unit Manager of ${org.name}.`, () => api.platformNameOwner(org.id, who.id), onDone); if (r) close(); }}>Name Lead Unit Manager</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!org || !who) return; const r = await send(`${personName(who)} is Lead Unit Manager of ${org.name}.`, () => api.platformNameOwner(org.id, who.id), onDone); if (r) close(); }}>Name Lead Unit Manager</Button></>}>
       <AccountPicker value={who} onChange={setWho} label="Lead Unit Manager" />
     </Dialog>
   );
@@ -140,7 +140,7 @@ function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: 
 
 
 export function AskAccess({ org, onClose }: { org: { id: string; name: string } | null; onClose: () => void }) {
-  const act = useAct();
+  const [send, sending] = usePendingAct();
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState('4');
@@ -149,9 +149,9 @@ export function AskAccess({ org, onClose }: { org: { id: string; name: string } 
   return (
     <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Ask to look at ${org?.name}`} size="sm"
       description="Its Lead Unit Managers decide. Access is read-only (its units and the work shared with them, never member detail or private entries) and ends on its own."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" disabled={reason.trim().length < 10} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={sending} disabled={reason.trim().length < 10} onClick={async () => {
         if (!org) return;
-        const r = await act('Request sent to its Lead Unit Managers.', () => api.platformRequestAccess({ org_id: org.id, reason: reason.trim(), minutes: Math.round(Number(hours) * 60) }), () => qc.invalidateQueries({ queryKey: ['admin'] }));
+        const r = await send('Request sent to its Lead Unit Managers.', () => api.platformRequestAccess({ org_id: org.id, reason: reason.trim(), minutes: Math.round(Number(hours) * 60) }), () => qc.invalidateQueries({ queryKey: ['admin'] }));
         if (r) close();
       }}><Send className="h-4 w-4" />Ask</Button></>}>
       <div className="space-y-3">
@@ -166,7 +166,7 @@ export function Accounts() {
   const can = usePlatformCan();
   const {
     me, act, toast, q, setQ, filter, setFilter, data, isPending, error, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
-    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut,
+    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut, sending,
   } = useAccounts(can);
   const list = approvals.data?.approvals ?? [];
   const approvalRow = (a: CredentialApproval) => {
@@ -253,7 +253,7 @@ export function Accounts() {
         confirmLabel={confirm ? ACTION_COPY[confirm.kind].confirm : ''} onConfirm={run} />
       <Dialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Ask a second staff member to approve" size="sm"
         description={asking ? `${asking.name} holds authority, so another member of Vantage staff approves this before it is made. Once approved, you make it here, once, within ${approvals.data?.hours ?? 24} hours.` : undefined}
-        footer={<><Button variant="ghost" onClick={() => setAsking(null)}>Cancel</Button><Button variant="primary" disabled={!asking || asking.reason.trim().length < 10} onClick={ask}><Send className="h-4 w-4" />Ask for approval</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setAsking(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!asking || asking.reason.trim().length < 10} onClick={ask}><Send className="h-4 w-4" />Ask for approval</Button></>}>
         {asking && <div className="space-y-3">
           <p className="text-sm font-medium text-ink">{changeLabel(asking.action, asking.edipi)}</p>
           <Field label="Why" hint="the ticket and what the person needs; the staff member who approves reads it"><Textarea autoFocus rows={3} maxLength={300} value={asking.reason} onChange={(e) => setAsking({ ...asking, reason: e.target.value })} placeholder="Ticket 2214: locked out after a new phone; identity confirmed by video call with their SNCOIC." /></Field>
@@ -261,14 +261,14 @@ export function Accounts() {
       </Dialog>
       <Dialog open={Boolean(deciding)} onOpenChange={(o) => { if (!o) setDeciding(null); }} title={deciding ? `${deciding.approve ? 'Approve' : 'Deny'} this change?` : ''} size="sm"
         description={deciding ? `${changeLabel(deciding.approval.action, deciding.approval.edipi)} for ${deciding.approval.target_name} (@${deciding.approval.target_username}), asked by ${deciding.approval.requested_by_name}: “${deciding.approval.reason}”` : undefined}
-        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} disabled={!deciding || (!deciding.approve && !deciding.note.trim())} onClick={decide}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} loading={sending} disabled={!deciding || (!deciding.approve && !deciding.note.trim())} onClick={decide}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
         {deciding && <Field label="Note" hint={deciding.approve ? 'optional; the staff member who asked reads it' : 'why it is denied; the staff member who asked reads it'}><Textarea rows={2} maxLength={300} value={deciding.note} onChange={(e) => setDeciding({ ...deciding, note: e.target.value })} /></Field>}
       </Dialog>
       <ConfirmDialog open={Boolean(carrying)} onOpenChange={(o) => { if (!o) setCarrying(null); }} title={carrying ? `${changeLabel(carrying.action, carrying.edipi)} now?` : ''} danger
         body={carrying ? <><p className="text-sm text-ink-2">{carrying.decided_by_name} approved it. It is made once; they are signed out everywhere and told it happened.</p><p className="mt-2 text-sm font-medium text-ink">{carrying.target_name} · @{carrying.target_username}</p></> : null}
         confirmLabel="Carry out" onConfirm={carryOut} />
       <Dialog open={Boolean(card)} onOpenChange={(o) => { if (!o) setCard(null); }} title={`CAC link for ${card?.user.username}`} description="The EDIPI their card signs in with. Change it only when it is wrong: they are signed out everywhere, told it happened, and prove the new one with their card." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCard(null)}>Cancel</Button><Button variant="primary" disabled={!card || card.reason.trim().length < 10 || (card.edipi.trim() !== '' && !/^\d{10}$/.test(card.edipi.trim()))} onClick={saveCard}>Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCard(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!card || card.reason.trim().length < 10 || (card.edipi.trim() !== '' && !/^\d{10}$/.test(card.edipi.trim()))} onClick={saveCard}>Save</Button></>}>
         {card && <div className="space-y-3">
           <Field label="EDIPI" hint="ten digits; empty removes the card link"><Input inputMode="numeric" className="mono" maxLength={10} value={card.edipi} onChange={(e) => setCard({ ...card, edipi: e.target.value.replace(/\D/g, '') })} /></Field>
           <Field label="Why" hint="the ticket and what was wrong; it goes in the audit trail"><Textarea rows={3} maxLength={300} value={card.reason} onChange={(e) => setCard({ ...card, reason: e.target.value })} placeholder="Ticket 2210: the roster typo put another Marine’s DoD ID on this account." /></Field>
@@ -287,6 +287,7 @@ export function Staff() {
   const { data: identity } = useIdentity();
   const { data, isPending, error, refetch } = useAdmin('staff', api.platformStaff);
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const [granting, setGranting] = useState(false);
   const [who, setWho] = useState<PlatformAccount | null>(null);
   const [role, setRole] = useState<PlatformRoleKey>('support');
@@ -315,7 +316,7 @@ export function Staff() {
         <ul className="space-y-3">{roles.map(([key, r]) => <li key={key}><p className="text-sm font-semibold text-ink">{r.label}</p><p className="text-xs text-ink-2">{r.description}</p></li>)}</ul>
       </Panel>
       <Dialog open={granting} onOpenChange={setGranting} title="Add Vantage staff" size="sm" description="Staff sign in with a second factor; they set one up in Settings first. Nobody adds themselves."
-        footer={<><Button variant="ghost" onClick={() => setGranting(false)}>Cancel</Button><Button variant="primary" disabled={!who} onClick={async () => { if (!who) return; const r = await act(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) { setGranting(false); setWho(null); } }}>Add</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setGranting(false)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!who) return; const r = await send(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) { setGranting(false); setWho(null); } }}>Add</Button></>}>
         <div className="space-y-3">
           <AccountPicker value={who} onChange={setWho} label="Person" />
           <Field label="Role"><Select value={role} onValueChange={(v) => setRole(v as PlatformRoleKey)} options={roles.map(([key, r]) => ({ value: key, label: r.label }))} /></Field>
@@ -374,6 +375,7 @@ export function Access() {
 export function PlatformHolds() {
   const { data, isPending, error, refetch } = useAdmin('holds', api.platformHolds);
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
   if (isPending) return <Skeleton className="h-48" />;
   if (!data) return <Failed error={error} retry={() => refetch()} />;
@@ -388,9 +390,9 @@ export function PlatformHolds() {
         ))}</ul>
       )}
       <Dialog open={Boolean(draft)} onOpenChange={(o) => { if (!o) setDraft(null); }} title="Place a platform hold" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" disabled={!draft?.reason.trim() || (draft.scope === 'user' && !draft.who) || (draft.scope === 'record_type' && !draft.record_type)} onClick={async () => {
+        footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft?.reason.trim() || (draft.scope === 'user' && !draft.who) || (draft.scope === 'record_type' && !draft.record_type)} onClick={async () => {
           if (!draft) return;
-          const r = await act('Hold placed.', () => api.platformPlaceHold({ scope: draft.scope, subject_id: draft.who?.id ?? null, record_type: draft.record_type || null, reason: draft.reason.trim() }), () => refetch());
+          const r = await send('Hold placed.', () => api.platformPlaceHold({ scope: draft.scope, subject_id: draft.who?.id ?? null, record_type: draft.record_type || null, reason: draft.reason.trim() }), () => refetch());
           if (r) setDraft(null);
         }}><ShieldCheck className="h-4 w-4" />Place hold</Button></>}>
         {draft && <div className="space-y-3">

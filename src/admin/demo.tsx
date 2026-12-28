@@ -12,7 +12,7 @@ import { LINKS } from '@/lib/links';
 import { copyToClipboard, formatStamp, timeAgo } from '@/lib/utils';
 import { DEMO_ACCESS, DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoInstance, type DemoPeopleAdded } from '../../shared/demoInstances';
 import { useAdmin } from './useAdmin';
-import { useAct } from './accounts/useAct';
+import { useAct } from '@/lib/useAct';
 
 /**
  * Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records, and the people a Vantage

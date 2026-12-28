@@ -10,7 +10,8 @@ import { humanize } from '@/lib/utils';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import { typedNumber } from '../../../shared/typedNumber';
-import { Failed, useAct } from '../sections';
+import { useAct, usePendingAct } from '@/lib/useAct';
+import { Failed } from '../sections';
 import { NONE, StatusBadge, unitName, unitOptions, useConfiguration, useUnits } from './common';
 
 type RequirementDraft = { id?: string; title: string; type: string; course_code: string; interval_months: string; unit_id: string; description: string };
@@ -20,6 +21,7 @@ export function Training({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const { data, isPending, error, refetch } = useConfiguration(org.id);
   const units = useUnits(org.id);
   const [editing, setEditing] = useState<RequirementDraft | null>(null);
@@ -31,7 +33,7 @@ export function Training({ org }: { org: OrgSummary }) {
   const save = async () => {
     if (!editing || !months.ok) return;
     const body = { title: editing.title, type: editing.type, course_code: editing.course_code || null, interval_months: months.value, unit_id: editing.unit_id || null, description: editing.description || null };
-    const r = await act(editing.id ? 'Requirement saved.' : 'Requirement added.', () => api.orgSaveTrainingRequirement(org.id, body, editing.id), refresh);
+    const r = await send(editing.id ? 'Requirement saved.' : 'Requirement added.', () => api.orgSaveTrainingRequirement(org.id, body, editing.id), refresh);
     if (r) setEditing(null);
   };
   return (
@@ -62,7 +64,7 @@ export function Training({ org }: { org: OrgSummary }) {
         )}
       </div>
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} size="sm" title={editing?.id ? `Edit ${editing.title}` : 'New training requirement'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" disabled={!editing?.title.trim() || !months.ok} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!editing?.title.trim() || !months.ok} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
         {editing && (
           <div className="space-y-3">
             <Field label="Title" required><Input autoFocus maxLength={120} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Annual Cyber Awareness" /></Field>

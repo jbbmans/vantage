@@ -7,6 +7,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Failed } from '@/components/Failed';
+import { useAct, usePendingAct } from '@/lib/useAct';
 import { Table } from '@/components/common';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
 import { InstanceOperationsDetail } from '@/components/InstanceOperations';
@@ -35,13 +36,6 @@ export function useOrg<T>(orgId: string, key: string, fn: () => Promise<T>) {
   return useQuery<T>({ queryKey: ['org', orgId, key], queryFn: () => withSudo(fn), retry: false });
 }
 
-export function useAct() {
-  const toast = useToast();
-  return async <T,>(label: string, fn: () => Promise<T>, after?: () => void): Promise<T | null> => {
-    try { const r = await withSudo(fn); toast.success(label); after?.(); return r; } catch (e) { toast.error(api.errorText(e)); return null; }
-  };
-}
-
 export { Failed };
 
 // Operations (ADR-0014)
@@ -59,6 +53,7 @@ function usePeople(org: OrgSummary) {
   const { data: identity } = useIdentity();
   const qc = useQueryClient();
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
@@ -98,7 +93,7 @@ function usePeople(org: OrgSummary) {
   const saveEdipi = async () => {
     if (!cac) return;
     const edipi = cac.edipi.trim() || null;
-    const r = await act(edipi ? `EDIPI linked to ${cac.member.username}.` : `EDIPI cleared from ${cac.member.username}.`, () => api.orgPersonnelLink(org.id, cac.member.id, edipi), refresh);
+    const r = await send(edipi ? `EDIPI linked to ${cac.member.username}.` : `EDIPI cleared from ${cac.member.username}.`, () => api.orgPersonnelLink(org.id, cac.member.id, edipi), refresh);
     if (r) setCac(null);
   };
   const rolesOf = (userId: string) => (roles.data?.holders ?? []).filter((h) => h.user_id === userId);
@@ -111,7 +106,7 @@ function usePeople(org: OrgSummary) {
   };
   return {
     identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
-    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run,
+    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run, send, sending,
   };
 }
 
@@ -119,7 +114,7 @@ export function People({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const {
     identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
-    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run,
+    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run, send, sending,
   } = usePeople(org);
   // Each member's parts, the same in the table and in the phone list, so the two never offer different things.
   const personCell = (m: OrgMember) => (
@@ -211,7 +206,7 @@ export function People({ org }: { org: OrgSummary }) {
 
       <WhyDialog orgId={org.id} member={why} onClose={() => setWhy(null)} />
       <Dialog open={Boolean(cac)} onOpenChange={(o) => { if (!o) setCac(null); }} title={`EDIPI for ${cac?.member.username}`} description="The ten-digit DoD ID on their card. Certificate sign-in finds the account by it. Leave it empty to unlink." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCac(null)}>Cancel</Button><Button variant="primary" disabled={Boolean(cac?.edipi.trim()) && !/^\d{10}$/.test(cac?.edipi.trim() || '')} onClick={saveEdipi}>Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCac(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={Boolean(cac?.edipi.trim()) && !/^\d{10}$/.test(cac?.edipi.trim() || '')} onClick={saveEdipi}>Save</Button></>}>
         <Field label="EDIPI" hint="Ten digits"><Input autoFocus inputMode="numeric" autoComplete="off" maxLength={10} className="mono" value={cac?.edipi ?? ''} onChange={(e) => setCac((c) => (c ? { ...c, edipi: e.target.value.replace(/\D/g, '') } : c))} /></Field>
       </Dialog>
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} danger={confirm?.kind === 'remove'}
@@ -221,9 +216,9 @@ export function People({ org }: { org: OrgSummary }) {
       <ConfirmDialog open={Boolean(revoke)} onOpenChange={(o) => { if (!o) setRevoke(null); }} title={`Remove ${revoke ? personName(revoke) : ''} as ${revoke ? roles.data?.catalog.roles[revoke.role].label : ''}?`} body="They are signed out and the role ends now. A Unit Instance always keeps at least one Lead Unit Manager." confirmLabel="Remove"
         onConfirm={async () => { if (revoke) await act('Role removed.', () => api.orgRevokeRole(org.id, revoke.user_id, revoke.role), refresh); setRevoke(null); }} />
       <Dialog open={granting} onOpenChange={(o) => { setGranting(o); if (!o) setGrantee(null); }} title="Grant a Unit Instance role" size="sm" description="To a member of the Unit Instance. Another Lead Unit Manager grants your own."
-        footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); }}>Cancel</Button><Button variant="primary" disabled={!grantee} onClick={async () => {
+        footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); }}>Cancel</Button><Button variant="primary" loading={sending} disabled={!grantee} onClick={async () => {
           if (!grantee) return;
-          const r = await act('Role granted. They are told, and pick it up at their next sign-in.', () => api.orgGrantRole(org.id, { user_id: grantee.id, role: grant.role, expires_at: endOfDay(grant.until) }), refresh);
+          const r = await send('Role granted. They are told, and pick it up at their next sign-in.', () => api.orgGrantRole(org.id, { user_id: grantee.id, role: grant.role, expires_at: endOfDay(grant.until) }), refresh);
           if (r) { setGranting(false); setGrantee(null); setGrant({ role: 'admin', until: '' }); }
         }}>Grant</Button></>}>
         <div className="space-y-3">
@@ -264,6 +259,7 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const { data, isPending, error, refetch } = useOrg(org.id, 'access', () => api.orgAccess(org.id));
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const [deciding, setDeciding] = useState<{ grant: AccessGrant; approve: boolean; note: string } | null>(null);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
@@ -300,7 +296,7 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
       </Panel>
       <Dialog open={Boolean(deciding)} onOpenChange={(o) => { if (!o) setDeciding(null); }} size="sm" title={deciding?.approve ? `Let ${deciding.grant.staff_name} look, for ${hours(deciding.grant.minutes)}?` : 'Deny this request?'}
         description={deciding?.approve ? 'Read-only: your units and the work shared with them. You can end it at any time.' : 'Vantage support is told. They can ask again.'}
-        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} onClick={async () => { if (!deciding) return; const r = await act(deciding.approve ? 'Approved.' : 'Denied.', () => api.orgDecideAccess(org.id, deciding.grant.id, deciding.approve, deciding.note || undefined), () => refetch()); if (r) setDeciding(null); }}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} loading={sending} onClick={async () => { if (!deciding) return; const r = await send(deciding.approve ? 'Approved.' : 'Denied.', () => api.orgDecideAccess(org.id, deciding.grant.id, deciding.approve, deciding.note || undefined), () => refetch()); if (r) setDeciding(null); }}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
         {deciding && <Field label="Note" hint="optional; Vantage support reads it"><Textarea rows={2} value={deciding.note} onChange={(e) => setDeciding({ ...deciding, note: e.target.value })} maxLength={500} placeholder={deciding.approve ? 'Only look at September.' : 'Call the S-6 instead.'} /></Field>}
       </Dialog>
     </div>

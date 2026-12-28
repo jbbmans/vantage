@@ -301,3 +301,24 @@ test('closing a Unit Instance’s dialog lets go of what was chosen, so the next
     await expect(asking).toBeHidden();
   }
 });
+
+test('Suspend shows it is working and takes no second press', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await twoUnitInstances(page);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/platform/orgs/EX0/status', async (route) => { sent += 1; await held; await route.fulfill({ json: { ok: true } }); });
+  await page.getByRole('row').filter({ hasText: 'Example Command' }).getByRole('button', { name: 'Suspend' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Suspend Example Command?' });
+  await dialog.getByLabel('Reason').fill('The command is moving to another service.');
+  const suspend = dialog.getByRole('button', { name: 'Suspend' });
+  await suspend.click();
+  await expect(suspend).toHaveAttribute('aria-busy', 'true');
+  // The busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+  await suspend.click({ force: true });
+  release();
+  await expect(dialog).toBeHidden();
+  expect(sent, 'the second press sends nothing').toBe(1);
+});

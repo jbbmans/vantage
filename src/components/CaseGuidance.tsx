@@ -85,8 +85,8 @@ const AUTHORITY_HINT: Partial<Record<GuidanceAuthority, string>> = {
   validated_sme_workflow: 'A way of working a subject-matter expert validated for this command, not a signed SOP.',
 };
 
-export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
-  draft: GuidanceDraft | null; setDraft: (d: GuidanceDraft | null) => void; authorities: readonly GuidanceAuthority[]; onSave: (d: GuidanceDraft) => void;
+export function GuidanceDialog({ draft, setDraft, authorities, saving, onSave }: {
+  draft: GuidanceDraft | null; setDraft: (d: GuidanceDraft | null) => void; authorities: readonly GuidanceAuthority[]; saving?: boolean; onSave: (d: GuidanceDraft) => void;
 }) {
   const needsApprover = draft?.authority === 'approved_local_sop' || draft?.authority === 'validated_sme_workflow';
   const ready = Boolean(draft && draft.text.trim() && draft.citation.trim() && (!needsApprover || draft.approved_by.trim()));
@@ -94,7 +94,7 @@ export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
     <Dialog open={Boolean(draft)} onOpenChange={(o) => { if (!o) setDraft(null); }} size="md"
       title={draft?.supersedes_id ? 'New wording' : 'Put guidance on file'}
       description={draft?.supersedes_id ? 'The new wording is put on file and the old one retired with it. The old one is kept, with who retired it and when.' : 'One short statement about one issue type and one part of a diagnosis, cited so a reader can look it up. It is never edited: a change is a new wording.'}
-      footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" disabled={!ready} onClick={() => draft && onSave(draft)}><Save className="h-4 w-4" />Put on file</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" loading={saving} disabled={!ready} onClick={() => draft && onSave(draft)}><Save className="h-4 w-4" />Put on file</Button></>}>
       {draft && (
         <div className="space-y-4">
           <Field label="Kind of source" required hint={AUTHORITY_HINT[draft.authority]}>

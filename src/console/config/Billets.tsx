@@ -8,7 +8,8 @@ import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { personName, type OrgMember, type OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
-import { Failed, useAct } from '../sections';
+import { useAct, usePendingAct } from '@/lib/useAct';
+import { Failed } from '../sections';
 import { useIdentity } from '@/lib/queries';
 import { NONE, StatusBadge, unitName, unitOptions, useConfiguration, useUnitMembers, useUnits } from './common';
 
@@ -22,6 +23,7 @@ export function Billets({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const config = useConfiguration(org.id);
   const units = useUnits(org.id);
   const { data: identity } = useIdentity();
@@ -44,12 +46,12 @@ export function Billets({ org }: { org: OrgSummary }) {
   const save = async () => {
     if (!editing) return;
     const body = { title: editing.title, code: editing.code || null, unit_id: editing.unit_id || null, description: editing.description || null };
-    const r = await act(editing.id ? 'Billet saved.' : 'Billet added.', () => api.orgSaveBillet(org.id, body, editing.id), refresh);
+    const r = await send(editing.id ? 'Billet saved.' : 'Billet added.', () => api.orgSaveBillet(org.id, body, editing.id), refresh);
     if (r) setEditing(null);
   };
   const assign = async () => {
     if (!assigning) return;
-    const r = await act(`${assigning.title} assigned.`, () => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id }), refresh);
+    const r = await send(`${assigning.title} assigned.`, () => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id }), refresh);
     if (r) setAssigning(null);
   };
   const seeRoster = (['org.members', 'org.owners', 'org.roles'] as const).some(can);
@@ -97,7 +99,7 @@ export function Billets({ org }: { org: OrgSummary }) {
       )}
 
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} size="sm" title={editing?.id ? `Edit ${editing.title}` : 'New billet'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" disabled={!editing?.title.trim()} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!editing?.title.trim()} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
         {editing && (
           <div className="space-y-3">
             <Field label="Title" required><Input autoFocus maxLength={80} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Budget Analyst" /></Field>
@@ -110,7 +112,7 @@ export function Billets({ org }: { org: OrgSummary }) {
         )}
       </Dialog>
       <Dialog open={Boolean(assigning)} onOpenChange={(o) => { if (!o) setAssigning(null); }} size="sm" title={`Assign ${assigning?.title}`} description={`To a member of ${nameOf(shownUnit)}. Their billet history keeps the one it replaces. Your own billet is another Unit Manager’s to assign.`}
-        footer={<><Button variant="ghost" onClick={() => setAssigning(null)}>Cancel</Button><Button variant="primary" disabled={!assigning?.userId} onClick={assign}>Assign</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setAssigning(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!assigning?.userId} onClick={assign}>Assign</Button></>}>
         {/* Nobody fills their own billet from the list (ADR-0017), so they are not offered it. */}
         <Field label="Member"><Select value={assigning?.userId ?? ''} onValueChange={(v) => setAssigning((a) => (a ? { ...a, userId: v } : a))} placeholder="Choose a member" options={people.filter((m) => m.id !== identity?.user.id).map((m) => ({ value: m.id, label: `${personName(m)}${billetHere(m) ? ` · now ${billetHere(m)}` : ''}` }))} /></Field>
       </Dialog>

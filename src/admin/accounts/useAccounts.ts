@@ -8,7 +8,7 @@ import { humanize } from '@/lib/utils';
 import { personName, type PlatformAccount } from '@/lib/tenancy';
 import type { CredentialAction, CredentialApproval } from '../../../shared/api/platform';
 import type { PlatformPermission } from '../../../shared/permissions';
-import { useAct } from './useAct';
+import { useAct, usePending } from '@/lib/useAct';
 
 type AccountAction = 'unlock' | 'logout' | 'temporary-password' | 'reset-mfa' | 'deactivate' | 'reactivate' | 'sign-in';
 export const ACTION_COPY: Record<AccountAction, { title: string; body: string; confirm: string; danger?: boolean }> = {
@@ -32,6 +32,8 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   const { data: identity } = useIdentity();
   const me = identity?.user.id;
   const act = useAct();
+  // One flag for the three dialogs that save here: only one of them is open at a time.
+  const [during, sending] = usePending();
   const toast = useToast();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
@@ -51,7 +53,7 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
     if (!card) return;
     const { user, edipi, reason } = card;
     try {
-      await withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() }));
+      await during(() => withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() })));
       toast.success(`CAC link changed: ${user.username}.`);
       setCard(null);
       refetch();
@@ -89,14 +91,14 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   const ask = async () => {
     if (!asking) return;
     const { userId, action, edipi, reason } = asking;
-    const done = await act('Asked for approval. Another member of Vantage staff answers it here.', () => api.platformRequestCredentialApproval(userId, { action, reason: reason.trim(), ...(action === 'edipi' ? { edipi } : {}) }), refresh);
+    const done = await during(() => act('Asked for approval. Another member of Vantage staff answers it here.', () => api.platformRequestCredentialApproval(userId, { action, reason: reason.trim(), ...(action === 'edipi' ? { edipi } : {}) }), refresh));
     if (done) setAsking(null);
   };
 
   const decide = async () => {
     if (!deciding) return;
     const { approval, approve, note } = deciding;
-    const done = await act(approve ? 'Approved. The staff member who asked is told.' : 'Denied. The staff member who asked is told.', () => api.platformDecideCredentialApproval(approval.id, approve ? 'approve' : 'deny', note.trim()), refresh);
+    const done = await during(() => act(approve ? 'Approved. The staff member who asked is told.' : 'Denied. The staff member who asked is told.', () => api.platformDecideCredentialApproval(approval.id, approve ? 'approve' : 'deny', note.trim()), refresh));
     if (done) setDeciding(null);
   };
 
@@ -118,6 +120,6 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   };
   return {
     me, act, toast, q, setQ, filter, setFilter, data, isPending, error, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
-    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut,
+    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut, sending,
   };
 }

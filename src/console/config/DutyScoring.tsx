@@ -15,7 +15,7 @@ import {
   SCORING_COMBINE, SCORING_CONDITIONS, SCORING_LIMITS, SCORING_METHODS, calculatePoints, describeRule, scoringPolicyProblems,
   type ScoringCombine, type ScoringCondition, type ScoringMethod, type ScoringPolicy, type ScoringPolicyContent, type ScoringPolicyStatus,
 } from '../../../shared/dutyScoring';
-import { useAct } from '../sections';
+import { usePendingAct } from '@/lib/useAct';
 
 type MethodChoice = ScoringMethod | 'none';
 type RuleDraft = { method: MethodChoice; points: string; bands: Array<{ from_hours: string; points: string }> };
@@ -78,7 +78,7 @@ function ScoringRules({ policy, names }: { policy: ScoringPolicyContent; names: 
 export function DutyScoring({ org, data }: { org: OrgSummary; data: Configuration }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
-  const act = useAct();
+  const [send, sending] = usePendingAct();
   const [draft, setDraft] = useState<ScoringDraft | null>(null);
   const [withdrawing, setWithdrawing] = useState<ScoringPolicy | null>(null);
   const [trial, setTrial] = useState<{ duty_type_id: string; hours: string; days: string; conditions: ScoringCondition[] }>({ duty_type_id: '', hours: '24', days: '1', conditions: [] });
@@ -101,7 +101,7 @@ export function DutyScoring({ org, data }: { org: OrgSummary; data: Configuratio
   const setRule = (id: string, patch: Partial<RuleDraft>) => draft && setDraft({ ...draft, rules: { ...draft.rules, [id]: { ...draft.rules[id], ...patch } } });
   const publish = async () => {
     if (!draft || !content || problems.length) return;
-    const r = await act('Scoring version published.', () => api.orgPublishScoringPolicy(org.id, { ...content, effective_from: draft.effective_from, note: draft.note }), refresh);
+    const r = await send('Scoring version published.', () => api.orgPublishScoringPolicy(org.id, { ...content, effective_from: draft.effective_from, note: draft.note }), refresh);
     if (r) setDraft(null);
   };
   return (
@@ -142,7 +142,7 @@ export function DutyScoring({ org, data }: { org: OrgSummary; data: Configuratio
 
       <Dialog open={Boolean(draft)} onOpenChange={(o) => { if (!o) setDraft(null); }} size="lg" title="New scoring version"
         description="It starts from the latest version. Once published it cannot be changed; until it takes effect it can be withdrawn."
-        footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" disabled={!draft?.note.trim() || problems.length > 0} onClick={publish}><Save className="h-4 w-4" />Publish</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft?.note.trim() || problems.length > 0} onClick={publish}><Save className="h-4 w-4" />Publish</Button></>}>
         {draft && content && (
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-[11rem_1fr]">
@@ -228,7 +228,7 @@ export function DutyScoring({ org, data }: { org: OrgSummary; data: Configuratio
 
       <ConfirmDialog open={Boolean(withdrawing)} onOpenChange={(o) => { if (!o) setWithdrawing(null); }} title={`Withdraw version ${withdrawing?.version ?? ''}?`} confirmLabel="Withdraw"
         body={`It was to take effect ${withdrawing ? formatDate(withdrawing.effective_from) : ''}. It stays on the record as withdrawn, and duty on and after that day is scored under the version before it.`}
-        onConfirm={async () => { if (withdrawing && await act(`Version ${withdrawing.version} withdrawn.`, () => api.orgWithdrawScoringPolicy(org.id, withdrawing.id), refresh)) setWithdrawing(null); }} />
+        onConfirm={async () => { if (withdrawing && await send(`Version ${withdrawing.version} withdrawn.`, () => api.orgWithdrawScoringPolicy(org.id, withdrawing.id), refresh)) setWithdrawing(null); }} />
     </Panel>
   );
 }

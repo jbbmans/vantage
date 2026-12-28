@@ -9,7 +9,8 @@ import type { OrgSummary } from '@/lib/tenancy';
 import { GUIDANCE_SECTIONS, UNIT_GUIDANCE_AUTHORITIES, type GuidanceSection } from '../../shared/diagnosisTerms';
 import type { GuidanceRecord } from '../../shared/caseGuidance';
 import type { FeedbackSummary } from '../../shared/diagnosisFeedback';
-import { Failed, useAct, useOrg } from './sections';
+import { useAct, usePendingAct } from '@/lib/useAct';
+import { Failed, useOrg } from './sections';
 import { FeedbackPanel } from './diagnosisFeedback';
 
 /**
@@ -21,6 +22,7 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
   const can = org.permissions.includes('org.config');
   const qc = useQueryClient();
   const act = useAct();
+  const [send, sending] = usePendingAct();
   const q = useOrg(org.id, 'case-guidance', () => api.orgCaseGuidance(org.id));
   const [draft, setDraft] = useState<GuidanceDraft | null>(null);
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
@@ -35,7 +37,7 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
     text: note.note, from_feedback: note.id,
   });
   const save = async (d: GuidanceDraft) => {
-    const r = await act(d.supersedes_id ? 'New wording on file. The old one is retired and kept.' : 'Guidance on file.', () => api.orgAddCaseGuidance(org.id, bodyOf(d)), refresh);
+    const r = await send(d.supersedes_id ? 'New wording on file. The old one is retired and kept.' : 'Guidance on file.', () => api.orgAddCaseGuidance(org.id, bodyOf(d)), refresh);
     if (r) setDraft(null);
   };
   const retire = async (reason: string) => {
@@ -58,7 +60,7 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
       <Panel title="Official guidance" subtitle="Official policy and official system guidance Vantage keeps for every Unit Instance. Vantage Administrators put it on file.">
         <GuidanceList entries={enterprise} label="Official guidance" empty="None on file. A diagnosis says so, rather than treating anything else as policy." />
       </Panel>
-      <GuidanceDialog draft={draft} setDraft={setDraft} authorities={UNIT_GUIDANCE_AUTHORITIES} onSave={save} />
+      <GuidanceDialog draft={draft} setDraft={setDraft} authorities={UNIT_GUIDANCE_AUTHORITIES} saving={sending} onSave={save} />
       <RetireDialog entry={retiring} title={retiring?.authority === 'historical_case' ? 'Withdraw this example' : 'Retire this guidance'} action={retiring?.authority === 'historical_case' ? 'Withdraw it' : 'Retire it'} onClose={() => setRetiring(null)} onRetire={retire} />
     </div>
   );
