@@ -24,7 +24,7 @@ export function useCaseView(): [boolean, (on: boolean) => void] {
   return [extended, setExtended];
 }
 
-const EXTENDED_ADDS = 'Adds the history, diagnosis, discussion and everything else on this document.';
+const EXTENDED_ADDS = 'Shows the history, diagnosis, discussion and everything else on this document.';
 
 /** The switch for the whole case, small enough to sit in the case's heading, where it is always in reach and takes no room from the work. */
 export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolean; setExtended: (on: boolean) => void }) {

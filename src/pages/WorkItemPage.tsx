@@ -68,8 +68,11 @@ export default function WorkItemPage() {
   const lifecycle = procedure?.family === 'normal_condition' || procedure?.family === 'obligation_lifecycle';
   const unavailable = c.procedure_unavailable;
   // A notice brings the person asked to verify a case to the request on it, and its holder to why it came back. Both are
-  // kept in the history and the discussion, so the short view keeps those two while either is what there is to read.
-  const lastMove = [...c.events].reverse().find((e) => e.kind === 'stage_changed')?.body;
+  // kept in the history and the discussion, so the short view keeps those two while either is what there is to read. A
+  // return is read until the case is sent to be verified again or closed: starting it, or waiting on somebody, leaves the
+  // correction still to make.
+  const lastMove = [...c.events].reverse().find((e) => e.kind === 'stage_changed'
+    && (e.body.from === 'verification_required' || ['verification_required', 'resolved', 'not_applicable'].includes(String(e.body.to))))?.body;
   const sentBack = Boolean(lastMove?.reason) && isReturn(lastMove?.from as Stage, lastMove?.to as Stage);
   const told = extended || c.stage === 'verification_required' || sentBack;
   // The short view's side column is the checklist (and a lifecycle's evidence); with neither, the page is one column.

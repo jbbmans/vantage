@@ -271,10 +271,20 @@ test('the short view shows what a notice brings a person to: the request to whoe
   // The foot of the page offers only what is still left out.
   await expect(page.getByRole('button', { name: 'Show the diagnosis and everything else' })).toBeVisible();
 
-  await move(page, 'researching', 'The award total is from the wrong mod.');
+  await move(page, 'not_started', 'The award total is from the wrong mod.');
   await open(holder);
-  await expect(holder.getByText('The award total is from the wrong mod.')).toBeVisible();
+  const why = holder.getByText('The award total is from the wrong mod.');
+  await expect(why).toBeVisible();
   await expect(discussion(holder)).toBeVisible();
+
+  // It stays while the holder corrects the work: started again, and waited on, it is still to be put right.
+  const stage = (name: string) => holder.getByRole('group', { name: 'Stage' }).getByRole('button', { name, exact: true });
+  await stage('Working').click();
+  await expect(stage('Working')).toHaveAttribute('aria-pressed', 'true');
+  await expect(why).toBeVisible();
+  await sent(holder, `/${id}/stage`, { stage: 'waiting', waiting_category: 'external_response', version: (await (await holder.request.get(`/api/work/items/${id}`)).json()).item.version });
+  await open(holder);
+  await expect(why).toBeVisible();
 
   // Taken back by its holder, there is nothing to say why, and the page is short again.
   await move(holder, 'verification_required');
