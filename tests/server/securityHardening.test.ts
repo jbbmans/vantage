@@ -210,6 +210,14 @@ test('someone reporting a vulnerability is not sent to the health address for a 
   }
 });
 
+test('the Security page gives the shorter idle limit to everyone who holds a Vantage staff role, with the number in force', () => {
+  const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
+  const line = /\['Sessions', '([^']*)'\]/.exec(page)?.[1] ?? '';
+  const { idleMinutes, operatorIdleMinutes } = app.ctx.config.sessions;
+  assert.ok(line.includes(`after ${idleMinutes} idle minutes`), line);
+  assert.ok(line.includes(`(${operatorIdleMinutes} for anyone who holds a Vantage staff role)`), line);
+});
+
 test('the MCEN first start looks for the profile in the log line, not at the health address that keeps it back', () => {
   const guide = readFileSync(new URL('../../docs/deploy-mcen.md', import.meta.url), 'utf8');
   const step = /## First start[^#]*?\n1\. ([\s\S]*?)\n2\. /.exec(guide)?.[1] ?? '';
