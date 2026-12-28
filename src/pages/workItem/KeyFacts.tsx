@@ -35,11 +35,14 @@ export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolea
   );
 }
 
-/** Where the history would be on the short view: one line saying it is one click away, for whoever scrolled down looking for it. */
-export function ShortViewNote({ setExtended }: { setExtended: (on: boolean) => void }) {
+/**
+ * Where the history would be on the short view: one line saying it is one click away, for whoever scrolled down looking for it.
+ * With `told` the history and the discussion are on the page already, so it offers only what is left.
+ */
+export function ShortViewNote({ told, setExtended }: { told: boolean; setExtended: (on: boolean) => void }) {
   return (
     <p className="text-sm text-ink-3">
-      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>Show the history, diagnosis and discussion</button>
+      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>{told ? 'Show the diagnosis and everything else' : 'Show the history, diagnosis and discussion'}</button>
     </p>
   );
 }

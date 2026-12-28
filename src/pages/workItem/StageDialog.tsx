@@ -14,7 +14,7 @@ import { REQUEST_MAX, type Speaker } from '../../../shared/workflowMessages';
 import { SECOND_PERSON_NOTICE } from './stepForms';
 
 /** The stages a case is worked in. Leaving "Verification required" for one of these sends it back for correction (ADR-0031). */
-const isReturn = (from: Stage, to: Stage) => from === 'verification_required' && !['verification_required', 'resolved', 'not_applicable'].includes(to);
+export const isReturn = (from: Stage, to: Stage) => from === 'verification_required' && !['verification_required', 'resolved', 'not_applicable'].includes(to);
 
 export function StageDialog({ itemId, version, from, stage, holding, procedure, resolution, onClose, onDone }: { itemId: string; version: number; from: Stage; stage: Stage; holding: boolean; procedure: Procedure | null; resolution: CaseView['resolution']; onClose: () => void; onDone: () => void }) {
   const toast = useToast();

@@ -1,20 +1,21 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
 // the diagnosis, the discussion and the rest, and stays on. The queue previews a case without leaving the list.
 
 const H = { 'x-vantage-client': '1' };
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
+/** The fixtures open the whole case; here the short view is under test, so its first visit starts with no choice made. */
+const startShort = (page: Page) => page.addInitScript(() => {
+  try {
+    if (!sessionStorage.getItem('document-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('document-view-cleared', '1'); }
+  } catch { /* no storage */ }
+});
 test.beforeEach(async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  // The fixtures open the whole case; here the short view is under test, so its first visit starts with no choice made.
-  await page.addInitScript(() => {
-    try {
-      if (!sessionStorage.getItem('document-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('document-view-cleared', '1'); }
-    } catch { /* no storage */ }
-  });
+  await startShort(page);
 });
 
 /** One row imported from a sheet, with columns the queue does not map, so the whole row has something to show. */
@@ -204,4 +205,56 @@ test('a try that never heard back goes again as the same request, and what was s
   await expect(page.getByRole('region', { name: 'Step: Record requisition funding' })).toBeVisible();
   expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI)']);
   expect(await standing(page, id, 'current_award')).toEqual(['$91,250.00 (DAI)']);
+});
+
+test('the short view shows what a notice brings a person to: the request to whoever is asked to verify, and why the work came back to its holder', async ({ page, browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const holder = await context.newPage();
+  await registerAs(holder, unique('short'));
+  await joinUnit(page.request, holder.request);
+  await startShort(holder);
+  const sent = async (by: Page, path: string, data: Record<string, unknown>) => {
+    const res = await by.request.post(`/api/work/items${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const { id } = await sent(page, '', { unit_id: 'G8', title: 'Synthetic case to verify', reference: unique('RET-') });
+  await sent(holder, `/${id}/claim`, {});
+  const move = async (by: Page, stage: string, reason?: string) => {
+    const { item } = await (await by.request.get(`/api/work/items/${id}`)).json();
+    await sent(by, `/${id}/stage`, { stage, reason, version: item.version });
+  };
+  const open = async (by: Page) => {
+    // Every visit in this test is a short one, whatever the fixtures chose before it.
+    await by.evaluate(() => sessionStorage.removeItem('document-view-cleared'));
+    await by.goto(`/work/items/${id}`);
+    await expect(by.getByRole('heading', { level: 1, name: 'Synthetic case to verify' })).toBeVisible();
+    await expect(by.getByRole('switch', { name: /Extended view/ })).not.toBeChecked();
+  };
+  const history = (on: Page) => on.getByRole('heading', { name: 'History', exact: true });
+  const discussion = (on: Page) => on.getByRole('heading', { name: 'Discussion', exact: true });
+
+  await move(holder, 'verification_required');
+  const { user } = await (await page.request.get('/api/me')).json();
+  await sent(holder, `/${id}/requests`, { kind: 'review_request', addressee_id: user.id, body: 'Check the award total, please.' });
+  await open(page);
+  await expect(page.getByText('Check the award total, please.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Looks right' })).toBeVisible();
+  await expect(history(page)).toBeVisible();
+  // The foot of the page offers only what is still left out.
+  await expect(page.getByRole('button', { name: 'Show the diagnosis and everything else' })).toBeVisible();
+
+  await move(page, 'researching', 'The award total is from the wrong mod.');
+  await open(holder);
+  await expect(holder.getByText('The award total is from the wrong mod.')).toBeVisible();
+  await expect(discussion(holder)).toBeVisible();
+
+  // Taken back by its holder, there is nothing to say why, and the page is short again.
+  await move(holder, 'verification_required');
+  await move(holder, 'researching');
+  await open(holder);
+  await expect(holder.getByRole('button', { name: 'Show the history, diagnosis and discussion' })).toBeVisible();
+  await expect(history(holder)).toHaveCount(0);
+  await expect(discussion(holder)).toHaveCount(0);
+  await context.close();
 });

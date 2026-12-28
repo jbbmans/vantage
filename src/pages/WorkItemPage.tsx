@@ -5,6 +5,7 @@ import { personName } from '@/components/work';
 import CaseDiagnosisPanel from '@/components/CaseDiagnosisPanel';
 import { Discussion } from '@/components/Comments';
 import * as api from '@/lib/api';
+import type { Stage } from '../../shared/caseModel';
 import { PROCEDURES, type CaseEvent, type Procedure } from '../../shared/procedures';
 import type { CaseEventView } from '../../shared/caseView';
 import { useWorkItemPage } from './workItem/useWorkItemPage';
@@ -20,7 +21,7 @@ import { ActionForm } from './workItem/ActionForm';
 import { EntryComposer } from './workItem/EntryComposer';
 import { HistoryPanel } from './workItem/HistoryPanel';
 import { HandoffDialog } from './workItem/HandoffDialog';
-import { StageDialog } from './workItem/StageDialog';
+import { StageDialog, isReturn } from './workItem/StageDialog';
 import { CaseKeyFacts, ShortViewNote, useCaseView } from './workItem/KeyFacts';
 
 /** The case's events in the shape the shared procedure rules read. */
@@ -66,6 +67,11 @@ export default function WorkItemPage() {
   // The lifecycle figures belong on every case read from them: a condition, and what is done with what is left of an obligation.
   const lifecycle = procedure?.family === 'normal_condition' || procedure?.family === 'obligation_lifecycle';
   const unavailable = c.procedure_unavailable;
+  // A notice brings the person asked to verify a case to the request on it, and its holder to why it came back. Both are
+  // kept in the history and the discussion, so the short view keeps those two while either is what there is to read.
+  const lastMove = [...c.events].reverse().find((e) => e.kind === 'stage_changed')?.body;
+  const sentBack = Boolean(lastMove?.reason) && isReturn(lastMove?.from as Stage, lastMove?.to as Stage);
+  const told = extended || c.stage === 'verification_required' || sentBack;
   // The short view's side column is the checklist (and a lifecycle's evidence); with neither, the page is one column.
   const showAside = extended || Boolean(procedure && progress) || lifecycle;
   const stepPanel = procedure && activeStep ? (
@@ -158,11 +164,11 @@ export default function WorkItemPage() {
 
           {!stepping && composer}
 
-          {extended && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
+          {told && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
 
-          {extended && <Discussion host={{ kind: 'work', id }} />}
+          {told && <Discussion host={{ kind: 'work', id }} />}
 
-          {!extended && <ShortViewNote setExtended={setExtended} />}
+          {!extended && <ShortViewNote told={told} setExtended={setExtended} />}
         </div>
 
         {showAside && <CaseAside procedure={procedure} progress={progress} activeKey={activeKey} c={c} setFocusStep={setFocusStep} lifecycle={lifecycle} caseEvents={caseEvents}
