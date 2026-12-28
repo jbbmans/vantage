@@ -274,6 +274,13 @@ test('reviewing duty names the tab it waits under, and opens a duty by its name'
   for (const name of ['Approve with a note…', 'Different points…', 'Return…', 'Reject…']) assert.ok(named.includes(name) && actions.includes(`/>${name}</Button>`), `"${name}" is a decision on a duty`);
 });
 
+test('who may delete, attach to or amend a shared record names a leader who may edit others’ records, and moving one does not', () => {
+  for (const id of ['edit-entry', 'delete-entry', 'add-evidence', 'amend-counseling']) assert.match(workflowOf(id).permissions, /Edit others’ records/, id);
+  assert.doesNotMatch(workflowOf('move-entry').permissions, /Edit others’ records/, 'an entry is moved by its owner alone');
+  // Such a leader takes back a delete with Undo: the recycle bin lists only its owner's entries.
+  assert.match(workflowOf('delete-entry').permissions, /only with \*\*Undo\*\*[^.]*recycle bin is its owner’s/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

@@ -108,7 +108,7 @@ export const RECORDS: ManualChapter = {
           troubleshooting: [
             { problem: 'A deleted training, award or counseling is not in the recycle bin filter.', fix: 'Those are restored with **Undo** on the message that confirms the delete, so act on it at once.' },
           ],
-          permissions: 'The entry’s owner.',
+          permissions: 'The entry’s owner. A leader whose role carries Edit others’ records may delete an entry shared with their unit, never a private one, and can take it back only with **Undo** on the message that confirms it: the recycle bin is its owner’s.',
         },
         {
           id: 'move-entry',
@@ -154,7 +154,7 @@ export const RECORDS: ManualChapter = {
             { problem: 'The Attachments panel says to use evidence links instead.', fix: 'Your deployment has turned files off. Keep the document where your command stores it, and link to it.' },
             { problem: 'The file is refused.', fix: 'It is too large, of a type the deployment does not accept, or the scanner found something in it.' },
           ],
-          permissions: 'The entry’s owner.',
+          permissions: 'The entry’s owner. A leader whose role carries Edit others’ records may do the same on an entry shared with their unit, never a private one.',
         },
       ],
     },

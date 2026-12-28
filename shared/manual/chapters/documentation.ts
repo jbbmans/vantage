@@ -152,7 +152,7 @@ export const DOCUMENTATION: ManualChapter = {
             { problem: 'Vantage says nothing in the counseling changed.', fix: 'Change what needs amending before you save, then say why.' },
             { problem: 'Vantage says the counseling changed since you opened it.', fix: 'Close it, open it again, and amend the newest text.' },
           ],
-          permissions: 'The leader who recorded the counseling, while their role carries Counsel members in the Marine’s unit.',
+          permissions: 'The leader who recorded the counseling, while their role carries Counsel members in the Marine’s unit, or a leader whose role there carries Edit others’ records, for a counseling shared with the unit. Never the Marine it is about.',
         },
       ],
     },
