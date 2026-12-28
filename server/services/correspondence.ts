@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
 import { assertSameInstance, can, isMember, PERMISSIONS } from '../authz/scope.ts';
+import { audit } from './audit.ts';
 import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
@@ -369,27 +370,37 @@ export interface MessageInput {
   sent_at?: string | null;
 }
 
-export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput) {
-  const thread = readableThread(ctx, user, scope, threadId);
-  if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to add to.');
-  const direction = input.direction === 'inbound' ? 'inbound' : 'outbound';
-  const at = now();
-  const sentAt = input.sent_at && /^\d{4}-\d{2}-\d{2}/.test(input.sent_at) ? input.sent_at : at;
-  const id = newId();
-  ctx.db.prepare(
-    `INSERT INTO thread_messages (id, thread_id, direction, source, from_name, from_email, to_emails, cc_emails, sent_at, subject, body_text, created_by, created_at)
-     VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id, threadId, direction,
-    String(input.from_name || '').slice(0, 200) || null,
-    String(input.from_email || '').toLowerCase().slice(0, 255) || null,
-    JSON.stringify((input.to_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
-    JSON.stringify((input.cc_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
-    sentAt, String(input.subject || thread.subject).slice(0, THREAD_SUBJECT_MAX), String(input.body_text || '').slice(0, MESSAGE_TEXT_MAX) || null,
-    user.id, at,
-  );
-  ctx.db.prepare(`UPDATE threads SET ${LATEST_MESSAGE}, version = version + 1, updated_at = ? WHERE id = ?`).run(sentAt, sentAt, at, threadId);
-  return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
+/**
+ * Files a message on a thread. One that went out sends a thread still in draft, on the trail as moving it by hand is, so
+ * a thread never says "Written, not sent." over a message it lists as sent. One received leaves a draft as it is.
+ */
+export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput, ip?: string | null) {
+  return ctx.db.transaction(() => {
+    const thread = readableThread(ctx, user, scope, threadId);
+    if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to add to.');
+    const direction = input.direction === 'inbound' ? 'inbound' : 'outbound';
+    if (direction === 'outbound' && thread.state === 'draft') {
+      setThreadState(ctx, user, scope, threadId, { state: 'sent' });
+      audit(ctx, { actor_id: user.id, action: 'thread_state', entity: 'threads', entity_id: threadId, unit_id: thread.unit_id, detail: 'sent', ip });
+    }
+    const at = now();
+    const sentAt = input.sent_at && /^\d{4}-\d{2}-\d{2}/.test(input.sent_at) ? input.sent_at : at;
+    const id = newId();
+    ctx.db.prepare(
+      `INSERT INTO thread_messages (id, thread_id, direction, source, from_name, from_email, to_emails, cc_emails, sent_at, subject, body_text, created_by, created_at)
+       VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id, threadId, direction,
+      String(input.from_name || '').slice(0, 200) || null,
+      String(input.from_email || '').toLowerCase().slice(0, 255) || null,
+      JSON.stringify((input.to_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
+      JSON.stringify((input.cc_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
+      sentAt, String(input.subject || thread.subject).slice(0, THREAD_SUBJECT_MAX), String(input.body_text || '').slice(0, MESSAGE_TEXT_MAX) || null,
+      user.id, at,
+    );
+    ctx.db.prepare(`UPDATE threads SET ${LATEST_MESSAGE}, version = version + 1, updated_at = ? WHERE id = ?`).run(sentAt, sentAt, at, threadId);
+    return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
+  })();
 }
 
 /** Cut stored HTML at a tag boundary, never inside a tag or attribute. */

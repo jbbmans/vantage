@@ -59,6 +59,33 @@ test('a reply, a document and a resolution are three different facts, each with 
   assert.equal(done.body.response_at.slice(0, 10), day(-5));
 });
 
+test('recording what went out moves a draft to Sent and out of Drafts, and a message received does not', async () => {
+  const say = async (id: string, direction: 'outbound' | 'inbound') => assert.equal((await app.call('POST', `/api/correspondence/threads/${id}/messages`, { token: op.token, body: { direction, body_text: 'Please send the receiving report.' } })).status, 201);
+  const stateOf = async (id: string) => (await app.call('GET', `/api/correspondence/threads/${id}`, { token: op.token })).body.thread.state;
+  const listed = async (id: string) => (await app.call('GET', '/api/drafts', { token: op.token })).body.items.some((d: { id: string }) => d.id === id);
+  const moves = (id: string) => app.ctx.db.prepare("SELECT actor_id, detail FROM audit_log WHERE action = 'thread_state' AND entity_id = ? ORDER BY seq").all(id).map((r) => ({ ...(r as object) }));
+  const events = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM product_events WHERE name = 'correspondence.state_changed'").get() as { n: number }).n;
+
+  const t = await thread(op.token);
+  assert.equal(await listed(t.id), true, 'written, not sent');
+  const before = events();
+  await say(t.id, 'outbound');
+  assert.equal(await stateOf(t.id), 'sent');
+  assert.equal(await listed(t.id), false, 'it went out, so it is no longer a draft');
+  assert.deepEqual(moves(t.id), [{ actor_id: op.id, detail: 'sent' }], 'on the trail as pressing Sent is');
+  assert.equal(events(), before + 1);
+
+  // A later message moves nothing: only a draft has something to leave.
+  await move(op.token, t.id, 'awaiting_reply');
+  await say(t.id, 'outbound');
+  assert.equal(await stateOf(t.id), 'awaiting_reply');
+
+  const received = await thread(op.token);
+  await say(received.id, 'inbound');
+  assert.equal(await stateOf(received.id), 'draft', 'nothing of theirs went out');
+  assert.deepEqual(moves(received.id), []);
+});
+
 test('a supporting document cannot arrive before anything was sent', async () => {
   const t = await thread(op.token);
   const res = await move(op.token, t.id, 'ksd_received');

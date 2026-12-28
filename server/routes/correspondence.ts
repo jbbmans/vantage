@@ -138,7 +138,7 @@ const messageSchema = z.object({
 
 correspondenceRouter.post('/threads/:id/messages', wrap((req, res) => {
   const q = parse(messageSchema, req.body);
-  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never) satisfies ThreadMessageRow);
+  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never, clientIp(req)) satisfies ThreadMessageRow);
 }));
 
 // Links: one thread, many pieces of work.
