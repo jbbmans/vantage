@@ -128,6 +128,18 @@ test('finding and claiming a document names the queue’s filters, and the messa
   assert.ok(messages.includes(own), `the document’s page: "${own}"`);
 });
 
+test('loading the personnel feed names what is on its page, and says who an extract separates as the page does', () => {
+  const page = readFileSync(join(PROJECT_ROOT, 'src', 'components', 'GovernanceConsole.tsx'), 'utf8');
+  const w = workflowsOf().find(({ workflow }) => workflow.id === 'personnel-feed')!.workflow;
+  const told = [...w.steps.map((s) => s.text), ...w.mistakes];
+  const named = told.slice(1).flatMap((text) => runsOf(text).filter((r) => r.strong).map((r) => r.text));
+  for (const name of named) assert.ok(page.includes(name), `"${name}" is on the Personnel feed page`);
+  // Applying separates everyone the extract leaves out. The page asks first only where that is a large share of the
+  // roster, with a button; there is no box to tick that keeps a partial extract from separating anybody.
+  for (const name of ['Would be separated', 'Apply this roster', 'The extract really is the whole Unit Instance: separate them']) assert.ok(named.includes(name), `the manual names "${name}"`);
+  assert.deepEqual(told.filter((text) => /tick/i.test(text)), []);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

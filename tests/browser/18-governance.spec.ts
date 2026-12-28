@@ -15,6 +15,92 @@ test('the personnel console plans a roster before it applies one', async ({ page
   await expect(page.getByText('On the roster', { exact: true })).toBeVisible();
 });
 
+test('a changed extract is previewed again before it can be applied', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/operator?tab=personnel');
+  const box = page.getByLabel('Extract');
+  const see = page.getByRole('button', { name: 'See what would change' });
+  const apply = page.getByRole('button', { name: 'Apply this roster' });
+  const preview = page.getByRole('heading', { name: 'What this extract would do' });
+  const one = 'DoD ID,Last,First,Grade\n4100000001,Avery,Noor,Sgt';
+  const two = `${one}\n4100000002,Banks,Theo,LCpl`;
+
+  await box.fill(two);
+  await see.click();
+  await expect(preview).toBeVisible();
+  await expect(apply).toBeEnabled();
+
+  // What the preview says is about the extract it read, so another extract, or another source, is read first.
+  await box.fill(one);
+  await expect(preview).toBeHidden();
+  await expect(apply).toBeDisabled();
+  await see.click();
+  await expect(page.getByText('1 new')).toBeVisible();
+  await expect(apply).toBeEnabled();
+  await page.getByLabel('Source').fill('Another system');
+  await expect(preview).toBeHidden();
+  await expect(apply).toBeDisabled();
+
+  // A preview that answers after the extract was changed is about the one before.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/personnel/sync*', async (route) => { await held; await route.continue(); });
+  await see.click();
+  await box.fill(two);
+  const answered = page.waitForResponse('**/personnel/sync*');
+  answer();
+  await answered;
+  await expect(see).toBeEnabled();
+  await expect(preview).toBeHidden();
+  await expect(apply).toBeDisabled();
+});
+
+test('the preview names who would be separated, and what an extract did stays on screen until the next one', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // The roster is everyone's in this run, so the answers are written here and no roster is applied to it.
+  const plan = {
+    source: 'MCTFS', rowsSeen: 9, massSeparation: null, unchanged: 7, counts: { creates: 0, updates: 0, separations: 3, conflicts: 1, rejected: 1 }, creates: [], updates: [],
+    separations: [{ edipi: '4100000004', name: 'Cole, Mina', hasAccount: true, listed: false }, { edipi: '4100000005', name: 'Dunn, Iris', hasAccount: false, listed: true }],
+    conflicts: [{ edipi: '4100000003', name: 'Reyes, Pat', reason: 'line 4 of the extract could not be read, so nothing about them was changed' }],
+    rejected: [{ line: 4, reason: 'missing a name' }],
+  };
+  await page.route('**/personnel/sync*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    const partial = asked.get('source') === 'Partial';
+    return route.fulfill({ json: { applied: asked.get('apply') === '1', runId: 'run', plan: partial ? { ...plan, separations: [], counts: { ...plan.counts, separations: 0 }, massSeparation: { count: 3, activeBefore: 6, share: 0.5 } } : plan } });
+  });
+  await page.goto('/operator?tab=personnel');
+  const box = page.getByLabel('Extract');
+  await box.fill('DoD ID,Last,First\n4100000001,Avery,Noor');
+  await page.getByRole('button', { name: 'See what would change' }).click();
+
+  await expect(page.getByText('Would be separated', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Cole, Mina' })).toHaveText('4100000004 Cole, Mina: not on the extract');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Dunn, Iris' })).toHaveText('4100000005 Dunn, Iris: marked separated in the extract; has no account');
+  await expect(page.getByText('The first 2 of 3 are listed.')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Reyes, Pat' })).toContainText('4100000003 Reyes, Pat: line 4 of the extract could not be read');
+
+  await page.getByRole('button', { name: 'Apply this roster' }).click();
+  await page.getByRole('button', { name: 'Apply the roster' }).click();
+  await expect(page.getByRole('heading', { name: 'What this extract did' })).toBeVisible();
+  await expect(page.getByText('Separated', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cole, Mina')).toBeVisible();
+  await expect(box).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Apply this roster' })).toBeDisabled();
+
+  // The next extract starts clean, and the way past the guard for a mass separation goes with the extract it was about.
+  await page.getByLabel('Source').fill('Partial');
+  await box.fill('DoD ID,Last,First\n4100000001,Avery,Noor');
+  await expect(page.getByRole('heading', { name: 'What this extract did' })).toBeHidden();
+  await page.getByRole('button', { name: 'See what would change' }).click();
+  const past = page.getByRole('button', { name: 'The extract really is the whole Unit Instance: separate them' });
+  await expect(past).toBeVisible();
+  await box.fill('DoD ID,Last,First\n4100000002,Banks,Theo');
+  await expect(past).toBeHidden();
+});
+
 test('retention shows every record type as unset and disposition previews before it runs', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

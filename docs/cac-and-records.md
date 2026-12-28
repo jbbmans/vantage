@@ -180,7 +180,8 @@ Each organization loads its own: **Unit Manager console → Personnel feed** tak
 required; other columns are matched by the names personnel systems usually export (`Grade`, `PMOS`,
 `RUC`, and so on).
 
-- **Planning is always offered before applying**, and the plan shows every field that would change.
+- **Planning always comes before applying.** The plan shows every field that would change and names everyone who would
+  be separated, and an extract changed since its plan is planned again before it can be applied.
 - **A sync never destroys.** Somebody who leaves the roster is marked separated and their account is
   deactivated. The record survives, because it still has to be answerable to them and to a records
   request.

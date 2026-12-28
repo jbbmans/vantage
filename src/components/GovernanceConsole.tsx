@@ -25,9 +25,15 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
   const gaps = useOrgData(orgId, 'personnel-divergence', () => api.orgPersonnelDivergence(orgId));
   const [text, setText] = useState('');
   const [source, setSource] = useState('MCTFS');
-  const [plan, setPlan] = useState<SyncPlanSummary | null>(null);
+  // What an extract would do, or did, kept with the extract and the source it was read from. Change either and it is about
+  // something else, so it goes, and the new extract is previewed before it can be applied. One applied leaves the box empty.
+  const [read, setRead] = useState<{ plan: SyncPlanSummary; text: string; source: string; applied: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmApply, setConfirmApply] = useState(false);
+
+  const current = read?.text === text && read.source === source ? read : null;
+  const plan = current?.plan;
+  const applied = Boolean(current?.applied);
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['org', orgId, 'personnel'] }); qc.invalidateQueries({ queryKey: ['org', orgId, 'personnel-divergence'] }); };
 
@@ -35,8 +41,9 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
     setBusy(true);
     try {
       const res = await withSudo(() => api.orgPersonnelSync(orgId, text, source, { apply, confirmSeparations }));
-      setPlan(res.plan);
-      if (apply) { toast.success('Roster applied.'); setText(''); refresh(); }
+      setRead({ plan: res.plan, text: apply ? '' : text, source, applied: apply });
+      // Anything typed since it was sent stays.
+      if (apply) { toast.success('Roster applied.'); setText((now) => (now === text ? '' : now)); refresh(); }
     } catch (e) {
       // A mass separation refused on apply is already on screen from the dry run that came before it.
       toast.error(api.errorText(e));
@@ -66,12 +73,12 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button onClick={() => run(false)} loading={busy} disabled={!text.trim()}><FileSearch className="h-4 w-4" />See what would change</Button>
-          <Button variant="primary" disabled={!plan || busy || !text.trim()} onClick={() => setConfirmApply(true)}><Upload className="h-4 w-4" />Apply this roster</Button>
+          <Button variant="primary" disabled={!plan || applied || busy || !text.trim()} onClick={() => setConfirmApply(true)}><Upload className="h-4 w-4" />Apply this roster</Button>
         </div>
       </Panel>
 
       {plan && (
-        <Panel title="What this extract would do" subtitle={`${plan.rowsSeen.toLocaleString()} rows read from ${plan.source}`}>
+        <Panel title={applied ? 'What this extract did' : 'What this extract would do'} subtitle={`${plan.rowsSeen.toLocaleString()} rows read from ${plan.source}`}>
           {plan.massSeparation && (
             <div className="card mb-3 border-warn/50 bg-warn/5 p-3" role="alert">
               <p className="flex items-center gap-2 text-base font-semibold text-ink"><AlertTriangle className="h-4 w-4 text-warn" />This would separate {plan.massSeparation.count} of {plan.massSeparation.activeBefore} people</p>
@@ -87,6 +94,18 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
             {plan.counts.conflicts > 0 && <Badge tone="bad">{plan.counts.conflicts} need a person</Badge>}
             {plan.counts.rejected > 0 && <Badge tone="bad">{plan.counts.rejected} rejected rows</Badge>}
           </div>
+          {plan.separations.length > 0 && (
+            <div className="card mb-3 border-warn/50 p-3">
+              <p className="mb-1 text-base font-medium text-ink">{applied ? 'Separated' : 'Would be separated'}</p>
+              <p className="mb-2 text-sm text-ink-2">{applied
+                ? 'They left their units here, and an account that belongs to no other Unit Instance was turned off. Their records stay.'
+                : 'They would leave their units here, and an account that belongs to no other Unit Instance would be turned off. Their records stay.'}</p>
+              <ul className="space-y-0.5 text-xs text-ink-2">{plan.separations.map((s) => (
+                <li key={s.edipi}><span className="mono">{s.edipi}</span> {s.name}: {s.listed ? 'marked separated in the extract' : 'not on the extract'}{s.hasAccount ? '' : '; has no account'}</li>
+              ))}</ul>
+              <ListCut shown={plan.separations.length} total={plan.counts.separations} />
+            </div>
+          )}
           {plan.updates.length > 0 && (
             <div className="-mx-4 mb-3 -mt-1">
               <Table label="Changed records" minWidth={520} head={<><th className="w-32">EDIPI</th><th>Name</th><th>Changes</th></>}>
@@ -95,18 +114,21 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
                     <td className="text-xs text-ink-2">{u.changes.map((c) => `${humanize(c.field)}: ${c.from ?? NO_VALUE} → ${c.to ?? NO_VALUE}`).join('; ')}</td></tr>
                 ))}
               </Table>
+              <div className="px-4"><ListCut shown={plan.updates.length} total={plan.counts.updates} /></div>
             </div>
           )}
           {plan.rejected.length > 0 && (
             <div className="card p-3">
               <p className="mb-1 text-base font-medium text-ink">Rows that could not be read</p>
               <ul className="space-y-0.5 text-xs text-ink-2">{plan.rejected.map((r) => <li key={r.line}>Line {r.line}: {r.reason}</li>)}</ul>
+              <ListCut shown={plan.rejected.length} total={plan.counts.rejected} />
             </div>
           )}
           {plan.conflicts.length > 0 && (
             <div className="card mt-3 p-3">
               <p className="mb-1 text-base font-medium text-ink">Held for a person to look at</p>
-              <ul className="space-y-0.5 text-xs text-ink-2">{plan.conflicts.map((c) => <li key={c.edipi}><span className="mono">{c.edipi}</span>: {c.reason}</li>)}</ul>
+              <ul className="space-y-0.5 text-xs text-ink-2">{plan.conflicts.map((c, i) => <li key={i}><span className="mono">{c.edipi}</span>{c.name ? ` ${c.name}` : ''}: {c.reason}</li>)}</ul>
+              <ListCut shown={plan.conflicts.length} total={plan.counts.conflicts} />
             </div>
           )}
         </Panel>
@@ -131,6 +153,9 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
     </div>
   );
 }
+
+/** A plan carries the first hundred of each kind of change; a longer list says that it was cut. */
+const ListCut = ({ shown, total }: { shown: number; total: number }) => (total > shown ? <p className="mt-1 text-xs text-ink-3">The first {shown.toLocaleString()} of {total.toLocaleString()} are listed.</p> : null);
 
 function GapList<R extends { id?: string; edipi?: string }>({ title, rows, render, empty }: { title: string; rows: R[]; render: (r: R) => string; empty: string }) {
   return (
