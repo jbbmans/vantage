@@ -15,6 +15,7 @@ export const TRANSACTIONS: ManualChapter = {
       paragraphs: [
         'Each transaction that needs work, such as an unliquidated obligation (ULO) or an unmatched transaction (UMT) on a report, is a document in **Work → Queue**. A document carries the figures from the row it came from, the unit it belongs to, who holds it, its stage, its due date, and the sealed history of everything recorded on it. Figures that came from an imported sheet stay read-only for everyone; what people find and do is recorded beside them.',
         'Documents come into the queue from a spreadsheet the unit imports (chapter 8), from the desk reference’s diagnoser, or one at a time. The queue lists them for the units you belong to; its filters narrow the list, and a set of filters can be saved as a view to come back to.',
+        'Three buttons at the top of a document move it: **Open**, **Working** and **Done**. **Working** on a document nobody holds claims it for you. **Done** closes it; where its procedure asks for evidence first, it shows what is left to verify. The stages in the table say more than the three buttons: every stage between **Open** and **Done** counts as **Working**.',
       ],
       screen: 'queue',
       table: {

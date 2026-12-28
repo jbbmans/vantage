@@ -6,6 +6,7 @@ import {
   ACRONYMS, ACRONYM_INDEX, MANUAL, READER_LABELS, SCREENS, SCREEN_INDEX, WORKFLOW_PARTS,
   acronymsIn, figuresOf, runsOf, screensOf, textsOf, wordsOf, workflowsOf,
 } from '../../shared/manual/index.ts';
+import { SIMPLE_STAGES, SIMPLE_STAGE_LABEL } from '../../shared/caseModel.ts';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { jpegSize, renderManualPdf } from '../../server/services/manualPdf.ts';
 import { pdfLayout, startApp } from './helpers.ts';
@@ -329,6 +330,26 @@ test('the account of Today names the tiles above everything else, and says Arran
   assert.match(told, /for a leader, \*\*Hand out work\*\*/);
   assert.match(told, /\*\*Arrange\*\* does not/);
   assert.doesNotMatch(workflowOf('join-with-code').steps[0].text, /\*\*Join your unit\*\* first/, 'it follows the tiles');
+});
+
+test('importing work names the second identifier by its label, and says how many rows to check are listed', () => {
+  const mapping = screenFile('components/importWizard/MappingStep.tsx');
+  const { steps, result } = workflowOf('import-work');
+  const identifying = steps.find((s) => s.text.includes('**Which column identifies each row**'))!.text;
+  for (const name of boldIn(identifying)) assert.ok(mapping.includes(`<Field label="${name}"`), `"${name}" is a label the page shows`);
+  assert.equal(boldIn(identifying).length, 2);
+  // The list shows only so many rows, before the import and after it, so neither place promises them all.
+  const listed = /const LISTED = (\d+);/.exec(screenFile('components/importWizard/RowsToCheck.tsx'))![1];
+  const after = steps.find((s) => s.text.startsWith('Under **Imported**'))!.text;
+  for (const text of [after, result]) assert.ok(text.includes(`the first ${listed}`), text);
+});
+
+test('the chapter on documents names the three buttons that move one, as its heading does', () => {
+  const heading = screenFile('pages/workItem/CaseHeader.tsx');
+  assert.match(heading, /\{SIMPLE_STAGE_LABEL\[s\]\}/);
+  const cases = MANUAL.flatMap((c) => c.sections).find((s) => s.id === 'cases')!;
+  const names = SIMPLE_STAGES.map((s) => SIMPLE_STAGE_LABEL[s]);
+  assert.ok(cases.paragraphs.some((p) => names.every((name) => boldIn(p).includes(name))), `a paragraph names ${names.join(', ')}`);
 });
 
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
