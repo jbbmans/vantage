@@ -316,3 +316,37 @@ test('Today’s “Who holds what” is a figure with a table, and analytics fit
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => ledger.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });
+
+test('a page printed from the dark theme is dark ink on white paper, in a palette with an ink of its own', async ({ page }) => {
+  await page.goto('/team/dashboard?unit=G8');
+  await expect(page.getByRole('tab', { name: 'Output', selected: true })).toBeVisible();
+  // A tone's contrast on white paper, read as the page resolves it.
+  const look = (mode: 'light' | 'dark', accent: string) => page.evaluate(([t, a]) => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-accent', a);
+    const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim();
+    const onWhite = (rgb: string) => {
+      const [r, g, b] = rgb.split(/\s+/).map((n) => { const c = Number(n) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+    };
+    return {
+      title: getComputedStyle(document.querySelector('h1')!).color,
+      card: getComputedStyle(document.querySelector('.card')!).backgroundColor,
+      accent: token('--accent'),
+      faint: ['--ink-2', '--ink-3', '--good', '--warn', '--bad', '--info', '--accent', '--accent-2'].filter((name) => onWhite(token(name)) < 4.5),
+    };
+  }, [mode, accent] as const);
+
+  const onScreen = (await look('light', 'ocean')).accent;
+  await page.emulateMedia({ media: 'print' });
+  for (const accent of ['ocean', 'cobalt']) {
+    const printed = await look('dark', accent);
+    expect(printed.title, `the title, printed from dark ${accent}`).toBe('rgb(0, 0, 0)');
+    expect(printed.card, `a card, printed from dark ${accent}`).toBe('rgb(255, 255, 255)');
+    expect(printed.faint, `tones too pale for paper, printed from dark ${accent}`).toEqual([]);
+  }
+  const light = await look('light', 'ocean');
+  expect(light.title).toBe('rgb(0, 0, 0)');
+  expect(light.accent, 'a light page prints in the reader’s own palette').toBe(onScreen);
+});

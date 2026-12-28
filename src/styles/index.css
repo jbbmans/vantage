@@ -592,7 +592,15 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
   .report-section { break-inside: auto; }
 }
 @media print {
-  :root { --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 255 255 255; --surface-3: 255 255 255; --line: 190 190 190; --line-strong: 140 140 140; --ink: 0 0 0; --ink-2: 40 40 40; --ink-3: 90 90 90; }
+  /* Paper is white in every theme. Each palette sets grounds and inks of its own, so the second selector outranks them. */
+  :root, :root[data-theme][data-accent] { --canvas: 255 255 255; --surface: 255 255 255; --surface-2: 255 255 255; --surface-3: 255 255 255; --line: 190 190 190; --line-strong: 140 140 140; --ink: 0 0 0; --ink-2: 40 40 40; --ink-3: 90 90 90; }
+  /* The dark theme's status tones and accents are pale, for a dark ground: on paper they are the light theme's, in Paper's
+     own blue, as a report prints. A light page keeps the reader's palette. */
+  :root[data-theme='dark'] {
+    --good: 59 117 86; --warn: 138 79 5; --bad: 178 58 53; --info: 31 108 159;
+    --accent: 31 111 197; --accent-ink: 255 255 255; --accent-soft: 238 244 252; --accent-2: 137 99 42; --marker: 31 111 197; --signal: 31 111 197; --signal-ink: 255 255 255;
+    color-scheme: light;
+  }
   /* On paper a page's title sits over a rule. */
   .masthead, .app-main .masthead { margin: 0 0 1rem !important; padding: 0 0 .5rem !important; border-bottom: 1pt solid #999; }
   .no-print { display: none !important; }
