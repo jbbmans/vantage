@@ -230,6 +230,12 @@ test('casework past the read cap: the section says its figures count only the do
   const read = async () => (await analytics(op.token, 'G8', 'work')).body as AnalyticsResponse;
   const cuts = (r: AnalyticsResponse) => r.notes.filter((n) => /50,000/.test(n));
   const openNow = (r: AnalyticsResponse) => bucketOf(visualOf(r, 'work_now'), 'open').value;
+  // The printed report makes the same two reads.
+  const printed = async () => {
+    const report = await get(op.token, `/api/report-center/run?type=financial&subject=unit&unit_id=G8&${windowQuery}`);
+    assert.equal(report.status, 200, JSON.stringify(report.body).slice(0, 300));
+    return (report.body.notes as string[]).filter((n) => /50,000/.test(n));
+  };
   const before = await read();
   assert.deepEqual(cuts(before), [], 'nothing was cut, so nothing is said');
   const db = app.ctx.db;
@@ -246,6 +252,10 @@ test('casework past the read cap: the section says its figures count only the do
     assert.equal(cuts(full).length, 1, 'every open document was read, and only the window was cut');
     assert.match(cuts(full)[0], /open in the window/);
     assert.match(cuts(full)[0], /Narrow the window/, 'a shorter window leaves out what was resolved before it');
+    assert.match(visualOf(full, 'work_age').note!, /^Every document open today/);
+    const whole = await printed();
+    assert.equal(whole.length, 1);
+    assert.match(whole[0], /open in the period were read\. Narrow the period/);
 
     bulk(1, 50_000, '2019-12-01T00:00:00.000Z');
     const cut = await read();
@@ -255,6 +265,11 @@ test('casework past the read cap: the section says its figures count only the do
     assert.match(cuts(cut)[1], /open in the window/);
     // A document still open is in every window that ends today, so no shorter one brings the rest into the read.
     assert.ok(cut.notes.every((n) => !/Narrow the window/.test(n)), 'it does not advise what cannot help');
+    assert.doesNotMatch(visualOf(cut, 'work_age').note!, /Every document/, 'the age chart does not claim what the section says it did not read');
+    const short = await printed();
+    assert.equal(short.length, 2, short.join('\n'));
+    assert.match(short[1], /open in the period were read/);
+    assert.ok(short.every((n) => !/Narrow the period/.test(n)), 'nor does the printed report advise it');
     assert.ok(cuts(cut).every((n) => /count only the documents read/.test(n)), 'it never claims the figures count every one');
   } finally { db.prepare("DELETE FROM work_items WHERE id LIKE 'cut-%'").run(); }
   assert.deepEqual(cuts(await read()), []);

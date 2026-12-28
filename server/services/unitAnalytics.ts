@@ -122,7 +122,8 @@ function buildWork(r: Reading): Built {
     },
     {
       id: 'work_age', question: 'How long have the open documents been open?', kind: 'bars', format: 'number', noun: 'document',
-      keys: CASE_AGE_BANDS.map((b) => ({ key: b.key, label: b.label })), axis: 'Open for', note: 'Every document open today, counted from the day it was opened.',
+      keys: CASE_AGE_BANDS.map((b) => ({ key: b.key, label: b.label })), axis: 'Open for',
+      note: openRead.cut ? `The ${LIMIT_WORDS} open documents that were read, each counted from the day it was opened.` : 'Every document open today, counted from the day it was opened.',
     },
     {
       id: 'work_flow', question: 'Are documents being closed as fast as they arrive?', kind: 'columns', format: 'number', noun: 'document', keys: months,
