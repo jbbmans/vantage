@@ -67,8 +67,9 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, results, reference, nav, onQuickLog, views, view, setView, open, identity?.user.id, extra, keysOn]);
 
-  // A new list starts at its top, where the highlight is.
-  useEffect(() => { setActive(0); if (list.current) list.current.scrollTop = 0; }, [items.length]);
+  // A new list starts at its top, where the highlight is. New by what is in it: another list may be just as long.
+  const listed = items.map((item) => item.id).join('\n');
+  useEffect(() => { setActive(0); if (list.current) list.current.scrollTop = 0; }, [listed]);
 
   const choose = (item: Item) => { onOpenChange(false); if (item.ownsFocus) handsOff.current = true; if (item.run) item.run(); else if (item.to) { leaving.current = true; navigate(item.to); } };
   // Focus stays in the search box, which names the highlighted result, so the browser scrolls nothing by itself: an arrow
