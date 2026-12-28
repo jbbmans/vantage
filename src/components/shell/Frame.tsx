@@ -9,6 +9,9 @@ import type { placeOf } from './helpers';
 import { AccountMenu, type Account } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
 
+/** What the top bar says with no connection: drawn as a tooltip, and read out by a screen reader. */
+const OFFLINE = 'Offline. New entries queue on this device.';
+
 export function TopBar({ account, place, online, pending, openDrawer, setQueueOpen, setPalette, openQuickLog }: {
   account: Account; place: ReturnType<typeof placeOf>; online: boolean; pending: number; openDrawer: () => void; setQueueOpen: (open: boolean) => void;
   setPalette: (open: boolean) => void; openQuickLog: (seed?: string) => void;
@@ -24,7 +27,10 @@ export function TopBar({ account, place, online, pending, openDrawer, setQueueOp
         {!place.group && place.detail && <><span className="hidden shrink-0 text-ink-3 sm:inline" aria-hidden>/</span><span className="hidden truncate text-sm text-ink-3 sm:inline">{place.detail}</span></>}
       </p>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        {!online && <Tooltip content="Offline. New entries queue on this device."><span className="flex h-8 items-center gap-1.5 rounded-md bg-warn/10 px-3 text-xs font-medium text-warn ring-1 ring-warn/25"><WifiOff className="h-3.5 w-3.5" /><span className="hidden sm:inline">Offline</span></span></Tooltip>}
+        {/* Always here and empty while online, so a screen reader hears the connection drop. It is the marker's words for a
+            screen reader at every width: on a phone the marker is drawn as its icon alone, and its tooltip answers a pointer only. */}
+        <span role="status" className="sr-only">{online ? '' : OFFLINE}</span>
+        {!online && <Tooltip content={OFFLINE}><span aria-hidden className="flex h-8 items-center gap-1.5 rounded-md bg-warn/10 px-3 text-xs font-medium text-warn ring-1 ring-warn/25"><WifiOff className="h-3.5 w-3.5" /><span className="hidden sm:inline">Offline</span></span></Tooltip>}
         {online && pending > 0 && <button type="button" onClick={() => setQueueOpen(true)} title="Entries waiting to sync" className="flex h-8 items-center gap-1.5 rounded-md bg-info/10 px-3 text-xs font-medium text-info ring-1 ring-info/25 hover:bg-info/15"><CloudOff className="h-3.5 w-3.5" />{pending} queued</button>}
         {/* Named by its own words (WCAG 2.5.3, label in name), read out on a phone where they are not drawn. */}
         <button type="button" onClick={() => setPalette(true)} className="flex h-9 items-center gap-2 rounded-md bg-surface-2 px-3 text-sm text-ink-3 ring-1 ring-inset ring-line transition-[box-shadow,color,background-color] hover:bg-surface-3 hover:text-ink-2 md:w-64 lg:w-80" data-tutorial="search">
