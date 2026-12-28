@@ -46,7 +46,7 @@ const SECURITY: TrustPage = {
   eyebrow: 'Security',
   heading: 'Built so a record can answer for itself.',
   lede: 'What protects the work and records people keep in Vantage, how one Unit Instance is kept apart from another, and how to tell us about a weakness.',
-  updated: '2026-10-07',
+  updated: '2026-12-28',
   sections: [
     {
       id: 'glance', title: 'At a glance',
@@ -114,7 +114,7 @@ const SECURITY: TrustPage = {
     {
       id: 'report', title: 'Report a vulnerability',
       body: <>
-        <p>If you find a weakness, please tell us privately before telling anyone else. Send it through the <a href="/login?help=security">request form</a> (no account needed), or to the contact in <a href="/.well-known/security.txt">security.txt</a>. Include the version (the address <code>/api/health</code> reports it), the steps to reproduce, and what an attacker could do with it.</p>
+        <p>If you find a weakness, please tell us privately before telling anyone else. Send it through the <a href="/login?help=security">request form</a> (no account needed), or to the contact in <a href="/.well-known/security.txt">security.txt</a>. Include the version shown at the foot of this page, the steps to reproduce, and what an attacker could do with it.</p>
         <p>We will not pursue or support legal action against anyone who reports in good faith, tests only against their own account or a local copy, avoids privacy violations and disruption, and gives us reasonable time to fix the problem before disclosing it. Please do not run automated scans against this site, try to reach other people’s data, or test denial of service.</p>
       </>,
     },

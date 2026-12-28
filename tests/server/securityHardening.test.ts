@@ -1,5 +1,6 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { totpCode } from '../../server/auth/totp.ts';
@@ -171,6 +172,15 @@ test('the public health address says only that the service answers, and which cl
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body).sort(), ['client', 'ok']);
   assert.equal(r.headers.get('x-vantage-build'), null);
+});
+
+test('someone reporting a vulnerability is not sent to the health address for a version it does not give', () => {
+  const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
+  const policy = readFileSync(new URL('../../SECURITY.md', import.meta.url), 'utf8');
+  for (const [name, text] of [['the Security page', page], ['SECURITY.md', policy]] as const) {
+    assert.match(text, /Include the version/, `${name} asks for the version`);
+    assert.doesNotMatch(text, /\/api\/health/, `${name} sends a reporter to an address that does not report the version`);
+  }
 });
 
 test('email HTML cannot break out of an attribute', () => {

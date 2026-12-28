@@ -450,7 +450,7 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 
 ## Health
 
-`GET /api/health` returns `{ ok, version, build, client, uptime, maintenance, mode, profile }` and exercises the database. Render polls it; a failing deploy never goes live. It says only whether the service answers.
+`GET /api/health` returns `{ ok, client }`, the client being the built client's hash, and exercises the database. Render polls it; a failing deploy never goes live. It says only whether the service answers.
 
 **Vantage Administrator console → Operations** is the full report, for staff (ADR-0011). Each check is OK, needs attention or failing, and the Overview shows the worst of them:
 

@@ -1,6 +1,6 @@
 # Security
 
-Report a vulnerability privately rather than in a public issue: through the request form at `/login?help=security` on a deployment, to the contact listed in its `/.well-known/security.txt`, or to the repository owner. Include the version (`/api/health` reports it), steps to reproduce, and impact. The disclosure policy, including safe harbor for good-faith research, is on the public site's `/security` page.
+Report a vulnerability privately rather than in a public issue: through the request form at `/login?help=security` on a deployment, to the contact listed in its `/.well-known/security.txt`, or to the repository owner. Include the version (shown at the foot of the public site's `/security` page), steps to reproduce, and impact. The disclosure policy, including safe harbor for good-faith research, is on the public site's `/security` page.
 
 ## What the app guarantees
 
