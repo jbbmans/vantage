@@ -23,11 +23,16 @@ Readiness belongs to where you stand (Career), and activities to what you did (R
 redirects, carrying its query.
 **Risk.** Moving Readiness and activities one level down costs one click for people who used them
 daily. **Verdict.** BUILD. The tabs are one click, and Today surfaces readiness gaps directly.
+**Since.** The menu since ADR-0016 is Today, then Work, Records, Personnel, Training & Development,
+Evaluations & Reports and Administration, with Help and Settings at the foot (`src/config/nav.ts`,
+`INFORMATION_ARCHITECTURE.md`).
 
 ## PD-003 · "Record", not "Records"
 
 **Decision.** The destination is Record, a person's record. The activity list inside it is "Your entries".
 **Why.** "Records" read as a database table, not as something that is yours.
+**Since.** The menu since ADR-0016 is headed Records, and the person's own record is its Overview, headed
+"Your record". The activity list is its Activities page.
 
 ## PD-004 · Claiming is not credit, and one document is one document
 

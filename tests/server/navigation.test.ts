@@ -124,6 +124,37 @@ test('placeName names a place the way the menu does', () => {
   assert.equal(placeName('/nowhere'), '/nowhere');
 });
 
+/** A document as one line of text, so a sentence that wraps still reads as a sentence. */
+const prose = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+
+test('the information architecture’s table lists every page of every group, as the menu does', () => {
+  const doc = readFileSync(new URL('../../docs/product/INFORMATION_ARCHITECTURE.md', import.meta.url), 'utf8').split('\n');
+  for (const g of GROUPS) {
+    const row = doc.find((l) => l.startsWith(`| **${g.label}** (`) || l.startsWith(`| ${g.label} (`));
+    assert.ok(row, `no row for ${g.label}`);
+    const pages = row.split(' | ')[2];
+    for (const p of g.pages) assert.ok(pages.includes(p.label), `${g.label} leaves out ${p.label}`);
+  }
+});
+
+test('the architecture guide’s sentence about the menu names every group in order, and Help', () => {
+  // Only that sentence: "Work" and "Records" are ordinary words everywhere else in the guide.
+  const sentence = /The menu is defined once in `src\/config\/nav\.ts`.*?with (\w+) at the foot\./.exec(prose('docs/engineering/ARCHITECTURE.md'));
+  assert.ok(sentence, 'the sentence is there');
+  assert.ok(sentence[0].includes(`(${GROUPS.filter((g) => !g.foot).map((g) => g.label).join(', ')})`), sentence[0]);
+  assert.equal(sentence[1], GROUPS.find((g) => g.foot)!.label);
+});
+
+test('a place the product documents send a reader to is in the menu under that group', () => {
+  for (const path of ['docs/product/USERS.md', 'docs/product/OPERATING_MODEL.md']) {
+    const places = [...prose(path).matchAll(/((?:[A-Z][a-z]+(?: & )?)+) → ([A-Z][a-z]+)/g)];
+    assert.ok(places.length, path);
+    for (const [place, group, page] of places) {
+      assert.ok(GROUPS.find((g) => g.label === group)?.pages.some((p) => p.label.startsWith(page)), `${path}: ${place}`);
+    }
+  }
+});
+
 test('every old address still lands on a page in the menu, with its query kept', () => {
   const lands = (path: string, search = '') => {
     const to = movedTo(path, search);

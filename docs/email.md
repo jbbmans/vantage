@@ -70,7 +70,7 @@ roots, so a relay certificate signed by an enterprise CA needs that CA in `NODE_
 - Invitations: 7-day link, sent when the leader supplies an address.
 - Email change: confirmation link before the address changes.
 - Weekly digest: opt-in per user, at their chosen day and hour in the time zone they chose, or the instance's when they chose none; what they logged, what is overdue, and what is closing.
-- Team messages: a leader who manages a unit's members can email everyone in it and the teams beneath it from **Team → Email the team**. Each Marine gets their own copy, replies go to the leader, everyone also sees it in Vantage, and it is recorded in the unit's access log. Five messages an hour per leader.
+- Team messages: a leader who manages a unit's members can email everyone in it and the teams beneath it from **Personnel → Roster → Email the team**. Each Marine gets their own copy, replies go to the leader, everyone also sees it in Vantage, and it is recorded in the unit's access log. Five messages an hour per leader.
 
 ## Team messages and their files
 

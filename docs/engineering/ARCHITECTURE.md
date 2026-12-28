@@ -254,7 +254,7 @@ in that browser empties the queue (VANTAGE-SEC-007).
 
 - Pages are under `src/pages`, shared UI in `src/components/ui`, and API and query hooks in `src/lib`.
 - The menu is defined once in `src/config/nav.ts` ([ADR-0016](ADR/0016-information-architecture.md)): Today
-  and Settings, and six groups (Work, Records, Personnel, Training & Development, Reports & Analytics,
+  and Settings, and six groups (Work, Records, Personnel, Training & Development, Evaluations & Reports,
   Administration), with Help at the foot. A page keeps its address when it moves between groups.
 - A screen that is a tab and a screen that is a destination are the same component. A page rendered inside a tab takes
   `embedded`, and `PageShell` in `src/components/common.tsx` is what `embedded` switches: the tab already names the
@@ -275,11 +275,11 @@ centralizing.
 
 ## Tests
 
-- `tests/server/`: node:test, HTTP level, in-memory SQLite. 146 files and about 1,800 tests, including the case model,
-  Record, permission boundaries, MFA, passkeys (mocked), imports, digests, the AI mock, instance export and import, the
+- `tests/server/`: node:test, HTTP level, in-memory SQLite. They cover the case model, Record,
+  permission boundaries, MFA, passkeys (mocked), imports, digests, the AI mock, instance export and import, the
   typed metric engine, workbook parsing, the workbench, typed goals, report provenance, correspondence and connectors,
   the analytics catalog, demo isolation, and migrations from a v7 database.
-- `tests/browser/`: Playwright on the built client, 72 spec files:
+- `tests/browser/`: Playwright on the built client, one spec file to a flow:
   - they cover setup, sign-in, quick log, CSV round-trip, PDF, TOTP, passkeys (CDP virtual authenticator), invites,
     the unit dashboard, counseling, the offline queue, phone layout, metric drill-down, the workbench, Report Studio,
     correspondence and the usage console;
