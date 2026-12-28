@@ -16,8 +16,9 @@ MARADMIN 431/25), so a notice took the number, and with it the title and link, o
 1. **The text is kept.** `maradmins.body` holds the message text, from the feed's description when it carries the
    message, otherwise from the message's own page. Reading pages is a second kind of outbound request and is off unless
    a deployment sets `VANTAGE_MARADMIN_FETCH_PAGES`; it asks only the feed's host, over HTTPS, follows no redirect,
-   reads a few pages a sync, and does not ask again for a week about a page that held no message. Text once held is
-   kept when a later feed carries only the title.
+   reads a few pages a sync, and does not ask again for a week about a page that held no message. A page that could
+   not be read (an outage, a timeout, a refusal) says nothing about what it holds, so it is asked for again in about an
+   hour, after the messages not yet looked at. Text once held is kept when a later feed carries only the title.
 2. **A message is read, by rule.** `shared/maradminText.ts` reads naval message text: the subject, the references and
    what each is, the point of contact, the numbered paragraphs, the days it sets (a deadline, an effective date, an
    end, each with the sentence that sets it), the pay grades, MOSs and components it names, and what it cancels or

@@ -4,6 +4,7 @@ import { metaGet, metaSet } from '../db/index.ts';
 import { now } from '../lib/ids.ts';
 import { notify } from './notifications.ts';
 import { messageTextIn, namesReader, readMaradmin, type MaradminReading } from '../../shared/maradminText.ts';
+import { plural } from '../../shared/metrics.ts';
 import type { Maradmin, MaradminDetail, MaradminFacts, MaradminSyncState } from '../../shared/api/misc.ts';
 
 const TAG_RULES: Array<[string, RegExp]> = [
@@ -184,21 +185,28 @@ const onFeedHost = (ctx: AppContext, url: string) => {
 /**
  * Where the feed carried no text, the newest messages' own pages are read for it, when the deployment allows that
  * second kind of outbound request (VANTAGE_MARADMIN_FETCH_PAGES, ADR-0068). A page that holds no message is not asked
- * again for a week. One page at a time, a few a sync.
+ * again for a week; one that could not be read is due again in about an hour. One page at a time, a few a sync.
  */
 export async function fillMessageText(ctx: AppContext, fetcher: typeof fetch = fetch) {
   const cfg = ctx.config.maradmins;
   if (!cfg.fetchPages) return 0;
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const missing = ctx.db.prepare('SELECT id, number, title, url FROM maradmins WHERE body IS NULL AND (text_checked_at IS NULL OR text_checked_at < ?) ORDER BY published_at DESC LIMIT ?')
+  // The messages never looked at come first, then the ones looked at longest ago: pages that fail every time cannot
+  // take every place in a read from the messages behind them.
+  const missing = ctx.db.prepare('SELECT id, number, title, url FROM maradmins WHERE body IS NULL AND (text_checked_at IS NULL OR text_checked_at < ?) ORDER BY CASE WHEN text_checked_at IS NULL THEN 0 ELSE 1 END, text_checked_at, published_at DESC LIMIT ?')
     .all(weekAgo, cfg.pagesPerSync) as Array<{ id: string; number: string; title: string; url: string }>;
   const save = ctx.db.prepare("UPDATE maradmins SET body = ?, body_source = 'page', summary = ?, facts = ?, text_checked_at = ? WHERE id = ? AND body IS NULL");
   const checked = ctx.db.prepare('UPDATE maradmins SET text_checked_at = ? WHERE id = ?');
+  // Dated so that the week runs out an hour from now.
+  const dueInAnHour = () => new Date(Date.now() - 7 * 86_400_000 + 3_600_000).toISOString();
   let filled = 0;
+  const failed: string[] = [];
   for (const m of missing) {
     if (!onFeedHost(ctx, m.url)) { checked.run(now(), m.id); continue; }
     try {
       const response = await fetcher(m.url, { headers: { accept: 'text/html', 'user-agent': 'Vantage/5' }, redirect: 'error', signal: AbortSignal.timeout(12_000) });
+      // A page that is gone has answered. Any other refusal says nothing about what the page holds.
+      if (!response.ok && response.status !== 404 && response.status !== 410) throw new Error(`the page answered ${response.status}`);
       const body = response.ok ? messageTextIn(decode((await response.text()).slice(0, 2_000_000))) : null;
       if (!body) { checked.run(now(), m.id); continue; }
       const reading = readMaradmin(m.title, body);
@@ -207,8 +215,9 @@ export async function fillMessageText(ctx: AppContext, fetcher: typeof fetch = f
         markCancelled(ctx, reading.cancels.filter((n) => n !== m.number).map((target) => ({ target, by: `MARADMIN ${m.number}`, at: now() })), true);
       })();
       filled += 1;
-    } catch { checked.run(now(), m.id); }
+    } catch (e) { checked.run(dueInAnHour(), m.id); failed.push(`${m.number}: ${(e as Error).message}`); }
   }
+  if (failed.length) console.warn(`${plural(failed.length, 'MARADMIN page')} could not be read; asked for again in about an hour. The first was ${failed[0]}`);
   return filled;
 }
 
