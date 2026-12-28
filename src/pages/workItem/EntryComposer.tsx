@@ -34,7 +34,11 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
       toast.success('Added to the history.');
       setText(''); setAmount(''); setKey(newKey()); setOpen(false);
       onDone();
-    } catch (e) { toast.error(api.errorText(e)); }
+    } catch (e) {
+      // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.
+      if (e instanceof api.ApiError && e.code === 'idempotency_conflict') { setKey(newKey()); onDone(); }
+      toast.error(api.errorText(e));
+    }
     finally { setBusy(false); }
   };
 

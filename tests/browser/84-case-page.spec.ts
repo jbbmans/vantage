@@ -234,6 +234,45 @@ test('a value changed after a try that never heard back shows what was saved, an
   expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI)', '$44,725.00 (DAI)']);
 });
 
+/** Opens a document's Extended view, where its history and the form that adds to it are. */
+async function openHistory(page: Page, id: string) {
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('switch', { name: /Extended view/ }).click();
+  return page.getByRole('listitem');
+}
+
+/** The words of every entry of one kind on a document, oldest first. */
+async function wordsOf(page: Page, id: string, kind: string) {
+  const detail = await (await page.request.get(`/api/work/items/${id}`)).json();
+  return (detail.case.events as Array<{ kind: string; body: { text?: string } }>).filter((e) => e.kind === kind).map((e) => e.body.text);
+}
+
+test('a finding changed after a try that never heard back shows what was saved, and the next press adds it', async ({ page }) => {
+  const id = await procedureCase(page, unique('FIND-'));
+  const history = await openHistory(page, id);
+  await page.getByRole('button', { name: 'Add a finding' }).click();
+  const form = page.getByRole('region', { name: 'Add to the history' });
+  const found = form.getByLabel('What you found');
+  const add = form.getByRole('button', { name: 'Add', exact: true });
+  await page.route(`**/api/work/items/${id}/entries`, async (route) => {
+    await route.fetch();
+    await route.abort('connectionreset');
+  }, { times: 1 });
+  await found.fill('The award is on hold.');
+  await add.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+
+  // The server has the first text, so the changed one is refused once, with the first shown in the history.
+  await found.fill('The award is on hold until the vendor answers.');
+  expect((await pressed(page, id, add)).status()).toBe(409);
+  await expect(history.filter({ hasText: 'found: The award is on hold.' })).toBeVisible();
+  await expect(found).toHaveValue('The award is on hold until the vendor answers.');
+  const next = await pressed(page, id, add);
+  expect(next.status(), await next.text()).toBe(201);
+  await expect(form).toHaveCount(0);
+  expect(await wordsOf(page, id, 'finding')).toEqual(['The award is on hold.', 'The award is on hold until the vendor answers.']);
+});
+
 test('the short view shows what a notice brings a person to: the request to whoever is asked to verify, and why the work came back to its holder', async ({ page, browser }) => {
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const holder = await context.newPage();
