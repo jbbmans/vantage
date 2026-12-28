@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT, loadConfig } from '../../server/config.ts';
 import { applyRuntimeLocks, installTopologyGuard, outboundConnections } from '../../server/services/deployment.ts';
+import { createMailer } from '../../server/services/email.ts';
 import { exportInstance, importInstance } from '../../server/services/exports.ts';
 import { metaSet } from '../../server/db/index.ts';
 import { loadRuntime } from '../../server/runtime.ts';
@@ -180,6 +181,22 @@ test('the outbound inventory names each destination without its credentials', as
     assert.equal(byId.indexnow.enabled, false);
     assert.equal(byId.indexnow.mcen, 'refused');
     assert.doesNotMatch(JSON.stringify(list), /hunter2|mailer:/);
+  } finally { await app.close(); }
+});
+
+test('email is off in the outbound inventory while the provider’s key or relay address is missing', async () => {
+  const app = await startApp();
+  try {
+    const email = (over: Partial<typeof app.ctx.config.email>) => {
+      const config = { ...app.ctx.config, email: { ...app.ctx.config.email, ...over } };
+      return outboundConnections({ ...app.ctx, config, mailer: createMailer(config, app.ctx.db) }).find((c) => c.id === 'email');
+    };
+    assert.equal(email({ provider: 'resend', resendApiKey: '' })?.enabled, false, 'no key, so nothing can be sent');
+    assert.equal(email({ provider: 'resend', resendApiKey: 're_test' })?.enabled, true);
+    assert.equal(email({ provider: 'smtp', smtpUrl: '' })?.enabled, false, 'no relay address either');
+    assert.equal(email({ provider: 'direct' })?.enabled, true, 'direct delivery needs neither');
+    // The test suite's outbox opens no connection.
+    assert.equal(email({ provider: 'memory' })?.enabled, false);
   } finally { await app.close(); }
 });
 
