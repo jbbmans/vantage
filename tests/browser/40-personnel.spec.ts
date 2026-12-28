@@ -440,3 +440,61 @@ test('a name the enroll search offers again from what it already found, after th
   await expect(enroll.getByText(`@${marine.username}`)).toBeVisible();
   await enroll.getByRole('button', { name: 'Cancel' }).click();
 });
+
+test('Workload shows who left and who joined, and their documents back in Unassigned, on the way back from the roster', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('');
+  const last = `Ruiz${tag}`;
+  const marine = await marineInG8(page, browser, last);
+  // Someone in a team under G8, whom the enroll search offers.
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: `Near Section ${tag}`, short_name: `NS${tag}`, echelon: 'section', parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const joining = `Quill${tag}`;
+  const other = await marineInG8(page, browser, joining);
+  const moved = await page.request.post(`/api/org/units/G8/members/${other.id}/move`, { headers: H, data: { to: (await made.json()).id } });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  // One document of G8's, held by the Marine who leaves.
+  const item = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic roster check', reference: unique('LEAVES-') } });
+  expect(item.ok(), await item.text()).toBeTruthy();
+  const context = await browser.newContext();
+  const signedIn = await context.request.post('/api/auth/login', { headers: H, data: { username: marine.username, password: PASSWORD } });
+  expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
+  const claimed = await context.request.post(`/api/work/items/${(await item.json()).id}/claim`, { headers: H, data: {} });
+  expect(claimed.ok(), await claimed.text()).toBeTruthy();
+  await context.close();
+
+  let asked = 0;
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/work/workload') asked += 1; });
+  await page.goto('/team/workload?unit=G8');
+  const workload = page.getByRole('table', { name: 'Workload and recorded contributions by person' });
+  const unassigned = page.locator('.card').filter({ has: page.getByText('Unassigned', { exact: true }) }).locator('.stat-value');
+  await expect(workload.getByRole('row').filter({ hasText: last }).getByRole('cell').nth(1)).toHaveText('1');
+  const before = Number(await unassigned.textContent());
+  expect(asked, 'read once on opening').toBe(1);
+
+  // By the links in the page: a reload would read everything again whatever the roster did.
+  const to = (name: string) => page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name, exact: true }).click();
+  await to('Roster');
+  await page.getByRole('button', { name: `Remove ${last} from G8` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, /1 held item is back in the queue/);
+  await to('Workload');
+  await expect(workload).toBeVisible();
+  await expect(workload.getByRole('row').filter({ hasText: last })).toHaveCount(0);
+  await expect(unassigned).toHaveText(String(before + 1));
+  expect(asked, 'read again after the change, and only once').toBe(2);
+
+  await to('Roster');
+  await page.getByRole('button', { name: 'Enroll an existing account' }).click();
+  const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
+  await enroll.getByRole('combobox', { name: 'Find by username or last name' }).fill(joining);
+  await enroll.getByRole('option', { name: new RegExp(joining) }).click();
+  await enroll.getByRole('button', { name: 'Enroll', exact: true }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, `${joining} enrolled in G8.`);
+  await to('Workload');
+  await expect(workload.getByRole('row').filter({ hasText: joining })).toBeVisible();
+  await expect.poll(() => asked, { message: 'read again after enrolling a Marine' }).toBe(3);
+});

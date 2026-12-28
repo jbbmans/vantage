@@ -201,7 +201,8 @@ const FIGURES: ReadonlyArray<readonly unknown[]> = [
 ];
 
 // A project on its list counts the tasks and activities filed under it (ADR-0032 §1): a change to either reads it again.
-// A unit's overview counts shared activities and lists unit goals, so those two read it again; roster changes do so themselves.
+// A unit's overview counts shared activities and lists unit goals, so those two read it again; a roster change does
+// too, through invalidateRoster.
 const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
   activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['unit-overview'], ['record-timeline'], ['move-candidates'], ['duty-candidates']],
   training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['drafts']],
@@ -226,6 +227,15 @@ export function invalidateDomains(qc: QueryClient, ...domains: Domain[]) {
     seen.add(id);
     qc.invalidateQueries({ queryKey: key as unknown[] });
   }
+}
+
+/**
+ * After someone joins, moves, leaves or changes on a unit's roster. Leaving gives the documents they held back to the
+ * queue, so what counts or lists the unit's work is read again with the roster itself, wherever it is next opened.
+ */
+export function invalidateRoster(qc: QueryClient) {
+  invalidateDomains(qc, 'work');
+  for (const key of [['personnel'], keys.team, ['unit-overview'], ['dashboard']]) qc.invalidateQueries({ queryKey: key });
 }
 
 const STORE_DOMAIN: Record<Store, Domain> = {

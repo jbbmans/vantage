@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { QueryFailure } from '@/components/QueryFailure';
 import { Table } from '@/components/common';
-import { keys } from '@/lib/queries';
+import { invalidateRoster, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { formatDate } from '../../../shared/metrics';
 import { cn, isoDay, shortName, useMediaQuery } from '@/lib/utils';
@@ -48,7 +48,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   const [moving, setMoving] = useState<{ person: MovePerson; from: string } | null>(null);
   const [removing, setRemoving] = useState<{ person: PersonnelRosterRow; unit: string } | null>(null);
   const toast = useToast(); const qc = useQueryClient();
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['personnel'] }); qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: ['unit-overview'] }); };
+  const refresh = () => invalidateRoster(qc);
   const remove = async () => {
     if (!removing) return;
     try {

@@ -4,7 +4,7 @@ import { Button, Field, Input, Select, Switch } from '@/components/ui/primitives
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
-import { keys, useRoles } from '@/lib/queries';
+import { invalidateRoster, useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
 import type { AccountRef } from '../../../shared/types';
 import type { Speaker } from '../../../shared/workflowMessages';
@@ -47,7 +47,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
         const r = await api.addByUsername(unitId, { username: username.trim(), mode: how, role_id: roleId || null, billet: billet || null });
         toast.success(r.mode === 'invite' ? `Invitation sent to ${r.name}. They join when they accept it.` : `${r.name} added to ${unitLabel}, and told.`);
       }
-      qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: ['personnel'] });
+      invalidateRoster(qc);
       onOpenChange(false);
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };

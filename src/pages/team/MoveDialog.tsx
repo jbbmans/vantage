@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button, Field, Select, Switch } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
-import { keys } from '@/lib/queries';
+import { invalidateRoster } from '@/lib/queries';
 import * as api from '@/lib/api';
 
 /** Who is moved: enough to name them and to leave out the teams they are already in. */
@@ -20,7 +20,7 @@ export function MoveDialog({ move, onClose, targets, unitLabel }: { move: { pers
     setBusy(true);
     try {
       const r = await api.moveMember(move.from, move.person.id, { to, entries: carry ? 'move' : 'stay' });
-      qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: ['unit-overview'] }); qc.invalidateQueries({ queryKey: ['personnel'] });
+      invalidateRoster(qc);
       toast.success(`${name} moved to ${unitLabel(to)}.${r.rolesSkipped?.length ? ` Not carried over: ${r.rolesSkipped.join(', ')}.` : ''}`);
       onClose();
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }

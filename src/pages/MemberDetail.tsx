@@ -13,7 +13,7 @@ import { counselorWritten } from '../../shared/counseling';
 import { Attachments } from '@/components/Attachments';
 import { CourseCodeText, TrainingCourse } from '@/components/Course';
 import { TimeframeText, timeframeCheck } from '@/components/Timeframe';
-import { can, canCorrectDuty, keys } from '@/lib/queries';
+import { can, canCorrectDuty, invalidateRoster, keys } from '@/lib/queries';
 import { MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
 import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
@@ -60,7 +60,7 @@ export default function MemberDetail() {
   const trainingViewed = trainingView ? records?.trainings.find((t) => t.id === trainingView.id) ?? trainingView : null;
   const canEditProfile = record.canEditProfile;
   const sourced = new Set(record.sourced);
-  const reload = () => { personnel.refetch(); if (records) refetch(); qc.invalidateQueries({ queryKey: ['personnel'] }); qc.invalidateQueries({ queryKey: keys.team }); };
+  const reload = () => { personnel.refetch(); if (records) refetch(); invalidateRoster(qc); };
 
   const download = async () => { try { const name = await api.downloadFile(api.reportPdfUrl({ user_id: id, unit_id: unitId, period: DEFAULT_PERIOD, limit: 12 }), 'vantage-report.pdf'); toast.success(`Downloaded ${name}.`); } catch (e) { toast.error(api.errorText(e)); } };
   const grant = async (roleId: string, unit: string) => { try { await api.grantRole(id, { role_id: roleId, unit_id: unit, expires_at: endOfDay(until) }); refetch(); why.refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success(until ? `Role granted until ${new Date(`${until}T12:00:00`).toLocaleDateString()}. Their sessions were reset.` : 'Role granted. Their sessions were reset.'); } catch (e) { toast.error(api.errorText(e)); } };
