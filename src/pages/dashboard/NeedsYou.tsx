@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useLocation } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/primitives';
 import { useFocusHandoff } from '@/lib/focusHandoff';
 import { RECORD_COUNTED, RECORD_PAGE_MAX } from '../../../shared/recordLists';
@@ -35,7 +36,12 @@ function CutNote({ cut }: { cut: Cut }) {
 
 /** Everything that needs the person, in one order (shared/today.ts), under a heading for each stretch of it. */
 export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list: TodayList; loading: boolean; failed: boolean; capped: boolean; cut: Cut; onRetry: () => void }) {
-  const [all, setAll] = useState(false);
+  // Kept for this place in the history, as the queue's is, so the browser's Back finds the list as it was left; a new visit
+  // to Today starts short.
+  const qc = useQueryClient();
+  const key = ['today-return', useLocation().key];
+  const [all, setAll] = useState(() => qc.getQueryData<boolean>(key) ?? false);
+  const toggle = () => { qc.setQueryData<boolean>(key, !all); setAll(!all); };
   const listId = useId();
   const moves = useTodayMoves();
   const listed = useRef<HTMLDivElement>(null);
@@ -71,7 +77,7 @@ export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list
         ))}
         {!loading && more > 0 && (
           <div className="border-t border-line px-4 py-2">
-            <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} aria-controls={listId} className="tap inline-flex items-center text-xs font-medium text-accent hover:underline">
+            <button type="button" onClick={toggle} aria-expanded={all} aria-controls={listId} className="tap inline-flex items-center text-xs font-medium text-accent hover:underline">
               {all ? 'Show fewer' : `Show all ${formatNumber(list.needs.length)}`}
             </button>
           </div>

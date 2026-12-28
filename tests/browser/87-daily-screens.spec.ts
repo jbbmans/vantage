@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
+import { ensureSetup, instanceDay, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 import { PERMISSIONS } from '../../shared/permissions';
 
 /**
@@ -358,6 +358,38 @@ test('each one-click move on Today is one click to take back: Undo releases the 
   await expect(history.filter({ hasText: 'undid the close and reopened this' })).toBeVisible();
   await expect(history.filter({ hasText: 'resolved this' }).getByText('Undone', { exact: true })).toBeVisible();
   await expect(page.getByText(/^(Corrected later|Correction)$/)).toHaveCount(0);
+});
+
+test('coming back to Today with the browser finds the whole list still open where it was left, and a new visit starts short', async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const marine = await context.newPage();
+  await registerAs(marine, unique('today'));
+  const tag = unique('Due today ');
+  for (let n = 1; n <= 12; n += 1) {
+    const made = await marine.request.post('/api/records/tasks', { headers: H, data: { title: `${tag} ${String(n).padStart(2, '0')}`, visibility: 'private', due_date: instanceDay() } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await marine.goto('/');
+  const needs = marine.getByRole('region', { name: 'Needs you' });
+  const rows = needs.getByRole('listitem');
+  await expect(rows).toHaveCount(8);
+  await needs.getByRole('button', { name: /^Show all \d+$/ }).click();
+  await expect(rows.nth(11)).toBeVisible();
+  const last = rows.filter({ hasText: tag }).last().getByRole('link').first();
+  await last.scrollIntoViewIfNeeded();
+  await last.click();
+  await expect(marine).toHaveURL(/\/records\/tasks/);
+  await expect(needs).toHaveCount(0);
+  await marine.goBack();
+  await expect(needs.getByRole('button', { name: 'Show fewer' })).toBeVisible();
+  await expect(last).toBeInViewport();
+
+  await marine.getByRole('button', { name: 'Find work' }).click();
+  await expect(needs).toHaveCount(0);
+  await marine.getByRole('link', { name: 'Today', exact: true }).first().click();
+  await expect(needs.getByRole('button', { name: /^Show all \d+$/ })).toBeVisible();
+  await expect(rows).toHaveCount(8);
+  await context.close();
 });
 
 test('a person in no unit yet is shown on Today how to join one, and joining with the code takes the box away', async ({ page, browser }) => {

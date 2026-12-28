@@ -27,6 +27,8 @@ export const queryClient = new QueryClient({
 // Where someone was in the queue is kept until they sign out, which clears this cache, and not for the usual ten minutes:
 // a document often takes longer than that to work, and there is nowhere to read it from again.
 queryClient.setQueryDefaults(['queue-return'], { gcTime: Infinity });
+// So is whether the whole of Today's list was open, for the same reason.
+queryClient.setQueryDefaults(['today-return'], { gcTime: Infinity });
 
 export type { Identity, UnitView } from '../../shared/api/me';
 
