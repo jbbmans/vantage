@@ -322,20 +322,20 @@ recordsRouter.post('/:table/:id/attachments', wrap((req, _res, next) => { upload
   if (liveCount(req, table, current.id) >= limit) throw full();
   const id = newId();
   try {
-    // This handler awaits the scan, so it runs outside the request's transaction (wrap): the file and the move of its
-    // duty's version are written together here, or not at all.
+    // This handler awaits the scan, so it runs outside the request's transaction (wrap): the file, the move of its
+    // duty's version and the audit entry are written together here, or not at all.
     ctx.db.transaction(() => {
       // The file keeps the unit its record sits in now, so a later move is judged by where it was added (ADR-0008).
       ctx.db.prepare('INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, kind, description, scan_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(id, table, current.id, req.user.id, current.unit_id ?? null, inspected.filename, inspected.mime, inspected.size, inspected.sha256, req.body, now(), details.kind, details.description, scanStatus);
       filesChanged(ctx, table, current.id);
-    })();
+      // The trail names the file and what it is, never its name or what was written about it.
+      audit(ctx, { actor_id: req.user.id, action: 'upload_attachment', entity: table, entity_id: current.id, subject_id: current.user_id !== req.user.id ? current.user_id : null, unit_id: current.unit_id, detail: `attachment ${id}; ${inspected.size} bytes; ${inspected.mime}${details.kind ? `; ${details.kind}` : ''}; scan ${scanStatus}`, ip: clientIp(req) });
+    }).immediate();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw conflict('That exact file is already attached.', 'duplicate_attachment');
     throw error;
   }
-  // The trail names the file and what it is, never its name or what was written about it.
-  audit(ctx, { actor_id: req.user.id, action: 'upload_attachment', entity: table, entity_id: current.id, subject_id: current.user_id !== req.user.id ? current.user_id : null, unit_id: current.unit_id, detail: `attachment ${id}; ${inspected.size} bytes; ${inspected.mime}${details.kind ? `; ${details.kind}` : ''}; scan ${scanStatus}`, ip: clientIp(req) });
   const saved = ctx.db.prepare(`${ATTACHMENT_SELECT} WHERE a.id = ?`).get(id) as AttachmentRecord;
   res.status(201).json(attachmentMeta(saved));
 }));

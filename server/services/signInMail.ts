@@ -82,6 +82,9 @@ export async function sendSignInDetails(ctx: AppContext, sender: SessionUser, us
   // The Unit Manager, and the Unit Instance's trail, get what they can act on; a provider's own words stay in the mail log.
   const shown = result.ok ? null : notSentMessage(result, 'The sign-in details');
   // Sent by Vantage support (no Unit Instance) it is enterprise administration; by a Unit Manager, unit administration.
-  audit(ctx, { actor_id: sender.id, action: 'sign_in_details_sent', category: orgId ? undefined : 'enterprise', entity: 'user', entity_id: account.id, subject_id: account.id, org_id: orgId, detail: `${account.username}; ${status}${shown ? `; ${shown.slice(0, 200)}` : ''}`, ip });
+  // The entry says how the mail went, so it follows it. A link the trail cannot name opens nothing.
+  try {
+    audit(ctx, { actor_id: sender.id, action: 'sign_in_details_sent', category: orgId ? undefined : 'enterprise', entity: 'user', entity_id: account.id, subject_id: account.id, org_id: orgId, detail: `${account.username}; ${status}${shown ? `; ${shown.slice(0, 200)}` : ''}`, ip });
+  } catch (error) { revokeTokens(ctx, 'reset', account.id); throw error; }
   return { id: account.id, status, ...(shown ? { error: shown } : {}) };
 }

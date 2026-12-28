@@ -420,8 +420,14 @@ test('a mailbox too big for one sync picks up where the last one stopped, and an
     assert.equal(asked[2], base);
     assert.deepEqual({ stored: third.stored, skipped: third.skipped }, { stored: 1, skipped: 1 });
     assert.deepEqual(standing(), { status: 'connected', last_error: null });
-    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => { throw new Error('away'); }, { visibility: 'private' }));
+    // One that stops after storing a page says what it stored, as one that finishes does; one that stored nothing has nothing to say.
+    const said: Array<{ stored: number; finished: boolean }> = [];
+    const recorded = (r: { stored: number }, finished: boolean) => { said.push({ stored: r.stored, finished }); };
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => { throw new Error('away'); }, { visibility: 'private', recorded }));
     assert.deepEqual(standing(), { status: 'error', last_error: 'away' });
+    const pages = [{ value: [msg('p4')], '@odata.nextLink': `${base}?$skiptoken=3` }];
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => pages.shift() ?? Promise.reject(new Error('away')), { visibility: 'private', recorded }));
+    assert.deepEqual(said, [{ stored: 1, finished: false }]);
     await syncMailbox(fresh.ctx, user, connectorId, async () => ({ value: [] }), { visibility: 'private' });
     assert.deepEqual(standing(), { status: 'connected', last_error: null });
 

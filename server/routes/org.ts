@@ -13,7 +13,7 @@ import type { AuditPage } from '../../shared/auditCatalog.ts';
 import { notify } from '../services/notifications.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { consumeDraft, draftParam } from '../services/drafts.ts';
-import { issueToken } from '../auth/tokens.ts';
+import { issueToken, endToken } from '../auth/tokens.ts';
 import { notSentMessage } from '../services/email.ts';
 import { inviteMessage } from '../services/mailMessages.ts';
 import { emailField, profileSchema } from '../../shared/schemas.ts';
@@ -496,13 +496,15 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
     if (!role || role.unit_id !== unitId) throw badRequest('No such role in this unit.');
     assertMayGrantRole(ctx, req.user, scope, role, unitId);
   }
+  // Asked before the invitation exists, so a leader past the allowance leaves none open that nobody was given.
+  const emailing = Boolean(body.email && ctx.mailer.enabled);
+  if (emailing) mailAllowance(req.user.id);
   const { token, id } = issueToken(ctx, 'invite', { email: body.email || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: body.role_id || null, billet: body.billet || null, first_name: body.first_name || null, last_name: body.last_name || null, rank_id: body.rank_id || null } });
   const url = `${ctx.config.urls.app}/invite?token=${encodeURIComponent(token)}`;
   let emailed = false;
   // Why it was not emailed, when it was meant to be: the leader still has the link to hand over.
   let emailError: string | null = null;
-  if (body.email && ctx.mailer.enabled) {
-    mailAllowance(req.user.id);
+  if (body.email && emailing) {
     const inviter = [req.user.rank_id, req.user.first_name, req.user.last_name].filter(Boolean).join(' ');
     const mail = inviteMessage({ inviter, unitName: unit.name, unitShortName: unit.short_name, url, origin: ctx.config.urls.app });
     const sent = await ctx.mailer.send({ to: body.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'invite', orgId: orgOfUnit(ctx, unitId), actorId: req.user.id });
@@ -510,7 +512,10 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
     // The allow-list's reason is meant for the leader; a provider's own error stays in the mail log.
     emailError = sent.ok ? null : sent.refused ? sent.error! : `${notSentMessage(sent, 'The invitation')} Copy the link and send it yourself.`;
   }
-  audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${body.email || 'link'}; emailed: ${emailed}`, ip: clientIp(req) });
+  // The entry says whether the mail went, so it follows it. An invitation the trail cannot name opens nothing.
+  try {
+    audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${body.email || 'link'}; emailed: ${emailed}`, ip: clientIp(req) });
+  } catch (error) { endToken(ctx, id); throw error; }
   res.status(201).json({ ok: true, id, url, emailed, ...(emailError ? { emailError } : {}), expiresInDays: 7 } satisfies InviteCreated);
 }));
 

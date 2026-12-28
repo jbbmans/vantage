@@ -1115,8 +1115,8 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
     ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
     ctx.db.prepare('INSERT INTO record_imports (id, user_id, status, source_kind, filename, size_bytes, sha256, content, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, user.id, 'staged', found.kind, filename, buffer.length, sha256(buffer), buffer, JSON.stringify({ scanned }), at, at);
-  })();
-  audit(ctx, { actor_id: user.id, action: 'record_import_staged', entity: 'record_imports', entity_id: id, detail: `${filename} (${found.kind}, ${buffer.length} bytes)`, ip });
+    audit(ctx, { actor_id: user.id, action: 'record_import_staged', entity: 'record_imports', entity_id: id, detail: `${filename} (${found.kind}, ${buffer.length} bytes)`, ip });
+  }).immediate();
   return reviewStaged(ctx, user, importRow(ctx, user.id, id), reqKey);
 }
 

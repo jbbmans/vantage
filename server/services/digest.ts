@@ -91,8 +91,10 @@ export async function sendDigest(ctx: AppContext, user: DigestUser, actorId: str
   const digest = composeDigest(ctx, user);
   const result = await ctx.mailer.send({ to: user.email, subject: digest.subject, text: digest.text, html: digest.html, kind: 'digest', userId: user.id, actorId });
   if (result.ok) {
-    ctx.db.prepare('UPDATE users SET digest_last_sent_at = ? WHERE id = ?').run(now(), user.id);
-    audit(ctx, { actor_id: null, action: 'digest_sent', entity: 'user', entity_id: user.id, subject_id: user.id });
+    ctx.db.transaction(() => {
+      ctx.db.prepare('UPDATE users SET digest_last_sent_at = ? WHERE id = ?').run(now(), user.id);
+      audit(ctx, { actor_id: null, action: 'digest_sent', entity: 'user', entity_id: user.id, subject_id: user.id });
+    }).immediate();
   }
   return result;
 }

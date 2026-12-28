@@ -185,7 +185,8 @@ function failAuthorization(ctx: AppContext, row: ConnectorRow, message: string, 
   throw conflict(message, code);
 }
 
-export async function completeAuthorization(ctx: AppContext, user: SessionUser, input: { code?: string; state?: string; error?: string; error_description?: string }) {
+/** Finishes a mailbox sign-in. `recorded` writes the audit entry, kept with the mailbox's sign-in or neither is. */
+export async function completeAuthorization(ctx: AppContext, user: SessionUser, input: { code?: string; state?: string; error?: string; error_description?: string }, recorded: (connector: ConnectorView) => void) {
   const state = String(input.state || '');
   if (!state) throw badRequest('This sign-in did not come back with its state value, so it cannot be matched to anything.');
   const pending = ctx.db.prepare('SELECT * FROM connector_auth_states WHERE state_hash = ?').get(sha256(state)) as
@@ -224,16 +225,21 @@ export async function completeAuthorization(ctx: AppContext, user: SessionUser, 
   const at = now();
   const expires = new Date(Date.now() + Math.max(60, Number(token.body.expires_in) || 3600) * 1000).toISOString();
   const reset = row.account_id && row.account_id !== me!.id;
-  ctx.db.prepare(
-    `UPDATE connectors SET status = 'connected', last_error = NULL, access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ?,
-            account_id = ?, account_address = ?, tenant_id = ?, authorized_at = ?, delta_token = CASE WHEN ? THEN NULL ELSE delta_token END, updated_at = ?
-      WHERE id = ?`
-  ).run(
-    encryptSecret(ctx.config.secret, token.body.access_token!), token.body.refresh_token ? encryptSecret(ctx.config.secret, token.body.refresh_token) : null, expires,
-    me!.id, address || null, idTokenTenant(token.body.id_token), at, reset ? 1 : 0, at, row.id,
-  );
+  const connected = ctx.db.transaction(() => {
+    ctx.db.prepare(
+      `UPDATE connectors SET status = 'connected', last_error = NULL, access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ?,
+              account_id = ?, account_address = ?, tenant_id = ?, authorized_at = ?, delta_token = CASE WHEN ? THEN NULL ELSE delta_token END, updated_at = ?
+        WHERE id = ?`
+    ).run(
+      encryptSecret(ctx.config.secret, token.body.access_token!), token.body.refresh_token ? encryptSecret(ctx.config.secret, token.body.refresh_token) : null, expires,
+      me!.id, address || null, idTokenTenant(token.body.id_token), at, reset ? 1 : 0, at, row.id,
+    );
+    const view = publicView(ctx.db.prepare('SELECT * FROM connectors WHERE id = ?').get(row.id) as ConnectorRow);
+    recorded(view);
+    return view;
+  }).immediate();
   record(ctx, 'correspondence.authorized', { cloud: row.cloud }, { id: user.id });
-  return publicView(ctx.db.prepare('SELECT * FROM connectors WHERE id = ?').get(row.id) as ConnectorRow);
+  return connected;
 }
 
 /**
@@ -335,7 +341,11 @@ export async function syncMailbox(
   user: SessionUser,
   connectorId: string,
   fetcher: GraphFetcher,
-  opts: { unitId?: string | null; visibility?: 'private' | 'unit'; maxPages?: number; graphHost?: string; stillAllowed?: () => void } = {},
+  opts: {
+    unitId?: string | null; visibility?: 'private' | 'unit'; maxPages?: number; graphHost?: string; stillAllowed?: () => void;
+    /** Writes the sync's one audit entry: with the mailbox's new place, or, for one that stopped after storing something, before its error is answered. */
+    recorded?: (result: SyncResult, finished: boolean) => void;
+  } = {},
 ): Promise<SyncResult> {
   const connector = ownedConnector(ctx, user, connectorId);
   if (!holdsSignIn(connector.status)) throw badRequest('This mailbox is not connected yet. Authorize it first.');
@@ -380,6 +390,8 @@ export async function syncMailbox(
       resumeAt = page + 1 === maxPages ? url : null;
     }
   } catch (e) {
+    // The pages stored before it stopped stay, so the trail says so as it does at the end.
+    if (result.stored) opts.recorded?.(result, false);
     if (refused) {
       record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: true }, { id: user.id });
       throw e;
@@ -393,19 +405,22 @@ export async function syncMailbox(
     throw e;
   }
 
-  if (deltaLink) {
-    // Each write of the place is conditional on the mailbox still holding its sign-in, so nothing re-connects one
-    // that was disconnected meanwhile.
-    ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
-      .run(deltaLink, now(), now(), connector.id);
-    result.deltaStored = true;
-  } else if (resumeAt) {
-    // A big mailbox takes more than one sync. Keep the place, or every sync would re-read the same first pages.
-    ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
-      .run(resumeAt, now(), now(), connector.id);
-  } else {
-    ctx.db.prepare("UPDATE connectors SET last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')").run(now(), now(), connector.id);
-  }
+  ctx.db.transaction(() => {
+    if (deltaLink) {
+      // Each write of the place is conditional on the mailbox still holding its sign-in, so nothing re-connects one
+      // that was disconnected meanwhile.
+      ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
+        .run(deltaLink, now(), now(), connector.id);
+      result.deltaStored = true;
+    } else if (resumeAt) {
+      // A big mailbox takes more than one sync. Keep the place, or every sync would re-read the same first pages.
+      ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
+        .run(resumeAt, now(), now(), connector.id);
+    } else {
+      ctx.db.prepare("UPDATE connectors SET last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')").run(now(), now(), connector.id);
+    }
+    opts.recorded?.(result, true);
+  }).immediate();
   record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: false }, { id: user.id });
   return result;
 }

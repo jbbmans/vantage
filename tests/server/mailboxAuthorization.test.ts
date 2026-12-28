@@ -166,6 +166,29 @@ test('only the person who started a sign-in can finish it, once', async () => {
   assert.equal('access_token_enc' in view, false, 'the public view never carries a token');
 });
 
+test('a mailbox is connected, and moved on by a sync, with its audit entry or not at all', async () => {
+  const refuse = (action: string) => app.ctx.db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+  const allow = () => app.ctx.db.exec('DROP TRIGGER refuse_entry');
+  const standing = (id: string) => app.ctx.db.prepare('SELECT status, access_token_enc AS token, delta_token AS place FROM connectors WHERE id = ?').get(id) as { status: string; token: string | null; place: string | null };
+
+  const first = await begin('analyst@example.mil');
+  refuse('authorize_connector');
+  assert.match((await callback(op.token, { code: 'good', state: first.state })).location, /mailbox=failed/);
+  allow();
+  assert.notEqual(standing(first.connector.id).status, 'connected', 'the page says it failed, and it did');
+  assert.equal(standing(first.connector.id).token, null);
+
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  refuse('sync_mailbox');
+  assert.equal((await sync()).status, 500);
+  allow();
+  assert.equal(standing(connector.id).place, null, 'the mailbox keeps the place it had, so the next sync reads the page again');
+  assert.equal((await sync()).status, 200);
+  assert.ok(standing(connector.id).place);
+});
+
 test('a different account, or a grant broader than read, connects nothing', async () => {
   const wrong = await begin('analyst@example.mil');
   const res = await callback(op.token, { code: 'other', state: wrong.state });

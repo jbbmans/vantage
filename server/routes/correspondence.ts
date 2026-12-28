@@ -35,11 +35,10 @@ correspondenceRouter.get('/connectors/callback', (req, res) => {
   requireAuth(req, res, (err?: unknown) => {
     if (err) return back('mailbox=signed_out');
     const q = req.query as Record<string, string | undefined>;
-    completeAuthorization(req.ctx, req.user, { code: q.code, state: q.state, error: q.error, error_description: q.error_description })
-      .then((connector) => {
-        audit(req.ctx, { actor_id: req.user.id, action: 'authorize_connector', entity: 'connectors', entity_id: connector.id, detail: `${connector.cloud}`, ip: clientIp(req) });
-        back(`mailbox=connected&connector=${encodeURIComponent(connector.id)}`);
-      })
+    completeAuthorization(req.ctx, req.user, { code: q.code, state: q.state, error: q.error, error_description: q.error_description }, (connector) => {
+      audit(req.ctx, { actor_id: req.user.id, action: 'authorize_connector', entity: 'connectors', entity_id: connector.id, detail: `${connector.cloud}`, ip: clientIp(req) });
+    })
+      .then((connector) => back(`mailbox=connected&connector=${encodeURIComponent(connector.id)}`))
       .catch((e: { code?: string }) => back(`mailbox=failed&reason=${encodeURIComponent(String(e?.code || 'error').slice(0, 60))}`));
   });
 });
@@ -197,14 +196,18 @@ correspondenceRouter.post('/messages/import', wrap((req, _res, next) => { assert
   // (as an attachment's upload is, ADR-0025).
   if (!sessionStands(req.ctx, req.sessionId, req.user.id)) throw unauthorized();
   const scope = scopeFor(req.ctx, req.user);
-  const result = importEml(req.ctx, req.user, scope, buffer, {
-    ...emlTarget(req),
-    contactId: req.get('x-contact-id') || null,
-    direction: req.get('x-direction') === 'outbound' ? 'outbound' : 'inbound',
-  });
-  if (!result.replayed) {
-    audit(req.ctx, { actor_id: req.user.id, action: 'import_email', entity: 'thread_messages', entity_id: String(result.message.id), unit_id: result.thread.unit_id, ip: clientIp(req) });
-  }
+  // The message and its entry together, or neither: this handler waited, so no transaction stands around it (wrap).
+  const result = req.ctx.db.transaction(() => {
+    const stored = importEml(req.ctx, req.user, scope, buffer, {
+      ...emlTarget(req),
+      contactId: req.get('x-contact-id') || null,
+      direction: req.get('x-direction') === 'outbound' ? 'outbound' : 'inbound',
+    });
+    if (!stored.replayed) {
+      audit(req.ctx, { actor_id: req.user.id, action: 'import_email', entity: 'thread_messages', entity_id: String(stored.message.id), unit_id: stored.thread.unit_id, ip: clientIp(req) });
+    }
+    return stored;
+  }).immediate();
   res.status(result.replayed ? 200 : 201).json(result satisfies ImportResult);
 }));
 
@@ -277,8 +280,10 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
       graphHost: graphHostFor(req.ctx, connector),
       // After each page from Microsoft, on the session and scope as they are then (ADR-0035).
       stillAllowed: () => assertPlacement(freshAuthority(req.ctx, req.sessionId, req.user.id).scope, unitId, visibility),
+      recorded: (r, finished) => {
+        audit(req.ctx, { actor_id: req.user.id, action: 'sync_mailbox', entity: 'connectors', entity_id: connector.id, detail: `${r.stored} stored, ${r.skipped} already held${finished ? '' : '; stopped before the end'}`, ip: clientIp(req) });
+      },
     });
-    audit(req.ctx, { actor_id: req.user.id, action: 'sync_mailbox', entity: 'connectors', entity_id: connector.id, detail: `${result.stored} stored, ${result.skipped} already held`, ip: clientIp(req) });
     res.json(result satisfies SyncResult);
   } catch (e) {
     if ((e as { reauthorize?: boolean }).reauthorize) {

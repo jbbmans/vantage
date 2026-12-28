@@ -137,6 +137,8 @@ export async function uploadSource(
   input: { filename: string; contentType: string; buffer: Buffer; unitId: string | null; visibility: 'private' | 'unit' },
   /** The session that sent the file: it must still be live when the scan answers (ADR-0035). */
   sessionId: string | null,
+  /** Writes the audit entry, kept with what the scan said of the file; when it cannot be, the file is not kept. */
+  recorded: (file: SourceFileRow) => void,
 ): Promise<SourceFileRow> {
   if (!ctx.config.intake.enabled) throw badRequest('Importing work is switched off on this instance.');
   if (!input.buffer.length) throw badRequest('That file is empty.');
@@ -181,15 +183,26 @@ export async function uploadSource(
   // can say which file it was; the bytes go now, rather than wait out the retention window in the database, in every
   // backup of it and in the service archive.
   const discard = verdict.verdict === 'rejected' ? ', content = zeroblob(0), byte_size = 0' : '';
-  ctx.db.prepare(`UPDATE source_files SET scan_status = ?, scan_detail = ?, scanner = ?, scanned_at = ?${discard} WHERE id = ?`)
-    .run(verdict.verdict, verdict.detail, verdict.scanner, now(), id);
+  let file: SourceFileRow;
+  try {
+    file = ctx.db.transaction(() => {
+      ctx.db.prepare(`UPDATE source_files SET scan_status = ?, scan_detail = ?, scanner = ?, scanned_at = ?${discard} WHERE id = ?`)
+        .run(verdict.verdict, verdict.detail, verdict.scanner, now(), id);
+      const kept = getSource(ctx, id)!;
+      recorded(kept);
+      return kept;
+    }).immediate();
+  } catch (error) {
+    ctx.db.prepare('DELETE FROM source_files WHERE id = ?').run(id);
+    throw error;
+  }
 
   record(ctx, 'import.uploaded', {
     format: kind === 'xlsx' ? 'xlsx' : kind === 'delimited' ? 'csv' : 'other',
     bytes: input.buffer.length,
     scan: verdict.verdict === 'clean' ? 'clean' : verdict.verdict === 'rejected' ? 'infected' : verdict.verdict === 'skipped' ? 'skipped' : 'error',
   }, { id: user.id });
-  return getSource(ctx, id)!;
+  return file;
 }
 
 export function getSource(ctx: AppContext, id: string): SourceFileRow | null {

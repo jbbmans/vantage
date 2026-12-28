@@ -31,6 +31,11 @@ export function consumeToken(ctx: AppContext, kind: TokenKind, token: string): T
   }).immediate();
 }
 
+/** Ends one link by its own id: it opens nothing from now on. */
+export function endToken(ctx: AppContext, id: string) {
+  ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE id = ? AND used_at IS NULL').run(now(), id);
+}
+
 export function revokeTokens(ctx: AppContext, kind: TokenKind, userId: string) {
   ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE kind = ? AND user_id = ? AND used_at IS NULL').run(now(), kind, userId);
 }

@@ -388,8 +388,12 @@ orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, 
   try { filename = decodeURIComponent(filename); } catch {}
   const rows = readRoster(buffer, filename.slice(0, 200));
   if (req.query.apply !== '1') return res.json(planAccounts(req.ctx, org.id, rows) satisfies AccountPlan);
-  const result = await applyAccounts(req.ctx, req.user, org.id, rows, ip(req), { stillAllowed: () => stillInOrg(req, 'org.members') });
-  audit(req.ctx, { actor_id: req.user.id, action: 'accounts_imported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${result.created} created; ${result.counts.exists} already existed; ${result.counts.error} skipped; ${result.counts.new_units} new units; ${result.withheld.length} roles held back until the account signs in as its own`, ip: ip(req) });
+  const result = await applyAccounts(req.ctx, req.user, org.id, rows, ip(req), {
+    stillAllowed: () => stillInOrg(req, 'org.members'),
+    recorded: (made) => {
+      audit(req.ctx, { actor_id: req.user.id, action: 'accounts_imported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${made.created} created; ${made.counts.exists} already existed; ${made.counts.error} skipped; ${made.counts.new_units} new units; ${made.withheld.length} roles held back until the account signs in as its own`, ip: ip(req) });
+    },
+  });
   res.json(result satisfies AccountImport);
 }));
 

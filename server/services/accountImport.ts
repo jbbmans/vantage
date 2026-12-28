@@ -221,6 +221,8 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
    * now, or an error that stops the import with nothing written.
    */
   stillAllowed?: () => SessionUser;
+  /** Writes the import's own audit entry, kept with the accounts it made or neither is. */
+  recorded?: (result: AccountImport) => void;
 } = {}): Promise<AccountImport> {
   const byLine = new Map(rows.map((r) => [r.line, r.values]));
   const passwords = new Map<number, { username: string; password: string; given: boolean }>();
@@ -267,7 +269,7 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
 
   let created = 0;
   const withheld: Array<{ username: string; role: string }> = [];
-  ctx.db.transaction(() => {
+  return ctx.db.transaction(() => {
     for (const a of plan.accounts) {
       if (a.status !== 'create') continue;
       const v = byLine.get(a.line)!;
@@ -295,6 +297,8 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
       audit(ctx, { actor_id: actor.id, action: 'account_imported', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, detail: `${a.username}; ${a.role}`, ip });
       created += 1;
     }
-  })();
-  return { ...plan, created, generated, withheld };
+    const result: AccountImport = { ...plan, created, generated, withheld };
+    opts.recorded?.(result);
+    return result;
+  }).immediate();
 }
