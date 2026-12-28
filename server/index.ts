@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import { createSecureContext } from 'node:tls';
-import { loadConfig } from './config.ts';
+import { loadConfig, unusedOidcClient } from './config.ts';
 import { createApp, startSchedulers } from './app.ts';
 import { openAsOnlyServer } from './start.ts';
 import { VERSION } from './version.ts';
@@ -54,6 +54,8 @@ const banner = (scheme: string, extra = '') =>
 if (config.production && config.deployment.inferred) {
   console.warn('VANTAGE_DEPLOYMENT_PROFILE is not set, so this production start runs as legacy-public, the pre-MCEN public site. Set it to mcen for an MCEN deployment, or to legacy-public to keep this one and silence this warning. See docs/deploy-mcen.md.');
 }
+const unusedClient = unusedOidcClient(config.oidc);
+if (unusedClient) console.warn(unusedClient);
 
 const server = config.cac.mode === 'direct'
   ? createHttpsServer(tlsOptions(), app)

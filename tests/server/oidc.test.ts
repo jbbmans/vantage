@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
+import { loadConfig, unusedOidcClient } from '../../server/config.ts';
 import { resetOidcCache, PENDING_PER_BROWSER } from '../../server/auth/oidc.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
 
@@ -337,6 +338,20 @@ test('misconfiguration is refused at start', async () => {
   await assert.rejects(startApp({ VANTAGE_OIDC_ISSUER: 'https://login.example.com' }), /VANTAGE_OIDC_CLIENT_ID/);
   await assert.rejects(startApp({ VANTAGE_OIDC_ISSUER: 'http://idp.example.com', VANTAGE_OIDC_CLIENT_ID: 'x' }), /https/);
   await assert.rejects(startApp({ VANTAGE_OIDC_ISSUER: 'https://login.example.com', VANTAGE_OIDC_CLIENT_ID: 'x', VANTAGE_OIDC_LINK: 'edipi' }), /EDIPI_CLAIM/);
+});
+
+test('provider-only sign-in without a complete provider stops the start and says how to turn it off; a client ID alone is only said in the log', async () => {
+  // It used to start with the restriction dropped, and passwords accepted.
+  for (const half of [{}, { VANTAGE_OIDC_CLIENT_ID: 'x' }, { VANTAGE_OIDC_ISSUER: 'https://login.example.com' }] as Array<Record<string, string>>) {
+    const settings = { NODE_ENV: 'development', VANTAGE_OIDC_EXCLUSIVE: 'true', ...half };
+    assert.throws(() => loadConfig(settings), (e: Error) => ['VANTAGE_OIDC_ISSUER', 'VANTAGE_OIDC_CLIENT_ID', 'VANTAGE_OIDC_EXCLUSIVE=false'].every((name) => e.message.includes(name)), JSON.stringify(half));
+  }
+  const whole = loadConfig({ NODE_ENV: 'development', VANTAGE_OIDC_EXCLUSIVE: 'true', VANTAGE_OIDC_ISSUER: 'https://login.example.com', VANTAGE_OIDC_CLIENT_ID: 'x' }).oidc;
+  assert.deepEqual([whole.exclusive, unusedOidcClient(whole)], [true, null]);
+  const leftover = loadConfig({ NODE_ENV: 'development', VANTAGE_OIDC_EXCLUSIVE: 'false', VANTAGE_OIDC_CLIENT_ID: 'x' }).oidc;
+  assert.equal(leftover.enabled, false);
+  assert.match(unusedOidcClient(leftover)!, /^VANTAGE_OIDC_CLIENT_ID is set but VANTAGE_OIDC_ISSUER is not/);
+  assert.equal(unusedOidcClient(loadConfig({ NODE_ENV: 'development' }).oidc), null, 'nothing to say where neither is set');
 });
 
 // C03: an organization sign-in finishes only in the browser, and on the face, that began it (ADR-0035)

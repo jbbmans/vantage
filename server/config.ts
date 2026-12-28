@@ -163,6 +163,12 @@ function readOidcConfig(env: NodeJS.ProcessEnv, production: boolean, test: boole
   const issuer = (env.VANTAGE_OIDC_ISSUER || '').trim();
   const clientId = (env.VANTAGE_OIDC_CLIENT_ID || '').trim();
   const enabled = Boolean(issuer && clientId);
+  // Provider-only sign-in with half a provider would start with the restriction dropped and passwords accepted.
+  const exclusive = envBool(env, 'VANTAGE_OIDC_EXCLUSIVE', false);
+  if (exclusive && !enabled) {
+    const missing = [issuer ? '' : 'VANTAGE_OIDC_ISSUER', clientId ? '' : 'VANTAGE_OIDC_CLIENT_ID'].filter(Boolean);
+    throw new Error(`VANTAGE_OIDC_EXCLUSIVE=true makes the organization's provider the only way in, but ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set. Set both VANTAGE_OIDC_ISSUER and VANTAGE_OIDC_CLIENT_ID, or turn the restriction off with VANTAGE_OIDC_EXCLUSIVE=false.`);
+  }
   if (issuer && !clientId) throw new Error('VANTAGE_OIDC_ISSUER is set but VANTAGE_OIDC_CLIENT_ID is not.');
   if (enabled && !/^https:\/\//.test(issuer) && !(test && /^http:\/\/127\.0\.0\.1:/.test(issuer))) throw new Error('VANTAGE_OIDC_ISSUER must be an https:// address.');
   const linkBy = (env.VANTAGE_OIDC_LINK || 'email').trim().toLowerCase();
@@ -180,8 +186,13 @@ function readOidcConfig(env: NodeJS.ProcessEnv, production: boolean, test: boole
     edipiClaim,
     trustProviderEmail: envBool(env, 'VANTAGE_OIDC_TRUST_EMAIL', microsoft),
     autoProvisionFromRoster: envBool(env, 'VANTAGE_OIDC_AUTO_PROVISION', false),
-    exclusive: enabled && envBool(env, 'VANTAGE_OIDC_EXCLUSIVE', false),
+    exclusive,
   };
+}
+
+/** What the start log says of a client ID left without its issuer, which leaves organization sign-in off, or null. */
+export function unusedOidcClient(oidc: OidcConfig): string | null {
+  return oidc.clientId && !oidc.issuer ? 'VANTAGE_OIDC_CLIENT_ID is set but VANTAGE_OIDC_ISSUER is not, so organization sign-in is off. Set VANTAGE_OIDC_ISSUER to turn it on, or remove VANTAGE_OIDC_CLIENT_ID.' : null;
 }
 
 export interface SecurityConfig {

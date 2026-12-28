@@ -142,7 +142,7 @@ password and MFA), and is sent back already signed in. Vantage never sees their 
 | `VANTAGE_OIDC_EDIPI_CLAIM` | The claim that carries the EDIPI. Required with `VANTAGE_OIDC_LINK=edipi`. |
 | `VANTAGE_OIDC_TRUST_EMAIL` | Treat the provider's address as verified even without `email_verified`. On by default for Entra ID, whose tenant controls its users' addresses. |
 | `VANTAGE_OIDC_AUTO_PROVISION` | Create the account on first sign-in for someone the personnel roster lists as active (needs the EDIPI claim). |
-| `VANTAGE_OIDC_EXCLUSIVE` | Turn every other way in off: password sign-in, self-registration, password resets, account creation from an invitation, passkey sign-in and the password step-up. A sensitive change is confirmed through the provider, which is asked to authenticate the person again (`max_age=0`). A linked CAC still confirms where cards are enabled. |
+| `VANTAGE_OIDC_EXCLUSIVE` | Turn every other way in off: password sign-in, self-registration, password resets, account creation from an invitation, passkey sign-in and the password step-up. A sensitive change is confirmed through the provider, which is asked to authenticate the person again (`max_age=0`). A linked CAC still confirms where cards are enabled. Needs `VANTAGE_OIDC_ISSUER` and `VANTAGE_OIDC_CLIENT_ID`: with either missing the start is refused, so the restriction is never dropped without a word. |
 
 Register these redirect URIs with the provider, one for each face that people sign in on:
 `https://<app host>/api/auth/oidc/callback` and, for each console with a host of its own,
