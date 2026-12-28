@@ -23,12 +23,12 @@ export const recordRouter = Router();
 recordRouter.use(requireAuth);
 
 recordRouter.get('/summary', wrap((req, res) => {
-  res.json(recordSummary(req.ctx, req.user, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
+  res.json(recordSummary(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
 }));
 
 recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: proceduresPracticed(req.ctx, req.user.id) } satisfies RecordPractice)));
 
-recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user))));
+recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req)))));
 
 const contributionsSchema = z.object({ offset: z.coerce.number().int().min(0).max(10_000_000).default(0) });
 

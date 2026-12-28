@@ -278,7 +278,7 @@ test('the workload reads the open documents alone, however many the unit has clo
     db.prepare = ((sql: string) => {
       const statement = prepare.call(db, sql);
       if (!/FROM work_items w LEFT JOIN projects/.test(sql)) return statement;
-      return { all: (units: string) => { const got = statement.all(units); rows += got.length; return got; } };
+      return { all: (...args: unknown[]) => { const got = Reflect.apply(statement.all, statement, args) as unknown[]; rows += got.length; return got; } };
     }) as typeof db.prepare;
     try {
       const res = await get(op.token, '/api/work/workload?unit_id=ARCHIVE');

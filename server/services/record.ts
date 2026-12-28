@@ -3,6 +3,7 @@ import { documentName, documentNumber } from '../../shared/documentName.ts';
 import { roundMoney } from '../../shared/money.ts';
 import type { Scope } from '../authz/scope.ts';
 import { can, PERMISSIONS, membersAcross } from '../authz/scope.ts';
+import { readableClause } from '../authz/records.ts';
 import { readableSubtree } from './dashboard.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
@@ -132,18 +133,25 @@ export function caseworkFor(ctx: AppContext, userId: string, w: Window, unitId: 
 
 type ItemRow = WorkItemRow & { project_name?: string | null };
 
+/** The project a document is filed under, named only to someone who may read the project, as the queue names it. Its parameters come before the statement's own. */
+function projectNamed(ctx: AppContext, user: SessionUser, scope: Scope) {
+  const project = readableClause(ctx, scope, user.id, 'p', { memberReadable: true });
+  return { join: `LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL AND ${project.clause}`, params: project.params };
+}
+
 /** The open documents a person holds, soonest due first. */
-function heldBy(ctx: AppContext, user: SessionUser): ItemRow[] {
+function heldBy(ctx: AppContext, user: SessionUser, scope: Scope): ItemRow[] {
+  const project = projectNamed(ctx, user, scope);
   return ctx.db.prepare(
-    `SELECT w.*, p.name AS project_name FROM work_items w LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
+    `SELECT w.*, p.name AS project_name FROM work_items w ${project.join}
       WHERE w.claimed_by = ? AND w.deleted_at IS NULL AND COALESCE(w.stage, '') NOT IN ${OPEN} AND w.state NOT IN ${OPEN}
         -- A shared row counts as held only while its holder is still in the unit.
         AND (w.visibility <> 'unit' OR w.unit_id IS NULL OR EXISTS (SELECT 1 FROM unit_members m WHERE m.user_id = w.claimed_by AND m.unit_id = w.unit_id))
       ORDER BY (w.due_date IS NULL), w.due_date, w.claimed_at`
-  ).all(user.id) as ItemRow[];
+  ).all(...project.params, user.id) as ItemRow[];
 }
 
-export const assignedWork = (ctx: AppContext, user: SessionUser): AssignedItem[] => summarizeItems(ctx, heldBy(ctx, user));
+export const assignedWork = (ctx: AppContext, user: SessionUser, scope: Scope): AssignedItem[] => summarizeItems(ctx, heldBy(ctx, user, scope));
 
 /** Each document with the step it waits on. The entries behind the steps are read once for the whole list. */
 function summarizeItems(ctx: AppContext, rows: ItemRow[]): AssignedItem[] {
@@ -172,8 +180,8 @@ function summarizeItem(row: ItemRow, events: EventRow[]): AssignedItem {
   };
 }
 
-export function recordSummary(ctx: AppContext, user: SessionUser, w: RecordWindow): RecordSummary {
-  const assigned = heldBy(ctx, user).map(stageOf);
+export function recordSummary(ctx: AppContext, user: SessionUser, scope: Scope, w: RecordWindow): RecordSummary {
+  const assigned = heldBy(ctx, user, scope).map(stageOf);
   const personal = (table: string, col: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND ${col} BETWEEN ? AND ?`).get(user.id, w.from, w.to) as { n: number }).n;
   // Every draft of theirs, wherever it is kept (ADR-0030): the Drafts page lists the same.
   const drafts = draftCount(ctx, user.id);
@@ -290,12 +298,13 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
   const units = JSON.stringify(unitIds);
   const [lo, hi] = bounds(ctx.config.timezone, w);
   const today = zonedDay(w.timezone || ctx.config.timezone);
+  const project = projectNamed(ctx, user, scope);
   const items = ctx.db.prepare(
-    `SELECT w.*, p.name AS project_name FROM work_items w LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
+    `SELECT w.*, p.name AS project_name FROM work_items w ${project.join}
       WHERE w.unit_id IN ${LISTED} AND w.visibility = 'unit' AND w.deleted_at IS NULL
         -- Closed work is left where it is: a unit closes more every year, and nothing below reads it.
         AND w.state IN ('open','in_progress','waiting')`
-  ).all(units) as ItemRow[];
+  ).all(...project.params, units) as ItemRow[];
   const open = items.filter((i) => !['resolved', 'not_applicable'].includes(stageOf(i)));
   const ageDays = (i: ItemRow) => Math.floor((Date.now() - Date.parse(i.created_at)) / 86_400_000);
   const waitingHours = (i: ItemRow) => (i.waiting_since ? Math.max(0, (Date.now() - Date.parse(i.waiting_since)) / 3_600_000) : 0);
