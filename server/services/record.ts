@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { draftCount } from './drafts.ts';
-import { RESEARCH_KINDS, describeEvent, humanKey, type Stage } from '../../shared/caseModel.ts';
+import { NOT_CONTRIBUTION_KINDS, RESEARCH_KINDS, describeEvent, humanKey, type Stage } from '../../shared/caseModel.ts';
 import { PROCEDURES, progress, stepObject, actedOn, midSentence } from '../../shared/procedures.ts';
 import { capitalize } from '../../shared/metrics.ts';
 import { CONTRIBUTION_DEFINITIONS, WORKLOAD_LIMITATIONS } from '../../shared/record.ts';
@@ -27,6 +27,7 @@ import type { careerStepSchema } from '../../shared/recordSchemas.ts';
 import type { z } from 'zod';
 
 const RESEARCH = RESEARCH_KINDS.map((k) => `'${k}'`).join(',');
+const BOOKKEEPING = NOT_CONTRIBUTION_KINDS.map((k) => `'${k}'`).join(',');
 const OPEN = "('resolved','not_applicable')";
 
 /** A run of local days, and the timezone whose days they are. */
@@ -190,11 +191,10 @@ export function recordSummary(ctx: AppContext, user: SessionUser, w: RecordWindo
   };
 }
 
-const BOOKKEEPING = "('claimed','released','assigned','claim_expired','created','procedure_applied','stage_changed','waiting_started','waiting_ended','handed_off')";
-
 /**
  * The procedures a person has actually worked, from the case histories: how many cases they acted on, and how many
- * of those reached a verified outcome. Evidence of what they can do, which belongs to them and not to the tool.
+ * of those reached a verified outcome. Evidence of what they can do, which belongs to them and not to the tool. Passing
+ * a document on is listed among their contributions, but is not working the procedure.
  */
 export function proceduresPracticed(ctx: AppContext, userId: string): ProcedurePracticed[] {
   const verified = CURRENT_VERIFIED.replace(/\be\./g, 'v.');
@@ -202,7 +202,7 @@ export function proceduresPracticed(ctx: AppContext, userId: string): ProcedureP
     `SELECT w.procedure_key AS key, COUNT(DISTINCT w.id) AS worked, MAX(e.occurred_at) AS last,
             COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM work_events v WHERE v.work_item_id = w.id AND ${verified}) THEN w.id END) AS verified
        FROM work_events e JOIN work_items w ON w.id = e.work_item_id
-      WHERE e.actor_id = ? AND e.kind NOT IN ${BOOKKEEPING} AND w.procedure_key IS NOT NULL AND w.deleted_at IS NULL
+      WHERE e.actor_id = ? AND e.kind NOT IN (${BOOKKEEPING},'handed_off') AND w.procedure_key IS NOT NULL AND w.deleted_at IS NULL
       GROUP BY w.procedure_key ORDER BY worked DESC, last DESC`
   ).all(userId) as Array<{ key: string; worked: number; verified: number; last: string }>;
   return rows.filter((r) => PROCEDURES[r.key]).map((r) => ({ ...r, title: PROCEDURES[r.key].title, short: PROCEDURES[r.key].short }));
@@ -212,7 +212,7 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
   const [lo, hi] = bounds(ctx.config.timezone, w);
   const events = ctx.db.prepare(
     `SELECT e.* FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ?
-       AND e.kind NOT IN ('claimed','released','assigned','claim_expired','created','procedure_applied','stage_changed','waiting_started','waiting_ended')
+       AND e.kind NOT IN (${BOOKKEEPING})
      ORDER BY e.occurred_at DESC, e.created_at DESC LIMIT 2000`
   ).all(user.id, lo, hi) as Array<{ id: string; work_item_id: string; kind: string; step: string | null; body: string; occurred_at: string; subject_id: string | null; supersedes_id: string | null }>;
   const byItem = new Map<string, typeof events>();
@@ -379,7 +379,7 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   if (!facts.length) {
     throw conflict('There is nothing of yours on this document to draft from yet. Holding or moving work is not a contribution; record research, a decision, a submission or a verification first.', 'nothing_to_draft');
   }
-  const others = [...new Set(events.filter((e) => e.actor_id && e.actor_id !== user.id && !NOT_CONTRIBUTION.has(e.kind)).map((e) => e.actor_id!))];
+  const others = [...new Set(events.filter((e) => e.actor_id && e.actor_id !== user.id && !NOT_CONTRIBUTION_KINDS.includes(e.kind as never)).map((e) => e.actor_id!))];
   const names = others.length
     ? (ctx.db.prepare(`SELECT u.first_name, u.last_name, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (${others.map(() => '?').join(',')})`).all(...others) as Array<{ first_name: string; last_name: string; abbr: string | null }>)
       .map((p) => [p.abbr, p.first_name, p.last_name].filter(Boolean).join(' '))
@@ -395,8 +395,6 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   ).run(id, user.id, itemId, title, JSON.stringify(facts.slice(0, 40)), wording, at, at);
   return { ...draftRow(ctx, user.id, id), collaborators: names };
 }
-
-const NOT_CONTRIBUTION = new Set(['claimed', 'released', 'assigned', 'claim_expired', 'created', 'procedure_applied', 'source_revised', 'stage_changed', 'waiting_started', 'waiting_ended', 'reopened']);
 
 function factsFor(item: ItemRow, events: ReturnType<typeof eventsFor>, userId: string, timezone: string): Fact[] {
   const superseded = new Set(events.map((e) => e.supersedes_id).filter(Boolean));

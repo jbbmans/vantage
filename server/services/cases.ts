@@ -8,7 +8,7 @@ import { audit } from './audit.ts';
 import { notify, retractNotice } from './notifications.ts';
 import { closeRequests, openReviewRequesters, reopenRequests, whoActs } from './comments.ts';
 import { sealEvent, caseIntegrity } from './caseSeal.ts';
-import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
+import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, NOT_CONTRIBUTION_KINDS, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
 import { entrySchema, stageChangeSchema, handoffSchema, type EntryInput } from '../../shared/caseSchemas.ts';
 import {
   pinnedProcedure, procedureFor, progress, latestFundsCheck, latestVerification, observationCents, stepApplies, isVerified, resolutionMet, resolutionChecks,
@@ -205,7 +205,7 @@ function contributorsFromEvents(events: EventRow[], caseEvents: CaseEvent[], peo
     if (verified.has(e.id)) c.verified += 1;
     if (e.kind === 'handed_off') c.handoffs += 1;
     if (e.kind === 'resolved') c.resolved += 1;
-    if (!['claimed', 'released', 'assigned', 'claim_expired', 'created', 'procedure_applied', 'source_revised', 'stage_changed', 'waiting_started', 'waiting_ended', 'reopened'].includes(e.kind)) c.actions += 1;
+    if (!NOT_CONTRIBUTION_KINDS.includes(e.kind as never)) c.actions += 1;
     if (e.occurred_at < c.first_at) c.first_at = e.occurred_at;
     if (e.occurred_at > c.last_at) c.last_at = e.occurred_at;
     by.set(e.actor_id, c);

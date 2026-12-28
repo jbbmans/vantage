@@ -209,3 +209,36 @@ test('the Record refuses a window that does not parse', async () => {
   assert.equal((await get(avery.token, '/api/record/summary?from=2026-09-30&to=2026-09-01')).status, 400);
   assert.equal((await get(avery.token, '/api/record/summary?from=yesterday')).status, 400);
 });
+
+test('importing a sheet again credits nothing on the documents it changed to whoever imported it', async () => {
+  const sheet = async (token: string, amount: string) => {
+    const source = await app.call('POST', '/api/work/sources', { token, raw: Buffer.from(`Document Number,Condition,UMT Amount\r\nSYN-RE-1,UMT open,${amount}\r\n`), headers: { 'content-type': 'text/csv', 'x-filename': 'umt.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
+    assert.equal(source.status, 201, JSON.stringify(source.body));
+    const done = await post(token, '/api/work/imports', {
+      source_file_id: source.body.id, sheet_name: '', header_row: 1, key_columns: ['Document Number'],
+      mapping: { 'Document Number': 'reference', Condition: 'title', 'UMT Amount': 'amount' }, unit_id: 'G8', visibility: 'unit',
+    });
+    assert.equal(done.status, 201, JSON.stringify(done.body));
+  };
+  await sheet(op.token, '100.00');
+  const { id } = app.ctx.db.prepare("SELECT id FROM work_items WHERE reference = 'SYN-RE-1'").get() as { id: string };
+  await post(op.token, `/api/work/items/${id}/procedure`, { key: UMT_2WAY.key });
+  await post(avery.token, `/api/work/items/${id}/claim`);
+  assert.equal((await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'finding', text: 'The award line is short.' })).status, 201);
+  assert.equal((await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report line cleared' })).status, 201);
+  // The leader's only act on the document is passing it on, which stays theirs to see.
+  assert.equal((await post(op.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: 'Please check the total.' })).status, 200);
+
+  const practiced = async (token: string) => (await get(token, '/api/record/practice')).body.procedures.find((p: any) => p.key === UMT_2WAY.key);
+  const listed = async (token: string) => (await get(token, '/api/record/contributions')).body.find((h: any) => h.item.id === id);
+  const before = [await practiced(avery.token), await listed(avery.token)];
+  await sheet(nco.token, '140.00');
+  const revised = app.ctx.db.prepare("SELECT actor_id FROM work_events WHERE work_item_id = ? AND kind = 'source_revised'").all(id) as Array<{ actor_id: string }>;
+  assert.deepEqual(revised.map((e) => e.actor_id), [nco.id], 'the import changed the document');
+
+  assert.equal(await practiced(nco.token), undefined, 'whoever imported the sheet has not worked the procedure');
+  assert.equal(await listed(nco.token), undefined, 'and has no contribution on the document');
+  assert.deepEqual([await practiced(avery.token), await listed(avery.token)], before, 'the person who did the work has what they had');
+  assert.ok(await listed(op.token), 'a hand-off is still listed for whoever made it');
+  assert.equal(await practiced(op.token), undefined, 'and is not practice');
+});
