@@ -148,7 +148,8 @@ one a word processor inserts) is refused.
 4. End the dual hat (ADR-0010). Platform authority should not come with a command's records:
    1. In the Unit Manager console (**People → Grant a role**), make the command's designated person a
       Lead Unit Manager. Add them to a unit first if they are not a member.
-   2. Transfer the top unit's leadership to the command's leader (**Units**, or Team in the app).
+   2. Transfer the top unit's leadership to the command's leader (**Units and teams** there, or
+      **Administration → Units** in the app).
    3. Remove your own Lead Unit Manager role (**People**). Giving up authority needs nobody else; the
       instance keeps the Lead Unit Manager you named.
 

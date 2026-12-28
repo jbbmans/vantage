@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 // The menu is the information architecture (ADR-0016): every surface reads it, so its invariants are the IA's.
 // It is the web app's file, typed by tsconfig.web.json and its '@/' paths; node runs it as it is, so it is loaded by a
@@ -155,6 +155,14 @@ test('a place the README and the product documents send a reader to is in the me
       assert.ok(GROUPS.find((g) => g.label === group)?.pages.some((p) => p.label.startsWith(page)), `${path}: ${place}`);
     }
   }
+});
+
+test('no guide sends a reader to Team, a group the menu no longer has', () => {
+  // The guides directly under docs/, and the README. The decision records below them keep the words of their day.
+  const guides = ['README.md', ...readdirSync(new URL('../../docs/', import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)];
+  assert.ok(guides.length > 5, guides.join(', '));
+  assert.ok(!GROUPS.some((g) => g.label === 'Team'));
+  for (const path of guides) assert.doesNotMatch(prose(path), /\bTeam(?: →|\*{0,2} in the app\b)/, path);
 });
 
 test('every old address still lands on a page in the menu, with its query kept', () => {
