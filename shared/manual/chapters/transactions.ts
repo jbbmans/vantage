@@ -67,7 +67,7 @@ export const TRANSACTIONS: ManualChapter = {
           result: 'The message **View saved.** appears. The view is listed under **Saved views** at the top of the queue.',
           mistakes: ['Saving a view with a search for one document. Save filters you will use again; search for single documents.'],
           troubleshooting: [
-            { problem: 'The saved view shows different documents from before.', fix: 'A view keeps the filters, not the cases: it lists what matches them today.' },
+            { problem: 'The saved view shows different documents from before.', fix: 'A view keeps the filters, not the documents: it lists what matches them today.' },
           ],
           permissions: 'Everyone who can open the queue.',
         },
@@ -132,7 +132,7 @@ export const TRANSACTIONS: ManualChapter = {
             { text: 'To keep the step on your own record too, tick **Also add this to my own record**.' },
             { text: 'If the step finishes the work, tick **This closes it out**. Then select **Record it**.' },
           ],
-          result: 'The message **Recorded.** appears, or **Recorded, and added to your own record.** The step is in the case’s history for good, and **Next step** moves on with the cursor in its first box.',
+          result: 'The message **Recorded.** appears, or **Recorded, and added to your own record.** The step is in the document’s history for good, and **Next step** moves on with the cursor in its first box.',
           mistakes: [
             'Recording a funds check as if it obligated funds. A passed funds check does not obligate funds.',
             'Closing a document before the correction is verified in the system. Record the verification first.',

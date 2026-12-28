@@ -103,7 +103,7 @@ export const DIAGNOSIS: ManualChapter = {
       title: 'Bringing work in from a spreadsheet',
       paragraphs: [
         '**Import work** on **Work → Queue** brings the spreadsheet a unit works from into the queue as documents. Vantage reads workbooks and delimited text, and keeps the file exactly as uploaded. It reads the file and never runs it: macros are never run, formulas are read as the value the spreadsheet saved, and links to other files are not followed. You see exactly what would happen before anything is written.',
-        'Importing the same file again, for the same unit, creates no duplicate cases: each row is matched by the column you chose to identify it. Vantage refuses a row whose identifier a spreadsheet stored in scientific notation, made too long to hold exactly, or replaced with an error, and says which rows and why.',
+        'Importing the same file again, for the same unit, creates no duplicate documents: each row is matched by the column you chose to identify it. Vantage refuses a row whose identifier a spreadsheet stored in scientific notation, made too long to hold exactly, or replaced with an error, and says which rows and why.',
       ],
       screen: 'import-work',
       workflows: [

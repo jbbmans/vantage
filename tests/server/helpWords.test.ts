@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MANUAL, textsOf, wordsOf } from '../../shared/manual/index.ts';
+
+// Help and the manual send a reader to a place by its name, so the name has to be the one on the screen. A page renamed
+// in the menu leaves the old name behind in prose, where nothing else looks for it. The menu, Settings and Help are the
+// web app's files, loaded by a path the type check does not follow.
+interface NavGroup { label: string; pages: Array<{ label: string }> }
+const NAV = '../../src/config/nav.ts';
+const SETTINGS = '../../src/config/settingsSections.ts';
+const ANSWERS = '../../src/config/help.ts';
+const { GROUPS } = await import(NAV) as { GROUPS: NavGroup[] };
+const { SETTINGS_SECTIONS } = await import(SETTINGS) as { SETTINGS_SECTIONS: Array<{ label: string }> };
+const { ALL_ANSWERS } = await import(ANSWERS) as { ALL_ANSWERS: Array<{ id: string; q: string; a: string[] }> };
+
+test('Help sends nobody to a page by a name the menu no longer has', () => {
+  // The words people still type to find an answer (its `also` list) may keep an old name; what they read may not.
+  const retired = /\bOn (?:Statistics|Packages|Team)\b|\bReport Studio\b/;
+  for (const { id, q, a } of ALL_ANSWERS) for (const text of [q, ...a]) assert.doesNotMatch(text, retired, id);
+});
+
+test('a page Help names under a group of the menu, or under Settings, is there', () => {
+  const places = [...GROUPS.map((g) => ({ label: g.label, pages: g.pages.map((p) => p.label) })), { label: 'Settings', pages: SETTINGS_SECTIONS.map((s) => s.label) }];
+  let named = 0;
+  for (const { id, a } of ALL_ANSWERS) for (const text of a) for (const { label, pages } of places) {
+    for (const after of text.split(`${label} → `).slice(1)) {
+      assert.ok(pages.some((p) => after.startsWith(p)), `${id}: "${after.slice(0, 40)}" is under ${label}`);
+      named += 1;
+    }
+  }
+  assert.ok(named > 0);
+});
+
+test('Help and the manual call a document a document, as the screens do', () => {
+  const old = /(?<!\bin which )\bcases?\b/i;
+  for (const { id, q, a } of ALL_ANSWERS) for (const text of [q, ...a]) assert.doesNotMatch(text, old, id);
+  for (const c of MANUAL) for (const text of textsOf(c)) assert.doesNotMatch(wordsOf(text), old, c.id);
+});

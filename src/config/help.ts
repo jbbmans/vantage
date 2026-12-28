@@ -239,7 +239,7 @@ export const HELP: HelpSection[] = [
         id: 'report-kinds',
         q: 'What can Vantage produce?',
         a: [
-          'On Analysis, a narrative written to the character limit, a bullet package, a period-over-period comparison and a full analysis, all built from the same entries, with an analysis PDF. On Statistics, your record month by month, with duty, training and counseling beside it. On Packages, an evaluation package written against the records it cites, saved as revisions. In the Report library, reports about you, a Marine or a unit, to print or take as a file.',
+          'On Analysis, a narrative written to the character limit, a bullet package, a period-over-period comparison and a full analysis, all built from the same entries, with an analysis PDF. There too, under By month, your record month by month, with duty, training and counseling beside it. On Write a JEPES or FITREP report, a report written against the records it cites, saved as revisions. In the Report library, reports about you, a Marine or a unit, to print or take as a file.',
           'The CSV export round-trips back into import, so a report is never a dead end.',
         ],
         also: ['jepes', 'fitrep', 'pdf', 'narrative', 'bullets'],
@@ -317,7 +317,7 @@ export const HELP: HelpSection[] = [
         q: 'Can I choose my own dates?',
         a: [
           'Yes. On Records, Analysis, the Report library, Duty, Today and the Timeline, open Period and choose Custom dates, then set From and To. The page uses the two days as soon as both are set (the Report library when you run the report), and its exports, PDFs and Print or file use them too.',
-          'The Unit dashboard and Workload have Custom dates under Window, and Your record under Reporting window. On the Unit dashboard, Export unit data offers These dates or Every date. In Report Studio, a new report’s Period has Custom dates too, and the report covers exactly those days.',
+          'The Unit dashboard and Workload have Custom dates under Window, and Your record under Reporting window. On the Unit dashboard, Export unit data offers These dates or Every date. On Write a JEPES or FITREP report, a new report’s Period has Custom dates too, and the report covers exactly those days.',
           'A range runs from the first day to the last, both counted, and can be up to 731 days. If the last day is before the first, the field says so when you leave it, and the page keeps the range it had.',
           'The dates are in the page’s address, so a bookmark or a link you send opens on the same days. On Records, Analysis and Today a period such as Last 90 days is remembered as your choice; custom dates are not, so those pages open on your usual period next time.',
         ],
@@ -375,7 +375,7 @@ export const HELP: HelpSection[] = [
         id: 'team-message',
         q: 'How do I message my unit, and send files with it?',
         a: [
-          'On Team, Email the team writes to everyone in the unit you are viewing and every team beneath it, up to 300 Marines. Each gets it in Vantage, with a notice that opens it, and those with an address on file also get their own copy by email. Replies go to you.',
+          'Open Personnel → Roster, or another Personnel page, and choose Email the team. It writes to everyone in the unit you are viewing and every team beneath it, up to 300 Marines. Each gets it in Vantage, with a notice that opens it, and those with an address on file also get their own copy by email. Replies go to you.',
           'Vantage keeps the message 180 days on a page of its own. Only you and the Marines it went to can open it, while you are members of the Unit Instance.',
           'Add up to five files, 10 MB together by default: PDF, JPEG, PNG, TXT or CSV. They go only once the malware scanner finds each one clean, every address on the message is on your deployment’s allowed domains, and the mail relay takes a TLS connection. If any of that fails, nothing is sent, and the dialog says why; send the message without its files, or fix what it names.',
           'Files that go by email cannot be called back. You confirm that before Send, and each file is recorded by name, size and SHA-256 with whom it went to.',
