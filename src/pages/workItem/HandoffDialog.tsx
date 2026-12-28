@@ -15,6 +15,8 @@ export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, 
   const to = candidates.data?.some((p) => p.id === picked) ? picked : '';
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // Not the same as nobody being able to take it, so it is said, and tried again from here.
+  const unread = candidates.isError && !candidates.data;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={assigning ? 'Assign this' : 'Hand this off'} description={assigning ? 'Nobody holds this yet. The history records who assigned it, to whom, and what you said.' : 'Your entries stay yours. The history records who passed it, to whom, and what you said.'} size="sm"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to} onClick={async () => {
@@ -25,9 +27,15 @@ export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, 
       }}><Users className="h-4 w-4" />{assigning ? 'Assign' : 'Hand off'}</Button></>}>
       <div className="space-y-3">
         <Field label="To">
-          <Select value={to} onValueChange={setTo} placeholder={candidates.isPending ? 'Loading…' : candidates.data?.length === 0 ? 'Nobody else can pick this up' : 'Choose a teammate'}
+          <Select value={to} onValueChange={setTo} disabled={unread} placeholder={candidates.isPending ? 'Loading…' : candidates.data?.length === 0 ? 'Nobody else can pick this up' : 'Choose a teammate'}
             options={(candidates.data || []).map((p) => ({ value: p.id, label: [p.rank, p.name].filter(Boolean).join(' ') }))} />
         </Field>
+        {unread && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="min-w-0 flex-1 text-sm text-bad">{api.errorText(candidates.error)}</p>
+            <Button size="sm" onClick={() => void candidates.refetch()}>Try again</Button>
+          </div>
+        )}
         <Field label="What they need to know" hint="optional"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Award and invoices recorded. Funding decision next." /></Field>
       </div>
     </Dialog>

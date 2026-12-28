@@ -62,6 +62,26 @@ test('a leader assigns work nobody holds, with a note, from the item itself', as
   await expect(page.getByRole('button', { name: 'Hand off' })).toBeVisible();
 });
 
+test('Assign says when the people it offers could not be loaded, and tries again', async ({ page, browser }) => {
+  const last = `Okafor${unique('')}`;
+  await enrolledMarine(page, browser, last);
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: `Chase the receipt ${unique('')}` } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const item = await made.json();
+  await page.route('**/handoff-candidates', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The list of people is not available.' }) }));
+
+  await page.goto(`/work/items/${item.id}`);
+  await page.getByRole('button', { name: 'Assign' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Assign this' });
+  await expect(dialog.getByRole('alert')).toContainText('The list of people is not available.');
+  await expect(dialog.getByRole('combobox')).toBeDisabled();
+  await page.unroute('**/handoff-candidates');
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('combobox').click();
+  await expect(page.getByRole('option', { name: new RegExp(last) })).toBeVisible();
+});
+
 test('a saved queue view can be deleted, and applying one fills in its search', async ({ page }) => {
   const name = unique('Endorsements ');
   await page.goto('/work/queue');
