@@ -451,6 +451,9 @@ test('an owner can redefine the money metric, value types, and categories; forms
   assert.equal(noHeadline.status, 400);
   const dupKeys = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { metrics: { ...custom, value_types: [{ key: 'a', label: 'A', summable: true }, { key: 'a', label: 'B', summable: true }] } } });
   assert.equal(dupKeys.status, 400);
+  const longWords = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { metrics: { ...custom, value_types: [{ key: 'a', label: 'A'.repeat(41), verb: 'a'.repeat(41), summable: true }] } } });
+  assert.equal(longWords.status, 400);
+  assert.equal(longWords.body.error.match(/Keep it to 40 characters\./g)?.length, 2, `each box says its limit in words: ${longWords.body.error}`);
 
   // Settings survive a restart of the runtime.
   const { loadRuntime } = await import('../../server/app.ts');

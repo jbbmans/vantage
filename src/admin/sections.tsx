@@ -86,8 +86,8 @@ export function MetricsSettings() {
           {form.value_types.map((t, i) => (
             <li key={i} className="rounded-md border border-line p-2">
               <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-                <Field label="Label"><Input aria-label={`Value type ${i + 1} label`} value={t.label} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, label: e.target.value, key: t.key || slug(e.target.value) }; update({ value_types: v }); }} placeholder="Reconciled" /></Field>
-                <Field label="Verb" hint="in bullets"><Input aria-label={`Value type ${i + 1} verb`} value={t.verb} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, verb: e.target.value }; update({ value_types: v }); }} placeholder="reconciled" /></Field>
+                <Field label="Label"><Input aria-label={`Value type ${i + 1} label`} value={t.label} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, label: e.target.value, key: t.key || slug(e.target.value) }; update({ value_types: v }); }} placeholder="Reconciled" maxLength={40} /></Field>
+                <Field label="Verb" hint="in bullets"><Input aria-label={`Value type ${i + 1} verb`} value={t.verb} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, verb: e.target.value }; update({ value_types: v }); }} placeholder="reconciled" maxLength={40} /></Field>
                 <button type="button" className="mb-2 text-xs text-ink-3 hover:text-bad" onClick={() => update({ value_types: form.value_types.filter((_, j) => j !== i) })} aria-label={`Remove value type ${t.label || i + 1}`} disabled={form.value_types.length <= 1}>Remove</button>
               </div>
               <Input aria-label={`Value type ${i + 1} definition`} className="mt-2" value={t.definition} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, definition: e.target.value }; update({ value_types: v }); }} placeholder="What counts as this type" maxLength={200} />
