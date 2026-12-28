@@ -175,3 +175,77 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await context.close();
   expect(errors).toEqual([]);
 });
+
+test('finding a course in a catalog asks once typing pauses, and one catalog never shows under another', async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('FND').toUpperCase();
+  const name = `Catalog search ${tag}`;
+  await page.goto('/admin/courses');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: 'Register a source' }).click();
+  const register = page.getByRole('dialog', { name: 'Register an approved course source' });
+  for (const [field, value] of [['Source', name], ['Published by', 'TECOM'], ['Approval', `G-8 memo 1500 (${tag})`], ['Approved by', 'Comptroller, G-8']] as const) await register.getByRole('textbox', { name: new RegExp(`^${field}`) }).fill(value);
+  await register.getByLabel(/^Approved on/).fill(day(30));
+  await register.getByRole('button', { name: 'Register it' }).click();
+  await confirmSudoIfAsked(page);
+  const card = page.getByRole('article', { name });
+  const waiting = card.getByRole('region', { name: 'Catalog waiting to be applied' });
+  // One catalog in use and a later one waiting, each with a course the other does not list.
+  const read = async (courses: string[], asOf: string) => {
+    await card.getByRole('button', { name: 'Load its catalog' }).click();
+    const load = page.getByRole('dialog', { name: `Load the catalog of ${name}` });
+    await load.getByLabel(/^Catalog file/).setInputFiles({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(['Course Number,Course Title', ...courses].join('\n')) });
+    await load.getByLabel(/^Catalog as of/).fill(asOf);
+    await load.getByRole('button', { name: 'Read it' }).click();
+    await confirmSudoIfAsked(page);
+    await expect(waiting).toBeVisible();
+  };
+  await read([`${tag} 10,Budget Execution Course`, `${tag} 11,Career Course`], day(2));
+  await waiting.getByRole('button', { name: 'Apply it' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(waiting).toHaveCount(0);
+  await read([`${tag} 20,Later Course`], day(1));
+
+  // Each read of a catalog, held once `hold` is set, so what is on screen meanwhile can be read.
+  const asked: string[] = [];
+  let hold: Promise<void> | null = null;
+  let release = () => {};
+  const holding = () => { hold = new Promise<void>((resolve) => { release = () => { hold = null; resolve(); }; }); };
+  await page.route((url) => /^\/api\/platform\/course-sources\/.+\/entries$/.test(url.pathname), async (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('q') ?? '');
+    if (hold) await hold;
+    await route.continue();
+  });
+  await card.getByRole('button', { name: 'Browse', exact: true }).last().click();
+  const first = page.getByRole('dialog', { name: `${name}, catalog as of ${day(2)}` });
+  await expect(first.getByRole('table')).toContainText('Budget Execution Course');
+  asked.length = 0;
+  holding();
+  await first.getByRole('textbox', { name: /^Find a course/ }).pressSequentially('career', { delay: 20 });
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await expect(first.getByRole('table'), 'the last rows stay while the search is read').toContainText('Budget Execution Course');
+  release();
+  await expect(first.getByRole('table')).not.toContainText('Budget Execution Course');
+  await expect(first.getByRole('table')).toContainText('Career Course');
+  expect(asked, 'one search, for the whole word').toEqual(['career']);
+  await page.keyboard.press('Escape');
+
+  holding();
+  await waiting.getByRole('button', { name: /^Browse/ }).click();
+  const second = page.getByRole('dialog', { name: `${name}, catalog as of ${day(1)}` });
+  await expect(second.getByRole('textbox', { name: /^Find a course/ })).toHaveValue('');
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+  await expect(second.getByText('Career Course'), 'nothing of the first catalog under the second').toHaveCount(0);
+  release();
+  await expect(second.getByRole('table')).toContainText('Later Course');
+  await page.keyboard.press('Escape');
+
+  // The suite shares one server: the source is withdrawn, as the test above leaves its own.
+  await card.getByRole('button', { name: 'Withdraw' }).click();
+  const withdraw = page.getByRole('dialog', { name: `Withdraw ${name}` });
+  await withdraw.getByRole('textbox', { name: /^Why/ }).fill('Registered for a check.');
+  await withdraw.getByRole('button', { name: 'Withdraw it' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(card).toContainText('Registered for a check.');
+});

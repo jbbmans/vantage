@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileUp, Plus } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
@@ -29,6 +29,7 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
   // Each dialog opens empty: a new key on every opening, so nothing typed or chosen before is left in it.
   const [round, setRound] = useState(0);
   const opening = () => setRound((r) => r + 1);
+  const browse = (source: CourseSourceRecord, load: CatalogLoadRecord) => { opening(); setBrowsing({ source, load }); };
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'course-sources'] });
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
@@ -45,7 +46,7 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
           <EmptyState title="No approved source" description="Until one is registered and its catalog applied, every course value on a training is manual. Register a source only with the document that approves it for Vantage; never a list found online." />
         ) : (
           <div className="space-y-4">{live.map((s) => (
-            <SourceCard key={s.id} source={s} canEdit={canEdit} onLoad={() => { opening(); setLoading(s); }} onWithdraw={() => { opening(); setWithdrawing(s); }} onBrowse={(load) => setBrowsing({ source: s, load })}
+            <SourceCard key={s.id} source={s} canEdit={canEdit} onLoad={() => { opening(); setLoading(s); }} onWithdraw={() => { opening(); setWithdrawing(s); }} onBrowse={(load) => browse(s, load)}
               onApply={(load) => act('Applied. Lookups answer from it now; the catalog it replaced is kept.', () => api.platformApplyCatalog(s.id, load.id, load.file_sha256))}
               onDiscard={(load) => act('Discarded. Nothing was answered from it.', () => api.platformDiscardCatalog(s.id, load.id))} />
           ))}</div>
@@ -53,7 +54,7 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
       </Panel>
       {withdrawn.length > 0 && (
         <Panel title="Withdrawn" subtitle="Their catalogs verify nothing now. What was verified against them before stays verified, and says the source was withdrawn.">
-          <div className="space-y-4">{withdrawn.map((s) => <SourceCard key={s.id} source={s} canEdit={false} onBrowse={(load) => setBrowsing({ source: s, load })} />)}</div>
+          <div className="space-y-4">{withdrawn.map((s) => <SourceCard key={s.id} source={s} canEdit={false} onBrowse={(load) => browse(s, load)} />)}</div>
         </Panel>
       )}
       <RegisterDialog key={`register-${round}`} open={registering} onClose={() => setRegistering(false)}
@@ -62,7 +63,7 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
         onWithdraw={async (reason) => { if (withdrawing && await act('Withdrawn. It is kept with your reason.', () => api.platformWithdrawCourseSource(withdrawing.id, reason))) setWithdrawing(null); }} />
       <LoadDialog key={`load-${round}`} source={loading} onClose={() => setLoading(null)}
         onLoad={async (file, asOf) => { if (loading && await act('Read. Look at what it would change, then apply it.', () => api.platformStageCatalog(loading.id, file, asOf))) setLoading(null); }} />
-      <BrowseDialog target={browsing} onClose={() => setBrowsing(null)} />
+      <BrowseDialog key={`browse-${round}`} target={browsing} onClose={() => setBrowsing(null)} />
     </div>
   );
 }
@@ -191,27 +192,31 @@ function LoadDialog({ source, onClose, onLoad }: { source: CourseSourceRecord | 
 
 function BrowseDialog({ target, onClose }: { target: { source: CourseSourceRecord; load: CatalogLoadRecord } | null; onClose: () => void }) {
   const [q, setQ] = useState('');
-  const [offset, setOffset] = useState(0);
+  // The search and the page it is on change together, once typing pauses, so no page of one search is asked of another.
+  const [{ searched, offset }, setAsked] = useState({ searched: '', offset: 0 });
+  useEffect(() => { const t = setTimeout(() => setAsked((a) => (a.searched === q ? a : { searched: q, offset: 0 })), 250); return () => clearTimeout(t); }, [q]);
+  // The rows shown stay until the new ones are in. They are always this catalog's: each opening is a new dialog.
   const query = useQuery({
-    queryKey: ['admin', 'course-entries', target?.load.id, q, offset],
-    queryFn: () => withSudo(() => api.platformCatalogEntries(target!.source.id, target!.load.id, q, offset)),
-    enabled: Boolean(target), retry: false,
+    queryKey: ['admin', 'course-entries', target?.load.id, searched, offset],
+    queryFn: () => withSudo(() => api.platformCatalogEntries(target!.source.id, target!.load.id, searched, offset)),
+    enabled: Boolean(target), retry: false, placeholderData: keepPreviousData,
   });
-  const close = () => { setQ(''); setOffset(0); onClose(); };
+  const busy = query.isPlaceholderData;
+  const turnTo = (to: number) => { if (!busy) setAsked((a) => ({ ...a, offset: to })); };
   const data = query.data;
   return (
-    <Dialog open={Boolean(target)} onOpenChange={(o) => { if (!o) close(); }} size="xl" title={target ? `${target.source.name}, catalog as of ${target.load.as_of}` : ''}
+    <Dialog open={Boolean(target)} onOpenChange={(o) => { if (!o) onClose(); }} size="xl" title={target ? `${target.source.name}, catalog as of ${target.load.as_of}` : ''}
       description={target ? `${pluralFormatted(target.load.courses, 'course')} from ${target.load.file_name}${target.load.status === 'staged' ? ', not applied yet' : target.load.status === 'superseded' ? ', since replaced' : ''}.` : undefined}>
       <div className="space-y-3">
-        <Field label="Find a course" hint="by code or name"><Input value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} maxLength={200} /></Field>
-        {query.isPending ? <Skeleton className="h-40" /> : query.isError ? <p className="text-sm text-bad">{api.errorText(query.error)}</p> : !data?.entries.length ? <EmptyState title="No course matches" /> : (
+        <Field label="Find a course" hint="by code or name"><Input value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} /></Field>
+        {query.isPending || (busy && !data?.entries.length) ? <Skeleton className="h-40" /> : query.isError ? <p className="text-sm text-bad">{api.errorText(query.error)}</p> : !data?.entries.length ? <EmptyState title="No course matches" /> : (
           <>
             <Table label="Courses in this catalog" head={<><th className="w-32">Code</th><th>Name</th><th className="w-40">Provider</th><th className="w-20 text-right">Hours</th><th className="w-20 text-right">CEUs</th><th className="w-32">Category</th></>}>
               {data.entries.map((e) => <tr key={e.entry_id}><td className="text-xs">{e.code}</td><td className="text-sm">{e.name}</td><td className="text-xs">{e.provider ?? ''}</td><td className="fig text-right text-xs">{e.hours ?? ''}</td><td className="fig text-right text-xs">{e.ceus ?? ''}</td><td className="text-xs">{e.category ?? ''}</td></tr>)}
             </Table>
             <div className="flex items-center justify-between text-xs text-ink-3">
               <span>{formatNumber(data.offset + 1)}–{formatNumber(data.offset + data.entries.length)} of {formatNumber(data.total)}</span>
-              <span className="flex gap-2"><Button size="xs" disabled={data.offset === 0} onClick={() => setOffset(Math.max(0, data.offset - data.limit))}>Previous</Button><Button size="xs" disabled={data.offset + data.entries.length >= data.total} onClick={() => setOffset(data.offset + data.limit)}>Next</Button></span>
+              <span className="flex gap-2"><Button size="xs" disabled={data.offset === 0} aria-disabled={busy || undefined} onClick={() => turnTo(Math.max(0, data.offset - data.limit))}>Previous</Button><Button size="xs" disabled={data.offset + data.entries.length >= data.total} aria-disabled={busy || undefined} onClick={() => turnTo(data.offset + data.limit)}>Next</Button></span>
             </div>
           </>
         )}

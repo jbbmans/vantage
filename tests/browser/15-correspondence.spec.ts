@@ -123,3 +123,44 @@ test('the list says how many threads it shows of how many, and Show more brings 
   await expect(mine).toHaveAttribute('aria-pressed', 'true');
   await expect(status).toHaveText('Showing 50 of 52, earliest follow-up first.');
 });
+
+test('a search is asked once typing pauses, with the last list on screen meanwhile, and says when nothing matches', async ({ page }) => {
+  const tag = unique('Quarterly ');
+  const target = `Obligation ${unique('')}`;
+  for (const subject of [target, ...Array.from({ length: 51 }, (_, i) => `${tag} ${String(i).padStart(2, '0')}`)]) {
+    const res = await page.request.post('/api/correspondence/threads', { headers: { 'x-vantage-client': '1' }, data: { subject, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  // Each search the page sends, held until the test lets it through, so what is on screen meanwhile can be read.
+  const asked: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname === '/api/correspondence/threads' && url.searchParams.has('q'), async (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('q')!);
+    await held;
+    await route.continue();
+  });
+  await page.goto('/work/correspondence');
+  const rows = page.locator('[id^="thread-row-"]');
+  const more = page.getByRole('button', { name: 'Show more' });
+  await expect(rows).toHaveCount(50);
+  await expect(more).toBeEnabled();
+
+  const box = page.getByRole('textbox', { name: 'Search', exact: true });
+  await box.pressSequentially(target, { delay: 20 });
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await expect(rows, 'the last list stays while the search is read').toHaveCount(50);
+  await expect(more, 'which has no next page to offer for the new search').toBeDisabled();
+  release();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(target);
+  expect(asked, 'one search, for the whole subject').toEqual([target]);
+
+  // Nothing found is not nothing there: it offers the way back to the list.
+  await box.fill(`${target} nowhere`);
+  await expect(page.getByText('Nothing matches those filters')).toBeVisible();
+  await expect(page.getByText('No correspondence yet')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(box).toHaveValue('');
+  await expect(rows).toHaveCount(50);
+});

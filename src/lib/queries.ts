@@ -403,13 +403,14 @@ export const correspondenceKeys = {
 };
 
 export const useContacts = (enabled = true) => useQuery({ queryKey: correspondenceKeys.contacts, queryFn: api.listContacts, staleTime: 60_000, enabled });
-/** The threads the reader may read, a page at a time, with the first page's counts. */
+/** The threads the reader may read, a page at a time, with the first page's counts. The last list stays while one with other filters is read. */
 export const useThreadPages = (filters: api.ThreadListFilters) => useInfiniteQuery({
   queryKey: correspondenceKeys.threadPages(filters),
   queryFn: ({ pageParam }) => api.listThreads(filters, pageParam),
   initialPageParam: null as string | null,
   getNextPageParam: (last: api.ThreadPage) => last.next,
   staleTime: 15_000,
+  placeholderData: keepPreviousData,
 });
 /** How many threads the reader may read match `filters`, counted by the server: a page of one, for its `total`. */
 export const useThreadCount = (filters: api.ThreadListFilters, enabled = true) =>
