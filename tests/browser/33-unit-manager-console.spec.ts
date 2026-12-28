@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
@@ -204,6 +205,38 @@ test('the Unit Instance’s audit trail filters on the server by action', async 
   await page.getByRole('option', { name: 'Enterprise administration' }).click();
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByText('Nothing matches')).toBeVisible();
+});
+
+test('the data inventory export asks for a lapsed confirmation again and saves the inventory, never a refusal', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const me = await (await page.request.get('/api/me')).json();
+  await openConsole(page, 'privacy', 'Privacy inventory');
+  const exportButton = page.getByRole('button', { name: 'Export for the PIA' });
+  await expect(exportButton).toBeVisible();
+  const saved: string[] = [];
+  page.on('download', (d) => saved.push(d.suggestedFilename()));
+
+  // The page stays open past the ten minutes a sign-in confirms it is the person for.
+  expect((await page.request.post(`/api/__test/end-step-up?user=${me.user.id}`)).ok()).toBeTruthy();
+  await exportButton.click();
+  const sudo = page.getByRole('dialog', { name: 'Confirm it is you' });
+  await expect(sudo).toBeVisible();
+  expect(saved, 'nothing is saved before the confirmation').toEqual([]);
+  await sudo.getByLabel('Current password').fill(PASSWORD);
+  const downloading = page.waitForEvent('download');
+  await sudo.getByRole('button', { name: 'Confirm' }).click();
+  const file = await downloading;
+  expect(file.suggestedFilename()).toBe('vantage-data-inventory.md');
+  const text = await readFile(await file.path(), 'utf8');
+  expect(text).toMatch(/^# Data inventory/);
+  expect(text).not.toContain('sudo_required');
+  await toast(page, 'Downloaded vantage-data-inventory.md.');
+
+  // Any other failure is an error on the page, and no file.
+  await page.route('**/privacy/inventory?format=markdown', (route) => route.abort());
+  await exportButton.click();
+  await expect(page.getByText('Cannot reach the Vantage server. Check your connection.')).toBeVisible();
+  expect(saved).toEqual(['vantage-data-inventory.md']);
 });
 
 test('a Unit Auditor reads the configuration pages and finds no control that changes anything', async ({ page, browser, request }) => {

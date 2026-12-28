@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table, DateText } from '@/components/common';
 import * as api from '@/lib/api';
-import { downloadText, humanize, timeAgo } from '@/lib/utils';
+import { humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
 import type { Disposition, DispositionRunResult, LegalHold, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
 import type { Inventory, InventoryTable } from '../../shared/privacyInventory';
@@ -355,6 +355,14 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
   });
   const markdownUrl = orgId ? api.orgPrivacyInventoryUrl(orgId) : '/api/platform/privacy/inventory?format=markdown';
   const [open, setOpen] = useState<string | null>(null);
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+  const exportInventory = async () => {
+    setExporting(true);
+    try { const name = await withSudo(() => api.downloadFile(markdownUrl, 'vantage-data-inventory.md')); toast.success(`Downloaded ${name}.`); }
+    catch (e) { toast.error(api.errorText(e)); }
+    finally { setExporting(false); }
+  };
   if (inv.isPending) return <Skeleton className="h-64" />;
   if (inv.error) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not build the inventory" description={api.errorText(inv.error)} /></div>;
   const data = inv.data;
@@ -370,7 +378,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
       <Panel
         title="Data inventory"
         subtitle="Built from the live database every time it is opened, so it cannot quietly stop being true the way a written document does."
-        action={demo ? undefined : <Button onClick={async () => { const md = await withSudo(() => fetch(markdownUrl, { credentials: 'same-origin', headers: { 'x-vantage-client': '1' } }).then((r) => r.text())); downloadText('vantage-data-inventory.md', md); }}><Download className="h-4 w-4" />Export for the PIA</Button>}
+        action={demo ? undefined : <Button onClick={exportInventory} loading={exporting}><Download className="h-4 w-4" />Export for the PIA</Button>}
       >
         <div className="-mx-4 -mt-1">
           <Table label="Data inventory" minWidth={680} head={<><th>Table</th><th className="w-24 text-right">Rows</th><th>Purpose</th><th className="w-40">Retention</th><th className="w-24">Gaps</th></>}>
