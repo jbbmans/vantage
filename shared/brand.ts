@@ -25,7 +25,7 @@ export const MARK_PATHS = {
 
 export type MarkVariant = 'primary' | 'reversed' | 'monochrome' | 'white';
 
-/** Fills for each ground. Reversed is for the navy rail and other dark panels; white is one colour on blue or a photograph. */
+/** Fills for each ground. Reversed is for dark panels; white is one colour on blue or a photograph. */
 export const MARK_FILLS: Record<MarkVariant, Record<keyof typeof MARK_PATHS, string>> = {
   primary: { v: BRAND.ink, sight: BRAND.blue },
   reversed: { v: BRAND.lightInk, sight: BRAND.sky },
