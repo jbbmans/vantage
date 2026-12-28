@@ -6,7 +6,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { FILMS } from '../../film/src/script.ts';
 import { CAPTION, balance, captionCues, webvtt, wrap, type CaptionFilm } from '../../film/src/kit/captions.ts';
-import { VIDEOS, earlierNames } from '../../src/config/videos.ts';
+import { VIDEOS } from '../../src/config/videos.ts';
+import { earlierNames } from '../../src/config/filmNotes.ts';
 import { EDIT, ENCODE, LOUDNESS, readingSeconds, withinLoudness } from '../../film/src/kit/standard.ts';
 
 /**

@@ -1,5 +1,6 @@
 import { Video as VideoIcon } from 'lucide-react';
-import { earlierNames, olderThanLook, type VideoSlot as Slot } from '@/config/videos';
+import { earlierNames, olderThanLook } from '@/config/filmNotes';
+import type { VideoSlot as Slot } from '@/config/videos';
 import { formatDate } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 
