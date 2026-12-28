@@ -7,6 +7,7 @@ import * as api from '@/lib/api';
 import { recommend, EFFORT_ORDER } from '../../../shared/jepes';
 import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS } from '../../../shared/jepesEstimate';
 import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, type Recommendation } from '../../../shared/evaluation';
+import { isDone } from '../../../shared/constants';
 import { EVAL_REFERENCES } from '../../../shared/evalRefs';
 import { formatNumber } from '../../../shared/metrics';
 import { hasOutcome } from '../../../shared/outcome';
@@ -44,7 +45,8 @@ export function useReadinessPage() {
   const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
   const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
 
-  const mine = useMemo(() => own?.rows ?? [], [own]);
+  // Work done, and not work planned (isDone), as the Section C draft reads it: a plan is no evidence yet.
+  const mine = useMemo(() => (own?.rows ?? []).filter(isDone), [own]);
   // Own entries stop at the per-person record limit; should a lowered limit leave more, the figures say they count part.
   // Entries that could not load are said to be missing, never read as none logged.
   const cut = own && own.total > own.rows.length

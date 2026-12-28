@@ -173,6 +173,32 @@ test('a Staff Sergeant adds their reports, sees where each stands and what the c
   await axe(page, 'main');
 });
 
+test('a planned entry is no evidence for the coming report until its Status is Completed', async ({ page }) => {
+  await registerAs(page, unique('fitrep'), { rank_id: 'SSgt' });
+  const report = await page.request.post('/api/me/fitness-reports', { headers: H, data: { period_from: '2025-06-01', period_to: '2026-05-31', occasion: 'AN', grade: 'E-6' } });
+  expect(report.ok(), await report.text()).toBeTruthy();
+  const logged = await page.request.post('/api/records/activities', { headers: H, data: { title: 'Trained 12 Marines on the DAI obligation workflow', date: '2026-07-10', quantity: 12, unit_label: 'Marines', result: 'All 12 qualified on the first attempt, two weeks early', eval_area: 'Leadership', status: 'planned', visibility: 'private' } });
+  expect(logged.ok(), await logged.text()).toBeTruthy();
+  const entry = await logged.json();
+
+  await page.goto('/career/readiness');
+  const evidence = panel(page, 'Evidence strength');
+  const leadership = evidence.getByRole('region', { name: 'Section F: Leadership' });
+  await expect(evidence).toContainText('For the coming report: entries from 2026-06-01');
+  // Planned, it is under no section and speaks to none of the fourteen attributes.
+  const nothing = evidence.getByText('Nothing logged in the period speaks to it.', { exact: true });
+  await expect(leadership).toContainText('0 entries');
+  await expect(leadership).not.toContainText('tagged here');
+  await expect(nothing).toHaveCount(14);
+
+  const done = await page.request.put(`/api/records/activities/${entry.id}`, { headers: H, data: { ...entry, status: 'completed' } });
+  expect(done.ok(), await done.text()).toBeTruthy();
+  await page.reload();
+  await expect(leadership).toContainText('1 entry, 1 tagged here');
+  await expect(leadership).toContainText(entry.title);
+  await expect(nothing).not.toHaveCount(14);
+});
+
 test('a refused figure is marked with the reason, and a refusal the page has no figure for is still said', async ({ page }) => {
   await registerAs(page, unique('fitrep'), { rank_id: 'SSgt' });
   await page.goto('/career/readiness');

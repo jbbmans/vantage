@@ -454,10 +454,11 @@ export function recordListCount(ctx: AppContext, user: SessionUser, scope: Scope
 }
 
 /**
- * The reader's own live activities, whole (the whole list's owner=mine read): Readiness adds up all of them, dated or
- * not. Cut, like the whole list, at the per-person record limit, which own entries can only pass if it is lowered; the
- * count of them all then comes with the rows, since the page cannot read the whole list's X-Vantage-Rows. Their own
- * entries are no one else's read, so the audit of the rows given records nothing.
+ * The reader's own live activities, whole (the whole list's owner=mine read): Readiness adds up those done, dated or
+ * not, and leaves the planned ones among them out (isDone, shared/constants.ts). Cut, like the whole list, at the
+ * per-person record limit, which own entries can only pass if it is lowered; the count of them all then comes with the
+ * rows, since the page cannot read the whole list's X-Vantage-Rows. Their own entries are no one else's read, so the
+ * audit of the rows given records nothing.
  */
 export function ownActivities(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string | null): OwnActivities {
   let total: number | null = null;
