@@ -106,7 +106,8 @@ export function Mailboxes() {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {c.status === 'connected' ? (
+                      {/* A failed sync keeps the sign-in, so it is tried again rather than authorized again. */}
+                      {c.status === 'connected' || c.status === 'error' ? (
                         <>
                           <Button size="xs" loading={busy === `sync:${id}`} onClick={() => act(`sync:${id}`, async () => {
                             const r = await api.syncConnector(id, { visibility: 'private' });

@@ -235,8 +235,17 @@ export async function completeAuthorization(ctx: AppContext, user: SessionUser, 
   return publicView(ctx.db.prepare('SELECT * FROM connectors WHERE id = ?').get(row.id) as ConnectorRow);
 }
 
+/**
+ * Whether the mailbox still has its sign-in. 'error' means only that the last sync failed: the sign-in is kept, so the
+ * next sync uses it and a success makes the mailbox connected again.
+ */
+export const holdsSignIn = (status: string) => status === 'connected' || status === 'error';
+
+/** The token endpoint's answers that end a sign-in. An outage, a throttle or a fault in the registration does not. */
+const REFUSED_GRANT = new Set(['invalid_grant', 'interaction_required', 'consent_required', 'login_required']);
+
 export async function accessTokenFor(ctx: AppContext, row: ConnectorRow): Promise<string> {
-  if (row.status !== 'connected') throw conflict('This mailbox is not connected. Authorize it first.', 'connector_not_authorized');
+  if (!holdsSignIn(row.status)) throw conflict('This mailbox is not connected. Authorize it first.', 'connector_not_authorized');
   const current = row.access_token_enc ? decryptSecret(secretsOf(ctx.config), row.access_token_enc) : null;
   if (current && row.token_expires_at && Date.parse(row.token_expires_at) - Date.now() > 120_000) return current;
   const refresh = row.refresh_token_enc ? decryptSecret(secretsOf(ctx.config), row.refresh_token_enc) : null;
@@ -249,6 +258,9 @@ export async function accessTokenFor(ctx: AppContext, row: ConnectorRow): Promis
     .catch((e: Error) => { throw conflict(`Microsoft could not be reached to renew the sign-in: ${e.message}`, 'connector_unreachable'); });
   if (res.status !== 200 || !res.body.access_token) {
     const why = String(res.body.error_description || res.body.error || `HTTP ${res.status}`).split('\n')[0].slice(0, 300);
+    if (res.status >= 500 || res.status === 429 || !REFUSED_GRANT.has(String(res.body.error || ''))) {
+      throw conflict(`Microsoft did not renew the sign-in (${why}). Vantage kept it, so you can sync again.`, 'connector_unreachable');
+    }
     forgetTokens(ctx, row, `Microsoft no longer accepts this connection (${why}). Authorize it again.`);
     throw conflict('Microsoft no longer accepts this mailbox connection. Authorize it again.', 'connector_reauthorize');
   }
@@ -257,13 +269,14 @@ export async function accessTokenFor(ctx: AppContext, row: ConnectorRow): Promis
     throw conflict('The renewed grant was broader than read access, so Vantage refused it.', 'authorization_too_broad');
   }
   const expires = new Date(Date.now() + Math.max(60, Number(res.body.expires_in) || 3600) * 1000).toISOString();
-  ctx.db.prepare('UPDATE connectors SET access_token_enc = ?, refresh_token_enc = COALESCE(?, refresh_token_enc), token_expires_at = ?, updated_at = ? WHERE id = ?')
+  // Conditional, as in forgetTokens: Microsoft was awaited, and a mailbox disconnected meanwhile holds no sign-in.
+  ctx.db.prepare("UPDATE connectors SET access_token_enc = ?, refresh_token_enc = COALESCE(?, refresh_token_enc), token_expires_at = ?, updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
     .run(encryptSecret(ctx.config.secret, res.body.access_token), res.body.refresh_token ? encryptSecret(ctx.config.secret, res.body.refresh_token) : null, expires, now(), row.id);
   return res.body.access_token;
 }
 
 function forgetTokens(ctx: AppContext, row: ConnectorRow, reason: string) {
-  ctx.db.prepare("UPDATE connectors SET status = 'needs_authorization', access_token_enc = NULL, refresh_token_enc = NULL, token_expires_at = NULL, last_error = ?, updated_at = ? WHERE id = ?")
+  ctx.db.prepare("UPDATE connectors SET status = 'needs_authorization', access_token_enc = NULL, refresh_token_enc = NULL, token_expires_at = NULL, last_error = ?, updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
     .run(reason.slice(0, 500), now(), row.id);
 }
 
@@ -324,7 +337,7 @@ export async function syncMailbox(
   opts: { unitId?: string | null; visibility?: 'private' | 'unit'; maxPages?: number; graphHost?: string; stillAllowed?: () => void } = {},
 ): Promise<SyncResult> {
   const connector = ownedConnector(ctx, user, connectorId);
-  if (connector.status !== 'connected') throw badRequest('This mailbox is not connected yet. Authorize it first.');
+  if (!holdsSignIn(connector.status)) throw badRequest('This mailbox is not connected yet. Authorize it first.');
   if (connector.access !== 'read_only') throw badRequest('Vantage only reads mail. This connector is configured for more than that, which it should not be.');
 
   const plan = authorizationPlan(connector);
@@ -344,10 +357,10 @@ export async function syncMailbox(
       // and is not marked as failing, and the pages already stored stay (each was stored while that still held).
       try {
         opts.stillAllowed?.();
-        // And the mailbox itself must still be theirs, connected and read-only: a disconnect or a removal made while
+        // And the mailbox itself must still be theirs, signed in and read-only: a disconnect or a removal made while
         // Microsoft answered ends the sync, rather than storing the page and marking the mailbox connected again.
         const current = ctx.db.prepare('SELECT user_id, status, access FROM connectors WHERE id = ?').get(connector.id) as Pick<ConnectorRow, 'user_id' | 'status' | 'access'> | undefined;
-        if (!current || current.user_id !== user.id || current.status !== 'connected' || current.access !== 'read_only') {
+        if (!current || current.user_id !== user.id || !holdsSignIn(current.status) || current.access !== 'read_only') {
           throw conflict('This mailbox was disconnected while it synced. Nothing more was read into Vantage.', 'connector_not_authorized');
         }
       } catch (e) { refused = true; throw e; }
@@ -373,24 +386,24 @@ export async function syncMailbox(
       throw e;
     }
     const restart = Boolean((e as { restart?: boolean }).restart);
-    ctx.db.prepare(`UPDATE connectors SET status = 'error', last_error = ?,${restart ? ' delta_token = NULL,' : ''} updated_at = ? WHERE id = ? AND status = 'connected'`)
+    ctx.db.prepare(`UPDATE connectors SET status = 'error', last_error = ?,${restart ? ' delta_token = NULL,' : ''} updated_at = ? WHERE id = ? AND status IN ('connected', 'error')`)
       .run(String((e as Error).message).slice(0, 500), now(), connector.id);
     record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: true }, { id: user.id });
     throw e;
   }
 
   if (deltaLink) {
-    // Each write of the place is conditional on the mailbox still being connected, so nothing re-connects one that was
-    // disconnected meanwhile.
-    ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status = 'connected'")
+    // Each write of the place is conditional on the mailbox still holding its sign-in, so nothing re-connects one
+    // that was disconnected meanwhile.
+    ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
       .run(deltaLink, now(), now(), connector.id);
     result.deltaStored = true;
   } else if (resumeAt) {
     // A big mailbox takes more than one sync. Keep the place, or every sync would re-read the same first pages.
-    ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status = 'connected'")
+    ctx.db.prepare("UPDATE connectors SET delta_token = ?, last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')")
       .run(resumeAt, now(), now(), connector.id);
   } else {
-    ctx.db.prepare("UPDATE connectors SET last_sync_at = ?, updated_at = ? WHERE id = ? AND status = 'connected'").run(now(), now(), connector.id);
+    ctx.db.prepare("UPDATE connectors SET last_sync_at = ?, last_error = NULL, status = 'connected', updated_at = ? WHERE id = ? AND status IN ('connected', 'error')").run(now(), now(), connector.id);
   }
   record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: false }, { id: user.id });
   return result;

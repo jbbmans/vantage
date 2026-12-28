@@ -74,6 +74,28 @@ test('a mailbox is named with its cloud, and nothing is read until it is authori
   await expect(page.getByText('https://graph.microsoft.us/Mail.Read', { exact: false })).toBeVisible();
 });
 
+test('a mailbox whose last sync failed offers another sync and a disconnect, not a new sign-in', async ({ page }) => {
+  const label = unique('G-8 inbox ');
+  const made = await page.request.post('/api/correspondence/connectors', { headers: { 'x-vantage-client': '1' }, data: { cloud: 'usgov', account_label: label } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  // No mailbox can be signed in to from this suite, so the state a failed sync leaves is put into the answer.
+  await page.route('**/api/correspondence/connectors', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.availability = { available: true, reason: null };
+    for (const c of body.connectors) if (c.id === id) Object.assign(c, { status: 'error', last_error: 'Microsoft Graph answered 503.' });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto('/work/correspondence?mail=mailboxes');
+  const row = page.getByRole('listitem').filter({ hasText: label });
+  await expect(row.getByText('Sync failed')).toBeVisible();
+  await expect(row.getByText('Microsoft Graph answered 503.')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Sync now' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Authorize at Microsoft' })).toHaveCount(0);
+});
+
 test('the list says how many threads it shows of how many, and Show more brings in the next page', async ({ page }) => {
   // One page and a little more, private, under a subject only this run uses, so the search holds exactly these.
   const tag = unique('Paged batch ');

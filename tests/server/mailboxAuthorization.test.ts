@@ -12,6 +12,11 @@ let ms: { url: string; close: () => void; seen: Array<{ method: string; path: st
 let challenge = '';
 /** When set, the next delta page waits for it: Microsoft answering slowly while access changes in Vantage. */
 let holdDelta: { reached: () => void; release: Promise<void> } | null = null;
+/** When set, the next answer from the token endpoint waits for it, in the same way. */
+let holdToken: { reached: () => void; release: Promise<void> } | null = null;
+/** When set, the next answer from that endpoint is this status, once: an outage at Microsoft, or a place that expired. */
+let deltaFailsOnce: number | null = null;
+let tokenFailsOnce: { status: number; body: unknown } | null = null;
 let app: TestApp;
 let op: { token: string; id: string };
 let peer: { token: string; id: string };
@@ -39,6 +44,15 @@ function microsoft(): Promise<typeof ms> {
           return json(200, { access_token: code === 'other' ? 'at-other' : 'at-1', refresh_token: 'rt-1', expires_in: 3600, scope, id_token: `x.${tid}.y` });
         }
         if (form!.get('grant_type') === 'refresh_token') {
+          const failure = tokenFailsOnce;
+          tokenFailsOnce = null;
+          if (failure) return json(failure.status, failure.body);
+          const hold = holdToken;
+          holdToken = null;
+          if (hold) {
+            hold.reached();
+            return void hold.release.then(() => json(200, { access_token: 'at-2', refresh_token: 'rt-2', expires_in: 3600, scope: 'https://graph.microsoft.us/Mail.Read' }));
+          }
           if (form!.get('refresh_token') === 'revoked') return json(400, { error: 'invalid_grant', error_description: 'AADSTS50173: The provided grant has expired due to it being revoked.' });
           return json(200, { access_token: 'at-2', refresh_token: 'rt-2', expires_in: 3600, scope: 'https://graph.microsoft.us/Mail.Read' });
         }
@@ -50,6 +64,9 @@ function microsoft(): Promise<typeof ms> {
       }
       if (path.startsWith('/v1.0/me/messages/delta')) {
         if (!['Bearer at-1', 'Bearer at-2'].includes(String(req.headers.authorization))) return json(401, {});
+        const failure = deltaFailsOnce;
+        deltaFailsOnce = null;
+        if (failure) return json(failure, {});
         const hold = holdDelta;
         holdDelta = null;
         const answer = () => json(200, {
@@ -256,6 +273,100 @@ test('a sync stores nothing from a page Microsoft answers after the session ende
     else assert.equal(row, undefined);
     assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'sync_mailbox' AND entity_id = ?").get(other.connector.id) as { n: number }).n, audits);
   }
+});
+
+test('a sync Microsoft could not answer can be tried again with the stored sign-in, and a success clears the failure', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  const row = () => app.ctx.db.prepare('SELECT status, last_error, delta_token, access_token_enc, refresh_token_enc FROM connectors WHERE id = ?').get(connector.id) as Record<string, string | null>;
+  const signIns = () => ms.seen.filter((s) => s.form?.get('grant_type') === 'authorization_code').length;
+  const deltaCalls = () => ms.seen.filter((s) => s.path.startsWith('/v1.0/me/messages/delta'));
+  const signedIn = signIns();
+  assert.equal((await sync()).status, 200);
+
+  for (const status of [503, 410]) {
+    deltaFailsOnce = status;
+    const failed = await sync();
+    assert.notEqual(failed.status, 200, `${status}: the failure is reported`);
+    const after = row();
+    assert.equal(after.status, 'error');
+    assert.ok(after.last_error, `${status}: the mailbox says why`);
+    assert.ok(after.access_token_enc && after.refresh_token_enc, `${status}: the sign-in is kept`);
+
+    const again = await sync();
+    assert.equal(again.status, 200, `${status}: ${JSON.stringify(again.body)}`);
+    assert.equal(row().status, 'connected');
+    assert.equal(row().last_error, null);
+    assert.equal(deltaCalls().at(-1)!.path, status === 410 ? '/v1.0/me/messages/delta' : '/v1.0/me/messages/delta?token=next', `${status}: read from the right place`);
+  }
+  assert.equal(signIns(), signedIn, 'no new sign-in at Microsoft was needed');
+
+  // A failed mailbox disconnected while its next sync waits on Microsoft stays disconnected, as a connected one does.
+  deltaFailsOnce = 503;
+  await sync();
+  let reached!: () => void;
+  const there = new Promise<void>((r) => { reached = r; });
+  let release!: () => void;
+  holdDelta = { reached, release: new Promise<void>((r) => { release = r; }) };
+  const pending = sync();
+  await there;
+  assert.equal((await post(op.token, `/api/correspondence/connectors/${connector.id}/disconnect`)).status, 200);
+  release();
+  assert.equal((await pending).body.code, 'connector_not_authorized');
+  assert.deepEqual({ ...row() }, { status: 'disconnected', last_error: null, delta_token: null, access_token_enc: null, refresh_token_enc: null });
+  const refused = await sync();
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'connector_not_authorized');
+});
+
+test('a sign-in Microsoft could not renew for the moment is kept, and one it refuses is not', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  const row = () => app.ctx.db.prepare('SELECT status, access_token_enc, refresh_token_enc FROM connectors WHERE id = ?').get(connector.id) as Record<string, string | null>;
+  const runOut = () => app.ctx.db.prepare('UPDATE connectors SET token_expires_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), connector.id);
+
+  // The last is an outage whose body happens to name a refusal: the status decides.
+  for (const failure of [
+    { status: 503, body: { error: 'temporarily_unavailable' } },
+    { status: 429, body: {} },
+    { status: 401, body: { error: 'invalid_client', error_description: 'AADSTS7000222: The provided client secret keys are expired.' } },
+    { status: 500, body: { error: 'invalid_grant' } },
+  ]) {
+    runOut();
+    const before = { ...row() };
+    tokenFailsOnce = failure;
+    const failed = await sync();
+    assert.equal(failed.status, 409, `${failure.status}: ${JSON.stringify(failed.body)}`);
+    assert.equal(failed.body.code, 'connector_unreachable', `${failure.status}`);
+    assert.deepEqual({ ...row() }, before, `${failure.status}: the sign-in is kept`);
+    const again = await sync();
+    assert.equal(again.status, 200, `${failure.status}: ${JSON.stringify(again.body)}`);
+  }
+
+  // Disconnected while the renewal waits on Microsoft: the renewed sign-in is not stored on it.
+  runOut();
+  let reached!: () => void;
+  const there = new Promise<void>((r) => { reached = r; });
+  let release!: () => void;
+  holdToken = { reached, release: new Promise<void>((r) => { release = r; }) };
+  const pending = sync();
+  await there;
+  assert.equal((await post(op.token, `/api/correspondence/connectors/${connector.id}/disconnect`)).status, 200);
+  release();
+  assert.notEqual((await pending).status, 200);
+  assert.deepEqual({ ...row() }, { status: 'disconnected', access_token_enc: null, refresh_token_enc: null });
+
+  // A failed mailbox whose sign-in Microsoft then refuses asks for a new one.
+  const other = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state: other.state });
+  app.ctx.db.prepare("UPDATE connectors SET status = 'error', token_expires_at = ?, refresh_token_enc = ? WHERE id = ?")
+    .run(new Date(Date.now() - 1000).toISOString(), encryptSecret(app.ctx.config.secret, 'revoked'), other.connector.id);
+  const refused = await post(op.token, `/api/correspondence/connectors/${other.connector.id}/sync`, {});
+  assert.equal(refused.body.code, 'connector_reauthorize', JSON.stringify(refused.body));
+  assert.deepEqual({ ...(app.ctx.db.prepare('SELECT status, access_token_enc, refresh_token_enc FROM connectors WHERE id = ?').get(other.connector.id) as object) },
+    { status: 'needs_authorization', access_token_enc: null, refresh_token_enc: null });
 });
 
 test('disconnecting destroys the tokens at once and says where to withdraw consent', async () => {

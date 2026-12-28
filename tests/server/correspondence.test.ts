@@ -386,7 +386,19 @@ test('a mailbox too big for one sync picks up where the last one stopped, and an
     const after = fresh.ctx.db.prepare('SELECT delta_token FROM connectors WHERE id = ?').get(connectorId) as { delta_token: string | null };
     assert.equal(after.delta_token, null, 'an expired place used to be retried, and refused, at every sync');
 
-    fresh.ctx.db.prepare("UPDATE connectors SET status = 'connected' WHERE id = ?").run(connectorId);
+    // The failed mailbox syncs again as it is, from the start, and is connected once it has. So it is after a page that
+    // carries no link to go on from.
+    const standing = () => ({ ...(fresh.ctx.db.prepare('SELECT status, last_error FROM connectors WHERE id = ?').get(connectorId) as object) });
+    assert.deepEqual(standing(), { status: 'error', last_error: 'gone' });
+    const third = await syncMailbox(fresh.ctx, user, connectorId, async (url) => { asked.push(url); return { value: [msg('p1'), msg('p3')], '@odata.deltaLink': `${base}?$deltatoken=again` }; }, { visibility: 'private' });
+    assert.equal(asked[2], base);
+    assert.deepEqual({ stored: third.stored, skipped: third.skipped }, { stored: 1, skipped: 1 });
+    assert.deepEqual(standing(), { status: 'connected', last_error: null });
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => { throw new Error('away'); }, { visibility: 'private' }));
+    assert.deepEqual(standing(), { status: 'error', last_error: 'away' });
+    await syncMailbox(fresh.ctx, user, connectorId, async () => ({ value: [] }), { visibility: 'private' });
+    assert.deepEqual(standing(), { status: 'connected', last_error: null });
+
     const elsewhere = await fresh.call('POST', `/api/correspondence/connectors/${connectorId}/sync`, { token: owner.token, body: { visibility: 'unit', unit_id: 'SOMEONE-ELSES-UNIT' } });
     assert.equal(elsewhere.status, 403, 'synced mail could be filed as shared correspondence of a unit the Marine is not in');
   } finally { await fresh.close(); }

@@ -17,7 +17,7 @@ import {
 import {
   listConnectors, createConnector, ownedConnector, deleteConnector, authorizationPlan,
   publicView, syncMailbox, MICROSOFT_CLOUDS, READ_ONLY_SCOPES,
-  mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor,
+  mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor, holdsSignIn,
 } from '../services/connectors.ts';
 import { limitOf } from '../services/limits.ts';
 import type {
@@ -255,7 +255,7 @@ correspondenceRouter.post('/connectors/:id/disconnect', wrap((req, res) => {
 
 correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
   const connector = ownedConnector(req.ctx, req.user, String(req.params.id));
-  if (connector.status !== 'connected') {
+  if (!holdsSignIn(connector.status)) {
     res.status(409).json({
       error: 'This mailbox is not authorized yet, so there is nothing to sync. Vantage has no sign-in for it.',
       code: 'connector_not_authorized',
