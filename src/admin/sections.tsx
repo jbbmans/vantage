@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
-import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
+import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState, useRefusal } from '@/components/ui/primitives';
 import { HistoryTable, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
@@ -205,13 +205,20 @@ function AuditAnchors() {
   const { data, isPending, error, refetch } = useAdmin('integrity', api.platformIntegrity);
   const toast = useToast();
   const [seq, setSeq] = useState(''); const [hash, setHash] = useState(''); const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<AnchorCheck | null>(null); const [problem, setProblem] = useState<string | null>(null);
+  const [result, setResult] = useState<AnchorCheck | null>(null); const [errors, setErrors] = useState<{ seq?: string; hash?: string }>({});
+  const form = useRef<HTMLFormElement | null>(null); const refuse = useRefusal(form, toast.error);
   const check = async (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(seq.trim()); const h = hash.trim();
-    if (!Number.isInteger(n) || n < 1) { setProblem('Enter the entry number the anchor names.'); return; }
-    if (!/^[0-9a-fA-F]{64}$/.test(h)) { setProblem('Enter the 64-character hash the anchor names.'); return; }
-    setProblem(null); setBusy(true);
+    // Each field says its own, so nobody is sent to correct the one that is right.
+    const wrong = {
+      ...(!Number.isInteger(n) || n < 1 ? { seq: 'Enter the entry number the anchor names.' } : {}),
+      ...(/^[0-9a-fA-F]{64}$/.test(h) ? {} : { hash: 'Enter the 64-character hash the anchor names.' }),
+    };
+    setErrors(wrong);
+    const first = Object.values(wrong)[0];
+    if (first) { refuse(first); return; }
+    setBusy(true);
     try { setResult(await withSudo(() => api.platformVerifyAnchor({ seq: n, entry_hash: h }))); refetch(); } catch (err) { toast.error(api.errorText(err)); } finally { setBusy(false); }
   };
   return (
@@ -229,11 +236,11 @@ function AuditAnchors() {
               {data.lastAnchor ? <dl className="mt-1 space-y-1 text-xs"><AnchorRow label="Entry" value={data.lastAnchor.seq} /><AnchorRow label="Hash" value={<span className="mono">{data.lastAnchor.hash}</span>} /><AnchorRow label="Chain length" value={`${data.lastAnchor.count} entries`} /><AnchorRow label="Written" value={`${timeAgo(data.lastAnchor.at)}${data.lastAnchor.by ? ` by ${data.lastAnchor.by}` : ', on schedule'}`} /></dl> : <p className="mt-1 text-xs text-ink-3">None yet. One is written each day there are new entries, or with Anchor now on the overview.</p>}
             </div>
           </div>
-          <form onSubmit={check} className="space-y-3" aria-label="Check a kept anchor" noValidate>
+          <form ref={form} onSubmit={check} className="space-y-3" aria-label="Check a kept anchor" noValidate>
             <h3 className="text-sm font-medium text-ink">Check a kept anchor</h3>
             <p className="text-xs text-ink-3">From the copy of the trail your SIEM or log collector keeps: the entry number and hash an audit_chain_anchored entry names. The check is recorded, and if it fails every Lead Vantage Administrator is told.</p>
-            <Field label="Entry number"><Input inputMode="numeric" value={seq} onChange={(e) => setSeq(e.target.value)} placeholder="1042" /></Field>
-            <Field label="Entry hash" hint="64 hexadecimal characters" error={problem}><Input className="mono" value={hash} onChange={(e) => setHash(e.target.value)} spellCheck={false} autoComplete="off" /></Field>
+            <Field label="Entry number" error={errors.seq}><Input inputMode="numeric" value={seq} onChange={(e) => setSeq(e.target.value)} placeholder="1042" /></Field>
+            <Field label="Entry hash" hint="64 hexadecimal characters" error={errors.hash}><Input className="mono" value={hash} onChange={(e) => setHash(e.target.value)} spellCheck={false} autoComplete="off" /></Field>
             <Button type="submit" size="sm" loading={busy}><ShieldCheck className="h-3.5 w-3.5" />Check anchor</Button>
             {result && (
               <div role="status" className={`rounded-md border px-3 py-2 text-sm text-ink ${result.ok ? 'border-good/40 bg-good/10' : 'border-bad/40 bg-bad/10'}`}>
