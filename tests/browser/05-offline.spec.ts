@@ -80,7 +80,15 @@ test('opened without a connection after an update installed in the background, V
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(async () => Boolean(navigator.serviceWorker.controller) && (await navigator.serviceWorker.ready).active?.state === 'activated'), { timeout: 15_000 }).toBe(true);
+
+  // What the page is told of an update, and when (src/main.tsx).
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const told: string[] = [];
+    window.addEventListener('vantage:update-available', () => told.push(reg.waiting ? 'waiting' : String(reg.active?.state)));
+    Object.assign(window, { toldOfUpdate: told });
+  });
 
   // A release goes out while this tab is open: its worker installs, takes over and drops the last build's files.
   const released = (on: boolean) => request.get(`/api/__test/next-build?${on ? 'on' : 'off'}=${on ? 'on' : 'off'}`);
@@ -91,6 +99,9 @@ test('opened without a connection after an update installed in the background, V
       const shells = (await caches.keys()).filter((name) => name.startsWith('vantage-shell-'));
       return shells.length === 1 && shells[0].endsWith('-next') && (await navigator.serviceWorker.ready).active?.state === 'activated';
     }), { timeout: 20_000 }).toBe(true);
+    // Once, and only when the new worker had taken over: told sooner, the page asks the server for its build through the
+    // last worker, and the browser can leave the new one waiting behind that request.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { toldOfUpdate: string[] }).toldOfUpdate)).toEqual(['activated']);
   } finally { await released(false); }
 
   // The tab is closed without a reload, so no page has asked for the new release's files: the browser's own cache, which

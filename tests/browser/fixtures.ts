@@ -24,7 +24,7 @@ export async function wholeCaseView(page: Page) {
  * Leaves the page before somebody else signs in on it. A page the last person left open starts again by itself once it
  * sees who is signed in now (src/lib/api/client.ts), and that would cut off the load the test asks for next.
  */
-const leavePage = (page: Page) => page.goto('about:blank');
+export const leavePage = (page: Page) => page.goto('about:blank');
 
 export async function loginAs(page: Page, username: string, password = PASSWORD) {
   await leavePage(page);

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ensureSetup, loginAs, logout, confirmSudoIfAsked, OPERATOR, PASSWORD, unique } from './fixtures';
+import { ensureSetup, leavePage, loginAs, logout, confirmSudoIfAsked, OPERATOR, PASSWORD, unique } from './fixtures';
 
 test('a Marine signing in with a temporary password is held at the password screen until they choose their own', async ({ page, request }) => {
   await ensureSetup(request);
@@ -16,6 +16,7 @@ test('a Marine signing in with a temporary password is held at the password scre
   expect(issued.ok(), await issued.text()).toBeTruthy();
   const temp = (await issued.json()).password as string;
   await logout(page);
+  await leavePage(page);
 
   const login = await page.request.post('/api/auth/login', { headers: H, data: { username, password: temp } });
   expect(login.ok()).toBeTruthy();
