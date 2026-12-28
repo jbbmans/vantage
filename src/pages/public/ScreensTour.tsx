@@ -147,7 +147,7 @@ function ProcPanel({ step, onStep }: { step: number; onStep: (i: number) => void
           </div>
         </div>
       </div>
-      <Desc title="Twelve guided procedures" text="From the 2-Way UMT to closing out an award, every step is cited, with conditional branches, evidence gates and exact-cent calculations." more="The 2-Way UMT is a validated workflow, checked by a serving Financial Management Resource Analyst. Only a PASSED funds check lets you submit. Choose any step." />
+      <Desc title="Twelve guided procedures" text="From the 2-Way UMT to closing out an award, every step is cited, with conditional branches, evidence gates and exact-cent calculations." more="The 2-Way UMT was validated by one serving Financial Management Resource Analyst, the product owner. It is not an approved command SOP. Only a PASSED funds check lets you submit. Choose any step." />
     </>
   );
 }

@@ -601,6 +601,14 @@ test('the closeout arithmetic stops for review when more was paid than obligated
   assert.deepEqual(nothing, { ok: false, missing: ['obligation', 'amount paid'] });
 });
 
+test('where the public page calls the 2-Way UMT validated, it says by whom and what that is not', () => {
+  const tour = readFileSync(new URL('../../src/pages/public/ScreensTour.tsx', import.meta.url), 'utf8');
+  const said = [...tour.matchAll(/"([^"]*\bvalidated\b[^"]*)"/g)].map((m) => m[1]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /product owner/);
+  assert.match(said[0], /not an approved command SOP/);
+});
+
 test('the README and the product decision give the 2-Way UMT its version and standing, and the README counts the procedures', () => {
   const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
   const readme = read('README.md').split('\n').find((l) => l.startsWith('- **FMRA procedures**'));
