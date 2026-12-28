@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { UserMinus, UserPlus } from 'lucide-react';
 import { Badge, Button, Field, Select, Skeleton } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
+import { Failed } from '@/components/Failed';
 import { withSudo } from '@/components/SudoDialog';
+import { readFailed } from '@/lib/loadState';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { personName, type OrgListing, type PlatformAccount } from '@/lib/tenancy';
@@ -31,7 +33,7 @@ export function Managers({ org, onClose, onDone }: { org: OrgListing | null; onC
       description="Add or remove a Lead Unit Manager or Unit Manager, never yourself. Only members of the Unit Instance can hold one. Its Lead Unit Managers are told each time, and it is in both audit trails."
       footer={<Button variant="ghost" onClick={close}>Done</Button>}>
       <div className="space-y-4">
-        {holders.isPending ? <Skeleton className="h-20" /> : !managers.length ? <p className="text-sm text-ink-3">No Lead Unit Manager or Unit Manager.</p> : (
+        {holders.isPending ? <Skeleton className="h-20" /> : readFailed(holders) ? <Failed error={holders.error} retry={() => holders.refetch()} /> : !managers.length ? <p className="text-sm text-ink-3">No Lead Unit Manager or Unit Manager.</p> : (
           <ul className="divide-y divide-line rounded-md border border-line">
             {managers.map((h) => (
               <li key={`${h.user_id}:${h.role}`} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">

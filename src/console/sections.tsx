@@ -144,8 +144,8 @@ export function People({ org }: { org: OrgSummary }) {
   return (
     <div className="space-y-4">
       {can('org.owners') || roles.data ? (
-        <Panel title="Unit Instance roles" subtitle="Who runs the Unit Instance. These roles manage its structure; none of them reads Marines’ records, and each lasts only while its holder is a member." action={can('org.owners') ? <Button size="sm" variant="primary" onClick={() => setGranting(true)}><UserPlus className="h-4 w-4" />Grant a role</Button> : undefined}>
-          {roles.isPending ? <Skeleton className="h-24" /> : !roles.data?.holders.length ? <p className="text-sm text-ink-3">Nobody holds a Unit Instance role.</p> : (
+        <Panel title="Unit Instance roles" subtitle="Who runs the Unit Instance. These roles manage its structure; none of them reads Marines’ records, and each lasts only while its holder is a member." action={can('org.owners') ? <Button size="sm" variant="primary" disabled={!roles.data} onClick={() => setGranting(true)}><UserPlus className="h-4 w-4" />Grant a role</Button> : undefined}>
+          {roles.isPending ? <Skeleton className="h-24" /> : readFailed(roles) || !roles.data ? <Failed error={roles.error} retry={() => roles.refetch()} /> : !roles.data.holders.length ? <p className="text-sm text-ink-3">Nobody holds a Unit Instance role.</p> : (
             <div className="-mx-4 -mt-1">
               <Table label="Unit Instance roles" minWidth={620} head={<><th scope="col">Person</th><th scope="col" className="w-36">Role</th><th scope="col" className="w-40">Until</th><th scope="col" className="w-40">Granted by</th><th scope="col" className="relative w-24"><span className="sr-only">Actions</span></th></>}>
                 {roles.data.holders.map((h) => (

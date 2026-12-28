@@ -348,3 +348,20 @@ test('releasing a platform hold asks first, and says what it covers and what fol
   await expect(page.getByText('Hold released.')).toBeVisible();
   await expect(line).toHaveCount(0);
 });
+
+test('the Unit Managers of a Unit Instance are said not to have loaded, never to be nobody', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await twoUnitInstances(page);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  let down = true;
+  await page.route(/\/api\/platform\/orgs\/[^/?]+$/, (route) => (down ? route.fulfill({ status: 500, json: { error: 'The service is restarting.' } }) : route.fulfill({ json: { roles: [] } })));
+  await page.getByRole('row').filter({ hasText: 'Example Command' }).getByRole('button', { name: 'Unit Managers' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Unit Managers of Example Command' });
+  await expect(dialog.getByText('Could not load')).toBeVisible();
+  await expect(dialog.getByText('The service is restarting.')).toBeVisible();
+  await expect(dialog.getByText('No Lead Unit Manager or Unit Manager.')).toHaveCount(0);
+  down = false;
+  await dialog.getByRole('button', { name: 'Retry' }).click();
+  await expect(dialog.getByText('No Lead Unit Manager or Unit Manager.'), 'said once the read has found none').toBeVisible();
+  await expect(dialog.getByText('Could not load')).toHaveCount(0);
+});

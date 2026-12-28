@@ -409,3 +409,18 @@ test('signing in at a console’s own sign-in address opens its first page', asy
     await expect(page).toHaveURL(address);
   }
 });
+
+test('People says the roles could not load, not that nobody holds one, and reads them again when asked', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  let down = true;
+  await page.route(/\/api\/orgs\/[^/]+\/roles$/, (route) => (down ? route.fulfill({ status: 500, json: { error: 'The service is restarting.' } }) : route.continue()));
+  await openConsole(page, 'people', 'People');
+  await expect(page.getByText('Could not load')).toBeVisible();
+  await expect(page.getByText('The service is restarting.')).toBeVisible();
+  await expect(page.getByText('Nobody holds a Unit Instance role.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Grant a role' }), 'the roles to choose from come with the same read').toBeDisabled();
+  down = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('table', { name: 'Unit Instance roles' }).getByText(`@${OPERATOR.username}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Grant a role' })).toBeEnabled();
+});
