@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, History, PenLine, Send, Undo2, Stamp } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Select, Skeleton, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, EmptyState, Field, Input, Select, Skeleton, Textarea, useRefusal } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import RecordDialog, { missing, type SaveAction } from '@/components/RecordDialog';
@@ -179,6 +179,10 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
+  // A refusal moves focus to the field it marks, whose message says it; one no field here shows is said below the form.
+  const form = useRef<HTMLFormElement | null>(null);
+  const refuse = useRefusal(form, setProblem);
+  const refused = (fieldErrors: Record<string, string>, text: string) => { setErrors(fieldErrors); refuse(text); };
   useEffect(() => { if (open && row) { setDraft(counselingDraft(row)); setReason(''); setErrors({}); setProblem(null); } }, [open, row]);
   const was = row ? counselingDraft(row) : null;
   const changed = was && draft ? COUNSELING_CONTENT.filter((f) => f !== 'counselor_name' && (draft[f] || '') !== (was[f] || '')) : [];
@@ -190,8 +194,8 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
     // A field's own error says what is wrong with it; the line below the form says what is wrong with the whole.
     setProblem(null);
     if (!changed.length) { setErrors({}); setProblem('Nothing in the counseling changed. Change what needs amending, then say why.'); return; }
-    if (!draft.summary.trim()) { setErrors({ summary: 'A summary is required.' }); return; }
-    if (!reason.trim()) { setErrors({ reason: 'Say why the counseling is amended.' }); return; }
+    if (!draft.summary.trim()) { refused({ summary: 'A summary is required.' }, 'A summary is required.'); return; }
+    if (!reason.trim()) { refused({ reason: 'Say why the counseling is amended.' }, 'Say why the counseling is amended.'); return; }
     const body = Object.fromEntries(changed.map((f) => [f, draft[f] || null])) as Partial<Record<CounselingField, string | null>>;
     sending.current = true;
     try {
@@ -200,9 +204,7 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
       onAmended?.(saved);
       onOpenChange(false);
     } catch (e: any) {
-      const fields = e?.fieldErrors || {};
-      setErrors(fields);
-      setProblem(e?.status === 409 && e?.code === 'stale' ? 'This counseling changed since you opened it. Close this, open it again and amend the newest text.' : Object.keys(fields).length ? null : api.errorText(e));
+      refused(e?.fieldErrors || {}, e?.status === 409 && e?.code === 'stale' ? 'This counseling changed since you opened it. Close this, open it again and amend the newest text.' : api.errorText(e));
     } finally { sending.current = false; }
   };
   const left = COUNSELING_LIMITS.reason - reason.length;
@@ -210,7 +212,7 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
     <>
     <Dialog open={open} onOpenChange={(o) => { if (!o) closing.ask(); }} title="Amend counseling" description={`${counselingTypeLabel(row.type)}${row.date ? ` of ${formatDate(row.date, 'd MMMM yyyy')}` : ''}, revision ${row.revision}`} size="lg"
       footer={<><Button variant="ghost" onClick={closing.ask} disabled={step.isPending}>Cancel</Button><Button variant="primary" onClick={submit} loading={step.isPending}>Amend</Button></>}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <form ref={form} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <p className="text-xs leading-relaxed text-ink-3">What it says now is kept as revision {row.revision}, and stays readable in its history. The Marine is told, and acknowledges the amended text again.</p>
         <CounselingFields d={draft} set={set} errors={errors} leader />
         <Field label="Why it is amended" required error={errors.reason} hint={left < 100 ? `${left} characters left` : 'the Marine reads this'}>

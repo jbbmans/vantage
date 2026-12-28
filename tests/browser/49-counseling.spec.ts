@@ -243,6 +243,44 @@ test('an amendment asks before its words are lost, and an untouched one closes a
   await lead.context.close();
 });
 
+test('an amendment refused for a field takes the counselor to that field, and says it once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const summary = `Monthly on the open MIPRs ${unique('s')}`;
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary, date: '2026-11-01', type: 'monthly', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await lead.page.setViewportSize({ width: 390, height: 844 });
+  await lead.page.goto(`/team/${id}?tab=counseling`);
+  await lead.page.locator('article').filter({ hasText: summary }).getByRole('button', { name: 'Amend…' }).click();
+  const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
+  await amend.getByLabel('Summary').fill('');
+  await amend.getByLabel('Why it is amended').fill('The summary named the wrong month.');
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByLabel('Summary')).toBeFocused();
+  await expect(amend.getByLabel('Summary')).toBeInViewport();
+  await expect(amend.getByRole('alert')).toHaveCount(1);
+  await expect(amend.getByRole('alert')).toContainText('A summary is required.');
+
+  await amend.getByLabel('Summary').fill('Monthly on the MIPRs still open in October.');
+  await amend.getByLabel('Why it is amended').fill('');
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByLabel('Why it is amended')).toBeFocused();
+  await expect(amend.getByRole('alert')).toHaveCount(1);
+
+  // The server's own refusal of a field goes to that field too; one that names no field here is said below the form.
+  await amend.getByLabel('Why it is amended').fill('The summary named the wrong month.');
+  const refuse = (fieldErrors: Record<string, string>) => lead.page.route('**/api/records/counselings/*/amend', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'That amendment was refused.', fieldErrors }) }), { times: 1 });
+  await refuse({ goals_set: 'Too long.' });
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByLabel('Goals set')).toBeFocused();
+  await expect(amend.getByRole('alert')).toHaveText('Too long.');
+  await refuse({ stage: 'Not now.' });
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByRole('alert')).toHaveText('Not now.');
+  await lead.context.close();
+});
+
 test('a counseling still in draft is no such record to its Marine, and their own notes keep no workflow', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);
