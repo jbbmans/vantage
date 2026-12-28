@@ -6,8 +6,8 @@ import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique,
 /**
  * Branding, bounded (ADR-0078): a Vantage Administrator chooses the service's palette and uploads its mark, and the
  * sign-in page shows both to a device that never chose; a Unit Manager chooses the Unit Instance's palette and text
- * size, and a member's app follows them until the member chooses their own, then follows again. The suite shares one
- * server, so each test puts the brand back as it found it.
+ * size, and a member's app follows them until the member chooses their own, then follows again. Both consoles follow the
+ * same choices as the app. The suite shares one server, so each test puts the brand back as it found it.
  */
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -116,5 +116,71 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
     await page.request.delete('/api/orgs/G8/brand/mark', { headers: H });
     await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
     await context.close();
+  }
+});
+
+test('both consoles open in the Unit Instance’s palette, density and text size, in light and dark, until the person chooses their own', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  await loginAs(page, OPERATOR.username);
+  const held = await (await page.request.get('/api/me/prefs')).json();
+  const put = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.put(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  // Signed in, in a browser that has never opened the app: nothing it left in storage can stand in for the console's own work.
+  const { cookies } = await page.context().storageState();
+  try {
+    await put('/api/me/prefs', { theme: 'light', accent: null, density: null, textSize: null });
+    await put('/api/orgs/G8/brand', { density: 'compact', textSize: 'large' });
+    await page.goto('/console/G8/branding');
+    await page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Forest/ }).click();
+    await toast(page, 'Palette saved.');
+    await expect.poll(() => root(page, 'data-accent'), { message: 'the page that saves a palette shows it' }).toBe('forest');
+    for (const path of ['/console/G8/branding', '/admin/branding']) {
+      await put('/api/me/prefs', { theme: 'light', accent: null, density: null, textSize: null });
+      const context = await browser.newContext({ reducedMotion: 'reduce', storageState: { cookies, origins: [] } });
+      try {
+        const desk = await context.newPage();
+        const heading = desk.getByRole('heading', { name: 'Branding', level: 1 });
+        await desk.goto(path);
+        await expect(heading).toBeVisible();
+        await expect.poll(() => root(desk, 'data-accent'), { message: `${path} follows the Unit Instance’s palette` }).toBe('forest');
+        expect(await root(desk, 'data-density'), `${path} follows its density`).toBe('compact');
+        expect(await root(desk, 'data-text-size'), `${path} follows its text size`).toBe('large');
+        expect(await desk.evaluate(() => getComputedStyle(document.documentElement).fontSize), 'and the text is larger').toBe('18px');
+
+        for (const theme of ['light', 'dark']) {
+          await put('/api/me/prefs', { theme });
+          await desk.reload();
+          await expect(heading).toBeVisible();
+          await expect.poll(() => root(desk, 'data-theme')).toBe(theme);
+          await axe(desk, `${path} in ${theme}`);
+        }
+        await desk.setViewportSize({ width: 390, height: 844 });
+        expect(await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path}: no sideways scroll at 390px`).toBeLessThanOrEqual(1);
+        await desk.setViewportSize({ width: 1280, height: 800 });
+
+        // Before the server has said who this is, the page already stands in the look it had, so it does not resize as it opens.
+        let answer = () => {};
+        const waiting = new Promise<void>((resolve) => { answer = resolve; });
+        await desk.route('**/api/me', async (route) => { await waiting; await route.fallback(); });
+        await desk.reload({ waitUntil: 'domcontentloaded' });
+        expect(await root(desk, 'data-accent'), `${path} starts in the palette it had`).toBe('forest');
+        expect(await root(desk, 'data-text-size'), `${path} starts in the text size it had`).toBe('large');
+        answer();
+        await expect(heading).toBeVisible();
+
+        await put('/api/me/prefs', { accent: 'violet', density: 'comfortable', textSize: 'standard' });
+        await desk.reload();
+        await expect.poll(() => root(desk, 'data-accent'), { message: `${path}: their own choice comes first` }).toBe('violet');
+        expect(await root(desk, 'data-density')).toBe('comfortable');
+        expect(await root(desk, 'data-text-size')).toBe(null);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await page.request.put('/api/me/prefs', { headers: H, data: { theme: held.theme ?? 'system', accent: held.accent ?? null, density: held.density ?? null, textSize: held.textSize ?? null } });
+    await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
   }
 });

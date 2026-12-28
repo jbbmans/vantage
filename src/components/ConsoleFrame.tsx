@@ -11,7 +11,8 @@ import { ToastProvider } from '@/components/ui/toast';
 import { Button, EmptyState, PageHeader, Skeleton, TooltipProvider } from '@/components/ui/primitives';
 import { keys, queryClient, useIdentity, useSavePrefs, type Identity } from '@/lib/queries';
 import { hasSession, logout } from '@/lib/api';
-import { applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
+import { applyAccent, applyDensity, applyTextSize, applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
+import { effectiveBrand, type BrandChoices } from '../../shared/branding';
 import { appHref } from '@/lib/links';
 import { cn } from '@/lib/utils';
 import { centerInStrip, keepFocusClear } from '@/lib/keyboard';
@@ -93,6 +94,15 @@ function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }:
   }, [qc]);
   useEffect(() => { if (!showsSections) document.title = documentTitle; }, [documentTitle, showsSections]);
   useEffect(() => { if (identity.data?.prefs.theme) applyTheme(identity.data.prefs.theme); }, [identity.data?.prefs.theme]);
+  useEffect(() => {
+    const data = identity.data;
+    if (!data?.prefs) return;
+    // As in the app: the person's own choice, else their Unit Instance's, else the service's, else Vantage's own (ADR-0078).
+    const brand = effectiveBrand(data.prefs as Partial<BrandChoices>, data.unitDefaults?.brand, data.instance?.brand);
+    applyAccent(brand.accent);
+    applyDensity(brand.density);
+    applyTextSize(brand.textSize);
+  }, [identity.data]);
 
   if (!signedOut && identity.isPending) return <AppLoader label={loaderLabel} />;
   if (signedOut || !identity.data) {
