@@ -9,6 +9,7 @@ import { AiAction, AiResult } from '@/components/AiPanel';
 import { useThread, invalidateCorrespondence } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { documentNumber } from '../../../shared/documentName';
 import { MESSAGE_TEXT_MAX } from '../../../shared/api/correspondence';
 import { CONTACT_HIDDEN, STATES, STATE_LABEL, STATE_MEANING, STATE_TONE, type State } from './states';
 
@@ -139,7 +140,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
               <ul className="space-y-1.5">
                 {detail.data.links.map((l) => (
                   <li key={String(l.id)} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2 text-sm">
-                    <span className="min-w-0"><span className="font-mono text-xs text-ink-3">{String(l.natural_key)}</span> <span className="truncate text-ink-2">{String(l.title || '')}</span></span>
+                    <span className="min-w-0">{documentNumber(l) && <><span className="font-mono text-xs text-ink-3">{documentNumber(l)}</span> </>}<span className="truncate text-ink-2">{String(l.title || '')}</span></span>
                     <Button size="xs" variant="ghost" disabled={busy} onClick={async () => {
                       setBusy(true);
                       try { await api.unlinkThreadWork(thread.id, String(l.work_item_id)); invalidateCorrespondence(qc, thread.id); }

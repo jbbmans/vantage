@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Badge } from '@/components/ui/primitives';
 import { DateText, dueIn } from '@/components/common';
 import { StageBadge } from '@/components/work';
+import { documentName, documentNumber } from '../../../shared/documentName';
 import type { WorkItemListEntry } from '../../../shared/api/work';
 import { formatDollarsExact, NO_VALUE } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
@@ -88,11 +89,11 @@ export function QueueTable({
                   </td>
                   <td className="fig pl-3 pr-1 text-xs font-semibold text-ink-2">
                     {/* A link a keyboard reaches with Tab, and a screen reader lists, opens the case; the row's click is for a mouse. */}
-                    <Link data-queue-index={index} title={row.reference || row.natural_key} to={`/work/items/${row.id}`}
+                    <Link data-queue-index={index} title={documentName(row)} to={`/work/items/${row.id}`}
                       onClick={(e) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                         e.preventDefault(); openItem(row.id);
-                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{row.reference || row.natural_key}</Link>
+                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{documentNumber(row) ?? <>No number<span className="sr-only">, {row.title}</span></>}</Link>
                   </td>
                   <td className="px-3 text-ink" title={row.diagnosis ? `${row.title}\n${row.diagnosis.headline}` : row.title}>
                     {/* Two lines, not one: rows of the same report differ at the end of the title, which a single line cut off. */}

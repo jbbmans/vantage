@@ -1,4 +1,5 @@
 import type { AppContext, SessionUser } from '../context.ts';
+import { documentName, documentNumber } from '../../shared/documentName.ts';
 import { roundMoney } from '../../shared/money.ts';
 import type { Scope } from '../authz/scope.ts';
 import { can, PERMISSIONS, membersAcross } from '../authz/scope.ts';
@@ -383,7 +384,8 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
     ? (ctx.db.prepare(`SELECT u.first_name, u.last_name, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (${others.map(() => '?').join(',')})`).all(...others) as Array<{ first_name: string; last_name: string; abbr: string | null }>)
       .map((p) => [p.abbr, p.first_name, p.last_name].filter(Boolean).join(' '))
     : [];
-  const title = `${item.reference || item.natural_key}: ${item.title}`.slice(0, 300);
+  const number = documentNumber(item);
+  const title = (number ? `${number}: ${item.title}` : item.title).slice(0, 300);
   const wording = templateWording(item, facts, names);
   const id = newId();
   const at = now();
@@ -436,10 +438,10 @@ function templateWording(item: ItemRow, facts: Fact[], collaborators: string[]):
   if (has('Submitted')) verbs.push('submitted the required actions');
   if (has('Verified')) verbs.push('verified the outcome in the system of record');
   if (has('Resolved')) verbs.push('closed the document');
-  const doc = item.reference || item.natural_key;
+  const number = documentNumber(item);
   const body = verbs.length ? verbs.join(', ').replace(/, ([^,]*)$/, ', and $1') : 'contributed to the work';
   const withWhom = collaborators.length ? ` Worked alongside ${collaborators.join(', ')}.` : '';
-  return `On ${doc} (${item.title}), ${body}.${withWhom}`;
+  return `On ${number ? `${number} (${item.title})` : item.title}, ${body}.${withWhom}`;
 }
 
 export function updateDraft(ctx: AppContext, user: SessionUser, id: string, body: unknown): RecordDraft {
@@ -492,7 +494,7 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
       }
     }
   }
-  const links = item ? [{ label: `Vantage document ${item.reference || item.natural_key}`, url: `/work/items/${item.id}` }] : [];
+  const links = item ? [{ label: `Vantage document ${documentName(item)}`, url: `/work/items/${item.id}` }] : [];
   const notes = ['Facts from recorded work:', ...row.facts.map((f) => `- ${f.date}: ${f.text} [${f.source.kind} ${f.source.event_id}]`), ...(credit.length ? ['', ...credit] : [])].join('\n').slice(0, 8000);
 
   const activityId = newId();

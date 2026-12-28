@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui/toast';
 import type { SelectedWork } from '@/components/BulkWorkDialog';
 import type { DeleteWorkResult, WorkItemListEntry } from '../../../shared/api/work';
 import type { HandoffCandidate } from '../../../shared/bulkWork';
+import { documentName, documentNumber } from '../../../shared/documentName';
 import { formatNumber } from '../../../shared/metrics';
 import { PERMISSIONS } from '../../../shared/permissions';
 import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from '@/lib/queries';
@@ -200,7 +201,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     const chosen = selected.size ? rows.filter((r) => selected.has(r.id)) : rows.slice(cursor, cursor + 1);
     if (!chosen.length) return;
     const header = ['Identifier', 'What it is', 'Stage', 'Due', 'Value', 'Type'].join('\t');
-    const body = chosen.map((r) => [r.reference || r.natural_key, r.title, STATE_LABEL[r.state] || r.state, r.due_date || '', r.amount ?? '', r.amount_type || ''].join('\t')).join('\n');
+    const body = chosen.map((r) => [documentNumber(r) ?? '', r.title, STATE_LABEL[r.state] || r.state, r.due_date || '', r.amount ?? '', r.amount_type || ''].join('\t')).join('\n');
     try {
       await navigator.clipboard.writeText(`${header}\n${body}`);
       toast.success(`${chosen.length} ${chosen.length === 1 ? 'row' : 'rows'} copied.`);
@@ -215,7 +216,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
   // closes only once its outcome is verified, so a refusal says what is missing. A case closed by a slip of the hand
   // leaves the list at once, so its notice offers Undo: back to the stage it was at, with what the close closed.
   const done = useCallback(async (row: WorkItemListEntry) => {
-    const name = row.reference || row.natural_key;
+    const name = documentName(row);
     try {
       const closed = await api.changeStage(row.id, { stage: 'resolved', version: row.version, waiting_category: null, reason: null });
       const undo = () => { void api.undoClose(row.id, closed.version, row).then(() => toast.success(`${name} is open again.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); };
@@ -393,7 +394,7 @@ function useQueueClaim({ toast, identity, refresh }: Pick<ReturnType<typeof useQ
   const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
   // Claimed by a slip, a case leaves "Open to claim" at once, so its notice offers Undo, as Today's does: the claim is released.
   const claim = useCallback(async (row: WorkItemListEntry) => {
-    const name = row.reference || row.natural_key;
+    const name = documentName(row);
     try {
       const claimed = await api.claimWorkItem(row.id, row.version);
       const undo = () => { void api.releaseWorkItem(row.id, claimed.version).then(() => toast.success(`${name} is back in the queue.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); };
@@ -404,7 +405,7 @@ function useQueueClaim({ toast, identity, refresh }: Pick<ReturnType<typeof useQ
   }, [toast, refresh]);
 
   const release = useCallback(async (row: WorkItemListEntry) => {
-    try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
+    try { await api.releaseWorkItem(row.id, row.version); toast.success(`${documentName(row)} is back in the queue.`); refresh(); }
     catch (e) { toast.error(api.errorText(e)); refresh(); }
   }, [toast, refresh]);
   return { canClaim, claim, release };
@@ -427,7 +428,7 @@ function useQueueAssign({ toast, qc, identity, refresh, setSelected }: Pick<Retu
     try {
       const result = await api.runBulkWork({ action: 'assign', items: items.map(({ id, version }) => ({ id, version })), to_user_id: person.id }, crypto.randomUUID());
       const refused = result.results.filter((r) => !r.ok);
-      if (result.succeeded) toast.success(items.length === 1 ? `${items[0].reference || items[0].natural_key} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`);
+      if (result.succeeded) toast.success(items.length === 1 ? `${documentName(items[0])} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`);
       if (refused.length) toast.error(refused.length === 1 ? refused[0].message : `${refused.length} could not be assigned. ${refused[0].message}`);
       // Assigned from the selection, what went through leaves it. A row assigned from its own menu leaves the selection be.
       if (fromSelection) setSelected(new Set(refused.map((r) => r.id)));
@@ -464,7 +465,7 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
   }, [toast, undoDelete]);
 
   const remove = useCallback(async (row: WorkItemListEntry) => {
-    try { tellDeleted(await api.deleteWorkItems({ ids: [row.id] }), row.reference || row.natural_key || row.title); }
+    try { tellDeleted(await api.deleteWorkItems({ ids: [row.id] }), documentName(row)); }
     catch (e) { toast.error(api.errorText(e)); }
     refresh();
   }, [tellDeleted, toast, refresh]);

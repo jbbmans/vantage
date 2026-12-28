@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, Hourglass, OctagonAlert } from 'lucide-react';
 import { Badge, type Tone } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
+import { documentNumber } from '../../shared/documentName';
 import { SIMPLE_STAGE_LABEL, STAGE_LABEL, WAITING_LABEL, simpleStageOf, type SimpleStage, type Stage, type WaitingCategory } from '../../shared/caseModel';
 import { cn, todayIso } from '@/lib/utils';
 import type { AssignedItem } from '../../shared/caseView';
@@ -51,6 +52,7 @@ export function WorkRow({ item, showNext = true, trailing, action }: {
   /** A button for the one move the row offers without opening it (Claim, Done). It sits beside the link, never inside it. */
   action?: React.ReactNode;
 }) {
+  const number = documentNumber(item);
   const overdue = item.due_date && item.due_date < todayIso() && !['resolved', 'not_applicable'].includes(item.stage);
   // On a phone the due date goes under the title instead of beside it, so the title gets the width.
   const line = cn('flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:gap-3', Boolean(action) && 'min-w-0 flex-1');
@@ -58,7 +60,7 @@ export function WorkRow({ item, showNext = true, trailing, action }: {
     <>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="fig min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{item.reference || item.natural_key}</span>
+          {number && <span className="fig min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{number}</span>}
           <StageBadge stage={item.stage} waiting={item.waiting_category} />
           {overdue && <Badge tone="bad">Overdue</Badge>}
         </span>

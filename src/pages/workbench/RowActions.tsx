@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Eye, Hand, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/primitives';
+import { documentName } from '../../../shared/documentName';
 import type { WorkItemListEntry } from '../../../shared/api/work';
 import { cn } from '@/lib/utils';
 import { AssignMenu } from './AssignMenu';
@@ -17,7 +18,7 @@ export function Holder({ row, tools }: { row: WorkItemListEntry; tools: RowTools
   const mine = row.claimed_by === tools.identity?.user.id;
   const holder = row.claimed_by ? (mine ? 'You' : [row.holder_rank, row.holder_name].filter(Boolean).join(' ') || 'Someone else') : 'Nobody';
   if (!tools.canAssign(row)) return <span className="block truncate px-1.5 text-ink-3" title={holder}>{holder}</span>;
-  const name = row.reference || row.natural_key;
+  const name = documentName(row);
   return (
     <AssignMenu ids={[row.id]} heading={row.claimed_by ? 'Hand this to' : 'Assign this to'} disabled={tools.stale} busy={tools.busyIds.has(row.id)}
       onAssign={(person) => tools.assign([row], person)} onRelease={row.claimed_by ? () => { void tools.release(row); } : undefined}>
@@ -31,7 +32,7 @@ export function Holder({ row, tools }: { row: WorkItemListEntry; tools: RowTools
 }
 
 export function RowActions({ row, tools, compact }: { row: WorkItemListEntry; tools: RowTools; compact?: boolean }) {
-  const name = row.reference || row.natural_key;
+  const name = documentName(row);
   const open = !isClosedRow(row);
   // Rows of the page before are on their way out, so their buttons are disabled. A row at work keeps its buttons in reach,
   // with the focus one of them may have, and takes no press until it is done. No spinner: it would widen the button.

@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
 import { StageBadge } from '@/components/work';
+import { documentNumber } from '../../../shared/documentName';
 import { formatDollarsExact } from '../../../shared/metrics';
 import { PROCEDURES } from '../../../shared/procedures';
 import { cn } from '@/lib/utils';
@@ -19,7 +20,7 @@ export function QueueCards({ rows, selected, toggleSelected, openItem, identity,
           </label>
           <button type="button" data-queue-index={index} onClick={() => openItem(row.id)} className="min-w-0 flex-1 rounded-r-lg p-3 pl-0 text-left">
             <span className="flex items-center justify-between gap-2">
-              <span className="fig min-w-0 break-all text-xs font-semibold text-ink-2">{row.reference || row.natural_key}</span>
+              <span className="fig min-w-0 break-all text-xs font-semibold text-ink-2">{documentNumber(row)}</span>
               <StageBadge stage={row.stage || row.state} waiting={row.waiting_category} />
             </span>
             <span className="mt-1 block break-words text-sm text-ink">{row.title}</span>

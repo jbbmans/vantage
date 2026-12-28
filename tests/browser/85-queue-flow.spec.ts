@@ -237,3 +237,49 @@ test('an imported Working case can be claimed and its amount stays optional', as
   await form.getByRole('button', { name: /Use sheet amount/ }).click();
   await expect(form.getByLabel(/moved$/)).toHaveValue('221.35');
 });
+
+test('a document added with a title and no number is called by its title everywhere, never by its stored key', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const title = unique('Synthetic document without a number ');
+  const made = await page.request.post('/api/work/items', { headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json() as { id: string };
+  // The whole page: what is drawn, and the names and tips its controls carry.
+  const noKey = async (where: string) => expect(await page.content(), where).not.toContain('manual:');
+
+  await page.goto('/work/queue');
+  await page.getByLabel('Search the queue').fill(title);
+  await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(1);
+  await noKey('the queue row');
+  await expect(page.getByRole('link', { name: new RegExp(`^No number ?, ${title}$`) })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Mark ${title} done` })).toBeVisible();
+
+  await page.getByRole('checkbox', { name: `Select ${title}` }).check();
+  await page.getByRole('button', { name: /^Copy/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 row copied.' })).toBeVisible();
+  const copied = (await page.evaluate(() => navigator.clipboard.readText())).split('\n')[1].split('\t');
+  expect(copied.slice(0, 2)).toEqual(['', title]);
+
+  await page.getByRole('button', { name: `Preview ${title}` }).click();
+  const preview = page.getByRole('dialog', { name: title });
+  await expect(preview.getByText('Entered by hand')).toBeVisible();
+  await noKey('the preview');
+  await preview.getByRole('button', { name: 'Open the document' }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/work/items/${id}`));
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy document number' })).toHaveCount(0);
+  await noKey('the document’s page');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Deleted ${title}.` })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deleted', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Deleted work' }).getByRole('button', { name: `Restore ${title}` })).toBeVisible();
+  await noKey('Deleted work');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('dialog', { name: 'Deleted work' }).getByRole('button', { name: `Restore ${title}` }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('list', { name: 'Work queue cards' })).toBeVisible();
+  await noKey('the queue on a phone');
+});

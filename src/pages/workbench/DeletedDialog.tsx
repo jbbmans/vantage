@@ -6,6 +6,7 @@ import { Button, Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import * as api from '@/lib/api';
+import { documentName, documentNumber } from '../../../shared/documentName';
 import { formatNumber } from '../../../shared/metrics';
 import { restoredText } from './queue';
 
@@ -42,11 +43,11 @@ export function DeletedDialog({ onClose, onRestored }: { onClose: () => void; on
             {items.map((i) => (
               <li key={i.id} className="flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{i.reference || i.natural_key || i.title}</p>
+                  <p className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{documentName(i)}</p>
                   {/* A long title takes the ellipsis. The date stays whole, and goes to its own line where the two do not fit. */}
-                  <p className="flex flex-wrap gap-x-1 text-xs text-ink-3"><span className="max-w-full truncate">{i.title}</span> <span className="shrink-0">· restorable until <DateText value={i.restorable_until} /></span></p>
+                  <p className="flex flex-wrap gap-x-1 text-xs text-ink-3">{documentNumber(i) && <><span className="max-w-full truncate">{i.title}</span> </>}<span className="shrink-0">{documentNumber(i) ? '· restorable' : 'Restorable'} until <DateText value={i.restorable_until} /></span></p>
                 </div>
-                <Button size="sm" loading={busy} aria-label={`Restore ${i.reference || i.natural_key || i.title}`} onClick={() => restore([i.id])}>Restore</Button>
+                <Button size="sm" loading={busy} aria-label={`Restore ${documentName(i)}`} onClick={() => restore([i.id])}>Restore</Button>
               </li>
             ))}
           </ul>

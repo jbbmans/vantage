@@ -79,7 +79,7 @@ export interface ThreadMessage extends Omit<ThreadMessageRow, 'to_emails' | 'cc_
 }
 
 /** A piece of work a thread is linked to, named only to someone who could open it. */
-export interface ThreadLink { id: string; work_item_id: string; created_at: string; natural_key: string; title: string; state: string }
+export interface ThreadLink { id: string; work_item_id: string; created_at: string; reference: string | null; natural_key: string; title: string; state: string }
 
 /** A thread opened: its messages, the work it is about, and its contact under the contact's own rule (ADR-0035). */
 export interface ThreadDetail { thread: ThreadRow; messages: ThreadMessage[]; links: ThreadLink[]; contact: ContactRow | null; contact_hidden: boolean }

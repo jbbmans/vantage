@@ -3,6 +3,7 @@ import { Check, Circle } from 'lucide-react';
 import { Badge, Button, type Tone } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
 import { WorkRow } from '@/components/work';
+import { documentName } from '../../../shared/documentName';
 import { DRAFT_KIND_LABELS } from '../../../shared/draftKinds';
 import { REQUEST_KIND_LABELS } from '../../../shared/requestKinds';
 import { formatNumber } from '../../../shared/metrics';
@@ -22,7 +23,7 @@ export function NeedItem({ need, moves }: { need: Need; moves?: TodayMoves }) {
   switch (need.kind) {
     case 'work': {
       const w = need.item;
-      const name = w.reference || w.natural_key;
+      const name = documentName(w);
       return (
         <WorkRow item={w} action={moves?.canFinish(w)
           ? <Button size="sm" loading={moves.busy.has(w.id)} aria-label={`Mark ${name} done`} onClick={() => { void moves.finish(w); }}><Check className="h-3.5 w-3.5" aria-hidden />Done</Button>

@@ -18,6 +18,7 @@ import { renderAnalysisPdf } from '../services/analyticsPdf.ts';
 import { renderReportPdf } from '../services/pdf.ts';
 import { manualPdf } from '../services/manualPdf.ts';
 import { VERSION } from '../version.ts';
+import { documentNumber } from '../../shared/documentName.ts';
 import { comparePeriods } from '../../shared/delta.ts';
 import { DEFAULT_PERIOD, dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 import { rangeOfDays } from '../../shared/dateRange.ts';
@@ -490,7 +491,7 @@ miscRouter.get('/search', wrap((req, res) => {
   };
   // Cases first: a document number from an email is the most common thing anyone types here. Same scope as the queue.
   for (const w of listItems(req.ctx, req.user, scope, { q, limit: 8, sort: 'updated_at', direction: 'desc' }).items) {
-    const ref = w.reference || w.natural_key;
+    const ref = documentNumber(w);
     results.push({ type: 'work', id: w.id, title: ref && ref !== w.title ? `${ref} · ${w.title}` : w.title, subtitle: [humanStage(w), w.due_date ? `due ${w.due_date}` : null].filter(Boolean).join(' · ') || null, to: `/work/items/${w.id}` });
   }
   own('activities', 'title', 'date', 'activity');

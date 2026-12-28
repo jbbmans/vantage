@@ -4,6 +4,7 @@ import { useToast } from '@/components/ui/toast';
 import { Button, Switch } from '@/components/ui/primitives';
 import { personName } from '@/components/work';
 import { cn } from '@/lib/utils';
+import { documentNumber } from '../../../shared/documentName';
 import { NO_VALUE } from '../../../shared/metrics';
 import type { WorkItemDetail } from '../../../shared/caseView';
 
@@ -85,7 +86,7 @@ export function doThisNext(detail: WorkItemDetail, me: string | undefined): { ti
 export function CaseKeyFacts({ detail, me, next: showNext = true, copy = true, className = 'mb-5' }: { detail: WorkItemDetail; me: string | undefined; next?: boolean; copy?: boolean; className?: string }) {
   const { item, case: c, source } = detail;
   const next = doThisNext(detail, me);
-  const reference = item.reference || item.natural_key;
+  const reference = documentNumber(item);
   const row = Object.entries(item.data || {}).filter(([k]) => k.trim() !== '');
   return (
     <section className={cn('card overflow-hidden', className)} aria-label="Key facts">

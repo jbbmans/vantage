@@ -15,6 +15,7 @@ import { hasLeftUnit } from './membership.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
+import { TYPED_KEY, documentNumber } from '../../shared/documentName.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
 import { actionNoteProblem } from '../../shared/api/work.ts';
 import type { ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
@@ -297,7 +298,7 @@ export function createItem(
     `INSERT INTO work_items (id, unit_id, owner_id, visibility, source_file_id, import_job_id, natural_key, row_hash, source_row,
                              title, reference, due_date, amount, amount_type, quantity, unit_label, state, data, project_id, version, created_at, updated_at)
      VALUES (?, ?, ?, ?, NULL, NULL, ?, '', NULL, ?, ?, ?, NULL, NULL, NULL, NULL, 'open', '{}', ?, 1, ?, ?)`
-  ).run(id, unitId, user.id, visibility, `manual:${id}`, title, input.reference?.trim() || null, input.due_date || null, projectId, at, at);
+  ).run(id, unitId, user.id, visibility, `${TYPED_KEY}${id}`, title, input.reference?.trim() || null, input.due_date || null, projectId, at, at);
   ctx.db.prepare("UPDATE work_items SET stage = 'not_started' WHERE id = ?").run(id);
   appendEvent(ctx, { item: { id, unit_id: unitId }, actorId: user.id, kind: 'created', body: { origin: 'typed' } });
   audit(ctx, { actor_id: user.id, action: 'work_created', entity: 'work_items', entity_id: id, unit_id: unitId });
@@ -705,7 +706,7 @@ export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, id
       if (!mayReassign(scope, user, row)) { result.refused.push({ id, reason: 'Deleting it is not yours to do.' }); continue; }
       ctx.db.prepare('UPDATE work_items SET deleted_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, at, id);
       closeRequests(ctx, 'work_items', id, user.id);
-      audit(ctx, { actor_id: user.id, action: 'work_deleted', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      audit(ctx, { actor_id: user.id, action: 'work_deleted', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: documentNumber(row), ip });
       if (heldByAnother(row, user)) {
         const orgId = orgOfUnit(ctx, row.unit_id);
         const key = `${row.claimed_by}:${orgId ?? 'none'}`;
@@ -815,7 +816,7 @@ function bringBack(ctx: AppContext, user: SessionUser, scope: Scope, id: string,
       ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
       reopenRequests(ctx, 'work_items', id, row.deleted_at!, user.id);
       const released = releaseIfHolderLeft(ctx, id, user.id);
-      audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: documentNumber(row), ip });
       return { row, released };
     })();
   } catch (e) {

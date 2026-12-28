@@ -312,7 +312,7 @@ export function threadDetail(ctx: AppContext, user: SessionUser, scope: Scope, i
       WHERE l.thread_id = ? AND w.deleted_at IS NULL ORDER BY w.natural_key`
   ).all(id) as Array<WorkItemRow & { link_id: string; linked_at: string }>)
     .filter((w) => readableWork(scope, user, w))
-    .map((w) => ({ id: w.link_id, work_item_id: w.id, created_at: w.linked_at, natural_key: w.natural_key, title: w.title, state: w.state }));
+    .map((w) => ({ id: w.link_id, work_item_id: w.id, created_at: w.linked_at, reference: w.reference, natural_key: w.natural_key, title: w.title, state: w.state }));
   // The thread's own content is the reader's to see; its contact only under the contact's own rule (ADR-0035).
   const contactClause = contactReadableSql(user, scope);
   const contact = thread.contact_id

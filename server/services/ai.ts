@@ -1,5 +1,6 @@
 import { withGoalProgress } from './records.ts';
 import { createHash, randomUUID } from 'node:crypto';
+import { documentNumber } from '../../shared/documentName.ts';
 import { summableKeys } from '../../shared/constants.ts';
 import { record } from './telemetry.ts';
 import type { AppContext, SessionUser } from '../context.ts';
@@ -203,7 +204,7 @@ function buildPayload(ctx: AppContext, user: SessionUser, workflow: string, inpu
       const hasFigures = ['commitment_amount', 'obligation_amount', 'delivered_amount', 'paid_amount'].some((f) => latest(f));
       const reading = hasFigures ? diagnose({ method, commitment: cents('commitment_amount'), obligation: cents('obligation_amount'), delivered: cents('delivered_amount'), paid: cents('paid_amount') }) : null;
       return {
-        case: { reference: item.reference || item.natural_key, title: item.title, stage: stageOf(item), procedure: procedure ? { title: procedure.title, version: procedure.version, authority: procedure.authority, limitations: procedure.limitations } : null },
+        case: { reference: documentNumber(item), title: item.title, stage: stageOf(item), procedure: procedure ? { title: procedure.title, version: procedure.version, authority: procedure.authority, limitations: procedure.limitations } : null },
         observed,
         decisions: events.filter((e) => e.kind === 'decision').map((e) => ({ decision: e.body.decision, choice: e.body.choice, rationale: e.body.rationale || null })),
         actions: events.filter((e) => e.kind === 'action_submitted' || e.kind === 'action_prepared' || e.kind === 'external_event').map((e) => ({ kind: e.kind, step: e.body.step || null, event: e.body.event || null })),

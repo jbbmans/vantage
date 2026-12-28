@@ -4,11 +4,12 @@ import { useToast, type ToastAction } from '@/components/ui/toast';
 import { can, invalidateWork, useIdentity, useUpdateRecord } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { PERMISSIONS } from '../../../shared/permissions';
+import { documentName } from '../../../shared/documentName';
 import type { NeedTask } from '../../../shared/today';
 
 /** A piece of work as Today lists it: enough to claim it, or to close it where it stands and put it back as it was. */
 export interface MovableWork extends api.BeforeClose {
-  id: string; version: number; reference: string | null; natural_key: string; unit_id: string | null;
+  id: string; version: number; reference: string | null; natural_key: string; title: string; unit_id: string | null;
   owner_id?: string | null; procedure_key?: string | null;
 }
 
@@ -41,7 +42,7 @@ export function useTodayMoves() {
     onClick: () => { void back().then(() => toast.success(said), (e: unknown) => toast.error(api.errorText(e))).finally(() => invalidateWork(qc)); },
   }), [toast, qc]);
 
-  const name = (w: MovableWork) => w.reference || w.natural_key;
+  const name = (w: MovableWork) => documentName(w);
   const canClaim = (w: MovableWork) => w.owner_id === me || can(identity, PERMISSIONS.CLAIM_WORK, w.unit_id);
   // Work under a procedure closes on its evidence, on its own page; only plain work closes from a list.
   const canFinish = (w: MovableWork) => !w.procedure_key && (!w.unit_id || w.owner_id === me || can(identity, PERMISSIONS.RESOLVE_WORK, w.unit_id));

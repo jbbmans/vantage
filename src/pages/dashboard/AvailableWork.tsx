@@ -7,6 +7,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { WorkRow } from '@/components/work';
 import * as api from '@/lib/api';
 import { useFocusHandoff } from '@/lib/focusHandoff';
+import { documentName } from '../../../shared/documentName';
 import type { Stage } from '../../../shared/caseModel';
 import { useTodayMoves } from './useTodayMoves';
 
@@ -29,7 +30,7 @@ export function AvailableWork({ holding }: { holding: boolean }) {
           <WorkRow key={r.id} item={{ ...r, stage: r.stage as Stage }}
             trailing={moves.canClaim(r) ? undefined : <span className="flex items-center gap-1 text-accent"><Hand className="h-3 w-3" aria-hidden />Open to claim</span>}
             action={moves.canClaim(r)
-              ? <Button size="sm" loading={moves.busy.has(r.id)} aria-label={`Claim ${r.reference || r.natural_key}`} onClick={() => { void moves.claim(r); }}><Hand className="h-3.5 w-3.5" aria-hidden />Claim</Button>
+              ? <Button size="sm" loading={moves.busy.has(r.id)} aria-label={`Claim ${documentName(r)}`} onClick={() => { void moves.claim(r); }}><Hand className="h-3.5 w-3.5" aria-hidden />Claim</Button>
               : undefined} />
         ))}</ul>
       ) : <EmptyState title="Nothing waiting to be claimed" description="When a leader brings in a tasker, its documents appear here." />}

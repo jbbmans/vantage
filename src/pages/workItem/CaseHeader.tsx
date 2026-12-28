@@ -11,6 +11,7 @@ import TutorialPrompt from '@/components/TutorialPrompt';
 import * as api from '@/lib/api';
 import { useFocusHandoff } from '@/lib/focusHandoff';
 import { todayIso } from '@/lib/utils';
+import { documentName, documentNumber } from '../../../shared/documentName';
 import { SIMPLE_STAGES, SIMPLE_STAGE_LABEL, SIMPLE_TO_STAGE, simpleStageOf, type SimpleStage, type Stage } from '../../../shared/caseModel';
 import { formatCents } from '../../../shared/money';
 import type { CasePerson, CaseView, WorkItemDetail, WorkItemView } from '../../../shared/caseView';
@@ -23,19 +24,18 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
   holder: CasePerson | null; busy: boolean; run: ReturnType<typeof useWorkItemPage>['run']; setHandoffOpen: (open: boolean) => void;
   stageOpen: Stage | null; setStageOpen: (stage: Stage | null) => void; extended: boolean; setExtended: (on: boolean) => void;
 }) {
-  const reference = item.reference || item.natural_key;
+  const reference = documentNumber(item);
   // Claim and Release go once they have worked: focus moves to the stage the document is at now.
   const header = useRef<HTMLElement>(null);
   useFocusHandoff(header, () => header.current?.querySelector<HTMLElement>('[role="group"] [aria-pressed="true"]'));
   return (
     <header ref={header} className="mb-5">
-      <p className="eyebrow mb-2.5 flex flex-wrap items-center gap-x-2">
+      <p className="eyebrow mb-2.5 flex flex-wrap items-center gap-x-2 empty:hidden">
         {project ? <span>{project.name}</span> : null}
-        {project ? <span aria-hidden>·</span> : null}
-        <span className="fig min-w-0 break-all">{reference}</span>
+        {project && reference ? <span aria-hidden>·</span> : null}
         {/* Looking the document up in the system of record is the first thing done with a case, so its number copies from here. */}
-        {reference && <CopyReference reference={reference} />}
-        {procedure && <><span aria-hidden>·</span><span className="text-accent">{procedure.short}</span></>}
+        {reference && <><span className="fig min-w-0 break-all">{reference}</span><CopyReference reference={reference} /></>}
+        {procedure && <>{(project || reference) && <span aria-hidden>·</span>}<span className="text-accent">{procedure.short}</span></>}
       </p>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <h1 className="min-w-0 flex-1 basis-[28rem] break-words text-[28px] leading-tight tracking-[-0.012em] text-ink">{item.title}</h1>
@@ -45,7 +45,7 @@ export function CaseHeader({ project, item, procedure, c, id, closed, holding, h
           )}
           {!closed && c.permissions.hand_off && <Button onClick={() => setHandoffOpen(true)}><UserRoundPlus className="h-4 w-4" />{item.claimed_by ? 'Hand off' : 'Assign'}</Button>}
           {holding && !closed && <Button variant="ghost" loading={busy} onClick={() => run(() => api.releaseWorkItem(id, item.version), 'Released back to the queue.')}>Release</Button>}
-          {c.permissions.reassign && <DeleteCaseButton id={id} name={item.reference || item.natural_key || item.title} />}
+          {c.permissions.reassign && <DeleteCaseButton id={id} name={documentName(item)} />}
           {(c.permissions.progress || c.permissions.resolve || c.permissions.claim) && (
             <StageButtons holding={holding} item={item} c={c} id={id} closed={closed} procedure={procedure} busy={busy || Boolean(stageOpen)} run={run} setStageOpen={setStageOpen} />
           )}
