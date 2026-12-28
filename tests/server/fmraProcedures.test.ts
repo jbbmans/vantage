@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { PROCEDURES, PROCEDURE_VERSIONS, UMT_2WAY, UMT_2WAY_V010, progress, suggestProcedure, procedureFor, FORMULAS, resolutionChecks, closeoutExcess, type CaseEvent } from '../../shared/procedures.ts';
 import { OBLIGATION_PROCEDURES } from '../../shared/obligationProcedures.ts';
@@ -586,4 +587,23 @@ test('the closeout arithmetic stops for review when more was paid than obligated
   assert.equal(unread.inputs[0].not_shown, true, 'a commitment not shown is named as such');
   const nothing = closeoutExcess([]);
   assert.deepEqual(nothing, { ok: false, missing: ['obligation', 'amount paid'] });
+});
+
+test('the README and the product decision give the 2-Way UMT its version and standing, and the README counts the procedures', () => {
+  const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+  const readme = read('README.md').split('\n').find((l) => l.startsWith('- **FMRA procedures**'));
+  const decision = read('docs/product/PRODUCT_DECISIONS.md').split(/^## /m).find((d) => d.startsWith('PD-007'))?.replace(/\s+/g, ' ');
+  assert.ok(readme && decision);
+  assert.equal(UMT_2WAY.authority, 'validated_sme_workflow');
+  for (const [where, text] of [['README.md', readme], ['PD-007', decision]]) {
+    assert.ok(text.includes(`v${UMT_2WAY.version}`), `${where} names version ${UMT_2WAY.version}: ${text}`);
+    assert.match(text, /validated SME workflow/, where);
+    assert.match(text, /one serving Financial Management Resource Analyst/, `${where} says who validated it`);
+    assert.match(text, /not an approved command SOP/, `${where} keeps the procedure's limitation`);
+  }
+  const count = (list: unknown[]) => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen'][list.length];
+  const every = Object.values(PROCEDURES);
+  assert.ok(readme.includes(`${count(every)} guided procedures`), readme);
+  assert.ok(readme.includes(`${count(every.filter((p) => p.authority === 'training_reference'))} from the FMRAC training reference`), readme);
+  assert.ok(readme.includes(`${count(OBLIGATION_PROCEDURES)} for what is left of an obligation`), readme);
 });

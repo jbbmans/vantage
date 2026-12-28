@@ -62,11 +62,15 @@ No "active time" is estimated.
 
 ## PD-007 · The first financial procedure is labelled for what it is
 
-**Decision.** The 2-Way UMT procedure is marked "SME walkthrough, not yet validated". It lists its
+**Decision.** The 2-Way UMT procedure was first marked "SME walkthrough, not yet validated". It lists its
 limitations beside it, and no system screen path is published until an SME confirms one. The
 calculation is a candidate with every input cited. The analyst makes the funding decision and must
 say why. Upward, zero and downward describe direction only. Zero and downward always require review.
 **Why.** Guessed rules in code look authoritative.
+**Since.** v0.3.0 is marked as a validated SME workflow. The product owner, one serving Financial
+Management Resource Analyst (3451), validated it on 2026-12-09. It is not an approved command SOP, and
+governing policy overrides it. The figures now make the funding call, and a zero or downward adjustment
+stops and is referred (`docs/domain/PROCEDURE_MODEL.md`). System screen paths are left out on purpose.
 
 ## PD-008 · Controls that cannot be talked past
 
