@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import type { AddressInfo } from 'node:net';
+import express, { type ErrorRequestHandler } from 'express';
 import Database from 'better-sqlite3';
 import { wrap } from '../../server/lib/http.ts';
 
@@ -11,7 +13,7 @@ import { wrap } from '../../server/lib/http.ts';
 
 const call = (handler: ReturnType<typeof wrap>, method: string, db: Database.Database) => {
   let passed: unknown;
-  try { handler({ method, ctx: { db } } as never, {} as never, (e?: unknown) => { passed = e; }); } catch (e) { return { thrown: e, passed }; }
+  try { handler({ method, ctx: { db } } as never, { getHeaders: () => ({}) } as never, (e?: unknown) => { passed = e; }); } catch (e) { return { thrown: e, passed }; }
   return { thrown: undefined, passed };
 };
 
@@ -49,4 +51,29 @@ test('a process that stops between the change and its audit entry keeps neither'
     assert.equal((after.prepare('SELECT COUNT(*) AS n FROM changes').get() as { n: number }).n, 0, 'the unaudited change did not land');
     after.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a change whose commit fails is answered as a failure, never as saved, and nothing of the first answer is left on it', async () => {
+  const db = new Database(':memory:');
+  db.exec('CREATE TABLE owners (id INTEGER PRIMARY KEY); CREATE TABLE changes (owner INTEGER REFERENCES owners (id)); INSERT INTO owners VALUES (1)');
+  db.pragma('foreign_keys = ON');
+  const app = express();
+  app.use((req, res, next) => { Object.assign(req, { ctx: { db } }); res.setHeader('X-Kept', 'set before the handler'); next(); });
+  app.post('/changes/:owner', wrap((req, res) => {
+    // A reference looked at only when the change is committed stands in for a disk that fills up at that moment.
+    db.pragma('defer_foreign_keys = ON');
+    db.prepare('INSERT INTO changes VALUES (?)').run(Number(req.params.owner));
+    res.setHeader('Content-Disposition', 'attachment; filename="saved.txt"');
+    res.status(201).json({ saved: true });
+  }));
+  app.use(((_error, _req, res, next) => { if (res.headersSent) next(_error); else res.status(500).json({ error: 'not saved' }); }) as ErrorRequestHandler);
+  const server = app.listen(0);
+  try {
+    const post = async (owner: number) => {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/changes/${owner}`, { method: 'POST' });
+      return { status: res.status, body: await res.json(), kept: res.headers.get('x-kept'), file: res.headers.get('content-disposition'), rows: (db.prepare('SELECT COUNT(*) AS n FROM changes').get() as { n: number }).n };
+    };
+    assert.deepEqual(await post(2), { status: 500, body: { error: 'not saved' }, kept: 'set before the handler', file: null, rows: 0 });
+    assert.deepEqual(await post(1), { status: 201, body: { saved: true }, kept: 'set before the handler', file: 'attachment; filename="saved.txt"', rows: 1 });
+  } finally { server.close(); db.close(); }
 });

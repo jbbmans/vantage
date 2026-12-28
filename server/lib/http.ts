@@ -9,12 +9,32 @@ type Handler = (req: Request, res: Response, next: NextFunction) => Promise<unkn
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const isAsync = (fn: Handler) => fn.constructor.name === 'AsyncFunction';
 
+/** Keeps an answer from leaving until it is sent, or drops it with everything it said, as if it had never been given. */
+function holdAnswer(res: Response) {
+  const { end, statusCode } = res;
+  const headers = res.getHeaders();
+  let held: unknown[] | null = null;
+  res.end = (...args: unknown[]) => { held ??= args; return res; };
+  return {
+    send() { res.end = end; if (held) Reflect.apply(end, res, held); },
+    drop() {
+      res.end = end;
+      if (res.headersSent) return;
+      res.statusCode = statusCode;
+      for (const name of res.getHeaderNames()) if (!(name in headers)) res.removeHeader(name);
+      for (const [name, value] of Object.entries(headers)) if (value !== undefined) res.setHeader(name, value);
+    },
+  };
+}
+
 /**
  * A route handler. One that changes something and runs start to finish without waiting does all of it in one
  * transaction (VANTAGE-DAT-004): its change and the audit entry that records it are written together, or, if the
  * process stops part way, neither is. A refusal is no different from before: what the handler wrote before refusing,
  * a refusal's own audit entry among it, is kept, and the refusal goes on to the error handler. A handler that awaits
  * commits as it goes, as before; one whose work cannot run inside a transaction is wrapped with wrapOutsideTransaction.
+ * The answer is written inside the transaction and leaves once it has been committed: a commit can still fail, on a disk
+ * that is full above all, and nobody is told that something was saved which was not.
  */
 export const wrap = (fn: Handler): RequestHandler => {
   if (isAsync(fn)) return (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
@@ -23,8 +43,12 @@ export const wrap = (fn: Handler): RequestHandler => {
     if (READS.has(req.method) || !db || db.inTransaction) { Promise.resolve(fn(req, res, next)).catch(next); return; }
     let thrown: { error: unknown } | null = null;
     let result: unknown;
+    const answer = holdAnswer(res);
     // Immediate: the write lock is taken at the start, so a read made first cannot be overtaken by another connection.
-    db.transaction(() => { try { result = fn(req, res, next); } catch (error) { thrown = { error }; } }).immediate();
+    try {
+      db.transaction(() => { try { result = fn(req, res, next); } catch (error) { thrown = { error }; } }).immediate();
+    } catch (error) { answer.drop(); throw error; }
+    answer.send();
     if (thrown) throw (thrown as { error: unknown }).error;
     Promise.resolve(result).catch(next);
   };
