@@ -262,6 +262,12 @@ export interface LegalHold {
   /** The organization the hold is for; none for a platform-wide hold, which covers every organization. */
   org_id: string | null;
 }
+/** An open hold as its Unit Instance reads it: the rank and name of the person it covers, only where they are a member there. */
+export interface OrgHold extends LegalHold { subject_name: string | null }
+/** Someone a hold may name. */
+export interface HoldPerson { id: string; rank: string | null; name: string }
+/** The members a name found. `more`: others matched too, so typing more of a name may find them. */
+export interface HoldPeople { people: HoldPerson[]; more: boolean }
 /** What a hold can keep: every kind of record, and the saved forms, work, files and team messages beside them. */
 export type HoldableType = RecordTable | 'work_items' | 'source_files' | 'form_drafts' | 'team_messages';
 /** One run of a schedule, or of the whole disposition when a hold stopped it, as disposition_runs keeps it. */
@@ -269,7 +275,7 @@ export interface DispositionRun {
   id: string; actor_id: string | null; dry_run: number; record_type: string; disposition: string; eligible: number; acted: number; held: number;
   detail: string | null; at: string; org_id: string | null;
 }
-export interface OrgRetention { schedules: RetentionSchedule[]; retainableTypes: RecordTable[]; holdableTypes: readonly HoldableType[]; holds: LegalHold[]; history: DispositionRun[] }
+export interface OrgRetention { schedules: RetentionSchedule[]; retainableTypes: RecordTable[]; holdableTypes: readonly HoldableType[]; holds: OrgHold[]; history: DispositionRun[] }
 export interface DispositionLine {
   record_type: string;
   disposition: Disposition;

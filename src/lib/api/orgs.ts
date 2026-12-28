@@ -1,5 +1,5 @@
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, HoldPeople, InstanceHome, LegalHold,
   LatestChanges, MemberExplanation, OrgAccess, OrgCaseGuidance, OrgMemberRemoved, OrgMembersPage, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
   PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles, BrandResponse, ModulesResponse, TodayLayoutResponse,
 } from '../../../shared/api/orgs';
@@ -66,6 +66,7 @@ export const orgPersonnelLink = (orgId: string, userId: string, edipi: string | 
 export const orgRetention = (orgId: string) => api.get<OrgRetention>(orgPath(orgId, '/retention'));
 export const orgSaveSchedule = (orgId: string, body: unknown) => api.put<RetentionSchedule>(orgPath(orgId, '/retention/schedule'), body);
 export const orgRunDisposition = (orgId: string, apply: boolean) => api.post<DispositionRunResult>(orgPath(orgId, `/retention/run${apply ? '?apply=1' : ''}`));
+export const orgHoldPeople = (orgId: string, q: string) => api.get<HoldPeople>(orgPath(orgId, `/holds/people?${qs({ q })}`));
 export const orgPlaceHold = (orgId: string, body: unknown) => api.post<LegalHold>(orgPath(orgId, '/holds'), body);
 export const orgReleaseHold = (orgId: string, id: string) => api.del<Ok>(orgPath(orgId, `/holds/${enc(id)}`));
 export const orgPrivacyInventory = (orgId: string) => api.get<Inventory>(orgPath(orgId, '/privacy/inventory'));

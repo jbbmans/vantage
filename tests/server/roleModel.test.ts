@@ -129,6 +129,28 @@ test('every Unit Instance role opens exactly the console routes its permissions 
   assert.equal((await post(org.owner!.token, '/api/orgs/G8/roles', { user_id: g1lead.id, role: 'admin' })).status, 400, 'a role goes only to a member of the Unit Instance');
 });
 
+test('whoever places legal holds finds a member of their own Unit Instance by name, and an open hold names only its own members', async () => {
+  const people = (token: string, q = '', orgId = 'G8') => get(token, `/api/orgs/${orgId}/holds/people?q=${encodeURIComponent(q)}`);
+  for (const role of ORG_ROLE_KEYS) {
+    const allowed = ORG_ROLES[role].permissions.includes('org.holds');
+    assert.equal(allowed, role === 'owner' || role === 'records');
+    assert.equal((await people(org[role]!.token, 'plain')).status, allowed ? 200 : 403, ORG_ROLES[role].label);
+  }
+  const records = org.records!.token;
+  assert.deepEqual((await people(records, 'plainmarine mar')).body, { people: [{ id: marine.id, rank: 'LCpl', name: 'Plainmarine Marine' }], more: false }, 'an id, a rank and a name, and nothing else');
+  assert.deepEqual((await people(records, '%')).body.people, [], 'a wildcard is a letter like any other');
+  assert.deepEqual((await people(records, 'gonelead')).body.people, [], 'another Unit Instance’s member is never offered');
+  assert.equal((await people(records, '', 'G1')).status, 404);
+
+  const place = async (path: string, token: string, body: object) => { const r = await post(token, path, body); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.id as string; };
+  const own = await place('/api/orgs/G8/holds', records, { scope: 'user', subject_id: marine.id, reason: 'IG inquiry 2026-14' });
+  const elsewhere = await place('/api/platform/holds', op.token, { scope: 'user', subject_id: g1lead.id, reason: 'IG inquiry 2026-15' });
+  const { holds } = (await get(records, '/api/orgs/G8/retention')).body as { holds: Array<{ id: string; subject_name: string | null }> };
+  assert.equal(holds.find((h) => h.id === own)?.subject_name, 'LCpl Plainmarine Marine');
+  assert.equal(holds.find((h) => h.id === elsewhere)?.subject_name, null, 'a platform-wide hold over somebody else is listed without a name');
+  for (const path of [`/api/orgs/G8/holds/${own}`, `/api/platform/holds/${elsewhere}`]) assert.equal((await app.call('DELETE', path, { token: op.token })).status, 200, path);
+});
+
 test('every Vantage staff role opens exactly the console routes its permissions name; Unit Managers open none', async () => {
   const routes: Array<[string, PlatformPermission]> = [
     ['/overview', 'platform.view'],

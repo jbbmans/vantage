@@ -131,11 +131,11 @@ export const SECURITY: ManualChapter = {
           needs: ['What the hold covers, and the authority or matter it serves.'],
           steps: [
             { text: 'In the Unit Manager console, select **Retention** under Data, then **Place a hold**.' },
-            { text: 'Choose what it **Covers**: everything the Unit Instance holds, one kind of record, or one person. Give the reason and authority.' },
+            { text: 'Choose what it **Covers**: everything the Unit Instance holds, one kind of record, or one person, whom you find by name among the Unit Instance’s members. Give the reason and authority.' },
             { text: 'Select **Place the hold**.' },
             { text: 'When the matter closes and you are told to, select **Release** beside the hold.' },
           ],
-          result: 'The message **Hold placed.** appears. Nothing the hold covers is disposed of until it is released.',
+          result: 'The message **Hold placed.** appears, and the hold is listed with what it covers, by name where that is one person. Nothing the hold covers is disposed of until it is released.',
           mistakes: ['Releasing a hold on your own judgment. Release it only when whoever directed it says so.'],
           troubleshooting: [
             { problem: 'Place a hold is not offered.', fix: 'Placing holds takes the legal holds permission, which Lead Unit Managers and Records Officers hold.' },

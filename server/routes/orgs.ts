@@ -15,7 +15,7 @@ import {
 } from '../services/organizations.ts';
 import { accessForOrg, decideAccess, endAccess } from '../services/access.ts';
 import { parseRoster, planSync, holdBackRoleHolders, applySync, divergence, rosterStats, isEdipi, summarizePlan, SOURCED_FIELDS } from '../services/personnel.ts';
-import { listSchedules, saveSchedule, openHolds, placeHold, releaseHold, runDisposition, dispositionHistory, RETAINABLE_TYPES, HOLDABLE_TYPES } from '../services/retention.ts';
+import { listSchedules, saveSchedule, openHolds, namedHolds, holdPeople, placeHold, releaseHold, runDisposition, dispositionHistory, RETAINABLE_TYPES, HOLDABLE_TYPES } from '../services/retention.ts';
 import { buildInventory, inventoryMarkdown } from '../services/privacyInventory.ts';
 import { readRoster, planAccounts, applyAccounts } from '../services/accountImport.ts';
 import { signInAudience, sendSignInDetails, MAX_SIGN_IN_BATCH } from '../services/signInMail.ts';
@@ -53,7 +53,7 @@ import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shar
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold, MemberExplanation,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, HoldPeople, InstanceHome, LegalHold, MemberExplanation,
   LatestChanges, MemberHistory, OrgAccess, OrgCaseGuidance, OrgList, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
   PersonnelSyncSummary, PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
@@ -490,7 +490,7 @@ orgsRouter.post('/:orgId/personnel/link', inOrg('org.personnel'), wrap((req, res
 
 orgsRouter.get('/:orgId/retention', inOrg('org.retention', 'org.holds'), wrap((req, res) => {
   const org = orgOf(req);
-  res.json({ schedules: listSchedules(req.ctx, org.id), retainableTypes: RETAINABLE_TYPES, holdableTypes: HOLDABLE_TYPES, holds: openHolds(req.ctx, org.id), history: dispositionHistory(req.ctx, org.id, 50) } satisfies OrgRetention);
+  res.json({ schedules: listSchedules(req.ctx, org.id), retainableTypes: RETAINABLE_TYPES, holdableTypes: HOLDABLE_TYPES, holds: namedHolds(req.ctx, org.id), history: dispositionHistory(req.ctx, org.id, 50) } satisfies OrgRetention);
 }));
 
 orgsRouter.put('/:orgId/retention/schedule', inOrg('org.retention'), wrap((req, res) => {
@@ -509,6 +509,12 @@ orgsRouter.post('/:orgId/retention/run', inOrg('org.retention'), wrap((req, res)
   const apply = String(req.query.apply || '') === '1';
   const result = runDisposition(req.ctx, { orgId: orgOf(req).id, dryRun: !apply, actorId: req.user.id });
   res.json({ applied: apply && !result.blocked, ...result } satisfies DispositionRunResult);
+}));
+
+/** Whom a hold may name, by name: a Records Officer places holds and does not hold the member list. */
+orgsRouter.get('/:orgId/holds/people', inOrg('org.holds'), wrap((req, res) => {
+  const { q } = parse(z.object({ q: z.string().max(120).optional() }), req.query);
+  res.json(holdPeople(req.ctx, orgOf(req).id, q ?? '') satisfies HoldPeople);
 }));
 
 orgsRouter.post('/:orgId/holds', inOrg('org.holds'), wrap((req, res) => {

@@ -6,11 +6,12 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table, DateText } from '@/components/common';
+import { LegalHolds } from '@/components/retention/Holds';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
-import type { Disposition, DispositionRunResult, LegalHold, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
+import type { Disposition, DispositionRunResult, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
 import type { Inventory, InventoryTable } from '../../shared/privacyInventory';
 
 /** One organization's governance data, behind a recent password confirmation like the rest of the Unit Manager console. */
@@ -172,8 +173,6 @@ function GapList<R extends { id?: string; edipi?: string }>({ title, rows, rende
 }
 
 type ScheduleDraft = Pick<RetentionSchedule, 'record_type' | 'disposition' | 'authority' | 'notes'> & { retain_days: number | string; enabled: boolean };
-/** A hold as it is placed: an empty subject or record type is none. */
-type HoldDraft = Pick<LegalHold, 'scope' | 'reason'> & { subject_id: string; record_type: string };
 
 /** What a run's history line says about attached files (ADR-0025): "2 attached files removed", or nothing. */
 const filesNote = (detail?: string | null) => detail?.split('; ').find((part) => /^[\d,]+ attached files? (removed|to remove)$/.test(part)) ?? null;
@@ -183,7 +182,6 @@ function useRetention(orgId: string) {
   const qc = useQueryClient();
   const data = useOrgData(orgId, 'retention', () => api.orgRetention(orgId));
   const [draft, setDraft] = useState<ScheduleDraft | null>(null);
-  const [holdDraft, setHoldDraft] = useState<HoldDraft | null>(null);
   const [preview, setPreview] = useState<DispositionRunResult | null>(null);
   const [confirmRun, setConfirmRun] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -204,12 +202,12 @@ function useRetention(orgId: string) {
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); setConfirmRun(false); }
   };
-  return { toast, data, draft, setDraft, holdDraft, setHoldDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run };
+  return { data, draft, setDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run };
 }
 
 /** The organization's retention schedules, legal holds and disposition runs, over the work shared with its units. */
 export function RetentionConsole({ orgId }: { orgId: string }) {
-  const { toast, data, draft, setDraft, holdDraft, setHoldDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run } = useRetention(orgId);
+  const { data, draft, setDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run } = useRetention(orgId);
 
   if (data.isPending) return <Skeleton className="h-64" />;
   if (readFailed(data) || !data.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
@@ -278,22 +276,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
         </Panel>
       )}
 
-      <Panel title="Legal holds" subtitle="A hold suspends disposition for what it covers and always wins over a schedule." action={<Button size="sm" onClick={() => setHoldDraft({ scope: 'instance', subject_id: '', record_type: '', reason: '' })}>Place a hold</Button>}>
-        {holds.length === 0 ? <p className="text-sm text-ink-3">No holds are open.</p> : (
-          <ul className="divide-y divide-line">
-            {holds.map((h) => (
-              <li key={h.id} className="flex items-start justify-between gap-3 py-2">
-                <span className="min-w-0">
-                  <span className="block text-base font-medium text-ink">{humanize(h.scope)}{h.record_type ? `: ${humanize(h.record_type)}` : ''}</span>
-                  <span className="block text-xs text-ink-2">{h.reason}</span>
-                  <span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span>
-                </span>
-                <Button size="xs" variant="ghost" onClick={async () => { try { await withSudo(() => api.orgReleaseHold(orgId, h.id)); toast.success('Hold released.'); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}>Release</Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      <LegalHolds orgId={orgId} holds={holds} holdableTypes={holdableTypes} refresh={refresh} />
 
       <Panel title="Disposition history" subtitle="Every run, including the ones that removed nothing. A log with gaps cannot answer the question it exists for.">
         {history.length === 0 ? <p className="text-sm text-ink-3">Disposition has never run.</p> : (
@@ -329,28 +312,6 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
               </Field>
               <Field label="Authority" hint="the schedule this comes from"><Input maxLength={300} value={draft.authority || ''} onChange={(e) => setDraft({ ...draft, authority: e.target.value })} placeholder="NARA GRS 2.2, item 010" /></Field>
               <Switch checked={Boolean(draft.enabled)} onChange={(v) => setDraft({ ...draft, enabled: v })} label="Enabled" description="Off means this schedule is recorded but never runs." />
-            </div>
-          }
-        />
-      )}
-
-      {holdDraft && (
-        <ConfirmDialog
-          open onOpenChange={() => setHoldDraft(null)}
-          title="Place a legal hold"
-          confirmLabel="Place the hold"
-          onConfirm={async () => { try { await withSudo(() => api.orgPlaceHold(orgId, { ...holdDraft, subject_id: holdDraft.subject_id || null, record_type: holdDraft.record_type || null })); toast.success('Hold placed.'); setHoldDraft(null); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}
-          body={
-            <div className="space-y-3">
-              <Field label="Covers">
-                <Select value={holdDraft.scope} onValueChange={(v) => setHoldDraft({ ...holdDraft, scope: v as LegalHold['scope'] })}
-                  options={[{ value: 'instance', label: 'Everything the Unit Instance holds' }, { value: 'record_type', label: 'One kind of record' }, { value: 'user', label: 'One person' }]} />
-              </Field>
-              {holdDraft.scope === 'record_type' && (
-                <Field label="Record type"><Select value={holdDraft.record_type} onValueChange={(v) => setHoldDraft({ ...holdDraft, record_type: v })} options={holdableTypes.map((t) => ({ value: t, label: humanize(t) }))} /></Field>
-              )}
-              {holdDraft.scope === 'user' && <Field label="Account id" hint="from the Accounts tab"><Input value={holdDraft.subject_id} onChange={(e) => setHoldDraft({ ...holdDraft, subject_id: e.target.value })} /></Field>}
-              <Field label="Reason" required><Textarea rows={2} value={holdDraft.reason} onChange={(e) => setHoldDraft({ ...holdDraft, reason: e.target.value })} placeholder="IG inquiry 2026-14" /></Field>
             </div>
           }
         />

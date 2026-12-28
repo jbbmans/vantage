@@ -3,7 +3,7 @@ import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, lineageHeld } from './records.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
-import type { Disposition, DispositionLine, DispositionRun, LegalHold, RetentionSchedule } from '../../shared/api/orgs.ts';
+import type { Disposition, DispositionLine, DispositionRun, HoldPeople, HoldPerson, LegalHold, OrgHold, RetentionSchedule } from '../../shared/api/orgs.ts';
 import { badRequest } from '../lib/errors.ts';
 import { heldRecordsClause, holdState } from './holds.ts';
 import { REDACTED } from '../../shared/constants.ts';
@@ -88,6 +88,36 @@ export function saveSchedule(
 export function openHolds(ctx: AppContext, orgId?: string | null): LegalHold[] {
   if (orgId === undefined) return ctx.db.prepare('SELECT * FROM legal_holds WHERE released_at IS NULL ORDER BY placed_at DESC').all() as LegalHold[];
   return ctx.db.prepare('SELECT * FROM legal_holds WHERE released_at IS NULL AND (org_id IS ? OR org_id IS NULL) ORDER BY placed_at DESC').all(orgId) as LegalHold[];
+}
+
+const MEMBER_OF = 'IN (SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = ?)';
+
+/**
+ * The open holds that bind an organization, each over one of its own members with their rank and name. A platform-wide
+ * hold can cover somebody who serves elsewhere: it is listed without a name, since who they are is not this one's to learn.
+ */
+export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
+  const nameOf = ctx.db.prepare(`SELECT rk.abbr AS rank, u.first_name || ' ' || u.last_name AS name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ? AND u.id ${MEMBER_OF}`);
+  return openHolds(ctx, orgId).map((h) => {
+    const person = h.subject_id ? nameOf.get(h.subject_id, orgId) as Omit<HoldPerson, 'id'> | undefined : undefined;
+    return { ...h, subject_name: person ? `${person.rank ? `${person.rank} ` : ''}${person.name}` : null };
+  });
+}
+
+/** The most people one search for a hold answers with. */
+const HOLD_PEOPLE = 20;
+
+/**
+ * The organization's own members by name, for choosing whom a hold covers. Whoever places holds need not hold the member
+ * list, so this says only what choosing takes: an id, a rank and a name, never an EDIPI, an address or a sign-in state.
+ * The name is matched here rather than in the statement, so either database reads it alike (ADR-0069).
+ */
+export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeople {
+  const term = q.trim().toLowerCase();
+  const members = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.last_name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
+     WHERE u.id ${MEMBER_OF} ORDER BY lower(u.last_name), lower(u.first_name), u.id`).all(orgId) as Array<{ id: string; rank: string | null; first_name: string; last_name: string }>;
+  const found = members.filter((m) => [`${m.first_name} ${m.last_name}`, `${m.last_name}, ${m.first_name}`].some((name) => name.toLowerCase().includes(term)));
+  return { people: found.slice(0, HOLD_PEOPLE).map((m) => ({ id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}` })), more: found.length > HOLD_PEOPLE };
 }
 
 export function placeHold(ctx: AppContext, orgId: string | null, input: { scope: LegalHold['scope']; subject_id?: string | null; record_type?: string | null; reason: string }, actorId: string): LegalHold {

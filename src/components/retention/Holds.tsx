@@ -1,0 +1,75 @@
+import { useMemo, useState } from 'react';
+import { Button, Field, Panel, Select, Textarea } from '@/components/ui/primitives';
+import { ConfirmDialog } from '@/components/ui/Dialog';
+import { useToast } from '@/components/ui/toast';
+import { withSudo } from '@/components/SudoDialog';
+import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
+import * as api from '@/lib/api';
+import { humanize, timeAgo } from '@/lib/utils';
+import type { LegalHold, OrgHold, OrgRetention } from '../../../shared/api/orgs';
+
+/** A hold as it is placed: no person, or an empty record type, is none. */
+type HoldDraft = Pick<LegalHold, 'scope' | 'reason'> & { who: { id: string; name: string } | null; record_type: string };
+
+/** What an open hold covers. A platform-wide hold over somebody who is not a member here comes without a name. */
+const covered = (h: OrgHold) => (h.scope === 'user' ? `One person${h.subject_name ? `: ${h.subject_name}` : ''}` : `${humanize(h.scope)}${h.record_type ? `: ${humanize(h.record_type)}` : ''}`);
+
+/** The Unit Instance's open legal holds, placing one and releasing one. */
+export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: string; holds: OrgHold[]; holdableTypes: OrgRetention['holdableTypes']; refresh: () => void }) {
+  const toast = useToast();
+  const [draft, setDraft] = useState<HoldDraft | null>(null);
+  // Whom a hold may name. Its own search: whoever places holds need not hold the member list.
+  const search = useMemo<PersonSearch>(() => ({
+    key: ['org', orgId, 'hold-people'],
+    load: async (q) => {
+      const found = await withSudo(() => api.orgHoldPeople(orgId, q));
+      return { people: found.people.map((p) => ({ id: p.id, username: '', name: `${p.rank ? `${p.rank} ` : ''}${p.name}`, rank: p.rank })), more: found.more };
+    },
+    none: 'No member by that name.',
+  }), [orgId]);
+
+  return (
+    <Panel title="Legal holds" subtitle="A hold suspends disposition for what it covers and always wins over a schedule." action={<Button size="sm" onClick={() => setDraft({ scope: 'instance', who: null, record_type: '', reason: '' })}>Place a hold</Button>}>
+      {holds.length === 0 ? <p className="text-sm text-ink-3">No holds are open.</p> : (
+        <ul className="divide-y divide-line">
+          {holds.map((h) => (
+            <li key={h.id} className="flex items-start justify-between gap-3 py-2">
+              <span className="min-w-0">
+                <span className="block text-base font-medium text-ink">{covered(h)}</span>
+                <span className="block text-xs text-ink-2">{h.reason}</span>
+                <span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span>
+              </span>
+              <Button size="xs" variant="ghost" onClick={async () => { try { await withSudo(() => api.orgReleaseHold(orgId, h.id)); toast.success('Hold released.'); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}>Release</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {draft && (
+        <ConfirmDialog
+          open onOpenChange={() => setDraft(null)}
+          title="Place a legal hold"
+          confirmLabel="Place the hold"
+          onConfirm={async () => { try { await withSudo(() => api.orgPlaceHold(orgId, { scope: draft.scope, subject_id: draft.who?.id ?? null, record_type: draft.record_type || null, reason: draft.reason })); toast.success('Hold placed.'); setDraft(null); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}
+          body={
+            <div className="space-y-3">
+              <Field label="Covers">
+                <Select value={draft.scope} onValueChange={(v) => setDraft({ ...draft, scope: v as LegalHold['scope'], who: null, record_type: '' })}
+                  options={[{ value: 'instance', label: 'Everything the Unit Instance holds' }, { value: 'record_type', label: 'One kind of record' }, { value: 'user', label: 'One person' }]} />
+              </Field>
+              {draft.scope === 'record_type' && (
+                <Field label="Record type"><Select value={draft.record_type} onValueChange={(v) => setDraft({ ...draft, record_type: v })} options={holdableTypes.map((t) => ({ value: t, label: humanize(t) }))} /></Field>
+              )}
+              {draft.scope === 'user' && (draft.who ? (
+                <div className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
+                  <span className="font-medium text-ink">{draft.who.name}</span>
+                  <Button size="xs" variant="ghost" aria-label={`Change from ${draft.who.name} to someone else`} onClick={() => setDraft({ ...draft, who: null })}>Change</Button>
+                </div>
+              ) : <PersonPicker search={search} label="Person" hint="A member of the Unit Instance" onChoose={(p) => setDraft({ ...draft, who: { id: p.id, name: p.name } })} />)}
+              <Field label="Reason" required><Textarea rows={2} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} placeholder="IG inquiry 2026-14" /></Field>
+            </div>
+          }
+        />
+      )}
+    </Panel>
+  );
+}

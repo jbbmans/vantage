@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, confirmSudoIfAsked } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD, confirmSudoIfAsked } from './fixtures';
+
+const H = { 'x-vantage-client': '1' };
 
 test('the personnel console plans a roster before it applies one', async ({ page, request }) => {
   await ensureSetup(request);
@@ -114,6 +116,55 @@ test('retention shows every record type as unset and disposition previews before
   await expect(page.getByText('No schedule is enabled')).toBeVisible();
 
   await expect(page.getByRole('button', { name: 'Run disposition' })).toBeDisabled();
+});
+
+test('a Records Officer places a hold over one person found by name, and the open hold says who it covers', async ({ page, browser, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // Nobody grants a Unit Instance role to an account that came in on their own code (ADR-0013), so a section chief seats them.
+  const chiefName = unique('chief');
+  const chief = await browser.newPage();
+  await registerAs(chief, chiefName, { first_name: 'Section', last_name: 'Chief' });
+  const chiefId = (await (await chief.request.get('/api/me')).json()).user.id as string;
+  await joinUnit(page.request, chief.request);
+  const made = await page.request.post(`/api/org/team/${chiefId}/roles`, { headers: H, data: { role_id: 'G8:sncoic', unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await loginAs(chief, chiefName);
+  const username = unique('records');
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: 'Pat', last_name: 'Quill', rank_id: 'Sgt' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  const officerId = (await (await request.get('/api/me')).json()).user.id as string;
+  await joinUnit(chief.request, request);
+  const granted = await page.request.post('/api/orgs/G8/roles', { headers: H, data: { user_id: officerId, role: 'records' } });
+  expect(granted.ok(), await granted.text()).toBeTruthy();
+  await chief.close();
+
+  const officer = await browser.newPage();
+  await loginAs(officer, username);
+  await officer.goto('/console/G8/retention');
+  await confirmSudoIfAsked(officer);
+  await officer.getByRole('button', { name: 'Place a hold' }).click();
+  const form = officer.getByRole('dialog', { name: 'Place a legal hold' });
+  const covers = async (what: string) => { await form.getByRole('combobox', { name: 'Covers' }).click(); await officer.getByRole('option', { name: what }).click(); };
+  await covers('One person');
+  await form.getByRole('combobox', { name: 'Person' }).fill('pat quill');
+  await form.getByRole('option', { name: 'Sgt Pat Quill' }).click();
+  // Somebody chosen, then something else covered: the choice is let go, never sent with a hold it is not about.
+  await covers('Everything the Unit Instance holds');
+  await covers('One person');
+  await form.getByRole('combobox', { name: 'Person' }).fill('quill');
+  await form.getByRole('option', { name: 'Sgt Pat Quill' }).click();
+  await expect(form.getByRole('button', { name: 'Change from Sgt Pat Quill to someone else' })).toBeVisible();
+  const reason = `IG inquiry ${unique('')}`;
+  await form.getByLabel('Reason').fill(reason);
+  await form.getByRole('button', { name: 'Place the hold' }).click();
+  await expect(officer.getByText('Hold placed.')).toBeVisible();
+  const line = officer.getByRole('listitem').filter({ hasText: reason });
+  await expect(line).toContainText('One person: Sgt Pat Quill');
+
+  const { holds } = await (await officer.request.get('/api/orgs/G8/retention')).json() as { holds: Array<{ id: string; reason: string }> };
+  await officer.request.delete(`/api/orgs/G8/holds/${holds.find((h) => h.reason === reason)!.id}`, { headers: H });
+  await officer.close();
 });
 
 test('the privacy inventory reads the live schema and names its gaps', async ({ page, request }) => {
