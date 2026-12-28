@@ -24,7 +24,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       reg.addEventListener('updatefound', () => {
         const worker = reg.installing;
         worker?.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) window.dispatchEvent(new CustomEvent('vantage:update-available'));
+          // Told only once it has taken over: a page that asks the server for its build before then does so through the
+          // last worker, and the browser can leave the new one waiting behind that request.
+          if (worker.state === 'activated' && navigator.serviceWorker.controller) window.dispatchEvent(new CustomEvent('vantage:update-available'));
         });
       });
     }).catch(() => undefined);

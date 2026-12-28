@@ -383,7 +383,7 @@ test('a new service worker brings up the update notice only on a page that is ol
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true);
   const notice = page.getByText('A new version of Vantage is ready.');
-  // What src/main.tsx says when a worker installs under a page the last one controls.
+  // What src/main.tsx says once a new worker has taken over from the last one.
   const installed = () => page.evaluate(() => { window.dispatchEvent(new CustomEvent('vantage:update-available')); });
   // Opened after the release, the page came from the network and is the new build already: only its worker was old.
   await installed();
