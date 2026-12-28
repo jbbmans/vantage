@@ -39,8 +39,25 @@ export const isOffline = (err: unknown) => err instanceof ApiError && err.status
 /** Set when the person accepts the sign-in notice; sent with each sign-in, and forgotten at sign-out so it is shown again. */
 let consentAccepted = false;
 let sessionExpiry: number | null = null;
-/** The latest server deadline, including a response received before IdleGuard mounted. */
+/** The latest server deadline by this device's clock, including a response received before IdleGuard mounted. */
 export const sessionExpiresAt = () => sessionExpiry;
+
+/** How far this device's clock is ahead of the server's. */
+let clockAhead = 0;
+/**
+ * The server ends a session by its own clock, and a laptop's can be an hour out: read by that, the session would be
+ * over as its person arrived, or its end would pass unasked. So the deadline is moved by the difference, read again
+ * from the date on every answer, because a clock can be put right while the page is open. Half a minute is an answer's
+ * journey and not a wrong clock: left alone, one deadline stays one moment here.
+ */
+function noteDeadline(headers: Headers) {
+  const expires = Date.parse(headers.get('x-session-expires') || '');
+  if (!Number.isFinite(expires)) return;
+  const ahead = Date.now() - Date.parse(headers.get('date') || '');
+  if (Math.abs(ahead - clockAhead) > 30_000) clockAhead = Math.abs(ahead) > 30_000 ? ahead : 0;
+  sessionExpiry = expires + clockAhead;
+  window.dispatchEvent(new CustomEvent('vantage:session-expires', { detail: sessionExpiry }));
+}
 export const acceptConsent = () => { consentAccepted = true; };
 export const consentWasAccepted = () => consentAccepted;
 
@@ -208,11 +225,7 @@ async function send<T>(method: string, path: string, body?: unknown, init: Reque
     let payload: any = null; try { payload = JSON.parse(text); } catch {}
     throw sessionOver(payload || {});
   }
-  const expires = res.headers.get('x-session-expires');
-  if (expires && Number.isFinite(Date.parse(expires))) {
-    sessionExpiry = Date.parse(expires);
-    window.dispatchEvent(new CustomEvent('vantage:session-expires', { detail: sessionExpiry }));
-  }
+  noteDeadline(res.headers);
   const text = await res.text();
   let payload: any = null;
   if (text) {

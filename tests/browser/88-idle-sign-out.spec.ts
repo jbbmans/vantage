@@ -7,9 +7,10 @@ import { ensureSetup, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique 
  * signs anyone out, because another tab may have kept the session going. And a person signed out by the limit is back on
  * their page once they sign in again.
  *
- * Only the page's clock is moved here. The server's is not, so where a step depends on time having passed on the server
- * (a request moving the deadline), the server's answer is given that deadline here; what the server itself counts as
- * activity is tested with the server (tests/server).
+ * Only the page's clock is moved here. The server's is not, and the page goes by the server's, which dates every answer:
+ * so each answer is given the date it would carry had the server's clock moved too (serverInStep), and where a step
+ * depends on a request moving the deadline, that deadline. What the server itself counts as activity is tested with the
+ * server (tests/server).
  */
 
 const MINUTE = 60_000;
@@ -17,6 +18,8 @@ const MINUTE = 60_000;
 const TO_THE_QUESTION = 13 * MINUTE + 10_000;
 
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+// An answer still on its way as a test ends has nobody left to be given to.
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
 /** A new account of its own on Settings, where there is a field to type in that saves nothing. */
 async function onSettings(page: Page, name: string) {
@@ -25,6 +28,7 @@ async function onSettings(page: Page, name: string) {
   await registerAs(page, username);
   await page.goto('/settings');
   await expect(page.getByLabel('Join code')).toBeVisible();
+  await serverInStep(page);
   return username;
 }
 
@@ -32,17 +36,27 @@ const question = (page: Page) => page.getByRole('dialog', { name: 'Still there?'
 const pageNow = (page: Page) => page.evaluate(() => Date.now());
 
 /**
+ * From here every answer carries the date it would have had the server's clock moved with the page's, which runs `ahead`
+ * of it, and whatever `more` says of that moment.
+ */
+async function serverInStep(page: Page, { ahead = 0, more = () => ({}), seen = () => undefined }: {
+  ahead?: number; more?: (now: number) => Record<string, string>; seen?: (request: Request) => void;
+} = {}) {
+  await page.route('**/api/**', async (route) => {
+    seen(route.request());
+    const response = await route.fetch();
+    const now = await pageNow(page) - ahead;
+    await route.fulfill({ response, headers: { ...response.headers(), date: new Date(now).toUTCString(), ...more(now) } });
+  });
+}
+
+/**
  * From here the server gives a deadline a quarter of an hour ahead, as it does once something has kept the session going.
  * In every answer: moving the page's clock sets off the bell's own reads as well, and one of those still carrying the
  * server's own time, just after the tab was told of the new deadline, would tell it that the session is ending after all.
  */
-async function deadlineMovesOn(page: Page, seen: (request: Request) => void = () => undefined) {
-  await page.route('**/api/**', async (route) => {
-    seen(route.request());
-    const response = await route.fetch();
-    await route.fulfill({ response, headers: { ...response.headers(), 'x-session-expires': new Date(await pageNow(page) + 15 * MINUTE).toISOString() } });
-  });
-}
+const deadlineMovesOn = (page: Page, seen?: (request: Request) => void) =>
+  serverInStep(page, { seen, more: (now) => ({ 'x-session-expires': new Date(now + 15 * MINUTE).toISOString() }) });
 
 test('typing is reported as activity at most once a minute, and a page nobody touches reports nothing', async ({ page }) => {
   await onSettings(page, 'typist');
@@ -98,6 +112,41 @@ test('two minutes before the end the question opens on Stay signed in, and stayi
   await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);
   await expect(field, 'focus is back in the field the person was in').toBeFocused();
+});
+
+test('a device whose clock is wrong is asked, and stays signed in, as any other', async ({ browser }) => {
+  // Twenty minutes fast, the quarter of an hour the server gives is over before the page has opened. An hour slow, its end would pass unasked.
+  for (const ahead of [20 * MINUTE, -60 * MINUTE]) {
+    const context = await browser.newContext();
+    const tab = await context.newPage();
+    await tab.clock.install({ time: Date.now() + ahead });
+    await registerAs(tab, unique('wrongclock'));
+    await tab.goto('/settings');
+    await expect(tab.getByLabel('Join code')).toBeVisible();
+    await tab.waitForTimeout(1500);
+    await expect(question(tab)).toHaveCount(0);
+    await expect(tab.getByLabel('Join code')).toBeVisible();
+
+    await serverInStep(tab, { ahead });
+    await tab.clock.fastForward(TO_THE_QUESTION);
+    await expect(question(tab)).toBeVisible();
+    await tab.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+  }
+});
+
+test('a clock put right while the page is open signs nobody out', async ({ page }) => {
+  await page.clock.install({ time: Date.now() + 20 * MINUTE });
+  await registerAs(page, unique('putright'));
+  await page.goto('/settings');
+  await expect(page.getByLabel('Join code')).toBeVisible();
+  await page.clock.setSystemTime(Date.now());
+  // The next answer is the first to be read by the clock as it is now.
+  await page.getByRole('tab', { name: 'Security' }).click();
+  await expect(page.getByRole('heading', { name: 'Signed-in devices' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(question(page)).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/settings');
 });
 
 async function signIn(page: Page, username: string) {

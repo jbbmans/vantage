@@ -43,7 +43,8 @@ export default function IdleGuard({ onSignOut }: { onSignOut: (why: api.SignedOu
   useEffect(() => { signOut.current = onSignOut; });
 
   useEffect(() => {
-    const onExpiry = (e: Event) => { const at = (e as CustomEvent<number>).detail; if (Number.isFinite(at)) setExpiresAt(at); };
+    // The time is read again with the deadline: the clock may have been put right since it was last looked at.
+    const onExpiry = (e: Event) => { const at = (e as CustomEvent<number>).detail; if (Number.isFinite(at)) { setExpiresAt(at); setNow(Date.now()); } };
     window.addEventListener('vantage:session-expires', onExpiry);
     return () => window.removeEventListener('vantage:session-expires', onExpiry);
   }, []);
