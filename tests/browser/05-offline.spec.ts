@@ -38,6 +38,43 @@ test('an entry the server refuses shows why, and can be let go instead of waitin
   await expect(queue).toContainText('Nothing is waiting');
 });
 
+test('an entry that matches one already saved is not counted as synced', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await context.setOffline(true);
+  // The same activity twice, told apart only by its result, which is no part of what makes two entries the same.
+  for (const result of ['No discrepancies', 'Two discrepancies corrected']) {
+    const dialog = await quickLog(page, 'Stood gate watch for the queue test');
+    await dialog.getByLabel('Result').fill(result);
+    await dialog.getByRole('button', { name: 'Queue offline' }).click();
+    // The dialog closes once the entry is kept on the device.
+    await expect(dialog).toBeHidden();
+  }
+  await context.setOffline(false);
+  await expect(page.getByRole('status').filter({ hasText: /queued entr(y|ies)/ }))
+    .toContainText('1 queued entry synced. 1 queued entry matched one already saved and was not added.', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: /\d queued/ })).toHaveCount(0);
+});
+
+test('an entry refused for any other conflict stays queued with its reason', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await context.setOffline(true);
+  const dialog = await quickLog(page, 'Conflicting entry for the queue test');
+  await dialog.getByRole('button', { name: 'Queue offline' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
+  await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, json: { error: 'That unit was changed by someone else.', code: 'conflict' } })
+    : route.continue()));
+  await context.setOffline(false);
+  await page.getByRole('button', { name: /1 queued/ }).click();
+  const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+  await expect(queue).toContainText('The server refused it: That unit was changed by someone else.');
+  await queue.getByRole('button', { name: 'Discard Conflicting entry for the queue test' }).click();
+  await queue.getByRole('button', { name: 'Discard for good' }).click();
+  await expect(queue).toContainText('Nothing is waiting');
+});
+
 test('signing out empties the queue on this device, so the next person cannot read what was left', async ({ page, context, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

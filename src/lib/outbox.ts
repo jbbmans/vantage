@@ -46,21 +46,26 @@ function notify() { listeners.forEach((l) => l()); }
 export function onOutboxChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
 let flushing = false;
-export async function flushOutbox(send: (payload: Record<string, unknown>) => Promise<unknown>, userId: string): Promise<{ sent: number; failed: number }> {
-  if (flushing || !userId) return { sent: 0, failed: 0 };
+/** Sends what is waiting. `duplicates` left the queue without being added: the server already holds an activity like each. */
+export async function flushOutbox(send: (payload: Record<string, unknown>) => Promise<unknown>, userId: string): Promise<{ sent: number; duplicates: number; failed: number }> {
+  if (flushing || !userId) return { sent: 0, duplicates: 0, failed: 0 };
   flushing = true;
-  let sent = 0; let failed = 0;
+  let sent = 0; let duplicates = 0; let failed = 0;
   try {
     for (const item of await outbox.list(userId)) {
       try { await send(item.payload); await outbox.remove(item.id); sent += 1; }
       catch (error) {
-        const e = error as { status?: number; message?: string };
+        const e = error as { status?: number; code?: string | null; message?: string };
         if (e.status === 0 || e.status === 401) { failed += 1; break; }
-        if (e.status === 409) { await outbox.remove(item.id); sent += 1; continue; }
+        // Usually this device's own entry, sent again because the first answer was lost. It can also be a second entry
+        // with other text, which the server does not tell apart, so it is counted on its own and never as synced.
+        if (e.status === 409 && e.code === 'duplicate') { await outbox.remove(item.id); duplicates += 1; continue; }
         item.attempts += 1; item.lastError = e.message; await outbox.update(item); failed += 1;
       }
     }
   } finally { flushing = false; notify(); }
-  if (sent || failed) track('reliability.offline_queue', { queued: sent + failed, replayed: sent, failed });
-  return { sent, failed };
+  // For the usage figures an entry the server already held was replayed: it reached the server and did not fail.
+  const replayed = sent + duplicates;
+  if (replayed || failed) track('reliability.offline_queue', { queued: replayed + failed, replayed, failed });
+  return { sent, duplicates, failed };
 }

@@ -48,14 +48,17 @@ export function useCounts(group: string | undefined): Record<Count, number | str
   };
 }
 
+const queuedEntries = (n: number) => `${n} queued ${n === 1 ? 'entry' : 'entries'}`;
+
 export function useOutboxFlush(userId: string | undefined, online: boolean, qc: QueryClient, toast: ReturnType<typeof useToast>) {
   const flush = useCallback(async () => {
     if (!userId) return;
-    const result = await flushOutbox((payload) => api.createRecord('activities', payload), userId);
-    if (result.sent) {
-      invalidateDomains(qc, 'activity');
-      toast.success(`${result.sent} queued ${result.sent === 1 ? 'entry' : 'entries'} synced.`);
-    }
+    const { sent, duplicates } = await flushOutbox((payload) => api.createRecord('activities', payload), userId);
+    if (!sent && !duplicates) return;
+    invalidateDomains(qc, 'activity');
+    const synced = sent ? `${queuedEntries(sent)} synced.` : '';
+    const matched = duplicates ? `${queuedEntries(duplicates)} matched ${duplicates === 1 ? 'one already saved and was' : 'ones already saved and were'} not added.` : '';
+    toast[sent ? 'success' : 'info']([synced, matched].filter(Boolean).join(' '));
   }, [qc, toast, userId]);
   useEffect(() => { if (online) flush(); }, [online, flush]);
   return flush;

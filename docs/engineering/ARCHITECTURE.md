@@ -246,8 +246,9 @@ API calls never touch the cache, so Vantage opened without a connection does not
 sign-in with the connection error where that page's code is on the device, and otherwise says the page could not load
 offline. A page already open keeps working. Quick Log saves that fail with a network error go to an IndexedDB outbox
 (`src/lib/outbox.ts`) and replay when `online` fires or the user taps the queued badge. Duplicate replays are absorbed
-by the fingerprint unique index (`idx_activities_fingerprint`). A queued entry outlasts a session that ends by itself;
-the next sign-out the server answers in that browser empties the queue (VANTAGE-SEC-007).
+by the fingerprint unique index (`idx_activities_fingerprint`): the entry leaves the queue, and the notice counts it
+apart from those that synced. A queued entry outlasts a session that ends by itself; the next sign-out the server answers
+in that browser empties the queue (VANTAGE-SEC-007).
 
 ## Client conventions
 
