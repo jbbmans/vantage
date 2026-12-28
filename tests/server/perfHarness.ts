@@ -344,6 +344,45 @@ export function clearQueue(rows: number): Scenario {
   };
 }
 
+/**
+ * An import of a sheet of `rows` new documents, each put under the procedure its figures show, with its four figures on
+ * the case: the most an import writes for one row. The upload is not measured, only the import: every row is read,
+ * checked and written in one request, so the loop is held for the whole of it. The database is in memory, so what a disk
+ * adds is not in the figure.
+ */
+export function sheetImport(rows: number): Scenario {
+  return {
+    name: 'sheet-import',
+    what: `Import a sheet of ${rows.toLocaleString('en-US')} documents with a procedure and four figures each`,
+    rows,
+    async run() {
+      const app = await startApp();
+      try {
+        const op = await app.setupOperator();
+        // Committed and not obligated, obligated and not delivered, delivered and not paid: three procedures, chosen by the row.
+        const figures = ['900.00,0.00,0.00,0.00', '900.00,900.00,0.00,0.00', '900.00,900.00,900.00,0.00'];
+        const sheet = ['Document,Description,Due,Committed,Obligated,Delivered,Paid',
+          ...Array.from({ length: rows }, (_, i) => `PERF-S${i},Reconcile the travel claim,${dayBefore(((i * 37) % 120) - 60)},${figures[i % figures.length]}`)].join('\n');
+        const source = await ok(app.call('POST', '/api/work/sources', { token: op.token, raw: Buffer.from(sheet), headers: { 'content-type': 'text/csv', 'x-filename': 'open-documents.csv', 'x-unit-id': 'G8' } }), 201);
+        const plan = {
+          source_file_id: source.id, sheet_name: 'open-documents.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure: 'auto',
+          mapping: { Document: 'reference', Description: 'title', Due: 'due_date', Committed: 'commitment', Obligated: 'obligation', Delivered: 'delivered', Paid: 'paid' },
+        };
+        // One read first, so the session's own statements are not in the figure whatever the upload took.
+        await ok(app.call('GET', '/api/work/items?limit=1', { token: op.token }));
+        let inserted = 0;
+        // Measured once: a second run would find every row unchanged.
+        const result = await measure(app, async () => { inserted = (await ok(app.call('POST', '/api/work/imports', { token: op.token, body: plan }), 201)).inserted_rows; });
+        const queued = (await ok(app.call('GET', '/api/work/items?limit=1', { token: op.token }))).total;
+        const entries = (kind: string) => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM work_events WHERE kind = ?').get(kind) as { n: number }).n;
+        const made = [inserted, queued, entries('created'), entries('procedure_applied'), entries('observation')].join(', ');
+        if (made !== [rows, rows, rows, rows, rows * 4].join(', ')) throw new Error(`of ${rows} rows the import left ${made} (inserted, queued, created, under a procedure, figures)`);
+        return result;
+      } finally { await app.close(); }
+    },
+  };
+}
+
 const ITERATIONS = 600_000;
 
 /**
@@ -391,7 +430,8 @@ const passwordChange: Scenario = {
   },
 };
 
-export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, teamWorkload, queuePage, clearQueue(20_000), accountImport(500), passwordChange];
+/** The sheet is the largest an import reads: 20,000 rows with its heading row among them. */
+export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, teamWorkload, queuePage, clearQueue(20_000), sheetImport(19_999), accountImport(500), passwordChange];
 
 /** A scenario's budget at the size it runs: a budget set for some rows moves its statements by the statements a row adds. */
 export function limitFor(budget: PerfBudget, scenario: Scenario): ScenarioBudget | undefined {

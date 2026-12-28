@@ -57,12 +57,23 @@ Added since, for the reads people use most:
 | Team workload, unit of 300, 5,000 open documents | 2,453 statements, 391 ms | 28 statements, 128 ms | 28 statements, 300 ms |
 | Queue page, 200 rows of 5,000 | not measured before | 15 statements, 198 ms | 15 statements, 500 ms |
 | Clear queue, 20,000 documents | not measured before | 216,175 statements, longest hold 1.3 to 1.9 s | 216,175 statements (10.8 a row), 4,000 ms held |
+| Sheet import, 19,999 rows with a procedure and four figures each | not measured before | 739,995 statements, longest hold 9.0 to 12.1 s | 739,995 statements (37 a row), 25,000 ms held |
 
 Clearing a queue deletes every document, and writes each one to the audit trail, in one transaction, so everyone else
 waits until it is done: about a tenth of a second for each thousand documents. That is longer than the second an account
 import is held to. It stands as it is until the owner decides otherwise, because splitting it would lose two things: the
 deletion happens whole or not at all, and each holder gets one notice for it. The budget keeps the wait from growing
 unseen.
+
+The sheet import was first measured on 2026-12-28, on a 4-core Intel Xeon at 2.10 GHz with Node 22.24.0 and an in-memory
+database, while other work kept every core busy: five imports held the loop between 9.0 and 12.1 s, of which about 8 s was
+the import's own processor time. 19,999 rows is the largest sheet an import reads, because its limit of 20,000 counts the
+heading row. A row under a procedure with four figures runs 37 statements. Without a procedure a row runs 7, and the same
+sheet held the loop for 2.5 s. One to two seconds of either is reading, checking and diagnosing the rows before anything
+is written. The rest is one transaction, which is what keeps a failed import from leaving half a sheet, so everyone else
+waits until it is done. Whether a wait that long is acceptable is the owner's decision, and the import writes as it did.
+The suite imports 300 rows and holds them to their statements (11,132). At that size the time budget says nothing, so the
+held loop is checked at the full size by `node scripts/perf.ts sheet-import`.
 
 ### 2. Handoff candidates
 

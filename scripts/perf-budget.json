@@ -55,6 +55,13 @@
       "statementsPerRow": 10.8,
       "stallMs": 4000
     },
+    "sheet-import": {
+      "scale": "19,999 new rows, the largest sheet an import reads, each with a procedure and four figures, in one transaction; the suite imports 300 (measured: 739,995 statements, the loop held 9.0 to 12.1 s on a busy machine)",
+      "rows": 19999,
+      "statements": 739995,
+      "statementsPerRow": 37,
+      "stallMs": 25000
+    },
     "account-import": {
       "scale": "500 accounts at 600,000 iterations; the suite imports 40 (before: the loop held for the whole import, about 40 s); ten more statements read the sender's session and permission again once the roster's malware scan has answered",
       "rows": 500,
