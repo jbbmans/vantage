@@ -45,5 +45,17 @@ export function useWorkItemPage() {
     catch (e) { toast.error(api.errorText(e)); refresh(); return false; }
     finally { setBusy(false); }
   };
-  return { id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, recordedOn, setRecordedOn };
+  /**
+   * Says why a dialog's request was refused. A document that changed under the dialog is read again first, with who may
+   * take it, so the dialog, left open with what was typed, goes through on the next press. Nothing else is read again:
+   * with no connection that read fails too, and the page's error would take the dialog and its text away.
+   */
+  const refused = async (e: unknown) => {
+    if (!(e instanceof api.ApiError && e.code === 'version_conflict')) { toast.error(api.errorText(e)); return; }
+    refresh();
+    void qc.invalidateQueries({ queryKey: ['handoff-candidates', id] });
+    await detail.refetch({ cancelRefetch: false });
+    toast.error('This work changed while you were looking at it. What you typed is still here. Check the page behind this, then try again.');
+  };
+  return { id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, refused, recordedOn, setRecordedOn };
 }

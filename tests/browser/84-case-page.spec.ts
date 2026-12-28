@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
@@ -595,4 +595,70 @@ test('the evidence panel lists what stands: a corrected value is gone from it, a
   await page.goto(`/work/items/${id}`);
   const panel = page.locator('.card').filter({ has: page.getByRole('heading', { name: /^Evidence for a/ }) });
   await expect(panel.getByText(/^Examined:/)).toHaveText([/DD 1348-1A for half the items/, /Signed vendor receipt for the rest/]);
+});
+
+test.describe('a document that changes under an open dialog', () => {
+  /** A teammate, and something they add to the document while the dialog is open. */
+  async function teammate(page: Page, browser: Browser) {
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const mate = await context.newPage();
+    const name = unique('mate');
+    await registerAs(mate, name);
+    await joinUnit(page.request, mate.request);
+    return { context, mate, name };
+  }
+  const item = async (page: Page, id: string) => (await page.request.get(`/api/work/items/${id}`)).json();
+  const post = async (by: Page, path: string, data: Record<string, unknown>) => {
+    const res = await by.request.post(`/api/work/items${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const refusal = (page: Page) => page.getByRole('alert').filter({ hasText: 'What you typed is still here.' });
+
+  test('a hand-off is refused once, keeps its note, and goes through on the next press', async ({ page, browser }) => {
+    const { context, name } = await teammate(page, browser);
+    const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to pass on', reference: unique('MOVE-') });
+    await post(page, `/${id}/claim`, {});
+    await page.goto(`/work/items/${id}`);
+    await page.getByRole('button', { name: 'Hand off', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Hand this off' });
+    await dialog.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(name, 'i') }).click();
+    await dialog.getByLabel(/What they need to know/).fill('Start with the second invoice.');
+    await post(page, `/${id}/entries`, { kind: 'note', text: 'The vendor called back.' });
+
+    const send = dialog.getByRole('button', { name: 'Hand off', exact: true });
+    await send.click();
+    await expect(refusal(page)).toBeVisible();
+    // "Reload" would clear the note, so these dialogs do not say it.
+    await expect(page.getByRole('alert').filter({ hasText: 'Reload' })).toHaveCount(0);
+    await expect(dialog.getByLabel(/What they need to know/)).toHaveValue('Start with the second invoice.');
+    await expect(dialog.getByRole('combobox')).toContainText(new RegExp(name, 'i'));
+    await send.click();
+    await expect(dialog).toHaveCount(0);
+    const { case: c } = await item(page, id);
+    expect(c.events.filter((e: { kind: string }) => e.kind === 'handed_off').map((e: { body: { note: string } }) => e.body.note)).toEqual(['Start with the second invoice.']);
+    await context.close();
+  });
+
+  test('a return for correction is refused once, keeps its reason, and goes through on the next press', async ({ page, browser }) => {
+    const { context, mate } = await teammate(page, browser);
+    const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to return', reference: unique('BACK-') });
+    await post(mate, `/${id}/claim`, {});
+    await post(mate, `/${id}/stage`, { stage: 'verification_required' });
+    await page.goto(`/work/items/${id}`);
+    await page.getByRole('group', { name: 'Stage' }).getByRole('button', { name: 'Open', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Return for correction' });
+    await dialog.getByLabel('What needs correcting').fill('The total is from the wrong mod.');
+    await post(mate, `/${id}/entries`, { kind: 'note', text: 'Added the invoice list.' });
+
+    const send = dialog.getByRole('button', { name: 'Return for correction' });
+    await send.click();
+    await expect(refusal(page)).toBeVisible();
+    await expect(dialog.getByLabel('What needs correcting')).toHaveValue('The total is from the wrong mod.');
+    await send.click();
+    await expect(dialog).toHaveCount(0);
+    expect((await item(page, id)).case.stage).toBe('not_started');
+    await context.close();
+  });
 });

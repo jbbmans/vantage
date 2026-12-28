@@ -29,7 +29,7 @@ const toCaseEvents = (events: CaseEventView[]): CaseEvent[] => events.map((e, i)
 
 export default function WorkItemPage() {
   const {
-    id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, recordedOn, setRecordedOn,
+    id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, refused, recordedOn, setRecordedOn,
   } = useWorkItemPage();
   // Short by default: what to do next, the sheet row and the work itself. Extended view adds everything else.
   const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
@@ -182,8 +182,8 @@ export default function WorkItemPage() {
           me={me} iContributed={iContributed} id={id} qc={qc} toast={toast} navigate={navigate} source={source} item={item} extended={extended} />}
       </div>
 
-      {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onClose={() => setHandoffOpen(false)} onDone={() => { setHandoffOpen(false); refresh(); }} />}
-      {stageOpen && <StageDialog itemId={id} version={item.version} from={c.stage} stage={stageOpen} holding={holding} procedure={procedure} resolution={c.resolution} onClose={() => setStageOpen(null)} onDone={() => { setStageOpen(null); refresh(); }} />}
+      {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onRefused={refused} onClose={() => setHandoffOpen(false)} onDone={() => { setHandoffOpen(false); refresh(); }} />}
+      {stageOpen && <StageDialog itemId={id} version={item.version} from={c.stage} stage={stageOpen} holding={holding} procedure={procedure} resolution={c.resolution} onRefused={refused} onClose={() => setStageOpen(null)} onDone={() => { setStageOpen(null); refresh(); }} />}
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { SECOND_PERSON_NOTICE } from './stepForms';
 /** The stages a case is worked in. Leaving "Verification required" for one of these sends it back for correction (ADR-0031). */
 export const isReturn = (from: Stage, to: Stage) => from === 'verification_required' && !['verification_required', 'resolved', 'not_applicable'].includes(to);
 
-export function StageDialog({ itemId, version, from, stage, holding, procedure, resolution, onClose, onDone }: { itemId: string; version: number; from: Stage; stage: Stage; holding: boolean; procedure: Procedure | null; resolution: CaseView['resolution']; onClose: () => void; onDone: () => void }) {
+export function StageDialog({ itemId, version, from, stage, holding, procedure, resolution, onRefused, onClose, onDone }: { itemId: string; version: number; from: Stage; stage: Stage; holding: boolean; procedure: Procedure | null; resolution: CaseView['resolution']; onRefused: (e: unknown) => Promise<void>; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [category, setCategory] = useState('');
@@ -53,7 +53,7 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(blockedResolve) || secondPerson || (needsCategory && !category) || (needsReason && !reason.trim()) || (verifying && askVerify && (!verifier || !note || noteTooLong))} onClick={async () => {
         setBusy(true);
         try { await api.changeStage(itemId, { stage, waiting_category: category || null, reason: reason.trim() || null, version }); }
-        catch (e) { toast.error(api.errorText(e)); setBusy(false); return; }
+        catch (e) { await onRefused(e); setBusy(false); return; }
         if (asking && verifier) {
           try {
             await api.askRequest(host, { kind: 'review_request', addressee_id: verifier.id, body: note });
