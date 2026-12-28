@@ -58,8 +58,9 @@ export const wrap = (fn: Handler): RequestHandler => {
 };
 
 /**
- * A route handler whose work must not run inside a transaction: a VACUUM, or switching foreign keys off to load or
- * remove a whole set of rows, which SQLite ignores inside one.
+ * A route handler whose work must not run inside one transaction: a VACUUM, or switching foreign keys off to load or
+ * remove a whole set of rows, which SQLite ignores inside one; or steps that each stand whatever becomes of the next, and
+ * that each write their own audit entry with the change.
  */
 export const wrapOutsideTransaction = (fn: Handler): RequestHandler =>
   (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };

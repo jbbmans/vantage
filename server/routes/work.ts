@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import express from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
 import { forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -49,7 +49,8 @@ workRouter.use(requireAuth);
 workRouter.post('/bulk/preview', wrap((req, res) => {
   res.json(previewBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body)) satisfies BulkWorkResponse);
 }));
-workRouter.post('/bulk', wrap((req, res) => {
+// Each case is a change of its own: one that a server error stops keeps the cases before it (ADR-0031), and a retry does the rest.
+workRouter.post('/bulk', wrapOutsideTransaction((req, res) => {
   res.json(runBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body), req.get('idempotency-key') || '') satisfies BulkWorkResponse);
 }));
 workRouter.post('/bulk/candidates', wrap((req, res) => {
