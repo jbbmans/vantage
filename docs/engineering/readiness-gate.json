@@ -2794,7 +2794,7 @@
       "title": "Whether Microsoft 365 mailbox connections are wanted on MCEN",
       "owner": "The product owner, with MCEN",
       "source": "I-22 (docs/engineering/INFRASTRUCTURE_QUESTIONS.md); ADR-0081",
-      "note": "Until it is answered, they stay unwired, and Correspondence works without them."
+      "note": "Until it is answered, they stay off, and Correspondence works without them."
     }
   ],
   "checks": [

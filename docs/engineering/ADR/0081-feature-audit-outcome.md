@@ -27,7 +27,7 @@ depends on it and a proposal. This record is the decision on each.
    figure.
 4. **Correspondence stays.** A Unit Instance that does not use it can turn it off (ADR-0079), and nothing kept in it is
    lost when it does. Whether Microsoft 365 mailbox connections are wanted on MCEN remains open question I-22
-   (`docs/engineering/INFRASTRUCTURE_QUESTIONS.md`); until it is answered they stay unwired, as `docs/security.md` says.
+   (`docs/engineering/INFRASTRUCTURE_QUESTIONS.md`); until it is answered they stay off, as `docs/security.md` says.
 5. **The résumé form stays.** If it is to be weighed later, the bullet style chosen is counted first.
 6. **The writing page has one name.** Packages becomes "Write a JEPES or FITREP report", the description it already
    had, in the menu and at the top of the page. What it holds is a report throughout: the page's own explanation, its

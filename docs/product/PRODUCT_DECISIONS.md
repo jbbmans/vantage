@@ -78,7 +78,9 @@ stops and is referred (`docs/domain/PROCEDURE_MODEL.md`). System screen paths ar
 WARNING requires a written acknowledgement, which is stored with the submission. A procedure case
 resolves only after the original condition is verified cleared with a reference. A verified result
 without a reference is refused.
-**Open.** Whether WARNING should be passable at all is SME question Q-11.
+**Since.** Q-11 is answered: only a PASSED check permits submission, so since version 0.3.0 of the procedure a
+WARNING refuses it as a failure does, acknowledged or not (`docs/domain/SME_QUESTIONS.md`). A case still pinned to an
+earlier version keeps that version's rule until somebody moves it on the record.
 
 ## PD-009 · Drafts live with their kind; saved forms, entries from work and career plans are the owner's alone
 
@@ -142,6 +144,8 @@ blocked. An operator can turn it on where that egress is approved.
 **Decision.** The navy rail, Glacier canvas, Cobalt primary action, Inter type, cards and badges stay.
 What changed is what each screen puts first. **Status.** Awaiting review of the real running
 screens. This is not yet an approved visual direction.
+**Since.** The look was replaced on 2026-12-10 by Paper: white pages, warm grey ink and Figtree, with no navy rail
+(ADR-0064, `docs/design/DESIGN_SYSTEM.md`). What each screen puts first, and Cobalt as the default palette, stand.
 
 ## PD-015 · SQLite stays for this slice; PostgreSQL is the production target
 

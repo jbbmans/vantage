@@ -279,7 +279,7 @@ centralizing.
   permission boundaries, MFA, passkeys (mocked), imports, digests, the AI mock, instance export and import, the
   typed metric engine, workbook parsing, the workbench, typed goals, report provenance, correspondence and connectors,
   the analytics catalog, demo isolation, and migrations from a v7 database.
-- `tests/browser/`: Playwright on the built client, one spec file to a flow:
+- `tests/browser/`: Playwright on the built client:
   - they cover setup, sign-in, quick log, CSV round-trip, PDF, TOTP, passkeys (CDP virtual authenticator), invites,
     the unit dashboard, counseling, the offline queue, phone layout, metric drill-down, the workbench, Report Studio,
     correspondence and the usage console;

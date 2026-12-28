@@ -74,7 +74,8 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 
 - **Whether the career plan should become a private goal** is read from its own usage figures once they have counted
   for 30 days. _Next work (ADR-0081)._
-- **Microsoft 365 mailbox connections stay unwired** until the owner answers whether they are wanted on MCEN.
+- **Microsoft 365 mailbox connections stay off** (they are built, and a deployment turns them on with its own
+  registration) until the owner answers whether they are wanted on MCEN.
   _Owner's decision (I-22)._
 
 ## The manual (part 6)
