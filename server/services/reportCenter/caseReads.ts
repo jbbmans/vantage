@@ -113,8 +113,6 @@ export function caseTotals(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q:
     FROM (${sql}) c`).get(today, ...params) as { count: number; amount: number; overdue: number; unassigned: number };
 }
 
-export const casesOf = (ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, period?: CasePeriod | null, opts: CaseOptions = {}): CaseRow[] =>
-  readCases(ctx, t, q, period, opts).rows;
 export const isClosed = (c: CaseRow) => ['resolved', 'not_applicable'].includes(stageOf(c as never));
 export const procedureOfCase = (c: CaseRow) => (c.procedure_key ? PROCEDURES[c.procedure_key] : null);
 export const procedureLabel = (c: CaseRow) => procedureOfCase(c)?.short || (c.procedure_key ? c.procedure_key : 'No procedure');

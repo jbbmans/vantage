@@ -12,7 +12,7 @@ import { personnelRoster } from './personnelRecords.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { stageOf } from './cases.ts';
 import {
-  CASE_AGE_BANDS, ageOf, caseDay, casesOf, isClosed, namesOf, personName, procedureLabel, requirementStandings, words, type CaseRow, type ReportTarget,
+  CASE_AGE_BANDS, ageOf, caseDay, isClosed, namesOf, personName, procedureLabel, readCases, requirementStandings, words, type CaseRow, type ReportTarget,
 } from './reportCenter.ts';
 import { STAGES, STAGE_LABEL, CLOSED_STAGES } from '../../shared/caseModel.ts';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty.ts';
@@ -102,8 +102,10 @@ function buildWork(r: Reading): Built {
   const target = { unitIds: r.units };
   // Open on any day of the window, and open now: the two reads the financial report makes (ADR-0020). The window's
   // days are days where the reader is, so a case opened this evening is in a window that ends today.
-  const live = casesOf(r.ctx, target, {}, { from: r.from, to: r.to, timezone: r.zone });
-  const open = casesOf(r.ctx, target, {}, null, { state: 'open' }).filter((c) => !isClosed(c));
+  const liveRead = readCases(r.ctx, target, {}, { from: r.from, to: r.to, timezone: r.zone });
+  const openRead = readCases(r.ctx, target, {}, null, { state: 'open' });
+  const live = liveRead.rows;
+  const open = openRead.rows.filter((c) => !isClosed(c));
   const openIds = new Set(open.map((c) => c.id));
   const liveIds = new Set(live.map((c) => c.id));
   const every = new Map<string, CaseRow>();
@@ -181,7 +183,12 @@ function buildWork(r: Reading): Built {
   }
   return {
     specs, sources,
-    notes: [sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.'],
+    notes: [
+      sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.',
+      // A figure here is what its drill lists, so a cut read is said rather than totalled apart as the financial report does.
+      ...(openRead.cut ? [`Only the ${SCAN_LIMIT.toLocaleString('en-US')} open documents due soonest were read, so open now, the amount open, overdue, age and stage count only the documents read.`] : []),
+      ...(liveRead.cut ? [`Only the ${SCAN_LIMIT.toLocaleString('en-US')} documents due soonest of those open in the window were read, so the figures for the window count only the documents read. Narrow the window to see the rest.`] : []),
+    ],
   };
 }
 

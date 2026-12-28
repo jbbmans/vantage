@@ -226,6 +226,37 @@ test('casework: the figures the financial report prints, and nothing private', a
   assert.ok(sncoView.records.filter((r) => r.unit === 'FISCAL').every((r) => r.to === null), 'nor for another G8 reader');
 });
 
+test('casework past the read cap: the section says its figures count only the documents it read', async () => {
+  const read = async () => (await analytics(op.token, 'G8', 'work')).body as AnalyticsResponse;
+  const cuts = (r: AnalyticsResponse) => r.notes.filter((n) => /50,000/.test(n));
+  const openNow = (r: AnalyticsResponse) => bucketOf(visualOf(r, 'work_now'), 'open').value;
+  const before = await read();
+  assert.deepEqual(cuts(before), [], 'nothing was cut, so nothing is said');
+  const db = app.ctx.db;
+  const add = db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, title, reference, due_date, amount, state, stage, created_at, updated_at)
+                          VALUES (?, 'FISCAL', ?, 'unit', ?, 'h', ?, ?, '2020-01-01', 1, 'open', NULL, ?, ?)`);
+  const bulk = (n: number, from: number, at: string) => db.transaction(() => { for (let i = from; i < from + n; i++) add.run(`cut-${i}`, op.id, `cut-${i}`, `Open ${i}`, `CUT-${i}`, at, at); })();
+  try {
+    // Opened before the window and still open, so both reads the section makes hold them. The open ones come to exactly the
+    // cap, which is not a cut; the window also holds what was resolved in it, so its read is one or more past it.
+    const held = openNow(before)!;
+    bulk(50_000 - held, 0, '2019-12-01T00:00:00.000Z');
+    const full = await read();
+    assert.equal(openNow(full), 50_000);
+    assert.equal(cuts(full).length, 1, 'every open document was read, and only the window was cut');
+    assert.match(cuts(full)[0], /open in the window/);
+
+    bulk(1, 50_000, '2019-12-01T00:00:00.000Z');
+    const cut = await read();
+    assert.equal(openNow(cut), 50_000, 'the figure is what the drill can list');
+    assert.equal(cuts(cut).length, 2, cut.notes.join('\n'));
+    assert.match(cuts(cut)[0], /open now/);
+    assert.equal(cuts(cut)[1], cuts(full)[0]);
+    assert.ok(cuts(cut).every((n) => /count only the documents read/.test(n)), 'it never claims the figures count every one');
+  } finally { db.prepare("DELETE FROM work_items WHERE id LIKE 'cut-%'").run(); }
+  assert.deepEqual(cuts(await read()), []);
+});
+
 test('duty: approved points only, anonymized duty named by nobody, and names only with member detail', async () => {
   const lead = (await analytics(ftl.token, 'G8', 'duty')).body as AnalyticsResponse;
   assert.equal(lead.detail, true);
