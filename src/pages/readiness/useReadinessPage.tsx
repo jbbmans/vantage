@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { useRefusal } from '@/components/ui/primitives';
@@ -19,6 +19,8 @@ import { dayAfter, lastPeriodEnd } from '@/components/FitrepStanding';
 const SAVED = ['pft_score', 'cft_score', 'rifle_qual', 'mcmap_belt', 'ceus', 'college_credits', 'degree', 'pme_complete', 'cmd_character', 'cmd_mos', 'cmd_leadership', 'fitrep_period_end', ...JEPES_READINESS_COLUMNS];
 const FLAGS = new Set(['mcmap_instructor', 'bonus_di_school', 'bonus_recruiter_school', 'bonus_msg_school', 'bonus_combat_instructor', 'bonus_security_forces', 'bonus_reserve_affiliation']);
 
+/** The figures as the page's fields hold them: text, and empty where none is recorded. */
+const asTyped = (r: object): Record<string, string> => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)]));
 const nonBlank = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== ''));
 
 export function useReadinessPage() {
@@ -26,24 +28,39 @@ export function useReadinessPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const track = useTrack();
-  const { data: readiness, isPending } = useReadiness();
+  const read = useReadiness();
+  const readiness = read.data;
   // Only the reader's own entries, whole: nobody else's are read for this page, and the unit's never crowd them out.
   const ownList = useOwnActivities();
   const own = ownList.data;
   const fitness = useFitnessReports(track === 'fitrep');
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
+  // What is typed here lies over the figures as last read, and only it is saved. A figure changed meanwhile in another
+  // window, or by an import, shows here and stays, unless it is the one being typed.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const recorded = useMemo(() => asTyped(readiness || {}), [readiness]);
+  const form = useMemo(() => ({ ...recorded, ...typed }), [recorded, typed]);
+  const dirty = Object.entries(typed).some(([k, v]) => v !== (recorded[k] ?? ''));
   const [whatIf, setWhatIf] = useState<Record<string, string>>({});
   const whatIfResult = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (readiness) { setForm(Object.fromEntries(Object.entries(readiness).map(([k, v]) => [k, v == null ? '' : String(v)]))); setDirty(false); } }, [readiness]);
   // A refused save marks its figures and focus goes to the first; a refusal no figure on this track shows is a toast.
   // Only the "Your figures" panel is searched: the FITREP page has other fields that can be marked.
   const [errors, setErrors] = useState<Record<string, string>>({});
   const figures = useRef<HTMLDivElement>(null);
   const refuse = useRefusal(figures, toast.error);
-  const save = useMutation({ mutationFn: (payload: unknown) => api.saveReadiness(payload), onMutate: () => setErrors({}), onSuccess: (data) => { qc.setQueryData(keys.readiness, data); qc.invalidateQueries({ queryKey: keys.readiness }); toast.success('Readiness saved.'); setDirty(false); }, onError: (e) => { setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); } });
-  const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
-  const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
+  const save = useMutation({
+    mutationFn: (figures: Record<string, string>) => api.saveReadiness(Object.fromEntries(SAVED.filter((k) => k in figures).map((k) => [k, figures[k] === '' ? null : FLAGS.has(k) ? (figures[k] === '1' ? 1 : 0) : figures[k]]))),
+    onMutate: () => setErrors({}),
+    onSuccess: (data, sent) => {
+      qc.setQueryData(keys.readiness, data);
+      qc.invalidateQueries({ queryKey: keys.readiness });
+      toast.success('Readiness saved.');
+      // What was sent is recorded now. A figure typed again while it was on its way is still to be saved.
+      setTyped((t) => Object.fromEntries(Object.entries(t).filter(([k, v]) => v !== sent[k])));
+    },
+    onError: (e) => { setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); },
+  });
+  const set = (k: string) => (v: string) => setTyped((t) => ({ ...t, [k]: v }));
+  const submit = () => save.mutate(typed);
 
   // Work done, and not work planned (isDone), as the Section C draft reads it: a plan is no evidence yet.
   const mine = useMemo(() => (own?.rows ?? []).filter(isDone), [own]);
@@ -91,7 +108,7 @@ export function useReadinessPage() {
   };
 
   return {
-    place, track, readiness, isPending, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    place, track, read, readiness, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
     reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
   };
 }

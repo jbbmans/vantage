@@ -116,6 +116,49 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await expect(theirs).toContainText('The score of record is the one on MOL.');
 });
 
+test('a save changes only the figures typed here, and a figure changed in another window stays as it was left there', async ({ page }) => {
+  await registerAs(page, unique('jepestwo'));
+  const save = (data: Record<string, unknown>) => page.request.put('/api/me/readiness', { headers: H, data });
+  const kept = async () => { const r = await (await page.request.get('/api/me/readiness')).json(); return [r.pft_score, r.cft_score, r.cmd_mos, r.degree]; };
+  expect((await save({ pft_score: 250, cft_score: 280, cmd_mos: 4, degree: 'associate' })).ok()).toBeTruthy();
+  await page.goto('/career/readiness');
+  const [pft, cft, button] = [page.getByLabel('PFT', { exact: true }), page.getByLabel('CFT', { exact: true }), page.getByRole('button', { name: 'Save' })];
+  await expect(cft).toHaveValue('280');
+  await pft.fill('261');
+
+  // The other window saves its own figure, and this page reads the figures again behind what is being typed.
+  expect((await save({ cft_score: 291 })).ok()).toBeTruthy();
+  const saveOf = () => page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname === '/api/me/readiness');
+  let sent = saveOf();
+  await button.click();
+  expect((await sent).postDataJSON(), 'what this window never touched is not sent').toEqual({ pft_score: '261' });
+  await expect(page.getByText('Readiness saved.')).toBeVisible();
+  await expect(cft).toHaveValue('291');
+  await expect(button).toBeDisabled();
+  expect(await kept()).toEqual([261, 291, 4, 'associate']);
+
+  // A figure emptied here is cleared, and nothing else is.
+  await pft.fill('');
+  sent = saveOf();
+  await button.click();
+  expect((await sent).postDataJSON()).toEqual({ pft_score: null });
+  await expect(button).toBeDisabled();
+  expect(await kept()).toEqual([null, 291, 4, 'associate']);
+});
+
+test('figures that could not be read are said to be missing, and no empty form is offered in their place', async ({ page }) => {
+  await registerAs(page, unique('jepesdown'));
+  expect((await page.request.put('/api/me/readiness', { headers: H, data: { pft_score: 250, cft_score: 280 } })).ok()).toBeTruthy();
+  let down = true;
+  await page.route('**/api/me/readiness', (route) => (down ? route.fulfill({ status: 500, json: { error: 'Synthetic failure.', code: 'internal' } }) : route.continue()));
+  await page.goto('/career/readiness');
+  await expect(page.getByText('Your readiness figures could not load')).toBeVisible();
+  await expect(page.getByLabel('PFT', { exact: true }), 'an empty form saved would clear what was recorded').toHaveCount(0);
+  down = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByLabel('PFT', { exact: true })).toHaveValue('250');
+});
+
 test('a refused figure is marked with the reason, and the mark goes once it is corrected and saved', async ({ page }) => {
   await registerAs(page, unique('jepes'));
   await page.goto('/career/readiness');

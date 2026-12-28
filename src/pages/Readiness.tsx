@@ -1,6 +1,7 @@
 import { Save, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Panel, Badge, NumberInput, Skeleton, Switch } from '@/components/ui/primitives';
 import { PageShell } from '@/components/common';
+import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { ARQ_BANDS, fitnessClass } from '../../shared/jepes';
@@ -46,11 +47,13 @@ function difference(now: JepesEstimate, then: JepesEstimate): string {
 
 export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const {
-    place, track, readiness, isPending, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    place, track, read, readiness, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
     reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
   } = useReadinessPage();
 
-  if (isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
+  if (read.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
+  // An empty form would read as nothing recorded.
+  if (readFailed(read)) return <QueryFailure error={read.error} what="Your readiness figures" onRetry={() => read.refetch()} />;
 
   const recItem = (r: Recommendation) => (
     <li key={r.id} className="rounded-md border border-line p-3">
