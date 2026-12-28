@@ -49,6 +49,8 @@ test('an amount is read with its sign wherever a ledger puts it, and never round
     ['1234.56-', -1234.56], ['1,234.56-', -1234.56], ['45.00 CR', -45], ['45.00CR', -45], ['45.00 cr', -45], ['45.00 DR', 45],
     ['.5', 0.5], ['5.', 5], ['0', 0], ['-0.00', 0], ['+12', 12], ['1,000,000', 1_000_000], ['999,999,999,999.99', 999_999_999_999.99],
     ['1234.5600000001', 1234.56], ['0.2999999999', 0.3], ['10.500', 10.5],
+    // A spreadsheet's accounting format puts its currency sign outside the parentheses.
+    ['$(1,234.56)', -1234.56], [' $ (1,234.56)', -1234.56], ['US$(45.10)', -45.1],
   ] as const) assert.equal(read(written), amount, written);
 
   // Commas anywhere but between thousands: another country's figure or a slip, and either way not guessed.
@@ -57,7 +59,7 @@ test('an amount is read with its sign wherever a ledger puts it, and never round
   for (const written of ['10.005', '1,234.567', '0.125']) assert.equal(read(written), 'decimals', written);
   // Too large to keep to the cent.
   for (const written of ['99999999999999.99', '1,000,000,000,000.00']) assert.equal(read(written), 'large', written);
-  for (const written of ['1 234,56', '1 234.56', '1.2E+05', 'abc', '', '-', '$', '(1,234.56)-', '-5-', '--5', '12.3.4', 'twelve', '5 apples', 'CR'])
+  for (const written of ['1 234,56', '1 234.56', '1.2E+05', 'abc', '', '-', '$', '(1,234.56)-', '-$(5.00)', '($(5.00))', '$(5.00) CR', '$ -', '-5-', '--5', '12.3.4', 'twelve', '5 apples', 'CR'])
     assert.equal(read(written), 'unreadable', written);
 });
 
@@ -141,6 +143,18 @@ test('a column that could not be read anywhere is said once, with what it holds 
   // And one unread value alone is a row's problem, not a column's.
   const single = normalizeRows(sheet.slice(0, 2), plan({ Document: 'reference', Due: 'due_date', Amount: 'amount' }));
   assert.deepEqual(single.column_warnings, []);
+});
+
+test('an amount column in a spreadsheet’s accounting format keeps its credits, and its dash is no figure', () => {
+  const columns = { Document: 'reference', Amount: 'amount', Paid: 'paid' };
+  const read = normalizeRows([
+    ['Document', 'Amount', 'Paid'],
+    ['DOC-1', ' $1,234.56 ', ' $ -   '], ['DOC-2', ' $(1,234.56)', '$(5.00)'], ['DOC-3', ' $ -   ', '-'], ['DOC-4', '-', '1.00'],
+  ], plan(columns));
+  assert.deepEqual(read.rows.map((r) => [r.natural_key, r.amount]), [['DOC-1', 1234.56], ['DOC-2', -1234.56], ['DOC-3', null], ['DOC-4', null]], 'a dash is no figure, never a zero');
+  assert.deepEqual(read.rejections, [], 'and nothing beside it says it could not be read');
+  // A column of dashes is a column with no figures, not one nobody could read.
+  assert.deepEqual(normalizeRows([['Document', 'Amount'], ['DOC-1', '$ -'], ['DOC-2', '-']], plan({ Document: 'reference', Amount: 'amount' })).column_warnings, []);
 });
 
 test('a figure column that could not be read anywhere is said once too, and a dash in it counts neither way', () => {

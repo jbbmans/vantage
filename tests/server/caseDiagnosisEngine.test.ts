@@ -148,6 +148,9 @@ test('a cell that holds something nobody can read is said to be unread, not a fi
   const bare = missingOf(words).find((s) => s.text === unread.text);
   assert.match(String(bare?.detail), unread.why);
   assert.ok(missingOf(words).some((s) => s.text === 'Paid: not shown on the sheet.'));
+  // The dash a spreadsheet's accounting format draws carries its currency sign, and is read as the import reads it.
+  const accounting = diagnoseCase({ item: at, sheet: [{ field: 'paid', column: 'Paid', value: '$ -' }], events: [], procedure: null, today: '2026-11-02' });
+  assert.ok(missingOf(accounting).some((s) => s.text === 'Paid: not shown on the sheet.'), texts(missingOf(accounting)));
 
   // Under a procedure, with the figures the import could read recorded in the history.
   const seen = (field: string, body: Record<string, unknown>, actor: string | null = null) => ev('observation', { field, source: actor ? 'user' : 'source_file', ...body }, actor);

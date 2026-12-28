@@ -30,7 +30,7 @@ import type {
 } from '../../shared/api/work.ts';
 import { headingProblem, workHeaders } from '../../shared/workColumns.ts';
 import type { Rejection } from '../../shared/api/common.ts';
-import { isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, type FigureProblem } from '../../shared/sheetValues.ts';
+import { isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, showsNoFigure, type FigureProblem } from '../../shared/sheetValues.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
@@ -336,8 +336,6 @@ const AMOUNT_PROBLEMS: Record<FigureProblem, string> = {
 };
 /** The columns that hold a document's lifecycle figures. Each is read as the amount is, and recorded on the case. */
 const FIGURE_TARGETS = ['commitment', 'obligation', 'delivered', 'paid'] as const;
-/** A blank cell or a lone dash is the sheet showing no figure, which is not a figure that cannot be read. */
-const showsNoFigure = (text: string) => !text || /^[-–\u2014]$/.test(text);
 /**
  * What is said beside a row whose lifecycle figure was not read. An import records what a sheet says, and a cell nobody
  * can read says nothing: on a reimport, a figure an earlier import recorded in the case's history is not taken off it, and
@@ -432,7 +430,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     const title = (fields.title || keyParts.join(' / ')).slice(0, 300);
     const state = fields.state ? (STATE_WORDS[fields.state.toLowerCase()] || (VALID_STATES.has(fields.state) ? fields.state : 'open')) : 'open';
     // Each is read exactly or left blank with the reason beside the row (shared/sheetValues.ts): never guessed or rounded.
-    const amountRead = fields.amount ? readSheetAmount(fields.amount) : null;
+    const amountRead = fields.amount && !showsNoFigure(fields.amount) ? readSheetAmount(fields.amount) : null;
     const amount = amountRead?.ok ? amountRead.amount : null;
     if (fields.amount && amountRead && !amountRead.ok) rejections.push({ source_row: sourceRow, value: fields.amount, field_warning: true, reason: AMOUNT_PROBLEMS[amountRead.why] });
     const quantity = fields.quantity ? readSheetQuantity(fields.quantity) : null;
@@ -446,7 +444,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
       if (column && read && !read.ok) rejections.push({ source_row: sourceRow, value, field_warning: true, reason: figureProblem(read.why, column) });
       if (read) count(target, value, read.ok);
     }
-    if (fields.amount) count('amount', fields.amount, amount != null);
+    if (fields.amount && amountRead) count('amount', fields.amount, amountRead.ok);
     if (fields.quantity) count('quantity', fields.quantity, quantity != null);
     if (fields.due_date) count('due_date', fields.due_date, dueDate != null);
 
@@ -664,7 +662,7 @@ const valueFor = (row: NormalizedRow, plan: ImportPlan, target: MappableField) =
 const methodKey = (text: string | null): MethodKey | null => methodFromText(text);
 
 const centsOrNull = (text: string | null) => {
-  const t = String(text ?? '').trim();
+  const t = String(text ?? '');
   if (showsNoFigure(t)) return null;
   const read = readSheetAmount(t);
   return read.ok ? toCents(read.amount) : null;
@@ -719,7 +717,7 @@ export function seedsForRow(row: NormalizedRow, plan: ImportPlan): Seed[] {
     const raw = row.data[col] ?? '';
     if (target === 'purchase_method') { const m = methodKey(raw); if (m) seeds.push({ field, value_text: m }); continue; }
     if (target === 'error_text') { if (raw.trim()) seeds.push({ field, value_text: raw }); continue; }
-    if (showsNoFigure(raw.trim())) { seeds.push({ field, not_shown: true }); continue; }
+    if (showsNoFigure(raw)) { seeds.push({ field, not_shown: true }); continue; }
     // A figure that cannot be read seeds nothing: its row says so (normalizeRows).
     const read = readSheetAmount(raw);
     if (read.ok) seeds.push({ field, amount: String(read.amount) });

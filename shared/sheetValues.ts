@@ -61,6 +61,12 @@ export function isDayFirstDate(value: string): boolean {
   return first > 12 && second >= 1 && second <= 12 && calendarDay(fullYear(parts[3]), second, first) !== null;
 }
 
+/**
+ * A blank cell or a lone dash is the sheet showing no figure, which is not a zero and not a figure that cannot be read.
+ * A spreadsheet's accounting format draws the dash with its currency sign ($ -).
+ */
+export const showsNoFigure = (value: string) => /^(?:(?:US\$|USD|\$)?\s*[-–\u2014])?$/i.test(value.trim());
+
 /** Why a figure was not read. */
 export type FigureProblem = 'unreadable' | 'commas' | 'decimals' | 'large';
 
@@ -80,8 +86,9 @@ export function writtenOut(text: string): string {
  * The digits and the sign of a figure as sheets and ledgers write one. A comma is a thousands separator and nothing else
  * (1,234.56): a figure whose commas sit anywhere else (1.234,56 or 1,23) is another country's way of writing it or a slip
  * of the hand, and either way is not guessed. A minus leads or trails (1,234.56-), parentheses mean less than nothing,
- * and CR after a figure is a credit, which a ledger counts as negative, where DR is a debit. $ or USD may lead. One sign
- * at most: a figure marked negative twice is refused, not turned positive.
+ * and CR after a figure is a credit, which a ledger counts as negative, where DR is a debit. $ or USD may lead, inside
+ * the parentheses or before them, where a spreadsheet's accounting format puts it: $(1,234.56). One sign at most: a
+ * figure marked negative twice is refused, not turned positive.
  */
 function readFigure(value: string): { ok: true; negative: boolean; digits: string } | { ok: false; why: FigureProblem } {
   let text = value.trim();
@@ -92,11 +99,12 @@ function readFigure(value: string): { ok: true; negative: boolean; digits: strin
     text = (text.slice(0, found.index) + text.slice(found.index + found[0].length)).trim();
     return found;
   };
+  const parentheses = () => { if (/^\(.*\)$/.test(text)) { minus += 1; text = text.slice(1, -1).trim(); } };
   const side = take(/\s*(CR|DR)$/i);
   if (side?.[1].toUpperCase() === 'CR') minus += 1;
-  if (/^\(.*\)$/.test(text)) { minus += 1; text = text.slice(1, -1).trim(); }
+  parentheses();
   if (take(/^[-\u2212]/)) minus += 1; else take(/^\+/);
-  take(/^(?:US\$|USD|\$)/i);
+  if (take(/^(?:US\$|USD|\$)/i)) parentheses();
   if (take(/^[-\u2212]/)) minus += 1;
   if (take(/[-\u2212]$/)) minus += 1;
   text = writtenOut(text);

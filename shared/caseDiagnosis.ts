@@ -17,7 +17,7 @@
  * nothing ever raises a statement's rank above the source it came from.
  */
 import { formatCents, toCents } from './money.ts';
-import { readSheetAmount } from './sheetValues.ts';
+import { readSheetAmount, showsNoFigure } from './sheetValues.ts';
 import { diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
 import {
   NORMAL_CONDITIONS, UMT, UMT_ERRORS, UMT_INSUFFICIENT_FUNDS, INVOICE_HOLDS, FEEDER_REJECTS, INTERFACE_ERRORS, ROUTES, ERROR_CLASSES,
@@ -354,7 +354,7 @@ const importedFrom = (input: DiagnosisInput) => (input.item.filename ? `Imported
 /** A sheet's figure as the import reads it. A blank or a dash is no figure; anything else that is not one is kept to be said. */
 function readCell(value: string): { cents: number | null; unread: string | null } {
   const raw = value.trim();
-  if (!raw || /^[-–\u2014]$/.test(raw)) return { cents: null, unread: null };
+  if (showsNoFigure(raw)) return { cents: null, unread: null };
   const parsed = readSheetAmount(raw);
   return parsed.ok ? { cents: toCents(parsed.amount), unread: null } : { cents: null, unread: raw.slice(0, 40) };
 }
