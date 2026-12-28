@@ -54,7 +54,8 @@ export function useOutboxFlush(userId: string | undefined, online: boolean, qc: 
   const flush = useCallback(async () => {
     if (!userId) return;
     const { sent, duplicates } = await flushOutbox((payload) => api.createRecord('activities', payload), userId);
-    if (!sent && !duplicates) return;
+    // A notice about these entries is for the person who queued them, not for whoever has signed in here since.
+    if ((!sent && !duplicates) || api.currentReader() !== userId) return;
     invalidateDomains(qc, 'activity');
     const synced = sent ? `${queuedEntries(sent)} synced.` : '';
     const matched = duplicates ? `${queuedEntries(duplicates)} matched ${duplicates === 1 ? 'one already saved and was' : 'ones already saved and were'} not added.` : '';

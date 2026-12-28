@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { ensureSetup, loginAs, quickLog, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, registerAs, quickLog, unique, OPERATOR, PASSWORD } from './fixtures';
 
 // What the app does without a connection includes its service worker, which the other specs keep out (playwright.config.ts).
 test.use({ serviceWorkers: 'allow' });
@@ -242,4 +242,38 @@ test('an entry discarded while it is being sent does not come back when the serv
   await expect(page.getByText('1 queued entry synced.').first()).toBeVisible({ timeout: 15_000 });
   await expect(queue).toContainText('Nothing is waiting');
   expect(await queuedOnDevice(page)).toEqual([]);
+});
+
+test('what one person queued is not sent once somebody else is signed in from the same tab', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  const next = unique('relief');
+  await registerAs(page, next);
+  await loginAs(page, OPERATOR.username);
+  await context.setOffline(true);
+  await queueOffline(page, 'Reconciled the first ledger before leaving');
+  await queueOffline(page, 'Reconciled the second ledger before leaving');
+  const { sent, answer } = await holdFirstSend(page);
+  await context.setOffline(false);
+  await expect.poll(() => sent.length).toBe(1);
+
+  // The sign-out does not reach the server, so what was queued stays on the device for the person who queued it.
+  await page.route('**/api/auth/logout', (route) => route.abort());
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByLabel('Username', { exact: true }).fill(next);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+
+  // Only now is the first entry answered, as saved for the person who sent it.
+  answer((route) => route.fulfill({ status: 201, json: { id: 'answered-late' } }));
+  await expect.poll(() => queuedOnDevice(page)).not.toContain('Reconciled the first ledger before leaving');
+  // The next person's own entry goes once that send is over, so whatever it would have sent has gone by then.
+  await context.setOffline(true);
+  await queueOffline(page, 'Relieved the watch in the ledger room');
+  await context.setOffline(false);
+  await expect.poll(() => sent, { timeout: 15_000 }).toContain('Relieved the watch in the ledger room');
+  expect(sent).toEqual(['Reconciled the first ledger before leaving', 'Relieved the watch in the ledger room']);
+  await expect.poll(() => queuedOnDevice(page)).toEqual(['Reconciled the second ledger before leaving']);
 });

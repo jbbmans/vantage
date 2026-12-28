@@ -1,3 +1,4 @@
+import { currentReader } from './api/client.ts';
 import { track } from './telemetry.ts';
 const DB_NAME = 'vantage-outbox';
 const STORE = 'activities';
@@ -65,6 +66,8 @@ export async function flushOutbox(send: (payload: Record<string, unknown>) => Pr
       // Read again just before it goes: it can have been discarded, or sent from another tab, while the last one was on its way.
       const item = await outbox.get(id);
       if (!item) continue;
+      // An answer can come after its person signed out and the next one signed in: what is left waits for its own person.
+      if (currentReader() !== userId) break;
       try { await send(item.payload); await outbox.remove(item.id); sent += 1; }
       catch (error) {
         const e = error as { status?: number; code?: string | null; message?: string };

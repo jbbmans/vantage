@@ -68,6 +68,8 @@ export const consentWasAccepted = () => consentAccepted;
  */
 let reader: string | null = null;
 let readUnder: string | null | undefined = null;
+/** The person this tab is signed in as, or null between a sign-out or a sign-in and the answer that says who it is. */
+export const currentReader = () => reader;
 /** This tab was signed out by what happened in another, so it follows the next sign-in made there too. */
 let followsOtherTabs = false;
 /** Somebody else is signed in now and this tab is on its way to the start page: nothing more is sent from it. */
