@@ -7,8 +7,8 @@ import { now } from '../lib/ids.ts';
 import { hmac, sha256 } from '../lib/crypto.ts';
 import { forbidden, HttpError } from '../lib/errors.ts';
 
-/** A passkey is used on the application and on the Unit Manager console, wherever each one lives. */
-const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console])];
+/** A passkey is used on the application, the Unit Manager console and the Vantage Administrator console, wherever each one lives. */
+const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console, ctx.config.urls.admin])];
 
 const CHALLENGE_TTL = 5 * 60_000;
 export const MAX_CHALLENGES = 2000;
