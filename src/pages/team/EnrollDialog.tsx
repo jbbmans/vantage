@@ -62,7 +62,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
             <Field label="Username" hint="Exactly as they sign in"><Input value={username} autoComplete="off" spellCheck={false} maxLength={40} onChange={(e) => setUsername(e.target.value)} placeholder="jsmith" /></Field>
             <div role="radiogroup" aria-label="How they join" className="space-y-1 text-sm">
               <label className="flex items-start gap-2"><input type="radio" name="how" className="mt-1" checked={how === 'invite'} onChange={() => setHow('invite')} /><span><span className="block font-medium text-ink">Send an invitation</span><span className="block text-xs text-ink-3">It waits in their notices; they join when they accept it.</span></span></label>
-              <label className="flex items-start gap-2"><input type="radio" name="how" className="mt-1" checked={how === 'add'} onChange={() => setHow('add')} /><span><span className="block font-medium text-ink">Add them now</span><span className="block text-xs text-ink-3">They are a member at once, and told who added them.</span></span></label>
+              <label className="flex items-start gap-2"><input type="radio" name="how" className="mt-1" checked={how === 'add'} onChange={() => setHow('add')} /><span><span className="block font-medium text-ink">Add them now</span><span className="block text-xs text-ink-3">For someone already in this Unit Instance: they are a member at once, and told who added them.</span></span></label>
             </div>
             {byName && roleField}
           </fieldset>

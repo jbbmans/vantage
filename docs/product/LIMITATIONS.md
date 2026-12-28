@@ -89,7 +89,7 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 ## The service as a whole
 
 - **The dynamic scan attacks no field inside a request body.** OWASP ZAP scans every API route of the demo build
-  weekly, signed in, and attacks paths, query strings and bodies; the route list does not describe the bodies, so ZAP
+  twice a month, signed in, and attacks paths, query strings and bodies; the route list does not describe the bodies, so ZAP
   sends each one empty. Every write checks its body against a schema on the server. See the
   [dynamic scan record](../security/DYNAMIC_SCAN.md). _Next work: describe the bodies in the route list._
 - **No static analysis while the repository is private.** CodeQL is free only for public repositories, so once the

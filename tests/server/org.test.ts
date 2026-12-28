@@ -455,7 +455,12 @@ test('a leader brings in someone with an account by username: an invitation in t
   assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
   assert.equal(inMembers(invited.id), true, 'accepting it makes them a member');
 
-  // Add: a member at once, still signed in, and told who did it.
+  // Add: only someone already in this Unit Instance (here, on a team under G8) is a member at once, still signed in,
+  // and told who did it.
+  assert.equal((await by({ username: 'directadd', mode: 'add' })).body.code, 'outside_instance', 'in no unit of this instance yet');
+  const team = await app.call('POST', '/api/org/units', { token: op.token, body: { name: 'U9 team', short_name: 'U9', code: 'u9team', parent_id: 'G8' } });
+  assert.equal(team.status, 201, JSON.stringify(team.body));
+  await enroll(app, op.token, String(team.body.id), added.id);
   const before = (await app.call('GET', '/api/me', { token: added.token })).status;
   const add = await by({ username: 'directadd', mode: 'add', role_id: 'G8:nco' });
   assert.equal(add.status, 201, JSON.stringify(add.body));
@@ -463,4 +468,17 @@ test('a leader brings in someone with an account by username: an invitation in t
   assert.equal((await app.call('GET', '/api/me', { token: added.token })).status, before, 'still signed in');
   assert.match(notices(added.id).at(-1)!.message, /added you to .* as NCO\. If you did not expect this, ask /);
   assert.equal((await by({ username: 'directadd', mode: 'add' })).status, 409, 'already a member');
+
+  // From another Unit Instance: invited, never added, and the leader learns nothing but the username typed.
+  const outsider = await app.register('fromelsewhere', { rank_id: 'Cpl' });
+  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-1', code: 'G1', owner_user_id: outsider.id } })).status, 201);
+  const refused = await by({ username: 'fromelsewhere', mode: 'add' });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.code, 'outside_instance');
+  assert.doesNotMatch(JSON.stringify(refused.body), /Cpl|Fromelsewhere/i, 'no name or rank across the edge');
+  assert.equal(inMembers(outsider.id), false);
+  const offered = await by({ username: 'fromelsewhere', mode: 'invite' });
+  assert.equal(offered.status, 201, JSON.stringify(offered.body));
+  assert.equal(offered.body.name, 'fromelsewhere', 'only the username they typed');
+  assert.equal(inMembers(outsider.id), false, 'nothing changes until they accept');
 });

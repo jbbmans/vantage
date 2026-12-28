@@ -47,7 +47,7 @@ test('a Unit Manager turns Correspondence off for the Unit Instance, and its mem
 
     await member.goto('/work/queue');
     const workPages = member.getByRole('list', { name: 'Work pages' });
-    await expect(workPages.getByRole('link', { name: 'Tasks', exact: true })).toBeVisible();
+    await expect(workPages.getByRole('link', { name: /^Tasks\b/ }), 'the name ends with a count when there are open tasks').toBeVisible();
     await expect(workPages.getByRole('link', { name: /^Correspondence/ }), 'left out of the menu').toHaveCount(0);
     await member.goto('/work/correspondence');
     const card = member.locator('[data-module-off="correspondence"]');
