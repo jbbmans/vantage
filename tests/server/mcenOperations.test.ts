@@ -15,6 +15,9 @@ import { recordBackup } from '../../server/services/backupLog.ts';
 import { RESTORE_REVIEW_ACTIONS, restoreHistory } from '../../server/services/restoreLog.ts';
 import { audit } from '../../server/services/audit.ts';
 import { sweepScheduledMaintenance } from '../../server/services/maintenanceSchedule.ts';
+import { signInAudience } from '../../server/services/signInMail.ts';
+import { teamMessageView } from '../../server/services/teamMessages.ts';
+import type { SessionUser } from '../../server/context.ts';
 import { AUDIT_CATALOG } from '../../shared/auditCatalog.ts';
 import { DATA_TRANSFERS, infrastructureBodyProblem, infrastructureFileProblem, dataExportProblem } from '../../shared/dataTransfer.ts';
 import { VERSION } from '../../server/version.ts';
@@ -408,6 +411,17 @@ test('npm run restore is privileged, checked and audited; a database put back by
     // Changes to a limit as the backup has them: two still open, and one already denied.
     const ask = live.ctx.db.prepare("INSERT INTO limit_approvals (id, setting, value, reason, requested_by, requested_at, status, expires_at) VALUES (?, 'sessionHours', 12, 'A longer watch this week', ?, ?, ?, ?)");
     for (const status of ['pending', 'approved', 'denied']) ask.run(`limit-${status}`, owner.id, new Date().toISOString(), status, new Date(Date.now() + 86_400_000).toISOString());
+    // Two messages waiting for a retry as the backup was taken: someone's sign-in details, and their copy of a team message.
+    const waiting = await live.register('filemarine');
+    await enroll(live, owner.token, 'G8', waiting.id);
+    live.ctx.db.prepare("UPDATE users SET email = 'filemarine@example.mil' WHERE id = ?").run(waiting.id);
+    const asOf = new Date().toISOString();
+    for (const kind of ['sign_in', 'team_message']) {
+      live.ctx.db.prepare("INSERT INTO email_log (id, user_id, to_address, kind, subject, status, created_at) VALUES (?, ?, 'filemarine@example.mil', ?, 'Waiting', 'queued', ?)").run(`log-${kind}`, waiting.id, kind, asOf);
+      live.ctx.db.prepare("INSERT INTO email_queue (id, log_id, to_address, kind, payload, next_attempt_at, expires_at, created_at) VALUES (?, ?, 'filemarine@example.mil', ?, 'sealed', ?, ?, ?)").run(`queue-${kind}`, `log-${kind}`, kind, asOf, new Date(Date.now() + 86_400_000).toISOString(), asOf);
+    }
+    live.ctx.db.prepare("INSERT INTO team_messages (id, org_id, unit_id, sender_id, sender_name, unit_label, unit_name, subject, body, marking, created_at) VALUES ('told', 'G8', ?, ?, 'Evan Bolger', 'G-8', 'G-8', 'Formation', 'At 0700.', 'CUI', ?)").run(owner.unitId, owner.id, asOf);
+    live.ctx.db.prepare("INSERT INTO team_message_recipients (message_id, user_id, org_id, delivery, email_log_id) VALUES ('told', ?, 'G8', 'queued', 'log-team_message')").run(waiting.id);
     execFileSync(process.execPath, ['scripts/backup.ts', backupFile], { env, stdio: 'pipe' });
     const copy = new Database(backupFile, { readonly: true });
     const backedUp = (copy.prepare('SELECT MAX(seq) AS seq FROM audit_log').get() as { seq: number }).seq;
@@ -456,6 +470,12 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal(record.audited, true, 'the start audited it');
     assert.equal((back.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'everyone signed in before is signed out');
     assert.deepEqual(back.ctx.db.prepare("SELECT id, status FROM limit_approvals ORDER BY id").all(), [{ id: 'limit-approved', status: 'cancelled' }, { id: 'limit-denied', status: 'denied' }, { id: 'limit-pending', status: 'cancelled' }], 'a limit change asked for before the backup is asked for again; a decided one stays as it was');
+    // The restore emptied the mail queue, so nothing would ever send the two that were waiting: they read as not sent.
+    assert.deepEqual(back.ctx.db.prepare("SELECT DISTINCT status, error FROM email_log WHERE id IN ('log-sign_in', 'log-team_message')").all(), [{ status: 'failed', error: 'Not known to be delivered: a restore dropped it from the queue.' }]);
+    assert.equal(signInAudience(back.ctx, owner.id, 'G8').recipients.find((r) => r.id === waiting.id)?.sent_at, null, 'the sign-in list offers to send them again');
+    const told = back.ctx.db.prepare("SELECT * FROM team_messages WHERE id = 'told'").get() as Parameters<typeof teamMessageView>[2];
+    const { queued, failed } = teamMessageView(back.ctx, { id: owner.id } as SessionUser, told).delivery!;
+    assert.deepEqual({ queued, failed }, { queued: 0, failed: 1 }, 'the sender sees a copy that did not arrive');
     const restored = entries(back, 'database_restored');
     assert.deepEqual(restored.map((e) => e.org_id), [null, 'G8']);
     assert.match(restored[0].detail, /Authorized by Evan Bolger \(bolger\), run as .* under INC-4471: Ransomware on the host/);

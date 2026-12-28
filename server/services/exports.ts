@@ -6,7 +6,7 @@ import { audit, verifyAuditChain } from './audit.ts';
 import { hmac } from '../lib/crypto.ts';
 import { sanitizeEmailHtml } from '../lib/sanitizeHtml.ts';
 import { loadRuntime } from '../runtime.ts';
-import { appendRestore, chainPoint } from './restoreLog.ts';
+import { appendRestore, chainPoint, settleDroppedMail } from './restoreLog.ts';
 import { SERVICE_ARCHIVE_FORMAT, dataExportProblem } from '../../shared/dataTransfer.ts';
 import { nextTurn, type Spool } from '../lib/spool.ts';
 import { writeLineage } from './recovery.ts';
@@ -258,6 +258,7 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
       if (unmessaged) backfillWorkflowMessages(ctx.db);
       // An archive from before announcements had their own table brings its one announcement in its settings.
       carryLegacyAnnouncement(ctx.db);
+      settleDroppedMail(ctx.db);
       // An archive from before the history opens a period for each membership it holds, as migration 018 does.
       openMissingMembershipPeriods(ctx.db);
       membershipHistoryTriggers(ctx.db);

@@ -194,7 +194,8 @@ VANTAGE_RESTORE=1 npm run restore -- REPLACE-DATABASE --from <backup.db> --by <u
      so nobody works in the restored database before it is checked. No other setting is carried, and a window its
      schedule started then ends only when somebody ends it. A live database that cannot be read has nothing to carry:
      the backup's own state applies, and the service normally opens at its start;
-   - clears sessions, sign-in and email links, the mail queue and pending sign-in states;
+   - clears sessions, sign-in and email links, the mail queue and pending sign-in states, and marks the messages the
+     mail log had as queued as failed, since nothing sends them now;
    - cancels support approvals, and approvals to change a limit (ADR-0053), that were pending or approved;
    - appends its record to `meta.restore_history`, `audited: false`.
 4. Renames the copy over the live database and writes the lineage (§5).

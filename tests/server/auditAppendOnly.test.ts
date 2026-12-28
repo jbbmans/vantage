@@ -72,6 +72,9 @@ test('an instance archive loads into a fresh instance with its own chain, and th
   try {
     const op = await source.setupOperator();
     assert.equal((await source.call('POST', '/api/records/activities', { token: op.token, body: { title: 'Moves with the instance', date: '2026-09-01' } })).status, 201);
+    // Mail waiting for a retry: the archive carries its log and not the queue that would have sent it.
+    const log = source.ctx.db.prepare("INSERT INTO email_log (id, user_id, to_address, kind, subject, status, created_at) VALUES (?, ?, 'marine@example.mil', 'sign_in', 'Your sign-in details', ?, '2026-09-01T12:00:00.000Z')");
+    for (const status of ['queued', 'sent']) log.run(`log-${status}`, op.id, status);
     const archive = JSON.parse(JSON.stringify(exportInstance(source.ctx))) as Parameters<typeof importInstance>[1] & { tables: Record<string, Array<Record<string, unknown>>> };
     assert.ok(archive.tables.audit_log.every((r) => r.category), 'the archive carries each entry’s category');
     const freshOp = await fresh.setupOperator();
@@ -79,6 +82,9 @@ test('an instance archive loads into a fresh instance with its own chain, and th
     const imported = fresh.ctx.db.prepare("SELECT category FROM audit_log WHERE action = 'instance_import'").get() as { category: string };
     assert.equal(imported.category, 'enterprise');
     assertSealed(fresh, 'after an instance import');
+    assert.deepEqual(fresh.ctx.db.prepare("SELECT id, status, error FROM email_log WHERE id LIKE 'log-%' ORDER BY id").all(), [
+      { id: 'log-queued', status: 'failed', error: 'Not known to be delivered: a restore dropped it from the queue.' }, { id: 'log-sent', status: 'sent', error: null },
+    ], 'a message nothing will send now does not read as on its way');
     // A second import is refused: only a fresh instance is ever emptied.
     assert.throws(() => importInstance(fresh.ctx, archive, freshOp.id), /fresh instance/);
     assertSealed(fresh, 'after a refused import');

@@ -11,7 +11,7 @@ import { verifyAuditChainOf } from '../server/services/audit.ts';
 import { checkBackup, fileFaults } from '../server/services/backupCheck.ts';
 import { backupHistory } from '../server/services/backupLog.ts';
 import { recordDrill, type DrillRecord } from '../server/services/drillLog.ts';
-import { appendRestore, chainPoint, lostSince, writeLineageFile, type ChainPoint, type RestoreRecord } from '../server/services/restoreLog.ts';
+import { appendRestore, chainPoint, lostSince, settleDroppedMail, writeLineageFile, type ChainPoint, type RestoreRecord } from '../server/services/restoreLog.ts';
 import { VERSION } from '../server/version.ts';
 import type { RuntimeSettings } from '../shared/settings.ts';
 
@@ -331,6 +331,7 @@ db.transaction(() => {
   if (closed) metaSet(db, 'runtime', JSON.stringify({ ...settingsIn(db), maintenance: true, maintenanceWindow: here.maintenanceWindow ? { ...here.maintenanceWindow, scheduledId: null } : null }));
   // A session, a link or a queued message from the backup's day would sign someone in, or send, as of then.
   for (const table of ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'oidc_states', 'connector_auth_states']) if (hasTable(table)) db.prepare(`DELETE FROM ${table}`).run();
+  if (hasTable('email_log')) settleDroppedMail(db);
   // An approval to change somebody's sign-in, or a limit, belongs to the backup's day; it is asked for again.
   for (const table of ['credential_approvals', 'limit_approvals']) if (hasTable(table)) {
     db.prepare(`UPDATE ${table} SET status = 'cancelled', decided_at = COALESCE(decided_at, ?), decision_note = COALESCE(decision_note, 'Cancelled by a restore of the database.') WHERE status IN ('pending', 'approved')`).run(at);
