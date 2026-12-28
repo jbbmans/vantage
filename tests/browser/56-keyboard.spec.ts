@@ -528,7 +528,8 @@ test('a row that a re-read takes from Today hands focus to the one now in its pl
   for (const [i, reference] of references.entries()) made.push(await openDocument(page, reference, { due_date: `1997-01-0${i + 1}` }));
   await page.goto('/');
   // Focus on the second row, and nothing drawn again before somebody else takes that document.
-  await page.getByRole('main').locator('li').filter({ hasText: references[1] }).getByRole('link').first().focus();
+  // Other lists may name it as well, and come first: this is the one it can be claimed from.
+  await page.getByRole('main').locator('li').filter({ has: page.getByRole('button', { name: `Claim ${references[1]}` }) }).getByRole('link').focus();
   const taken = await page.request.post(`/api/work/items/${made[1].id}/claim`, { headers: H, data: {} });
   expect(taken.ok(), await taken.text()).toBeTruthy();
   await page.clock.fastForward('01:00');
@@ -567,6 +568,52 @@ test('in the queue, a finished document that stays in the list keeps focus on it
   await expect(done).toHaveCount(0);
   await expect(row, 'Any stage still lists it').toHaveCount(1);
   await expect(row.getByRole('link', { name: new RegExp(reference) })).toBeFocused();
+});
+
+test('a key held down presses once on the queue as cards and on Today, where what it lands on next would act too', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const card = unique('CARDHOLD-');
+  await openDocument(page, card);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto('/work/queue?view=open');
+  await page.getByLabel('Search the queue').fill(card);
+  const row = page.getByRole('list', { name: 'Work queue cards' }).getByRole('listitem').filter({ hasText: card });
+  const moves: string[] = [];
+  page.on('request', (sent) => { const move = /\/api\/work\/items\/[^/]+\/(claim|release)$/.exec(sent.url()); if (move && sent.method() === 'POST') moves.push(move[1]); });
+  await expect(page.getByText('1 document in this view.')).toBeVisible();
+  const claim = row.getByRole('button', { name: 'Claim', exact: true });
+  await expect(claim).toBeEnabled();
+  await claim.focus();
+  await expect(claim).toBeFocused();
+  await page.keyboard.down('Enter');
+  const release = row.getByRole('button', { name: 'Release', exact: true });
+  await expect(release).toBeFocused();
+  await expect(release).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(release).toBeFocused();
+  expect(moves, 'the key held on what is now Release gives nothing back').toEqual(['claim']);
+
+  // On Today a claimed row leaves, and focus goes to the document in its place: the held key must not open that one. This
+  // browser follows no link on a repeated key by itself, so what is asserted is that the repeat was called off.
+  const today = [unique('HOLD-A'), unique('HOLD-B')];
+  for (const [i, reference] of today.entries()) await openDocument(page, reference, { due_date: `1996-01-0${i + 1}` });
+  await page.goto('/');
+  await page.evaluate(() => {
+    const presses: boolean[] = [];
+    Object.assign(window, { presses });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Enter') presses.push(e.defaultPrevented); });
+  });
+  await page.getByRole('button', { name: `Claim ${today[0]}` }).focus();
+  await page.keyboard.down('Enter');
+  await expect(page.locator('li a:focus')).toContainText(today[1]);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect(await page.evaluate(() => (window as unknown as { presses: boolean[] }).presses), 'the first press works, its repeat does not').toEqual([false, true]);
+  await expect(page.getByRole('status').filter({ hasText: `You picked up ${today[0]}` })).toBeVisible();
+  await expect(page.locator('li a:focus')).toContainText(today[1]);
+  expect(new URL(page.url()).pathname, 'still on Today').toBe('/');
 });
 
 test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {

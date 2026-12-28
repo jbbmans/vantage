@@ -11,7 +11,7 @@ import { PERMISSIONS } from '../../../shared/permissions';
 import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useMediaQuery } from '@/lib/utils';
-import { isTextEntry, shortcutsOn } from '@/lib/keyboard';
+import { isTextEntry, onePress, shortcutsOn } from '@/lib/keyboard';
 import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, restoredText, saveCompactRows, yesterday, type Query } from './queue';
 
 interface QueueReturn {
@@ -267,8 +267,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     // A key typed in a menu opened from a row reaches here through React though the menu is drawn outside the grid: the
     // letters there choose a name, and must not move the cursor or claim the row.
     if (!event.currentTarget.contains(target)) return;
-    // A key held down is one press: on Claim, its repeats would press the Release that takes its place, and Claim again.
-    if (event.key === 'Enter' && event.repeat) { event.preventDefault(); return; }
+    if (onePress(event)) return;
     if (list.isPlaceholderData || search !== query.q || !keysOn || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTextEntry(target)) return;
     // Enter and Space on a focused link, button or checkbox do what that control does, not what the cursor row does.
     const control = target !== event.currentTarget && Boolean(target.closest('button, a[href], input, [role="button"], [role="link"], [role="checkbox"]'));

@@ -4,6 +4,7 @@ import { StageBadge } from '@/components/work';
 import { documentNumber } from '../../../shared/documentName';
 import { formatDollarsExact } from '../../../shared/metrics';
 import { PROCEDURES } from '../../../shared/procedures';
+import { onePress } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 import { isClosedRow, isOverdue, selectLabel } from './queue';
 import { RowActions, type RowTools } from './RowActions';
@@ -12,7 +13,7 @@ import type { Queue } from './useQueue';
 export function QueueCards({ rows, selected, toggleSelected, openItem, identity, tools }:
   Pick<Queue, 'rows' | 'selected' | 'toggleSelected' | 'openItem' | 'identity'> & { tools: RowTools }) {
   return (
-    <ul aria-label="Work queue cards" aria-busy={tools.stale} inert={tools.stale} className="space-y-2">
+    <ul aria-label="Work queue cards" aria-busy={tools.stale} inert={tools.stale} onKeyDown={(e) => { onePress(e); }} className="space-y-2">
       {rows.map((row, index) => (
         <li key={row.id} data-queue-row={row.id} className={cn('flex flex-wrap rounded-lg border border-line bg-surface transition-colors hover:border-line-strong', selected.has(row.id) && 'border-accent bg-accent/5')}>
           <label className="flex min-h-11 min-w-11 cursor-pointer items-start justify-center pt-4">
