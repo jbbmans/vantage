@@ -196,6 +196,30 @@ test('access that ends takes the person out of every team of the demonstration, 
   assert.equal(heldIn(demo.orgId, al.userId)[0], 1);
 });
 
+test('adding someone again gives them what is chosen now, and takes away what was chosen before', async () => {
+  const again = async (access: string) => {
+    const r = await addPeople(admin.token, demo.orgId, { people: [person('Kim', 'Shaw', 'kim.shaw@example.mil')], access });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return (r.body as DemoPeopleAdded).added[0];
+  };
+  const { userId } = await again('manager_and_leader');
+  const root = (app.ctx.db.prepare('SELECT root_unit_id FROM organizations WHERE id = ?').get(demo.orgId) as { root_unit_id: string }).root_unit_id;
+  const holds = () => [
+    count("SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id = ? AND role = 'owner'", userId, demo.orgId),
+    count('SELECT COUNT(*) AS n FROM member_roles WHERE user_id = ? AND role_id = ?', userId, ownerRoleId(root)),
+  ];
+  assert.deepEqual(holds(), [1, 1]);
+  // Given by someone inside the demonstration, not by this form.
+  app.ctx.db.prepare("INSERT INTO org_roles (org_id, user_id, role, created_at) VALUES (?, ?, 'records', ?)").run(demo.orgId, userId, new Date().toISOString());
+  await again('leader');
+  assert.deepEqual(holds(), [0, 1], 'a unit leader is no Lead Unit Manager');
+  await again('manager');
+  assert.deepEqual(holds(), [1, 0], 'nor the other way round');
+  await again('member');
+  assert.deepEqual(holds(), [0, 0], 'a member is neither');
+  assert.equal(count("SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id = ? AND role = 'records'", userId, demo.orgId), 1, 'a role given there by someone else stays');
+});
+
 test('activity is counts of actions and sign-ins, day by day, and nothing anyone wrote', async () => {
   const r = await get(admin.token, `/api/platform/demo-instances/${demo.orgId}/activity`);
   assert.equal(r.status, 200);

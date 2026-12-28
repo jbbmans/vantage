@@ -169,12 +169,14 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
                         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`).run(userId, username, p.email, hashes[i], p.first, p.last, ranks[i], at, at);
       }
       addMember(ctx, userId, root, { invitedBy: actor.id, primary: true, reason: 'demo' });
+      // Whatever this form gave them before goes first, so someone added again with less holds less. A role given inside
+      // the demonstration by someone else is not this form's to take.
+      ctx.db.prepare("DELETE FROM org_roles WHERE org_id = ? AND user_id = ? AND role = 'owner'").run(orgId, userId);
+      ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ? AND role_id = ? AND unit_id = ?').run(userId, ownerRoleId(root), root);
       if (role) {
-        ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ? AND role = ?').run(orgId, userId, role);
         ctx.db.prepare('INSERT INTO org_roles (org_id, user_id, role, granted_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(orgId, userId, role, actor.id, until, at);
       }
       if (leads) {
-        ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ? AND role_id = ? AND unit_id = ?').run(userId, ownerRoleId(root), root);
         ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, ownerRoleId(root), root, actor.id, until, at);
       }
       ctx.db.prepare('DELETE FROM demo_people WHERE org_id = ? AND user_id = ?').run(orgId, userId);
