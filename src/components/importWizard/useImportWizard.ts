@@ -158,6 +158,8 @@ export function useImportWizard(initialFile?: File | null) {
     setBusy(true);
     try {
       const result = await api.runImport(plan(), runKey);
+      // Only a finished import reaches the last step, which says what came in. Any other stays here, to be run again.
+      if (result.status !== 'completed') throw new Error('This import did not finish, so nothing was imported. Select Import to run it again.');
       finished.current = true;
       setJob(result);
       setStep('done');
