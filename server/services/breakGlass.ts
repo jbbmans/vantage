@@ -67,7 +67,7 @@ export async function recoverOperator(ctx: AppContext, username: string, opts: {
       if (!findable) {
         const need = oidc.linkBy === 'email' ? 'Run again with --email and the address the provider reports for this person.'
           : oidc.linkBy === 'edipi' ? 'Run again with --edipi and the ten digits the provider reports for this person.'
-            : 'The provider links accounts by nothing here (VANTAGE_OIDC_LINK_BY): start once with VANTAGE_OIDC_EXCLUSIVE=false and run this again for a temporary password.';
+            : 'No account is linked by its address or EDIPI here (VANTAGE_OIDC_LINK=none): start once with VANTAGE_OIDC_EXCLUSIVE=false and run this again for a temporary password.';
         throw new RecoveryRefused(`This instance signs in through ${oidc.label} only, and nothing ties ${user.username} to a sign-in there. ${need}`);
       }
       if (email && email !== user.email) ctx.db.prepare('UPDATE users SET email = ?, updated_at = ? WHERE id = ?').run(email, at, user.id);

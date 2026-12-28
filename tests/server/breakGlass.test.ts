@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startApp, PASSWORD } from './helpers.ts';
 import { recoverOperator, RecoveryRefused } from '../../server/services/breakGlass.ts';
 import { issueToken, peekToken } from '../../server/auth/tokens.ts';
@@ -95,5 +96,17 @@ test('where the provider is the only way in, recovery sets no password and makes
     assert.deepEqual([now.active, now.locked_until, now.email], [1, null, 'bolger@example.mil']);
     assert.equal(peekToken(app.ctx, 'reset', earlier), null, 'a reset link sent before it is over here too');
     assert.equal((app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'operator_recovery'").get() as { detail: string }).detail, 'shell recovery: provider sign-in');
+  } finally { await app.close(); }
+});
+
+test('where the provider links no account by itself, the refusal names the setting the service reads and the way back in', async () => {
+  const app = await startApp({ VANTAGE_OIDC_ISSUER: 'http://127.0.0.1:9', VANTAGE_OIDC_CLIENT_ID: 'vantage-test', VANTAGE_OIDC_EXCLUSIVE: 'true', VANTAGE_OIDC_LINK: 'none' });
+  try {
+    await app.setupOperator();
+    const refusal = await recoverOperator(app.ctx, 'bolger').then(() => null, (e: Error) => e);
+    assert.ok(refusal instanceof RecoveryRefused);
+    assert.match(refusal.message, /VANTAGE_OIDC_LINK=none.*VANTAGE_OIDC_EXCLUSIVE=false/);
+    const config = readFileSync(new URL('../../server/config.ts', import.meta.url), 'utf8');
+    for (const name of refusal.message.match(/VANTAGE_[A-Z_]+/g)!) assert.ok(config.includes(`'${name}'`) || config.includes(`env.${name} `), `${name} is a setting the service reads`);
   } finally { await app.close(); }
 });
