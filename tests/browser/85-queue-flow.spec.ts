@@ -135,7 +135,12 @@ test('Overdue takes in what was due today once midnight passes, and a ticked row
   expect(reads.at(-1)?.due).toBe(instanceDay(3));
 
   const before = reads.length;
+  // The first try at the new day's list fails, as it does while a computer wakes up: the second is nobody's asking either.
+  let failed = 0;
+  await page.route((url) => url.pathname === '/api/work/items' && url.searchParams.get('due_before') === day, (route) => (failed++ ? route.fallback() : route.abort()));
   await page.clock.fastForward(3 * 60_000);
+  await expect.poll(() => failed).toBeGreaterThan(0);
+  await page.clock.fastForward(5_000);
   await expect(page.getByRole('link', { name: `${tag}-2`, exact: true })).toBeVisible();
   await expect(boxes).toHaveCount(2);
   await expect(page.getByRole('checkbox', { name: `Select ${tag}-1,` })).toBeChecked();

@@ -93,10 +93,12 @@ export function useQueueQuery() {
   // The rows on screen stay while a new sort or page loads, so the header or pager button pressed keeps focus.
   // Nobody asks for the list midnight brings, so that read is a background one, as the timed ones are.
   const asked = useRef({ query, due: params.due_before });
-  const read = (signal: AbortSignal) => {
+  const read = async (signal: AbortSignal) => {
     const background = asked.current.query === query && asked.current.due !== params.due_before;
+    const page = await api.listWorkItems(params, { signal, background });
+    // Noted once the list has come, so a second try at midnight's list is still a background read.
     asked.current = { query, due: params.due_before };
-    return api.listWorkItems(params, { signal, background });
+    return page;
   };
   const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => read(signal), staleTime: 10_000, placeholderData: keepPreviousData });
   useBackgroundRefresh(['work-items', params], (signal) => api.listWorkItems(params, { signal, background: true }));
