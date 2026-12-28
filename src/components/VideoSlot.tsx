@@ -1,10 +1,11 @@
 import { Video as VideoIcon } from 'lucide-react';
-import { olderThanLook, type VideoSlot as Slot } from '@/config/videos';
+import { earlierNames, olderThanLook, type VideoSlot as Slot } from '@/config/videos';
 import { formatDate } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 
 export default function VideoSlotCard({ slot, className }: { slot: Slot; className?: string }) {
   const headingId = `video-${slot.id}-title`;
+  const renamed = earlierNames(slot);
 
   return (
     <figure id={`video-${slot.id}`} className={cn('overflow-hidden rounded-lg border border-line bg-surface', className)}>
@@ -41,6 +42,9 @@ export default function VideoSlotCard({ slot, className }: { slot: Slot; classNa
         <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{slot.description}</p>
         {olderThanLook(slot) && (
           <p className="mt-2 text-xs text-ink-3">Recorded {formatDate(slot.published!, 'd MMMM yyyy')}, before the current look, so some screens differ from yours. The tutorials follow this build.</p>
+        )}
+        {renamed.length > 0 && (
+          <p className="mt-2 text-xs text-ink-3">Recorded {formatDate(slot.published!, 'd MMMM yyyy')}, before some names changed: {renamed.join(', and ')}.</p>
         )}
         {slot.src && slot.transcript?.length ? (
           <details className="mt-2 text-xs leading-relaxed text-ink-2">

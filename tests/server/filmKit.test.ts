@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { FILMS } from '../../film/src/script.ts';
 import { CAPTION, balance, captionCues, webvtt, wrap, type CaptionFilm } from '../../film/src/kit/captions.ts';
+import { VIDEOS, earlierNames } from '../../src/config/videos.ts';
 import { EDIT, ENCODE, LOUDNESS, readingSeconds, withinLoudness } from '../../film/src/kit/standard.ts';
 
 /**
@@ -98,6 +99,20 @@ test('every published film has its loudness measured on the file it serves, with
     assert.ok(withinLoudness(m), `${slot}: ${m.integrated} LUFS, ${m.truePeak} dBTP`);
   }
   assert.ok(!('loudness' in films.trailer), 'the measurement stays out of the index the browser loads');
+});
+
+test('a film that uses a name the screens have since changed says so, and its title uses the name they have now', () => {
+  const studio = VIDEOS.find((v) => v.id === 'report-studio')!;
+  assert.doesNotMatch(`${studio.title} ${studio.description}`, /package|Report Studio/i);
+  for (const v of VIDEOS) {
+    const said = (v.transcript ?? []).join(' ');
+    const names = earlierNames(v).join('; ');
+    const older = v.published! < '2026-12-18';
+    assert.equal(/a case is now a document/.test(names), older && /\bcases?\b/i.test(said), `${v.id}: case`);
+    assert.equal(/Report Studio is now Write a JEPES or FITREP report/.test(names), older && /Report Studio/.test(said), `${v.id}: Report Studio`);
+  }
+  assert.equal(earlierNames(studio).length, 1);
+  assert.deepEqual(earlierNames({ ...studio, published: '2026-12-18' }), [], 'a film recorded again carries no note');
 });
 
 test('the end card carries the mark, the wordmark and the film name, and nothing else', () => {

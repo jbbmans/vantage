@@ -70,6 +70,7 @@ test('every Field guide walkthrough is recorded, and none is missing words it ne
   const trailer = page.locator('#start #video-trailer');
   await expect(trailer.getByRole('heading', { name: 'Vantage, the trailer' })).toBeVisible();
   await expect(trailer).not.toContainText('before the current look');
+  await expect(trailer).toContainText('before some names changed: a case is now a document.');
   await trailer.getByText('What the video says', { exact: true }).click();
   await expect(trailer.getByRole('listitem')).toHaveCount(16);
   await expect(trailer.getByRole('listitem').first()).toHaveText('The work gets done every day. Vantage keeps it on the record.');
