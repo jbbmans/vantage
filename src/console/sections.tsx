@@ -30,6 +30,7 @@ import {
   ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining,
   type AccessGrant, type OrgMember, type OrgMembersPage, type OrgRoleHolder, type OrgRoleKey, type OrgSummary,
 } from '@/lib/tenancy';
+import { useUntilDate } from '@/lib/useUntilDate';
 
 /** One organization's data, behind a recent password confirmation like the rest of the console. */
 export function useOrg<T>(orgId: string, key: string, fn: () => Promise<T>) {
@@ -111,6 +112,7 @@ function usePeople(org: OrgSummary) {
 }
 
 export function People({ org }: { org: OrgSummary }) {
+  const { untilRef, untilError, untilUnread, clearUntil } = useUntilDate();
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const {
     identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
@@ -215,9 +217,9 @@ export function People({ org }: { org: OrgSummary }) {
         confirmLabel={confirm?.kind === 'remove' ? 'Remove' : confirm?.kind === 'unlock' ? 'Unlock' : 'Sign out'} onConfirm={run} />
       <ConfirmDialog open={Boolean(revoke)} onOpenChange={(o) => { if (!o) setRevoke(null); }} title={`Remove ${revoke ? personName(revoke) : ''} as ${revoke ? roles.data?.catalog.roles[revoke.role].label : ''}?`} body="They are signed out and the role ends now. A Unit Instance always keeps at least one Lead Unit Manager." confirmLabel="Remove"
         onConfirm={async () => { if (revoke) await act('Role removed.', () => api.orgRevokeRole(org.id, revoke.user_id, revoke.role), refresh); setRevoke(null); }} />
-      <Dialog open={granting} onOpenChange={(o) => { setGranting(o); if (!o) setGrantee(null); }} title="Grant a Unit Instance role" size="sm" description="To a member of the Unit Instance. Another Lead Unit Manager grants your own."
-        footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); }}>Cancel</Button><Button variant="primary" loading={sending} disabled={!grantee} onClick={async () => {
-          if (!grantee) return;
+      <Dialog open={granting} onOpenChange={(o) => { setGranting(o); if (!o) { setGrantee(null); clearUntil(); } }} title="Grant a Unit Instance role" size="sm" description="To a member of the Unit Instance. Another Lead Unit Manager grants your own."
+        footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); clearUntil(); }}>Cancel</Button><Button variant="primary" loading={sending} disabled={!grantee} onClick={async () => {
+          if (!grantee || untilUnread()) return;
           const r = await send('Role granted. They are told, and pick it up at their next sign-in.', () => api.orgGrantRole(org.id, { user_id: grantee.id, role: grant.role, expires_at: endOfDay(grant.until) }), refresh);
           if (r) { setGranting(false); setGrantee(null); setGrant({ role: 'admin', until: '' }); }
         }}>Grant</Button></>}>
@@ -230,7 +232,7 @@ export function People({ org }: { org: OrgSummary }) {
           ) : <PersonPicker search={granteeSearch} label="Person" hint="An active member" onChoose={(p) => setGrantee({ id: p.id, name: p.name })} />}
           <Field label="Role"><Select value={grant.role} onValueChange={(v) => setGrant({ ...grant, role: v as OrgRoleKey })} options={Object.entries(roles.data?.catalog.roles ?? {}).map(([key, r]) => ({ value: key, label: r.label }))} /></Field>
           <p className="text-xs text-ink-3">{roles.data?.catalog.roles[grant.role]?.description}</p>
-          <Field label="Until" hint="optional: for an acting billet or a leave period"><Input type="date" value={grant.until} min={localTomorrow()} onChange={(e) => setGrant({ ...grant, until: e.target.value })} /></Field>
+          <Field label="Until" hint="optional: for an acting billet or a leave period" error={untilError}><Input ref={untilRef} type="date" value={grant.until} min={localTomorrow()} onChange={(e) => { clearUntil(); setGrant({ ...grant, until: e.target.value }); }} /></Field>
         </div>
       </Dialog>
     </div>

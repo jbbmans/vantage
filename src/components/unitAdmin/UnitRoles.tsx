@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { localTomorrow } from '@/lib/calendar';
 import { endOfDay, personName } from '@/lib/tenancy';
+import { useUntilDate } from '@/lib/useUntilDate';
 import { cn } from '@/lib/utils';
 import { PERMISSIONS, PERMISSION_LIST, RECORD_READING_BITS, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../../shared/permissions';
 import { typedNumber } from '../../../shared/typedNumber';
@@ -65,6 +66,7 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<ShownRole | null>(null);
   const [granting, setGranting] = useState<{ role: ShownRole; userId: string; until: string } | null>(null);
+  const { untilRef, untilError, untilUnread, clearUntil } = useUntilDate();
   const [revoking, setRevoking] = useState<{ role: ShownRole; userId: string; name: string } | null>(null);
   const groups = useMemo(() => [...new Set(PERMISSION_LIST.map((p) => p.group))], []);
   const shown = roles.filter((r) => r.unit_id === unitId);
@@ -168,15 +170,15 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
         onConfirm={async () => { if (deleting) await act('Role deleted.', () => api.deleteRole(deleting.id)); setDeleting(null); }} />
       <ConfirmDialog open={Boolean(revoking)} onOpenChange={(o) => { if (!o) setRevoking(null); }} title={`Remove ${revoking?.role.name} from ${revoking?.name}?`} body="They are signed out and the role ends now." confirmLabel="Remove"
         onConfirm={async () => { if (revoking) await act('Role removed.', () => api.revokeRole(revoking.userId, revoking.role.id)); setRevoking(null); }} />
-      <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) setGranting(null); }} size="sm" title={`Add a person to ${granting?.role.name}`} description="To a member of this unit. It applies at once, and they stay signed in."
-        footer={<><Button variant="ghost" onClick={() => setGranting(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!granting?.userId} onClick={async () => {
-          if (!granting) return;
+      <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) { setGranting(null); clearUntil(); } }} size="sm" title={`Add a person to ${granting?.role.name}`} description="To a member of this unit. It applies at once, and they stay signed in."
+        footer={<><Button variant="ghost" onClick={() => { setGranting(null); clearUntil(); }}>Cancel</Button><Button variant="primary" loading={busy} disabled={!granting?.userId} onClick={async () => {
+          if (!granting || untilUnread()) return;
           if (await act('Role granted.', () => api.grantRole(granting.userId, { role_id: granting.role.id, unit_id: granting.role.unit_id, expires_at: endOfDay(granting.until) }))) setGranting(null);
         }}>Add</Button></>}>
         {granting && (
           <div className="space-y-3">
             <Field label="Member"><Select value={granting.userId} onValueChange={(v) => setGranting({ ...granting, userId: v })} placeholder="Choose a member" options={candidates.filter((m) => !(granting.role.holders ?? []).some((h) => h.user_id === m.id)).map((m) => ({ value: m.id, label: m.username ? `${personName(m)} (@${m.username})` : personName(m) }))} /></Field>
-            <Field label="Until" hint="optional: an acting billet or a leave period, up to a year"><Input type="date" min={localTomorrow()} value={granting.until} onChange={(e) => setGranting({ ...granting, until: e.target.value })} /></Field>
+            <Field label="Until" hint="optional: an acting billet or a leave period, up to a year" error={untilError}><Input ref={untilRef} type="date" min={localTomorrow()} value={granting.until} onChange={(e) => { clearUntil(); setGranting({ ...granting, until: e.target.value }); }} /></Field>
           </div>
         )}
       </Dialog>

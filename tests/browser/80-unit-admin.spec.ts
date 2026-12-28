@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, registerAs, unique, OPERATOR } from './fixtures';
 import { PERMISSIONS, ROLE_TEMPLATE } from '../../shared/permissions';
@@ -216,6 +216,58 @@ test('a join code and an invitation link made for one unit leave the page with i
   await expect(page.locator('[data-join-code]'), 'the first unit’s code is not read out as this one’s').toHaveCount(0);
   await expect(page.locator('[data-invite-url]')).toHaveCount(0);
   await expect(page.getByLabel('First name')).toHaveValue('');
+});
+
+test('a role’s end date that is unfinished or no real day is said at the field and grants nothing, in all three places', async ({ page, browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  const username = unique('acting');
+  await registerAs(member, username);
+  await loginAs(page, OPERATOR.username);
+  await joinUnit(page.request, member.request);
+  const id = (await (await member.request.get('/api/me')).json() as { user: { id: string } }).user.id;
+  const sent: Array<{ expires_at?: string | null }> = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/(org\/team\/[^/]+|orgs\/[^/]+)\/roles$/.test(new URL(r.url()).pathname)) sent.push(r.postDataJSON() as { expires_at?: string | null }); });
+  const type = async (until: Locator, keys: string) => { await until.fill(''); await until.focus(); await page.keyboard.type(keys); };
+  const refused = async (until: Locator, press: Locator) => {
+    // A month and a day with no year, then a day February does not have.
+    for (const keys of ['1205', '02312027']) {
+      await type(until, keys);
+      await press.click();
+      await expect(until).toHaveAttribute('aria-invalid', 'true');
+      await expect(until).toBeFocused();
+      await expect(page.getByRole('alert').filter({ hasText: 'Finish the date or clear it.' })).toBeVisible();
+    }
+    expect(sent, 'nothing was granted').toEqual([]);
+  };
+
+  // On the role itself.
+  await page.goto('/team/roles');
+  await page.getByRole('button', { name: 'Add person to NCO', exact: true }).click();
+  const add = page.getByRole('dialog', { name: 'Add a person to NCO' });
+  await add.getByRole('combobox', { name: 'Member' }).click();
+  await page.getByRole('option', { name: new RegExp(username, 'i') }).click();
+  await refused(add.getByLabel('Until'), add.getByRole('button', { name: 'Add', exact: true }));
+  await add.getByRole('button', { name: 'Cancel' }).click();
+
+  // As a Unit Instance role, in the console.
+  await page.goto('/console/G8/people');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: 'Grant a role' }).click();
+  const grant = page.getByRole('dialog', { name: 'Grant a Unit Instance role' });
+  await grant.getByRole('combobox', { name: 'Person' }).fill(username);
+  await page.getByRole('option', { name: new RegExp(username, 'i') }).click();
+  await refused(grant.getByLabel('Until'), grant.getByRole('button', { name: 'Grant', exact: true }));
+
+  // On the Marine’s page, where a date cleared again still means no end.
+  await page.goto(`/team/${id}?tab=roles`);
+  const nco = page.getByRole('listitem').filter({ has: page.getByText('NCO', { exact: true }) }).getByRole('button', { name: 'Grant' });
+  await refused(page.getByLabel('Until'), nco);
+  await page.getByLabel('Until').fill('');
+  await nco.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Role granted.' }).first()).toBeVisible();
+  expect(sent.map((b) => b.expires_at)).toEqual([null]);
+  await context.close();
 });
 
 test('granting a role on a Marine’s page says that they stay signed in, and they do', async ({ page, browser }) => {
