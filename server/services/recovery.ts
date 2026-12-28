@@ -8,7 +8,7 @@ import { audit } from './audit.ts';
 import { backupHistory, markBackupsAudited } from './backupLog.ts';
 import { drillHistory, markDrillsAudited, type DrillRecord } from './drillLog.ts';
 import { notify, notifyOrg, notifyStaff } from './notifications.ts';
-import { chainPoint, checkLineage, markRestoreAudited, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
+import { chainPoint, checkLineage, markRestoreAudited, readLineage, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
 import type { RestoreStatus } from '../../shared/api/platform.ts';
 
 /**
@@ -201,14 +201,16 @@ export function detectReplacement(ctx: Pick<AppContext, 'db' | 'config'>) {
 }
 
 /**
- * Notes the newest audit entry beside the database, when it changed since the last note. A server whose database was
- * erased or replaced under it notes nothing: the lineage is about the file at that path, and noting the old one would
- * have the next start take the operator's own reset for a replacement.
+ * Notes the newest audit entry beside the database, when it changed since the last note. A server whose file is no longer
+ * at its path notes it only while the lineage there is still its own database's. After a reset the lineage is gone, or is
+ * the new database's, and noting the old one would have the next start take the operator's own reset for a replacement.
+ * After a copy put over the file by hand the lineage is still there, and the work done since is what the copy lacks.
  */
 export function writeLineage(ctx: AppContext, { force = false } = {}) {
   const file = keeps(ctx);
-  if (!file || !stillAtItsPath(ctx.db)) return null;
+  if (!file) return null;
   const point = chainPoint(ctx.db);
+  if (!stillAtItsPath(ctx.db) && readLineage(file)?.database_id !== point.database_id) return null;
   const key = `${point.database_id}|${point.seq}|${point.hash}`;
   if (!force && lastWritten.get(ctx)?.key === key) return null;
   const lineage = writeLineageFile(file, point);

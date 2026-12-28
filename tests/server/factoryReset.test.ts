@@ -91,3 +91,23 @@ test('an older copy put over the database of a running service is still noticed 
     assert.equal(replacements(next), 1);
   });
 });
+
+test('work done after a copy was put over the database of a running service is still counted as lost', async () => {
+  await withService(async (path, app, start) => {
+    await app.setupOperator();
+    assert.ok(writeLineage(app.ctx));
+    const copy = join(path, '..', 'copy.db');
+    await backupDatabase(app.ctx.db, copy);
+    for (const suffix of ['-wal', '-shm']) if (existsSync(`${path}${suffix}`)) unlinkSync(`${path}${suffix}`);
+    renameSync(copy, path);
+    // The copy holds every entry noted so far, so only an entry written after it can tell the next start what was lost.
+    audit(app.ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'after the copy was put in place' });
+    writeLineage(app.ctx);
+    await app.close();
+    const next = await start();
+    const found = restoreHistory(next.ctx.db).at(-1);
+    assert.equal(found?.finding, 'missing_entry', 'the next start finds the entry the copy does not hold');
+    assert.equal(found?.lost?.entries, 1);
+    assert.equal(replacements(next), 2, 'once in the platform trail and once in that of the Unit Instance the copy holds');
+  });
+});

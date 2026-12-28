@@ -224,9 +224,13 @@ to disable).
 - **What it holds:** the database's id, its newest audit entry and that entry's hash, the entry count and the
   schema.
 - **When it is written:** at every start, every minute, and at shutdown. It is written whole (a temporary file,
-  renamed) and readable by its owner only. A server whose database was erased or replaced under it writes nothing
-  more: the file at the path is no longer the one it opened, so a reset run beside the service
-  (`scripts/factory-reset.ts`) is not taken for a replacement at the next start.
+  renamed) and readable by its owner only.
+- **When the file at the path is no longer the one the server opened:** the server writes the lineage only while
+  the one there still names its own database.
+  - A reset run beside the service (`scripts/factory-reset.ts`) erases the lineage too, so the old server writes
+    nothing more, and the next start does not take the reset for a replacement.
+  - A copy put over the database by hand leaves the lineage in place. The old server still notes its newest entry,
+    so the next start finds the work the copy does not hold.
 - **What a start checks:** whether the database still holds that entry with that hash. When it does not, and
   no `npm run restore` at or after the lineage explains it, the start records a `detected` restore:
   - `other_database`: another database is in place;
