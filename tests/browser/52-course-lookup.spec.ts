@@ -143,6 +143,8 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await expect(edit.getByRole('textbox', { name: /^Title/ })).toHaveAccessibleName(/Title Manual/);
   await expect(edit).toContainText('course code, hours, CEUs would be verified');
   await marine.keyboard.press('Escape');
+  // The changed title was not saved, so closing asks before it is let go.
+  await marine.getByRole('dialog', { name: 'Keep what you wrote?' }).getByRole('button', { name: 'Discard changes' }).click();
 
   await marine.getByRole('button', { name: 'New training' }).first().click();
   await form.getByRole('textbox', { name: /^Course code/ }).fill(`${tag} 9999`);
