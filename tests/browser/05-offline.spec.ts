@@ -209,71 +209,137 @@ async function discardQueued(page: Page, title: string) {
   return queue;
 }
 
-test('an entry discarded while the one before it is being sent is never sent', async ({ page, context, request }) => {
-  await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
-  await context.setOffline(true);
-  await queueOffline(page, 'Inventoried the supply cage, sent first');
-  await queueOffline(page, 'Inventoried the tool room, discarded in time');
-  const { sent, answer } = await holdFirstSend(page);
-  await context.setOffline(false);
-  await expect.poll(() => sent.length).toBe(1);
-  await page.getByRole('button', { name: /2 queued/ }).click();
-  const queue = await discardQueued(page, 'Inventoried the tool room, discarded in time');
-  answer((route) => route.continue());
-  await expect(page.getByText(/\d queued entr(y|ies) synced/).first()).toContainText('1 queued entry synced.', { timeout: 15_000 });
-  await expect(queue).toContainText('Nothing is waiting');
-  expect(sent).toEqual(['Inventoried the supply cage, sent first']);
-});
+test.describe('what is sent from the queue, and when', () => {
+  // The page alone is under test here. A worker taking control as an entry goes can carry the request past page.route.
+  test.use({ serviceWorkers: 'block' });
 
-test('an entry discarded while it is being sent does not come back when the server refuses it', async ({ page, context, request }) => {
-  await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
-  await context.setOffline(true);
-  await queueOffline(page, 'Checked the gear locker, discarded on its way');
-  await queueOffline(page, 'Checked the armory log, sent after it');
-  const { sent, answer } = await holdFirstSend(page);
-  await context.setOffline(false);
-  await expect.poll(() => sent.length).toBe(1);
-  await page.getByRole('button', { name: /2 queued/ }).click();
-  const queue = await discardQueued(page, 'Checked the gear locker, discarded on its way');
-  answer((route) => route.fulfill({ status: 400, json: { error: 'That unit no longer exists.', code: 'validation' } }));
-  // The second is sent after the refusal of the first is dealt with, so nothing is still on its way by then.
-  await expect(page.getByText('1 queued entry synced.').first()).toBeVisible({ timeout: 15_000 });
-  await expect(queue).toContainText('Nothing is waiting');
-  expect(await queuedOnDevice(page)).toEqual([]);
-});
+  test('an entry discarded while the one before it is being sent is never sent', async ({ page, context, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    await context.setOffline(true);
+    await queueOffline(page, 'Inventoried the supply cage, sent first');
+    await queueOffline(page, 'Inventoried the tool room, discarded in time');
+    const { sent, answer } = await holdFirstSend(page);
+    await context.setOffline(false);
+    await expect.poll(() => sent.length).toBe(1);
+    await page.getByRole('button', { name: /2 queued/ }).click();
+    const queue = await discardQueued(page, 'Inventoried the tool room, discarded in time');
+    answer((route) => route.continue());
+    await expect(page.getByText(/\d queued entr(y|ies) synced/).first()).toContainText('1 queued entry synced.', { timeout: 15_000 });
+    await expect(queue).toContainText('Nothing is waiting');
+    expect(sent).toEqual(['Inventoried the supply cage, sent first']);
+  });
 
-test('what one person queued is not sent once somebody else is signed in from the same tab', async ({ page, context, request }) => {
-  await ensureSetup(request);
-  const next = unique('relief');
-  await registerAs(page, next);
-  await loginAs(page, OPERATOR.username);
-  await context.setOffline(true);
-  await queueOffline(page, 'Reconciled the first ledger before leaving');
-  await queueOffline(page, 'Reconciled the second ledger before leaving');
-  const { sent, answer } = await holdFirstSend(page);
-  await context.setOffline(false);
-  await expect.poll(() => sent.length).toBe(1);
+  test('an entry discarded while it is being sent does not come back when the server refuses it', async ({ page, context, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    await context.setOffline(true);
+    await queueOffline(page, 'Checked the gear locker, discarded on its way');
+    await queueOffline(page, 'Checked the armory log, sent after it');
+    const { sent, answer } = await holdFirstSend(page);
+    await context.setOffline(false);
+    await expect.poll(() => sent.length).toBe(1);
+    await page.getByRole('button', { name: /2 queued/ }).click();
+    const queue = await discardQueued(page, 'Checked the gear locker, discarded on its way');
+    answer((route) => route.fulfill({ status: 400, json: { error: 'That unit no longer exists.', code: 'validation' } }));
+    // The second is sent after the refusal of the first is dealt with, so nothing is still on its way by then.
+    await expect(page.getByText('1 queued entry synced.').first()).toBeVisible({ timeout: 15_000 });
+    await expect(queue).toContainText('Nothing is waiting');
+    expect(await queuedOnDevice(page)).toEqual([]);
+  });
 
-  // The sign-out does not reach the server, so what was queued stays on the device for the person who queued it.
-  await page.route('**/api/auth/logout', (route) => route.abort());
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.getByLabel('Username', { exact: true }).fill(next);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+  test('what one person queued is not sent once somebody else is signed in from the same tab', async ({ page, context, request }) => {
+    await ensureSetup(request);
+    const next = unique('relief');
+    await registerAs(page, next);
+    await loginAs(page, OPERATOR.username);
+    await context.setOffline(true);
+    await queueOffline(page, 'Reconciled the first ledger before leaving');
+    await queueOffline(page, 'Reconciled the second ledger before leaving');
+    const { sent, answer } = await holdFirstSend(page);
+    await context.setOffline(false);
+    await expect.poll(() => sent.length).toBe(1);
 
-  // Only now is the first entry answered, as saved for the person who sent it.
-  answer((route) => route.fulfill({ status: 201, json: { id: 'answered-late' } }));
-  await expect.poll(() => queuedOnDevice(page)).not.toContain('Reconciled the first ledger before leaving');
-  // The next person's own entry goes once that send is over, so whatever it would have sent has gone by then.
-  await context.setOffline(true);
-  await queueOffline(page, 'Relieved the watch in the ledger room');
-  await context.setOffline(false);
-  await expect.poll(() => sent, { timeout: 15_000 }).toContain('Relieved the watch in the ledger room');
-  expect(sent).toEqual(['Reconciled the first ledger before leaving', 'Relieved the watch in the ledger room']);
-  await expect.poll(() => queuedOnDevice(page)).toEqual(['Reconciled the second ledger before leaving']);
+    // The sign-out does not reach the server, so what was queued stays on the device for the person who queued it.
+    await page.route('**/api/auth/logout', (route) => route.abort());
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await page.getByLabel('Username', { exact: true }).fill(next);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+
+    // Only now is the first entry answered, as saved for the person who sent it.
+    answer((route) => route.fulfill({ status: 201, json: { id: 'answered-late' } }));
+    await expect.poll(() => queuedOnDevice(page)).not.toContain('Reconciled the first ledger before leaving');
+    // The next person's own entry goes once that send is over, so whatever it would have sent has gone by then.
+    await context.setOffline(true);
+    await queueOffline(page, 'Relieved the watch in the ledger room');
+    await context.setOffline(false);
+    await expect.poll(() => sent, { timeout: 15_000 }).toContain('Relieved the watch in the ledger room');
+    expect(sent).toEqual(['Reconciled the first ledger before leaving', 'Relieved the watch in the ledger room']);
+    await expect.poll(() => queuedOnDevice(page)).toEqual(['Reconciled the second ledger before leaving']);
+  });
+
+  test('an entry queued while the browser still says it is online is sent when the page is come back to', async ({ page, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    // The Wi-Fi is up and the server cannot be reached, so the browser never says the connection went or came back.
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+    const dialog = await quickLog(page, 'Toured the barracks with the server out of reach');
+    await dialog.getByRole('button', { name: 'Save activity' }).click();
+    await expect(page.getByRole('button', { name: /1 queued/ })).toBeVisible();
+    await page.unroute('**/api/records/activities');
+    const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/records/activities');
+    await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+    expect((await sent).headers()['x-vantage-background'], 'a try nobody asked for does not keep the session alive').toBe('1');
+    await expect(page.getByRole('status').filter({ hasText: '1 queued entry synced.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /\d queued/ })).toHaveCount(0);
+  });
+
+  test('an entry waiting in a page left open is tried again by itself, less often each time, until the server answers', async ({ page, request }) => {
+    await page.clock.install();
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    const tried: (string | undefined)[] = [];
+    let answer = (route: Route) => route.abort();
+    await page.route('**/api/records/activities', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      tried.push(route.request().headers()['x-vantage-background']);
+      return answer(route);
+    });
+    const figures: unknown[] = [];
+    page.on('request', (r) => {
+      if (r.method() !== 'POST' || new URL(r.url()).pathname !== '/api/events') return;
+      for (const e of (r.postDataJSON() as { events: { name: string; properties: unknown }[] }).events) if (e.name === 'reliability.offline_queue') figures.push(e.properties);
+    });
+    const dialog = await quickLog(page, 'Walked the flight line with the server restarting');
+    await dialog.getByRole('button', { name: 'Save activity' }).click();
+    await expect(page.getByRole('button', { name: /1 queued/ })).toBeVisible();
+    expect(tried).toEqual([undefined]);
+
+    // The host's page while a deploy restarts the service is no answer: the entry waits on, with nothing said against it.
+    answer = (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad Gateway</body></html>' });
+    await page.clock.fastForward('01:01');
+    await expect.poll(() => tried).toEqual([undefined, '1']);
+    await page.getByRole('button', { name: /1 queued/ }).click();
+    const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+    await expect(queue).toContainText('Walked the flight line with the server restarting');
+    await page.clock.fastForward('01:01');
+    await page.waitForTimeout(300);
+    expect(tried.length, 'the second wait is longer than the first').toBe(2);
+    await expect(queue).not.toContainText('The server refused it');
+
+    // Refused, it waits for its person: neither the clock nor coming back to the page sends it again.
+    answer = (route) => route.fulfill({ status: 400, json: { error: 'That unit no longer exists.', code: 'validation' } });
+    await page.clock.fastForward('01:01');
+    await expect(queue).toContainText('The server refused it: That unit no longer exists.');
+    await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+    await page.clock.fastForward('05:00');
+    await page.waitForTimeout(300);
+    expect(tried).toEqual([undefined, '1', '1']);
+    expect(figures, 'the refusal is counted, and the try that met no answer is not').toEqual([{ queued: 1, replayed: 0, failed: 1 }]);
+    await discardQueued(page, 'Walked the flight line with the server restarting');
+  });
 });

@@ -245,7 +245,12 @@ with every script and stylesheet that document names, or fails and leaves the la
 API calls never touch the cache, so Vantage opened without a connection does not reach the signed-in app: it shows
 sign-in with the connection error where that page's code is on the device, and otherwise says the page could not load
 offline. A page already open keeps working. Quick Log saves that fail with a network error go to an IndexedDB outbox
-(`src/lib/outbox.ts`) and replay when `online` fires or the user taps the queued badge. Duplicate replays are absorbed
+(`src/lib/outbox.ts`) and replay when the shell opens, when `online` fires or when the user presses Try again now behind
+the queued badge. The browser fires `online` only when it saw the connection go, so while entries wait that the server
+has not refused, the shell also tries when the page is come back to and on a timer, after a minute at first and then
+twice as long each time up to 15 minutes (`useOutboxFlush` in `src/components/shell/hooks.ts`). Those tries are
+background requests, which never keep an idle session alive. A 502 to 504 is no answer, so the entry waits on; any other
+refusal is kept with the entry until its person tries again or discards it. Duplicate replays are absorbed
 by the fingerprint unique index (`idx_activities_fingerprint`): the entry leaves the queue, and the notice counts it
 apart from those that synced. A queued entry outlasts a session that ends by itself; the next sign-out the server answers
 in that browser empties the queue (VANTAGE-SEC-007).

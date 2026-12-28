@@ -50,10 +50,14 @@ export function useCounts(group: string | undefined): Record<Count, number | str
 
 const queuedEntries = (n: number) => `${n} queued ${n === 1 ? 'entry' : 'entries'}`;
 
+/** How long an entry waits before it is tried again: a minute at first, twice as long after each try, and never longer than this. */
+const RETRY_FIRST_MS = 60_000;
+const RETRY_LONGEST_MS = 15 * 60_000;
+
 export function useOutboxFlush(userId: string | undefined, online: boolean, qc: QueryClient, toast: ReturnType<typeof useToast>) {
-  const flush = useCallback(async () => {
+  const send = useCallback(async (background: boolean) => {
     if (!userId) return;
-    const { sent, duplicates } = await flushOutbox((payload) => api.createRecord('activities', payload), userId);
+    const { sent, duplicates } = await flushOutbox((payload) => api.sendQueuedActivity(payload, background), userId, background);
     // A notice about these entries is for the person who queued them, not for whoever has signed in here since.
     if ((!sent && !duplicates) || api.currentReader() !== userId) return;
     invalidateDomains(qc, 'activity');
@@ -61,7 +65,29 @@ export function useOutboxFlush(userId: string | undefined, online: boolean, qc: 
     const matched = duplicates ? `${queuedEntries(duplicates)} matched ${duplicates === 1 ? 'one already saved and was' : 'ones already saved and were'} not added.` : '';
     toast[sent ? 'success' : 'info']([synced, matched].filter(Boolean).join(' '));
   }, [qc, toast, userId]);
+  const flush = useCallback(() => send(false), [send]);
   useEffect(() => { if (online) flush(); }, [online, flush]);
+  // The browser says the connection came back only when it saw it go. With the Wi-Fi up and the server out of reach it
+  // saw nothing, so while entries wait they are tried again on coming back to the page and by the clock.
+  useEffect(() => {
+    if (!userId || !online) return;
+    let live = true;
+    let timer = 0;
+    let wait = RETRY_FIRST_MS;
+    const plan = async () => {
+      const waiting = (await outbox.list(userId)).some((item) => !item.lastError);
+      if (!live) return;
+      if (!waiting) { window.clearTimeout(timer); timer = 0; wait = RETRY_FIRST_MS; return; }
+      // Each try ends by saying the queue changed (flushOutbox), which plans the next one.
+      timer ||= window.setTimeout(() => { timer = 0; wait = Math.min(wait * 2, RETRY_LONGEST_MS); void send(true); }, wait);
+    };
+    const onReturn = () => { if (document.visibilityState === 'visible') void send(true); };
+    void plan();
+    const unsubscribe = onOutboxChange(plan);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => { live = false; window.clearTimeout(timer); unsubscribe(); window.removeEventListener('focus', onReturn); document.removeEventListener('visibilitychange', onReturn); };
+  }, [userId, online, send]);
   return flush;
 }
 

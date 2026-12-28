@@ -15,6 +15,8 @@ export const getRecord = <S extends Store>(store: S, id: string) => api.get<Reco
 export type DraftRef = { id: string; version: number };
 export const fromDraft = (d?: DraftRef | null) => (d ? `?draft=${encodeURIComponent(d.id)}&draft_version=${d.version}` : '');
 export const createRecord = <S extends Store>(store: S, data: unknown, draft?: DraftRef | null) => api.post<RecordRows[S]>(`/records/${store}${fromDraft(draft)}`, data);
+/** An entry that waited on this device. Sent in the background, it never keeps an idle session alive. */
+export const sendQueuedActivity = (data: unknown, background: boolean) => request<RecordRows['activities']>('POST', '/records/activities', data, background ? { headers: { 'x-vantage-background': '1' } } : {});
 export const updateRecord = <S extends Store>(store: S, id: string, patch: unknown) => api.put<RecordRows[S]>(`/records/${store}/${encodeURIComponent(id)}`, patch);
 export const deleteRecord = (store: Store, id: string) => api.del<OkId>(`/records/${store}/${encodeURIComponent(id)}`);
 export const restoreRecord = <S extends Store>(store: S, id: string) => api.post<RecordRows[S]>(`/records/${store}/${encodeURIComponent(id)}/restore`);
