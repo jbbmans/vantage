@@ -370,6 +370,27 @@ test('the open invitations tell one that was revoked from one that was accepted'
   assert.equal((await accept(revoked, 'pstone')).status, 400, 'the link opens nothing');
 });
 
+test('an invitation whose role was deleted still lets the person join, and says so to whoever sent it', async () => {
+  const token = (await app.login('bolger')).body.token;
+  await app.call('POST', '/api/auth/sudo', { token, body: { password: PASSWORD } });
+  const role = await app.call('POST', '/api/org/roles', { token, body: { name: 'Night Desk', position: 5, permissions: 0, unit_id: 'G8' } });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const invite = async () => new URL((await app.call('POST', '/api/org/units/G8/invites', { token, body: { role_id: role.body.id } })).body.url).searchParams.get('token')!;
+  const [forNew, forMember] = [await invite(), await invite()];
+  assert.equal((await app.call('DELETE', `/api/org/roles/${role.body.id}`, { token })).status, 200);
+
+  const opened = await app.call('POST', '/api/auth/invite/accept', { body: { token: forNew, username: 'nightdesk', password: PASSWORD, first_name: 'Sam', last_name: 'Vale' } });
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  const joined = await app.register('nightdesk2', { first_name: 'Lee', last_name: 'Marsh' });
+  assert.equal((await app.call('POST', '/api/auth/invite/claim', { token: joined.token, body: { token: forMember } })).status, 200);
+
+  const told = (app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND title LIKE '%without the role%' ORDER BY rowid").all(op.id) as Array<{ title: string; message: string }>);
+  assert.deepEqual(told.map((n) => n.title), ['Sam Vale joined G8 without the role in the invitation', 'Lee Marsh joined G8 without the role in the invitation']);
+  assert.match(told[0].message, /deleted/);
+  const held = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'unit_role_withheld' AND subject_id = ?").get(joined.id) as { detail: string } | undefined;
+  assert.match(held?.detail ?? 'nothing recorded', /deleted/);
+});
+
 test('removing a member returns their assigned unit work to its author', async () => {
   const opToken = (await app.login('bolger')).body.token;
   await app.call('POST', '/api/auth/sudo', { token: opToken, body: { password: PASSWORD } });

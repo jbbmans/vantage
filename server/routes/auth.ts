@@ -22,7 +22,7 @@ import { maintenanceNotice, publicMaintenance } from '../services/maintenance.ts
 import { liveNotices } from '../services/announcements.ts';
 import { RESET_SUBJECT, resetMessage } from '../services/mailMessages.ts';
 import { newId, now } from '../lib/ids.ts';
-import { claimUnit, addMember, guardSelfReach, mayCarryRole } from '../services/org.ts';
+import { claimUnit, addMember, guardSelfReach, mayCarryRole, noteRoleGone } from '../services/org.ts';
 import { scopeFor, seatedOrgRole } from '../authz/scope.ts';
 import { teamConsoleUnits } from '../../shared/teamConsole.ts';
 import { slug } from '../lib/ids.ts';
@@ -577,6 +577,7 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
         addMember(ctx, id, unitId, { invitedBy: pending.created_by, primary: true, billet: pending.payload.billet ? String(pending.payload.billet) : null, reason: 'invitation' });
         const roleId = pending.payload.role_id ? String(pending.payload.role_id) : null;
         const role = roleId ? ctx.db.prepare('SELECT name, permissions FROM roles WHERE id = ? AND unit_id = ?').get(roleId, unitId) as { name: string; permissions: number } | undefined : undefined;
+        if (roleId && !role) noteRoleGone(ctx, pending.created_by, id, unitId, { ip });
         // A new password account is one its inviter opened: a role that reads records waits until it signs in as its own.
         if (roleId && role && mayCarryRole(ctx, pending.created_by, id, unitId, role, id, { ip })) {
           ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(id, roleId, unitId, pending.created_by, now());
@@ -618,6 +619,7 @@ authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   ctx.db.transaction(() => {
     if (!consumeToken(ctx, 'invite', token)) throw badRequest('That invitation was just used. Ask your leader for a new one.');
     addMember(ctx, req.user.id, unit.id, { invitedBy: pending.created_by, primary: true, billet: pending.payload.billet ? String(pending.payload.billet) : null, reason: 'invitation' });
+    if (pending.payload.role_id && !role) noteRoleGone(ctx, pending.created_by, req.user.id, unit.id, { ip });
     if (role && mayCarryRole(ctx, pending.created_by, req.user.id, unit.id, role, req.user.id, { ip })) ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(req.user.id, role.id, unit.id, pending.created_by, now());
   })();
   const primary = Boolean((ctx.db.prepare('SELECT is_primary FROM unit_members WHERE user_id = ? AND unit_id = ?').get(req.user.id, unit.id) as { is_primary: number }).is_primary);

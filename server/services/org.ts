@@ -421,6 +421,20 @@ export function guardUnprovenOwnAccount(ctx: AppContext, actor: Pick<SessionUser
   if (unprovenReach(ctx, actor.id, targetId, chain)) throw forbidden(UNPROVEN_MESSAGE, 'unproven_own_account');
 }
 
+const nameOf = (ctx: AppContext, id: string) => {
+  const u = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(id) as { first_name: string; last_name: string } | undefined;
+  return u ? `${u.first_name} ${u.last_name}` : null;
+};
+
+/** Tells whoever handed out a role that somebody joined without it, and why. */
+function tellJoinedWithout(ctx: AppContext, grantorId: string, targetId: string, unitId: string, role: string, message: string): void {
+  const unit = getUnit(ctx, unitId);
+  notify(ctx, grantorId, {
+    kind: 'unit', title: `${nameOf(ctx, targetId) ?? 'A new member'} joined ${unit?.short_name || unit?.name || 'the unit'} without ${role}`,
+    message, actionUrl: '/team', orgId: orgOfUnit(ctx, unitId),
+  });
+}
+
 /**
  * A role that an invitation, a join code or an account import hands out is granted by whoever made it, to an account
  * that answered it or that they created. The same rule holds there: one that reads records waits until the account has
@@ -430,16 +444,15 @@ export function guardUnprovenOwnAccount(ctx: AppContext, actor: Pick<SessionUser
 export function mayCarryRole(ctx: AppContext, grantorId: string | null, targetId: string, unitId: string, role: { name: string; permissions: number }, actorId: string | null, { ip, tell = true }: { ip?: string; tell?: boolean } = {}): boolean {
   if (!grantorId || !(role.permissions & RECORD_READING_BITS)) return true;
   if (!unprovenReach(ctx, grantorId, targetId, { scope: scopeFor(ctx, { id: grantorId }), unitId, bits: role.permissions })) return true;
-  const unit = getUnit(ctx, unitId);
-  const nameOf = (id: string) => { const u = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(id) as { first_name: string; last_name: string } | undefined; return u ? `${u.first_name} ${u.last_name}` : null; };
-  const person = nameOf(targetId);
-  audit(ctx, { actor_id: actorId, action: 'unit_role_withheld', entity: 'role', subject_id: targetId, unit_id: unitId, detail: `${role.name}, from ${nameOf(grantorId) ?? grantorId}, who created or invited the account: it has not signed in with its own CAC or the organization’s sign-in`, ip });
-  if (tell) notify(ctx, grantorId, {
-    kind: 'unit', title: `${person ?? 'A new member'} joined ${unit?.short_name || unit?.name || 'the unit'} without ${role.name}`,
-    message: 'You created or invited this account, and it hasn’t signed in with its own CAC or the organization’s sign-in yet, so a role that reads records waits. Another Unit Manager or the chain of command can grant it.',
-    actionUrl: '/team', orgId: orgOfUnit(ctx, unitId),
-  });
+  audit(ctx, { actor_id: actorId, action: 'unit_role_withheld', entity: 'role', subject_id: targetId, unit_id: unitId, detail: `${role.name}, from ${nameOf(ctx, grantorId) ?? grantorId}, who created or invited the account: it has not signed in with its own CAC or the organization’s sign-in`, ip });
+  if (tell) tellJoinedWithout(ctx, grantorId, targetId, unitId, role.name, 'You created or invited this account, and it hasn’t signed in with its own CAC or the organization’s sign-in yet, so a role that reads records waits. Another Unit Manager or the chain of command can grant it.');
   return false;
+}
+
+/** An invitation answered after its role was deleted: the person joins without it, on the record, and its sender is told. */
+export function noteRoleGone(ctx: AppContext, grantorId: string | null, targetId: string, unitId: string, { ip }: { ip?: string } = {}): void {
+  audit(ctx, { actor_id: targetId, action: 'unit_role_withheld', entity: 'role', subject_id: targetId, unit_id: unitId, detail: 'the role in the invitation was deleted before it was accepted', ip });
+  if (grantorId) tellJoinedWithout(ctx, grantorId, targetId, unitId, 'the role in the invitation', 'That role was deleted after the invitation was sent. Give them another role if they need one.');
 }
 
 export function canManageRoleDefinition(ctx: AppContext, actor: SessionUser, scope: Scope, role: RoleRow): boolean {
