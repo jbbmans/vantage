@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
@@ -43,6 +43,11 @@ export function useMemberDetail() {
   const [award, setAward] = useState<any>(null);
   const [duty, setDuty] = useState<DutyMode | null>(null);
   const [dutyView, setDutyView] = useState<Duty | null>(null);
+  // A duty moves on with its files (ADR-0024 §3), so the open one is read again after one is added, described or removed,
+  // and a decision made from here is on the duty as it stands. One closed meanwhile does not open again.
+  const refreshDutyView = useCallback((duty: string) => {
+    void api.getRecord('duties', duty).then((fresh) => setDutyView((v) => (v && v.id === duty ? fresh : v))).catch(() => undefined);
+  }, []);
   const [trainingView, setTrainingView] = useState<Training | null>(null);
   const [profile, setProfile] = useState<any>(null);
   const [prep, setPrep] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
@@ -78,7 +83,7 @@ export function useMemberDetail() {
 
   return {
     id, navigate, toast, qc, identity, org, personnel, record, data, isPending, error, refetch, readiness, rolesData, tab, setTab, wide, counseling, setCounseling,
-    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
+    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, refreshDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
     metrics, est, fitrep, isSelf, unitId, memberParams, memberMetrics, figurePeriod, canCounsel, restoreAward, resumeAward, canManage, until, setUntil, why, unitLabel,
   };
 }

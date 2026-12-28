@@ -172,7 +172,7 @@ export default function Duty() {
       )}
       </>}
 
-      <DutyViewDialog viewed={viewed} identity={identity} me={me} setView={setView} setOpenId={setOpenId} editViewed={editViewed} goTo={goTo} refreshView={refreshView} />
+      <DutyViewDialog viewed={viewed} identity={identity} setView={setView} setOpenId={setOpenId} editViewed={editViewed} goTo={goTo} refreshView={refreshView} />
 
       <DutyDialog mode={form} open={Boolean(form)} onOpenChange={(o) => { if (!o) setForm(null); }} onSaved={openSaved} />
       <RecordImportDialog open={importing} onOpenChange={setImporting} />

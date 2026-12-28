@@ -13,7 +13,7 @@ import { counselorWritten } from '../../shared/counseling';
 import { Attachments } from '@/components/Attachments';
 import { CourseCodeText, TrainingCourse } from '@/components/Course';
 import { TimeframeText, timeframeCheck } from '@/components/Timeframe';
-import { can, canCorrectDuty, invalidateRoster, keys } from '@/lib/queries';
+import { can, invalidateRoster, keys } from '@/lib/queries';
 import { MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
 import { isWithdrawn, readFailed } from '@/lib/loadState';
@@ -24,9 +24,9 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { PersonnelPanel } from '@/components/PersonnelRecord';
 import MarineStatisticsView from '@/components/MarineStatistics';
 import { endOfDay } from '@/lib/tenancy';
-import DutyDialog, { DutyDetail } from '@/components/DutyDialog';
-import { DutyReviewActions, DutyReviewHistory } from '@/components/DutyReview';
-import { hasReviewOptions } from '../../shared/dutyReview';
+import DutyDialog from '@/components/DutyDialog';
+import { DutyViewBody, dutyTimes } from '@/pages/duty/DutyViewDialog';
+import { entryHref } from '@/components/MoveRecordDialog';
 import { PERMISSIONS } from '../../shared/permissions';
 import { formatTimeframe } from '../../shared/timeframe';
 import { useMemberDetail } from './memberDetail/useMemberDetail';
@@ -37,7 +37,7 @@ import { MemberRoles } from './memberDetail/MemberRoles';
 export default function MemberDetail() {
   const {
     id, navigate, toast, qc, identity, org, personnel, record, data, isPending, error, refetch, readiness, rolesData, tab, setTab, wide, counseling, setCounseling,
-    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
+    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, refreshDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
     metrics, est, fitrep, isSelf, unitId, memberParams, memberMetrics, figurePeriod, canCounsel, restoreAward, resumeAward, canManage, until, setUntil, why, unitLabel,
   } = useMemberDetail();
   // A refused profile marks its fields and focus goes to the first; a refusal no field shows is a toast.
@@ -178,15 +178,9 @@ export default function MemberDetail() {
       <RecordDialog store="awards" open={Boolean(award)} onOpenChange={(o) => { if (!o) { setAward(null); resumeAward.done(); } }} initial={award} title={`Recommend ${person.last_name} for an award`} noun="Award" size="lg"
         formDraft={{ kind: 'award', subjectId: id, unitId, saved: resumeAward.saved, restore: restoreAward, told: () => fullName(person), onChange: resumeAward.done }} validate={(d: any) => (!d.name.trim() ? 'The award name is required.' : timeframeCheck('awards', d))} onSaved={() => refetch()} fields={(d: any, set, errors) => <AwardFields d={d} set={set} errors={errors} ai={<AiAction workflow="award_citation" input={{ award: d.name, facts: `${d.citation}\n${d.notes}`.trim(), user_id: id, unit_id: unitId, to: d.date || undefined }} label="Draft citation" onResult={(out) => { if (out.citation) set('citation', String(out.citation)); }} />} />} />
       <DutyDialog mode={duty} open={Boolean(duty)} onOpenChange={(o) => { if (!o) setDuty(null); }} onSaved={() => { refetch(); setTab('duty'); }} />
-      <Dialog open={Boolean(dutyViewed)} onOpenChange={(o) => { if (!o) setDutyView(null); }} title={dutyViewed ? dutyViewed.title || dutyViewed.duty_type_name || 'Duty' : ''} size="lg">
-        {dutyViewed && hasReviewOptions(dutyViewed.review) && (
-          <section aria-label="Your decision" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2.5">
-            <h3 className="eyebrow mb-1.5">Your decision</h3>
-            <DutyReviewActions row={dutyViewed} me={identity?.user.id} onDone={(saved) => { setDutyView(saved); refetch(); }} onCorrect={canCorrectDuty(identity, dutyViewed) ? () => { const r = dutyViewed; setDutyView(null); setDuty({ kind: 'edit', row: r }); } : undefined} />
-          </section>
-        )}
-        {dutyViewed && <DutyDetail row={dutyViewed} me={identity?.user.id} />}
-        {dutyViewed && <DutyReviewHistory id={dutyViewed.id} className="mt-4" />}
+      <Dialog open={Boolean(dutyViewed)} onOpenChange={(o) => { if (!o) setDutyView(null); }} title={dutyViewed ? dutyViewed.title || dutyViewed.duty_type_name || 'Duty' : ''} description={dutyViewed ? dutyTimes(dutyViewed) : undefined} size="lg">
+        {dutyViewed && <DutyViewBody row={dutyViewed} identity={identity} onDecided={(saved) => { setDutyView(saved); refetch(); }} onCorrect={(r) => { setDutyView(null); setDuty({ kind: 'edit', row: r }); }} onFiles={refreshDutyView}
+          onUndone={(entry) => { setDutyView(null); navigate(entryHref(entry.table, entry.id)); }} />}
       </Dialog>
       {/* A shared training, with the evidence it holds (ADR-0025): opened by whoever reads the unit's shared records. */}
       <Dialog open={Boolean(trainingViewed)} onOpenChange={(o) => { if (!o) setTrainingView(null); }} title={trainingViewed?.title ?? ''} description={trainingViewed ? formatTimeframe('trainings', trainingViewed, { pattern: 'd MMMM yyyy' }) || undefined : undefined} size="lg">
