@@ -142,7 +142,7 @@ test('loading the personnel feed names what is on its page, and says who an extr
 
 test('importing work says the rows to check are listed again after the import, on the step that shows them', () => {
   const read = (file: string) => readFileSync(join(PROJECT_ROOT, 'src/components', file), 'utf8');
-  // The last step draws the same list as the preview, and nothing shows it once the window closes.
+  // The last step draws the same list as the preview. Once the window closes, only reading the file again shows it.
   assert.match(read('importWizard/DoneStep.tsx'), /<RowsToCheck /);
   assert.match(read('importWizard/RowsToCheck.tsx'), />Rows to check</);
   const done = /done: '([^']+)'/.exec(read('ImportWizard.tsx'))![1];
@@ -150,7 +150,10 @@ test('importing work says the rows to check are listed again after the import, o
   const imports = steps.findIndex((s) => s.text.includes('select the **Import** button'));
   assert.ok(imports >= 0);
   const after = steps.slice(imports + 1).map((s) => s.text);
-  assert.ok(after.some((t) => t.includes(`**${done}**`) && t.includes('**Rows to check**')), after.join(' '));
+  const listed = after.find((t) => t.includes(`**${done}**`) && t.includes('**Rows to check**'));
+  assert.ok(listed, after.join(' '));
+  assert.match(read('importWizard/PreviewStep.tsx'), /<RowsToCheck /);
+  assert.match(listed, /same file in \*\*Import work\*\*/, 'and says how to see the list again');
   const blank = troubleshooting.find((t) => t.problem.includes('came in blank'))!;
   assert.ok(blank.fix.includes(`**${done}**`), 'and so does the row about a value that came in blank');
 });

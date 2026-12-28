@@ -122,7 +122,7 @@ export const DIAGNOSIS: ManualChapter = {
             { text: 'Say what each other column holds, such as **Obligation amount**, **Paid (disbursed) amount** or **Due date**. Anything you do not map is still kept with the row.' },
             { text: 'Under **Put new rows under a procedure**, choose a procedure, **Choose per row from its figures and text**, or none. Then select **Preview**.' },
             { text: 'Read **Here is exactly what will happen**, including **Rows to check**, then select the **Import** button, which counts the rows.' },
-            { text: 'Under **Imported**, read **Rows to check** again if it is there: it lists the rows Vantage skipped and the fields it left blank, each with its reason. Note the rows to fix now, because nothing else in Vantage shows the list once the window closes.' },
+            { text: 'Under **Imported**, read **Rows to check** again if it is there: it lists the rows Vantage skipped and the fields it left blank, each with its reason. Note the rows to fix. To see the list again after the window closes, choose the same file in **Import work** and read it the same way: the preview lists it before anything is written.' },
             { text: 'Select **Open the queue**.' },
           ],
           result: 'The new documents are in the queue, each opening with its full diagnosis. Rows already imported are updated or left unchanged, never duplicated, and rows Vantage skipped are listed with the reason, before the import and again under **Imported**.',

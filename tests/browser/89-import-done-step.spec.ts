@@ -3,8 +3,8 @@ import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
 
 /**
  * The last step of an import of work. The rows Vantage skipped, and the fields it left blank, are listed there with
- * their reasons: once the window closes nothing else in the app shows them. An import that did not finish is never
- * shown as done.
+ * their reasons: once the window closes, only reading the same file again shows them. An import that did not finish is
+ * never shown as done.
  */
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -22,13 +22,14 @@ async function previewOf(page: Page, lines: string[]) {
 
 test('the last step lists the rows an import skipped and the fields it left blank, each with its reason', async ({ page }) => {
   const tag = unique('DONE').toUpperCase();
-  const dialog = await previewOf(page, [
+  const lines = [
     'Document,Description,Due,Amount',
     `${tag}-1,Clear an aged obligation,2026-12-30,412.50`,
     '1.23457E+14,Settle a travel order,2027-01-15,96.20',
     `${tag}-2,Match a receipt,2027-01-15,12.345`,
     'Total,,,508.70',
-  ]);
+  ];
+  const dialog = await previewOf(page, lines);
   await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
 
   await expect(dialog.getByRole('heading', { name: 'Imported' })).toBeVisible();
@@ -40,6 +41,16 @@ test('the last step lists the rows an import skipped and the fields it left blan
   await expect(row('Skipped · Row 5: Total')).toContainText('This row is the sheet’s total, not one of its lines, so it is not imported.');
   await expect(dialog.getByText('3 issues recorded.')).toBeVisible();
   await expect(dialog.getByText(/import history/i)).toHaveCount(0);
+
+  // The manual says how to see the list again: the same file, read again, lists it on the preview and has nothing to import.
+  await dialog.getByRole('button', { name: 'Open the queue' }).click();
+  await expect(dialog).toHaveCount(0);
+  await previewOf(page, lines);
+  await expect(dialog.getByRole('heading', { name: 'Rows to check' })).toBeVisible();
+  await expect(row('Skipped · Row 3: 1.23457E+14')).toBeVisible();
+  await expect(row('Field warning · Row 4: 12.345')).toBeVisible();
+  await expect(row('Skipped · Row 5: Total')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Import/ })).toHaveCount(0);
 });
 
 test('an import with nothing to check lists nothing on the last step', async ({ page }) => {
