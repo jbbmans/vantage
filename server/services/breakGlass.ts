@@ -13,10 +13,10 @@ import { isEdipi } from './personnel.ts';
  * authority (ADR-0013), because there may be nobody left to approve; holding the server is the control.
  *
  * The way back in is the way this instance signs people in (register: recovery-script-useless-in-exclusive-modes).
- * Where passwords are accepted, a temporary one. Where a CAC is the only way in, the account's card: its EDIPI is
- * linked here if it is not already. Where the organization's provider is the only way in, the provider: the account
- * must be one the provider's answer will find. Whichever it is, the account is active again, any lock on it is
- * lifted, its sessions end, and a reset link sent before stops working.
+ * Where passwords are accepted, a temporary one, with the authenticator, recovery codes and passkeys removed. Where a
+ * CAC is the only way in, the account's card: its EDIPI is linked here if it is not already. Where the organization's
+ * provider is the only way in, the provider: the account must be one the provider's answer will find. Whichever it is,
+ * the account is active again, any lock on it is lifted, its sessions end, and a reset link sent before stops working.
  */
 
 export class RecoveryRefused extends Error {}
@@ -78,6 +78,8 @@ export async function recoverOperator(ctx: AppContext, username: string, opts: {
       const { password, hash } = temporary!;
       ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, totp_enabled = 0, totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL, updated_at = ? WHERE id = ?').run(hash, at, user.id);
       ctx.db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').run(user.id);
+      // Passkeys as well, as support's Reset 2FA removes them: with one left, the temporary password would sign no staff in.
+      ctx.db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(user.id);
       recovery = { method: 'password', password, message: `Lead Vantage Administrator ${user.username} recovered. Temporary password (change at first sign-in):` };
       detail = 'shell recovery: temporary password';
     }

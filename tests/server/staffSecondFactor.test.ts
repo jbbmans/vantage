@@ -4,6 +4,7 @@ import { startApp, type TestApp } from './helpers.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { staffWithoutFactor } from '../../server/auth/staffFactor.ts';
 import { now } from '../../server/lib/ids.ts';
+import { recoverOperator } from '../../server/services/breakGlass.ts';
 
 // VANTAGE-SEC-002: Vantage staff cannot sign in, or stay, on a password alone.
 const ON = { VANTAGE_STAFF_SECOND_FACTOR: 'true' };
@@ -96,6 +97,21 @@ test('a recovered account with a temporary password gets one sign-in to change i
     assert.equal(once.body.mustChangePassword, true);
     app.ctx.db.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').run(op.id);
     assert.equal((await app.login('bolger')).status, 403, 'once the password is changed, a factor is required again');
+  } finally { await app.close(); }
+});
+
+test('an owner who lost the device their passkey is on is recovered: the temporary password signs in and no passkey is left', async () => {
+  const app = await startApp(ON);
+  try {
+    const op = await app.setupOperator();
+    await enableTotp(app, op.token);
+    addPasskey(app, op.id);
+    addPasskey(app, op.id, 'pk-2');
+    const { password } = await recoverOperator(app.ctx, 'bolger');
+    const signed = await app.login('bolger', password!);
+    assert.equal(signed.status, 200, JSON.stringify(signed.body));
+    assert.equal(signed.body.mustChangePassword, true);
+    assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(op.id) as { n: number }).n, 0, 'the lost ones sign nobody in');
   } finally { await app.close(); }
 });
 
