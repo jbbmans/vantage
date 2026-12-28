@@ -41,10 +41,10 @@ export const TRANSACTIONS: ManualChapter = {
           needs: ['The document number or reference, or the filters that find it.'],
           steps: [
             { text: 'Open **Work → Queue**. The line under the title says how many documents the view holds and how many you hold. To see more documents at once, tick **Compact rows** under the list: each document takes one line.' },
-            { text: 'Narrow the list with the buttons above it, such as **Open to claim** or **Overdue**, or select **Filter** to choose a **Procedure**, a **State** or **Who is holding it**. To find one document, type its document number in the search box.' },
+            { text: 'Narrow the list with the buttons above it, such as **Open to claim** or **Overdue**, or select **Filter** to choose a **Procedure**, a **Stage** or **Who is holding it**. To find one document, type its document number in the search box.' },
             { text: 'Select **Claim** on the document’s row, or open the document and select **Claim** at its top. On **Today**, each document under **Open to claim** has the same button.' },
           ],
-          result: 'The message **It is yours. It is on your assigned list now.** appears, and the document shows you as its holder. Claiming alone is not credit for anything; what you record on the document is.',
+          result: 'On the queue and on **Today**, a message says **You picked up** and which document, then **It is on your assigned list now.** On the document’s own page it says **It is yours. It is on your assigned list now.** The document shows you as its holder. Claiming alone is not credit for anything; what you record on the document is.',
           mistakes: ['Claiming many documents at once and leaving them. Claim what you will work now; a claimed document waits on you.'],
           troubleshooting: [
             { problem: 'Claim is not shown.', fix: 'Someone already holds the document, or your role in its unit does not carry Claim work.' },

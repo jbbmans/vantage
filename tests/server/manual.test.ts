@@ -107,6 +107,27 @@ test('every menu path the manual names leads to a page, and its table of the men
   for (const g of GROUPS) for (const p of g.pages) assert.ok(listed.has(`${g.label} → ${p.label}`), `the manual's table of the menu lists ${g.label} → ${p.label}`);
 });
 
+test('finding and claiming a document names the queue’s filters, and the messages a claim gives, as the screens do', () => {
+  const source = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', 'pages', file), 'utf8');
+  const w = workflowsOf().find(({ workflow }) => workflow.id === 'find-claim-case')!.workflow;
+  const strong = (text: string) => runsOf(text).filter((r) => r.strong).map((r) => r.text);
+
+  const controls = source('workbench/QueueControls.tsx');
+  const step = w.steps.map((s) => strong(s.text)).find((names) => names.includes('Filter'))!;
+  const filters = step.slice(step.indexOf('Filter') + 1);
+  assert.ok(filters.length > 0);
+  for (const name of filters) assert.ok(controls.includes(`aria-label="${name}"`), `"${name}" is a filter of the queue`);
+
+  // The queue and Today name the document they claimed; its own page has no need to.
+  const messages = strong(w.result);
+  for (const file of ['workbench/useQueue.ts', 'dashboard/useTodayMoves.ts']) {
+    const [, opens, closes] = source(file).match(/`(You picked up) \$\{[^}]+\}\. ([^`]+)`/)!;
+    assert.ok(messages.includes(opens) && messages.includes(closes), `${file}: "${opens} … ${closes}"`);
+  }
+  const [, own] = source('workItem/CaseHeader.tsx').match(/claimWorkItem\(id, item\.version\), '([^']+)'/)!;
+  assert.ok(messages.includes(own), `the document’s page: "${own}"`);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
