@@ -233,10 +233,49 @@ AI stays service-wide. Files already attached stay readable.
 
 ## Moving the service to another host
 
-1. **Vantage Administrator console → Backup and restore → Export the service.** One JSON file with everything: organizations and their roles, platform staff, accounts (password hashes, TOTP secrets, passkeys), units, roles, memberships, every record, attachments, notifications, Vantage access history, the audit trail.
-2. Stand up Vantage on the new host (Docker image, or `npm ci && npm run build && npm start`). Use the same `VANTAGE_PUBLIC_URL` (or `VANTAGE_SITE_URL`, `VANTAGE_APP_URL`, `VANTAGE_CONSOLE_URL` and `VANTAGE_ADMIN_URL`) and the same `VANTAGE_SECRET` (or the new secret with the old one as `VANTAGE_SECRET_PREVIOUS`, see [Changing the secret](#changing-the-secret)), otherwise TOTP secrets cannot be decrypted and the audit chain will not verify. Passkeys survive only if the hostname is unchanged.
-3. Complete setup on the new host with any throwaway account, then **Import** the JSON from the Vantage Administrator console. The import replaces everything, including that throwaway account, and resets every session.
-4. Point DNS at the new host.
+The service moves as one JSON file, the service archive: organizations and their roles, platform staff, accounts
+(password hashes, TOTP secrets, passkeys), units, roles, memberships, every record, attachments, notifications, Vantage
+access history and the audit trail. Take the steps in this order. A service with an address for each part answers only
+under the names it is given, so the new host is set up under an address of its own before DNS points to it.
+
+Before you start: the import takes a file of at most 512 MB. **Backup and restore → Service archive** and the import's
+refusal say so, and attachments take about a third more room in the file than in the database. A larger service moves
+as a backup instead (below).
+
+1. **On the old host, Vantage Administrator console → Maintenance → Start maintenance**, by hand and not scheduled
+   ahead, so nobody saves work there that the file would miss.
+2. **Set `VANTAGE_BROWSER_BACKUPS=true` on the old host and restart it.** The archive is downloaded through the browser,
+   which is off unless this is set. Maintenance stays on through the restart.
+3. **Backup and restore → Export the service.** Check the size of the file you saved against the 512 MB. It holds every
+   password hash and sealed secret, so keep it where the data classification allows and delete it once the move is done.
+4. **Remove `VANTAGE_BROWSER_BACKUPS` from the old host and restart it.** Leave the old service running, in maintenance.
+5. **Start Vantage on the new host with only its own temporary address**, an HTTPS one (Docker image, or
+   `npm ci && npm run build && npm start`): `VANTAGE_PUBLIC_URL` set to it, or `VANTAGE_APP_URL` under `mcen`, and
+   the other address settings and `VANTAGE_RP_ID` left unset. Set:
+   - the same `VANTAGE_SECRET` (or the new secret with the old one as `VANTAGE_SECRET_PREVIOUS`, see
+     [Changing the secret](#changing-the-secret)), otherwise TOTP secrets cannot be decrypted and the audit chain will
+     not verify;
+   - `VANTAGE_SELF_REGISTRATION` as it was on the old host. Outside MCEN, a host that does not set it lets anyone who
+     reaches it create an account until the import brings the old service's saved settings;
+   - the old host's other settings, without `VANTAGE_BROWSER_BACKUPS`.
+6. **Complete setup** at the temporary address with any throwaway account, then **Backup and restore → Choose export to
+   import** and **Import and replace**. The import replaces everything, including that throwaway account, and resets
+   every session. The maintenance from step 1 comes with the file, so the new service stays closed. Add no passkey while
+   the temporary address is in use: a passkey belongs to the address it was made at. Those that came with the file work
+   again after the next step, if the final address is the one they were made at; until then, sign in with an
+   authenticator app.
+7. **Set the final addresses on the new host and restart it:** `VANTAGE_PUBLIC_URL`, or `VANTAGE_SITE_URL`,
+   `VANTAGE_APP_URL`, `VANTAGE_CONSOLE_URL`, `VANTAGE_ADMIN_URL` and `VANTAGE_RP_ID`, as the old host had them.
+8. **Point DNS at the new host.**
+9. **Check it at the final address:** sign in, open a record and an attachment, and look at **Audit chain** on
+   the console's Overview and at **Operations**. If it is not right, point DNS back; the old service still holds everything up to step 1.
+10. **End maintenance** on the new host, then stop the old one.
+
+**A service whose archive is over 512 MB** moves as a backup. In place of steps 2 to 4, take one on the old host with
+`node scripts/backup.ts` once maintenance is on, and carry it and its `.sha256` across. In place of step 6, before the
+new host's first start and with no file yet at its `VANTAGE_DB`, put the backup there with `node scripts/restore.ts
+REPLACE-DATABASE` ([Restoring from a backup](#restoring-from-a-backup), step 3). There is no setup to complete, and
+maintenance comes with it. Drill the backup on the old host first, and rehearse the move with a throwaway host.
 
 ## Changing the secret
 

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROJECT_ROOT } from '../../server/config.ts';
+import { PROJECT_ROOT, loadConfig } from '../../server/config.ts';
+import { SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer.ts';
 
 /** The run books send an operator to console pages by name: each names the page that holds what they are looking for. */
 
@@ -41,4 +42,32 @@ test('the Render page takes the backup before a release in the service\u2019s Sh
   assert.match(upgrades, /\*\*Shell\*\*/);
   assert.match(upgrades, /`node scripts\/backup\.ts \/data\/[^`]+\.db`/, 'onto the disk: the rest of the host is lost at the next release');
   assert.match(upgrades, /Before the push, move it off the host .*unless the disk still has room for one more copy of the database/, 'the copy a start keeps before it migrates needs that room');
+});
+
+/** A section of a run book, from its heading to the next of the same level, on one line. */
+const section = (text: string, heading: string) => (text.split(`\n## ${heading}\n`)[1] ?? '').split('\n## ')[0].replace(/\s+/g, ' ');
+
+test('the steps for moving the service can be followed in the order they are written', () => {
+  const move = section(read('docs/operations.md'), 'Moving the service to another host');
+  // Each step needs the ones before it: the export its setting, the import a host that answers under its own address
+  // (a split service refuses a name it does not know), and DNS a host that already holds the service.
+  const order = ['Start maintenance', 'Set `VANTAGE_BROWSER_BACKUPS=true`', 'Export the service', 'Remove `VANTAGE_BROWSER_BACKUPS`',
+    'its own temporary address', 'Complete setup', '**Import and replace**', 'Set the final addresses', 'Point DNS', 'End maintenance'];
+  const at = order.map((step) => move.indexOf(step));
+  for (const [i, step] of order.entries()) assert.ok(at[i] > (i ? at[i - 1] : -1), `${step} comes after ${order[i - 1] ?? 'nothing'}`);
+  assert.match(move, /Add no passkey while the temporary address is in use/);
+  assert.ok(move.includes(`${SERVICE_ARCHIVE_MAX_MB} MB`), 'the largest archive the import takes');
+  assert.match(move, /`VANTAGE_SELF_REGISTRATION` as it was/);
+  for (const file of ['docs/deploy-render.md', 'docs/deploy-mcen.md']) assert.ok(read(file).includes('(operations.md#moving-the-service-to-another-host)'), file);
+});
+
+test('the guides say self-registration is on unless it is set to false, as it is', () => {
+  const legacy = { NODE_ENV: 'production', VANTAGE_DEPLOYMENT_PROFILE: 'legacy-public', VANTAGE_SECRET: 's'.repeat(32), VANTAGE_SETUP_TOKEN: 't'.repeat(24), VANTAGE_PUBLIC_URL: 'https://legacy.example.com' };
+  assert.equal(loadConfig(legacy as NodeJS.ProcessEnv).selfRegistration, true);
+  const line = read('docs/deploy-render.md').split('\n').find((l) => l.startsWith('- **Self-registration**'))!;
+  assert.doesNotMatch(line, /Default is off/);
+  assert.match(line, /on unless `VANTAGE_SELF_REGISTRATION=false`/);
+  assert.match(line, /`render\.yaml` sets/);
+  assert.match(read('render.yaml'), /key: VANTAGE_SELF_REGISTRATION\n\s+value: "false"/);
+  assert.match(read('.env.example'), /VANTAGE_SELF_REGISTRATION=/);
 });

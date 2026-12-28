@@ -26,7 +26,7 @@ export { PersonnelConsole, RetentionConsole, PrivacyConsole };
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { DEFAULT_METRICS, CATEGORY_PALETTE, type MetricsConfig } from '../../shared/constants';
 import { AI_DEFAULT_MODEL, aiModelLane, draftsWith, laneRefusal } from '../../shared/aiModels';
-import { DATA_TRANSFERS } from '../../shared/dataTransfer';
+import { DATA_TRANSFERS, SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer';
 import { NO_VALUE } from '../../shared/metrics';
 import type { AnchorCheck, BackupRecord, RestoreRecord } from '../../shared/api/platform';
 
@@ -287,6 +287,7 @@ export function DataAdmin() {
   if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const { backups, restores } = data;
   const exports = DATA_TRANSFERS.filter((t) => t.kind === 'data');
+  const tooLarge = importFile !== null && importFile.size > SERVICE_ARCHIVE_MAX_MB * 1024 * 1024;
   const shownRestore = restores.history.find((r) => r.id === openRestore) ?? null;
   return (
     <div className="space-y-4">
@@ -352,9 +353,11 @@ export function DataAdmin() {
       </Panel>
 
       <Panel title="Service archive" subtitle="The whole service as one portable file">
-        <p className="text-sm text-ink-2">Everything (Unit Instances, accounts, units, roles, records, attachments, the audit trail) as one JSON file, for moving the service onto a fresh host under the same VANTAGE_SECRET. Passwords, passkeys and authenticators carry over. Importing one is recorded as a restore. It takes only a service archive: a Unit Instance’s or a person’s export is refused.</p>
+        <p className="text-sm text-ink-2">Everything (Unit Instances, accounts, units, roles, records, attachments, the audit trail) as one JSON file, for moving the service onto a fresh host under the same VANTAGE_SECRET. Passwords, passkeys and authenticators carry over. Importing one is recorded as a restore. It takes only a service archive, of at most {SERVICE_ARCHIVE_MAX_MB} MB: a Unit Instance’s or a person’s export is refused.</p>
         <p className="mt-2 text-xs text-ink-3">Last exported {backups.lastArchiveExport ? timeAgo(backups.lastArchiveExport) : 'never'}, last imported {backups.lastArchiveImport ? timeAgo(backups.lastArchiveImport) : 'never'}.</p>
-        <div className="mt-3 flex flex-wrap gap-2"><Button onClick={exportJson} loading={busy === 'export'}><Download className="h-4 w-4" />Export the service</Button><label className="inline-flex"><input type="file" aria-label="Choose a service export" accept="application/json,.json" className="sr-only" onChange={(e) => setImportFile(e.target.files?.[0] || null)} /><Button asChild><span><Upload className="h-4 w-4" />{importFile ? importFile.name : 'Choose export to import'}</span></Button></label>{importFile && <Button variant="danger" onClick={() => setConfirmImport(true)} loading={busy === 'import'}>Import and replace</Button>}</div>
+        {!backups.browserBackups && <p className="mt-3 text-sm text-warn">Downloading through the browser is turned off, so the service cannot be exported here. Set VANTAGE_BROWSER_BACKUPS=true and restart the service to export it, then remove the setting afterwards.</p>}
+        <div className="mt-3 flex flex-wrap gap-2"><Button onClick={exportJson} loading={busy === 'export'} disabled={!backups.browserBackups}><Download className="h-4 w-4" />Export the service</Button><label className="inline-flex"><input type="file" aria-label="Choose a service export" accept="application/json,.json" className="sr-only" onChange={(e) => setImportFile(e.target.files?.[0] || null)} /><Button asChild><span><Upload className="h-4 w-4" />{importFile ? importFile.name : 'Choose export to import'}</span></Button></label>{importFile && !tooLarge && <Button variant="danger" onClick={() => setConfirmImport(true)} loading={busy === 'import'}>Import and replace</Button>}</div>
+        {tooLarge && <p role="alert" className="mt-2 text-sm text-bad">{importFile.name} is larger than {SERVICE_ARCHIVE_MAX_MB} MB, so it cannot be imported. A larger service moves as a database backup; see Moving the service to another host, under Operations in the documentation.</p>}
       </Panel>
 
       <Panel title="Not backups: data exports" subtitle="Copies of one Unit Instance’s, unit’s or person’s data, for its own use">

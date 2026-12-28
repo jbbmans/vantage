@@ -228,7 +228,8 @@ Adding a unit never needs a source change.
   check. Text deleted from this release on is overwritten where it lay, so it is not in the file or a
   later backup. What was deleted before stays on free pages, and in backups, until **Compact**.
   See [operations.md](operations.md#scheduled-upkeep).
-- **Moving the whole service.** Use the service archive. See
+- **Moving the whole service.** Use the service archive, which needs `VANTAGE_BROWSER_BACKUPS=true` on the old host
+  while it is exported, and never after. See
   [operations.md](operations.md#moving-the-service-to-another-host).
 
 ## Moving from the legacy site

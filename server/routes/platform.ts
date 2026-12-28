@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import express from 'express';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import { freshPlatformAuthority } from '../auth/fresh.ts';
 import { anchorAuditChain, audit, auditHead, lastAuditAnchor, verifyAuditAnchor, type AuditAnchor } from '../services/audit.ts';
 import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
+import { SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
 import { aiStatus, discoverModels, unlockAi } from '../services/ai.ts';
 import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
@@ -1029,8 +1030,8 @@ platformRouter.delete('/holds/:id', requirePlatform('platform.data'), wrap((req,
  * host they are taken on the server (docs/operations.md) and VANTAGE_BROWSER_BACKUPS=false closes this door. Where it
  * stays open, every other Lead Vantage Administrator is told each time it is used.
  */
-function browserCopy(req: Request, what: string) {
-  if (!req.ctx.config.security.browserBackups) throw forbidden(`Downloading ${what} through the browser is turned off. Take it on the server; see Operations in the documentation.`, 'browser_backups_off');
+function browserCopy(req: Request, what: string, instead = 'Take it on the server; see Operations in the documentation.') {
+  if (!req.ctx.config.security.browserBackups) throw forbidden(`Downloading ${what} through the browser is turned off. ${instead}`, 'browser_backups_off');
   // The others are told once the copy is going out, not before: a copy refused on the way (ADR-0035) was not downloaded.
   return () => {
     const name = `${req.user.first_name} ${req.user.last_name}`.trim() || req.user.username;
@@ -1104,7 +1105,8 @@ platformRouter.get('/backup', requirePlatform('platform.data'), wrap(async (req,
 }));
 
 platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req, res) => {
-  const announce = browserCopy(req, 'the service archive');
+  // No script writes the archive, so its refusal names the setting instead of sending the operator to the server.
+  const announce = browserCopy(req, 'the service archive', 'To export the service, set VANTAGE_BROWSER_BACKUPS=true and restart it, then remove the setting afterwards; see Moving the service to another host, under Operations in the documentation.');
   await sendExport(req, res, {
     authority: { platform: 'platform.data' },
     draw: async (spool) => {
@@ -1118,8 +1120,16 @@ platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req,
   });
 }));
 
+/** Reads an archive of at most this many megabytes, and says the limit when one is larger. */
+export const archiveBody = (megabytes: number) => [
+  express.json({ limit: `${megabytes}mb` }),
+  (error: { type?: string }, _req: Request, _res: Response, next: NextFunction) => next(error.type === 'entity.too.large'
+    ? new HttpError(413, `That file is larger than the import takes: a service archive can be at most ${megabytes} MB. A larger service moves as a database backup; see Moving the service to another host, under Operations in the documentation.`, 'too_large')
+    : error),
+] as const;
+
 // Loading an archive turns foreign keys off, which a transaction would ignore.
-platformRouter.post('/import', requirePlatform('platform.data'), express.json({ limit: '512mb' }), wrapOutsideTransaction((req, res) => {
+platformRouter.post('/import', requirePlatform('platform.data'), ...archiveBody(SERVICE_ARCHIVE_MAX_MB), wrapOutsideTransaction((req, res) => {
   let counts;
   try { counts = importInstance(req.ctx, req.body, req.user.id); } catch (error) { throw badRequest((error as Error).message); }
   res.json({ ok: true, counts, note: 'All sessions were reset. Sign in again.' } satisfies InstanceImported);

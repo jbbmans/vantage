@@ -1,8 +1,10 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { startApp, type TestApp } from './helpers.ts';
+import { archiveBody } from '../../server/routes/platform.ts';
 import { fieldErrors } from '../../shared/schemas.ts';
 import { entrySchema, stageChangeSchema } from '../../shared/caseSchemas.ts';
 
@@ -18,6 +20,25 @@ test('large platform imports reach the privileged route parser; they do not fall
   assert.match(result.body.error, /not a Vantage instance archive/i);
   const anonymous = await app.call('POST', '/api/platform/import', { body: { format: 'invalid' } });
   assert.equal(anonymous.status, 401);
+});
+
+test('a service archive larger than the import takes is refused with the size it does take', async () => {
+  // The route's own parser with a limit small enough to send past.
+  const small = express();
+  small.post('/import', ...archiveBody(1), (_req: Request, res: Response) => { res.json({ ok: true }); });
+  small.use((err: { status: number; code?: string; message: string }, _req: Request, res: Response, _next: NextFunction) => { res.status(err.status).json({ code: err.code, error: err.message }); });
+  const server = small.listen(0, '127.0.0.1');
+  await new Promise((up) => server.once('listening', up));
+  const send = (body: string) => fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/import`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  try {
+    assert.equal((await send('{}')).status, 200);
+    const refused = await send(JSON.stringify({ padding: 'x'.repeat(1024 * 1024) }));
+    assert.equal(refused.status, 413);
+    const body = await refused.json() as { code: string; error: string };
+    assert.equal(body.code, 'too_large');
+    assert.match(body.error, /at most 1 MB/);
+    assert.equal((await send('{')).status, 400, 'any other fault in the body is answered as before');
+  } finally { server.close(); }
 });
 
 test('ordinary requests retain size limits and useful 400/415 errors; valid gzip still works', async () => {
