@@ -42,10 +42,13 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
   const toast = useToast();
   const root = useRef<HTMLElement>(null);
   // A run of steps goes without reaching for the mouse: recording one leaves the cursor in the next one's first field.
-  // The first step a page opens on is left alone, so opening a case never moves focus by itself.
+  // The first step a page opens on is left alone, so opening a case never moves focus by itself. A step that stays open
+  // after its one pick was recorded is picked from again: its button, just pressed, is disabled until then and would drop
+  // focus to the page.
+  const [pickAgain, setPickAgain] = useState(0);
   useEffect(() => {
-    if (takeFocus) root.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)')?.focus();
-  }, [takeFocus]);
+    if (takeFocus || pickAgain) root.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)')?.focus();
+  }, [takeFocus, pickAgain]);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [notShown, setNotShown] = useState<Record<string, boolean>>({});
@@ -63,6 +66,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
   const submit = async (entries: StepEntry[], message: string) => {
     if (!entries.length) return;
     setBusy(true);
+    const pressed = document.activeElement;
     let sending = '';
     const held = { ...keys };
     try {
@@ -75,6 +79,8 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
         // Each value leaves the form as it is saved, so a refusal further down never sends it again.
         held[sending] = clear ? undefined : { key, saved: text };
         clear?.();
+        // Whoever has moved on to another field while it was sent is left where they are.
+        if (clear && !slot && document.activeElement === pressed) setPickAgain((n) => n + 1);
       }
       toast.success(message);
       onDone();

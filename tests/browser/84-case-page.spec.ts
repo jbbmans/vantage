@@ -164,11 +164,14 @@ test('an entry recorded on a step that stays open does not stand in the way of t
 
   // Approval and taking effect are recorded separately, each when it is seen, as the step says.
   const effective = page.getByRole('region', { name: 'Step: Amendment approved and effective' });
+  const shows = effective.getByRole('combobox', { name: 'What the system shows' });
   for (const event of ['Approved', 'Effective']) {
-    await effective.getByRole('combobox', { name: 'What the system shows' }).click();
+    await shows.click();
     await page.getByRole('option', { name: event, exact: true }).click();
     const answer = await pressed(page, id, effective.getByRole('button', { name: 'Record it' }));
     expect(answer.status(), `${event}: ${await answer.text()}`).toBe(201);
+    // The step stays open for the next pick, and the keyboard is on it, not dropped to the top of the page.
+    if (event === 'Approved') await expect(shows).toBeFocused();
   }
   await expect(page.getByRole('region', { name: 'Step: Prepare the award modification' })).toBeVisible();
 });
@@ -205,6 +208,30 @@ test('a try that never heard back goes again as the same request, and what was s
   await expect(page.getByRole('region', { name: 'Step: Record requisition funding' })).toBeVisible();
   expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI)']);
   expect(await standing(page, id, 'current_award')).toEqual(['$91,250.00 (DAI)']);
+});
+
+test('a value changed after a try that never heard back shows what was saved, and the next press goes through', async ({ page }) => {
+  const id = await procedureCase(page, unique('LOST-'));
+  await page.goto(`/work/items/${id}`);
+  const step = page.getByRole('region', { name: 'Step: Research the award and invoices' });
+  const record = step.getByRole('button', { name: 'Record what you found' });
+  const invoice = step.getByLabel('Invoice amount');
+  await page.route(`**/api/work/items/${id}/entries`, async (route) => {
+    await route.fetch();
+    await route.abort('connectionreset');
+  }, { times: 1 });
+  await invoice.fill('45,000.00');
+  await record.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+
+  // The server has the first amount, so the changed one is refused once, with the first shown as recorded.
+  await invoice.fill('44,725.00');
+  expect((await pressed(page, id, record)).status()).toBe(409);
+  await expect(step).toContainText('$45,000.00');
+  await expect(invoice).toHaveValue('44,725.00');
+  const next = await pressed(page, id, record);
+  expect(next.status(), await next.text()).toBe(201);
+  expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI)', '$44,725.00 (DAI)']);
 });
 
 test('the short view shows what a notice brings a person to: the request to whoever is asked to verify, and why the work came back to its holder', async ({ page, browser }) => {
