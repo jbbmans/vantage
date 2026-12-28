@@ -91,11 +91,10 @@ export async function sendDigest(ctx: AppContext, user: DigestUser, actorId: str
   const digest = composeDigest(ctx, user);
   const result = await ctx.mailer.send({ to: user.email, subject: digest.subject, text: digest.text, html: digest.html, kind: 'digest', userId: user.id, actorId });
   if (result.ok) {
-    ctx.db.transaction(() => {
-      // The weekly run alone sets the stamp it reads: one a person asked for is not that week's digest.
-      if (!actorId) ctx.db.prepare('UPDATE users SET digest_last_sent_at = ? WHERE id = ?').run(now(), user.id);
-      audit(ctx, { actor_id: null, action: 'digest_sent', entity: 'user', entity_id: user.id, subject_id: user.id });
-    }).immediate();
+    // The weekly run alone sets the stamp it reads: one a person asked for is not that week's digest. The mail has gone,
+    // so the stamp stands by itself: an entry that cannot be written must not send the digest again at the next tick.
+    if (!actorId) ctx.db.prepare('UPDATE users SET digest_last_sent_at = ? WHERE id = ?').run(now(), user.id);
+    audit(ctx, { actor_id: null, action: 'digest_sent', entity: 'user', entity_id: user.id, subject_id: user.id });
   }
   return result;
 }

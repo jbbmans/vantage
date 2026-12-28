@@ -482,6 +482,11 @@ test('a mailbox too big for one sync picks up where the last one stopped, and an
     const pages = [{ value: [msg('p4')], '@odata.nextLink': `${base}?$skiptoken=3` }];
     await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => pages.shift() ?? Promise.reject(new Error('away')), { visibility: 'private', recorded }));
     assert.deepEqual(said, [{ stored: 1, finished: false }]);
+    // Its entry cannot be written either: the mailbox still says what stopped it, and lets go of a place Microsoft no longer knows.
+    const more = [{ value: [msg('p5')], '@odata.nextLink': `${base}?$skiptoken=4` }];
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => more.shift() ?? Promise.reject(Object.assign(new Error('gone'), { restart: true })),
+      { visibility: 'private', recorded: () => { throw new Error('no entry'); } }), /no entry/);
+    assert.deepEqual(standing(), { status: 'error', last_error: 'gone' });
     await syncMailbox(fresh.ctx, user, connectorId, async () => ({ value: [] }), { visibility: 'private' });
     assert.deepEqual(standing(), { status: 'connected', last_error: null });
 

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, today, type TestApp } from './helpers.ts';
 import { limiters } from '../../server/auth/limiter.ts';
+import { localClock, runDigestTick } from '../../server/services/digest.ts';
+import { zoneOf } from '../../server/lib/zone.ts';
 
 /**
  * A handler that waits (on a scan, on password hashes, on the mail provider) runs outside the request's transaction, so
@@ -66,5 +68,23 @@ test('what is sent in is kept with its audit entry or not at all', async () => {
     while (!limiters.mailUser.limited(op.id)) limiters.mailUser.bump(op.id);
     assert.equal((await post('/api/org/units/G8/invites', { email: 'another@example.mil' })).status, 429);
     assert.equal(await open(), before);
+  } finally { await app.close(); }
+});
+
+test('a weekly digest that has gone is not sent again within the hour because its entry could not be written', async () => {
+  const app = await startApp();
+  try {
+    await app.setupOperator();
+    const reader = await app.register('weekly', { email: 'weekly@example.mil' });
+    const at = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 + 60_000);
+    const clock = localClock(zoneOf(app.ctx, null), at);
+    app.ctx.db.prepare('UPDATE users SET prefs = ? WHERE id = ?').run(JSON.stringify({ digest: { enabled: true, weekday: clock.weekday, hour: clock.hour } }), reader.id);
+    const sent = () => app.ctx.mailer.outbox.filter((m) => m.kind === 'digest').length;
+    app.ctx.db.exec("CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = 'digest_sent' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    await assert.rejects(runDigestTick(app.ctx, at), /synthetic write failure/, 'the job says so');
+    app.ctx.db.exec('DROP TRIGGER refuse_entry');
+    assert.equal(sent(), 1);
+    await runDigestTick(app.ctx, new Date(at.getTime() + 15 * 60_000));
+    assert.equal(sent(), 1, 'the next tick of the same hour leaves them alone');
   } finally { await app.close(); }
 });

@@ -392,15 +392,18 @@ export async function syncMailbox(
       resumeAt = page + 1 === maxPages ? url : null;
     }
   } catch (e) {
-    // The pages stored before it stopped stay, so the trail says so as it does at the end.
-    if (result.stored) opts.recorded?.(result, false);
+    // The pages stored before it stopped stay, so the trail says so as it does at the end: once the mailbox says why it
+    // stopped, which an entry that cannot be written must not lose.
+    const sayStored = () => { if (result.stored) opts.recorded?.(result, false); };
     if (refused) {
+      sayStored();
       record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: true }, { id: user.id });
       throw e;
     }
     const restart = Boolean((e as { restart?: boolean }).restart);
     const kept = ctx.db.prepare(`UPDATE connectors SET status = 'error', last_error = ?,${restart ? ' delta_token = NULL,' : ''} updated_at = ? WHERE id = ? AND status IN ('connected', 'error')`)
       .run(String((e as Error).message).slice(0, 500), now(), connector.id);
+    sayStored();
     record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: true }, { id: user.id });
     // Disconnected or removed while Microsoft was failing, it holds no sign-in to sync with again.
     if (!kept.changes && (e as { told?: string }).told) throw disconnectedMeanwhile();
