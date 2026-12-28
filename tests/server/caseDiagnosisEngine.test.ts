@@ -134,6 +134,39 @@ test('a blank or a dash is unknown, never zero, and the figures it would need ar
   assert.ok(section(d, 'calculations').some((s) => s.label === 'known_fact' && s.text === 'Commitment: $100.00.' && /balances\.csv, row 2, column “Commitment”/.test(String(s.from))), 'a fact says where it came from');
 });
 
+test('a cell that holds something nobody can read is said to be unread, not a figure the sheet does not show', () => {
+  const at = item({ title: 'Undelivered order', reference: 'OB-2', filename: 'balances.csv', source_row: 3 });
+  const sheet: DiagnosisInput['sheet'] = [
+    { field: 'commitment', column: 'Commitment', value: '100.00' }, { field: 'obligation', column: 'Obligation', value: '100.00' },
+    { field: 'delivered', column: 'Delivered', value: '12,34' }, { field: 'paid', column: 'Paid', value: '-' },
+  ];
+  const unread = { text: 'Delivered: could not be read from the sheet.', why: /^The cell holds “12,34”, and a figure is never guessed\./ };
+  const missingOf = (d: CaseDiagnosis) => section(d, 'missing_information');
+
+  // Read from the sheet alone, before any issue is known.
+  const words = diagnoseCase({ item: at, sheet: [sheet![2], sheet![3]], events: [], procedure: null, today: '2026-11-02' });
+  const bare = missingOf(words).find((s) => s.text === unread.text);
+  assert.match(String(bare?.detail), unread.why);
+  assert.ok(missingOf(words).some((s) => s.text === 'Paid: not shown on the sheet.'));
+
+  // Under a procedure, with the figures the import could read recorded in the history.
+  const seen = (field: string, body: Record<string, unknown>, actor: string | null = null) => ev('observation', { field, source: actor ? 'user' : 'source_file', ...body }, actor);
+  const applied = ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version });
+  const base = [applied, seen('commitment_amount', { amount_cents: 10000 }), seen('obligation_amount', { amount_cents: 10000 }), seen('paid_amount', { not_shown: true })];
+  const under = (events: DiagnosisInput['events']) => diagnoseCase({ item: at, sheet, events, procedure: PROCEDURES.udou_research, today: '2026-11-02' });
+  const label = PROCEDURES.udou_research.steps.flatMap((s) => s.fields || []).find((f) => f.key === 'delivered_amount')!.label;
+  const d = under(base);
+  assert.ok(missingOf(d).some((s) => s.text === `${label}: could not be read from the sheet.`), texts(missingOf(d)));
+  assert.ok(!missingOf(d).some((s) => s.text.startsWith(`${label}: not shown`)));
+  assert.ok(all(d).some((s) => /Not shown: paid\. Could not be read: delivered\. Subtracted as zero/.test(String(s.detail))), 'the arithmetic says which figure was unread');
+
+  // A figure an import recorded stands, and is not said to come from a cell that does not say it.
+  const fact = (x: CaseDiagnosis) => section(x, 'calculations').find((s) => s.text === 'Delivered: $50.00.');
+  assert.equal(fact(under([...base, seen('delivered_amount', { amount_cents: 5000 })]))?.from, 'Recorded by an import. The Delivered column now holds “12,34”, which could not be read');
+  // One a person recorded is theirs, whatever the sheet holds.
+  assert.match(String(fact(under([...base, seen('delivered_amount', { amount_cents: 5000 }, 'u1')]))?.from), /^Recorded by A former member/);
+});
+
 test('a decided cause and a verified resolution become known facts, with who recorded them', () => {
   const events = [
     ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }, null),

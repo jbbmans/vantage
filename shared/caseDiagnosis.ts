@@ -252,7 +252,8 @@ const LIFECYCLE = [
   { key: 'paid', field: 'paid_amount', label: 'Paid' },
 ] as const;
 type FigureKey = (typeof LIFECYCLE)[number]['key'];
-interface Figure { label: string; cents: number | null; shown: boolean; from: string; evidence: string[] }
+/** `unread` is what the sheet's cell holds when it holds something that is not a figure anyone can read, and nothing better is on the case. */
+interface Figure { label: string; cents: number | null; shown: boolean; unread: string | null; from: string; evidence: string[] }
 
 interface LabelMatch { issue: IssueKey; key: string; label: string; from: string; feeder: 'dts' | 'gcss' | null; basis: Basis }
 
@@ -320,6 +321,19 @@ const isClosed = (input: DiagnosisInput) => input.item.stage === 'resolved' || i
 
 const importedFrom = (input: DiagnosisInput) => (input.item.filename ? `Imported from ${input.item.filename}${input.item.source_row ? `, row ${input.item.source_row}` : ''}` : 'Entered with the document');
 
+/** A sheet's figure as the import reads it. A blank or a dash is no figure; anything else that is not one is kept to be said. */
+function readCell(value: string): { cents: number | null; unread: string | null } {
+  const raw = value.trim();
+  if (!raw || /^[-–\u2014]$/.test(raw)) return { cents: null, unread: null };
+  const parsed = readSheetAmount(raw);
+  return parsed.ok ? { cents: toCents(parsed.amount), unread: null } : { cents: null, unread: raw.slice(0, 40) };
+}
+
+/** What is said of a figure nobody has: the sheet showed none, or it showed something that could not be read. */
+const noFigure = (label: string, unread: string | null, where: 'report' | 'sheet') => (unread
+  ? { text: `${label}: could not be read from the sheet.`, why: `The cell holds “${unread}”, and a figure is never guessed.` }
+  : { text: `${label}: not shown on the ${where}.`, why: 'A dash or a blank is not a zero.' });
+
 function read(input: DiagnosisInput): Reading {
   const events = standing(input.events.map((e, i) => ({ ...e, seq: e.seq ?? i })));
   const applied = input.procedure;
@@ -328,16 +342,18 @@ function read(input: DiagnosisInput): Reading {
   const figures: Reading['figures'] = {};
   for (const f of LIFECYCLE) {
     const e = latestObservation(events, f.field);
+    const cell = sheet.get(f.key);
+    const held = cell ? readCell(cell.value) : null;
     if (e) {
       const shown = !e.body.not_shown && Number.isSafeInteger(e.body.amount_cents);
-      figures[f.key] = { label: f.label, cents: shown ? e.body.amount_cents : null, shown, from: fromOf(input, e), evidence: [e.id] };
+      // A reimported cell that cannot be read leaves the figure an import recorded standing, so that figure is not the cell's.
+      const unread = e.body.source === 'source_file' ? held?.unread ?? null : null;
+      const from = unread ? `Recorded by an import. The ${cell!.column} column now holds “${unread}”, which could not be read` : fromOf(input, e);
+      figures[f.key] = { label: f.label, cents: shown ? e.body.amount_cents : null, shown, unread: shown ? null : unread, from, evidence: [e.id] };
       continue;
     }
-    const cell = sheet.get(f.key);
-    if (!cell) continue;
-    const raw = cell.value.trim();
-    const parsed = raw && !/^[-–\u2014]$/.test(raw) ? readSheetAmount(raw) : null;
-    figures[f.key] = { label: f.label, cents: parsed?.ok ? toCents(parsed.amount) : null, shown: Boolean(parsed?.ok), from: `${importedFrom(input)}, column “${cell.column}”`, evidence: [] };
+    if (!cell || !held) continue;
+    figures[f.key] = { label: f.label, cents: held.cents, shown: held.cents != null, unread: held.unread, from: `${importedFrom(input)}, column “${cell.column}”`, evidence: [] };
   }
 
   const methodEvent = latestObservation(events, 'purchase_method');
@@ -491,7 +507,8 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         const figure = LIFECYCLE.find((f) => f.field === field.key);
         const fromSheet = figure ? r.figures[figure.key] : null;
         if (e?.body.not_shown || (!e && fromSheet && !fromSheet.shown)) {
-          missing.push(unknown(`${field.label}: not shown on the report.`, `A dash or a blank is not a zero. Read it in ${step.help.system || 'the system of record'} and record it.`, { evidence: e ? [e.id] : [] }));
+          const said = noFigure(field.label, fromSheet?.unread ?? null, 'report');
+          missing.push(unknown(said.text, `${said.why} Read it in ${step.help.system || 'the system of record'} and record it.`, { evidence: e ? [e.id] : [] }));
           continue;
         }
         // A mapped text column the import brought in (the error text, the purchase method) is on the case already,
@@ -513,7 +530,9 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   } else {
     for (const f of LIFECYCLE) {
       const fig = r.figures[f.key];
-      if (fig && !fig.shown) missing.push(unknown(`${f.label}: not shown on the sheet.`, 'A dash or a blank is not a zero.'));
+      if (!fig || fig.shown) continue;
+      const said = noFigure(f.label, fig.unread, 'sheet');
+      missing.push(unknown(said.text, said.why));
     }
     if (!r.label) missing.push(unknown('The exact error text from the report.', 'An exact error label narrows the research. Copy it as the report words it.'));
     if (!r.balance) missing.push(unknown('The lifecycle figures: commitment, obligation, delivered and paid.', 'For one document, line and scope.'));
@@ -910,10 +929,13 @@ export function summarize(d: CaseDiagnosis): DiagnosisSummary {
 
 const verified = (events: CaseEvent[], check: string) => latestVerification(events, check)?.body.result === 'verified';
 
-/** The figures a report left blank, which the arithmetic subtracts as zero and nothing else does. */
+/** The figures a report left blank, or gave in a form nobody can read, which the arithmetic subtracts as zero and nothing else does. */
 function notShownNote(r: Reading): string | null {
-  const blank = LIFECYCLE.filter((f) => r.figures[f.key] && !r.figures[f.key]!.shown).map((f) => f.label.toLowerCase());
-  return blank.length ? `Not shown: ${listText(blank)}. Subtracted as zero for the arithmetic only; that is not evidence of zero.` : null;
+  const named = (unread: boolean) => LIFECYCLE.filter((f) => r.figures[f.key] && !r.figures[f.key]!.shown && Boolean(r.figures[f.key]!.unread) === unread).map((f) => f.label.toLowerCase());
+  const blank = named(false);
+  const unread = named(true);
+  if (!blank.length && !unread.length) return null;
+  return [blank.length ? `Not shown: ${listText(blank)}.` : '', unread.length ? `Could not be read: ${listText(unread)}.` : '', 'Subtracted as zero for the arithmetic only; that is not evidence of zero.'].filter(Boolean).join(' ');
 }
 
 /** Whether an external step that watches several actions (correction_posted) was reported for this one. */

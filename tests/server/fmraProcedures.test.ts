@@ -333,7 +333,7 @@ test('the figure columns of a sheet are read as its Amount column is, and a figu
     assert.equal(made.status, 201, JSON.stringify(made.body));
     return made.body.id as string;
   };
-  const plan = (sourceId: string, procedure: string) => ({
+  const plan = (sourceId: string, procedure: string | null) => ({
     source_file_id: sourceId, sheet_name: 'figures.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure,
     mapping: { Document: 'reference', Condition: 'title', Commitment: 'commitment', Obligation: 'obligation', Delivered: 'delivered', Paid: 'paid' },
   });
@@ -358,8 +358,20 @@ test('the figure columns of a sheet are read as its Amount column is, and a figu
   assert.equal(again.body.updated_rows, 1, JSON.stringify(again.body));
   const reread = JSON.parse(again.body.rejections);
   assert.deepEqual(warned(reread), [[2, '12,34', true], [2, '1118.385', true]]);
-  assert.match(reread[1].reason, /more than two decimal places.*Delivered column.*already on the document stays/);
+  assert.match(reread[1].reason, /more than two decimal places.*Delivered column, and one already recorded in the document’s history stays\.$/);
   assert.deepEqual((await figures('delivered_amount')).map((e: any) => [e.body.amount_cents, e.superseded]), [[111_838, false]]);
+
+  // With no procedure nothing is recorded in the history: the document is read from its row, which the reimport replaces.
+  const bare = 'FIG-3,Balance to research,100.00,-,40.00,-';
+  assert.equal((await post(op.token, '/api/work/imports', plan(await upload(sheet(bare)), null))).status, 201);
+  const loose = (await app.call('GET', '/api/work/items?q=FIG-3', { token: op.token })).body.items[0];
+  const says = async () => (await detail(op.token, loose.id)).case.diagnosis.sections.flatMap((s: any) => s.statements.map((x: any) => x.text)) as string[];
+  assert.ok((await says()).includes('Delivered: $40.00.'));
+  assert.equal((await post(op.token, '/api/work/imports', plan(await upload(sheet(bare.replace('40.00', '"4,0"'))), null))).body.updated_rows, 1);
+  const after = await says();
+  assert.ok(!after.some((t) => /^Delivered: \$/.test(t)), 'the figure of the earlier row is gone, and none is guessed');
+  assert.ok(after.some((t) => /^Delivered.*: could not be read from the sheet\.$/.test(t)), after.join('\n'));
+  assert.ok(after.some((t) => /^Paid.*: not shown on the report\.$/.test(t)), 'a dash is still a figure not shown');
 
   // What the preview reads in a row is what the import reads.
   const preview = await post(op.token, '/api/work/imports/preview', plan(await upload(sheet('FIG-2,Line seven,1118.3800000000001,1118.3800000000001,-,-')), 'auto'));

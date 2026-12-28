@@ -329,14 +329,16 @@ const FIGURE_TARGETS = ['commitment', 'obligation', 'delivered', 'paid'] as cons
 const showsNoFigure = (text: string) => !text || /^[-–\u2014]$/.test(text);
 /**
  * What is said beside a row whose lifecycle figure was not read. An import records what a sheet says, and a cell nobody
- * can read says nothing: on a reimport the figure already on the case is not taken off it, and the reason says it stays.
+ * can read says nothing: on a reimport, a figure an earlier import recorded in the case's history is not taken off it, and
+ * the reason says it stays. A case under no procedure has none recorded: it is read from its row, which a reimport replaces,
+ * so its earlier figure goes, and the reason promises nothing about it.
  */
 const figureProblem = (why: FigureProblem, column: string) => `${{
   unreadable: 'Unreadable figure',
   commas: 'The commas in this figure are not thousands separators (as in 1,234.56), so it was not guessed',
   decimals: 'This figure has more than two decimal places, and a dollar figure is never rounded on the way in',
   large: 'This figure is too large to keep to the cent',
-}[why]}. No figure is recorded from the ${column} column, and one already on the document stays.`;
+}[why]}. No figure is recorded from the ${column} column, and one already recorded in the document’s history stays.`;
 const dueDateProblem = (value: string) => (isDayFirstDate(value)
   ? 'This date reads day first. Vantage reads a date of numbers month first (12/30/2026) and does not turn one round. The due date field will be blank.'
   : 'Unreadable due date. The due date field will be blank.');
