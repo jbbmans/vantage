@@ -334,10 +334,12 @@ function inNewestImport(input: DiagnosisInput, e: CaseEvent): boolean {
   });
 }
 
+const EARLIER_SHEET = 'Imported from an earlier sheet';
+
 function fromOf(input: DiagnosisInput, e: CaseEvent): string {
   if (e.body.source === 'source_file') {
     if (inNewestImport(input, e)) return importedFrom(input);
-    return e.body.system === 'Entered with the work' ? 'Entered with the document' : 'Imported from an earlier sheet';
+    return e.body.system === 'Entered with the work' ? 'Entered with the document' : EARLIER_SHEET;
   }
   const who = e.actor_id ? input.people?.[e.actor_id] || 'A former member' : 'Vantage';
   const where = e.body.system ? `, read in ${e.body.system}` : '';
@@ -773,7 +775,9 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
     // Closed without Vantage's resolution step: it came in closed, or was closed some other way. It is not asked to be
     // resolved again, and it is never shown as a verified resolution.
     const closedBy = [...r.events].reverse().find((e) => e.kind === 'stage_changed' && e.body.to === 'resolved');
-    resolution.push(fact('The document is marked resolved.', closedBy ? fromOf(input, closedBy) : `${importedFrom(input)}, which marked it resolved`, { evidence: closedBy ? [closedBy.id] : [] }));
+    // An import never closes a document that was open, so one imported again since was closed by a file before the newest.
+    const cameFrom = r.events.some((e) => e.kind === 'source_revised') ? EARLIER_SHEET : importedFrom(input);
+    resolution.push(fact('The document is marked resolved.', closedBy ? fromOf(input, closedBy) : `${cameFrom}, which marked it resolved`, { evidence: closedBy ? [closedBy.id] : [] }));
     resolution.push(unknown('Whether its resolution was verified.', 'No resolution is recorded in Vantage, so nothing here shows what closed it or how it was checked. Confirm it in the system of record before relying on it.'));
   } else if (input.item.stage !== 'not_applicable') resolution.push(decide('Resolve the document.', 'A person resolves it, on the evidence. Vantage does not resolve a document on its own.'));
   addGuidance(r, 'resolution_criteria', resolution);

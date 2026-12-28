@@ -316,6 +316,9 @@ test('a case marked resolved without a resolution in Vantage is not asked to be 
   assert.ok(resolution.some((s) => s.label === 'unknown' && s.text === 'Whether its resolution was verified.'));
   assert.ok(!resolution.some((s) => s.text === 'The document is resolved.'), 'only a recorded resolution reads as resolved');
   assert.ok(!all(d).some((s) => s.label === 'decision_required' && /^Apply a procedure/.test(s.text)), 'a closed document is not asked to take a procedure it cannot');
+  // Imported again since: the file named is the newest one, which did not close it.
+  const again = diagnoseCase({ ...closed, item: { ...closed.item, filename: 'balances-dec.csv', source_row: 9 }, events: [ev('source_revised', { source_row: 9, changes: [{ field: 'title', label: 'Title', from: 'Open balance', to: 'Open balance, one line' }] }, null)] });
+  assert.equal(section(again, 'resolution_criteria').find((s) => s.text === 'The document is marked resolved.')!.from, 'Imported from an earlier sheet, which marked it resolved');
   // Closed by a stage change rather than the import: who closed it is the source.
   const moved = diagnoseCase({ ...closed, events: [ev('stage_changed', { from: 'researching', to: 'resolved' }, 'u2')], people: { u2: 'SSgt Lead' } });
   assert.match(section(moved, 'resolution_criteria').find((s) => s.text === 'The document is marked resolved.')!.from || '', /Recorded by SSgt Lead/);
