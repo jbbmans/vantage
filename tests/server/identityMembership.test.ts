@@ -204,6 +204,26 @@ test('an invitation is accepted only by the account holding its address, once, a
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'BUDGET'").get(rivera.id), undefined, 'and nothing was half-done');
 });
 
+test('an invitation to a unit archived since it was sent opens no account and is not spent', async () => {
+  assert.equal((await post(op.token, '/api/org/units', { name: 'G8 Fiscal 2', short_name: 'FISCAL2', parent_id: 'G8' })).status, 201);
+  const sent = await post(op.token, '/api/org/units/FISCAL2/invites', { email: 'moss@example.mil' });
+  const link = tokenOf(sent.body.url);
+  const shown = async () => (await app.call('GET', `/api/auth/invite?token=${encodeURIComponent(link)}`)).body;
+  assert.equal((await shown()).unit, 'FISCAL2');
+  assert.equal((await app.call('DELETE', '/api/org/units/FISCAL2', { token: op.token })).status, 200);
+
+  assert.deepEqual(await shown(), { valid: false });
+  const accept = (extra = {}) => app.call('POST', '/api/auth/invite/accept', { body: { token: link, username: 'moss', password: PASSWORD, first_name: 'Moss', last_name: 'Marine', ...extra } });
+  const refused = await accept();
+  assert.deepEqual([refused.status, refused.body.error], [400, 'The unit in that invitation no longer exists. Ask your leader for a new one.']);
+  assert.equal(app.ctx.db.prepare("SELECT 1 FROM users WHERE username = 'moss'").get(), undefined, 'no account that belongs to no unit');
+  assert.equal((app.ctx.db.prepare('SELECT used_at FROM tokens WHERE id = ?').get(sent.body.id) as { used_at: string | null }).used_at, null);
+
+  // An invitation that names no unit never promised one, and still opens an account.
+  app.ctx.db.prepare("UPDATE tokens SET payload = '{}' WHERE id = ?").run(sent.body.id);
+  assert.equal((await accept()).status, 200);
+});
+
 test('an EDIPI proven by the person’s own card is their sign-in key: no Unit Instance moves it, Vantage support corrects it on the record', async () => {
   const link = (token: string, userId: string, edipi: string | null) => post(token, '/api/orgs/G8/personnel/link', { user_id: userId, edipi });
   assert.equal((await link(op.token, g8marine.id, '1112223334')).status, 200);

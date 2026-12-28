@@ -11,7 +11,7 @@ import { secretsOf } from '../lib/keys.ts';
 import { limiters } from '../auth/limiter.ts';
 import { createSession, credentialsChanged, destroySession, invalidateUserSessions, resolveSession, sessionRef, signedInMarker, SESSION_COOKIE, SIGNED_IN_COOKIE, grantSudo } from '../auth/sessions.ts';
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
-import { issueToken, consumeToken, peekToken, revokeTokens } from '../auth/tokens.ts';
+import { issueToken, consumeToken, peekToken, revokeTokens, type TokenRow } from '../auth/tokens.ts';
 import { matchTotp } from '../auth/totp.ts';
 import { presentedCertificate, forgedCertificateHeader, resolveAccount, CacError } from '../auth/cac.ts';
 import { assertPasskeysUsedHere, authenticationOptions, completeAuthentication } from '../auth/passkeys.ts';
@@ -519,10 +519,16 @@ authRouter.post('/reset', wrap(async (req, res) => {
   return finishSignIn(req, res, row, 'password', 'password_reset_login');
 }));
 
+const UNIT_GONE = 'The unit in that invitation no longer exists. Ask your leader for a new one.';
+
+/** Does the invitation name a unit that has been archived since it was sent? One that names no unit promises none. */
+const unitGone = (ctx: AppContext, pending: TokenRow) =>
+  Boolean(pending.payload.unit_id) && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(String(pending.payload.unit_id));
+
 authRouter.get('/invite', wrap((req, res) => {
   const ctx = req.ctx;
   const pending = peekToken(ctx, 'invite', String(req.query.token || ''));
-  if (!pending) return res.json({ valid: false } satisfies InviteStatus);
+  if (!pending || unitGone(ctx, pending)) return res.json({ valid: false } satisfies InviteStatus);
   const unit = pending.payload.unit_id ? (ctx.db.prepare('SELECT name, short_name FROM units WHERE id = ?').get(String(pending.payload.unit_id)) as { name: string; short_name: string | null } | undefined) : undefined;
   const inviter = pending.created_by ? (ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(pending.created_by) as { first_name: string; last_name: string } | undefined) : undefined;
   // An invitation's payload is the one POST /org/units/:unitId/invites wrote.
@@ -544,6 +550,8 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
     if (pending.user_id || (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email))) {
       throw conflict('You already have a Vantage account. Sign in to it and accept the invitation there, so your record and history stay in one account.', 'account_exists');
     }
+    // Said to someone new as it is to someone with an account: the account opened here would belong to no unit.
+    if (unitGone(ctx, pending)) throw badRequest(UNIT_GONE);
     // An invitation link sent to no address takes the address its holder gives, which no other account may have.
     if (!pending.email && body.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(body.email)) {
       throw badRequest('That username or email is already in use.', { fieldErrors: { email: 'Unavailable.' } });
@@ -602,7 +610,7 @@ authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   }
   const unitId = pending.payload.unit_id ? String(pending.payload.unit_id) : null;
   const unit = unitId ? ctx.db.prepare('SELECT id, name, short_name FROM units WHERE id = ? AND active = 1').get(unitId) as { id: string; name: string; short_name: string | null } | undefined : undefined;
-  if (!unit) throw badRequest('The unit in that invitation no longer exists. Ask your leader for a new one.');
+  if (!unit) throw badRequest(UNIT_GONE);
   if (ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(req.user.id, unit.id)) throw conflict(`You already belong to ${unit.short_name || unit.name}.`, 'already_member');
   const role = pending.payload.role_id ? ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ? AND unit_id = ?').get(String(pending.payload.role_id), unit.id) as { id: string; name: string; permissions: number } | undefined : undefined;
   // An invitation you sent cannot be your own way into a role that reads records, as with your own join code.
