@@ -102,28 +102,35 @@ export function useLoginState(owners: boolean) {
     return () => window.clearInterval(timer);
   }, [reloadStatus]);
 
-  useEffect(() => {
+  // The server says of a spent link that it is spent. No answer says nothing about the link, so the page says that it
+  // could not be checked, offers to look again, and leaves the form open: the server decides when it is sent.
+  const [linkError, setLinkError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const checkLink = useCallback((asked = false) => {
     const token = params.get('token') || '';
-    if (mode === 'reset' && token) api.resetStatus(token).then(setTokenInfo).catch(() => setTokenInfo({ valid: false }));
-    if (mode === 'invite' && token) {
-      api.inviteStatus(token).then((info) => {
-        setTokenInfo(info);
-        if (info.valid) {
-          setForm((current) => ({
-            ...current,
-            first_name: info.suggested.first_name || '',
-            last_name: info.suggested.last_name || '',
-            rank_id: info.suggested.rank_id || '',
-            email: info.email || '',
-          }));
-        }
-      }).catch(() => setTokenInfo({ valid: false }));
-    }
+    if (!token || (mode !== 'reset' && mode !== 'invite')) return;
+    setChecking(true);
+    const looked = mode === 'reset' ? api.resetStatus(token).then(setTokenInfo) : api.inviteStatus(token).then((info) => {
+      setTokenInfo(info);
+      // What was typed while the link could not be checked stands. An address the invitation sets is the invitation's.
+      if (info.valid) {
+        setForm((current) => ({
+          ...current,
+          first_name: current.first_name || info.suggested.first_name || '',
+          last_name: current.last_name || info.suggested.last_name || '',
+          rank_id: current.rank_id || info.suggested.rank_id || '',
+          email: info.email || current.email,
+        }));
+      }
+    });
+    // The control that asked again goes with the notice, so focus moves as it does for another step.
+    looked.then(() => { setLinkError(''); if (asked) setMoved({ to: mode }); }, (e) => setLinkError(api.errorText(e))).finally(() => setChecking(false));
   }, [mode, params]);
+  useEffect(() => { checkLink(); }, [checkLink]);
 
   return {
     qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, goTo, heading, securityReport, busy, setBusy, error, setError,
-    fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, agree,
+    fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, linkError, checking, checkLink, theme, setTheme, consented, agree,
     gated, set, notices, noticesAt,
   };
 }

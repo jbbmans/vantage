@@ -22,7 +22,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const loginState = useLoginState(owners);
   const {
     ranks, status, keepStatus, statusError, setStatusError, mode, goTo, heading: headingRef, securityReport, busy, error, setError, fieldErrors, card, showPassword, setShowPassword,
-    form, setForm, tokenInfo, theme, agree, gated, set, notices, noticesAt,
+    form, setForm, tokenInfo, linkError, checking, checkLink, theme, agree, gated, set, notices, noticesAt,
   } = loginState;
   const {
     noPassword, submitLogin, submitMfa, submitSetup, submitRegister, submitForgot, submitHelp, submitReset, submitInvite, cac, organization, passkey, toggleTheme,
@@ -109,6 +109,13 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             )}
             {api.signOutPending() && <div role="status" className="auth-notice warn compact">You are signed out on this device. Vantage could not reach the server to end your session there. It ends it as soon as the connection returns, and the session ends on its own once idle.</div>}
             {error && <div role="alert" className="auth-notice error compact">{error}</div>}
+
+            {!gated && linkError && (mode === 'invite' || (mode === 'reset' && !noPassword)) && (
+              <div role="alert" className="auth-notice error">
+                <WifiOff /><span>This link could not be checked. {linkError}</span>
+                <Button size="xs" loading={checking} onClick={() => checkLink(true)}>Retry</Button>
+              </div>
+            )}
 
             {gated && <ConsentForm status={status} agree={agree} />}
 

@@ -5,6 +5,8 @@ import { UserCheck } from 'lucide-react';
 import { Button, EmptyState, PageHeader, Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { QueryFailure } from '@/components/QueryFailure';
+import { readFailed } from '@/lib/loadState';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 
@@ -16,7 +18,8 @@ import * as api from '@/lib/api';
 export default function AcceptInvitation() {
   const token = useMemo(() => new URLSearchParams(window.location.search).get('token') || '', []);
   const { data: identity } = useIdentity();
-  const { data: invite, isLoading } = useQuery({ queryKey: ['invite', token], queryFn: () => api.inviteStatus(token), enabled: Boolean(token), retry: false });
+  const read = useQuery({ queryKey: ['invite', token], queryFn: () => api.inviteStatus(token), enabled: Boolean(token), retry: false });
+  const invite = read.data;
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
@@ -34,7 +37,9 @@ export default function AcceptInvitation() {
   };
 
   if (!token) return <div className="card"><EmptyState title="No invitation here" description="Open the link from your invitation email again." /></div>;
-  if (isLoading || !identity) return <div className="card space-y-3"><Skeleton className="h-6 w-1/2" /><Skeleton className="h-4 w-3/4" /></div>;
+  if (read.isLoading || !identity) return <div className="card space-y-3"><Skeleton className="h-6 w-1/2" /><Skeleton className="h-4 w-3/4" /></div>;
+  // The server says of a spent invitation that it is spent. No answer says nothing about it.
+  if (readFailed(read)) return <QueryFailure error={read.error} what="Your invitation" onRetry={() => read.refetch()} />;
   if (!invite?.valid) return <div className="card"><EmptyState title="This invitation cannot be used" description="It is invalid, has expired, or was already accepted. Ask your leader for a new one." /></div>;
 
   const self = identity.user;
