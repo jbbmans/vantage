@@ -488,14 +488,20 @@ authRouter.post('/reset', wrap(async (req, res) => {
   // replaced while it was made sets nothing.
   if (!peekToken(ctx, 'reset', token)?.user_id) throw invalid();
   const hash = await hashForLink('reset', token, password, invalid);
-  const pending = consumeToken(ctx, 'reset', token);
-  if (!pending?.user_id) throw invalid();
-  ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, now(), pending.user_id);
-  // A reset link proves the mailbox, so it is also the way out of a lock somebody else's guesses put on the account.
-  clearFailures(ctx, pending.user_id);
-  invalidateUserSessions(ctx, pending.user_id);
-  audit(ctx, { actor_id: pending.user_id, action: 'password_reset', subject_id: pending.user_id, ip });
-  const row = ctx.db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(pending.user_id) as UserRow | undefined;
+  // The spent link, the new password, the ended sessions and the audit entry are kept together or not at all: this
+  // handler waited for the hash, so no transaction stands around it.
+  const userId = ctx.db.transaction((): string => {
+    const pending = consumeToken(ctx, 'reset', token);
+    if (!pending?.user_id) throw invalid();
+    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, now(), pending.user_id);
+    invalidateUserSessions(ctx, pending.user_id);
+    audit(ctx, { actor_id: pending.user_id, action: 'password_reset', subject_id: pending.user_id, ip });
+    // A reset link proves the mailbox, so it is also the way out of a lock somebody else's guesses put on the account.
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, pending.user_id);
+    return pending.user_id;
+  }).immediate();
+  const row = ctx.db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(userId) as UserRow | undefined;
   if (!row) throw badRequest('That account is not active.');
   if (row.totp_enabled) {
     const { token: challenge } = issueToken(ctx, 'login_mfa', { userId: row.id, ttlMinutes: 5, payload: { ip, epoch: row.auth_epoch } });

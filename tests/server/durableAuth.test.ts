@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startApp } from './helpers.ts';
+import { startApp, PASSWORD } from './helpers.ts';
 import { authenticationOptions, completeAuthentication, MAX_CHALLENGES, passkeyChallengeCount, registrationOptions } from '../../server/auth/passkeys.ts';
-import { issueToken, consumeToken } from '../../server/auth/tokens.ts';
+import { issueToken, consumeToken, peekToken } from '../../server/auth/tokens.ts';
 import { sha256 } from '../../server/lib/crypto.ts';
 import { exportInstance } from '../../server/services/exports.ts';
 import { pruneSessions } from '../../server/auth/sessions.ts';
@@ -154,6 +154,31 @@ test('single-use links cannot be consumed twice, accept only their purpose and r
     assert.equal(consumeToken(app.ctx, 'reset', issued.token), null);
     const expired = issueToken(app.ctx, 'reset', { userId: op.id, ttlMinutes: -1 });
     assert.equal(consumeToken(app.ctx, 'reset', expired.token), null);
+  } finally { await app.close(); }
+});
+
+test('a password reset is kept whole or not at all: one whose audit entry cannot be written changes nothing', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const { token } = issueToken(app.ctx, 'reset', { userId: op.id, email: 'bolger@example.mil', ttlMinutes: 30 });
+    const epoch = () => (app.ctx.db.prepare('SELECT auth_epoch AS n FROM users WHERE id = ?').get(op.id) as { n: number }).n;
+    const before = epoch();
+    const password = 'a-new-strong-passphrase-77';
+    const reset = () => app.call('POST', '/api/auth/reset', { body: { token, password } });
+    app.ctx.db.exec("CREATE TEMP TRIGGER refuse_reset BEFORE INSERT ON audit_log WHEN NEW.action = 'password_reset' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    assert.equal((await reset()).status, 500);
+    assert.equal((await app.login('bolger', PASSWORD)).status, 200, 'the earlier password still signs in');
+    assert.equal((await app.call('GET', '/api/me', { token: op.token })).status, 200, 'the earlier session stands');
+    assert.equal(epoch(), before);
+    assert.ok(peekToken(app.ctx, 'reset', token), 'the link is not spent');
+
+    app.ctx.db.exec('DROP TRIGGER refuse_reset');
+    assert.equal((await reset()).status, 200);
+    assert.equal((await app.call('GET', '/api/me', { token: op.token })).status, 401, 'and the reset that is kept ends the earlier session');
+    assert.equal((await app.login('bolger', PASSWORD)).status, 401);
+    assert.equal((await app.login('bolger', password)).status, 200);
+    assert.equal((await reset()).status, 400, 'the link works once');
   } finally { await app.close(); }
 });
 
