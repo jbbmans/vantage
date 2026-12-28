@@ -47,6 +47,50 @@ test('claiming shows up in assigned work immediately and earns no contribution c
   assert.ok(summary.body.definitions.documents_researched);
 });
 
+test('assigned work and the Record summary run the same statements for five documents held as for forty', async () => {
+  await app.register('delacruz');
+  const db = app.ctx.db;
+  const holder = (db.prepare("SELECT id FROM users WHERE username = 'delacruz'").get() as { id: string }).id;
+  await enroll(app, op.token, 'G8', holder);
+  const token = (await app.login('delacruz')).body.token as string;
+  const held: string[] = [];
+  const hold = async (count: number) => {
+    while (held.length < count) {
+      const id = await item(`SYN-A-${held.length}`);
+      assert.equal((await post(token, `/api/work/items/${id}/claim`)).status, 200);
+      // Every third is a step further along, so a reading that mixed up whose entries are whose would show.
+      if (held.length % 3 === 0) {
+        assert.equal((await post(token, `/api/work/items/${id}/entries`, { kind: 'observation', field: 'document_number', value_text: `SYN-A-${held.length}` })).status, 201);
+        assert.equal((await post(token, `/api/work/items/${id}/entries`, { kind: 'observation', field: 'umt_amount', amount: '100' })).status, 201);
+      }
+      held.push(id);
+    }
+  };
+  const prepare = db.prepare;
+  const count = async (path: string) => {
+    await get(token, path);
+    let n = 0;
+    db.prepare = ((sql: string) => { n += 1; return prepare.call(db, sql); }) as typeof db.prepare;
+    try {
+      const res = await get(token, path);
+      assert.equal(res.status, 200);
+      return { n, body: res.body };
+    } finally { db.prepare = prepare; }
+  };
+  await hold(5);
+  const few = [await count('/api/record/assigned'), await count('/api/record/summary')];
+  await hold(40);
+  const many = [await count('/api/record/assigned'), await count('/api/record/summary')];
+  assert.deepEqual([few[0].body.length, many[0].body.length, many[1].body.assigned.total], [5, 40, 40]);
+  assert.equal(new Set(many[0].body.map((a: any) => a.next_step?.key)).size, 2, 'documents at two different steps');
+  for (const id of held.slice(0, 6)) {
+    const page = (await get(token, `/api/work/items/${id}`)).body;
+    assert.equal(many[0].body.find((a: any) => a.id === id).next_step.key, page.case.progress.next, 'the next step the document itself shows');
+  }
+  assert.equal(many[0].n, few[0].n, `forty documents read ${many[0].n} statements, five read ${few[0].n}`);
+  assert.equal(many[1].n, few[1].n, `the summary over forty read ${many[1].n} statements, over five ${few[1].n}`);
+});
+
 test('one document is one document, however many entries and stage changes it has', async () => {
   const id = await item('SYN-R-2');
   await post(avery.token, `/api/work/items/${id}/claim`);

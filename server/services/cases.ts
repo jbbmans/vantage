@@ -67,6 +67,17 @@ export function eventsFor(ctx: AppContext, itemId: string): EventRow[] {
   return ctx.db.prepare('SELECT * FROM work_events WHERE work_item_id = ? ORDER BY created_at, rowid').all(itemId) as EventRow[];
 }
 
+/** What eventsFor gives for each document of a list, in one statement however long the list; one with no entries is not in it. */
+export function eventsForEach(ctx: AppContext, itemIds: string[]): Map<string, EventRow[]> {
+  const byItem = new Map<string, EventRow[]>();
+  if (!itemIds.length) return byItem;
+  const all = ctx.db.prepare(
+    'SELECT * FROM work_events WHERE work_item_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid'
+  ).all(JSON.stringify(itemIds)) as EventRow[];
+  for (const e of all) { const list = byItem.get(e.work_item_id); if (list) list.push(e); else byItem.set(e.work_item_id, [e]); }
+  return byItem;
+}
+
 export const stageOf = (row: Pick<WorkItemRow, 'state'> & { stage?: string | null }): Stage =>
   (row.stage as Stage) || STATE_TO_STAGE[row.state] || 'not_started';
 

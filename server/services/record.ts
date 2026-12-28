@@ -13,7 +13,7 @@ import { capitalize } from '../../shared/metrics.ts';
 import { CONTRIBUTION_DEFINITIONS, WORKLOAD_LIMITATIONS } from '../../shared/record.ts';
 import { draftUpdateSchema } from '../../shared/recordSchemas.ts';
 import { parse } from '../lib/http.ts';
-import { eventsFor, caseEventsOf, stageOf, procedureOf } from './cases.ts';
+import { eventsFor, eventsForEach, caseEventsOf, stageOf, procedureOf, type EventRow } from './cases.ts';
 import { readable, type WorkItemRow } from './work.ts';
 import { zonedDay, zonedDayBounds, zonedDateOf } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
@@ -127,23 +127,31 @@ export function caseworkFor(ctx: AppContext, userId: string, w: Window, unitId: 
 
 type ItemRow = WorkItemRow & { project_name?: string | null };
 
-export function assignedWork(ctx: AppContext, user: SessionUser): AssignedItem[] {
-  const rows = ctx.db.prepare(
+/** The open documents a person holds, soonest due first. */
+function heldBy(ctx: AppContext, user: SessionUser): ItemRow[] {
+  return ctx.db.prepare(
     `SELECT w.*, p.name AS project_name FROM work_items w LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
       WHERE w.claimed_by = ? AND w.deleted_at IS NULL AND COALESCE(w.stage, '') NOT IN ${OPEN} AND w.state NOT IN ${OPEN}
         -- A shared row counts as held only while its holder is still in the unit.
         AND (w.visibility <> 'unit' OR w.unit_id IS NULL OR EXISTS (SELECT 1 FROM unit_members m WHERE m.user_id = w.claimed_by AND m.unit_id = w.unit_id))
       ORDER BY (w.due_date IS NULL), w.due_date, w.claimed_at`
   ).all(user.id) as ItemRow[];
-  return rows.map((row) => summarizeItem(ctx, row));
 }
 
-export function summarizeItem(ctx: AppContext, row: ItemRow): AssignedItem {
+export const assignedWork = (ctx: AppContext, user: SessionUser): AssignedItem[] => summarizeItems(ctx, heldBy(ctx, user));
+
+/** Each document with the step it waits on. The entries behind the steps are read once for the whole list. */
+function summarizeItems(ctx: AppContext, rows: ItemRow[]): AssignedItem[] {
+  const events = eventsForEach(ctx, rows.filter((row) => procedureOf(row).procedure).map((row) => row.id));
+  return rows.map((row) => summarizeItem(row, events.get(row.id) ?? []));
+}
+
+function summarizeItem(row: ItemRow, events: EventRow[]): AssignedItem {
   const stage = stageOf(row);
   const procedure = procedureOf(row).procedure;
   let nextStep: { key: string; title: string; status: string; note: string | null } | null = null;
   if (procedure) {
-    const prog = progress(procedure, caseEventsOf(eventsFor(ctx, row.id)), { reference: row.reference, stage });
+    const prog = progress(procedure, caseEventsOf(events), { reference: row.reference, stage });
     const step = prog.steps.find((s) => s.key === prog.next);
     const def = procedure.steps.find((s) => s.key === prog.next);
     if (step && def) nextStep = { key: def.key, title: def.title, status: step.status, note: step.note };
@@ -160,7 +168,7 @@ export function summarizeItem(ctx: AppContext, row: ItemRow): AssignedItem {
 }
 
 export function recordSummary(ctx: AppContext, user: SessionUser, w: RecordWindow): RecordSummary {
-  const assigned = assignedWork(ctx, user);
+  const assigned = heldBy(ctx, user).map(stageOf);
   const personal = (table: string, col: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND ${col} BETWEEN ? AND ?`).get(user.id, w.from, w.to) as { n: number }).n;
   // Every draft of theirs, wherever it is kept (ADR-0030): the Drafts page lists the same.
   const drafts = draftCount(ctx, user.id);
@@ -168,8 +176,8 @@ export function recordSummary(ctx: AppContext, user: SessionUser, w: RecordWindo
     window: w,
     assigned: {
       total: assigned.length,
-      waiting: assigned.filter((a) => a.stage === 'waiting').length,
-      blocked: assigned.filter((a) => a.stage === 'blocked').length,
+      waiting: assigned.filter((stage) => stage === 'waiting').length,
+      blocked: assigned.filter((stage) => stage === 'blocked').length,
     },
     contributions: contributionCounts(ctx, user.id, w),
     personal: {
@@ -300,12 +308,12 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
 
   // The counts reach the units beneath; a shared document opens only to a member of its unit. Each row listed says which it
   // is, by the rule the document's own page asks, so no row links to a page that turns its reader away.
-  const listed = (i: ItemRow): AssignedItem => ({ ...summarizeItem(ctx, i), open: readable(scope, user, i) });
-  const unassigned = open.filter((i) => !i.claimed_by)
+  const listed = (rows: ItemRow[]): AssignedItem[] => summarizeItems(ctx, rows).map((item, n) => ({ ...item, open: readable(scope, user, rows[n]) }));
+  const unassigned = listed(open.filter((i) => !i.claimed_by)
     .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'))
-    .slice(0, 12).map(listed);
-  const attention = open.filter((i) => stageOf(i) === 'blocked' || (i.due_date && i.due_date < today) || stageOf(i) === 'verification_required')
-    .slice(0, 12).map(listed);
+    .slice(0, 12));
+  const attention = listed(open.filter((i) => stageOf(i) === 'blocked' || (i.due_date && i.due_date < today) || stageOf(i) === 'verification_required')
+    .slice(0, 12));
 
   let members: WorkloadMember[] = [];
   if (includeMembers) {
@@ -313,15 +321,15 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
     const detailUnits = unitIds.filter((u) => reach.detailIn.has(u));
     const detailSet = new Set(detailUnits);
     const people = membersAcross(ctx, detailUnits);
-    const heldBy = new Map<string, ItemRow[]>();
+    const byHolder = new Map<string, ItemRow[]>();
     for (const i of open) {
       if (!i.claimed_by || i.unit_id == null || !detailSet.has(i.unit_id)) continue;
-      const list = heldBy.get(i.claimed_by);
-      if (list) list.push(i); else heldBy.set(i.claimed_by, [i]);
+      const list = byHolder.get(i.claimed_by);
+      if (list) list.push(i); else byHolder.set(i.claimed_by, [i]);
     }
     const recorded = contributionCountsEach(ctx, people.map((m) => m.id), w, detailUnits);
     members = people.map((m) => {
-      const held = heldBy.get(m.id) ?? [];
+      const held = byHolder.get(m.id) ?? [];
       return {
         id: m.id, name: `${m.first_name} ${m.last_name}`, rank_abbr: m.rank_abbr, billet: m.billet, team: unitIds.length > 1 ? m.team : null,
         assigned: held.length,

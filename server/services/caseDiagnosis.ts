@@ -19,7 +19,7 @@ import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parseJson } from '../lib/json.ts';
 import { sameReport } from './intake.ts';
-import { caseEventsOf, eventsFor, procedureOf, stageOf, type EventRow } from './cases.ts';
+import { caseEventsOf, eventsFor, eventsForEach, procedureOf, stageOf, type EventRow } from './cases.ts';
 import type { WorkItemRow } from './work.ts';
 import { guidanceForCase } from './caseGuidance.ts';
 import { feedbackSignals } from './diagnosisFeedback.ts';
@@ -143,11 +143,7 @@ function prefetch(ctx: AppContext, rows: WorkItemRow[]) {
  */
 export function summariesFor(ctx: AppContext, user: SessionUser, rows: WorkItemRow[]): Record<string, DiagnosisSummary> {
   if (!rows.length) return {};
-  const all = ctx.db.prepare(
-    'SELECT * FROM work_events WHERE work_item_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid'
-  ).all(JSON.stringify(rows.map((r) => r.id))) as EventRow[];
-  const byItem = new Map<string, EventRow[]>();
-  for (const e of all) { const list = byItem.get(e.work_item_id); if (list) list.push(e); else byItem.set(e.work_item_id, [e]); }
+  const byItem = eventsForEach(ctx, rows.map((r) => r.id));
   const { files, mappings } = prefetch(ctx, rows);
   const today = zonedDay(zoneOf(ctx, user));
   const out: Record<string, DiagnosisSummary> = {};
