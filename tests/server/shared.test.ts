@@ -377,6 +377,22 @@ test('quick log does not read "14 Marines" as a March date', async () => {
   assert.equal(dated.date.getDate(), 12);
 });
 
+test('Log activity keeps a battalion written 3/5 in the title, and still reads a month and day as a date', () => {
+  const now = new Date(2026, 11, 28, 9);
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const read = (text: string) => { const p = Q.parseQuickLog(text, now); return [p.title, ymd(p.date)]; };
+  for (const said of ['Processed 14 MIPRs for 3/5', 'Trained with 1/6', 'Fixed the DTS accounts at 2/7', 'Delivered 9 radios to 3/5, 1/6 and 2/7']) assert.deepEqual(read(said), [said, '2026-12-28']);
+  const p = Q.parseQuickLog('Processed 14 MIPRs for 3/5 Marines', now);
+  assert.deepEqual(p.quantities, [{ value: 14, unit: 'MIPRs' }], 'its number is not a count');
+  assert.ok(!p.inferred.some((chip) => chip.startsWith('date:')));
+  // The date is the next pair, where the sentence has one.
+  assert.deepEqual(read('Processed 14 MIPRs for 3/5 on 12/1'), ['Processed 14 MIPRs for 3/5', '2026-12-01']);
+  for (const said of ['Processed 14 MIPRs on 3/5', 'Reconciled 14 ULOs 3/5', 'Worked 14 ULOs from 3/5 to 3/9', 'Worked the watch bill for 3/5 to 3/9', 'Ran the report for 3/5/26', 'Ran the report for 03/05']) assert.equal(read(said)[1], '2026-03-05', said);
+  // No battalion is a 9/30 or a 3/31: a report for the end of a month keeps its date.
+  assert.equal(read('Ran the report for 9/30')[1], '2026-09-30');
+  assert.equal(read('Ran the report for 3/31')[1], '2026-03-31');
+});
+
 test('zonedNow reports the wall clock of the configured timezone', async () => {
   const { zonedNow } = await import('../../server/lib/clock.ts');
   const at = new Date('2026-10-01T02:30:00Z');

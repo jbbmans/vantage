@@ -49,7 +49,31 @@ function bareYear(rest: string, now: Date): { year: string; text: string } | nul
   return year <= now.getFullYear() && year >= now.getFullYear() - 3 ? { year: found[2], text: found[1] } : null;
 }
 
-function parseWhen(text: string, now: Date): { date: Date; matched: string | null } {
+/** "3/5", "3/5/26". "3/4 of the backlog" is a fraction. */
+const SLASH_PAIR = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b(?!\s+of\b)/g;
+/** A battalion as Marines write one: 1st to 4th Battalion of a regiment, none of which is numbered above 25. */
+const BATTALION = /^[1-4]\/(?:[1-9]|1\d|2[0-5])$/;
+
+/**
+ * The battalions a sentence names, "for 3/5" or "with 1/6 and 2/7", each of which would otherwise read as a month and
+ * day. Only the word before one tells the two apart, so a pair counts after for, with, at or to, or next in a list that
+ * began with one. The start of a period ("for 3/5 to 3/9") is a date.
+ */
+function battalions(text: string): RegExpExecArray[] {
+  const found: RegExpExecArray[] = [];
+  let end: number | null = null;
+  for (const pair of text.matchAll(SLASH_PAIR)) {
+    const after = pair.index + pair[0].length;
+    const led: boolean = /\b(?:for|with|at|to)\s+$/i.test(text.slice(Math.max(0, pair.index - 12), pair.index))
+      || (end != null && /^\s*(?:,|&|,?\s*(?:and|or)\b)\s*$/i.test(text.slice(end, pair.index)));
+    const period = /^\s*(?:to|through|thru|until|[-–\u2014])\s*\d{1,2}\/\d/i.test(text.slice(after, after + 20));
+    end = led && !period && BATTALION.test(pair[0]) ? after : null;
+    if (end != null) found.push(pair);
+  }
+  return found;
+}
+
+function parseWhen(text: string, now: Date, units: RegExpExecArray[]): { date: Date; matched: string | null } {
   const lower = text.toLowerCase();
   if (/\byesterday\b/.test(lower)) return { date: startOfDay(subDays(now, 1)), matched: 'yesterday' };
   if (/\btoday\b/.test(lower)) return { date: startOfDay(now), matched: 'today' };
@@ -66,8 +90,8 @@ function parseWhen(text: string, now: Date): { date: Date; matched: string | nul
   const word = mdy && /^(?:march|may)$/.test(mdy[1]);
   const mdyDate = mdy && !word && dayMonth(mdy[2], mdy[1], mdy[3], mdy[4], now);
   if (mdy && mdyDate) return { date: mdyDate, matched: mdy[0] };
-  // "3/4 of the backlog" is a fraction.
-  const slash = text.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b(?!\s+of\b)/);
+  const named = new Set(units.map((u) => u.index));
+  const slash = [...text.matchAll(SLASH_PAIR)].find((pair) => !named.has(pair.index));
   if (slash) {
     const y = slash[3] ? (slash[3].length === 2 ? 2000 + +slash[3] : +slash[3]) : now.getFullYear();
     const [month, day] = [+slash[1], +slash[2]];
@@ -122,13 +146,15 @@ export function parseQuickLog(text = '', now = new Date()): ParsedQuickLog {
   else if (/review|validat|audit/.test(lower)) dollar_type = 'reviewed';
   if (dollar_amount) inferred.push(`type: ${dollar_type}`);
 
-  const when = parseWhen(raw, now);
+  const units = battalions(raw);
+  const when = parseWhen(raw, now, units);
   if (when.matched) inferred.push(`date: ${when.matched}`);
 
-  // Blank the dollar figures in one pass; a replace per figure is quadratic on a pasted ledger.
+  // Blank the dollar figures in one pass; a replace per figure is quadratic on a pasted ledger. A battalion goes with
+  // them: "for 3/5 Marines" is not five Marines.
   let scan = '';
   let at = 0;
-  for (const dm of dollarMatches) { scan += raw.slice(at, dm.index) + ' '.repeat(dm[0].length); at = dm.index + dm[0].length; }
+  for (const dm of [...dollarMatches, ...units].sort((a, b) => a.index - b.index)) { scan += raw.slice(at, dm.index) + ' '.repeat(dm[0].length); at = dm.index + dm[0].length; }
   scan += raw.slice(at);
   if (when.matched) scan = scan.replace(new RegExp(escapeRe(when.matched), 'i'), (s) => ' '.repeat(s.length));
   // "3 of 5 NULOs", "2 out of the 9 claims": the first figure is what was done, the second out of how many.
