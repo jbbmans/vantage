@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CalendarClock, Save, Shield, UserPlus } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, NumberInput, Select, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, EmptyState, Field, Input, NumberInput, Select, Textarea, useRefusal } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
@@ -8,6 +8,7 @@ import { localTomorrow } from '@/lib/calendar';
 import { endOfDay, personName } from '@/lib/tenancy';
 import { cn } from '@/lib/utils';
 import { PERMISSIONS, PERMISSION_LIST, RECORD_READING_BITS, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../../shared/permissions';
+import { typedNumber } from '../../../shared/typedNumber';
 import type { Role } from '../../../shared/types';
 import type { UnitRoleHolder } from '../../../shared/api/orgs';
 
@@ -18,7 +19,17 @@ export type ShownRole = Role & { editable: boolean; holders?: RoleHolder[] };
 /** A member of the unit who may be granted one of its roles. */
 export interface RoleCandidate { id: string; username?: string; first_name: string; last_name: string; rank_abbr?: string | null }
 
-type RoleDraft = { id?: string; key?: string | null; is_default?: number; name: string; description: string; color: string; position: number; permissions: number };
+type RoleDraft = { id?: string; key?: string | null; is_default?: number; name: string; description: string; color: string; position: string; permissions: number; positionError?: string; folded?: boolean };
+/**
+ * A role's position as typed. One that cannot be read is said at the field and never saved as 0, which is a position of
+ * its own: the bottom of the order, where the role stops reaching the units beneath.
+ */
+function readPosition(typed: string): { value: number } | { error: string } {
+  const read = typedNumber(typed);
+  if (!read.ok) return { error: read.error };
+  if (read.value == null) return { error: 'Required.' };
+  return Number.isInteger(read.value) && read.value >= 0 && read.value <= 99 ? { value: read.value } : { error: 'Position must be a whole number from 0 to 99.' };
+}
 const COLOR = '#6b7a8f';
 const fixed = (r: { is_default?: number; key?: string | null }) => Boolean(r.is_default) || r.key === 'unit-leader';
 
@@ -48,6 +59,8 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
 }) {
   const toast = useToast();
   const [editing, setEditing] = useState<RoleDraft | null>(null);
+  const form = useRef<HTMLDivElement | null>(null);
+  const refuse = useRefusal(form, toast.error);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<ShownRole | null>(null);
   const [granting, setGranting] = useState<{ role: ShownRole; userId: string; until: string } | null>(null);
@@ -63,15 +76,18 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   };
   const save = async () => {
     if (!editing) return;
-    const body = { unit_id: unitId, name: editing.name, description: editing.description || null, color: editing.color || null, position: Number(editing.position) || 0, permissions: editing.permissions };
+    const at = readPosition(editing.position);
+    // The fold opens on a position that is refused, so the field and what is wrong with it are seen.
+    if ('error' in at) { setEditing({ ...editing, positionError: at.error, folded: false }); refuse(at.error); return; }
+    const body = { unit_id: unitId, name: editing.name, description: editing.description || null, color: editing.color || null, position: at.value, permissions: editing.permissions };
     const r = await act('Role saved.', () => (editing.id ? api.updateRole(editing.id, body) : api.createRole(body)));
     if (!r) return;
     if ('sessionsRevoked' in r && r.sessionsRevoked) toast.info(`${r.sessionsRevoked} session${r.sessionsRevoked === 1 ? '' : 's'} signed out so the change applies.`);
     setEditing(null);
   };
   const toggle = (bit: number) => setEditing((e) => (e ? { ...e, permissions: e.permissions & bit ? e.permissions & ~bit : e.permissions | bit } : e));
-  const fresh = (): RoleDraft => ({ name: '', description: '', color: COLOR, position: position == null ? 20 : Math.max(0, position - 10), permissions: ROLE_TEMPLATE[1].permissions });
-  const draftOf = (r: ShownRole): RoleDraft => ({ id: r.id, key: r.key, is_default: r.is_default, name: r.name, description: r.description || '', color: r.color || COLOR, position: r.position, permissions: r.permissions });
+  const fresh = (): RoleDraft => ({ name: '', description: '', color: COLOR, position: String(position == null ? 20 : Math.max(0, position - 10)), permissions: ROLE_TEMPLATE[1].permissions });
+  const draftOf = (r: ShownRole): RoleDraft => ({ id: r.id, key: r.key, is_default: r.is_default, name: r.name, description: r.description || '', color: r.color || COLOR, position: String(r.position), permissions: r.permissions });
   // What the role being edited names now, as saved: a permission a role must name is settled when the role is made.
   const saved = editing?.id ? shown.find((r) => r.id === editing.id)?.permissions ?? null : null;
 
@@ -119,14 +135,14 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} title={editing?.id ? `Edit ${editing.name}` : 'New role'} description="Changing a role’s permissions signs out everyone who holds it, so the change applies at once."
         footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!editing?.name.trim()} onClick={save}><Save className="h-4 w-4" />Save role</Button></>}>
         {editing && (
-          <div className="space-y-3">
+          <div ref={form} className="space-y-3">
             <Field label="Name" required><Input value={editing.name} maxLength={60} disabled={fixed(editing)} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
             {/* Position and colour are rarely changed, so they wait under a fold: a new role takes the next position down. */}
-            <details className="rounded-md border border-line px-3 py-2">
+            <details className="rounded-md border border-line px-3 py-2" open={editing.folded === false} onToggle={(e) => { const folded = !e.currentTarget.open; setEditing((x) => (x ? { ...x, folded } : x)); }}>
               <summary className="cursor-pointer text-sm font-medium text-ink">Position and colour</summary>
               <p className="mt-1 text-xs text-ink-3">A role manages the roles below its position. Leave it as it is unless the order is wrong.</p>
               <div className="mt-2 flex flex-wrap gap-3">
-              <Field label="Position" hint={position == null ? '0 to 99' : `0 to ${Math.max(0, position - 1)}`}><NumberInput min={0} max={99} className="w-20" value={editing.position} onChange={(e) => setEditing({ ...editing, position: Number(e.target.value) })} /></Field>
+              <Field label="Position" hint={position == null ? '0 to 99' : `0 to ${Math.max(0, position - 1)}`} error={editing.positionError}><NumberInput min={0} max={99} className="w-20" value={editing.position} onChange={(e) => setEditing({ ...editing, position: e.target.value, positionError: undefined })} /></Field>
               <Field label="Color"><input type="color" className="h-9 w-12 cursor-pointer rounded-md border border-line bg-surface" value={editing.color} onChange={(e) => setEditing({ ...editing, color: e.target.value })} aria-label="Role color" /></Field>
               </div>
             </details>

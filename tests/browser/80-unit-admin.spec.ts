@@ -50,6 +50,49 @@ test('a unit’s roles are one component: its Roles page and the console show th
   await axe(page, '/console/G8/unit-roles');
 });
 
+test('a role’s position that is emptied, or is not a whole number, is marked at the field and saves nothing', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/unit-roles');
+  await confirmSudoIfAsked(page);
+  const sent: Array<{ position?: unknown }> = [];
+  page.on('request', (r) => { if (r.url().includes('/api/org/roles') && ['POST', 'PUT'].includes(r.method())) sent.push(r.postDataJSON() as { position?: unknown }); });
+  const name = unique('Clerk');
+  await page.getByRole('button', { name: 'New role' }).click();
+  const editor = page.getByRole('dialog', { name: 'New role' });
+  await editor.getByLabel('Name', { exact: true }).fill(name);
+  const fold = editor.getByText('Position and colour', { exact: true });
+  const position = editor.getByLabel('Position', { exact: true });
+  const save = editor.getByRole('button', { name: 'Save role' });
+  await fold.click();
+  // Emptied and folded away again: the fold opens on the field that is wrong.
+  await position.fill('');
+  await fold.click();
+  await expect(position).toBeHidden();
+  await save.click();
+  await expect(position).toHaveAttribute('aria-invalid', 'true');
+  await expect(position).toBeFocused();
+  await expect(editor.getByRole('alert')).toHaveText('Required.');
+  for (const [typed, said] of [['ten', 'That is not a number.'], ['4.5', 'Position must be a whole number from 0 to 99.'], ['120', 'Position must be a whole number from 0 to 99.']]) {
+    await position.fill(typed);
+    await expect(editor.getByRole('alert'), 'typing again clears the last message').toHaveCount(0);
+    await save.click();
+    await expect(editor.getByRole('alert')).toHaveText(said);
+    await expect(position).toHaveValue(typed);
+  }
+  expect(sent, 'nothing was sent while the position could not be read').toEqual([]);
+
+  await position.fill('40');
+  await save.click();
+  await expect(editor).toBeHidden();
+  expect(sent.map((b) => b.position)).toEqual([40]);
+  const card = page.getByRole('main').getByRole('article', { name, exact: true });
+  await expect(card).toContainText('position 40');
+  // Put back as found.
+  await card.getByRole('button', { name: `Delete ${name}` }).click();
+  await page.getByRole('alertdialog').or(page.getByRole('dialog')).filter({ hasText: `Delete the ${name} role?` }).getByRole('button', { name: 'Delete' }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test('units are one component: a team made on the Units page is in the console’s tree, and each place names a leader its own way', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto('/team/units');
