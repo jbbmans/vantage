@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { captureTimer, track as trackEvent } from '@/lib/telemetry';
+import { calendarNow } from '@/lib/calendar';
 import { format } from 'date-fns';
 import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
@@ -80,7 +81,8 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   useEffect(() => { if (open) writeDraft(key, text.trim() ? text : null); }, [text, open, key]);
 
   const cfg = useMetrics();
-  const parsed = useMemo(() => (text.trim() ? parseQuickLog(text) : null), [text]);
+  // Today, yesterday and an entry with no day written are read on the calendar the person chose, not the device's.
+  const parsed = useMemo(() => (text.trim() ? parseQuickLog(text, calendarNow()) : null), [text]);
   const fallbackType = cfg.value_types.find((d) => d.summable)?.key || cfg.value_types[0]?.key || null;
   const record = useMemo(() => {
     if (!parsed) return null;
