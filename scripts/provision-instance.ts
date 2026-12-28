@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../server/config.ts';
-import { createContext } from '../server/app.ts';
+import { openForScript } from '../server/start.ts';
+import type { AppContext } from '../server/context.ts';
 import { provisionUnitInstance, provisioningActor } from '../server/services/provisioning.ts';
 
 /**
@@ -21,7 +22,8 @@ if (!args.includes('--by') || !by || !file) {
   process.exit(1);
 }
 
-const ctx = createContext(loadConfig());
+let ctx: AppContext;
+try { ctx = openForScript(loadConfig(), { dryRun }); } catch (e) { console.error((e as Error).message); process.exit(1); }
 try {
   const actor = provisioningActor(ctx, by);
   const result = provisionUnitInstance(ctx, actor, JSON.parse(readFileSync(file, 'utf8')), { dryRun });

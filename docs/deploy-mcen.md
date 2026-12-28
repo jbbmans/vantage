@@ -175,7 +175,10 @@ Adding a unit never needs a source change.
   Vantage Administrator running the manifest (ADR-0010), and the run is refused before anything is
   written if it is. Someone who is not yet a member of an existing Unit Instance is seated in its top
   unit. Running the manifest again changes nothing. Every run is in the audit trail under the
-  Vantage Administrator who ran it.
+  Vantage Administrator who ran it. The script runs beside the server and leaves its imports and
+  messages alone, and `--dry-run` changes nothing. Run it from the build the server is running: a
+  newer one is refused until that build is deployed or the server is stopped, and a dry run is
+  refused where the database still has to be upgraded.
 - **Dedicated topology.** A new Unit Instance is a new deployment of the same build, with its own
   database and `VANTAGE_TOPOLOGY=dedicated`.
 

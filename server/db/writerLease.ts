@@ -63,18 +63,19 @@ async function waitUntilFree(heldBy: () => Lease | null, opts: LeaseWait): Promi
 }
 
 /**
- * Who holds a live lease on the database at this path, read without writing to it. Null when there is no such file, when
- * it has nowhere to keep a lease, and when this build would refuse to open it: opening it says why.
+ * The schema of the database at this path and who holds a live lease on it, read without writing to it. Null when there
+ * is no such file or it records no schema. No lease is reported when this build would refuse to open the database:
+ * opening it says why.
  */
-function liveLeaseAt(path: string): Lease | null {
+export function readServedAt(path: string): { schema: number; lease: Lease | null } | null {
   if (path === ':memory:' || !existsSync(path)) return null;
   let db: Db | null = null;
   try {
     db = new Database(path, { readonly: true, fileMustExist: true });
     const schema = metaGet(db, 'schema_version');
-    if (schema === null || !/^\d+$/.test(schema) || Number(schema) > SCHEMA_VERSION) return null;
-    const held = read(db);
-    return held && Date.now() - Date.parse(held.at) < LEASE_MS ? held : null;
+    if (schema === null || !/^\d+$/.test(schema)) return null;
+    const held = Number(schema) > SCHEMA_VERSION ? null : read(db);
+    return { schema: Number(schema), lease: held && Date.now() - Date.parse(held.at) < LEASE_MS ? held : null };
   } catch { return null; } finally { db?.close(); }
 }
 
@@ -84,7 +85,7 @@ function liveLeaseAt(path: string): Lease | null {
  * one would keep another copy of it (databaseState in copies.ts). So two servers starting together can both get past
  * this; the lease each asks for once it has the database open refuses the second.
  */
-export const waitForOtherServer = (path: string, opts: LeaseWait = {}): Promise<void> => waitUntilFree(() => liveLeaseAt(path), opts);
+export const waitForOtherServer = (path: string, opts: LeaseWait = {}): Promise<void> => waitUntilFree(() => readServedAt(path)?.lease ?? null, opts);
 
 export async function acquireWriterLease(db: Db, opts: LeaseWait = {}): Promise<WriterLease> {
   const id = randomUUID();

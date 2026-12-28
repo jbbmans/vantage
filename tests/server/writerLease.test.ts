@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../../server/config.ts';
@@ -9,7 +10,9 @@ import { openAsOnlyServer } from '../../server/start.ts';
 import { SCHEMA_VERSION, copyFilePrivate, metaGet, metaSet } from '../../server/db/index.ts';
 import { databaseState, upgradeCopiesIn } from '../../server/db/copies.ts';
 import { tryAcquire, acquireWriterLease, LeaseHeld, LEASE_KEY, LEASE_MS } from '../../server/db/writerLease.ts';
+import { verifyAuditChain } from '../../server/services/audit.ts';
 import { FIXTURE_DIR, FIXTURE_SECRET, readManifest } from './fixtureDatabases.ts';
+import { runningImport, startApp } from './helpers.ts';
 
 // VANTAGE-ARC-004: one server writes a database at a time.
 
@@ -50,10 +53,7 @@ function servedByThePreviousBuild() {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   const { id: user } = db.prepare('SELECT id FROM users ORDER BY rowid LIMIT 1').get() as { id: string };
-  const at = '2026-12-08T12:00:00.000Z';
-  db.prepare("INSERT INTO source_files (id, user_id, filename, content_type, kind, byte_size, sha256, content, created_at) VALUES ('file-1', ?, 'tracker.csv', 'text/csv', 'delimited', 1, 'x', x'61', ?)").run(user, at);
-  db.prepare("INSERT INTO import_jobs (id, source_file_id, user_id, sheet_name, status, created_at, updated_at) VALUES ('job-1', 'file-1', ?, 'Sheet1', 'running', ?, ?)").run(user, at, at);
-  const job = () => (db.prepare("SELECT status FROM import_jobs WHERE id = 'job-1'").get() as { status: string }).status;
+  const job = runningImport(db, user);
   const entries = () => (db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n;
   return { entry, dir, path, db, job, entries, done: () => { db.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
@@ -107,4 +107,93 @@ test('a database with no lease to read starts at once, and one newer than this b
     first.release();
     newer.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** Runs one of the operator's scripts on a database, as a shell on the server does. */
+function runScript(script: string, args: string[], db: string, env: Record<string, string>): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [`scripts/${script}`, ...args], {
+      env: {
+        ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: db, VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false',
+        VANTAGE_SECRET: FIXTURE_SECRET, VANTAGE_PUBLIC_URL: 'http://localhost:5173', ...env,
+      },
+    });
+    let stdout = ''; let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+test('recovering access beside a running server leaves its import running and its lease alone', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-lease-'));
+  const path = join(dir, 'vantage.db');
+  const app = await startApp({ VANTAGE_DB: path });
+  const lease = await acquireWriterLease(app.ctx.db, { waitMs: 0 });
+  try {
+    const op = await app.setupOperator();
+    const job = runningImport(app.ctx.db, op.id);
+    const held = metaGet(app.ctx.db, LEASE_KEY);
+    const done = await runScript('recover-operator.ts', ['bolger'], path, { VANTAGE_RECOVERY: '1' });
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stdout, /bolger recovered/);
+    assert.equal(job(), 'running', 'the import somebody is running is not marked failed');
+    assert.equal(metaGet(app.ctx.db, LEASE_KEY), held, 'the server keeps its lease');
+    // The script's entry and the server's next one are on the same chain.
+    assert.equal((await app.login('bolger', 'not the password')).status, 401);
+    assert.equal(verifyAuditChain(app.ctx).ok, true);
+
+    // A secret the server has not started with would seal what the server then could not open.
+    const before = databaseState(app.ctx.db);
+    const rotated = await runScript('recover-operator.ts', ['bolger'], path, { VANTAGE_RECOVERY: '1', VANTAGE_SECRET: 'another-secret-another-secret-another-12', VANTAGE_SECRET_PREVIOUS: FIXTURE_SECRET });
+    assert.equal(rotated.status, 1);
+    assert.match(rotated.stderr, /^VANTAGE_SECRET is not the one this database was last started with\. Nothing was changed\./);
+    assert.deepEqual(databaseState(app.ctx.db), before, 'no row of any table changed');
+  } finally {
+    lease.release();
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an operator script newer than the running server is refused before it upgrades the database', async () => {
+  const served = servedByThePreviousBuild();
+  try {
+    const manifest = join(served.dir, 'g1.json');
+    writeFileSync(manifest, JSON.stringify({ name: 'Example Command G-1', code: 'G1' }));
+    const first = await acquireWriterLease(served.db, { waitMs: 0 });
+    const before = databaseState(served.db);
+    const { username } = served.db.prepare('SELECT username FROM users ORDER BY rowid LIMIT 1').get() as { username: string };
+    const provision = ['--by', username, manifest];
+    const runs: Array<[string, string[], Record<string, string>]> = [
+      ['recover-operator.ts', [username], { VANTAGE_RECOVERY: '1' }],
+      ['provision-instance.ts', provision, { VANTAGE_PROVISION: '1' }],
+      ['provision-instance.ts', [...provision, '--dry-run'], { VANTAGE_PROVISION: '1' }],
+      ['start-over.ts', ['ERASE-EVERYTHING', '--unit', 'Test Command'], { VANTAGE_START_OVER: '1', VANTAGE_ADMIN_PASSWORD: 'harbor-quartz-lantern-4471' }],
+    ];
+    const refused = async ([script, args, env]: typeof runs[number], why: RegExp) => {
+      const run = await runScript(script, args, served.path, env);
+      assert.equal(run.status, 1, `${script}: ${run.stdout}${run.stderr}`);
+      assert.match(run.stderr, why, script);
+      assert.deepEqual(databaseState(served.db), before, `${script}: no row of any table changed`);
+      assert.deepEqual(upgradeCopiesIn(served.dir), [], `${script}: no copy is kept for an upgrade that did not begin`);
+    };
+    for (const run of runs) await refused(run, /^A Vantage server older than this build is using the database .*Deploy this build first, or stop that server/);
+    assert.equal(served.job(), 'running');
+
+    // With the server stopped a script may upgrade the database, as a start would; a dry run still may not.
+    first.release();
+    served.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(LEASE_KEY, JSON.stringify({ id: first.id, host: 'stopped', pid: 1, at: '2026-12-08T12:00:00.000Z' }));
+    const lapsed = databaseState(served.db);
+    const dryRun = (path: string) => runScript('provision-instance.ts', [...provision, '--dry-run'], path, { VANTAGE_PROVISION: '1' });
+    const dry = await dryRun(served.path);
+    assert.equal(dry.status, 1, dry.stdout);
+    assert.match(dry.stderr, /^This database is at schema \d+ and this build uses \d+\. A dry run changes nothing/);
+    assert.deepEqual(databaseState(served.db), lapsed);
+    const missing = join(served.dir, 'none', 'vantage.db');
+    const nowhere = await dryRun(missing);
+    assert.equal(nowhere.status, 1);
+    assert.match(nowhere.stderr, /^There is no Vantage database/);
+    assert.equal(existsSync(missing), false, 'a dry run makes no database');
+  } finally { served.done(); }
 });

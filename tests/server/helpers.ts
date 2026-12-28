@@ -20,6 +20,14 @@ export interface TestApp {
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 
+/** Leaves an import of this person's as a server running it has it, and says what state it is in when asked. */
+export function runningImport(db: AppContext['db'], userId: string): () => string {
+  const at = '2026-12-08T12:00:00.000Z';
+  db.prepare("INSERT INTO source_files (id, user_id, filename, content_type, kind, byte_size, sha256, content, created_at) VALUES ('file-1', ?, 'tracker.csv', 'text/csv', 'delimited', 1, 'x', x'61', ?)").run(userId, at);
+  db.prepare("INSERT INTO import_jobs (id, source_file_id, user_id, sheet_name, status, created_at, updated_at) VALUES ('job-1', 'file-1', ?, 'Sheet1', 'running', ?, ?)").run(userId, at, at);
+  return () => (db.prepare("SELECT status FROM import_jobs WHERE id = 'job-1'").get() as { status: string }).status;
+}
+
 /**
  * A whole EDIPI in a text: ten digits standing on their own. A build id and a record's id are hex, and either may
  * hold ten digits in a row by chance ("1a1b414543096812"). A run inside one is not an EDIPI, and a check that reads it

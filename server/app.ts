@@ -61,7 +61,7 @@ import { purgeDeleted } from './services/records.ts';
 import { releaseStaleClaims } from './services/work.ts';
 import { sealBacklog, anchorCaseHeads } from './services/caseSeal.ts';
 import { loadRuntime } from './runtime.ts';
-import { describeUnopened, loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret, unopenedSealedValues } from './lib/keys.ts';
+import { describeUnopened, loadChainKey, readChainKey, resealStoredSecrets, sealedUnderPreviousSecret, unopenedSealedValues } from './lib/keys.ts';
 import { configurePasswordHashing } from './lib/crypto.ts';
 import { announcePublicPage, indexNowKey } from './services/indexNow.ts';
 import { applyRuntimeLocks, installTopologyGuard } from './services/deployment.ts';
@@ -74,17 +74,28 @@ import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectRe
 import { plural } from '../shared/metrics.ts';
 export { loadRuntime };
 
-export function createContext(config: AppConfig): AppContext {
+/**
+ * Opens the database with what every process needs to use it: its keys, the runtime settings and the guards. A start also
+ * settles what the last server left: it re-seals secrets, audits what happened since, ends old sessions, marks unfinished
+ * imports and messages as failed and notes the lineage. All of that is in use while a server runs, so a script beside one
+ * leaves it out with `settle: false` (openForScript in start.ts).
+ */
+export function createContext(config: AppConfig, { settle = true }: { settle?: boolean } = {}): AppContext {
   configurePasswordHashing(config.security.passwordIterations);
   // The copy kept before an upgrade has its trail checked under this secret, so a start says before it migrates when a
   // restore would refuse that copy (ADR-0041).
   const trail = (copy: Parameters<typeof checkTrailOf>[0]) => { const { fault } = checkTrailOf(copy, config); return fault ? { ok: false, reason: fault.message } : { ok: true }; };
   const db = openDatabase(config.databasePath, { upgradeCopy: { ...config.operations.upgradeCopies, trail } });
   // Before anything is written: a database put in place outside the restore command is recorded (ADR-0014).
-  detectReplacement({ db, config });
+  if (settle) detectReplacement({ db, config });
   const rotated = sealedUnderPreviousSecret(db, config);
+  // Moving the keys to a new secret is a start's to do: the server running now would not open what was sealed under it.
+  if (!settle && rotated && readChainKey(db, config).key !== null) {
+    db.close();
+    throw new Error('VANTAGE_SECRET is not the one this database was last started with. Nothing was changed. Start the server with the new secret first, or run this with the one the server is using.');
+  }
   const chainKey = loadChainKey(db, config);
-  const resealed = resealStoredSecrets(db, config);
+  const resealed = settle ? resealStoredSecrets(db, config) : 0;
   if (resealed) console.log(`Re-sealed ${resealed} stored secret(s) under the new VANTAGE_SECRET. Remove VANTAGE_SECRET_PREVIOUS before the next start.`);
   const unopened = unopenedSealedValues(db);
   if (unopened.length) console.warn(`No secret this start was given opens ${unopened.reduce((n, u) => n + u.count, 0)} stored value(s) (${describeUnopened(unopened)}). They were left as they are and will not work: set every earlier secret in VANTAGE_SECRET_PREVIOUS and start again, or have their owners set them up again.`);
@@ -102,6 +113,7 @@ export function createContext(config: AppConfig): AppContext {
   applyRuntimeLocks(config, runtime);
   configureLimits({ mutations: config.limits.mutationsPer15Minutes, registrations: config.limits.registrationsPer15Minutes, consoleReads: config.limits.consoleReadsPer15Minutes });
   configureAiLimits({ global: config.ai.requestsPerMinute, perUser: config.ai.perUserRequestsPerMinute });
+  if (!settle) return ctx;
   // Each schema migration this start ran, or the schema a new database began at, goes in the audit trail (ADR-0013); so does
   // what the upgrade verification found, each restore or replacement of the database, and each backup taken on the
   // server since the service last ran (ADR-0014), and each restore drill run beside it (ADR-0041).

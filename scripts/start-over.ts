@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { loadConfig } from '../server/config.ts';
-import { createContext } from '../server/app.ts';
+import { openForScript } from '../server/start.ts';
 import { hashPassword } from '../server/lib/crypto.ts';
 import { newId, now, slug } from '../server/lib/ids.ts';
 import { claimUnit } from '../server/services/org.ts';
@@ -10,7 +10,7 @@ import { audit } from '../server/services/audit.ts';
 import { writeLineage } from '../server/services/recovery.ts';
 import { readRoster, applyAccounts, type RosterRow } from '../server/services/accountImport.ts';
 import { passwordProblem } from '../shared/password.ts';
-import type { SessionUser } from '../server/context.ts';
+import type { AppContext, SessionUser } from '../server/context.ts';
 import { withPlatform } from '../server/authz/platform.ts';
 import { auditAppendOnlyTriggers, backupDatabase, dropAuditAppendOnlyTriggers } from '../server/db/index.ts';
 import { writeChecksumFile } from '../server/db/copies.ts';
@@ -57,7 +57,8 @@ if (rosterPath) {
 }
 
 const config = loadConfig();
-const ctx = createContext(config);
+let ctx: AppContext;
+try { ctx = openForScript(config); } catch (error) { console.error((error as Error).message); process.exit(1); }
 const { db } = ctx;
 
 if (!flags.has('--no-backup') && db.name !== ':memory:') {
