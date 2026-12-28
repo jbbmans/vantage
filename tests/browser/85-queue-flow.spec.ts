@@ -27,6 +27,43 @@ test('opening a case and returning keeps search and focus without allowing a fil
   expect(page.url()).not.toContain(reference);
 });
 
+test('the rows ticked in the queue are still ticked after a document is opened, less one that has left the list', async ({ page }) => {
+  const tag = unique('QUEUE-TICKS-');
+  for (const n of [1, 2, 3, 4]) await makeCase(page, `${tag}-${n}`);
+  await page.goto('/work/queue');
+  await page.getByLabel('Search the queue').fill(tag);
+  const boxes = page.getByRole('checkbox', { name: /^Select / });
+  await expect(boxes).toHaveCount(4);
+  const box = (n: number) => page.getByRole('checkbox', { name: `Select ${tag}-${n},` });
+  for (const n of [1, 2, 3]) await box(n).check();
+  await expect(page.getByText('3 selected')).toBeVisible();
+
+  await page.getByRole('link', { name: `${tag}-4`, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Copy document number' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to queue' }).click();
+  await expect(page.getByText('3 selected')).toBeVisible();
+  for (const n of [1, 2, 3]) await expect(box(n)).toBeChecked();
+  await expect(box(4)).not.toBeChecked();
+
+  // One of them is finished on its own page, so it is no longer in this list, nor among the ticked rows.
+  await page.getByRole('link', { name: `${tag}-3`, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Copy document number' })).toBeVisible();
+  const done = page.getByRole('group', { name: 'Stage', exact: true }).getByRole('button', { name: 'Done', exact: true });
+  await done.click();
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Back to queue' }).click();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await expect(boxes).toHaveCount(3);
+
+  // Cleared, they stay cleared: coming back to the queue later does not tick them again.
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('link', { name: 'Today', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(boxes).toHaveCount(3);
+  await expect(page.getByText(/\d selected/)).toHaveCount(0);
+});
+
 /**
  * Only the page's clock is moved, and by less than the idle limit, so nobody is signed out on the way. The first account
  * has a shorter limit than a Marine does (ten minutes, against fifteen), so this one is a Marine's.

@@ -13,7 +13,7 @@ import { isTextEntry, shortcutsOn } from '@/lib/keyboard';
 import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, saveCompactRows, yesterday, type Query } from './queue';
 
 interface QueueReturn {
-  query: Query; activeViewId: string | null; showFilters: boolean; id: string; top: number; pageY: number;
+  query: Query; activeViewId: string | null; showFilters: boolean; selected: string[]; id: string; top: number; pageY: number;
 }
 
 export function useQueueQuery() {
@@ -58,11 +58,17 @@ export function useQueueQuery() {
   const [deletingView, setDeletingView] = useState(false);
   // A procedure carried in on the address shows only in the Filter row, so the row starts open to say it is on.
   const [showFilters, setShowFilters] = useState(back?.showFilters ?? Boolean(query.procedure));
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(back?.selected));
   const scroller = useRef<HTMLDivElement>(null);
   const openItem = (id: string) => {
-    qc.setQueryData<QueueReturn>(key, { query, activeViewId, showFilters, id, top: scroller.current?.scrollTop ?? 0, pageY: window.scrollY });
+    qc.setQueryData<QueueReturn>(key, { query, activeViewId, showFilters, selected: [...selected], id, top: scroller.current?.scrollTop ?? 0, pageY: window.scrollY });
     navigate(`/work/items/${id}`, { state: { fromQueue: true } });
   };
+  // Rows cleared or worked after coming back are not ticked again the next time this place in the history is returned to.
+  const returnKey = useRef(key);
+  useEffect(() => {
+    qc.setQueryData<QueueReturn>(returnKey.current, (kept) => kept && { ...kept, selected: [...selected] });
+  }, [qc, selected]);
   const keysOn = shortcutsOn(usePrefs());
   // One layout or the other, never both in the DOM at once.
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -98,14 +104,13 @@ export function useQueueQuery() {
   return {
     toast, qc, identity, query, setQuery, search, setSearch, openItem, importing, setImporting, saveViewOpen, setSaveViewOpen, bulkOpen, setBulkOpen, bulkItems,
     setBulkItems, savingView, setSavingView, shareViewUnit, setShareViewUnit, viewName, setViewName, activeViewId, setActiveViewId, deletingView, setDeletingView,
-    showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held, scroller, back, compact, setCompact, rowHeight,
+    showFilters, setShowFilters, selected, setSelected, keysOn, wide, list, views, rows, total, held, scroller, back, compact, setCompact, rowHeight,
   };
 }
 
-export function useQueueRows({ toast, qc, query, setQuery, search, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity, back, scroller, rowHeight }:
+export function useQueueRows({ toast, qc, query, setQuery, search, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity, back, scroller, rowHeight, selected, setSelected }:
   Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'query' | 'setQuery' | 'search' | 'openItem' | 'importing' | 'saveViewOpen' | 'bulkOpen' | 'deletingView' | 'keysOn'
-    | 'wide' | 'list' | 'rows' | 'identity' | 'back' | 'scroller' | 'rowHeight'>) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+    | 'wide' | 'list' | 'rows' | 'identity' | 'back' | 'scroller' | 'rowHeight' | 'selected' | 'setSelected'>) {
   // The keyboard cursor follows a case, not a row number, so a refresh that reorders or drops rows never leaves it on
   // somebody else's case. When its case leaves the list, it stays at the same place in the list.
   const [cursorAt, setCursorAt] = useState<{ id: string | null; index: number }>({ id: null, index: 0 });
@@ -138,7 +143,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
       const next = new Set([...current].filter((id) => visible.has(id)));
       return next.size === current.size ? current : next;
     });
-  }, [rows, bulkOpen, list.isPending]);
+  }, [rows, bulkOpen, list.isPending, setSelected]);
 
   // Measured once the grid is drawn: on arrival the page shows skeletons, and the grid is not there yet.
   const gridShown = wide && rows.length > 0;
@@ -174,7 +179,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
-  }), []);
+  }), [setSelected]);
 
   const copySelection = useCallback(async () => {
     const chosen = selected.size ? rows.filter((r) => selected.has(r.id)) : rows.slice(cursor, cursor + 1);
@@ -205,7 +210,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     refresh();
   }, [toast, refresh]);
 
-  const clearSelection = useCallback(() => setSelected(new Set()), []);
+  const clearSelection = useCallback(() => setSelected(new Set()), [setSelected]);
   const { canDelete, remove, removeMany } = useQueueDelete({ toast, identity, refresh, clearSelection });
 
   const { canAssign, assign } = useQueueAssign({ toast, qc, identity, refresh, setSelected });
@@ -229,7 +234,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, importing, saveViewOpen, bulkOpen, deletingView, copySelection]);
+  }, [selected, importing, saveViewOpen, bulkOpen, deletingView, copySelection, setSelected]);
 
   /** Moves focus to a row's link, once the row is drawn (only the rows in view are). */
   const focusRow = (index: number) => {
