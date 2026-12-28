@@ -8,7 +8,7 @@ import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
-import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
+import { appendEvent, caseView, changeStage, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
 import { notify, retractNotice } from './notifications.ts';
 import { closeRequests, reopenRequests, whoActs } from './comments.ts';
 import { hasLeftUnit } from './membership.ts';
@@ -362,9 +362,11 @@ function releaseDeparted(ctx: AppContext, row: WorkItemRow, holderId: string, ac
   audit(ctx, { actor_id: actorId, action: 'work_claim_released_on_departure', entity: 'work_items', entity_id: row.id, subject_id: holderId, unit_id: row.unit_id });
 }
 
+/** What somebody leaving a unit held there and had not finished. A closed case keeps who held it, as an ordinary release leaves it. */
 export function releaseClaimsOnDeparture(ctx: AppContext, userId: string, unitId: string, actorId: string | null): number {
   const held = ctx.db.prepare(
-    `SELECT * FROM work_items WHERE claimed_by = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL`
+    `SELECT * FROM work_items WHERE claimed_by = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL
+        AND state NOT IN ('resolved', 'not_applicable')`
   ).all(userId, unitId) as WorkItemRow[];
   for (const row of held) releaseDeparted(ctx, row, userId, actorId);
   return held.length;
@@ -380,6 +382,15 @@ function releaseIfHolderLeft(ctx: AppContext, id: string, actorId: string): bool
   if (!row.claimed_by || !row.unit_id || !shared(row) || CLOSED_STATES.has(row.state) || !hasLeftUnit(ctx, row.claimed_by, row.unit_id)) return false;
   releaseDeparted(ctx, row, row.claimed_by, actorId);
   return true;
+}
+
+/** Moves a case from its stage (changeStage), and puts one reopened after its holder left the unit back in the queue. */
+export function moveItemStage(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown): WorkItemRow {
+  return ctx.db.transaction(() => {
+    const wasClosed = CLOSED_STATES.has(reload(ctx, id).state);
+    const moved = changeStage(ctx, user, scope, id, body);
+    return wasClosed && releaseIfHolderLeft(ctx, id, user.id) ? reload(ctx, id) : moved;
+  })();
 }
 
 export interface ItemPatch {
@@ -440,6 +451,7 @@ export function updateItem(ctx: AppContext, user: SessionUser, scope: Scope, id:
         if (CLOSED_STATES.has(row.state) && !closing) appendEvent(ctx, { item: row, actorId: user.id, kind: 'reopened', body: {} });
         // A case closed or reopened here is in the trail as one moved from its stage is (ADR-0040), once the change is made.
         if (closing || reopening) after.push(() => audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${toStage}; ${SELF_RESOLVED_DETAIL}` : toStage }));
+        if (reopening) after.push(() => { releaseIfHolderLeft(ctx, id, user.id); });
       }
     }
 

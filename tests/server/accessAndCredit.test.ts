@@ -251,3 +251,44 @@ test('F02: leaving the unit releases held work and ends access, but keeps the pe
   assert.equal(history.item.open, false);
   app.ctx.db.prepare('UPDATE work_items SET claimed_by = NULL WHERE id = ?').run(id);
 });
+
+test('leaving the unit releases open work only, and a case closed before then goes back to the queue when it is reopened', async () => {
+  const leaver = await app.register('leaver-closed');
+  await enroll(app, op.token, 'G8', leaver.id);
+  leaver.token = (await app.login('leaver-closed')).body.token;
+  const held = async (reference: string) => {
+    const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'Typed-in document', reference });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.equal((await post(leaver.token, `/api/work/items/${made.body.id}/claim`)).status, 200);
+    return made.body.id as string;
+  };
+  const row = (id: string) => app.ctx.db.prepare('SELECT claimed_by, claimed_at, state, stage, version, updated_at FROM work_items WHERE id = ?').get(id) as Record<string, unknown>;
+  const lapses = (id: string) => app.ctx.db.prepare("SELECT body FROM work_events WHERE work_item_id = ? AND kind = 'claim_expired'").all(id) as Array<{ body: string }>;
+  const open = await held('SYN-AC-11');
+  const closed = [await held('SYN-AC-12'), await held('SYN-AC-13')];
+  const [byStage, byEdit] = closed;
+  assert.equal((await post(op.token, `/api/work/items/${byStage}/stage`, { stage: 'resolved' })).status, 200);
+  assert.equal((await post(op.token, `/api/work/items/${byEdit}/stage`, { stage: 'not_applicable', reason: 'Entered twice.' })).status, 200);
+  const before = closed.map(row);
+
+  const removed = await app.call('DELETE', `/api/org/units/G8/members/${leaver.id}`, { token: op.token });
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.equal(removed.body.claimsReleased, 1, 'only the open one is back in the queue');
+  assert.equal(row(open).claimed_by, null);
+  assert.deepEqual(closed.map(row), before, 'a closed case keeps who held it, as it was');
+  assert.deepEqual(closed.map((id) => lapses(id).length), [0, 0]);
+
+  // Reopened, it cannot go back to somebody who left, whichever way it is reopened.
+  const reopened = await post(op.token, `/api/work/items/${byStage}/stage`, { stage: 'researching' });
+  assert.equal(reopened.status, 200, JSON.stringify(reopened.body));
+  const edited = await app.call('PATCH', `/api/work/items/${byEdit}`, { token: op.token, body: { state: 'in_progress' } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  for (const [id, answer] of [[byStage, reopened.body], [byEdit, edited.body]] as const) {
+    assert.equal(answer.claimed_by, null, 'the answer already says it is free');
+    assert.equal(answer.version, row(id).version);
+    assert.equal(row(id).claimed_by, null);
+    assert.equal(row(id).stage, 'not_started');
+    assert.deepEqual(lapses(id).map((e) => JSON.parse(e.body)), [{ reason: 'left_unit' }]);
+    assert.equal((await post(avery.token, `/api/work/items/${id}/claim`)).status, 200, 'and somebody else can pick it up');
+  }
+});

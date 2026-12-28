@@ -12,14 +12,14 @@ import {
   MAPPABLE_FIELDS, type ImportPlan,
 } from '../services/intake.ts';
 import {
-  listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, recordAction,
+  listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, moveItemStage, recordAction,
   listViews, saveView, deleteView, getItem, readable, WORK_STATES, ACTION_KINDS,
   deleteItems, deleteAllItems, restoreItem, restoreItems, listDeleted, clearQueuePreview, readableItem,
 } from '../services/work.ts';
 
 /** The most cases one delete names; clearing the whole queue asks for all instead. */
 const BULK_DELETE_LIMIT = 1000;
-import { recordEntry, changeStage, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
+import { recordEntry, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
 import { validateExample, withdrawExample } from '../services/caseGuidance.ts';
 import { diagnosisFor } from '../services/caseDiagnosis.ts';
 import { feedbackState, recordFeedback } from '../services/diagnosisFeedback.ts';
@@ -354,7 +354,7 @@ workRouter.post('/items/:id/entries', wrap((req, res) => {
 workRouter.post('/items/:id/stage', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   readableItem(req.ctx, req.user, scope, String(req.params.id));
-  res.json(changeStage(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
+  res.json(moveItemStage(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
 }));
 
 workRouter.get('/items/:id/handoff-candidates', wrap((req, res) => {
