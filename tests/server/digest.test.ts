@@ -72,6 +72,21 @@ test('the week ends on the reader’s own today, in the preview, the one they se
   } finally { t.mock.timers.reset(); }
 });
 
+test('a digest someone sends themselves does not take the place of their next weekly one', async () => {
+  const reader = await app.register('sampler');
+  const clock = localClock(app.ctx.config.timezone);
+  app.ctx.db.prepare('UPDATE users SET email = ?, prefs = ? WHERE id = ?')
+    .run('sampler@example.mil', JSON.stringify({ digest: { enabled: true, weekday: clock.weekday, hour: clock.hour } }), reader.id);
+  const got = () => app.ctx.mailer.outbox.filter((m) => m.to === 'sampler@example.mil').length;
+  // Asked for first, as the manual suggests once the day and hour are chosen.
+  assert.equal((await app.call('POST', '/api/me/digest/send-now', { token: reader.token })).status, 200);
+  assert.equal(got(), 1);
+  await runDigestTick(app.ctx);
+  assert.equal(got(), 2, 'the weekly digest still arrives at its hour');
+  await runDigestTick(app.ctx);
+  assert.equal(got(), 2, 'and only once');
+});
+
 test('the operator can send themselves a test email', async () => {
   const t = await app.call('POST', '/api/platform/email/test', { token: op.token, body: {} });
   assert.equal(t.status, 200);
