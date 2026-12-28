@@ -35,26 +35,6 @@ test('the connection dropping is announced while a dialog is open', async ({ pag
   await context.setOffline(false);
 });
 
-test('an entry the server refuses shows why, and can be let go instead of waiting forever', async ({ page, context, request }) => {
-  await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
-  await context.setOffline(true);
-  const dialog = await quickLog(page, 'Refused entry for the queue test');
-  await dialog.getByRole('button', { name: 'Queue offline' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
-  await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
-    ? route.fulfill({ status: 400, json: { error: 'That unit no longer exists.', code: 'validation' } })
-    : route.continue()));
-  await context.setOffline(false);
-  await page.getByRole('button', { name: /1 queued/ }).click();
-  const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
-  await queue.getByRole('button', { name: 'Try again now' }).click();
-  await expect(queue).toContainText('The server refused it: That unit no longer exists.');
-  await queue.getByRole('button', { name: 'Discard Refused entry for the queue test' }).click();
-  await queue.getByRole('button', { name: 'Discard for good' }).click();
-  await expect(queue).toContainText('Nothing is waiting');
-});
-
 test('an entry that matches one already saved is not counted as synced', async ({ page, context, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
@@ -71,51 +51,6 @@ test('an entry that matches one already saved is not counted as synced', async (
   await expect(page.getByRole('status').filter({ hasText: /queued entr(y|ies)/ }))
     .toContainText('1 queued entry synced. 1 queued entry matched one already saved and was not added.', { timeout: 15_000 });
   await expect(page.getByRole('button', { name: /\d queued/ })).toHaveCount(0);
-});
-
-test('an entry refused for any other conflict stays queued with its reason', async ({ page, context, request }) => {
-  await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
-  await context.setOffline(true);
-  const dialog = await quickLog(page, 'Conflicting entry for the queue test');
-  await dialog.getByRole('button', { name: 'Queue offline' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
-  await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
-    ? route.fulfill({ status: 409, json: { error: 'That unit was changed by someone else.', code: 'conflict' } })
-    : route.continue()));
-  await context.setOffline(false);
-  await page.getByRole('button', { name: /1 queued/ }).click();
-  const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
-  await expect(queue).toContainText('The server refused it: That unit was changed by someone else.');
-  await queue.getByRole('button', { name: 'Discard Conflicting entry for the queue test' }).click();
-  await queue.getByRole('button', { name: 'Discard for good' }).click();
-  await expect(queue).toContainText('Nothing is waiting');
-});
-
-test('signing out empties the queue on this device, so the next person cannot read what was left', async ({ page, context, request }) => {
-  await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
-  await context.setOffline(true);
-  const dialog = await quickLog(page, 'Entry left queued at sign-out');
-  await dialog.getByRole('button', { name: 'Queue offline' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
-  // The server refuses it, so it is still waiting when the person signs out.
-  await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
-    ? route.fulfill({ status: 400, json: { error: 'Refused for the sign-out test.', code: 'validation' } })
-    : route.continue()));
-  await context.setOffline(false);
-  const queued = () => page.evaluate(() => new Promise<number>((resolve) => {
-    const open = indexedDB.open('vantage-outbox', 1);
-    open.onupgradeneeded = () => { open.result.createObjectStore('activities', { keyPath: 'id' }); };
-    open.onsuccess = () => { const count = open.result.transaction('activities').objectStore('activities').count(); count.onsuccess = () => { open.result.close(); resolve(count.result); }; };
-  }));
-  await expect.poll(queued).toBe(1);
-  await page.getByRole('button', { name: /Account menu|account/i }).first().click();
-  await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  // Signed out is when the sign-in page shows, which is after the server has answered and the queue was emptied. The
-  // address says nothing: Today is at "/" too, so a check on it passed while the sign-out was still on its way.
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  expect(await queued()).toBe(0);
 });
 
 test('while a deploy restarts the service, a page shows Vantage being updated instead of the host error, and reopens once it is back', async ({ page, request }) => {
@@ -212,6 +147,71 @@ async function discardQueued(page: Page, title: string) {
 test.describe('what is sent from the queue, and when', () => {
   // The page alone is under test here. A worker taking control as an entry goes can carry the request past page.route.
   test.use({ serviceWorkers: 'block' });
+
+  test('an entry the server refuses shows why, and can be let go instead of waiting forever', async ({ page, context, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    await context.setOffline(true);
+    const dialog = await quickLog(page, 'Refused entry for the queue test');
+    await dialog.getByRole('button', { name: 'Queue offline' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { error: 'That unit no longer exists.', code: 'validation' } })
+      : route.continue()));
+    await context.setOffline(false);
+    await page.getByRole('button', { name: /1 queued/ }).click();
+    const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+    await queue.getByRole('button', { name: 'Try again now' }).click();
+    await expect(queue).toContainText('The server refused it: That unit no longer exists.');
+    await queue.getByRole('button', { name: 'Discard Refused entry for the queue test' }).click();
+    await queue.getByRole('button', { name: 'Discard for good' }).click();
+    await expect(queue).toContainText('Nothing is waiting');
+  });
+
+  test('an entry refused for any other conflict stays queued with its reason', async ({ page, context, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    await context.setOffline(true);
+    const dialog = await quickLog(page, 'Conflicting entry for the queue test');
+    await dialog.getByRole('button', { name: 'Queue offline' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
+      ? route.fulfill({ status: 409, json: { error: 'That unit was changed by someone else.', code: 'conflict' } })
+      : route.continue()));
+    await context.setOffline(false);
+    await page.getByRole('button', { name: /1 queued/ }).click();
+    const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+    await expect(queue).toContainText('The server refused it: That unit was changed by someone else.');
+    await queue.getByRole('button', { name: 'Discard Conflicting entry for the queue test' }).click();
+    await queue.getByRole('button', { name: 'Discard for good' }).click();
+    await expect(queue).toContainText('Nothing is waiting');
+  });
+
+  test('signing out empties the queue on this device, so the next person cannot read what was left', async ({ page, context, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    await context.setOffline(true);
+    const dialog = await quickLog(page, 'Entry left queued at sign-out');
+    await dialog.getByRole('button', { name: 'Queue offline' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /queued/ })).toBeVisible();
+    // The server refuses it, so it is still waiting when the person signs out.
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { error: 'Refused for the sign-out test.', code: 'validation' } })
+      : route.continue()));
+    await context.setOffline(false);
+    const queued = () => page.evaluate(() => new Promise<number>((resolve) => {
+      const open = indexedDB.open('vantage-outbox', 1);
+      open.onupgradeneeded = () => { open.result.createObjectStore('activities', { keyPath: 'id' }); };
+      open.onsuccess = () => { const count = open.result.transaction('activities').objectStore('activities').count(); count.onsuccess = () => { open.result.close(); resolve(count.result); }; };
+    }));
+    await expect.poll(queued).toBe(1);
+    await page.getByRole('button', { name: /Account menu|account/i }).first().click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    // Signed out is when the sign-in page shows, which is after the server has answered and the queue was emptied. The
+    // address says nothing: Today is at "/" too, so a check on it passed while the sign-out was still on its way.
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    expect(await queued()).toBe(0);
+  });
 
   test('an entry discarded while the one before it is being sent is never sent', async ({ page, context, request }) => {
     await ensureSetup(request);
@@ -341,6 +341,33 @@ test.describe('what is sent from the queue, and when', () => {
     expect(tried).toEqual([undefined, '1', '1']);
     expect(figures, 'the refusal is counted, and the try that met no answer is not').toEqual([{ queued: 1, replayed: 0, failed: 1 }]);
     await discardQueued(page, 'Walked the flight line with the server restarting');
+  });
+
+  test('Try again now says why nothing went, and an entry turned away for too many changes waits its turn', async ({ page, request }) => {
+    await page.clock.install();
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    let answer = (route: Route) => route.abort();
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST' ? answer(route) : route.continue()));
+    const dialog = await quickLog(page, 'Counted the toolkits after a long afternoon of changes');
+    await dialog.getByRole('button', { name: 'Save activity' }).click();
+    await page.getByRole('button', { name: /1 queued/ }).click();
+    const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+    const again = queue.getByRole('button', { name: 'Try again now' });
+    const said = (text: string) => page.getByRole('alert').filter({ hasText: text });
+    await again.click();
+    await expect(said('Cannot reach the Vantage server. Check your connection.')).toBeVisible();
+
+    // The limit on changes says nothing of this entry, which is as good as it was and goes once there is room.
+    answer = (route) => route.fulfill({ status: 429, headers: { 'retry-after': '600' }, json: { error: 'Too many changes in a short period. Try again later.', code: 'mutation_throttled', retryAfter: 600 } });
+    await again.click();
+    await expect(said('Too many changes in a short period. Try again later.')).toBeVisible();
+    await expect(queue).toContainText('Counted the toolkits after a long afternoon of changes');
+    await expect(queue).not.toContainText('The server refused it');
+    answer = (route) => route.continue();
+    await page.clock.fastForward('15:01');
+    await expect(page.getByRole('status').filter({ hasText: '1 queued entry synced.' })).toBeVisible();
+    await expect(queue).toContainText('Nothing is waiting');
   });
 
   test('an entry the clock sends does not count as its person being here, and the page is read again once they are', async ({ page, request }) => {

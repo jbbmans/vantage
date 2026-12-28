@@ -54,8 +54,8 @@ const queuedEntries = (n: number) => `${n} queued ${n === 1 ? 'entry' : 'entries
 const RETRY_FIRST_MS = 60_000;
 const RETRY_LONGEST_MS = 15 * 60_000;
 
-/** Who sends what waits: the person or the connection coming back, the person's return to the page, or the clock with nobody there. */
-type SentBy = 'person' | 'return' | 'clock';
+/** Who sends what waits: the person, the connection coming back, the person's return to the page, or the clock with nobody there. */
+type SentBy = 'person' | 'connection' | 'return' | 'clock';
 /** What says somebody is at the page again. */
 const INPUT = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
 
@@ -64,10 +64,13 @@ export function useOutboxFlush(userId: string | undefined, online: boolean, qc: 
   const unread = useRef(false);
   const send = useCallback(async (by: SentBy) => {
     if (!userId) return;
-    const background = by !== 'person';
-    const { sent, duplicates } = await flushOutbox((payload) => api.sendQueuedActivity(payload, background), userId, background);
+    const background = by === 'return' || by === 'clock';
+    const { sent, duplicates, stopped } = await flushOutbox((payload) => api.sendQueuedActivity(payload, background), userId, background);
     // A notice about these entries is for the person who queued them, not for whoever has signed in here since.
-    if ((!sent && !duplicates) || api.currentReader() !== userId) return;
+    if (api.currentReader() !== userId) return;
+    // Whoever asked is told why what is left is still here. A try nobody asked for is made again without a word.
+    if (stopped && by === 'person') toast.error(stopped);
+    if (!sent && !duplicates) return;
     // Reading the lists again counts as the person being active, so after a try by the clock it waits until they are.
     if (by === 'clock') unread.current = true; else invalidateDomains(qc, 'activity');
     const synced = sent ? `${queuedEntries(sent)} synced.` : '';
@@ -75,7 +78,7 @@ export function useOutboxFlush(userId: string | undefined, online: boolean, qc: 
     toast[sent ? 'success' : 'info']([synced, matched].filter(Boolean).join(' '));
   }, [qc, toast, userId]);
   const flush = useCallback(() => send('person'), [send]);
-  useEffect(() => { if (online) flush(); }, [online, flush]);
+  useEffect(() => { if (online) void send('connection'); }, [online, send]);
   // The browser says the connection came back only when it saw it go. With the Wi-Fi up and the server out of reach it
   // saw nothing, so while entries wait they are tried again on coming back to the page and by the clock.
   useEffect(() => {

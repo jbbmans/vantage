@@ -55,39 +55,49 @@ const listeners = new Set<() => void>();
 function notify() { listeners.forEach((l) => l()); }
 export function onOutboxChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
-/** No answer at all, or the host's while a deploy restarts the service (502 to 504): neither says anything of the entry. */
-const unanswered = (status = -1) => status === 0 || (status >= 502 && status <= 504);
+/**
+ * No answer at all, the host's while a deploy restarts the service (502 to 504), or the limit on how many changes a person
+ * makes in a while (429): none of them says anything of the entry.
+ */
+const unanswered = (status = -1) => status === 0 || status === 429 || (status >= 502 && status <= 504);
 
-let flushing = false;
+/** `stopped`: why the try ended before everything had an answer, in words for the person who asked for it. */
+export interface Flushed { sent: number; duplicates: number; failed: number; stopped: string }
+
+let flushing: Promise<Flushed> | null = null;
 /**
  * Sends what is waiting. `duplicates` left the queue without being added: the server already holds an activity like each.
- * In the background nobody asked for it, so what the server has refused is left for its person to try again or discard.
+ * In the background nobody asked for it, so what the server has refused is left for its person to try again or discard,
+ * and nothing is sent while another try is under way. A person's own try follows that one.
  */
-export async function flushOutbox(send: (payload: Record<string, unknown>) => Promise<unknown>, userId: string, background = false): Promise<{ sent: number; duplicates: number; failed: number }> {
-  if (flushing || !userId) return { sent: 0, duplicates: 0, failed: 0 };
-  flushing = true;
-  let sent = 0; let duplicates = 0; let failed = 0;
-  try {
-    for (const { id } of await outbox.list(userId)) {
-      // Read again just before it goes: it can have been discarded, or sent from another tab, while the last one was on its way.
-      const item = await outbox.get(id);
-      if (!item || (background && item.lastError)) continue;
-      // An answer can come after its person signed out and the next one signed in: what is left waits for its own person.
-      if (currentReader() !== userId) break;
-      try { await send(item.payload); await outbox.remove(item.id); sent += 1; }
-      catch (error) {
-        const e = error as { status?: number; code?: string | null; message?: string };
-        // Tried by the clock until there is an answer, an entry is not counted as another failure each time.
-        if (unanswered(e.status) || e.status === 401) { if (!background) failed += 1; break; }
-        // Usually this device's own entry, sent again because the first answer was lost. It can also be a second entry
-        // with other text, which the server does not tell apart, so it is counted on its own and never as synced.
-        if (e.status === 409 && e.code === 'duplicate') { await outbox.remove(item.id); duplicates += 1; continue; }
-        item.attempts += 1; item.lastError = e.message; await outbox.update(item); failed += 1;
-      }
+export async function flushOutbox(send: (payload: Record<string, unknown>) => Promise<unknown>, userId: string, background = false): Promise<Flushed> {
+  while (flushing && !background) await flushing.catch(() => undefined);
+  if (flushing || !userId) return { sent: 0, duplicates: 0, failed: 0, stopped: '' };
+  flushing = sendWaiting(send, userId, background);
+  try { return await flushing; } finally { flushing = null; notify(); }
+}
+
+async function sendWaiting(send: (payload: Record<string, unknown>) => Promise<unknown>, userId: string, background: boolean): Promise<Flushed> {
+  let sent = 0; let duplicates = 0; let failed = 0; let stopped = '';
+  for (const { id } of await outbox.list(userId)) {
+    // Read again just before it goes: it can have been discarded, or sent from another tab, while the last one was on its way.
+    const item = await outbox.get(id);
+    if (!item || (background && item.lastError)) continue;
+    // An answer can come after its person signed out and the next one signed in: what is left waits for its own person.
+    if (currentReader() !== userId) break;
+    try { await send(item.payload); await outbox.remove(item.id); sent += 1; }
+    catch (error) {
+      const e = error as { status?: number; code?: string | null; message?: string };
+      // Tried by the clock until there is an answer, an entry is not counted as another failure each time.
+      if (unanswered(e.status) || e.status === 401) { stopped = e.message || ''; if (!background) failed += 1; break; }
+      // Usually this device's own entry, sent again because the first answer was lost. It can also be a second entry
+      // with other text, which the server does not tell apart, so it is counted on its own and never as synced.
+      if (e.status === 409 && e.code === 'duplicate') { await outbox.remove(item.id); duplicates += 1; continue; }
+      item.attempts += 1; item.lastError = e.message; await outbox.update(item); failed += 1;
     }
-  } finally { flushing = false; notify(); }
+  }
   // For the usage figures an entry the server already held was replayed: it reached the server and did not fail.
   const replayed = sent + duplicates;
   if (replayed || failed) track('reliability.offline_queue', { queued: replayed + failed, replayed, failed });
-  return { sent, duplicates, failed };
+  return { sent, duplicates, failed, stopped };
 }
