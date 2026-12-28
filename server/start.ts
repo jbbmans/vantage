@@ -30,7 +30,7 @@ export function openForScript(config: AppConfig, { dryRun = false }: { dryRun?: 
   if (!served) throw new Error(`There is no Vantage database this build can read at ${config.databasePath}. Nothing was changed.`);
   if (served.schema < SCHEMA_VERSION) {
     throw new Error(holder
-      ? `A Vantage server older than this build is using the database (host ${holder.host}, process ${holder.pid}): it is at schema ${served.schema}, and this build would upgrade it to ${SCHEMA_VERSION}. Nothing was changed. Deploy this build first, or stop that server, then run this again.`
+      ? `A Vantage server older than this build is using the database (host ${holder.host}, process ${holder.pid}): it is at schema ${served.schema}, and this build would upgrade it to ${SCHEMA_VERSION}. Nothing was changed. Deploy this build first, or stop that server (wait a minute if it stopped without shutting down), then run this again.`
       : `This database is at schema ${served.schema} and this build uses ${SCHEMA_VERSION}. A dry run changes nothing, so it does not upgrade it. Start this build once, then run this again.`);
   }
   return createContext(config, { settle: false });

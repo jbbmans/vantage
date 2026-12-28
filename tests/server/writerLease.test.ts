@@ -178,7 +178,7 @@ test('an operator script newer than the running server is refused before it upgr
       assert.deepEqual(databaseState(served.db), before, `${script}: no row of any table changed`);
       assert.deepEqual(upgradeCopiesIn(served.dir), [], `${script}: no copy is kept for an upgrade that did not begin`);
     };
-    for (const run of runs) await refused(run, /^A Vantage server older than this build is using the database .*Deploy this build first, or stop that server/);
+    for (const run of runs) await refused(run, /^A Vantage server older than this build is using the database .*Deploy this build first, or stop that server.*wait a minute if it stopped without shutting down/);
     assert.equal(served.job(), 'running');
 
     // With the server stopped a script may upgrade the database, as a start would; a dry run still may not.
