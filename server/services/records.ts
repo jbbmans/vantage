@@ -61,7 +61,7 @@ import { hasLeftUnit } from './membership.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
 import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
-import type { ImportPlanBody, ImportReview } from '../../shared/recordTransfer.ts';
+import type { ImportReview } from '../../shared/recordTransfer.ts';
 
 interface TableSpec { fields: string[]; json: string[]; shareFlag: number; personal?: boolean; memberReadable?: boolean; counselor?: boolean; assignee?: boolean; orderBy: string }
 
@@ -944,8 +944,8 @@ export function destroyLineage(ctx: AppContext, table: string, ids: string[], ho
  * What is kept of an import once it has gone in (ADR-0019): its counts, its sheets and how they were read, and nothing that
  * any one record or file in it said. Its results, and what it wrote, are kept beside it for the undo.
  */
-export function finishedImport(review: Partial<ImportReview>, plan: ImportPlanBody): { review: string; plan: string } {
-  const { rows: _corrected, scanned: _paths, ...choices } = plan as ImportPlanBody & { scanned?: unknown };
+export function finishedImport(review: Partial<ImportReview>, plan: { rows?: unknown; scanned?: unknown }): { review: string; plan: string } {
+  const { rows: _corrected, scanned: _paths, ...choices } = plan;
   void _corrected; void _paths;
   return {
     review: JSON.stringify({ ...review, rows: [], ...(review.attachments ? { attachments: { ...review.attachments, problems: [] } } : {}) }),
@@ -969,7 +969,7 @@ export function forgetImportSnapshots(ctx: AppContext, table: string, ids: strin
   for (const i of ctx.db.prepare(`SELECT id, review, plan FROM record_imports WHERE status IN ('imported', 'undone') AND review IS NOT NULL AND user_id IN (SELECT user_id FROM ${table} WHERE id ${each})`)
     .all(list) as Array<{ id: string; review: string; plan: string }>) {
     let kept = { review: '{}', plan: '{}' };
-    try { kept = finishedImport(JSON.parse(i.review) as Partial<ImportReview>, JSON.parse(i.plan || '{}') as ImportPlanBody); } catch { /* unreadable, so nothing of it is kept */ }
+    try { kept = finishedImport(JSON.parse(i.review) as Partial<ImportReview>, JSON.parse(i.plan || '{}') as { rows?: unknown; scanned?: unknown }); } catch { /* unreadable, so nothing of it is kept */ }
     if (kept.review !== i.review || kept.plan !== i.plan) empty.run(kept.review, kept.plan, i.id);
   }
   return ctx.db.prepare(`UPDATE record_import_origins SET before = NULL WHERE record_table = ? AND action = 'updated' AND record_id ${each}`).run(table, list).changes;
