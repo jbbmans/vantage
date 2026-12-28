@@ -378,6 +378,20 @@ test('KB-02: G then a key goes once, and never out of a field or a dialog', asyn
   await expect(list).toBeHidden();
 });
 
+test('the switch in the list of shortcuts says so when the change is not saved', async ({ page }) => {
+  await signUp(page, 'keptkeys');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await page.keyboard.press('?');
+  const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  const toggle = list.getByRole('switch', { name: 'Keyboard shortcuts' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await page.route('**/api/me/prefs', (route) => (route.request().method() === 'GET' ? route.continue() : route.fulfill({ status: 503, json: { error: 'The service is restarting.' } })));
+  await toggle.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The service is restarting.' })).toBeVisible();
+  await expect(toggle, 'still on, as it is on the server').toHaveAttribute('aria-checked', 'true');
+});
+
 test('KB-03: single-key shortcuts can be turned off, in Settings or in their own list, and ⌘K stays', async ({ page }) => {
   await signUp(page, 'nokeys');
   await page.goto('/settings?tab=appearance');

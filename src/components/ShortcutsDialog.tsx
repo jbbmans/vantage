@@ -1,5 +1,7 @@
 import { Dialog } from '@/components/ui/Dialog';
 import { Kbd, Switch } from '@/components/ui/primitives';
+import { useToast } from '@/components/ui/toast';
+import { errorText } from '@/lib/api';
 import { usePrefs, useSavePrefs } from '@/lib/queries';
 import { shortcutsOn } from '@/lib/keyboard';
 import type { NavGroup, NavPage } from '@/config/nav';
@@ -10,7 +12,8 @@ import type { NavGroup, NavPage } from '@/config/nav';
  */
 export default function ShortcutsDialog({ open, onOpenChange, nav, groups, views }: { open: boolean; onOpenChange: (o: boolean) => void; nav: NavPage[]; groups: NavGroup[]; views: boolean }) {
   const on = shortcutsOn(usePrefs());
-  const save = useSavePrefs();
+  const toast = useToast();
+  const save = useSavePrefs({ onRefused: (e) => toast.error(errorText(e)) });
   // In the order the shell reads them (AppShell's goKeys): a page's own key first, then each group's.
   const keyed = [...nav.filter((n) => n.key).map((n) => ({ label: n.label, key: n.key! })), ...groups.map((g) => ({ label: g.label, key: g.key }))];
   // A key is listed once, for where it goes.
