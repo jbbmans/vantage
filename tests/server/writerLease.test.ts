@@ -12,7 +12,7 @@ import { databaseState, upgradeCopiesIn } from '../../server/db/copies.ts';
 import { tryAcquire, acquireWriterLease, LeaseHeld, LEASE_KEY, LEASE_MS } from '../../server/db/writerLease.ts';
 import { verifyAuditChain } from '../../server/services/audit.ts';
 import { FIXTURE_DIR, FIXTURE_SECRET, readManifest } from './fixtureDatabases.ts';
-import { runningImport, startApp } from './helpers.ts';
+import { runningImport, startApp, steadyLease } from './helpers.ts';
 
 // VANTAGE-ARC-004: one server writes a database at a time.
 
@@ -61,7 +61,7 @@ function servedByThePreviousBuild() {
 test('a second start on a database another server is using is refused before it upgrades or writes to it', async () => {
   const served = servedByThePreviousBuild();
   try {
-    const first = await acquireWriterLease(served.db, { waitMs: 0 });
+    const first = steadyLease(served.db);
     const entries = served.entries();
     const before = databaseState(served.db);
     await assert.rejects(openAsOnlyServer(configFor(served.path), { waitMs: 30, pollMs: 10 }), (e: unknown) => e instanceof LeaseHeld && e.holder.id === first.id);
@@ -129,7 +129,7 @@ test('recovering access beside a running server leaves its import running and it
   const dir = mkdtempSync(join(tmpdir(), 'vantage-lease-'));
   const path = join(dir, 'vantage.db');
   const app = await startApp({ VANTAGE_DB: path });
-  const lease = await acquireWriterLease(app.ctx.db, { waitMs: 0 });
+  const lease = steadyLease(app.ctx.db);
   try {
     const op = await app.setupOperator();
     const job = runningImport(app.ctx.db, op.id);
@@ -166,7 +166,7 @@ test('an operator script newer than the running server is refused before it upgr
   try {
     const manifest = join(served.dir, 'g1.json');
     writeFileSync(manifest, JSON.stringify({ name: 'Example Command G-1', code: 'G1' }));
-    const first = await acquireWriterLease(served.db, { waitMs: 0 });
+    const first = steadyLease(served.db);
     const before = databaseState(served.db);
     const { username } = served.db.prepare('SELECT username FROM users ORDER BY rowid LIMIT 1').get() as { username: string };
     const provision = ['--by', username, manifest];

@@ -6,9 +6,9 @@ import { mkdtempSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { metaGet } from '../../server/db/index.ts';
-import { acquireWriterLease, LEASE_KEY } from '../../server/db/writerLease.ts';
+import { LEASE_KEY } from '../../server/db/writerLease.ts';
 import { verifyAuditChain } from '../../server/services/audit.ts';
-import { startApp, runningImport, PASSWORD } from './helpers.ts';
+import { startApp, runningImport, steadyLease, PASSWORD } from './helpers.ts';
 
 const ADMIN_PASSWORD = 'harbor-quartz-lantern-4471';
 const ROSTER = [
@@ -95,7 +95,7 @@ test('starting over beside a running server keeps a copy of the work as it was, 
   try {
     const op = await app.setupOperator();
     runningImport(app.ctx.db, op.id);
-    const lease = await acquireWriterLease(app.ctx.db, { waitMs: 0 });
+    const lease = steadyLease(app.ctx.db);
     const held = metaGet(app.ctx.db, LEASE_KEY);
     const done = await run(dir, db, ['ERASE-EVERYTHING', '--unit', 'Test Command', '--short', 'TESTCMD'], { VANTAGE_START_OVER: '1', VANTAGE_ADMIN_PASSWORD: ADMIN_PASSWORD });
     assert.equal(done.status, 0, done.stderr);

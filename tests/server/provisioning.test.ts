@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { provisionUnitInstance, provisioningActor } from '../../server/services/provisioning.ts';
 import { databaseState } from '../../server/db/copies.ts';
 import { metaGet } from '../../server/db/index.ts';
-import { acquireWriterLease, LEASE_KEY } from '../../server/db/writerLease.ts';
+import { LEASE_KEY } from '../../server/db/writerLease.ts';
 import { verifyAuditChain } from '../../server/services/audit.ts';
-import { runningImport, startApp } from './helpers.ts';
+import { runningImport, startApp, steadyLease } from './helpers.ts';
 
 /**
  * Provisioning a Unit Instance from a manifest (ADR-0007): only a Vantage Administrator may, a dry run writes nothing,
@@ -130,7 +130,7 @@ test('the provisioning script leaves a running server’s work alone, and its dr
       assert.deepEqual(databaseState(app.ctx.db), before, `${when}: no row of any table changed`);
     };
     await dryRun('with no server holding the database');
-    const lease = await acquireWriterLease(app.ctx.db, { waitMs: 0 });
+    const lease = steadyLease(app.ctx.db);
     const held = metaGet(app.ctx.db, LEASE_KEY);
     await dryRun('beside a running server');
     const done = await run(db, ['--by', 'bolger', manifest], { VANTAGE_PROVISION: '1' });
