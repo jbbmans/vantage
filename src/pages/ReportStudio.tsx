@@ -13,7 +13,7 @@ import { RevisionHistory } from './reportStudio/RevisionHistory';
 export default function ReportStudio({ embedded }: { embedded?: boolean } = {}) {
   // The open report is in the address (?open=), so Drafts, a reload or a shared link reaches it (ADR-0030).
   const [openId, setOpenId] = useParam('open');
-  return openId ? <Editor id={openId} onBack={() => setOpenId('')} /> : <DraftList embedded={embedded} onOpen={setOpenId} />;
+  return openId ? <Editor key={openId} id={openId} onBack={() => setOpenId('')} /> : <DraftList embedded={embedded} onOpen={setOpenId} />;
 }
 
 function Editor({ id, onBack }: { id: string; onBack: () => void }) {

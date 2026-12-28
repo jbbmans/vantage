@@ -265,7 +265,7 @@ export function saveRevision(ctx: AppContext, user: SessionUser, scope: Scope, d
     const current = getDraft(ctx, draftId);
     if (!current) throw notFound('That report is gone.');
     if (input.base_revision != null && current.latest_revision !== input.base_revision) {
-      throw conflict(`This report is now at revision ${current.latest_revision}. Reload it before saving again.`);
+      throw conflict(`This report is now at revision ${current.latest_revision}. Copy what you have written, then reload the report before saving again.`);
     }
 
     const stale: StaleSource[] = [];

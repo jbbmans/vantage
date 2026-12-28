@@ -8,6 +8,10 @@ import { formatDollars, formatNumber } from '../../../shared/metrics';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../../shared/api/misc';
 import { BLANK_SECTIONS } from './sections';
 
+/** What the author can change, as one string, so a report nobody has edited is told from one somebody has. */
+const written = (title: string, sections: Section[], cited: Iterable<string>, versions: Record<string, number>) =>
+  JSON.stringify([title, sections, [...cited].sort().map((id) => [id, versions[id]])]);
+
 export function useEditor(id: string) {
   const { data: identity } = useIdentity();
   const clock = useRef(editorClock());
@@ -23,7 +27,9 @@ export function useEditor(id: string) {
   const [stale, setStale] = useState<StaleSource[] | null>(null);
   const [peek, setPeek] = useState<SourceSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // The revision the text on screen was read from or saved as, and that text. A save names this revision and never the
+  // newest one the page has heard of, or the server could not tell that the text was written from an older one.
+  const [base, setBase] = useState<{ revision: number; text: string } | null>(null);
 
   const draft = query.data?.draft;
   const sources = useMemo(() => query.data?.sources || [], [query.data]);
@@ -36,17 +42,20 @@ export function useEditor(id: string) {
   const [kept, setKept] = useState<Record<string, SourceSnapshot>>({});
 
   useEffect(() => {
-    if (!query.data || loaded) return;
-    const latest = query.data.latest;
-    setTitle(query.data.draft.title);
-    if (latest) {
-      setSections(latest.sections.length ? latest.sections : BLANK_SECTIONS);
-      setSelected(new Set(latest.source_snapshots.map((s) => s.id)));
-      setVersions(Object.fromEntries(latest.source_snapshots.map((s) => [s.id, s.version])));
-      setKept(Object.fromEntries(latest.source_snapshots.map((s) => [s.id, s])));
-    }
-    setLoaded(true);
-  }, [query.data, loaded]);
+    if (!query.data) return;
+    const { draft: read, latest } = query.data;
+    // Read again, the report replaces what is on screen only when it is newer and nothing here has been edited.
+    if (base && (read.latest_revision <= base.revision || note || written(title, sections, selected, versions) !== base.text)) return;
+    const nextSections = latest?.sections.length ? latest.sections : BLANK_SECTIONS;
+    const snapshots = latest?.source_snapshots ?? [];
+    const nextVersions = Object.fromEntries(snapshots.map((s) => [s.id, s.version]));
+    setTitle(read.title);
+    setSections(nextSections);
+    setSelected(new Set(snapshots.map((s) => s.id)));
+    setVersions(nextVersions);
+    setKept(Object.fromEntries(snapshots.map((s) => [s.id, s])));
+    setBase({ revision: read.latest_revision, text: written(read.title, nextSections, snapshots.map((s) => s.id), nextVersions) });
+  }, [query.data, base, note, title, sections, selected, versions]);
 
   const cited = useMemo(() => query.data?.cited || [], [query.data]);
   const sourceById = useMemo(() => new Map([...Object.values(kept), ...cited, ...sources].map((s) => [s.id, s])), [kept, cited, sources]);
@@ -114,11 +123,12 @@ export function useEditor(id: string) {
       const payload = {
         title,
         note: note || null,
-        base_revision: draft!.latest_revision,
+        base_revision: base?.revision ?? null,
         sections: sections.map((s) => ({ heading: s.heading, body: s.body, source_ids: s.source_ids })),
         sources: [...selected].map((sid) => ({ table: sourceById.get(sid)?.table || 'activities', id: sid, version: versions[sid] ?? sourceById.get(sid)?.version ?? 1 })),
       };
-      await api.saveReportRevision(id, payload);
+      const saved = await api.saveReportRevision(id, payload);
+      setBase({ revision: saved.draft.latest_revision, text: written(title, sections, selected, versions) });
       setNote('');
       qc.invalidateQueries({ queryKey: ['report-draft', id] });
       invalidateDomains(qc, 'report');

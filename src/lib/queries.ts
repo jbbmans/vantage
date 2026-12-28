@@ -340,7 +340,8 @@ export const useReportDrafts = () => useInfiniteQuery({
   queryKey: keys.reportDrafts, queryFn: ({ pageParam }) => api.listReportDrafts(pageParam),
   initialPageParam: null as string | null, getNextPageParam: (last: api.ReportDraftPage) => last.next_cursor, staleTime: 30_000,
 });
-export const useReportDraft = (id: string | null) => useQuery({ queryKey: keys.reportDraft(id || ''), queryFn: () => api.reportDraft(id!), enabled: Boolean(id) });
+/** A written report, read again each time it is opened: it may have been saved on another device since it was last open here. */
+export const useReportDraft = (id: string | null) => useQuery({ queryKey: keys.reportDraft(id || ''), queryFn: () => api.reportDraft(id!), enabled: Boolean(id), refetchOnMount: 'always' });
 
 export const useReadiness = () => useQuery({ queryKey: keys.readiness, queryFn: api.readiness, staleTime: 60_000 });
 export const useFitnessReports = (enabled = true) => useQuery({ queryKey: keys.fitnessReports, queryFn: api.fitnessReports, staleTime: 60_000, enabled });

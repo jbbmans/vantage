@@ -202,6 +202,95 @@ test('a course chosen and then moved outside the period before the first save is
   expect(kept.latest.source_snapshots.map((s: { table: string }) => s.table)).toEqual(['trainings']);
 });
 
+/** A report saved once, and a way to save the next revision of it from another device. */
+async function savedReport(page: any, title: string) {
+  const record = await seedRecord(page, `${title} record`);
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title, period_start: daysAgo(30), period_end: today() },
+  })).json();
+  const saveElsewhere = async (body: string, base_revision: number) => {
+    const res = await page.request.post(`/api/studio/reports/${draft.id}/revisions`, {
+      headers: H,
+      data: { base_revision, sections: [{ heading: 'Mission accomplishment', body, source_ids: [] }], sources: [{ table: 'activities', id: record.id, version: record.version }] },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const latest = async () => (await (await page.request.get(`/api/studio/reports/${draft.id}`, { headers: H })).json()).latest;
+  await saveElsewhere('Written first.', 0);
+  return { id: draft.id as string, saveElsewhere, latest };
+}
+
+/** Coming back to the tab after it has been away long enough for the page to read its report again. */
+async function returnToTab(page: any) {
+  await page.clock.fastForward(31_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+}
+
+test('text edited here is not saved over a revision saved elsewhere since, and stays on screen', async ({ page }) => {
+  const report = await savedReport(page, 'Two places check');
+  await page.clock.install();
+  await page.goto(`/reports?open=${report.id}`);
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written first.');
+
+  // Each save here is the revision the next one is written from.
+  for (const [body, revision] of [['Written here.', 2], ['Written here again.', 3]] as const) {
+    await text.fill(body);
+    await page.getByRole('button', { name: 'Save revision' }).click();
+    await expect(page.getByText(`Saved through revision ${revision}.`)).toBeVisible();
+  }
+
+  await text.fill('Typed here and not saved yet.');
+  await report.saveElsewhere('Written on the other device.', 3);
+  await returnToTab(page);
+  await expect(page.getByText('Saved through revision 4.')).toBeVisible();
+  await expect(text).toHaveValue('Typed here and not saved yet.');
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('This report is now at revision 4. Copy what you have written, then reload the report before saving again.')).toBeVisible();
+  await expect(text).toHaveValue('Typed here and not saved yet.');
+  const kept = await report.latest();
+  expect([kept.revision, kept.sections[0].body]).toEqual([4, 'Written on the other device.']);
+});
+
+test('a report nobody has edited here shows the newest revision when it is read again, and saves from it', async ({ page }) => {
+  const report = await savedReport(page, 'Reopened check');
+  await page.clock.install();
+  await page.goto('/reports');
+  await page.getByText('Reopened check').click();
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written first.');
+
+  // Left, and opened again a moment after it was saved on another device.
+  await page.getByRole('button', { name: 'All reports' }).click();
+  await report.saveElsewhere('Written on the other device.', 1);
+  await page.getByText('Reopened check').click();
+  await expect(text).toHaveValue('Written on the other device.');
+
+  // Left open, and returned to.
+  await report.saveElsewhere('Written there once more.', 2);
+  await returnToTab(page);
+  await expect(text).toHaveValue('Written there once more.');
+  await expect(page.getByText('1 cited record', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 4.')).toBeVisible();
+  const kept = await report.latest();
+  expect([kept.revision, kept.sections[0].body]).toEqual([4, 'Written there once more.']);
+});
+
+test('moving through the browser history from one open report to another shows the other one, not the first one\'s text', async ({ page }) => {
+  const first = await savedReport(page, 'History first');
+  const second = await savedReport(page, 'History second');
+  await second.saveElsewhere('Written in the second report.', 1);
+  await first.saveElsewhere('Written in the first report.', 1);
+  await page.goto(`/reports?open=${first.id}`);
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written in the first report.');
+  // What a jump of several pages back does: the address names the other report and no page in between is shown.
+  await page.evaluate((id) => { window.history.pushState(null, '', `/reports?open=${id}`); window.dispatchEvent(new PopStateEvent('popstate')); }, second.id);
+  await expect(page.getByLabel('Report title')).toHaveValue('History second');
+  await expect(text).toHaveValue('Written in the second report.');
+});
+
 test('an exported revision carries the facts as they were, not as they are now', async ({ page }) => {
   const record = await seedRecord(page, 'Original wording of the source', { quantity: 11 });
   const draft = await (await page.request.post('/api/studio/reports', {
