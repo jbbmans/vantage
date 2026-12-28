@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
 
 const H = { 'x-vantage-client': '1' };
 const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
@@ -231,4 +231,92 @@ test('KB-03: the queue’s single keys act only in its rows, and not at all once
   } finally {
     await page.request.put('/api/me/prefs', { headers: H, data: { shortcuts: true } });
   }
+});
+
+/** Unclaimed cases of this test's own, due in the order they are named, and the search that finds only them. */
+async function openToClaim(page: Page, count: number) {
+  const search = unique('KEEPFOCUS-');
+  const references = Array.from({ length: count }, (_, i) => `${search}-${i + 1}`);
+  for (const [i, reference] of references.entries()) {
+    const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic focus check', reference, due_date: `2026-05-0${i + 1}` } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await page.goto('/work/queue?claimed=nobody');
+  const found = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === search);
+  await page.getByLabel('Search the queue').fill(search);
+  await found;
+  await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(count);
+  // Rows take no focus while a search is still on its way.
+  await expect(page.getByRole('main').locator('[inert]')).toHaveCount(0);
+  return references;
+}
+
+test('a row that leaves “Open to claim” hands focus to the next one, so the keys go on working', async ({ page }) => {
+  const claims: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/work\/items\/[^/]+\/claim$/.test(new URL(r.url()).pathname)) claims.push(r.url()); });
+  const references = await openToClaim(page, 4);
+  const main = page.getByRole('main');
+  const link = (i: number) => main.getByRole('link', { name: references[i], exact: true });
+
+  await link(0).focus();
+  await page.keyboard.press('c');
+  await expect(link(0)).toHaveCount(0);
+  await expect(link(1)).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(link(1)).toHaveCount(0);
+  await expect(link(2)).toBeFocused();
+  expect(new Set(claims).size).toBe(2);
+
+  // A row's own button takes the row away too.
+  await main.getByRole('button', { name: `Mark ${references[2]} done` }).focus();
+  await page.keyboard.press('Enter');
+  await expect(link(2)).toHaveCount(0);
+  await expect(link(3)).toBeFocused();
+
+  // With the last row gone there is no next one: focus is on what the page says instead, a Tab from its button.
+  await page.keyboard.press('c');
+  await expect(link(3)).toHaveCount(0);
+  await expect(main.getByRole('group', { name: 'Nothing matches this view' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(main.getByRole('button', { name: 'Clear the filters' })).toBeFocused();
+});
+
+test('a row that leaves the queue takes no focus from someone who has moved on', async ({ page }) => {
+  const references = await openToClaim(page, 3);
+  const main = page.getByRole('main');
+  const link = (i: number) => main.getByRole('link', { name: references[i], exact: true });
+  // The claim is held at the network until the person has gone somewhere else.
+  let release = () => {};
+  await page.route('**/api/work/items/*/claim', async (route) => { await new Promise<void>((go) => { release = go; }); await route.continue(); });
+  const claimAndLeave = async (i: number, leave: () => Promise<void>) => {
+    await link(i).focus();
+    const sent = page.waitForRequest(/\/api\/work\/items\/[^/]+\/claim$/);
+    await page.keyboard.press('c');
+    await sent;
+    await leave();
+    release();
+    await expect(link(i)).toHaveCount(0);
+    await page.waitForTimeout(200);
+  };
+
+  // A press on the bar above the page takes no focus of its own, so where they went shows only in the press.
+  await claimAndLeave(0, async () => {
+    await page.getByRole('banner').getByText('Queue').click();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+  await expect(link(1)).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.closest('[aria-label="Work queue rows"]') ?? null)).toBeNull();
+
+  await claimAndLeave(1, () => page.getByLabel('Search the queue').focus());
+  await expect(page.getByLabel('Search the queue')).toBeFocused();
+});
+
+test('on a phone, a card that leaves “Open to claim” hands focus to the next one', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const references = await openToClaim(page, 2);
+  const cards = page.getByRole('list', { name: 'Work queue cards' });
+  await cards.getByRole('listitem').filter({ hasText: references[0] }).getByRole('button', { name: 'Claim', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(cards.getByRole('listitem')).toHaveCount(1);
+  await expect(cards.getByRole('button', { name: new RegExp(`^${references[1]}`) })).toBeFocused();
 });

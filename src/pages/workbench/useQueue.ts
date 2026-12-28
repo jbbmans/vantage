@@ -166,6 +166,8 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     }
   }, [paging, list.isPlaceholderData, rows, wide]);
 
+  const emptyCard = useRowFocus({ rows, query, list, scroller });
+
   const sortBy = (key: string) => setQuery((q) => ({ ...q, sort: key, direction: q.sort === key && q.direction === 'asc' ? 'desc' : 'asc', offset: 0 }));
 
   const toggleSelected = useCallback((id: string) => setSelected((prev) => {
@@ -280,7 +282,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     else if (event.key === 'c') { event.preventDefault(); const row = rows[cursor]; if (!event.repeat && row && !row.claimed_by && !isClosedRow(row) && canClaim(row)) void once(row, claim); }
   };
   return {
-    selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
+    selected, setSelected, setCursorAt, scroller, head, emptyCard, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
     toggleSelected, copySelection, busyIds, canClaim, canResolve, canDelete, removeMany, onRowsKey, canAssign, assign,
     claim: (row: WorkItemListEntry) => once(row, claim), release: (row: WorkItemListEntry) => once(row, release),
     done: (row: WorkItemListEntry) => once(row, done), remove: (row: WorkItemListEntry) => once(row, remove),
@@ -319,6 +321,42 @@ function useQueuePosition(
     });
     return () => cancelAnimationFrame(frame);
   }, [back, rows, list.isPlaceholderData, scroller, setCursorAt, setScrollTop]);
+}
+
+/**
+ * Claiming, finishing, releasing or deleting a case can take its row out of the view, and the focus on the row with it: it
+ * falls to the page, where the queue's keys are not heard. Focus then goes to the row now in its place, or, when that was
+ * the last one, to what the page says instead. Only the row that had focus does this, and only while nothing else has been
+ * focused or pressed since, so a refresh never pulls anyone back into the rows.
+ */
+function useRowFocus({ rows, query, list, scroller }: Pick<ReturnType<typeof useQueueQuery>, 'rows' | 'query' | 'list' | 'scroller'>) {
+  const held = useRef<{ id: string | null; index: number } | null>(null);
+  const emptyCard = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const rowOf = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-queue-row]') : null);
+    const onFocus = (event: Event) => {
+      const row = rowOf(event);
+      held.current = row ? { id: row.dataset.queueRow ?? null, index: Number(row.querySelector<HTMLElement>('[data-queue-index]')?.dataset.queueIndex) || 0 } : null;
+    };
+    const onPress = (event: Event) => { if (held.current && rowOf(event)?.dataset.queueRow !== held.current.id) held.current = null; };
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('pointerdown', onPress);
+    return () => { document.removeEventListener('focusin', onFocus); document.removeEventListener('pointerdown', onPress); };
+  }, []);
+  useEffect(() => {
+    const at = held.current;
+    if (!at || !list.isSuccess || list.isPlaceholderData) return;
+    const index = cursorIndex(at, rows);
+    if (rows[index]?.id === at.id) { at.index = index; return; }
+    // The last row of a later page: the page before it is on its way.
+    if (!rows.length && query.offset > 0) return;
+    held.current = null;
+    if (document.activeElement !== document.body) return;
+    // Only the rows in view are drawn; for one that is not, the rows themselves take focus and hear the keys.
+    const next = rows.length ? document.querySelector<HTMLElement>(`[data-queue-index="${index}"]`) ?? scroller.current : emptyCard.current;
+    next?.focus({ preventScroll: true });
+  }, [rows, query.offset, list.isSuccess, list.isPlaceholderData, scroller]);
+  return emptyCard;
 }
 
 // A held key and a double tap must not submit the same version twice.

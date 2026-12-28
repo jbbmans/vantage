@@ -74,6 +74,7 @@ export function QueueTable({
                 <tr
                   key={row.id}
                   data-index={index}
+                  data-queue-row={row.id}
                   aria-rowindex={query.offset + index + 2}
                   style={{ height: rowHeight }}
                   // Focus on any of the row's controls puts the cursor on it, so the keys act on the row in focus.

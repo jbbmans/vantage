@@ -11,7 +11,7 @@ export function QueueCards({ rows, selected, toggleSelected, openItem, identity,
   return (
     <ul aria-label="Work queue cards" aria-busy={tools.stale} inert={tools.stale} className="space-y-2">
       {rows.map((row, index) => (
-        <li key={row.id} className={cn('flex flex-wrap rounded-lg border border-line bg-surface transition-colors hover:border-line-strong', selected.has(row.id) && 'border-accent bg-accent/5')}>
+        <li key={row.id} data-queue-row={row.id} className={cn('flex flex-wrap rounded-lg border border-line bg-surface transition-colors hover:border-line-strong', selected.has(row.id) && 'border-accent bg-accent/5')}>
           <label className="flex min-h-11 min-w-11 cursor-pointer items-start justify-center pt-4">
             <input type="checkbox" checked={selected.has(row.id)} onChange={() => toggleSelected(row.id)} aria-label={selectLabel(row)} />
           </label>

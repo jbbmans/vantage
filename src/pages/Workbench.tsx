@@ -33,7 +33,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held,
   } = queue;
   const {
-    selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
+    selected, setSelected, setCursorAt, scroller, head, emptyCard, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
     toggleSelected, copySelection, claim, release, done, canClaim, canResolve, busyIds, canDelete, remove, removeMany, onRowsKey, canAssign, assign,
   } = useQueueRows(queue);
   // Deleting: one row, the selection, or every case in the queue, each restorable from Deleted for 30 days.
@@ -44,6 +44,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const stale = list.isPlaceholderData || search !== query.q;
   const tools = { identity, claim, release, done, canClaim, canResolve, canDelete, remove, busyIds, canAssign, assign, preview: setPreviewId, stale };
   const filtered = Boolean(query.q || query.state || query.claimed || query.unit_id || query.overdue || query.procedure || !query.active);
+  const emptyTitle = filtered ? 'Nothing matches this view' : 'No active work';
   const canClear = !filtered && !stale && !list.isError && !selected.size && rows.some((row) => canDelete(row));
 
   const { rowHeight, compact, setCompact } = queue;
@@ -127,10 +128,10 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       ) : list.isError ? (
         <QueryFailure what="The queue" error={list.error} onRetry={() => list.refetch()} />
       ) : rows.length === 0 ? (
-        <div className="card">
+        <div ref={emptyCard} tabIndex={-1} role="group" aria-label={emptyTitle} className="card outline-none">
           <EmptyState
             icon={Inbox}
-            title={filtered ? 'Nothing matches this view' : 'No active work'}
+            title={emptyTitle}
             description={filtered ? 'Clear the filters, or widen them.' : 'Choose Done to find closed documents, or import your spreadsheet to add work.'}
             action={filtered
               ? <Button onClick={() => { setQuery(DEFAULT_QUERY); setSearch(''); setActiveViewId(null); }}>Clear the filters</Button>
