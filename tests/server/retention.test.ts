@@ -6,6 +6,7 @@ import { buildInventory, inventoryMarkdown, DECLARATIONS } from '../../server/se
 import { purgeDeleted } from '../../server/services/records.ts';
 import { removeMember } from '../../server/services/org.ts';
 import { pruneSources } from '../../server/services/intake.ts';
+import { ORG_ROLES, PLATFORM_ROLES, type OrgPermission } from '../../shared/permissions.ts';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 // Retention is an organization's, over the work shared with its units (ADR-0006); these entries are shared with G8.
@@ -152,6 +153,27 @@ test('the inventory is built from the live schema and names its own gaps', async
     assert.equal(users.stale.length, 0, 'the users declaration matches the live schema');
     assert.ok(Array.isArray(inv.summary.undeclared));
     assert.equal(typeof inv.summary.unclassifiedColumns, 'number');
+  } finally { await app.close(); }
+});
+
+test('the inventory names, by role, everyone who can read the schedules, the holds, the runs, the roster loads and the trail', async () => {
+  const app = await startApp();
+  try {
+    await app.setupOperator();
+    const inv = buildInventory(app.ctx, 'G8');
+    const access = (table: string) => inv.tables.find((t) => t.table === table)!.access!;
+    const holders = (permission: OrgPermission) => Object.values(ORG_ROLES).filter((r) => r.permissions.includes(permission)).map((r) => `${r.label}s`);
+    const readers: Array<[string, string[]]> = [
+      ['retention_schedules', holders('org.retention')], ['legal_holds', holders('org.holds')], ['disposition_runs', holders('org.retention')],
+      ['personnel_sync_runs', holders('org.personnel')],
+      ['audit_log', [...holders('org.audit'), ...Object.values(PLATFORM_ROLES).filter((r) => r.permissions.includes('platform.audit')).map((r) => `${r.label}s`)]],
+    ];
+    for (const [table, roles] of readers) {
+      assert.doesNotMatch(access(table), /The owner/, table);
+      // A Lead Unit Manager named is not a Unit Manager named.
+      for (const role of roles) assert.ok(access(table).replaceAll(`Lead ${role}`, '').includes(role), `${table} names ${role}: ${access(table)}`);
+    }
+    assert.match(access('legal_holds'), /Lead Vantage Administrators/, 'who hold the service-wide holds');
   } finally { await app.close(); }
 });
 
