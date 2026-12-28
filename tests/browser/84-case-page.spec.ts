@@ -529,3 +529,48 @@ test('the short view shows the note a document was handed over with, and a quest
   await expect(discussion(holder)).toHaveCount(0);
   await context.close();
 });
+
+test('"Ask someone to check it" opens ready to name who, and the person named has the request once it moves', async ({ page, browser }) => {
+  const context = await browser.newContext();
+  const checker = await context.newPage();
+  const name = unique('checker');
+  await registerAs(checker, name);
+  await joinUnit(page.request, checker.request);
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic reject to close', reference: unique('ASK-') } });
+  const { id } = await made.json();
+  const verified = (step: string, check: string) => entry({ kind: 'verification', step, check, result: 'verified', reference: 'SYN-1' });
+  const done: Sent[] = [
+    ['procedure', { key: 'feeder_reject' }], ['claim', {}],
+    ...[['document_number', 'SYN-1'], ['feeder_system', 'dts'], ['reject_text', 'Synthetic reject']].map(([field, value_text]) => entry({ kind: 'observation', step: 'identify', field, value_text })),
+    entry({ kind: 'decision', step: 'cause', decision: 'reject_cause', choice: 'data_mismatch', rationale: 'Synthetic cause.' }),
+    entry({ kind: 'action_submitted', step: 'correct_data', reference: 'SYN-1' }),
+    entry({ kind: 'external_event', step: 'correct_data', event: 'effective', system: 'DAI', reference: 'SYN-1' }),
+    verified('verify_transaction', 'transaction_posted'), verified('verify_cleared', 'condition_cleared'),
+  ];
+  for (const [path, data] of done) {
+    const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+  }
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('button', { name: 'Ask someone to check it' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move to verification required' });
+  const ask = dialog.getByRole('switch', { name: 'Ask someone to verify it' });
+  const move = dialog.getByRole('button', { name: 'Move it' });
+  await expect(ask).toBeChecked();
+  const whom = dialog.getByRole('combobox', { name: 'Ask whom' });
+  await expect(whom).toBeFocused();
+  await expect(move).toBeDisabled();
+  // The switch still turns off, for a move that asks nobody.
+  await ask.click();
+  await expect(move).toBeEnabled();
+  await ask.click();
+  await whom.fill(name);
+  await dialog.getByRole('option', { name: new RegExp(name, 'i') }).click();
+  await expect(move).toBeDisabled();
+  await dialog.getByLabel('What should they check').fill('The posted transaction, please.');
+  await move.click();
+  await expect(page.getByRole('status').filter({ hasText: 'is asked to verify it.' })).toBeVisible();
+  const { asked_of_you: asked } = await (await checker.request.get('/api/me/requests')).json();
+  expect(asked.map((r: { record_id: string; body: string }) => [r.record_id, r.body])).toEqual([[id, 'The posted transaction, please.']]);
+  await context.close();
+});

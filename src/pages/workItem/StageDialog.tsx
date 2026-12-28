@@ -22,12 +22,13 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
   const [category, setCategory] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [askVerify, setAskVerify] = useState(false);
   const [verifier, setVerifier] = useState<Speaker | null>(null);
   const [verifyNote, setVerifyNote] = useState('');
   const host = { kind: 'work', id: itemId } as const;
   const returning = isReturn(from, stage);
   const verifying = stage === 'verification_required';
+  // "Ask someone to check it" is what opens this for verification, so it starts by asking. Off, the move tells nobody.
+  const [askVerify, setAskVerify] = useState(verifying);
   const needsCategory = stage === 'waiting';
   // The holder may take their own work back without saying why; anyone else says what needs correcting.
   const needsReason = stage === 'blocked' || (stage === 'not_applicable' && Boolean(procedure)) || (returning && !holding);
