@@ -81,6 +81,8 @@ export interface UnitDashboard {
   rolls_up: number;
   totals: {
     members: number; entries: number; contributors: number; dollars: number; reviewed: number; completeness: number;
+    /** Entries shared in the window that are planned and not yet done: in none of the other figures. */
+    planned: number;
     open_tasks: number; overdue_tasks: number; active_goals: number; goals_achieved: number; awards_in_progress: number;
     counseling_due: number;
     /** Counted from Marines whose records the reader may open (readiness_members of them); null when there are none. */

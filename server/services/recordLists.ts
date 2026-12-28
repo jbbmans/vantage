@@ -343,16 +343,17 @@ function summaryOf(ctx: AppContext, user: SessionUser, scope: Scope, table: Summ
   const w = recordListWhere(ctx, user, scope, table, q, { status: table !== 'tasks', duplicates: dup?.ids });
   const from = `FROM ${table} t WHERE ${w.where.join(' AND ')}`;
   if (dup) {
-    // aggregateMetrics (shared/metrics.ts): the dollars of a summable value type, or of none; an outcome that says something.
+    // aggregateMetrics (shared/metrics.ts): the dollars of a summable value type, or of none; an outcome that says something. Of work done (isDone).
     const sums = ctx.db.prepare(`SELECT COUNT(*) AS count,
-        COALESCE(SUM(CASE WHEN t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?)) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
-        COALESCE(SUM(TRIM(COALESCE(t.result, ''), ${BLANK}) <> ''), 0) AS with_outcome ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; dollars: number; with_outcome: number };
+        COALESCE(SUM(t.status = 'planned'), 0) AS planned,
+        COALESCE(SUM(CASE WHEN t.status <> 'planned' AND (t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?))) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
+        COALESCE(SUM(t.status <> 'planned' AND TRIM(COALESCE(t.result, ''), ${BLANK}) <> ''), 0) AS with_outcome ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; planned: number; dollars: number; with_outcome: number };
     const base = baseWhere(ctx, user, scope, 'activities', q.deleted);
     const held = ctx.db.prepare(`SELECT EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')} AND t.user_id <> ?) AS shared,
         EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')}) AS entries`).get(...base.params, user.id, ...base.params) as { shared: number; entries: number };
     return {
       count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_outcome, duplicates: dup.ids.size, has_shared: held.shared === 1, has_entries: held.entries === 1,
-      ...(dup.more ? { duplicates_more: true } : {}),
+      ...(sums.planned ? { planned: sums.planned } : {}), ...(dup.more ? { duplicates_more: true } : {}),
     } satisfies ActivityListSummary;
   }
   if (table === 'trainings') {

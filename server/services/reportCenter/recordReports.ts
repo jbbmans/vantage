@@ -10,7 +10,7 @@ import {
   REPORT_SPECS, type ColumnKind, type ReportChart, type ReportColumn, type ReportFigure, type ReportQuery, type ReportSection, type ReportTable,
 } from '../../../shared/reportCatalog.ts';
 import { SCAN_READ, scanned, cutNote, r2, words, day, pct, table, namesOf } from './helpers.ts';
-import { type ReportTarget, ownership, type Period, type Built, sourceNote, SPAN_NOTE } from './target.ts';
+import { type ReportTarget, ownership, type Period, type Built, sourceNote, SPAN_NOTE, plannedNotes } from './target.ts';
 import { addMoney } from '../../../shared/money.ts';
 
 /**
@@ -166,6 +166,9 @@ export function buildActivity(ctx: AppContext, t: ReportTarget, q: ReportQuery, 
   const params: unknown[] = [...own.params, ...span.params];
   if (q.category) { where.push('t.category = ?'); params.push(q.category); }
   if (q.area) { where.push('t.eval_area = ?'); params.push(q.area); }
+  // Work done is listed and added up; what is only planned is counted in a note (isDone, shared/constants.ts).
+  const planned = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM activities t WHERE ${where.join(' AND ')} AND t.status = 'planned'`).get(...params) as { n: number }).n;
+  where.push("t.status <> 'planned'");
   const { rows, cut } = scanned(ctx.db.prepare(`SELECT t.* FROM activities t WHERE ${where.join(' AND ')} ORDER BY t.date DESC, t.created_at DESC LIMIT ${SCAN_READ}`).all(...params) as Array<Record<string, unknown>>);
   const names = t.subject === 'unit' ? namesOf(ctx, rows.map((r) => r.user_id as string)) : new Map<string, string>();
   const byCategory = new Map<string, { entries: number; value: number; quantity: number }>();
@@ -212,7 +215,7 @@ export function buildActivity(ctx: AppContext, t: ReportTarget, q: ReportQuery, 
       { id: 'activities', heading: 'Every activity', tables: [table('activities', 'Activities', columns, ledger, 'No activities match these filters.', { total: rows.length })] },
     ],
     primary: 'activities',
-    notes: [sourceNote(ctx, t), SPAN_NOTE, ...(cut ? [cutNote('activities')] : [])],
+    notes: [sourceNote(ctx, t), SPAN_NOTE, ...plannedNotes(planned), ...(cut ? [cutNote('activities')] : [])],
     filters: [...(q.category ? [{ label: 'Category', value: q.category }] : []), ...(q.area ? [{ label: 'Area', value: q.area }] : [])],
   };
 }

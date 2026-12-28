@@ -1,6 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { PERMISSIONS, can, detailUnitsFor, scopesFor, subtreeIds, membersAcross, unitTree, type Scope } from '../authz/scope.ts';
-import { isSummable } from '../../shared/constants.ts';
+import { isDone, isSummable } from '../../shared/constants.ts';
 import { hasOutcome } from '../../shared/writer/facts.ts';
 import { withTypedProgress } from './goals.ts';
 import { zonedDay } from '../lib/clock.ts';
@@ -84,7 +84,9 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   // Each Marine listed once, at their own team among the units the reader sees by Marine.
   const listed = detailUnits.length === unitIds.length ? members : membersAcross(ctx, detailUnits);
   const period = periodClause('activities', 'activities', from, to);
-  const activities = db.prepare(`SELECT user_id, unit_id, date, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, result FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`).all(units, ...period.params) as Array<{ user_id: string; unit_id: string; date: string; category: string | null; eval_area: string | null; quantity: number | null; unit_label: string | null; dollar_amount: number | null; dollar_type: string | null; result: string | null }>;
+  // Work done is what it adds up (isDone, shared/constants.ts); how many entries are only planned is said beside it.
+  const shared = db.prepare(`SELECT user_id, unit_id, date, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, result, status FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`).all(units, ...period.params) as Array<{ user_id: string; unit_id: string; date: string; category: string | null; eval_area: string | null; quantity: number | null; unit_label: string | null; dollar_amount: number | null; dollar_type: string | null; result: string | null; status: string }>;
+  const activities = shared.filter(isDone);
 
   const byMember = new Map<string, { entries: number; dollars: number; quantity: number; complete: number; lastDate: string | null }>();
   const contributors = new Set<string>();
@@ -179,6 +181,7 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
     unit_id: unitId, from, to, rolls_up: Math.max(0, unitIds.length - 1),
     totals: {
       members: members.length, entries: activities.length, contributors: contributors.size, dollars: Math.round(dollars * 100) / 100, reviewed: Math.round(reviewed * 100) / 100,
+      planned: shared.length - activities.length,
       completeness: activities.length ? Math.round((complete / activities.length) * 100) : 0,
       open_tasks: tasks.length, overdue_tasks: overdueTasks,
       active_goals: goals.filter((g) => g.status === 'active').length,
@@ -218,7 +221,7 @@ export function unitOverview(ctx: AppContext, unitId: string, opts: { from: stri
   const parent = unit.parent_id ? db.prepare('SELECT id, name, short_name FROM units WHERE id = ?').get(unit.parent_id) as { id: string; name: string; short_name: string | null } | undefined : undefined;
   const members = membersAcross(ctx, unitIds);
   const period = periodClause('activities', 'activities', opts.from, opts.to);
-  const rows = db.prepare(`SELECT user_id, unit_id, dollar_amount, dollar_type FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`)
+  const rows = db.prepare(`SELECT user_id, unit_id, dollar_amount, dollar_type FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql}`)
     .all(units, ...period.params) as Array<{ user_id: string; unit_id: string; dollar_amount: number | null; dollar_type: string | null }>;
   const fullIn = (id: string) => opts.readable.has(id);
 

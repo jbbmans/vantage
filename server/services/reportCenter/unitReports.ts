@@ -9,7 +9,7 @@ import { formatDTG } from '../../../shared/metrics.ts';
 import { STAGE_LABEL, type Stage } from '../../../shared/caseModel.ts';
 import { PERSONNEL_STATUSES, type ReportColumn, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { SCAN_READ, scanned, cutNote, DAY_MS, words, personName, table, namesOf } from './helpers.ts';
-import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sourceNote, SPAN_NOTE } from './target.ts';
+import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sourceNote, SPAN_NOTE, plannedNotes } from './target.ts';
 
 /**
  * The unit performance, leadership, personnel and workload reports.
@@ -70,7 +70,7 @@ export function buildUnit(ctx: AppContext, user: SessionUser, scope: Scope, t: R
       { label: 'Awards in progress', value: d.totals.awards_in_progress, kind: 'number' },
     ],
     sections, primary: named ? 'members' : 'weeks',
-    notes: [sourceNote(ctx, t), SPAN_NOTE, 'An entry begun before the period counts in its first week.', ...detailNotes(t)],
+    notes: [sourceNote(ctx, t), SPAN_NOTE, 'An entry begun before the period counts in its first week.', ...plannedNotes(d.totals.planned), ...detailNotes(t)],
   };
 }
 

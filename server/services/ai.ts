@@ -78,23 +78,23 @@ function sanitize(row: Record<string, unknown>) {
   };
 }
 
-// What ran in the period: any entry with a day in it (ADR-0018).
+// What ran in the period: any entry with a day in it (ADR-0018), done and not still planned (isDone, shared/constants.ts).
 const ACTIVITY_CONTEXT = 'date, end_date, ongoing, title, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, result, organization, system, status';
 
 function ownActivities(ctx: AppContext, userId: string, from: string, to: string, limit = 150) {
   const period = periodClause('activities', 'activities', from, to);
-  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
+  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
 }
 
 function sharedActivities(ctx: AppContext, userId: string, unitId: string, from: string, to: string, limit = 150) {
   const period = periodClause('activities', 'activities', from, to);
-  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, unitId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
+  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, unitId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
 }
 
 /** Totals of the shared entries of the units given: the caller decides which units the reader may read. */
 function aggregate(ctx: AppContext, unitIds: readonly string[], from: string, to: string) {
   const period = periodClause('activities', 'activities', from, to);
-  const base = `FROM activities WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`;
+  const base = `FROM activities WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql}`;
   const units = JSON.stringify(unitIds);
   const headline = summableKeys(ctx.runtime.metrics);
   const headlineSum = headline.length

@@ -1,5 +1,5 @@
 import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, dayKey, type MetricSource } from './metrics.ts';
-import { JEPES_CORE, DEFAULT_METRICS, categoryNames, type MetricsConfig } from './constants.ts';
+import { JEPES_CORE, DEFAULT_METRICS, categoryNames, isDone, type MetricsConfig } from './constants.ts';
 import { areaAmong } from './evaluationTracks.ts';
 import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
@@ -11,7 +11,7 @@ export function movement(current: number, prior: number): Movement {
   return { current, prior, diff, pct: delta(current, prior), direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat', isNew: prior === 0 && current > 0, lapsed: current === 0 && prior > 0 };
 }
 
-type Dated = MetricSource & { date?: string | null };
+type Dated = MetricSource & { date?: string | null; status?: string | null };
 
 export interface Comparison {
   range: DateRange; prior: DateRange; label: { current: string; prior: string };
@@ -33,8 +33,9 @@ export function comparePeriods(
   const areas = extras.areas || JEPES_CORE;
   const cfg = extras.metrics || DEFAULT_METRICS;
   const prior = previousRange(range);
-  // Each entry under its area's name in this track, so a Sgt's "MOS / Mission Accomplishment" counts as Mission Accomplishment.
-  const onTrack = activities.map((x) => ({ ...x, eval_area: areaAmong(x.eval_area, areas) }));
+  // Work done, and not work planned; each entry under its area's name in this track, so a Sgt's "MOS / Mission
+  // Accomplishment" counts as Mission Accomplishment.
+  const onTrack = activities.filter(isDone).map((x) => ({ ...x, eval_area: areaAmong(x.eval_area, areas) }));
   const now = activitiesInRange(onTrack, range);
   const before = activitiesInRange(onTrack, prior);
   const a = aggregateMetrics(now, cfg);

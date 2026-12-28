@@ -56,6 +56,9 @@ const TRAINING_COLUMNS = `t.id, t.user_id, t.unit_id, t.date, t.end_date, t.ongo
   NULL AS quantity, NULL AS unit_label, NULL AS dollar_amount, NULL AS dollar_type, NULL AS organization,
   NULL AS system, NULL AS result, t.hours`;
 
+/** A planned entry counts once it is done (isDone, shared/constants.ts); trainings have statuses of their own. */
+const COUNTED = { activities: " AND t.status <> 'planned'", trainings: '' } as const;
+
 type RowLoader = (table: 'activities' | 'trainings', columns: string) => SourceRow[];
 
 /**
@@ -77,7 +80,7 @@ function sourceRows(ctx: AppContext, user: SessionUser, scope: Scope, opts: Metr
     const period = periodClause(table, 't', opts.from, opts.to);
     // Another Marine's figures read the units their Analysis reads, and nothing else: what they shared with those units.
     if (opts.subjectId && opts.subjectUnitIds) {
-      return ctx.db.prepare(`SELECT ${columns} FROM ${table} t WHERE t.deleted_at IS NULL AND t.user_id = ? AND t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit' AND ${period.sql}`)
+      return ctx.db.prepare(`SELECT ${columns} FROM ${table} t WHERE t.deleted_at IS NULL AND t.user_id = ? AND t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit' AND ${period.sql}${COUNTED[table]}`)
         .all(opts.subjectId, JSON.stringify(opts.subjectUnitIds), ...period.params) as SourceRow[];
     }
     const { clause, params } = readableClause(ctx, scope, user.id, 't');
@@ -88,7 +91,7 @@ function sourceRows(ctx: AppContext, user: SessionUser, scope: Scope, opts: Metr
     if (opts.mineOnly) { where.push('t.user_id = ?'); params.push(user.id); }
     // A unit's figures read the unit's window by the last day each record covers; one person's read by their own index.
     const by = opts.unitId && !opts.subjectId && !opts.mineOnly ? ` ${BY_LAST_DAY[table]}` : '';
-    return ctx.db.prepare(`SELECT ${columns} FROM ${table} t${by} WHERE ${where.join(' AND ')}`).all(...params) as SourceRow[];
+    return ctx.db.prepare(`SELECT ${columns} FROM ${table} t${by} WHERE ${where.join(' AND ')}${COUNTED[table]}`).all(...params) as SourceRow[];
   });
 }
 
@@ -152,13 +155,13 @@ export function measuresByWindow(ctx: AppContext, source: MeasureSource, windows
     const select = `${columns}, ${covered.first} AS covered_first, ${covered.last} AS covered_last`;
     if ('unitIds' in source) {
       return ctx.db.prepare(
-        `SELECT ${select} FROM ${table} t ${BY_LAST_DAY[table]} WHERE t.deleted_at IS NULL AND t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?)) AND ${period.sql} ${UNIT_ORDER}`
+        `SELECT ${select} FROM ${table} t ${BY_LAST_DAY[table]} WHERE t.deleted_at IS NULL AND t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?)) AND ${period.sql}${COUNTED[table]} ${UNIT_ORDER}`
       ).all(JSON.stringify(source.unitIds), ...period.params) as SourceRow[];
     }
     const where = ['t.deleted_at IS NULL', 't.user_id = ?', period.sql];
     const params: unknown[] = [source.subjectId, ...period.params];
     if (source.sharedIn) { where.push("t.visibility = 'unit' AND t.unit_id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(source.sharedIn)); }
-    return ctx.db.prepare(`SELECT ${select} FROM ${table} t ${BY_PERSON[table]} WHERE ${where.join(' AND ')} ${PERSON_ORDER}`).all(...params) as SourceRow[];
+    return ctx.db.prepare(`SELECT ${select} FROM ${table} t ${BY_PERSON[table]} WHERE ${where.join(' AND ')}${COUNTED[table]} ${PERSON_ORDER}`).all(...params) as SourceRow[];
   }) as CoveredRow[];
   const byRow = measuresByRow(rows as never, ctx.runtime.metrics);
   return windows.map((w) => {

@@ -73,7 +73,8 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
   // What ran in the period: anything with a day in it, so work begun before the period and still going counts (ADR-0018).
   const inPeriod = (table: 'activities' | 'awards' | 'trainings') => periodClause(table, table, from, to);
   const [a, w, t] = [inPeriod('activities'), inPeriod('awards'), inPeriod('trainings')];
-  const activities = ctx.db.prepare(`SELECT ${REPORT_ACTIVITY_COLUMNS.join(', ')} FROM activities WHERE ${where} AND deleted_at IS NULL AND ${a.sql} ORDER BY date DESC`).all(...params, ...a.params) as ReportActivity[];
+  // Work done, and not work planned (isDone): these rows are what the narrative is written from, here and on the page.
+  const activities = ctx.db.prepare(`SELECT ${REPORT_ACTIVITY_COLUMNS.join(', ')} FROM activities WHERE ${where} AND deleted_at IS NULL AND status <> 'planned' AND ${a.sql} ORDER BY date DESC`).all(...params, ...a.params) as ReportActivity[];
   const awards = ctx.db.prepare(`SELECT name, period_start, date, status FROM awards WHERE ${where} AND deleted_at IS NULL AND ${w.sql} ORDER BY date DESC`).all(...params, ...w.params) as Array<{ name: string; period_start: string | null; date: string | null; status: string }>;
   const trainings = ctx.db.prepare(`SELECT title, date, end_date, start_time, end_time, ongoing, hours, status FROM trainings WHERE ${where} AND deleted_at IS NULL AND ${t.sql} ORDER BY date DESC`).all(...params, ...t.params) as Array<{ title: string; date: string | null; end_date: string | null; start_time: string | null; end_time: string | null; ongoing: number; hours: number | null; status: string | null }>;
   const cfg = narrativeConfig(track);

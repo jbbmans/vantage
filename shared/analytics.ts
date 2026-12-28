@@ -2,7 +2,7 @@ import { aggregateMetrics, toDate, dayKey, type MetricSource } from './metrics.t
 import { takeawaysOf, type Takeaway } from './analysisStory.ts';
 import { movement, type Movement } from './delta.ts';
 import { strength } from './bullets.ts';
-import { DEFAULT_METRICS, isSummable, categoryNames, valueType, type MetricsConfig } from './constants.ts';
+import { DEFAULT_METRICS, isDone, isSummable, categoryNames, valueType, type MetricsConfig } from './constants.ts';
 import { recordHealth, type HealthIssue } from './health.ts';
 import { anchorDay, inPeriod } from './timeframe.ts';
 import { sumMoney } from './money.ts';
@@ -109,12 +109,12 @@ export interface AnalysisInput {
 export function buildAnalysis(input: AnalysisInput): Analysis {
   const cfg = input.metrics || DEFAULT_METRICS;
   const { period, prior, areas } = input;
-  const all = input.activities.filter((a) => a.status !== 'planned');
+  const all = input.activities.filter(isDone);
   const current = all.filter((a) => activityIn(a, period.from, period.to)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   // Each entry's strength (five points, shared/writer/strength.ts), read once for the track it is written for.
   const strengthOf = new Map(current.map((a) => [a, strength(a as never, input.track === 'fitrep' ? 'fitrep' : 'jepes', cfg)]));
   const previous = all.filter((a) => activityIn(a, prior.from, prior.to));
-  const planned = input.activities.filter((a) => a.status === 'planned' && activityIn(a, period.from, period.to)).length;
+  const planned = input.activities.filter((a) => !isDone(a) && activityIn(a, period.from, period.to)).length;
   const counted = (a: AnalysisActivity) => anchorDay('activities', a, period.from);
   const m = aggregateMetrics(current, cfg);
   const pm = aggregateMetrics(previous, cfg);

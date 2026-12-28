@@ -5,6 +5,7 @@ import { zoneOf } from '../../lib/zone.ts';
 import { PERMISSIONS, can, subjectUnits, subtreeIds, type Scope } from '../../authz/scope.ts';
 import { getUnit } from '../org.ts';
 import { periodBounds } from '../reports.ts';
+import { pluralFormatted } from '../../../shared/metrics.ts';
 import {
   REPORT_FILE_FORMATS, REPORT_SPECS, type ReportFigure, type ReportFileFormat, type ReportQuery, type ReportSection, type ReportSubject,
   type ReportType,
@@ -146,5 +147,8 @@ export const sourceNote = (ctx: AppContext, t: ReportTarget) => {
   const beneath = t.unitIds.length - 1;
   return `Drawn from what is shared with ${unitLabel(ctx, t.unitId) || 'the unit'}${beneath ? ` and the ${beneath} unit${beneath === 1 ? '' : 's'} beneath it` : ''}. Private entries are never included.`;
 };
+
+/** What a report of finished work says about the planned entries in its period: how many it leaves out, or nothing. */
+export const plannedNotes = (n: number) => (n ? [`${pluralFormatted(n, 'planned entry', 'planned entries')} left out of every figure.`] : []);
 
 export const SPAN_NOTE = 'An entry that spans more than one period counts in each period it touches (ADR-0018).';

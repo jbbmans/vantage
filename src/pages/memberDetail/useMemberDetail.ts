@@ -10,6 +10,7 @@ import { keys, useIdentity, useMemberFitnessReports, useOrg, useRoles, useTrack,
 import * as api from '@/lib/api';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import { DEFAULT_PERIOD, aggregateMetrics, rangeForPeriod, dayKey } from '../../../shared/metrics';
+import { isDone } from '../../../shared/constants';
 import { trackForGrade } from '../../../shared/evaluationTracks';
 import { estimateJepes } from '../../../shared/jepesEstimate';
 import { useMediaQuery } from '@/lib/utils';
@@ -50,7 +51,7 @@ export function useMemberDetail() {
   useForgetVisit(identity?.user.id, `/team/${id}`, Boolean(personnel.error));
   useRememberVisit(identity?.user.id, person && id !== identity?.user.id ? { to: `/team/${id}`, title: `${person.rank_abbr ? `${person.rank_abbr} ` : ''}${person.last_name}, ${person.first_name}`, kind: 'marine' } : null);
   const track = person ? trackForGrade(person.rank_grade) : myTrack;
-  const metrics = useMemo(() => aggregateMetrics(data?.activities || [], cfg), [data, cfg]);
+  const metrics = useMemo(() => aggregateMetrics((data?.activities || []).filter(isDone), cfg), [data, cfg]);
   // The Marine's own figures worked on the published tables, as they see it (ADR-0046); opening them is audited.
   const est = useMemo(() => (readiness && Object.keys(readiness).length ? estimateJepes(readiness) : null), [readiness]);
   // A Marine's fitness reports are read only when the overview shows them: each read by someone else is logged (ADR-0047).

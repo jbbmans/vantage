@@ -80,7 +80,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
           {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => clearFilters()}>Clear filters</Button>}
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className={cn('text-xs text-ink-3 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>{failed ? null : <><span className="fig text-ink">{summary ? formatNumber(summary.count) : pendingValue}</span> entries · <span className="fig text-ink">{summary ? formatDollars(summary.summable_dollars) : pendingValue}</span> summable · <span className="fig text-ink">{summary ? formatNumber(summary.with_outcome) : pendingValue}</span> with an outcome</>}</p>
+          <p className={cn('text-xs text-ink-3 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>{failed ? null : <><span className="fig text-ink">{summary ? formatNumber(summary.count) : pendingValue}</span> entries · <span className="fig text-ink">{summary ? formatDollars(summary.summable_dollars) : pendingValue}</span> summable · <span className="fig text-ink">{summary ? formatNumber(summary.with_outcome) : pendingValue}</span> with an outcome{summary?.planned ? <> · <span className="fig text-ink">{formatNumber(summary.planned)}</span> planned, not yet counted</> : null}</>}</p>
           {identity?.instance.aiEnabled && (
             <AiAction workflow="record_quality" surface="records" input={{ days: 180 }} label="Coach my entries" onResult={(output, meta) => setCoaching({ output, meta })} />
           )}

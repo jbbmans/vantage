@@ -125,6 +125,12 @@ export type Visibility = (typeof VISIBILITIES)[number];
 export const REDACTED = '[redacted under retention schedule]';
 
 export const ACTIVITY_STATUS = ['completed', 'planned'] as const;
+/**
+ * Whether an activity is work done. A planned entry counts once it is done: every figure that adds finished work up,
+ * and everything written from it, leaves it out until then, while the lists show it. In SQL, `status <> 'planned'` (the
+ * column is never null). For activities only: courses and awards have statuses of their own.
+ */
+export const isDone = (a: { status?: unknown }) => a.status !== 'planned';
 export const WORK_STATUS = ['planned', 'active', 'waiting', 'completed'] as const;
 export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const GOAL_TYPES = ['annual', 'quarterly', 'monthly', 'professional', 'developmental', 'performance'] as const;
