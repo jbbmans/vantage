@@ -34,6 +34,12 @@ test('the run books find backups, migrations and access requests on the console 
     assert.doesNotMatch(text, /Audit integrity/, `${name}: no page or panel is called that`);
     assert.match(text.replace(/\s+/g, ' '), /look at \*\*Overview → Audit chain\*\*/, name);
   }
+  // And so say the scripts whose copy does not verify: that line is all an operator has at the time.
+  for (const script of ['backup', 'start-over']) {
+    const text = read(`scripts/${script}.ts`);
+    assert.doesNotMatch(text, /Audit integrity/, `${script}: no page or panel is called that`);
+    assert.ok(text.includes('see Overview → Audit chain in the Vantage Administrator console'), script);
+  }
 
   // What an upgrade copy is for is said of the upgrade copies, not of the scheduled backups.
   const said = operations.indexOf('These copies are for undoing an upgrade');
