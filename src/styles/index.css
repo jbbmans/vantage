@@ -172,6 +172,8 @@
   .field:hover { border-color: rgb(var(--ink-3) / .55); }
   .field:focus { @apply outline-none; border-color: rgb(var(--accent)); box-shadow: 0 0 0 3.5px rgb(var(--accent) / .14); }
   .field[aria-invalid='true'] { border-color: rgb(var(--bad)); box-shadow: 0 0 0 3.5px rgb(var(--bad) / .12); }
+  /* Red with focus and without it, a field to fix shows focus by an outline. */
+  .field[aria-invalid='true']:focus { outline: 2px solid rgb(var(--bad)); outline-offset: 1px; }
 
   .skip-link { @apply sr-only; }
   .skip-link:focus { @apply not-sr-only fixed left-3 top-3 z-[100] rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink shadow-modal; }

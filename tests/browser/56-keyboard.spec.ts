@@ -127,6 +127,13 @@ test('a refused save puts focus on the first field to fix', async ({ page, reque
   await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect(first).toHaveAttribute('aria-invalid', 'true');
   await expect(first).toBeFocused();
+  // The field that took focus looks focused: a field to fix is red either way, so red alone does not say where focus is.
+  const outline = () => first.evaluate((el) => { const s = getComputedStyle(el); return `${s.outlineWidth} ${s.outlineStyle} ${s.outlineColor}`; });
+  const bad = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--bad').trim().split(/\s+/).join(', ')})`);
+  expect(await outline(), 'the invalid field while it has focus').toBe(`2px solid ${bad}`);
+  await page.keyboard.press('Tab');
+  await expect(first).toHaveAttribute('aria-invalid', 'true');
+  expect(await outline(), 'the invalid field once focus has left it').not.toContain('solid');
 });
 
 test('single-key shortcuts can be turned off, and on again', async ({ page, request }) => {

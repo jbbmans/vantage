@@ -136,6 +136,7 @@ where a `Stat` card for each would be a box in a box.
 
 What every one of them keeps (ADR-0032, `tests/browser/56-keyboard.spec.ts`):
 - **Focus** is a 2 px accent outline (`:root :focus-visible`), never a shadow, so no component's own shadow hides it.
+  A `.field` marks focus with its border and halo, and one to fix, red either way, with a 2 px red outline.
   `keepFocusClear` (`src/lib/keyboard.ts`) scrolls a keyboard-focused control out from under the sticky header and the
   tab bar.
 - **A `Table` has a `label`**, its caption (hidden unless `showCaption`). While it is wider than its box its scroller is
