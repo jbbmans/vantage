@@ -10,7 +10,7 @@ import { orgOfUnit, sameInstance, scopeFor } from '../authz/scope.ts';
 import { assertFileableProject, canPlace, canPlaceOwnDuty, recordedByOther, type RecordRow } from '../authz/records.ts';
 import { TABLES, activityFingerprint, assertCarriesNothingAcross, assertFilesMayFollow, checkTimeframe, getRecord, mayLeaveInstance, readableRecord } from './records.ts';
 import { holdState, type HoldState } from './holds.ts';
-import { assertDutyWords, dutyColumns, dutyCandidates } from './duties.ts';
+import { assertDutyOnce, assertDutyWords, dutyColumns, dutyCandidates } from './duties.ts';
 import { audit, privateEntry } from './audit.ts';
 import { parse } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
@@ -332,6 +332,7 @@ function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.inf
   checkTimeframe('duties', data);
   assertDutyWords(data);
   const derived = dutyColumns(ctx, { ...data, unit_id: unitId }, { typeChanged: true });
+  assertDutyOnce(ctx, scope, user.id, { ...data, user_id: row.user_id });
   const at = now();
   const toId = newId();
   const created: Record<string, unknown> = { id: toId, user_id: row.user_id, unit_id: unitId, visibility: 'unit', created_at: row.created_at, updated_at: at, recorded_by: user.id, submitted_at: at, approval_status: 'pending' };

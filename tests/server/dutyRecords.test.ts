@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
+import { PERMISSIONS } from '../../shared/permissions.ts';
 import { dutyFacts, dutyConditions, dutyProblems, readsLikeDuty } from '../../shared/duty.ts';
 import { instanceBoundaryViolations } from '../../server/db/index.ts';
 import { saveSchedule, runDisposition } from '../../server/services/retention.ts';
@@ -185,7 +186,7 @@ test('duty is refused when it is private, has no unit, names another unit’s or
 });
 
 test('a score stays as it was scored; only a change to its days, times, type, conditions or unit scores it again', async () => {
-  const d = await recorded(reyes.token, { title: 'DNCO' });
+  const d = await recorded(reyes.token, { title: 'DNCO', date: '2026-03-17', end_date: '2026-03-17' });
   assert.equal(d.calculated_points, 3);
   // A score kept from before (as if the version it was scored under said otherwise).
   app.ctx.db.prepare('UPDATE duties SET calculated_points = 99 WHERE id = ?').run(d.id);
@@ -195,7 +196,7 @@ test('a score stays as it was scored; only a change to its days, times, type, co
   // The same conditions again are not a change.
   assert.equal((await put(reyes.token, `/api/records/duties/${d.id}`, { conditions: [] })).body.calculated_points, 99);
   // A new end: worked out again, under the version of its first day.
-  const longer = await put(reyes.token, `/api/records/duties/${d.id}`, { end_date: '2026-03-11', end_time: '0800' });
+  const longer = await put(reyes.token, `/api/records/duties/${d.id}`, { end_date: '2026-03-18', end_time: '0800' });
   assert.equal(longer.status, 200, JSON.stringify(longer.body));
   assert.deepEqual([longer.body.hours, longer.body.overnight, longer.body.calculated_points, longer.body.scoring_version], [24, 1, 3, 1]);
   const moved = await put(reyes.token, `/api/records/duties/${d.id}`, { date: '2026-07-21', end_date: '2026-07-21', start_time: '08:00', end_time: '20:00' });
@@ -845,4 +846,78 @@ test('the suggestions look up what ties each activity to work by index, never by
   assert.ok(plan.some((d) => d.includes('idx_record_drafts_activity')), plan.join('\n'));
   assert.ok(!plan.some((d) => /^SCAN (work_actions|record_drafts)\b/.test(d)), plan.join('\n'));
   assert.equal((await del(okafor.token, `/api/records/activities/${entry.body.id}`)).status, 200);
+});
+
+test('one duty is recorded once: the same Marine, type and start is refused however it arrives, until the first is returned or rejected', async () => {
+  const vance = await app.register('dutyvance', { rank_id: 'LCpl', last_name: 'Vance' });
+  await enroll(app, op.token, 'G8', vance.id);
+  vance.token = await login('dutyvance');
+  const night = { date: '2026-05-19', start_time: '0800', end_date: '2026-05-20', end_time: '0800' };
+  const live = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM duties WHERE user_id = ? AND date = '2026-05-19' AND deleted_at IS NULL").get(vance.id) as { n: number }).n;
+  const review = async (id: string, action: string) => {
+    const res = await post(nguyen.token, `/api/records/duties/${id}/review`, { action, version: rowOf('duties', id)!.version, ...(action === 'approve' ? {} : { reason: 'Check the times.' }) });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  const first = await recorded(vance.token, { ...night, title: 'Barracks DNCO' });
+  assert.equal(first.calculated_points, 3);
+
+  // Again by the Marine, and by the leader recording for them, who may read it: refused, naming the one that is there.
+  for (const [token, over] of [[vance.token, {}], [diaz.token, { user_id: vance.id, start_time: '08:00', end_time: '1600' }]] as const) {
+    const again = await post(token, '/api/records/duties', duty({ ...night, ...over }));
+    assert.deepEqual([again.status, again.body.code, again.body.duplicate_id], [409, 'duplicate', first.id], JSON.stringify(again.body));
+    assert.match(again.body.error, /“Barracks DNCO”/);
+  }
+  // Someone who records duty for them but may not read it is told it is there, and nothing it says.
+  const counselor = await app.register('dutycounselor', { rank_id: 'Sgt', last_name: 'Alvarez' });
+  await enroll(app, op.token, 'G8', counselor.id);
+  const role = await post(op.token, '/api/org/roles', { unit_id: 'G8', name: 'Counsels only', position: 20, permissions: PERMISSIONS.COUNSEL | PERMISSIONS.VIEW_MEMBER_DETAIL });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  app.ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ?').run(counselor.id);
+  app.ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(counselor.id, role.body.id, 'G8', new Date().toISOString());
+  const unread = await login('dutycounselor');
+  assert.equal((await get(unread, `/api/records/duties/${first.id}`)).status, 403);
+  const blind = await post(unread, '/api/records/duties', duty({ ...night, user_id: vance.id }));
+  assert.deepEqual([blind.status, blind.body.code, blind.body.duplicate_id], [409, 'duplicate', undefined], JSON.stringify(blind.body));
+  assert.ok(!JSON.stringify(blind.body).includes('Barracks'), JSON.stringify(blind.body));
+  assert.equal(live(), 1);
+
+  // Another start, another type and another Marine are each a duty of their own.
+  const evening = await recorded(vance.token, { ...night, start_time: '2000' });
+  await recorded(vance.token, { ...night, duty_type_id: T.saf });
+  await recorded(okafor.token, night);
+  // An edit cannot make one duty into another that is there; one that leaves its start alone is not asked.
+  const onto = await put(vance.token, `/api/records/duties/${evening.id}`, { start_time: '0800' });
+  assert.deepEqual([onto.status, onto.body.code], [409, 'duplicate'], JSON.stringify(onto.body));
+  assert.equal(rowOf('duties', evening.id)!.start_time, '20:00');
+  assert.equal((await put(vance.token, `/api/records/duties/${first.id}`, { start_time: '0800', location: 'Bldg 1101' })).status, 200);
+  // Nor does an activity become it.
+  const entry = await post(vance.token, '/api/records/activities', { title: 'Stood DNCO', date: '2026-05-19', visibility: 'unit', unit_id: 'G8' });
+  assert.equal(entry.status, 201, JSON.stringify(entry.body));
+  const moved = await post(vance.token, `/api/records/activities/${entry.body.id}/move`, { to: 'duties', fields: { ...night, duty_type_id: T.dnco } });
+  assert.deepEqual([moved.status, moved.body.code], [409, 'duplicate'], JSON.stringify(moved.body));
+  assert.ok(rowOf('activities', entry.body.id), 'a refused move leaves it as it was');
+
+  // Returned, it is corrected and goes back; rejected, it is recorded again. Approved, it still counts once.
+  await review(first.id, 'return');
+  assert.equal((await put(vance.token, `/api/records/duties/${first.id}`, { title: 'Barracks DNCO, relieved 0800' })).body.approval_status, 'pending');
+  await review(first.id, 'reject');
+  const second = await recorded(vance.token, { ...night, title: 'Barracks DNCO again' });
+  await review(second.id, 'approve');
+  assert.equal((await post(vance.token, '/api/records/duties', duty(night))).status, 409);
+  const counted = app.ctx.db.prepare("SELECT SUM(approved_points) AS n FROM duties WHERE user_id = ? AND duty_type_id = ? AND start_time = '08:00'").get(vance.id, T.dnco) as { n: number };
+  assert.equal(counted.n, 3, 'credited once');
+
+  // In the bin it holds no place, and it does not come back beside the one recorded since.
+  assert.equal((await del(vance.token, `/api/records/duties/${evening.id}`)).status, 200);
+  const later = await recorded(vance.token, { ...night, start_time: '2000' });
+  const restored = await post(vance.token, `/api/records/duties/${evening.id}/restore`);
+  assert.deepEqual([restored.status, restored.body.code, restored.body.duplicate_id], [409, 'duplicate', later.id], JSON.stringify(restored.body));
+
+  // A sheet's row that is already here is left out, unless its owner says to bring it in.
+  const staged = await upload(vance.token, 'Duty Type,Start Date,Start Time,End Date,End Time,Title\nDNCO,2026-05-19,0800,2026-05-20,0800,Kept twice on purpose\n', 'duty.csv');
+  assert.equal(staged.body.rows[0].outcome, 'duplicate', JSON.stringify(staged.body).slice(0, 400));
+  const chosen = await put(vance.token, `/api/me/imports/${staged.body.id}`, { rows: { [staged.body.rows[0].ref]: { include: true } } });
+  assert.equal(chosen.status, 200, JSON.stringify(chosen.body).slice(0, 400));
+  assert.equal(chosen.body.rows[0].outcome, 'new', JSON.stringify(chosen.body.rows));
+  assert.equal((await post(vance.token, `/api/me/imports/${staged.body.id}/commit`, { expected: { new: 1, update: 0 } })).status, 200);
 });

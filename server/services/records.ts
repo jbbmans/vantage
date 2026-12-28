@@ -11,7 +11,7 @@ import { isDrawnFromWork, isLineageTable, kindText, recordKindOf, type LineageTa
 import { isTimeframed, timeframeColumns, timeframeProblems } from '../../shared/timeframe.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { isWithheld } from './instanceFlags.ts';
-import { assertDutyOpen, assertDutyWords, assertRecordersToChange, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import { assertDutyOnce, assertDutyOpen, assertDutyWords, assertRecordersToChange, becomesAnotherDuty, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
 import type { Award, Goal, RecordRows, Task, Training } from '../../shared/types.ts';
 import { RESUBMIT_SETS, resubmittedByCorrection } from './dutyReview.ts';
 import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail, type CounselingRow } from './counselings.ts';
@@ -504,6 +504,8 @@ export function createRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   if (table === 'duties') assertDutyWords(data);
   const derived = table === 'duties' ? dutyColumns(ctx, { ...data, unit_id: unitId }, { typeChanged: true }) : null;
   if (derived) data.conditions = derived.conditions;
+  // An import leaves out a duty that is already here itself, unless its owner says to bring it in.
+  if (derived && !opts.importId) assertDutyOnce(ctx, scope, user.id, { ...data, user_id: ownerId });
   // What of a course the catalogs verify, from what the training holds (ADR-0029).
   const course = table === 'trainings' ? courseColumns(ctx, data) : null;
 
@@ -637,6 +639,7 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   const derived = rescored
     ? dutyColumns(ctx, { ...row, ...given, unit_id: finalUnit }, { typeChanged: given.duty_type_id !== undefined && given.duty_type_id !== row.duty_type_id })
     : null;
+  if (derived && becomesAnotherDuty(row as Record<string, unknown>, given)) assertDutyOnce(ctx, scope, user.id, { ...row, ...given }, id);
   // Not scored again, its conditions are the ones it has: the same claims, beside the weekend and overnight its times give.
   if (derived) data.conditions = derived.conditions;
   else if (table === 'duties') delete data.conditions;
@@ -749,6 +752,7 @@ export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: Sess
     if (twin && !canRead(scope, user.id, twin)) throw conflict('This Marine already has an identical live entry, so this one cannot be restored.', 'duplicate');
     if (twin) throw conflict(`An identical live entry already exists (“${twin.title}”). Delete that one first, or leave this copy to purge.`, 'duplicate', { duplicate_id: twin.id });
   }
+  if (table === 'duties' && row.approval_status === 'pending') assertDutyOnce(ctx, scope, user.id, row as Record<string, unknown>, id);
   const deletedAt = String(row.deleted_at);
   // The route already refuses a name that is not a record table; said again here, where the name goes into the SQL.
   if (!RECORD_TABLE_NAMES.includes(table)) throw notFound('No such record type.');

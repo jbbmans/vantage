@@ -52,10 +52,12 @@ const dayAfter = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`)
 const upload = (token: string, data: string, filename: string) =>
   app.call('POST', '/api/me/imports', { token, raw: Buffer.from(data), headers: { 'content-type': 'text/csv', 'x-filename': filename } });
 
-// Each test's duty on a weekday of its own in March and April 2026 (3 points under version 1), so none reads as another's.
+// Each test's duty on a weekday of its own from March to May 2026 (3 points under version 1), so none is another's: one duty is
+// recorded once.
 const WEEKDAYS = ['2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12', '2026-03-16', '2026-03-17', '2026-03-18', '2026-03-19',
   '2026-03-23', '2026-03-24', '2026-03-25', '2026-03-26', '2026-03-30', '2026-03-31', '2026-04-01', '2026-04-02', '2026-04-06', '2026-04-07', '2026-04-08', '2026-04-09',
-  '2026-04-13', '2026-04-14', '2026-04-15', '2026-04-16', '2026-04-20', '2026-04-21', '2026-04-22', '2026-04-23', '2026-04-27', '2026-04-28', '2026-04-29', '2026-04-30'];
+  '2026-04-13', '2026-04-14', '2026-04-15', '2026-04-16', '2026-04-20', '2026-04-21', '2026-04-22', '2026-04-23', '2026-04-27', '2026-04-28', '2026-04-29', '2026-04-30',
+  '2026-05-04', '2026-05-05', '2026-05-07', '2026-05-11', '2026-05-12', '2026-05-14', '2026-05-18', '2026-05-19', '2026-05-21', '2026-05-25', '2026-05-26', '2026-05-27'];
 let nextDay = 0;
 /** One duty as the form sends it: a DNCO in G8, 0800 to 1600, unless the test says otherwise. */
 const duty = (over: Record<string, unknown> = {}) => {
