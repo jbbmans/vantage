@@ -27,7 +27,7 @@ test.describe('the public site', () => {
     await page.goto('/display', { waitUntil: 'networkidle' });
     const words = await page.locator('.mission-site, .public-site, main').first().innerText();
     expect(words.length, 'the page has far less readable text than it should').toBeGreaterThan(2000);
-    for (const phrase of ['Quick Log', 'Report Studio']) {
+    for (const phrase of ['Quick Log', 'Written reports']) {
       expect(words.toLowerCase(), `"${phrase}" should be readable without scrolling`).toContain(phrase.toLowerCase());
     }
 

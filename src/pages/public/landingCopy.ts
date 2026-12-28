@@ -11,7 +11,7 @@ export type FactIconKind = 'signin' | 'sessions' | 'consent' | 'stepup' | 'audit
 /** Who uses it: the analysts, the people who lead them, and the people who run it. */
 export const ROLES: Array<{ art: RoleArtKind; tone: Tone; label: string; lead: string; text: string }> = [
   { art: 'analyst', tone: 'blue', label: 'For 3451s', lead: 'Run each document with the procedure beside you.', text: 'Take work from the queue, follow cited steps to a verified outcome, and log what you did in one sentence. Your JEPES or FITREP input is drafted from that record.' },
-  { art: 'leads', tone: 'green', label: 'For section leads', lead: 'See your section at a glance.', text: 'A leader’s Today opens on the section’s figures. Team shows who holds what, and Report Studio turns the work into reports you can send.' },
+  { art: 'leads', tone: 'green', label: 'For section leads', lead: 'See your section at a glance.', text: 'A leader’s Today opens on the section’s figures. Workload shows who holds what, and the Report library prints the section’s reports.' },
   { art: 'admin', tone: 'orange', label: 'For administrators and IT', lead: 'Set it up once for every 3451.', text: 'The Administrator console runs the deployment and its Unit Instances. Each Unit Manager console runs one command’s people, roles and records.' },
 ];
 
@@ -24,7 +24,7 @@ export const FEATURES: Array<{ art: FeatureArtKind; tone: Tone; group: string; t
   { art: 'balance', tone: 'green', group: 'Financial management', title: 'Balance diagnoser', text: 'Reads commitment, obligation, delivered and paid, and names the open condition.' },
   { art: 'log', tone: 'orange', group: 'Your record', title: 'Quick Log', text: 'Press N and write one sentence. Vantage reads the date, dollars, system and area.' },
   { art: 'eval', tone: 'orange', group: 'Your record', title: 'JEPES and FITREP input', text: 'Drafted from your record: 1,000 characters for JEPES, 1,232 for FITREP.' },
-  { art: 'reports', tone: 'pink', group: 'Leaders', title: 'Report Studio', text: 'Reports kept with their revisions, exported as text.' },
+  { art: 'reports', tone: 'pink', group: 'Leaders', title: 'Written reports', text: 'Reports kept with their revisions, exported as text.' },
 ];
 
 /** The rest, a line each. */
@@ -36,7 +36,7 @@ export const ALSO: Array<[string, string]> = [
   ['Second-person close', 'By default, whoever verified a document does not resolve it.'],
   ['Goals and career', 'Goals that update from your log.'],
   ['Readiness', 'By JEPES pillar or FITREP attribute.'],
-  ['Views, Team and workload', 'Saved views, who holds what, and the load.'],
+  ['Views and Workload', 'Saved views, who holds what, and the load.'],
   ['Exports', 'Everything as a ZIP, or one category as CSV.'],
   ['AI help', 'GenAI.mil drafting help, off by default.'],
   ['Palettes, light and dark', 'Your colours and appearance, in Settings.'],
@@ -61,7 +61,7 @@ export const COMPARE: Array<[string, string, string]> = [
   ['Proving what happened', 'A file’s version history, at best.', 'An HMAC-chained audit trail and a signed hash chain over each document history, which can be sent on to your SIEM.'],
   ['Handing off at turnover', 'Files on a shared drive and an email explaining them.', 'Each document keeps its steps, evidence and history in the unit’s instance, where the next analyst picks it up.'],
   ['Writing evaluation input', 'Rebuilt from memory when marking time comes.', 'Drafted from your record, within the JEPES and FITREP limits.'],
-  ['Seeing the section', 'Status meetings and roll-ups built by hand.', 'Team, Views and Report Studio, all from the same records.'],
+  ['Seeing the section', 'Status meetings and roll-ups built by hand.', 'Workload, Views and the Report library, all from the same records.'],
 ];
 
 /** Security and hosting, as a reviewer would ask about them. The trust pages say the rest. */

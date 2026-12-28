@@ -9,10 +9,10 @@
 - Quick Log: one sentence such as "Reconciled 30 ULOs totaling $1,118.38 in DAI yesterday" becomes a record with its quantity, value, system and date read out, checked by the Marine before it is saved.
 - Work: a spreadsheet a section already uses becomes a queue; each row is claimed, worked and resolved with an attributed, sealed history. Claiming work is not credit for it.
 - Record: what a Marine researched, submitted and verified is counted from the work's own history, one document once.
-- JEPES and FITREP input: Report Studio drafts evaluation input from entries a reviewer can open and check, and locks each saved version to the records it cited.
-- Financial management analysts: open balances are read in lifecycle order (commitment, obligation, delivered, paid), the open condition is named, and cases follow versioned, cited procedures with evidence gates.
+- JEPES and FITREP input: Analysis drafts evaluation input from entries a reviewer can open and check, and a written report locks each saved version to the records it cited.
+- Financial management analysts: open balances are read in lifecycle order (commitment, obligation, delivered, paid), the open condition is named, and documents follow versioned, cited procedures with evidence gates.
 - Goals, career planning, training, awards, counselings and readiness.
-- Team views: section totals and workload by chain of command, with small groups withheld so nobody is singled out.
+- Views and Workload: section totals and who holds what, by chain of command, with small groups withheld so nobody is singled out.
 - Security: passkeys, authenticator codes, optional CAC sign-in, a hash-chained audit log, retention schedules and legal holds.
 
 ## Where records of record live

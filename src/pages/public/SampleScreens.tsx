@@ -58,7 +58,7 @@ const NEEDS: Row[] = [
   { title: 'Invoice on hold: research and correct', sub: 'Invoice 7781', tone: 'red', tag: 'Overdue', due: 'Dec 9', amount: '$940.00' },
   { title: 'De-obligate an unsupported amount', sub: 'Award 0117 · asks you for a second check', tone: 'pink', tag: 'Second check', due: 'Dec 11', amount: '$5,000.00' },
   { title: 'Open commitment (OCMT): research and correct', sub: '18 lines · you hold it', tone: 'green', tag: 'In progress', due: 'Dec 15', amount: '$3,215.40' },
-  { title: 'Q1 open balances report', sub: 'Draft · Report Studio', tone: 'gray', tag: 'Draft', due: 'Dec 19', amount: 'Rev 2', muted: true },
+  { title: 'Q1 open balances report', sub: 'Draft · Written report', tone: 'gray', tag: 'Draft', due: 'Dec 19', amount: 'Rev 2', muted: true },
 ];
 
 function NeedsRow({ row }: { row: Row }) {

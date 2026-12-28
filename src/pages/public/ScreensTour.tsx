@@ -9,7 +9,7 @@ import type { Tone } from './landingCopy';
  * shows.
  */
 
-const TABS = [['today', 'Today'], ['queue', 'Work queue'], ['proc', 'Procedures'], ['log', 'Quick Log'], ['rec', 'Records'], ['rep', 'Report Studio']] as const;
+const TABS = [['today', 'Today'], ['queue', 'Work queue'], ['proc', 'Procedures'], ['log', 'Quick Log'], ['rec', 'Records'], ['rep', 'Written reports']] as const;
 type TabId = (typeof TABS)[number][0];
 
 const TODAY: Array<[string, Tone, string, string]> = [
@@ -217,7 +217,7 @@ function ReportPanel() {
           <span className="ps-d-chips"><Tag tone="gray">Text</Tag></span>
         </div>
       </div>
-      <Desc title="Report Studio" text="Reports kept with their revisions, exported as text." more="Every PDF from the Report library is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page." />
+      <Desc title="Written reports" text="Reports kept with their revisions, exported as text." more="Every PDF from the Report library is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page." />
     </>
   );
 }

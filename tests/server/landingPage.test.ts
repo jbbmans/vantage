@@ -98,6 +98,21 @@ test('the public page and llms.txt say a report revision is exported only in the
   }
 });
 
+test('the public page names a page of the application by the label its menu gives it', () => {
+  const source = (path: string) => readFileSync(join(PROJECT_ROOT, path), 'utf8');
+  const labels = [...source('src/config/nav.ts').matchAll(/\blabel: '([^']+)'/g)].map((m) => m[1]);
+  const copy = [...[...ROLES, ...FEATURES].flatMap((item) => Object.values(item)), ...[...ALSO, ...HOW, ...COMPARE].flat()].join('\n');
+  for (const [where, text] of [
+    ['landingCopy.ts', copy], ['the Screens tour', source('src/pages/public/ScreensTour.tsx')], ['the sample screens', source('src/pages/public/SampleScreens.tsx')], ['llms.txt', source('public/llms.txt')],
+  ]) {
+    assert.doesNotMatch(text, /Report Studio/, `${where} names a page the menu no longer has`);
+    assert.doesNotMatch(text, /\bTeam\b(?! console)/, `${where} names the page that is now Personnel and Workload`);
+  }
+  for (const page of ['Workload', 'Report library']) {
+    assert.ok(copy.includes(page) && labels.includes(page), page);
+  }
+});
+
 // The sample screens are a picture of the application, so what they draw is held to what it has. The menu and Today are
 // read as text: nav.ts brings its icons with it, and the public page must not load them.
 test('the picture of Today on the public page has the menu, the figures and the panels Today has', () => {
