@@ -293,3 +293,25 @@ test('the owner imports accounts from a roster: a preview first, then the accoun
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText(`@riley.${tag}`)).toBeVisible();
 });
+
+test('a corrected roster can be chosen again in the open dialog', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/people');
+  await confirmSudoIfAsked(page);
+  const username = unique('casey.');
+  const header = 'First Name,Last Name,Username,Temporary Password,Role';
+  await page.getByRole('button', { name: 'Import accounts' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Import accounts from a roster' });
+  const file = dialog.getByLabel('Choose a roster file');
+  await file.setInputFiles({ name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(`${header}\n,Import,${username},CedarMeadowRun7#,Marine`) });
+  await confirmSudoIfAsked(page);
+  await expect(dialog.getByText('1 skipped')).toBeVisible();
+  // A browser says nothing when the path chosen is the one the field already holds, so the field must hold none.
+  await expect(file).toHaveValue('');
+  await expect(dialog.getByText('roster.csv'), 'the file is still named').toBeVisible();
+  await file.setInputFiles({ name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(`${header}\nCasey,Import,${username},CedarMeadowRun7#,Marine`) });
+  await expect(dialog.getByRole('button', { name: 'Create 1 account' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+});

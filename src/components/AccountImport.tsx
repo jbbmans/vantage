@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, UserPlus, Download } from 'lucide-react';
 import { Button, Badge } from '@/components/ui/primitives';
@@ -22,11 +22,10 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
   const [plan, setPlan] = useState<AccountPlan | null>(null);
   const [done, setDone] = useState<AccountImportResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const qc = useQueryClient();
 
-  const reset = () => { setFile(null); setPlan(null); setDone(null); if (input.current) input.current.value = ''; };
+  const reset = () => { setFile(null); setPlan(null); setDone(null); };
   const preview = async (f: File) => {
     setFile(f); setPlan(null); setDone(null); setBusy(true);
     try { setPlan(await withSudo(() => api.orgImportAccounts(orgId, f, false))); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
@@ -57,12 +56,13 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
           : <><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!plan || !plan.counts.create} loading={busy && Boolean(plan)} onClick={apply}><UserPlus className="h-4 w-4" />{plan ? `Create ${plan.counts.create} ${plan.counts.create === 1 ? 'account' : 'accounts'}` : 'Create accounts'}</Button></>}
       >
         {!done && (
-          // The hidden input is the drop zone's only Tab stop, so the zone itself shows where the keyboard is.
+          // The hidden input is the drop zone's only Tab stop, so the zone itself shows where the keyboard is. It keeps no
+          // path, so a corrected file under the same name is read when it is chosen again.
           <label className="mb-4 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-6 text-center text-sm hover:border-accent has-[:focus-visible]:border-accent has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
             <FileSpreadsheet className="h-5 w-5 text-ink-3" />
             <span className="font-medium text-ink">{file ? file.name : 'Choose a roster file'}</span>
             <span className="text-xs text-ink-3">{busy && !plan ? 'Reading…' : '.xlsx or .csv, up to 500 people'}</span>
-            <input ref={input} type="file" aria-label="Choose a roster file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void preview(f); }} />
+            <input type="file" aria-label="Choose a roster file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void preview(f); }} />
           </label>
         )}
         {shown && (

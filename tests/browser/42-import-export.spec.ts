@@ -151,6 +151,14 @@ const log = async (page: Page, data: Record<string, unknown>) => {
   return (await res.json()) as Record<string, unknown>;
 };
 
+test('Import activities reads a refused file again once it is corrected under the same name', async ({ page }) => {
+  await registerAs(page, unique('corrected'));
+  const dialog = await importActivities(page, 'Date,Title\n');
+  await expect(dialog.getByText('That file has a header but no rows.')).toBeVisible();
+  // A browser says nothing when the path chosen is the one the field already holds, so the field must hold none.
+  await expect(dialog.getByLabel('Choose a CSV file')).toHaveValue('');
+});
+
 test('Import activities skips an exact duplicate, names a row that is only similar, and adds it with both watches of one day', async ({ page }) => {
   await registerAs(page, unique('similar'));
   await log(page, { title: 'Reconciled 30 aged ULOs in DAI', date: '2026-08-01', dollar_amount: 100 });
