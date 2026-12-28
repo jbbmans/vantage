@@ -377,6 +377,8 @@ export function PlatformHolds() {
   const act = useAct();
   const [send, sending] = usePendingAct();
   const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
+  const [releasing, setReleasing] = useState<LegalHold | null>(null);
+  const covered = (h: LegalHold) => (h.scope === 'instance' ? 'Everything on Vantage' : h.scope === 'user' ? 'One person, everywhere' : `${humanize(h.record_type)}, everywhere`);
   if (isPending) return <Skeleton className="h-48" />;
   if (!data) return <Failed error={error} retry={() => refetch()} />;
   return (
@@ -384,8 +386,8 @@ export function PlatformHolds() {
       {!data.holds.length ? <p className="text-sm text-ink-3">No platform hold is open. Unit Instances place their own in the Unit Manager console.</p> : (
         <ul className="divide-y divide-line">{data.holds.map((h) => (
           <li key={h.id} className="flex items-start justify-between gap-3 py-2">
-            <span><span className="block text-base font-medium text-ink">{h.scope === 'instance' ? 'Everything on Vantage' : h.scope === 'user' ? 'One person, everywhere' : `Every ${humanize(h.record_type)}`}</span><span className="block text-xs text-ink-2">{h.reason}</span><span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span></span>
-            <Button size="xs" variant="ghost" onClick={() => act('Hold released.', () => api.platformReleaseHold(h.id), () => refetch())}>Release</Button>
+            <span><span className="block text-base font-medium text-ink">{covered(h)}</span><span className="block text-xs text-ink-2">{h.reason}</span><span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span></span>
+            <Button size="xs" variant="ghost" onClick={() => setReleasing(h)}>Release</Button>
           </li>
         ))}</ul>
       )}
@@ -402,6 +404,9 @@ export function PlatformHolds() {
           <Field label="Reason" hint="the matter or authority that requires it"><Textarea rows={3} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} maxLength={1000} /></Field>
         </div>}
       </Dialog>
+      <ConfirmDialog open={Boolean(releasing)} onOpenChange={(o) => { if (!o) setReleasing(null); }} title="Release this hold?" confirmLabel="Release"
+        onConfirm={async () => { if (releasing) await act('Hold released.', () => api.platformReleaseHold(releasing.id), () => refetch()); }}
+        body={releasing && <><p className="font-medium text-ink">{covered(releasing)}</p><p>{releasing.reason}</p><p className="mt-2">The records it kept can be disposed of again in every Unit Instance, unless another hold covers them.</p></>} />
     </Panel>
   );
 }

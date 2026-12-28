@@ -322,3 +322,29 @@ test('Suspend shows it is working and takes no second press', async ({ page }) =
   await expect(dialog).toBeHidden();
   expect(sent, 'the second press sends nothing').toBe(1);
 });
+
+test('releasing a platform hold asks first, and says what it covers and what follows', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'holds', 'Platform legal holds');
+  const reason = `IG inquiry ${unique('')}`;
+  const placed = await page.request.post('/api/platform/holds', { headers: H, data: { scope: 'record_type', record_type: 'awards', reason } });
+  expect(placed.ok(), await placed.text()).toBeTruthy();
+  await page.reload();
+  const line = page.getByRole('listitem').filter({ hasText: reason });
+  const ask = page.getByRole('dialog', { name: 'Release this hold?' });
+  let released = 0;
+  page.on('request', (r) => { if (r.method() === 'DELETE' && r.url().includes('/api/platform/holds/')) released += 1; });
+
+  await line.getByRole('button', { name: 'Release' }).click();
+  await expect(ask).toContainText('Awards, everywhere');
+  await expect(ask).toContainText(reason);
+  await expect(ask).toContainText('unless another hold covers them');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(line).toBeVisible();
+  expect(released, 'nothing is released until it is confirmed').toBe(0);
+
+  await line.getByRole('button', { name: 'Release' }).click();
+  await ask.getByRole('button', { name: 'Release' }).click();
+  await expect(page.getByText('Hold released.')).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
