@@ -193,17 +193,20 @@ function readLink(piece: string): { label?: string; url?: string } {
 
 /** The columns of an activity where a lone dash is an empty cell, not something that could not be read. */
 const NONE_AS_DASH = new Set(['date', 'end_date', 'start_time', 'end_time', 'quantity', 'dollar_amount']);
-export const activityCell = (field: string, raw: string): string => (NONE_AS_DASH.has(field) && showsNoFigure(raw) ? '' : raw);
+const activityCell = (field: string, raw: string): string => (NONE_AS_DASH.has(field) && showsNoFigure(raw) ? '' : raw);
 
 /**
  * `undated`: an empty Date cell is an undated entry, as the record allows (the import, ADR-0019); one that says something unreadable is still refused.
  * `checkUndated`: refuse here a time or an end date whose row has no date. Without it such a row is read in full and the save
  * refuses it, so a caller that lets the row be corrected has what it says to correct.
+ * `refused` holds each refused row beside its problem, for that same caller: what was read of it, the text of the cells that
+ * could not be, and what is wrong by field. A row is refused for the first of these, and all of them are to be corrected.
  */
 export function applyMapping(rows: Array<Record<string, string>>, mapping: Record<string, string>, opts: { undated?: boolean; checkUndated?: boolean } = {}) {
   const records: ImportedActivity[] = [];
   /** `field`: the one the row is refused for, where the issue is about a figure. */
   const problems: Array<{ row: number; issue: string; field?: 'quantity' | 'dollar_amount' }> = [];
+  const refused: Array<{ read: ImportedActivity; unread: Record<string, string>; fieldErrors: Record<string, string> }> = [];
   rows.forEach((row, i) => {
     const rec: Record<string, unknown> = {};
     for (const [field, column] of Object.entries(mapping)) {
@@ -234,31 +237,38 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
     // The timeframe, from the columns the file has.
     const mapped = (field: string) => Boolean(mapping[field]);
     const said = (field: string) => String(rec[field] ?? '');
-    let unreadable = '';
+    const unread: Record<string, string> = {};
+    /** What stops the row, in the order it is said. */
+    const wrong: Array<{ issue: string; fieldErrors: Record<string, string>; field?: 'quantity' | 'dollar_amount' }> = [];
+    const unreadable = (field: string, name: string) => { if (said(field)) unread[field] = said(field); wrong.push({ issue: `unreadable ${name}`, fieldErrors: { [field]: `unreadable ${name}` } }); };
+    if (!out.title) wrong.push({ issue: 'missing title', fieldErrors: { title: 'Required.' } });
+    if (!out.date && !(opts.undated && mapped('date') && !said('date'))) unreadable('date', 'date');
     if (mapped('end_date')) {
       if (STILL_GOING.test(said('end_date'))) { out.end_date = null; out.ongoing = true; }
-      else { out.end_date = said('end_date') ? toISODate(said('end_date')) : null; if (said('end_date') && !out.end_date) unreadable = 'unreadable end date'; }
+      else { out.end_date = said('end_date') ? toISODate(said('end_date')) : null; if (said('end_date') && !out.end_date) unreadable('end_date', 'end date'); }
     }
     for (const field of ['start_time', 'end_time'] as const) {
       if (!mapped(field)) continue;
       out[field] = said(field) ? toTime(said(field)) : null;
-      if (said(field) && !out[field]) unreadable ||= `unreadable ${field.replace('_', ' ')}`;
+      if (said(field) && !out[field]) unreadable(field, field.replace('_', ' '));
     }
     if (mapped('ongoing')) out.ongoing = Boolean(out.ongoing) || YES.test(said('ongoing'));
     // An end date given, in a file that does not say otherwise, is the day it ended.
     else if (out.end_date) out.ongoing = false;
-    const timeframe = out.date || opts.checkUndated ? timeframeProblems('activities', out) : null;
     // A figure the file gives and this cannot read is said beside its row: the entry is not brought in without it.
-    const figure = said('dollar_amount') && out.dollar_amount == null ? { issue: 'unreadable transaction value', field: 'dollar_amount' as const }
-      : said('quantity') && out.quantity == null ? { issue: 'unreadable action amount', field: 'quantity' as const } : null;
-    if (!out.title) problems.push({ row: i + 2, issue: 'missing title' });
-    else if (!out.date && !(opts.undated && mapped('date') && !said('date'))) problems.push({ row: i + 2, issue: 'unreadable date' });
-    else if (unreadable) problems.push({ row: i + 2, issue: unreadable });
-    else if (figure) problems.push({ row: i + 2, ...figure });
-    else if (timeframe) problems.push({ row: i + 2, issue: timeframe.message });
-    else records.push(out);
+    for (const [field, name] of [['dollar_amount', 'transaction value'], ['quantity', 'action amount']] as const) {
+      if (!said(field) || out[field] != null) continue;
+      unread[field] = said(field);
+      wrong.push({ issue: `unreadable ${name}`, field, fieldErrors: { [field]: 'Not a number.' } });
+    }
+    const timeframe = out.date || opts.checkUndated ? timeframeProblems('activities', out) : null;
+    if (timeframe) wrong.push({ issue: timeframe.message, fieldErrors: timeframe.fieldErrors });
+    if (!wrong.length) { records.push(out); return; }
+    const [{ issue, field }] = wrong;
+    problems.push({ row: i + 2, issue, ...(field ? { field } : {}) });
+    refused.push({ read: out, unread, fieldErrors: Object.assign({}, ...wrong.map((w) => w.fieldErrors)) });
   });
-  return { records, problems };
+  return { records, problems, refused };
 }
 
 export function activityToCsvRow(a: Record<string, unknown>): Record<string, unknown> {

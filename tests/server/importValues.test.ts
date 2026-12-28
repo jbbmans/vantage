@@ -78,7 +78,7 @@ test('a lone dash in a figure, date or time column is an empty cell, as a spread
   assert.deepEqual([readCell(hours, '-'), readCell(day, '-'), readCell(RECORD_COLUMNS.duties.find((c) => c.kind === 'time')!, '-')], [{ value: null }, { value: null }, { value: null }]);
   // A row refused for another reason is corrected on the review with the dash read the same way.
   assert.deepEqual(readRow('activities', { Title: '', Date: '12/30/2026', 'Transaction Value': '$ -', 'Action Amount': '-' }, { title: 'Title', date: 'Date', dollar_amount: 'Transaction Value', quantity: 'Action Amount' }),
-    { record: { title: '', date: '12/30/2026', dollar_amount: '', quantity: '' }, problem: 'Missing title', fieldErrors: { title: 'Required.' } });
+    { record: { id: undefined, title: '', date: '2026-12-30', dollar_amount: null, quantity: null }, problem: 'Missing title', fieldErrors: { title: 'Required.' } });
   // In a column of words a dash is what was typed.
   assert.deepEqual(readCell(RECORD_COLUMNS.trainings.find((c) => c.key === 'title')!, '-'), { value: '-' });
 });

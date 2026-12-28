@@ -1,4 +1,4 @@
-import { ACTIVITY_CSV_COLUMNS, activityCell, applyMapping, activityToCsvRow, toISODate, toNumber, toTime, unprotectCell, STILL_GOING, YES } from './csv.ts';
+import { ACTIVITY_CSV_COLUMNS, applyMapping, activityToCsvRow, toISODate, toNumber, toTime, unprotectCell, STILL_GOING, YES } from './csv.ts';
 import {
   ACTIVITY_STATUS, AWARD_STATUS, AWARD_TYPES, COUNSELING_TYPES, DEGREES, GOAL_METRICS, GOAL_STATUS, GOAL_TYPES, MCMAP_BELTS, PME_STATUS,
   PRIORITIES, RIFLE_QUALS, TRAINING_STATUS, TRAINING_TYPES, VISIBILITIES, WORK_STATUS,
@@ -439,20 +439,15 @@ export interface ReadRow { record: Record<string, unknown>; problem: string | nu
  */
 export function readRow(table: ImportTable, row: Record<string, string>, mapping: Record<string, string>): ReadRow {
   if (table === 'activities') {
-    const { records, problems } = applyMapping([row], mapping, { undated: true });
-    const record = (records[0] ?? {}) as unknown as Record<string, unknown>;
-    if (records.length && !record.date) record.date = null;
+    const { records, problems, refused: [refused] } = applyMapping([row], mapping, { undated: true });
+    const record = (records[0] ?? refused.read) as unknown as Record<string, unknown>;
+    if (!record.date) record.date = null;
     if (!mapping.status) delete record.status;
     if (!mapping.visibility || !record.visibility) delete record.visibility;
     for (const key of ['category', 'eval_area', 'quantity', 'unit_label', 'dollar_amount', 'dollar_type', 'result', 'organization', 'system', 'notes', 'evidence_links']) if (!mapping[key]) delete record[key];
     if (mapping.unit_id) record.unit_id = cell(row, mapping.unit_id) || null;
-    if (!records.length) {
-      // applyMapping refuses the row; read what it could so the row can be corrected.
-      const loose: Record<string, unknown> = {};
-      for (const [field, column] of Object.entries(mapping)) if (column) loose[field] = activityCell(field, cell(row, column));
-      const figure = problems[0]?.field;
-      return { record: loose, problem: capitalize(problems[0]?.issue ?? 'unreadable row'), fieldErrors: figure ? { [figure]: 'Not a number.' } : problems[0]?.issue.includes('title') ? { title: 'Required.' } : { date: problems[0]?.issue ?? 'Unreadable.' } };
-    }
+    // A row refused holds what was read of it and the text of each cell that was not, so those cells alone are corrected.
+    if (refused) return { record: { ...record, ...refused.unread }, problem: capitalize(problems[0].issue), fieldErrors: refused.fieldErrors };
     return { record, problem: null, fieldErrors: {} };
   }
   const columns = RECORD_COLUMNS[table];

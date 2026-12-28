@@ -704,6 +704,31 @@ test('an entry whose end date came without its date is corrected on the review b
   assert.deepEqual([saved?.date, saved?.end_date], ['2026-05-01', '2026-05-04']);
 });
 
+test('an entry refused for one cell is corrected on the review by that cell alone, and the rest of the row is read as it is on any other', async () => {
+  // Every column an export has, most of them empty, the end date as a spreadsheet writes it, and one cell that stops the row.
+  const cases: Array<{ said: Record<string, string>; wrong: string; fix: Record<string, unknown>; title: string; saved: [string, string, number | null] }> = [
+    { said: { Title: 'Unreadable day', Date: '13/45/2026', 'End Date': '5/4/2026', 'Transaction Value': '$1,200.50' }, wrong: 'date', fix: { date: '2026-05-01' }, title: 'Unreadable day', saved: ['2026-05-01', '2026-05-04', 1200.5] },
+    { said: { Title: '', Date: '5/1/2026', 'End Date': '5/4/2026' }, wrong: 'title', fix: { title: 'Title left empty' }, title: 'Title left empty', saved: ['2026-05-01', '2026-05-04', null] },
+    { said: { Title: 'Unreadable value', Date: '5/1/2026', 'End Date': '5/4/2026', 'Transaction Value': '12abc' }, wrong: 'dollar_amount', fix: { dollar_amount: 12 }, title: 'Unreadable value', saved: ['2026-05-01', '2026-05-04', 12] },
+    { said: { Title: 'Unreadable end', Date: '5/1/2026', 'End Date': 'the fourth' }, wrong: 'end_date', fix: { end_date: '2026-05-04' }, title: 'Unreadable end', saved: ['2026-05-01', '2026-05-04', null] },
+    { said: { Title: 'Ends before it starts', Date: '5/9/2026', 'End Date': '5/4/2026' }, wrong: 'end_date', fix: { end_date: '2026-05-11' }, title: 'Ends before it starts', saved: ['2026-05-09', '2026-05-11', null] },
+  ];
+  for (const { said, wrong, fix, title, saved } of cases) {
+    const csv = `${ACTIVITY_CSV_COLUMNS.map((c) => c.header).join(',')}\n${ACTIVITY_CSV_COLUMNS.map((c) => (said[c.header]?.includes(',') ? `"${said[c.header]}"` : said[c.header] ?? '')).join(',')}\n`;
+    const staged = await upload(other.token, csv, 'log.csv', 'text/csv');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    const [row] = staged.body.rows;
+    assert.equal(row.outcome, 'problem', `${title}: ${JSON.stringify(row)}`);
+    assert.deepEqual(Object.keys(row.fieldErrors), [wrong], `${title}: the review names the field to correct`);
+    const plan = { rows: { [row.ref]: { fix } } };
+    const fixed = await put(other.token, `/api/me/imports/${staged.body.id}`, plan);
+    assert.equal(fixed.body.rows[0].outcome, 'new', `${title}: ${JSON.stringify(fixed.body.rows[0])}`);
+    assert.equal((await commit(other.token, staged.body.id, { ...plan, ...expected(fixed.body) })).status, 200);
+    const stored = rows(other.id, 'activities').find((a) => a.title === title);
+    assert.deepEqual([stored?.date, stored?.end_date, stored?.dollar_amount], saved, title);
+  }
+});
+
 test('a refused row never hides a valid twin, an export’s own name says its category, a read-in type never overwrites, an edit after the review stops the import, and a frozen record keeps its files', async () => {
   const me = await app.register('castillo');
   await enroll(app, op.token, 'G8', me.id);
