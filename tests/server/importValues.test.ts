@@ -57,6 +57,32 @@ test('an activity whose amount cannot be read is refused beside its row, not imp
   ]);
 });
 
+test('a lone dash in a figure, date or time column is an empty cell, as a spreadsheet draws a value of none', () => {
+  const parsed = parseCsvText([
+    'Title,Date,End Date,Start,End,Transaction Value,Action Amount',
+    'Accounting format,12/30/2026,-,-,-,$ -,-',
+    'Long dash,12/30/2026,\u2013,\u2014,\u2013,\u2014,\u2013',
+    'No day given,-,-,-,-,$ -,-',
+  ].join('\n'));
+  const mapping = { title: 'Title', date: 'Date', end_date: 'End Date', start_time: 'Start', end_time: 'End', dollar_amount: 'Transaction Value', quantity: 'Action Amount' };
+  const read = applyMapping(parsed.rows, mapping, { undated: true });
+  assert.deepEqual(read.problems, []);
+  assert.deepEqual(read.records.map((r) => [r.title, r.date, r.end_date, r.start_time, r.end_time, r.dollar_amount, r.quantity]), [
+    ['Accounting format', '2026-12-30', null, null, null, null, null],
+    ['Long dash', '2026-12-30', null, null, null, null, null],
+    ['No day given', '', null, null, null, null, null],
+  ]);
+  // Where an entry needs its date, a dash there is still an entry with no date.
+  assert.deepEqual(applyMapping(parsed.rows, mapping).problems, [{ row: 4, issue: 'unreadable date' }]);
+  const [hours, day] = ['hours', 'date'].map((key) => RECORD_COLUMNS.trainings.find((c) => c.key === key)!);
+  assert.deepEqual([readCell(hours, '-'), readCell(day, '-'), readCell(RECORD_COLUMNS.duties.find((c) => c.kind === 'time')!, '-')], [{ value: null }, { value: null }, { value: null }]);
+  // A row refused for another reason is corrected on the review with the dash read the same way.
+  assert.deepEqual(readRow('activities', { Title: '', Date: '12/30/2026', 'Transaction Value': '$ -', 'Action Amount': '-' }, { title: 'Title', date: 'Date', dollar_amount: 'Transaction Value', quantity: 'Action Amount' }),
+    { record: { title: '', date: '12/30/2026', dollar_amount: '', quantity: '' }, problem: 'Missing title', fieldErrors: { title: 'Required.' } });
+  // In a column of words a dash is what was typed.
+  assert.deepEqual(readCell(RECORD_COLUMNS.trainings.find((c) => c.key === 'title')!, '-'), { value: '-' });
+});
+
 test('the record import says which field of an activity could not be read', () => {
   const mapping = { title: 'Title', date: 'Date', dollar_amount: 'Transaction Value', quantity: 'Action Amount' };
   const value = readRow('activities', { Title: 'Junk value', Date: '12/30/2026', 'Transaction Value': '12abc', 'Action Amount': '3' }, mapping);

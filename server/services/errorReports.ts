@@ -9,7 +9,7 @@ import { getUnit } from './org.ts';
 import { assertIntakeOn, normalizeRows, parseDate, readableSource, sameReport, sheetRows, type Rejection } from './intake.ts';
 import { errorReportTypesOf } from './unitConfig.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
-import { writtenOut } from '../../shared/sheetValues.ts';
+import { showsNoFigure, writtenOut } from '../../shared/sheetValues.ts';
 import { keyText } from '../../shared/documentName.ts';
 import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
@@ -217,18 +217,20 @@ function readReport(ctx: AppContext, user: SessionUser, scope: Scope, plan: Fili
       return value ? value.slice(0, max) : null;
     };
     const status = cell('status', 80);
-    const amountText = cell('amount', 60);
+    // In these a lone dash is an empty cell: no amount, no day, nobody named.
+    const given = (role: ColumnRole, max: number) => { const value = cell(role, max); return value && !showsNoFigure(value) ? value : null; };
+    const amountText = given('amount', 60);
     // A spreadsheet's float noise beyond the cent is the cent it stands for; anything else is noted, never rounded.
     const figure = amountText ? parseSheetMoney(writtenOut(amountText)) : null;
     const amount = figure?.ok ? figure.cents : null;
     if (figure && !figure.ok) notes.push({ source_row: r.source_row, value: amountText!, reason: figure.decimals ? AMOUNT_NOTES.decimals : AMOUNT_NOTES.unreadable });
-    const openedText = cell('opened', 40);
+    const openedText = given('opened', 40);
     const opened = openedText ? parseDate(openedText) : null;
     if (openedText && !opened) notes.push({ source_row: r.source_row, value: openedText, reason: 'The opened date on this row is not a date Vantage can read. It was filed without one.' });
-    const ageText = cell('age', 20);
+    const ageText = given('age', 20);
     const age = ageText ? daysFrom(ageText) : null;
     if (ageText && age == null) notes.push({ source_row: r.source_row, value: ageText, reason: 'The age on this row is not a number of days. It was filed without one.' });
-    const owner = cell('owner', 120);
+    const owner = given('owner', 120);
     const ownerId = ownerOf(owner);
     if (owner) { named += 1; if (ownerId) matched += 1; }
     const isClosed = Boolean(status && closes(status));

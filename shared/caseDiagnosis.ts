@@ -545,7 +545,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         // until someone records the field, which replaces it.
         const cell = e || figure ? null
           : field.key === 'purchase_method' ? r.method
-            : input.sheet?.find((c) => c.field === field.key && c.value.trim() && !/^[-–\u2014]$/.test(c.value.trim()));
+            : input.sheet?.find((c) => c.field === field.key && !showsNoFigure(c.value));
         if (e || fromSheet || cell) continue;
         if (field.optional) { optional.push(field.label); continue; }
         missing.push(unknown(`${field.label}: not recorded.`, `${step.title}${step.help.system ? ` · ${step.help.system}` : ''}.`));

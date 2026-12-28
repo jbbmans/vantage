@@ -436,10 +436,14 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     const amountRead = fields.amount && !showsNoFigure(fields.amount) ? readSheetAmount(fields.amount) : null;
     const amount = amountRead?.ok ? amountRead.amount : null;
     if (fields.amount && amountRead && !amountRead.ok) rejections.push({ source_row: sourceRow, value: fields.amount, field_warning: true, reason: AMOUNT_PROBLEMS[amountRead.why] });
-    const quantity = fields.quantity ? readSheetQuantity(fields.quantity) : null;
-    if (fields.quantity && quantity == null) rejections.push({ source_row: sourceRow, value: fields.quantity, field_warning: true, reason: 'Unreadable quantity. The quantity field will be blank.' });
-    const dueDate = fields.due_date ? readSheetDate(fields.due_date) : null;
-    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, field_warning: true, reason: dueDateProblem(fields.due_date) });
+    // What the cell gives, or '' where it is empty or holds only a dash.
+    const given = (value: string | undefined) => (value && !showsNoFigure(value) ? value : '');
+    const quantityText = given(fields.quantity);
+    const quantity = quantityText ? readSheetQuantity(quantityText) : null;
+    if (quantityText && quantity == null) rejections.push({ source_row: sourceRow, value: quantityText, field_warning: true, reason: 'Unreadable quantity. The quantity field will be blank.' });
+    const dueText = given(fields.due_date);
+    const dueDate = dueText ? readSheetDate(dueText) : null;
+    if (dueText && !dueDate) rejections.push({ source_row: sourceRow, value: dueText, field_warning: true, reason: dueDateProblem(dueText) });
     for (const target of FIGURE_TARGETS) {
       const column = columnFor(plan, target);
       const value = column ? data[column] ?? '' : '';
@@ -448,8 +452,8 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
       if (read) count(target, value, read.ok);
     }
     if (fields.amount && amountRead) count('amount', fields.amount, amountRead.ok);
-    if (fields.quantity) count('quantity', fields.quantity, quantity != null);
-    if (fields.due_date) count('due_date', fields.due_date, dueDate != null);
+    if (quantityText) count('quantity', quantityText, quantity != null);
+    if (dueText) count('due_date', dueText, dueDate != null);
 
     const normalized: Omit<NormalizedRow, 'row_hash'> = {
       source_row: sourceRow,

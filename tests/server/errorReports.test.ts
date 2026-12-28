@@ -274,6 +274,9 @@ test('the same file, a second report for one day, a day to come and a retired ty
   assert.equal(noted.status, 200, JSON.stringify(noted.body));
   assert.deepEqual(noted.body.rejections.map((r: { reason: string }) => (/amount/.test(r.reason) ? 'amount' : /opened/.test(r.reason) ? 'opened' : r.reason)), ['amount', 'opened']);
   assert.equal(noted.body.rows, 1, 'an unreadable amount or date is noted, and the row filed without it');
+  const dashed = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'ULO dashed.csv', [HEAD, 'Z2,1,No amount,Unmatched,$ -,-,Open,-,G8'].join('\n')));
+  assert.deepEqual([dashed.status, dashed.body.rows, dashed.body.rejections], [200, 1, []], 'a dash is a cell with nothing in it, so there is nothing to note');
+  assert.equal(dashed.body.owners.named, 0, 'nor a Marine named');
 });
 
 test('the second and third reports compare as worked out by hand, a workbook as a CSV', async () => {

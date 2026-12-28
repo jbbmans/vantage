@@ -63,7 +63,8 @@ export function isDayFirstDate(value: string): boolean {
 
 /**
  * A blank cell or a lone dash is the sheet showing no figure, which is not a zero and not a figure that cannot be read.
- * A spreadsheet's accounting format draws the dash with its currency sign ($ -).
+ * A spreadsheet's accounting format draws the dash with its currency sign ($ -). A dash in a column of dates or times
+ * says the same: there is none.
  */
 export const showsNoFigure = (value: string) => /^(?:(?:US\$|USD|\$)?\s*[-–\u2014])?$/i.test(value.trim());
 

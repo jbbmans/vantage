@@ -17,6 +17,7 @@ import {
 } from '../../shared/procedures.ts';
 import type { HandoffCandidate } from '../../shared/bulkWork.ts';
 import { formatCents } from '../../shared/money.ts';
+import { showsNoFigure } from '../../shared/sheetValues.ts';
 import type { CalculationBody, CaseView, FundsCheckBody } from '../../shared/caseView.ts';
 import type { CaseEntryResult, WorkEventRow as EventRow } from '../../shared/api/work.ts';
 import { parse } from '../lib/http.ts';
@@ -670,7 +671,7 @@ export function seedBody(field: { key: string; label: string; money?: boolean; a
   const system = imported ? 'Imported sheet' : 'Entered with the work';
   const base = { field: field.key, label: field.label, source: 'source_file', system };
   const raw = seed.amount ?? seed.value_text ?? null;
-  const blank = seed.not_shown || raw == null || String(raw).trim() === '' || /^[-–\u2014]$/.test(String(raw).trim());
+  const blank = seed.not_shown || raw == null || showsNoFigure(String(raw));
   if (field.money) {
     if (blank) return field.allowNotShown ? { ...base, not_shown: true, display: 'Not shown', value_text: null } : null;
     const cents = observationCents(String(raw));

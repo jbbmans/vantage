@@ -1,4 +1,4 @@
-import { ACTIVITY_CSV_COLUMNS, applyMapping, activityToCsvRow, toISODate, toNumber, toTime, unprotectCell, STILL_GOING, YES } from './csv.ts';
+import { ACTIVITY_CSV_COLUMNS, activityCell, applyMapping, activityToCsvRow, toISODate, toNumber, toTime, unprotectCell, STILL_GOING, YES } from './csv.ts';
 import {
   ACTIVITY_STATUS, AWARD_STATUS, AWARD_TYPES, COUNSELING_TYPES, DEGREES, GOAL_METRICS, GOAL_STATUS, GOAL_TYPES, MCMAP_BELTS, PME_STATUS,
   PRIORITIES, RIFLE_QUALS, TRAINING_STATUS, TRAINING_TYPES, VISIBILITIES, WORK_STATUS,
@@ -7,6 +7,7 @@ import { CAREER_CATEGORIES, CAREER_STATUSES } from './record.ts';
 import { isDrawnFromWork, trainingType } from './recordKinds.ts';
 import { timeframeProblems, isTimeframed, TIMEFRAMES } from './timeframe.ts';
 import { capitalize } from './metrics.ts';
+import { showsNoFigure } from './sheetValues.ts';
 import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { DUTY_STATUSES } from './duty.ts';
 import { goalSchema } from './schemas.ts';
@@ -448,7 +449,7 @@ export function readRow(table: ImportTable, row: Record<string, string>, mapping
     if (!records.length) {
       // applyMapping refuses the row; read what it could so the row can be corrected.
       const loose: Record<string, unknown> = {};
-      for (const [field, column] of Object.entries(mapping)) if (column) loose[field] = cell(row, column);
+      for (const [field, column] of Object.entries(mapping)) if (column) loose[field] = activityCell(field, cell(row, column));
       const figure = problems[0]?.field;
       return { record: loose, problem: capitalize(problems[0]?.issue ?? 'unreadable row'), fieldErrors: figure ? { [figure]: 'Not a number.' } : problems[0]?.issue.includes('title') ? { title: 'Required.' } : { date: problems[0]?.issue ?? 'Unreadable.' } };
     }
@@ -491,6 +492,7 @@ const cell = (row: Record<string, string>, header: string) => unprotectCell(Stri
 export function readCell(column: TransferColumn, raw: string): { value: unknown; error?: string } {
   // An empty set of pairs is none (a goal's filters are never null).
   if (!raw) return { value: column.kind === 'flag' ? 0 : column.kind === 'json' ? {} : column.kind === 'list' ? [] : null };
+  if ((column.kind === 'number' || column.kind === 'date' || column.kind === 'time') && showsNoFigure(raw)) return { value: null };
   switch (column.kind) {
     case 'date': { const d = toISODate(raw); return d ? { value: d } : { value: null, error: 'Not a date this reads (use YYYY-MM-DD or MM/DD/YYYY).' }; }
     case 'time': { const t = toTime(raw); return t ? { value: t } : { value: null, error: 'Not a time (use 0800 or 08:00).' }; }

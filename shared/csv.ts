@@ -1,4 +1,4 @@
-import { readSheetDate, readSheetQuantity } from './sheetValues.ts';
+import { readSheetDate, readSheetQuantity, showsNoFigure } from './sheetValues.ts';
 import { timeframeProblems } from './timeframe.ts';
 
 export const MAX_IMPORT_ROWS = 1000;
@@ -191,6 +191,10 @@ function readLink(piece: string): { label?: string; url?: string } {
   return at < 0 ? { label: undefined, url: piece } : { label: piece.slice(0, at) || undefined, url: piece.slice(at + 2) || undefined };
 }
 
+/** The columns of an activity where a lone dash is an empty cell, not something that could not be read. */
+const NONE_AS_DASH = new Set(['date', 'end_date', 'start_time', 'end_time', 'quantity', 'dollar_amount']);
+export const activityCell = (field: string, raw: string): string => (NONE_AS_DASH.has(field) && showsNoFigure(raw) ? '' : raw);
+
 /**
  * `undated`: an empty Date cell is an undated entry, as the record allows (the import, ADR-0019); one that says something unreadable is still refused.
  * `checkUndated`: refuse here a time or an end date whose row has no date. Without it such a row is read in full and the save
@@ -205,7 +209,7 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
     for (const [field, column] of Object.entries(mapping)) {
       if (!column) continue;
       const raw = row[column];
-      rec[field] = raw == null ? '' : unprotectCell(String(raw).trim());
+      rec[field] = raw == null ? '' : activityCell(field, unprotectCell(String(raw).trim()));
     }
     const out: ImportedActivity = {
       id: rec.id ? String(rec.id) : undefined,

@@ -157,6 +157,12 @@ test('an amount column in a spreadsheet’s accounting format keeps its credits,
   assert.deepEqual(normalizeRows([['Document', 'Amount'], ['DOC-1', '$ -'], ['DOC-2', '-']], plan({ Document: 'reference', Amount: 'amount' })).column_warnings, []);
 });
 
+test('a dash in a quantity or due date column is an empty cell too, and not one that could not be read', () => {
+  const read = normalizeRows([['Document', 'Qty', 'Due'], ['DOC-1', '-', '-'], ['DOC-2', '\u2014', '\u2013'], ['DOC-3', '-', '-']], plan({ Document: 'reference', Qty: 'quantity', Due: 'due_date' }));
+  assert.deepEqual(read.rows.map((r) => [r.natural_key, r.quantity, r.due_date]), [['DOC-1', null, null], ['DOC-2', null, null], ['DOC-3', null, null]]);
+  assert.deepEqual([read.rejections, read.column_warnings], [[], []]);
+});
+
 test('a figure column that could not be read anywhere is said once too, and a dash in it counts neither way', () => {
   const sheet = [['Document', 'Delivered', 'Paid'], ['DOC-1', '1.234,56', '-'], ['DOC-2', '-', '1,5'], ['DOC-3', '2.000,00', '5.00']];
   const read = normalizeRows(sheet, plan({ Document: 'reference', Delivered: 'delivered', Paid: 'paid' }));
