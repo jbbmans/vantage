@@ -432,6 +432,35 @@ test('restoring an activity whose identical twin is live is a conflict, not a cr
   assert.equal((await app.call('POST', `/api/records/activities/${first.body.id}/restore`, { token: rivera.token })).status, 200);
 });
 
+test('a leader refused a restore is told which entry is in the way only where they may read it', async () => {
+  const work = { title: 'Twin a leader deleted', date: '2026-02-03', quantity: 5, unit_label: 'MIPRs' };
+  const log = async (visibility: string) => {
+    const made = await app.call('POST', '/api/records/activities', { token: rivera.token, body: { ...work, visibility } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const first = await log('unit');
+  assert.equal((await app.call('DELETE', `/api/records/activities/${first}`, { token: nguyen.token })).status, 200);
+  const kept = await log('private');
+  // Named as its Marine has since renamed it, so its words cannot come from the entry the leader deleted.
+  app.ctx.db.prepare('UPDATE activities SET title = ? WHERE id = ?').run('Renamed by its Marine', kept);
+  const refused = await app.call('POST', `/api/records/activities/${first}/restore`, { token: nguyen.token });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'duplicate');
+  assert.ok(!('duplicate_id' in refused.body), 'the entry they may not open is not pointed at');
+  assert.doesNotMatch(refused.text, new RegExp(`${kept}|Renamed by its Marine|private`, 'i'));
+  const owner = await app.call('POST', `/api/records/activities/${first}/restore`, { token: rivera.token });
+  assert.equal(owner.body.duplicate_id, kept, 'its own Marine is told which');
+
+  // Shared, it is one the leader reads, and they need to know which it is to resolve it.
+  assert.equal((await app.call('DELETE', `/api/records/activities/${kept}`, { token: rivera.token })).status, 200);
+  const shared = await log('unit');
+  const named = await app.call('POST', `/api/records/activities/${first}/restore`, { token: nguyen.token });
+  assert.equal(named.status, 409);
+  assert.equal(named.body.duplicate_id, shared);
+  assert.match(named.body.error, /Twin a leader deleted/);
+});
+
 test('a soft-deleted project keeps its task links so a restore brings it back whole', async () => {
   const p = await app.call('POST', '/api/records/projects', { token: rivera.token, body: { name: 'Recoverable project' } });
   const t = await app.call('POST', '/api/records/tasks', { token: rivera.token, body: { title: 'Linked task', project_id: p.body.id } });

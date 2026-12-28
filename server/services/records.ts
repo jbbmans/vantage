@@ -744,7 +744,9 @@ export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: Sess
   const refused = editRefusal(ctx, scope, user.id, row, 'restore');
   if (refused) throw refused;
   if (table === 'activities' && row.fingerprint) {
-    const twin = ctx.db.prepare('SELECT id, title FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL AND id != ?').get(row.user_id, row.fingerprint, id) as { id: string; title: string } | undefined;
+    const twin = ctx.db.prepare('SELECT id, title, user_id, unit_id, visibility FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL AND id != ?').get(row.user_id, row.fingerprint, id) as (RecordRow & { id: string; title: string }) | undefined;
+    // A leader may be restoring over an entry its Marine has not shared: which one it is, is not theirs to be told.
+    if (twin && !canRead(scope, user.id, twin)) throw conflict('This Marine already has an identical live entry, so this one cannot be restored.', 'duplicate');
     if (twin) throw conflict(`An identical live entry already exists (“${twin.title}”). Delete that one first, or leave this copy to purge.`, 'duplicate', { duplicate_id: twin.id });
   }
   const deletedAt = String(row.deleted_at);
