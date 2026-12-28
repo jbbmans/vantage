@@ -514,7 +514,13 @@ export const useAssignedWork = () => {
   useBackgroundRefresh(caseKeys.assigned, (signal) => api.assignedWork({ signal, background: true }));
   return useQuery<AssignedItem[]>({ queryKey: caseKeys.assigned, queryFn: ({ signal }) => api.assignedWork({ signal }), staleTime: 10_000 });
 };
-export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
+/** What the reader contributed to in the window, a page of documents at a time; each page says how many there are. */
+export const useContributions = (params: Record<string, string | undefined> = {}) => useInfiniteQuery({
+  queryKey: caseKeys.contributions(params),
+  queryFn: ({ pageParam }) => api.contributions(params, pageParam),
+  initialPageParam: 0,
+  getNextPageParam: (last) => last.next,
+});
 export const useRecordDrafts = (enabled = true) => useQuery({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
 export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, queryFn: api.allDrafts, enabled, staleTime: 15_000 });
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });

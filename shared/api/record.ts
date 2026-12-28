@@ -24,12 +24,17 @@ export interface RecordSummary {
   definitions: typeof CONTRIBUTION_DEFINITIONS;
 }
 
-/** One work item a person contributed to in the window (GET /api/record/contributions), with their latest entries on it. */
+/** One work item a person contributed to in the window, with their latest entries on it and how many they made. */
 export interface Contribution {
+  /** The work item's, which `item` carries too: a list read a page at a time tells its rows apart by it. */
+  id: string;
   item: { id: string; title: string; reference: string | null; stage: Stage; open: boolean; procedure_key: string | null };
   research: number; submitted: number; verified: number; resolved: boolean; last_at: string;
   events: Array<{ id: string; kind: string; step: string | null; occurred_at: string; summary: string }>;
+  events_total: number;
 }
+/** GET /api/record/contributions: a page of them, newest first, how many there are in all, and where the next page starts. */
+export interface ContributionPage { rows: Contribution[]; total: number; next: number | null }
 
 /** A fact an entry drafted from work stands on: what the person recorded, on which day, and the case entry it came from. */
 export interface DraftFact { text: string; date: string; source: { kind: string; event_id: string } }

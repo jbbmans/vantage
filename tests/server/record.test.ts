@@ -103,7 +103,7 @@ test('one document is one document, however many entries and stage changes it ha
   const s = (await get(avery.token, '/api/record/summary')).body.contributions;
   assert.equal(s.documents_researched, 1);
   assert.equal(s.research_actions, 3);
-  const history = (await get(avery.token, '/api/record/contributions')).body;
+  const history = (await get(avery.token, '/api/record/contributions')).body.rows;
   const row = history.find((h: any) => h.item.id === id);
   assert.equal(row.research, 3);
   assert.equal(row.item.open, true);
@@ -116,7 +116,7 @@ test('after a handoff each person keeps their own count; the section counts the 
   await post(avery.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: 'Finding recorded; needs the funding decision.' });
   await post(chen.token, `/api/work/items/${id}/entries`, { kind: 'decision', decision: 'funding_decision', choice: 'refer_for_review', rationale: 'Sufficiency rule unclear.' });
 
-  const averyHistory = (await get(avery.token, '/api/record/contributions')).body.find((h: any) => h.item.id === id);
+  const averyHistory = (await get(avery.token, '/api/record/contributions')).body.rows.find((h: any) => h.item.id === id);
   assert.ok(averyHistory, 'Avery keeps the work in her history after handing it off');
   assert.equal((await get(avery.token, '/api/record/assigned')).body.some((a: any) => a.id === id), false, 'but no longer holds it');
   assert.equal((await get(chen.token, '/api/record/assigned')).body.some((a: any) => a.id === id), true);
@@ -230,7 +230,7 @@ test('importing a sheet again credits nothing on the documents it changed to who
   assert.equal((await post(op.token, `/api/work/items/${id}/handoff`, { to_user_id: chen.id, note: 'Please check the total.' })).status, 200);
 
   const practiced = async (token: string) => (await get(token, '/api/record/practice')).body.procedures.find((p: any) => p.key === UMT_2WAY.key);
-  const listed = async (token: string) => (await get(token, '/api/record/contributions')).body.find((h: any) => h.item.id === id);
+  const listed = async (token: string) => (await get(token, '/api/record/contributions')).body.rows.find((h: any) => h.item.id === id);
   const before = [await practiced(avery.token), await listed(avery.token)];
   await sheet(nco.token, '140.00');
   const revised = app.ctx.db.prepare("SELECT actor_id FROM work_events WHERE work_item_id = ? AND kind = 'source_revised'").all(id) as Array<{ actor_id: string }>;
@@ -293,4 +293,34 @@ test('the workload reads the open documents alone, however many the unit has clo
   assert.deepEqual([few.rows, few.body.section.open], [50, 50]);
   assert.equal(many.rows, 50, 'the closed documents are not read');
   assert.deepEqual(many.body, few.body);
+});
+
+test('Contributions says how many documents it holds and gives them all, a page at a time', async () => {
+  const db = app.ctx.db;
+  const worker = await app.register('okafor');
+  const now = () => new Date().toISOString();
+  const made = db.transaction(() => {
+    const document = db.prepare(`INSERT INTO work_items (id, owner_id, visibility, natural_key, row_hash, source_row, title, reference, data, created_at, updated_at)
+                                 VALUES (?, ?, 'private', ?, 'x', 0, 'Synthetic aged obligation', ?, '{}', ?, ?)`);
+    const event = db.prepare("INSERT INTO work_events (id, work_item_id, actor_id, kind, body, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    // SYN-C-1 was worked first, and SYN-C-61 last. The first has more entries than its card lists.
+    for (let n = 1; n <= 61; n += 1) {
+      const at = new Date(Date.now() - (62 - n) * 60_000).toISOString();
+      document.run(`page-${n}`, worker.id, `SYN-C-${n}`, `SYN-C-${n}`, at, at);
+      for (let e = 0; e < (n === 1 ? 14 : 1); e += 1) event.run(`page-${n}-${e}`, `page-${n}`, worker.id, 'finding', '{"text":"Paid twice."}', at, at);
+    }
+    // Holding a document is on none of these lists, so it is not counted either.
+    document.run('page-held', worker.id, 'SYN-C-HELD', 'SYN-C-HELD', now(), now());
+    event.run('page-held-0', 'page-held', worker.id, 'claimed', '{}', now(), now());
+  });
+  made();
+  const first = (await get(worker.token, '/api/record/contributions')).body;
+  assert.equal(first.total, 61);
+  assert.equal(first.rows.length, 60);
+  assert.equal(first.rows[0].item.reference, 'SYN-C-61', 'the newest first');
+  const second = (await get(worker.token, `/api/record/contributions?offset=${first.next}`)).body;
+  assert.deepEqual([second.total, second.next, second.rows.map((r: any) => r.item.reference)], [61, null, ['SYN-C-1']]);
+  assert.deepEqual([second.rows[0].research, second.rows[0].events_total], [14, 14], 'and how many entries each document has');
+  assert.equal((await get(worker.token, '/api/record/summary')).body.contributions.documents_researched, 61, 'the figure that opens the list');
+  assert.equal((await get(worker.token, '/api/record/contributions?offset=-1')).status, 400);
 });

@@ -76,7 +76,7 @@ test('F04: a verification corrected away, or overtaken by a later check, stops c
   now = (await get(avery.token, '/api/record/summary')).body.contributions;
   assert.equal(now.verified_outcomes, before.verified_outcomes, 'the corrected verification is no longer a verified outcome');
   assert.equal(now.verification_actions, before.verification_actions + 2, 'both entries remain in what she did');
-  const row = (await get(avery.token, '/api/record/contributions')).body.find((h: any) => h.item.id === id);
+  const row = (await get(avery.token, '/api/record/contributions')).body.rows.find((h: any) => h.item.id === id);
   assert.equal(row.verified, 0);
 
   const id2 = await umt('SYN-AC-3');
@@ -87,7 +87,7 @@ test('F04: a verification corrected away, or overtaken by a later check, stops c
   await post(chen.token, `/api/work/items/${id2}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'not_verified', reference: 'UMT report 09-22 shows it again' });
   const after = (await get(avery.token, '/api/record/summary')).body.contributions.verified_outcomes;
   assert.equal(after, mid - 1, 'a later check that failed overtakes the earlier pass');
-  const inRecord = async (token: string) => (await get(token, '/api/record/contributions')).body.find((h: any) => h.item.id === id2);
+  const inRecord = async (token: string) => (await get(token, '/api/record/contributions')).body.rows.find((h: any) => h.item.id === id2);
   const onCase = async (who: { id: string }) => (await get(chen.token, `/api/work/items/${id2}`)).body.case.contributors.find((c: any) => c.user_id === who.id);
   assert.equal((await inRecord(avery.token)).verified, 0, 'the document in her record agrees with the total above it');
   assert.equal((await onCase(avery)).verified, 0, 'and so does the document’s list of who worked it');
@@ -246,7 +246,7 @@ test('F02: leaving the unit releases held work and ends access, but keeps the pe
   assert.ok(!list.items.some((i: any) => i.id === id || i.id === own.body.id), 'the queue does not list them');
   const assigned = (await get(token, '/api/record/assigned')).body;
   assert.ok(!assigned.some((a: any) => a.id === id), 'nor does the assigned list');
-  const history = (await get(token, '/api/record/contributions')).body.find((h: any) => h.item.id === id);
+  const history = (await get(token, '/api/record/contributions')).body.rows.find((h: any) => h.item.id === id);
   assert.ok(history, 'the contribution stays in their own history');
   assert.equal(history.item.open, false);
   app.ctx.db.prepare('UPDATE work_items SET claimed_by = NULL WHERE id = ?').run(id);

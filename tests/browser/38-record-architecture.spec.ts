@@ -405,3 +405,28 @@ test('the Timeline lists each kind from its own record, filters by kind, and rea
   await expect(page).toHaveURL(new RegExp(`/career/awards\\?open=${award.id}$`));
   await expect(page.getByRole('dialog', { name: 'Navy and Marine Corps Achievement Medal' })).toBeVisible();
 });
+
+test('Contributions says how many documents it shows, and Show more brings the rest', async ({ page }) => {
+  test.slow();
+  await registerAs(page, unique('contrib'));
+  const tag = unique('CONTRIB-');
+  // The first one made is the last on the list, and has more entries than its card lists.
+  for (let n = 1; n <= 61; n += 1) {
+    const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: `${tag}-${n}` } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const { id } = await made.json();
+    for (let e = 0; e < (n === 1 ? 6 : 1); e += 1) {
+      const entry = await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'Paid twice.' } });
+      expect(entry.ok(), await entry.text()).toBeTruthy();
+    }
+  }
+  await page.goto('/record/contributions');
+  await expect(page.getByText('Showing 60 of 61 documents, newest first.')).toBeVisible();
+  const oldest = page.locator('li.card').filter({ has: page.getByRole('link', { name: `${tag}-1`, exact: true }) });
+  await expect(oldest).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByText('Showing 61 of 61 documents, newest first.')).toBeVisible();
+  await expect(oldest).toBeFocused();
+  await expect(oldest).toContainText('Showing the newest 5 of 6 entries.');
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+});

@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, Field, Input, PageHeader, Panel, Skeleton, T
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { DateText, DescriptionList, useParam } from '@/components/common';
+import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
 import { DraftMeta, lostFrom } from '@/components/FormDrafts';
 import { StageBadge, WorkRow } from '@/components/work';
 import { useAssignedWork, useContributions, useDrafts, useFormDraft, useRecordDrafts, useRecordSummary, invalidateDomains } from '@/lib/queries';
@@ -158,37 +159,47 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
   );
 }
 
+const contributionId = (id: string) => `contribution-${id}`;
+/** How many of a document's entries its card lists. */
+const ENTRIES_SHOWN = 5;
+
 function Contributions({ params }: { params: { from: string; to: string } }) {
   const list = useContributions(params);
+  const { rows, showMore } = usePagedRows(list, contributionId);
   if (list.isPending) return <Skeleton className="h-64" />;
-  if (list.isError) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
-  if (!list.data?.length) {
+  if (list.isLoadingError) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
+  if (!rows.length) {
     return <div className="card"><EmptyState icon={BookOpenCheck} title="No recorded contributions in this window" description="Research, submissions and verifications you record on work show up here, attributed to you, even after the work moves on." action={<Button asChild><Link to="/work">Go to Work</Link></Button>} /></div>;
   }
   return (
-    <ul className="space-y-3">
-      {list.data.map((row) => (
-        <li key={row.item.id} className="card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2">
-                {row.item.open ? <Link to={`/work/items/${row.item.id}`} className="fig font-semibold text-ink hover:underline">{row.item.reference || 'Work item'}</Link> : <span className="fig font-semibold text-ink">{row.item.reference || 'Work item'}</span>}
-                <StageBadge stage={row.item.stage} />
-                {row.resolved && <Badge tone="good">You resolved it</Badge>}
-              </p>
-              <p className="mt-0.5 truncate text-sm text-ink-2">{row.item.title}</p>
+    <>
+      <RefreshFailed list={list} />
+      <ul className="space-y-3">
+        {rows.map((row) => (
+          <li key={row.id} id={contributionId(row.id)} tabIndex={-1} className="card p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2">
+                  {row.item.open ? <Link to={`/work/items/${row.item.id}`} className="fig font-semibold text-ink hover:underline">{row.item.reference || 'Work item'}</Link> : <span className="fig font-semibold text-ink">{row.item.reference || 'Work item'}</span>}
+                  <StageBadge stage={row.item.stage} />
+                  {row.resolved && <Badge tone="good">You resolved it</Badge>}
+                </p>
+                <p className="mt-0.5 truncate text-sm text-ink-2">{row.item.title}</p>
+              </div>
+              <p className="text-xs text-ink-3">last {timeAgo(row.last_at)}</p>
             </div>
-            <p className="text-xs text-ink-3">last {timeAgo(row.last_at)}</p>
-          </div>
-          <p className="mt-2 text-xs text-ink-3">{[row.research && `${row.research} research`, row.submitted && `${row.submitted} submitted`, row.verified && `${row.verified} verified`].filter(Boolean).join(' · ')}</p>
-          <ol className="mt-2 space-y-1 border-l border-line pl-3">
-            {row.events.slice(0, 5).map((e) => (
-              <li key={e.id} className="text-sm text-ink-2"><span className="mr-2 text-xs text-ink-3"><DateText value={e.occurred_at} /></span>{e.summary}</li>
-            ))}
-          </ol>
-        </li>
-      ))}
-    </ul>
+            <p className="mt-2 text-xs text-ink-3">{[row.research && `${row.research} research`, row.submitted && `${row.submitted} submitted`, row.verified && `${row.verified} verified`].filter(Boolean).join(' · ')}</p>
+            <ol className="mt-2 space-y-1 border-l border-line pl-3">
+              {row.events.slice(0, ENTRIES_SHOWN).map((e) => (
+                <li key={e.id} className="text-sm text-ink-2"><span className="mr-2 text-xs text-ink-3"><DateText value={e.occurred_at} /></span>{e.summary}</li>
+              ))}
+            </ol>
+            {row.events_total > ENTRIES_SHOWN && <p className="mt-1 pl-3 text-xs text-ink-3">Showing the newest {ENTRIES_SHOWN} of {row.events_total} entries.</p>}
+          </li>
+        ))}
+      </ul>
+      <PagedFooter list={list} shown={rows.length} noun="documents" order="newest first" more="More contributions" onMore={showMore} className="card mt-3" />
+    </>
   );
 }
 

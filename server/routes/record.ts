@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -29,9 +30,12 @@ recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: procedur
 
 recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user))));
 
+const contributionsSchema = z.object({ offset: z.coerce.number().int().min(0).max(10_000_000).default(0) });
+
 recordRouter.get('/contributions', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(contributionHistory(req.ctx, req.user, scope, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
+  const { offset } = parse(contributionsSchema, req.query);
+  res.json(contributionHistory(req.ctx, req.user, scope, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>), offset));
 }));
 
 recordRouter.get('/timeline', wrap((req, res) => res.json(recordTimeline(req.ctx, req.user, req.query as Record<string, unknown>))));

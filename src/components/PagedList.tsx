@@ -50,9 +50,9 @@ export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (
 }
 
 /** "Showing 50 of 120, newest first.": the rows on screen against all the list holds, which past RECORD_COUNTED is "more than". */
-export function shownOf(shown: number, first: FirstPage | undefined, order: string) {
+export function shownOf(shown: number, first: FirstPage | undefined, order: string, noun?: string) {
   if (first?.total == null) return `Showing ${formatNumber(shown)}, ${order}.`;
-  return `Showing ${formatNumber(shown)} of ${first.total_more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(Math.max(first.total, shown))}, ${order}.`;
+  return `Showing ${formatNumber(shown)} of ${first.total_more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(Math.max(first.total, shown))}${noun ? ` ${noun}` : ''}, ${order}.`;
 }
 
 /**
@@ -64,8 +64,10 @@ export function RefreshFailed({ list, className = 'mb-2' }: { list: Pick<PagedQu
   return <p className={cn(className, 'text-xs text-warn')} role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>;
 }
 
-export function PagedFooter({ list, shown, order, more, onMore, className }: {
+export function PagedFooter({ list, shown, order, noun, more, onMore, className }: {
   list: PagedQuery; shown: number; order: string;
+  /** What the rows are, where the page counts more than one thing. */
+  noun?: string;
   /** What the next page holds, for its failure: "More training" could not load. */
   more: string;
   onMore: () => void; className?: string;
@@ -73,7 +75,7 @@ export function PagedFooter({ list, shown, order, more, onMore, className }: {
   return (
     <div className={className}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
-        <p role="status" className="text-xs text-ink-3">{shownOf(shown, list.data?.pages[0], order)}</p>
+        <p role="status" className="text-xs text-ink-3">{shownOf(shown, list.data?.pages[0], order, noun)}</p>
         {list.hasNextPage && <Button size="sm" onClick={onMore} loading={list.isFetchingNextPage}>{list.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>}
       </div>
       {list.isFetchNextPageError && <p className="border-t border-line px-5 py-2 text-xs text-bad" role="alert">{more} could not load. {api.errorText(list.error)}</p>}

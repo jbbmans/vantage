@@ -185,7 +185,7 @@ test('the Undo of a close takes back its credit too, and only that close’s', a
     const [mine, unit, page] = [ok(await get(op.token, '/api/record/summary')), ok(await get(op.token, '/api/work/workload?unit_id=G8')), ok(await get(op.token, `/api/work/items/${id}`))];
     return {
       mine: mine.contributions.resolved_work, unit: unit.section.resolved, member: unit.members.find((m: any) => m.id === op.id).resolved_work,
-      listed: ok(await get(op.token, '/api/record/contributions')).some((c: any) => c.item.id === id),
+      listed: ok(await get(op.token, '/api/record/contributions')).rows.some((c: any) => c.item.id === id),
       onDocument: page.case.contributors.find((c: any) => c.user_id === op.id)?.resolved ?? 0,
     };
   };

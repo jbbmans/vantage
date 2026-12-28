@@ -21,7 +21,7 @@ import { zoneOf } from '../lib/zone.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import type { AssignedItem, ContributionCounts, WorkloadMember, WorkloadResponse } from '../../shared/caseView.ts';
 import type {
-  CareerOverview, CareerStep, Contribution, DraftFact, DraftFromWork, ProcedurePracticed, RecordDraft, RecordSummary, RecordWindow, SavedDraft,
+  CareerOverview, CareerStep, ContributionPage, DraftFact, DraftFromWork, ProcedurePracticed, RecordDraft, RecordSummary, RecordWindow, SavedDraft,
 } from '../../shared/api/record.ts';
 import type { careerStepSchema } from '../../shared/recordSchemas.ts';
 import type { z } from 'zod';
@@ -211,30 +211,41 @@ export function proceduresPracticed(ctx: AppContext, userId: string): ProcedureP
   return rows.filter((r) => PROCEDURES[r.key]).map((r) => ({ ...r, title: PROCEDURES[r.key].title, short: PROCEDURES[r.key].short }));
 }
 
-export function contributionHistory(ctx: AppContext, user: SessionUser, scope: Scope, w: Window, limit = 60): Contribution[] {
+/** How many documents a page of Contributions holds. */
+const CONTRIBUTIONS_PAGE = 60;
+
+/**
+ * The documents a person contributed to, latest first, a page at a time, with how many there are. The page is cut by
+ * document, so each one on it has all of its entries behind its counts, however many the person made in the window.
+ */
+export function contributionHistory(ctx: AppContext, user: SessionUser, scope: Scope, w: Window, offset = 0): ContributionPage {
   const [lo, hi] = bounds(ctx.config.timezone, w);
+  const theirs = `FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ? AND e.kind NOT IN (${BOOKKEEPING}) AND ${NOT_UNDONE}`;
+  const { total } = ctx.db.prepare(`SELECT COUNT(DISTINCT e.work_item_id) AS total ${theirs}`).get(user.id, lo, hi) as { total: number };
+  const ids = (ctx.db.prepare(
+    `SELECT e.work_item_id AS id ${theirs} GROUP BY e.work_item_id ORDER BY MAX(e.occurred_at) DESC, MAX(e.created_at) DESC, e.work_item_id LIMIT ? OFFSET ?`
+  ).all(user.id, lo, hi, CONTRIBUTIONS_PAGE, offset) as Array<{ id: string }>).map((r) => r.id);
+  if (!ids.length) return { rows: [], total, next: null };
+  const listed = `(${ids.map(() => '?').join(',')})`;
   const events = ctx.db.prepare(
-    `SELECT e.* FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ?
-       AND e.kind NOT IN (${BOOKKEEPING}) AND ${NOT_UNDONE}
-     ORDER BY e.occurred_at DESC, e.created_at DESC LIMIT 2000`
-  ).all(user.id, lo, hi) as Array<{ id: string; work_item_id: string; kind: string; step: string | null; body: string; occurred_at: string; subject_id: string | null; supersedes_id: string | null }>;
+    `SELECT e.* ${theirs} AND e.work_item_id IN ${listed} ORDER BY e.occurred_at DESC, e.created_at DESC`
+  ).all(user.id, lo, hi, ...ids) as Array<{ id: string; work_item_id: string; kind: string; step: string | null; body: string; occurred_at: string; subject_id: string | null; supersedes_id: string | null }>;
   const byItem = new Map<string, typeof events>();
   for (const e of events) {
     const list = byItem.get(e.work_item_id) || [];
     list.push(e);
     byItem.set(e.work_item_id, list);
   }
-  const ids = [...byItem.keys()].slice(0, limit);
-  if (!ids.length) return [];
-  const items = new Map((ctx.db.prepare(`SELECT * FROM work_items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as ItemRow[]).map((r) => [r.id, r]));
+  const items = new Map((ctx.db.prepare(`SELECT * FROM work_items WHERE id IN ${listed}`).all(...ids) as ItemRow[]).map((r) => [r.id, r]));
   // As the total counts them (verified_outcomes): each check once, and only while this person's reading of it stands.
   const verified = new Map((ctx.db.prepare(`SELECT e.work_item_id AS id, COUNT(DISTINCT ${CHECK_OF}) AS n FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ? AND ${CURRENT_VERIFIED} GROUP BY e.work_item_id`)
     .all(user.id, lo, hi) as Array<{ id: string; n: number }>).map((r) => [r.id, r.n]));
-  return ids.map((id) => {
+  const rows = ids.map((id) => {
     const item = items.get(id);
     const list = byItem.get(id)!;
     const canOpen = item ? readable(scope, user, item) : false;
     return {
+      id,
       item: item ? { id, title: item.title, reference: item.reference, stage: stageOf(item), open: canOpen, procedure_key: item.procedure_key || null } : { id, title: 'Removed work item', reference: null, stage: 'not_applicable' as Stage, open: false, procedure_key: null },
       research: list.filter((e) => RESEARCH_KINDS.includes(e.kind as never)).length,
       submitted: list.filter((e) => e.kind === 'action_submitted').length,
@@ -242,8 +253,10 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
       resolved: list.some((e) => e.kind === 'resolved'),
       last_at: list[0].occurred_at,
       events: list.slice(0, 12).map((e) => ({ id: e.id, kind: e.kind, step: e.step, occurred_at: e.occurred_at, summary: describeEvent(e.kind, { ...JSON.parse(e.body), step: e.step }) })),
+      events_total: list.length,
     };
   });
+  return { rows, total, next: offset + rows.length < total ? offset + rows.length : null };
 }
 
 /** How many of the documents that need a decision a leader's screens list, and how many of those places are kept for work with no due date. */
