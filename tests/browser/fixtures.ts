@@ -20,7 +20,14 @@ export async function wholeCaseView(page: Page) {
   await page.addInitScript(() => { try { localStorage.setItem('vantage.caseView', 'extended'); } catch { /* no storage */ } });
 }
 
+/**
+ * Leaves the page before somebody else signs in on it. A page the last person left open starts again by itself once it
+ * sees who is signed in now (src/lib/api/client.ts), and that would cut off the load the test asks for next.
+ */
+const leavePage = (page: Page) => page.goto('about:blank');
+
 export async function loginAs(page: Page, username: string, password = PASSWORD) {
+  await leavePage(page);
   const res = await page.request.post('/api/auth/login', { headers: H, data: { username, password } });
   expect(res.ok(), await res.text()).toBeTruthy();
   const body = await res.json();
@@ -31,6 +38,7 @@ export async function loginAs(page: Page, username: string, password = PASSWORD)
 }
 
 export async function registerAs(page: Page, username: string, extra: Record<string, unknown> = {}) {
+  await leavePage(page);
   const res = await page.request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: username.charAt(0).toUpperCase() + username.slice(1), last_name: 'Marine', rank_id: 'LCpl', ...extra } });
   expect(res.ok(), await res.text()).toBeTruthy();
   await wholeCaseView(page);
