@@ -93,15 +93,18 @@ function OrgConsole({ identity }: { identity: Identity }) {
   const navigate = useNavigate();
   const orgs = consoleOrgs(identity);
   const [first, ...rest] = location.pathname.split('/').filter(Boolean);
-  const current = orgs.find((o) => o.id === first);
-  useEffect(() => { if (current) { try { localStorage.setItem(STORE, current.id); } catch { /* per-browser convenience only */ } } }, [current]);
+  const named = orgs.find((o) => o.id === first);
+  useEffect(() => { if (named) { try { localStorage.setItem(STORE, named.id); } catch { /* per-browser convenience only */ } } }, [named]);
+  let current = named;
   if (!current) {
     // "/", or a link written without an organization (/console/access, as older notifications have it): the last one used, or the first.
     let remembered: string | null = null;
     try { remembered = localStorage.getItem(STORE); } catch { /* none */ }
     const target = orgs.find((o) => o.id === remembered) ?? orgs[0];
-    const section = first && SECTION_PATHS.has(first) ? `/${[first, ...rest].join('/')}` : '';
-    return <Navigate to={`/${target.id}${section}${location.search}`} replace />;
+    if (!first || SECTION_PATHS.has(first)) return <Navigate to={`/${target.id}${first ? location.pathname : ''}${location.search}`} replace />;
+    // A link that names a Unit Instance this person does not hold a role in must not open another's figures in its
+    // place. It is refused in the same words whether or not there is such a Unit Instance.
+    current = target;
   }
   const switcher = orgs.length > 1
     ? <Select aria-label="Unit Instance" value={current.id} onValueChange={(id) => navigate(`/${id}${rest.length ? `/${rest.join('/')}` : ''}`)} options={orgs.map((o) => ({ value: o.id, label: o.short_name || o.name }))} />
@@ -117,6 +120,7 @@ function OrgConsole({ identity }: { identity: Identity }) {
       headerLabel={<>{current.name} · {roleLabel}{current.expiresAt ? ` until ${new Date(current.expiresAt).toLocaleDateString()}` : ''}</>}
       sections={sectionsFor(current)}
       prefix={`/${current.id}`}
+      missing={named ? undefined : { description: 'That address is not in a Unit Instance you can open.', action: `Open ${current.name}` }}
       context={<>{switcher}{teamConsoleUnits(identity).length > 0 && <button type="button" onClick={() => navigate('/_team')} className="nav-item w-full">Open Team console</button>}</>}
       banner={<>
         {access && <p className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-xs text-ink lg:px-8">You hold Vantage access into a Unit Instance, ending {remaining(identity.vantageAccess[0].expiresAt)}. <a className="link" href={adminHref('/access')}>Manage it</a></p>}

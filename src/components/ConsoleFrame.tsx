@@ -129,9 +129,9 @@ function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }:
 
 /**
  * `prefix` puts every section under a path of its own (the Unit Manager console's organization); `context` sits under
- * the logo (the organization switcher).
+ * the logo (the organization switcher). `missing` words the page shown for an address no section has, where the console knows more.
  */
-export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow, sections, prefix = '', context, banner }: {
+export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow, sections, prefix = '', context, banner, missing }: {
   identity: Identity;
   badge: string;
   railLabel: string;
@@ -141,6 +141,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
   prefix?: string;
   context?: React.ReactNode;
   banner?: React.ReactNode;
+  missing?: { description: string; action: string };
 }) {
   const location = useLocation();
   const savePrefs = useSavePrefs();
@@ -240,7 +241,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
               <Route path="*" element={(
                 <Titled title={titled('No page here')}>
                   <h1 className="sr-only">No page here</h1>
-                  <div className="card"><EmptyState title="No page here" description={`That address is not part of the ${railLabel.toLowerCase()}.`} action={<NavLink className="link" to={prefix || '/'}>Overview</NavLink>} /></div>
+                  <div className="card"><EmptyState title="No page here" description={missing?.description ?? `That address is not part of the ${railLabel.toLowerCase()}.`} action={<NavLink className="link" to={prefix || '/'}>{missing?.action ?? 'Overview'}</NavLink>} /></div>
                 </Titled>
               )} />
             </Routes>

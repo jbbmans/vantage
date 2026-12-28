@@ -399,3 +399,19 @@ test('Check again on Unit Instance operations says when it could not', async ({ 
   await page.getByRole('button', { name: 'Check again' }).click();
   await expect(page.getByText('Vantage is being updated')).toBeVisible();
 });
+
+test('a console address for a Unit Instance the reader does not hold says so and stays put; one with no Unit Instance still finds its section', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/people');
+  await confirmSudoIfAsked(page);
+  await expect(page).toHaveURL(/\/console\/G8\/people$/);
+
+  await page.goto('/console/NOTMINE/people');
+  await expect(page.getByRole('heading', { name: 'No page here', level: 1 })).toBeAttached();
+  await expect(page.getByText('That address is not in a Unit Instance you can open.')).toBeVisible();
+  await expect(page).toHaveURL(/\/console\/NOTMINE\/people$/);
+  await page.getByRole('main').getByRole('link', { name: `Open ${OPERATOR.unit_name}` }).click();
+  await expect(page).toHaveURL(/\/console\/G8$/);
+  await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 1 })).toBeVisible();
+});
