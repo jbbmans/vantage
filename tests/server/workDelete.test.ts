@@ -157,6 +157,8 @@ test('deleted work a person can restore is listed however much others have delet
     return (res.body.items as Array<{ id: string }>).map((d) => d.id);
   };
   const theirs = await makeCase('DEL-7');
+  // The Marine brought it in, so the leader may restore it as work of the unit, not as its owner.
+  app.ctx.db.prepare('UPDATE work_items SET owner_id = ? WHERE id = ?').run(avery.id, theirs);
   const own = (await post(avery.token, '/api/work/items', { unit_id: 'G8', visibility: 'private', title: 'Synthetic delete check DEL-8', reference: 'DEL-8' })).body.id as string;
   assert.deepEqual((await post(op.token, '/api/work/items/delete', { ids: [theirs] })).body.deleted, [theirs]);
   assert.deepEqual((await post(avery.token, '/api/work/items/delete', { ids: [own] })).body.deleted, [own]);
