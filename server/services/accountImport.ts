@@ -115,6 +115,10 @@ function rankFor(ctx: AppContext, value: string): string | null {
   return rows.find((r) => [r.id, r.abbr, r.name, r.grade].some((v) => key(v) === wanted))?.id ?? null;
 }
 
+/** A unit's own copy of one of the standard roles, unless the unit has deleted it. */
+const unitRole = (ctx: AppContext, unitId: string, roleKey: string) =>
+  ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ?').get(`${unitId}:${roleKey}`.slice(0, 120)) as { id: string; name: string; permissions: number } | undefined;
+
 export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]): AccountPlan {
   const rootId = rootOf(ctx, orgId);
   const seenUsers = new Set<string>();
@@ -173,6 +177,12 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
     if (status === 'create' && command) noteUnit(command, null);
     if (status === 'create' && team) noteUnit(team, command);
     if (!command && !team && !exists) warnings.push('No unit is named, so the account joins the Unit Instance’s top unit.');
+    // A unit keeps the roles it has: one deleted since is not put back, so the row says the account goes without it. A
+    // unit this import makes has them all.
+    const unitId = team ? units.get(unitKey(team, command))?.id : command ? units.get(unitKey(command, null))?.id : rootId;
+    if (status === 'create' && role && role.key !== 'marine' && unitId && !unitRole(ctx, unitId, role.key)) {
+      warnings.push(`${team || command || 'The Unit Instance’s top unit'} has no ${role.label} role, so the account is created without it.`);
+    }
 
     accounts.push({
       line, username, name: `${v.last_name}, ${v.first_name}`.trim(), rank_id: rankId, email, command, team,
@@ -283,18 +293,21 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
       if (commandId) addMember(ctx, id, commandId, { invitedBy: actor.id, primary: true, billet: teamId ? null : a.billet, reason: 'account_import' });
       if (teamId) addMember(ctx, id, teamId, { invitedBy: actor.id, primary: !commandId, billet: a.billet, reason: 'account_import' });
       if (!commandId && !teamId) addMember(ctx, id, rootId, { invitedBy: actor.id, primary: true, billet: a.billet, reason: 'account_import' });
-      if (unitId) {
-        const role = roleFor(a.role);
-        const unitRole = role && role.key !== 'marine'
-          ? ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ?').get(`${unitId}:${role.key}`.slice(0, 120)) as { id: string; name: string; permissions: number } | undefined
-          : undefined;
+      // The trail names the role the account holds, and why it is not the one the roster asked for.
+      let given = a.role;
+      const wanted = roleFor(a.role);
+      if (wanted && wanted.key !== 'marine') {
+        const role = unitRole(ctx, unitId, wanted.key);
         // The importer created this account: a role that reads records waits until it signs in as its own (ADR-0013).
-        if (unitRole && mayCarryRole(ctx, actor.id, id, unitId, unitRole, actor.id, { ip, tell: false })) {
+        if (role && mayCarryRole(ctx, actor.id, id, unitId, role, actor.id, { ip, tell: false })) {
           ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)')
-            .run(id, unitRole.id, unitId, actor.id, now());
-        } else if (unitRole) withheld.push({ username: a.username, role: unitRole.name });
+            .run(id, role.id, unitId, actor.id, now());
+        } else {
+          if (role) withheld.push({ username: a.username, role: role.name });
+          given = `Marine; ${role ? `${role.name} held back` : `the unit has no ${wanted.label} role`}`;
+        }
       }
-      audit(ctx, { actor_id: actor.id, action: 'account_imported', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, detail: `${a.username}; ${a.role}`, ip });
+      audit(ctx, { actor_id: actor.id, action: 'account_imported', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, detail: `${a.username}; ${given}`, ip });
       created += 1;
     }
     const result: AccountImport = { ...plan, created, generated, withheld };

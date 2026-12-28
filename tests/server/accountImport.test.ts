@@ -102,6 +102,22 @@ test('a row for an account that exists, or one that is skipped, promises no unit
   assert.deepEqual(made.body.counts, { create: 1, exists: 0, error: 0, new_units: 1 }, 'a row that makes the account still names its new unit');
 });
 
+test('a role the unit no longer has is said in the preview, and the trail records what was given', async () => {
+  const lines = ['First Name,Last Name,Command,Team,Username,Role', 'Emery,North,Test Command,Alpha Cell,emery.north,NCO', 'Finley,North,Test Command,Echo Cell,finley.north,NCO', 'Avery,Stone,Test Command,Alpha Cell,avery.stone,NCO'];
+  const send = (apply = '') => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, { token: op.token, raw: Buffer.from(lines.join('\n')), headers: csv });
+  const warnings = (r: { body: { accounts: Array<{ username: string; warnings: string[] }> } }) => Object.fromEntries(r.body.accounts.map((a) => [a.username, a.warnings]));
+  assert.deepEqual(warnings(await send())['emery.north'], [], 'nothing to say while the unit has the role');
+  assert.equal((await app.call('DELETE', '/api/org/roles/ALPHA-CELL:nco', { token: op.token })).status, 200);
+
+  const missing = 'Alpha Cell has no NCO role, so the account is created without it.';
+  assert.deepEqual(warnings(await send()), { 'emery.north': [missing], 'finley.north': [], 'avery.stone': [LEFT_ALONE] }, 'a unit the import makes has every role, and an account that exists is left as it is');
+  const done = await send('?apply=1');
+  assert.deepEqual([done.body.created, warnings(done)['emery.north'], done.body.withheld], [2, [missing], []]);
+  const entry = (username: string) => (app.ctx.db.prepare("SELECT l.detail FROM audit_log l JOIN users u ON u.id = l.subject_id WHERE l.action = 'account_imported' AND u.username = ?").get(username) as { detail: string }).detail;
+  assert.equal(entry('emery.north'), 'emery.north; Marine; the unit has no NCO role');
+  assert.equal(entry('finley.north'), 'finley.north; NCO');
+});
+
 test('a skipped row does not keep its email address from a later row', async () => {
   const send = (apply: string, ...lines: string[]) => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, {
     token: op.token, raw: Buffer.from(['First Name,Last Name,Command,Username,Email', ...lines].join('\n')), headers: csv,
