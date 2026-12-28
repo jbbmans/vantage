@@ -604,7 +604,8 @@ export interface ImportReview {
 
 export interface ImportResults {
   created: Record<string, number>; updated: Record<string, number>; attachments: number; profile: string[]; skipped: number;
-  undone?: { removed: number; restored: number; kept: number } | null;
+  /** `files`: taken off records that stay, left out when there were none. An undo made before files were counted apart has them in `removed`. */
+  undone?: { removed: number; restored: number; kept: number; files?: number } | null;
 }
 
 export interface ImportSummary {

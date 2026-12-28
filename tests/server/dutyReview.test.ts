@@ -1318,7 +1318,7 @@ test('a duty’s files are part of what a reviewer decides: add one, remove one 
 
 test('an import that brings a duty with its file keeps step with the duty’s version, and so does its undo', async () => {
   // A duty moves on with each file (above). An import that makes a duty and then attaches its file leaves it one version
-  // on; its undo takes the file off first and must still find the duty as the import left it, not as one changed since.
+  // on; its undo leaves the file on the duty it takes away and must still find it as the import left it, not as one changed since.
   const giver = await app.register('rvfilesfrom', { rank_id: 'Cpl', last_name: 'Ibarra' });
   const taker = await app.register('rvfilesto', { rank_id: 'Cpl', last_name: 'Jensen' });
   await enroll(app, op.token, 'G8', giver.id);
@@ -1348,9 +1348,9 @@ test('an import that brings a duty with its file keeps step with the duty’s ve
 
   const undone = await post(taker.token, `/api/me/imports/${staged.body.id}/undo`);
   assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 400));
-  assert.deepEqual(undone.body.results.undone, { removed: 2, restored: 0, kept: 0 }, 'the file and its duty both come off: nothing reads as changed since');
+  assert.deepEqual(undone.body.results.undone, { removed: 1, restored: 0, kept: 0 }, 'the duty goes, with its file on it: nothing reads as changed since');
   assert.ok(rowOf('duties', made[0].id)!.deleted_at, 'the duty is in the recycle bin');
-  assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'duties' AND record_id = ? AND deleted_at IS NULL").get(made[0].id) as { n: number }).n, 0);
+  assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'duties' AND record_id = ? AND deleted_at IS NULL").get(made[0].id) as { n: number }).n, 1, 'so a restore brings both back');
 });
 
 test('an import’s review says where a duty really goes, and says when a duty will come in with no score', async () => {

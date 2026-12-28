@@ -1193,18 +1193,26 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
 }
 
 /**
- * Undo an import: what it created goes to the recycle bin, what it updated is put back, the files it added come off, the
- * profile fields it set go back. Only where nothing has changed since: a record edited after the import is kept as it is.
+ * Undo an import: what it created goes to the recycle bin with its files on it, what it updated is put back, the files
+ * it added to records that stay come off, the profile fields it set go back. Only where nothing has changed since: a
+ * record edited after the import is kept as it is.
  */
 export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: string): ImportReview {
   const row = importRow(ctx, user.id, id);
   if (row.status !== 'imported') throw conflict('Only an import that went in can be undone, and only once.', 'import_not_undoable');
   const origins = ctx.db.prepare('SELECT * FROM record_import_origins WHERE import_id = ? AND user_id = ? ORDER BY rowid DESC').all(row.id, user.id) as Array<{ record_table: string; record_id: string; action: string; before: string | null; version_after: number | null }>;
-  let removed = 0; let restored = 0; let kept = 0;
+  let removed = 0; let restored = 0; let kept = 0; let files = 0;
   const scope = scopeFor(ctx, user, {});
   // Duties this undo took a file off: each removal moved its duty's version on by one (filesChanged), which is the
   // undo's own doing and not a change somebody made since the import. Files come off before their records are looked at.
   const movedOn = new Map<string, number>();
+  // Only what nobody changed since, and what its owner may still change: a record frozen when they left its unit stays.
+  const asImported = (o: typeof origins[number], current: Row | undefined): current is Row => {
+    const leftAt = Number(o.version_after) + (o.record_table === 'duties' ? movedOn.get(o.record_id) ?? 0 : 0);
+    return current?.user_id === user.id && Number(current.version) === leftAt
+      && (o.record_table === 'career_steps' || canEdit(scope, user.id, current as unknown as RecordRow));
+  };
+  const made = new Map(origins.filter((o) => o.action === 'created').map((o) => [`${o.record_table}:${o.record_id}`, o]));
   ctx.db.transaction(() => {
     const at = now();
     for (const o of origins) {
@@ -1215,8 +1223,11 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
         if (!file) continue;
         const host = isAttachable(file.record_table) ? getRecord(ctx, file.record_table as RecordTable, file.record_id) : undefined;
         if (!host || !canEdit(scope, user.id, host)) { kept += 1; continue; }
+        // On a record this undo takes away, the file goes and comes back with it, as with any deleted record.
+        const own = made.get(`${file.record_table}:${file.record_id}`);
+        if (own && asImported(own, host as unknown as Row)) continue;
         const off = ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, o.record_id).changes;
-        removed += off;
+        files += off;
         if (off) {
           filesChanged(ctx, file.record_table, file.record_id);
           if (file.record_table === 'duties') movedOn.set(file.record_id, (movedOn.get(file.record_id) ?? 0) + 1);
@@ -1241,10 +1252,7 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
       }
       if (!isImportTable(o.record_table)) continue;
       const current = ctx.db.prepare(`SELECT * FROM ${o.record_table} WHERE id = ?`).get(o.record_id) as Row | undefined;
-      // Only what nobody changed since, and what its owner may still change: a record frozen when they left its unit stays.
-      const leftAt = Number(o.version_after) + (o.record_table === 'duties' ? movedOn.get(o.record_id) ?? 0 : 0);
-      if (!current || current.user_id !== user.id || Number(current.version) !== leftAt) { kept += 1; continue; }
-      if (o.record_table !== 'career_steps' && !canEdit(scope, user.id, current as unknown as RecordRow)) { kept += 1; continue; }
+      if (!asImported(o, current)) { kept += 1; continue; }
       if (o.action === 'created') {
         if (current.deleted_at) continue;
         ctx.db.prepare(`UPDATE ${o.record_table} SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(at, at, o.record_id);
@@ -1265,9 +1273,9 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
         } catch (e) { if (!isRefusal(e)) throw e; kept += 1; }
       }
     }
-    const results: ImportResults = { ...(resultsOf(row) ?? { created: {}, updated: {}, attachments: 0, profile: [], skipped: 0 }), undone: { removed, restored, kept } };
+    const results: ImportResults = { ...(resultsOf(row) ?? { created: {}, updated: {}, attachments: 0, profile: [], skipped: 0 }), undone: { removed, restored, kept, ...(files ? { files } : {}) } };
     ctx.db.prepare("UPDATE record_imports SET status = 'undone', undone_at = ?, results = ?, updated_at = ? WHERE id = ?").run(at, JSON.stringify(results), at, row.id);
-    audit(ctx, { actor_id: user.id, action: 'record_import_undone', entity: 'record_imports', entity_id: row.id, detail: `${row.filename ?? 'file'}: ${removed} removed to the recycle bin, ${restored} put back, ${kept} kept because they changed since`, ip });
+    audit(ctx, { actor_id: user.id, action: 'record_import_undone', entity: 'record_imports', entity_id: row.id, detail: `${row.filename ?? 'file'}: ${removed} removed to the recycle bin,${files ? ` ${files} files taken off,` : ''} ${restored} put back, ${kept} kept because they changed since`, ip });
   })();
   return getImport(ctx, user, row.id, {});
 }

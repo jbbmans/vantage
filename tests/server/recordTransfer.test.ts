@@ -755,6 +755,43 @@ test('a refused row never hides a valid twin, an export’s own name says its ca
   assert.deepEqual(files.map((f) => f.original_name), ['range-card.pdf']);
 });
 
+test('an undone import leaves its files on the records it takes away, so a restore brings them back, and takes them off the records that stay', async () => {
+  const giver = await app.register('rangefrom');
+  await enroll(app, op.token, 'G8', giver.id);
+  giver.token = await login('rangefrom');
+  const titles = ['Range card, removed', 'Range card, edited since'];
+  for (const title of titles) {
+    const entry = (await post(giver.token, '/api/records/activities', { title, date: '2026-07-08' })).body;
+    assert.equal((await app.call('POST', `/api/records/activities/${entry.id}/attachments`, { token: giver.token, raw: Buffer.from(`%PDF-1.4\n% ${title}\n%%EOF\n`), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'range-card.pdf' } })).status, 201);
+  }
+  const bring = async (data: Buffer, name: string) => {
+    const staged = await upload(marine.token, data, name);
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    assert.equal((await commit(marine.token, staged.body.id, expected(staged.body))).status, 200);
+    return staged.body.id as string;
+  };
+  const zip = (await app.call('GET', '/api/me/export?format=zip&sections=activities,attachments', { token: giver.token, binary: true })).buffer!;
+  const here = (title: string) => rows(marine.id, 'activities').find((a) => a.title === title)!;
+  const files = async (id: string) => (await get(marine.token, `/api/records/activities/${id}/attachments`)).body.attachments.map((f: { original_name: string }) => f.original_name);
+
+  // Both records came with the import. One is edited since, so it stays, without the file the import put on it.
+  const first = await bring(zip, 'range-cards.zip');
+  const [gone, stays] = titles.map((t) => here(t).id as string);
+  assert.equal((await put(marine.token, `/api/records/activities/${stays}`, { notes: 'Checked against the roster.' })).status, 200);
+  const undone = await post(marine.token, `/api/me/imports/${first}/undo`);
+  assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 300));
+  assert.deepEqual(undone.body.results.undone, { removed: 1, restored: 0, kept: 1, files: 1 });
+  assert.deepEqual(await files(stays), []);
+  assert.equal((await post(marine.token, `/api/records/activities/${gone}/restore`)).status, 200);
+  assert.deepEqual(await files(gone), ['range-card.pdf'], 'back with its file, as after an ordinary delete');
+
+  // Imported again, the ZIP's file goes onto the record that stayed. That record is not this import's, so the file comes off it.
+  const second = await bring(zip, 'range-cards.zip');
+  assert.deepEqual(await files(stays), ['range-card.pdf']);
+  assert.deepEqual((await post(marine.token, `/api/me/imports/${second}/undo`)).body.results.undone, { removed: 0, restored: 0, kept: 0, files: 1 });
+  assert.deepEqual(await files(stays), []);
+});
+
 test('a profile edited after the review stops the import, the feed’s fields stay on undo, a counselor’s spreadsheets hold only their own records, and a file named with two dots restores', async () => {
   const me = await app.register('navarro');
   await enroll(app, op.token, 'G8', me.id);

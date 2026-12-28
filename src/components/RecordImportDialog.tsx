@@ -223,6 +223,7 @@ function ColumnMapping({ sheet, table, onChange }: { sheet: ImportReview['sheets
 function undoneText(u: NonNullable<ImportResults['undone']>): string {
   const parts = [
     u.removed ? `${u.removed} ${u.removed === 1 ? 'record was' : 'records were'} removed` : '',
+    u.files ? `${u.files} ${u.files === 1 ? 'file was' : 'files were'} taken off` : '',
     u.restored ? `${u.restored} ${u.restored === 1 ? 'was put back as it was' : 'were put back as they were'}` : '',
     u.kept ? `${u.kept} changed since the import ${u.kept === 1 ? 'was kept as it is' : 'were kept as they are'}` : '',
   ].filter(Boolean);
