@@ -2,7 +2,7 @@
  * Cloudflare Worker for vantageusmc.com: while a deploy restarts the Render service, Render answers 502 to 504 with
  * its own page. This worker passes every request through unchanged and replaces only those answers, for a browser
  * asking for a page, with Vantage's own "being updated" page (the same words as public/updating.html, which the
- * service worker shows to a browser that has opened Vantage before). The page asks /api/health every few seconds
+ * service worker shows to a browser that has opened the app before). The page asks /api/health every few seconds
  * and reloads the address once the service answers. API calls and files are never changed.
  *
  * Set up: docs/deploy-render.md, "The page shown during a deploy".

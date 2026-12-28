@@ -31,7 +31,8 @@ Reports, Settings and Help are not: everyone needs them.
 A module that is off is left out of the menu, the command palette, the G shortcuts, Help's map and the tutorials (one
 rule, `useNav`'s `allowed`, through a `module` on each page's requirement), and Today reminds nobody of it (career steps,
 returned duty, goals closing, readiness fields). Its pages, opened by address, say it is not offered and that nothing in
-it was deleted (`ModuleGate`), and load none of its code.
+it was deleted (`ModuleGate`), and load none of its code. The one exception is an address that names a record, as search,
+a notice or a shared link gives it: that record opens over the same card, and only its code is loaded.
 
 **What a switch is not.** It is not access control, and it deletes nothing. The server answers a module's reads and
 writes as before, for whoever its permissions allow: a Marine's awards and counselings stay on the record, in the

@@ -36,10 +36,10 @@ and exits 1 when one is over; `tests/server/perfBudgets.test.ts` runs the same i
 there makes 40 accounts, not 500: its stall budget is the held loop, not the import's length, and its statement budget,
 set for 500 rows, comes down by the 32 statements each row adds, so 40 rows are held to exactly what they run (1,413).
 
-Statement budgets are exact ceilings. Time and stall budgets leave room for a slower machine. Every scenario fails on
-`30835d3` and passes now: one handoff by its statements alone (the old code took 14 ms, inside the time budget, but
-ran 2,120 statements), every other by its time or held loop as well. Bundle budgets are today's sizes, rounded up to the
-kilobyte; a later change lowers them.
+Statement budgets are exact ceilings. Time and stall budgets leave room for a slower machine. Every scenario in the
+first table fails on `30835d3` and passes now: one handoff by its statements alone (the old code took 14 ms, inside the
+time budget, but ran 2,120 statements), every other by its time or held loop as well. Bundle budgets are today's sizes,
+rounded up to the kilobyte; a later change lowers them.
 
 | Scenario | Before | Now | Budget |
 |---|---|---|---|

@@ -93,7 +93,8 @@ Vantage replaces it in two places:
 - **Anyone who has opened the app before** in that browser has its service worker, which shows `public/updating.html`
   instead. The page says the site is being updated, checks `/api/health` every few seconds and reopens the address once
   it answers. Nothing to set up. It covers the app's address only: the public page and the two consoles do not
-  register one, however often someone has opened them.
+  register one, however often someone has opened them. On a deployment with one address for everything, the app's covers
+  the rest too.
 - **Everyone else** (a first visit to the app, and any visit to the public page or a console) has no service worker.
   Cloudflare shows the same page if you add the worker in `deploy/cloudflare/updating-worker.js`. In the Cloudflare
   dashboard: **Workers & Pages → Create → Create Worker**, name it `vantage-updating`, paste the file, **Deploy**.
@@ -110,6 +111,11 @@ Vantage replaces it in two places:
   A route sends every request for its address through the worker, API calls and files included, so covering the app and
   the consoles uses more of the free plan's daily allowance than the public page alone. With **Fail open**, requests go
   straight to Render if the allowance runs out, instead of failing.
+
+  After adding the routes, sign in and read **Settings → Security → Signed-in devices**: this device must show your own
+  address. The sign-in limits and the audit trail take each visitor's address from `CF-Connecting-IP`, and Cloudflare
+  sends `2a06:98c0:3600::103` there for some requests a worker makes. If that is what the page shows, everyone counts as
+  one visitor: remove the route for that address.
 
 A request to the API during those seconds gets the message "Vantage is being updated, so this did not go through. Try
 again in a minute." in the app.
