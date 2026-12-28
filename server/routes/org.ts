@@ -504,16 +504,17 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
   let emailed = false;
   // Why it was not emailed, when it was meant to be: the leader still has the link to hand over.
   let emailError: string | null = null;
-  if (body.email && emailing) {
-    const inviter = [req.user.rank_id, req.user.first_name, req.user.last_name].filter(Boolean).join(' ');
-    const mail = inviteMessage({ inviter, unitName: unit.name, unitShortName: unit.short_name, url, origin: ctx.config.urls.app });
-    const sent = await ctx.mailer.send({ to: body.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'invite', orgId: orgOfUnit(ctx, unitId), actorId: req.user.id });
-    emailed = sent.ok;
-    // The allow-list's reason is meant for the leader; a provider's own error stays in the mail log.
-    emailError = sent.ok ? null : sent.refused ? sent.error! : `${notSentMessage(sent, 'The invitation')} Copy the link and send it yourself.`;
-  }
-  // The entry says whether the mail went, so it follows it. An invitation the trail cannot name opens nothing.
+  // The entry says whether the mail went, so it follows it. An invitation the mail log or the trail cannot name opens
+  // nothing.
   try {
+    if (body.email && emailing) {
+      const inviter = [req.user.rank_id, req.user.first_name, req.user.last_name].filter(Boolean).join(' ');
+      const mail = inviteMessage({ inviter, unitName: unit.name, unitShortName: unit.short_name, url, origin: ctx.config.urls.app });
+      const sent = await ctx.mailer.send({ to: body.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'invite', orgId: orgOfUnit(ctx, unitId), actorId: req.user.id });
+      emailed = sent.ok;
+      // The allow-list's reason is meant for the leader; a provider's own error stays in the mail log.
+      emailError = sent.ok ? null : sent.refused ? sent.error! : `${notSentMessage(sent, 'The invitation')} Copy the link and send it yourself.`;
+    }
     audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${body.email || 'link'}; emailed: ${emailed}`, ip: clientIp(req) });
   } catch (error) { endToken(ctx, id); throw error; }
   res.status(201).json({ ok: true, id, url, emailed, ...(emailError ? { emailError } : {}), expiresInDays: 7 } satisfies InviteCreated);

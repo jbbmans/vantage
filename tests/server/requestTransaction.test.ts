@@ -8,12 +8,13 @@ import type { AddressInfo } from 'node:net';
 import express, { type ErrorRequestHandler } from 'express';
 import Database from 'better-sqlite3';
 import { wrap } from '../../server/lib/http.ts';
+import { forbidden } from '../../server/lib/errors.ts';
 
 // VANTAGE-DAT-004: a change and the audit entry that records it are written together.
 
 const call = (handler: ReturnType<typeof wrap>, method: string, db: Database.Database) => {
   let passed: unknown;
-  try { handler({ method, ctx: { db } } as never, { getHeaders: () => ({}) } as never, (e?: unknown) => { passed = e; }); } catch (e) { return { thrown: e, passed }; }
+  try { handler({ method, ctx: { db } } as never, { getHeaders: () => ({}), getHeaderNames: () => [] } as never, (e?: unknown) => { passed = e; }); } catch (e) { return { thrown: e, passed }; }
   return { thrown: undefined, passed };
 };
 
@@ -31,10 +32,21 @@ test('a changing request that does not wait runs in one transaction; reads and w
 test('a refusal keeps what was written before it, its own audit entry among it, and still reaches the error handler', () => {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE audit_log (action TEXT)');
-  const refusal = new Error('refused');
+  const refusal = forbidden('refused');
   const { thrown } = call(wrap(() => { db.prepare("INSERT INTO audit_log VALUES ('refused')").run(); throw refusal; }), 'POST', db);
   assert.equal(thrown, refusal);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n, 1);
+});
+
+test('a change whose audit entry cannot be written is undone with it: a failure is not a refusal', () => {
+  const db = new Database(':memory:');
+  db.exec("CREATE TABLE changes (what TEXT); CREATE TABLE audit_log (action TEXT CHECK (action <> 'full'))");
+  const { thrown } = call(wrap(() => {
+    db.prepare("INSERT INTO changes VALUES ('a role taken away')").run();
+    db.prepare("INSERT INTO audit_log VALUES ('full')").run();
+  }), 'POST', db);
+  assert.match(String(thrown), /CHECK constraint failed/, 'and the failure reaches the error handler');
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM changes').get() as { n: number }).n, 0);
 });
 
 test('a process that stops between the change and its audit entry keeps neither', () => {

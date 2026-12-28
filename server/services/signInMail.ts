@@ -80,16 +80,16 @@ export async function sendSignInDetails(ctx: AppContext, sender: SessionUser, us
   const { token } = issueToken(ctx, 'reset', { userId: account.id, email: account.email, ttlMinutes: SIGN_IN_LINK_HOURS * 60, createdBy: sender.id, payload: { purpose: 'sign_in', ip: ip ?? null } });
   const url = `${ctx.config.urls.app}/reset?token=${encodeURIComponent(token)}`;
   const mail = composeSignInMail(ctx, account, sender, url, expiresAt);
-  const result = await ctx.mailer.send({ to: account.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'sign_in', userId: account.id, orgId, actorId: sender.id, linkExpiresAt: expiresAt.toISOString() });
-  // An undelivered link is one nobody should hold.
-  if (!result.ok) revokeTokens(ctx, 'reset', account.id);
-  const status = !result.ok ? 'failed' : result.queued ? 'queued' : 'sent';
-  // The Unit Manager, and the Unit Instance's trail, get what they can act on; a provider's own words stay in the mail log.
-  const shown = result.ok ? null : notSentMessage(result, 'The sign-in details');
-  // Sent by Vantage support (no Unit Instance) it is enterprise administration; by a Unit Manager, unit administration.
-  // The entry says how the mail went, so it follows it. A link the trail cannot name opens nothing.
+  // The entry says how the mail went, so it follows it. A link the mail log or the trail cannot name opens nothing.
   try {
+    const result = await ctx.mailer.send({ to: account.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'sign_in', userId: account.id, orgId, actorId: sender.id, linkExpiresAt: expiresAt.toISOString() });
+    // An undelivered link is one nobody should hold.
+    if (!result.ok) revokeTokens(ctx, 'reset', account.id);
+    const status = !result.ok ? 'failed' : result.queued ? 'queued' : 'sent';
+    // The Unit Manager, and the Unit Instance's trail, get what they can act on; a provider's own words stay in the mail log.
+    const shown = result.ok ? null : notSentMessage(result, 'The sign-in details');
+    // Sent by Vantage support (no Unit Instance) it is enterprise administration; by a Unit Manager, unit administration.
     audit(ctx, { actor_id: sender.id, action: 'sign_in_details_sent', category: orgId ? undefined : 'enterprise', entity: 'user', entity_id: account.id, subject_id: account.id, org_id: orgId, detail: `${account.username}; ${status}${shown ? `; ${shown.slice(0, 200)}` : ''}`, ip });
+    return { id: account.id, status, ...(shown ? { error: shown } : {}) };
   } catch (error) { revokeTokens(ctx, 'reset', account.id); throw error; }
-  return { id: account.id, status, ...(shown ? { error: shown } : {}) };
 }

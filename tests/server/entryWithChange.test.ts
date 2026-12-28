@@ -13,6 +13,7 @@ test('what is sent in is kept with its audit entry or not at all', async () => {
   try {
     const op = await app.setupOperator();
     const marine = await app.register('reyes', { email: 'reyes@example.mil' });
+    const second = await app.register('park', { email: 'park@example.mil' });
     const { db } = app.ctx;
     const activity = await app.call('POST', '/api/records/activities', { token: op.token, body: { title: 'Range detail', date: today(), category: 'training', unit_id: 'G8', visibility: 'unit' } });
     assert.equal(activity.status, 201, JSON.stringify(activity.body));
@@ -33,12 +34,19 @@ test('what is sent in is kept with its audit entry or not at all', async () => {
       { action: 'invite_created', kept: 'tokens WHERE used_at IS NULL', status: 201, answer: () => post('/api/org/units/G8/invites', {}) },
       { action: 'invite_created', kept: 'tokens WHERE used_at IS NULL', status: 201, answer: () => post('/api/org/units/G8/invites', { email: 'newguy@example.mil' }) },
       { action: 'sign_in_details_sent', kept: 'tokens WHERE used_at IS NULL', status: 200, answer: () => post('/api/platform/accounts/sign-in-details', { userIds: [marine.id] }) },
+      // The mailer writes what it did before the entry is written, and that can fail as well: no link is left either.
+      { action: 'the mail log', kept: "tokens WHERE used_at IS NULL AND kind = 'invite'", status: 201, answer: () => post('/api/org/units/G8/invites', { email: 'next@example.mil' }) },
+      { action: 'the mail log', kept: "tokens WHERE used_at IS NULL AND kind = 'reset' AND user_id <> ''", status: 200, answer: () => post('/api/platform/accounts/sign-in-details', { userIds: [second.id] }) },
+      // Handlers that do not wait, for the same reason.
+      { action: 'create', kept: 'goals', status: 201, answer: () => post('/api/records/goals', { title: 'Clear ten ULOs', unit_id: 'G8', visibility: 'unit' }) },
+      { action: 'unit_invite_created', kept: 'unit_invites', status: 201, answer: () => post('/api/org/units/G8/join-codes', {}) },
     ];
     const seen: string[] = [];
     for (const { action, kept, answer } of cases) {
       const count = () => (db.prepare(`SELECT COUNT(*) AS n FROM ${kept}`).get() as { n: number }).n;
       const before = count();
-      db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+      const refuse = action === 'the mail log' ? "BEFORE INSERT ON email_log BEGIN" : `BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN`;
+      db.exec(`CREATE TEMP TRIGGER refuse_entry ${refuse} SELECT RAISE(ABORT, 'synthetic write failure'); END`);
       const refused = (await answer()).status;
       db.exec('DROP TRIGGER refuse_entry');
       const left = count() - before;
@@ -49,7 +57,7 @@ test('what is sent in is kept with its audit entry or not at all', async () => {
 
     // The two the trail could not name are closed as revoked: nobody accepted them.
     const closed = db.prepare("SELECT payload FROM tokens WHERE kind = 'invite' AND used_at IS NOT NULL").all() as Array<{ payload: string }>;
-    assert.deepEqual(closed.map((t) => (JSON.parse(t.payload) as { revoked?: boolean }).revoked), [true, true]);
+    assert.deepEqual(closed.map((t) => (JSON.parse(t.payload) as { revoked?: boolean }).revoked), [true, true, true]);
 
     // A leader who has sent all the email an account may is told so, and no invitation nobody was given is left open.
     const open = async () => ((await app.call('GET', '/api/org/units/G8/invites', { token: op.token })).body.invites as unknown[]).length;
