@@ -70,6 +70,49 @@ test('a contact’s fields and a thread’s subject stop at the length the serve
   await expect(page.getByText(name)).toBeVisible();
 });
 
+test('contacts that could not load say so and can be tried again, on their tab and in a new thread', async ({ page }) => {
+  const name = unique('Dana Rowe ');
+  const made = await page.request.post('/api/correspondence/contacts', { headers: { 'x-vantage-client': '1' }, data: { name, visibility: 'private' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  let failing = true;
+  await page.route('**/api/correspondence/contacts', (route) => (failing && route.request().method() === 'GET' ? route.fulfill({ status: 503, json: { error: 'The server is busy.' } }) : route.continue()));
+  await page.goto('/work/correspondence?mail=contacts');
+  await expect(page.getByText('Contacts could not load')).toBeVisible();
+  await expect(page.getByText('No contacts yet')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New thread' }).click();
+  const compose = page.getByRole('dialog', { name: 'New thread' });
+  await expect(compose.getByText('Your contacts could not load')).toBeVisible();
+  failing = false;
+  await compose.getByRole('button', { name: 'Try again' }).click();
+  await expect(compose.getByText('Your contacts could not load')).toHaveCount(0);
+  await compose.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText(name)).toBeVisible();
+
+  // Contacts already on screen stay when only a later read fails.
+  failing = true;
+  const again = page.waitForResponse((r) => r.url().includes('/api/correspondence/contacts') && r.request().method() === 'GET' && r.status() === 503);
+  await page.getByRole('button', { name: 'New contact' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New contact' });
+  await dialog.getByLabel('Name').fill(unique('Avery Rowe '));
+  await dialog.getByRole('button', { name: 'Save contact' }).click();
+  await expect(dialog).toBeHidden();
+  await again;
+  await expect(page.getByText(name)).toBeVisible();
+  await expect(page.getByText('Contacts could not load')).toHaveCount(0);
+});
+
+test('contacts that could not load are tried again from their own tab', async ({ page }) => {
+  const name = unique('Avery Rowe ');
+  expect((await page.request.post('/api/correspondence/contacts', { headers: { 'x-vantage-client': '1' }, data: { name, visibility: 'private' } })).ok()).toBeTruthy();
+  await page.route('**/api/correspondence/contacts', (route) => route.fulfill({ status: 500, json: { error: 'The server could not answer.' } }));
+  await page.goto('/work/correspondence?mail=contacts');
+  await expect(page.getByText('Contacts could not load')).toBeVisible();
+  await page.unroute('**/api/correspondence/contacts');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText(name)).toBeVisible();
+});
+
 test('an imported email is stripped of what could run and of images loaded from elsewhere', async ({ page }) => {
   const subject = unique('Import check ');
   await page.goto('/work/correspondence');

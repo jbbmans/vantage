@@ -174,7 +174,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
       <ComposeThread
         open={composing}
         onOpenChange={setComposing}
-        contacts={contacts.data || []}
+        contacts={contacts}
         units={identity?.unitIds || []}
         defaultUnit={primaryUnit}
         onCreated={(id) => { invalidateCorrespondence(qc); setComposing(false); setOpenId(id); toast.success('Thread started.'); }}
