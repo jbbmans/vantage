@@ -66,8 +66,8 @@ export function syslogLine(entry: ForwardedAudit, appName: string): string {
   return `<${PRI}>1 ${entry.at} ${HOST} ${app} ${process.pid} ${msgId} - ${JSON.stringify({ type: 'vantage.audit', ...entry })}`;
 }
 
-/** The certificates a tls:// collector is checked against, where the operator named a file of them. */
-const collectorCa = (cfg: AuditConfig): Buffer | undefined => (cfg.syslogCa && cfg.syslog?.startsWith('tls:') ? readFileSync(cfg.syslogCa) : undefined);
+/** The certificates a tls:// collector is checked against, where the operator named a file of them. A scheme reads the same in capitals. */
+const collectorCa = (cfg: AuditConfig): Buffer | undefined => (cfg.syslogCa && /^tls:/i.test(cfg.syslog ?? '') ? readFileSync(cfg.syslogCa) : undefined);
 
 /**
  * The server's own start is refused where the collector's CA file cannot be read: no record would ever leave the host,

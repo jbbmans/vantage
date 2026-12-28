@@ -15,7 +15,7 @@ const CARDS = join(ROOT, 'tests', 'fixtures', 'cac-crl');
 
 /** What `node server/index.ts` does with these settings, a database that does not exist yet and a directory of its own. */
 async function start(name: string, dir: string, port: number, env: Record<string, string>) {
-  const home = join(dir, name);
+  const home = join(dir, String(port));
   mkdirSync(home);
   const db = join(home, 'vantage.db');
   const { code, output } = await new Promise<{ code: number | null; output: string }>((resolve) => {
@@ -37,10 +37,12 @@ test('a start whose files cannot be read is refused by the name of the setting, 
   try {
     const direct = { CAC_MODE: 'direct', CAC_TLS_CERT: join(CARDS, 'server.pem'), CAC_TLS_KEY: join(CARDS, 'server.key'), CAC_CA_BUNDLE: join(CARDS, 'ca.pem'), CAC_CRL_DIR: join(CARDS, 'crls') };
     const cases: Array<{ setting: string; env: Record<string, string> }> = [
-      { setting: 'VANTAGE_AUDIT_SYSLOG_CA', env: { VANTAGE_AUDIT_SYSLOG: 'tls://127.0.0.1:6514', VANTAGE_AUDIT_SYSLOG_CA: join(dir, 'no-such-ca.pem') } },
+      // A scheme reads the same in capitals, and the collector is still one that is checked against the file.
+      { setting: 'VANTAGE_AUDIT_SYSLOG_CA', env: { VANTAGE_AUDIT_SYSLOG: 'TLS://127.0.0.1:6514', VANTAGE_AUDIT_SYSLOG_CA: join(dir, 'no-such-ca.pem') } },
       // The four a direct-mode server reads for itself: its certificate, its key, the issuing CAs and their lists.
       { setting: 'CAC_TLS_CERT', env: { ...direct, CAC_TLS_CERT: '' } },
       { setting: 'CAC_TLS_KEY', env: { ...direct, CAC_TLS_KEY: join(dir, 'no-such.key') } },
+      { setting: 'CAC_TLS_KEY', env: { ...direct, CAC_TLS_KEY: join(CARDS, 'good.key') } },
       { setting: 'CAC_CA_BUNDLE', env: { ...direct, CAC_CA_BUNDLE: join(dir, 'no-such-bundle.pem') } },
       { setting: 'CAC_CRL_DIR', env: { ...direct, CAC_CRL_DIR: join(dir, 'no-such-lists') } },
     ];
