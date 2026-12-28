@@ -96,13 +96,14 @@ export function fitrepEvidence(activities: EvalActivity[] = [], window: { from?:
   const cfg = narrativeConfig('fitrep');
   const period = inPeriod(activities, window);
   const facts = period.map((a) => ({ a, f: readEntry({ ...a, eval_area: mapAreaToTrack(a.eval_area, 'fitrep') }, { names: cfg.names, areas: cfg.areas, track: 'fitrep' }) }));
-  const ruled = new Set(facts.filter(({ f }) => f.held).map(({ f }) => f));
+  // Routed to another block of the worksheet (PME, community involvement) is still evidence, not held by a rule.
+  const evidence = ({ f }: { f: ReturnType<typeof readEntry> }) => !f.held || Boolean(f.held.route);
+  const ruled = new Set(facts.filter((x) => !evidence(x)).map(({ f }) => f));
   markRepeats(facts.map(({ f }) => f), new Set());
   // Work logged twice is one entry in every count here.
-  const once = facts.filter(({ f }) => !f.held || ruled.has(f));
+  const once = facts.filter((x) => evidence(x) || ruled.has(x.f));
   const read = facts
-    // Routed to another block of the worksheet (PME, community involvement) is still evidence.
-    .filter(({ f }) => !f.held || f.held.route)
+    .filter(evidence)
     .map((x) => ({ ...x, s: strengthOf(x.f) }));
   return FITREP_SECTIONS.map((section) => {
     const tagged = once.filter(({ a }) => mapAreaToTrack(a.eval_area, 'fitrep') === section.key).length;

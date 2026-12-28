@@ -207,6 +207,10 @@ test('evidence strength grades each attribute by the writer’s strength points,
   // Work logged twice is one entry in both counts of the section, so it never reads "1 entry, 2 tagged here".
   const twice = fitrepEvidence([STRONG_1, { ...STRONG_1, id: 'again' }] as never, window).find((s) => s.section === 'F')!;
   assert.deepEqual([twice.entries, twice.tagged], [1, 1]);
+  // A course goes in a block of its own on the worksheet and is still evidence. Logged twice, it is one entry in both as well.
+  const course = { date: '2026-08-05', title: 'Completed Sergeants Course', eval_area: 'Intellect and Wisdom', category: 'Training & PME' };
+  const pme = fitrepEvidence([{ ...course, id: 'one' }, { ...course, id: 'two' }] as never, window).find((s) => s.section === 'G')!;
+  assert.deepEqual([pme.entries, pme.tagged], [1, 1]);
   assert.equal(leadership.counts.strong + leadership.counts.some + leadership.counts.thin + leadership.counts.none, leadership.attributes.length);
   // An award for an earlier period is not this period's evidence.
   const award = fitrepEvidence([{ date: '2026-08-02', title: "Awarded a NAM for last year's deployment", eval_area: 'Leadership' }] as never, window);
