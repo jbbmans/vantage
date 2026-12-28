@@ -110,7 +110,7 @@ export const NAVIGATING: ManualChapter = {
           result: 'The record or page opens, and search closes.',
           mistakes: ['Expecting search to find records you may not open. It shows only what your roles let you see.'],
           troubleshooting: [
-            { problem: 'The list under the box reads **Nothing matches.** for what you typed.', fix: 'Try a shorter or different word. Search matches titles, names and document numbers, not every word written inside a record.' },
+            { problem: 'The only result is **Log activity**.', fix: 'Nothing matched what you typed; Log activity is offered for any words, and starts a new entry. Try a shorter or different word. Search matches titles, names and document numbers, not every word written inside a record.' },
           ],
           permissions: 'Everyone. Results follow each person’s roles.',
         },
@@ -217,7 +217,7 @@ export const NAVIGATING: ManualChapter = {
           mistakes: ['Writing a password or other sensitive detail in the request. Nobody who answers will ever ask for your password.'],
           troubleshooting: [
             { problem: 'Send request stays greyed out.', fix: 'What is wrong and What happened are both required.' },
-            { problem: 'A closed request needs more.', fix: 'Reply to it; replying reopens it.' },
+            { problem: 'A resolved request needs more.', fix: 'Reply to it; replying reopens it. A closed request takes no reply: raise a new one.' },
           ],
           permissions: 'Everyone signed in.',
         },

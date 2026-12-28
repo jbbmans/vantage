@@ -291,6 +291,22 @@ test('the manual says which drafts somebody else can read, and leaves a report t
   assert.match(screenFile('pages/RecordHub.tsx'), /\{d\.readers\}<\/span>/);
 });
 
+test('the manual separates a resolved request from a closed one, and says what a search with no match shows', () => {
+  const support = workflowOf('ask-support').troubleshooting;
+  const reopens = support.filter((t) => /replying reopens it/.test(t.fix));
+  assert.deepEqual(reopens.map((t) => t.problem), ['A resolved request needs more.']);
+  assert.match(reopens[0].fix, /closed request takes no reply/);
+  const page = screenFile('pages/Support.tsx');
+  assert.match(page, /ticket\.state === 'closed' && !works \? <p[^>]*>This request is closed\./);
+  assert.match(page, /ticket\.state === 'resolved' && <p[^>]*>Replying reopens it\./);
+
+  // Log activity is offered for whatever is typed, so the list is never empty.
+  assert.match(screenFile('components/CommandPalette.tsx'), /: \[log\]\) : \[log\];/);
+  const search = workflowOf('find-with-search').troubleshooting[0];
+  assert.match(search.problem, /only result is \*\*Log activity\*\*/);
+  assert.doesNotMatch(`${search.problem} ${search.fix}`, /Nothing matches/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
