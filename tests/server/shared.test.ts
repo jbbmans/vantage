@@ -80,6 +80,19 @@ test('one unit typed in the singular and the plural is one figure, within a peri
   assert.deepEqual(a.byUnitLabel.map((u) => [u.unit, u.total, u.prior]), [['ulo', 4, 6], ['marines', 3, 0]]);
 });
 
+test('a unit or a category named like a built-in property is a name like any other', () => {
+  const before = Object.getOwnPropertyNames(Object.prototype).length;
+  const names = ['__proto__', 'constructor', 'toString'];
+  try {
+    const m = M.aggregateMetrics(names.flatMap((name) => [{ quantity: 2, unit_label: name, category: name }, { quantity: 1, unit_label: name, category: name }]));
+    assert.deepEqual(m.byUnit.map((u) => [u.unit, u.total, u.count]), names.map((n) => [n.toLowerCase(), 3, 2]));
+    assert.deepEqual(Object.entries(m.byCategory).map(([name, b]) => [name, b.count, b.quantity]), names.map((n) => [n, 2, 3]));
+    assert.equal(Object.getOwnPropertyNames(Object.prototype).length, before, 'and nothing else is changed by adding it up');
+  } finally {
+    for (const key of ['total', 'count', 'dollars', 'quantity']) for (const o of [Object.prototype, Object, Object.prototype.toString]) Reflect.deleteProperty(o, key);
+  }
+});
+
 test('formatters', () => {
   assert.equal(M.formatDollars(18600), '$18.6K');
   assert.equal(M.formatDollars(1240000), '$1.24M');

@@ -90,8 +90,9 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
 
   const byMember = new Map<string, { entries: number; dollars: number; quantity: number; complete: number; lastDate: string | null }>();
   const contributors = new Set<string>();
-  const byCategory: Record<string, { entries: number; dollars: number }> = {};
-  const byArea: Record<string, number> = {};
+  // Kept in maps, since a category is whatever was typed and may be the name of a built-in property.
+  const byCategory = new Map<string, { entries: number; dollars: number }>();
+  const byArea = new Map<string, number>();
   const byWeek = new Map<string, { entries: number; dollars: number }>();
   const byTeam = new Map<string, { entries: number; dollars: number; contributors: Set<string> }>();
   let dollars = 0; let reviewed = 0; let complete = 0;
@@ -109,11 +110,11 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
       if (!m.lastDate || a.date > m.lastDate) m.lastDate = a.date;
       byMember.set(a.user_id, m);
     }
-    const cat = a.category || 'Other';
-    byCategory[cat] ||= { entries: 0, dollars: 0 };
-    byCategory[cat].entries += 1; byCategory[cat].dollars = addMoney(byCategory[cat].dollars, summable ? amount : 0);
+    const cat = byCategory.get(a.category || 'Other') || { entries: 0, dollars: 0 };
+    cat.entries += 1; cat.dollars = addMoney(cat.dollars, summable ? amount : 0);
+    byCategory.set(a.category || 'Other', cat);
     const area = a.eval_area || 'Unassigned';
-    byArea[area] = (byArea[area] || 0) + 1;
+    byArea.set(area, (byArea.get(area) || 0) + 1);
     const team = byTeam.get(a.unit_id) || { entries: 0, dollars: 0, contributors: new Set<string>() };
     team.entries += 1; team.dollars = addMoney(team.dollars, summable ? amount : 0); team.contributors.add(a.user_id);
     byTeam.set(a.unit_id, team);
@@ -190,8 +191,8 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
       counseling_due: members.filter((m) => due(lastCounseling.get(m.id))).length,
       avg_pft: avg(pfts), avg_cft: avg(cfts), readiness_reported: opened.size ? reported.length : null, readiness_members: opened.size,
     },
-    by_category: Object.entries(byCategory).map(([category, v]) => ({ category, ...v })).sort((a, b) => b.entries - a.entries),
-    by_area: Object.entries(byArea).map(([area, entries]) => ({ area, entries })).sort((a, b) => b.entries - a.entries),
+    by_category: [...byCategory].map(([category, v]) => ({ category, ...v })).sort((a, b) => b.entries - a.entries),
+    by_area: [...byArea].map(([area, entries]) => ({ area, entries })).sort((a, b) => b.entries - a.entries),
     weekly: everyWeek(byWeek, from, to, todayIso),
     by_team: unitIds.length > 1 ? unitIds.filter((id, i) => i > 0 || byTeam.has(id)).map((id) => {
       const unit = names.get(id);

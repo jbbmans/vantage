@@ -150,10 +150,11 @@ export interface MetricSource {
 }
 
 export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig = DEFAULT_METRICS): Metrics {
-  const byCategory: Record<string, Bucket> = {};
-  const byArea: Record<string, Bucket> = {};
+  // Kept in maps, since a category or a unit is whatever was typed and may be the name of a built-in property.
+  const byCategory = new Map<string, Bucket>();
+  const byArea = new Map<string, Bucket>();
   const dollarsByType: Record<string, number> = {};
-  const unitTotals: Record<string, Metrics['byUnit'][number]> = {};
+  const unitTotals = new Map<string, Metrics['byUnit'][number]>();
   let totalQuantity = 0;
   let totalDollars = 0;
   let reviewedDollars = 0;
@@ -162,17 +163,13 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
   for (const a of list) {
     // Reviewed dollars passed through without a balance change; they are no one area's impact, as in the headline.
     const impact = isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0;
-    const cat = a.category || 'Other';
-    byCategory[cat] ||= { count: 0, dollars: 0, quantity: 0 };
-    byCategory[cat].count += 1;
-    byCategory[cat].dollars = addMoney(byCategory[cat].dollars, impact);
-    byCategory[cat].quantity += Number(a.quantity) || 0;
-
-    const area = a.eval_area || 'Unassigned';
-    byArea[area] ||= { count: 0, dollars: 0, quantity: 0 };
-    byArea[area].count += 1;
-    byArea[area].dollars = addMoney(byArea[area].dollars, impact);
-    byArea[area].quantity += Number(a.quantity) || 0;
+    for (const [buckets, name] of [[byCategory, a.category || 'Other'], [byArea, a.eval_area || 'Unassigned']] as const) {
+      const b = buckets.get(name) || { count: 0, dollars: 0, quantity: 0 };
+      b.count += 1;
+      b.dollars = addMoney(b.dollars, impact);
+      b.quantity += Number(a.quantity) || 0;
+      buckets.set(name, b);
+    }
 
     if (a.result && String(a.result).trim()) withOutcome += 1;
 
@@ -186,9 +183,10 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
     if (a.quantity) {
       totalQuantity += Number(a.quantity);
       const key = unitKeyOf(a.unit_label);
-      unitTotals[key] ||= { key, unit: (a.unit_label || 'items').trim().toLowerCase(), total: 0, count: 0 };
-      unitTotals[key].total += Number(a.quantity);
-      unitTotals[key].count += 1;
+      const u = unitTotals.get(key) || { key, unit: (a.unit_label || 'items').trim().toLowerCase(), total: 0, count: 0 };
+      u.total += Number(a.quantity);
+      u.count += 1;
+      unitTotals.set(key, u);
     }
   }
 
@@ -197,10 +195,10 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
     totalQuantity,
     totalDollars: round2(totalDollars),
     reviewedDollars: round2(reviewedDollars),
-    byCategory,
-    byArea,
+    byCategory: Object.fromEntries(byCategory),
+    byArea: Object.fromEntries(byArea),
     dollarsByType,
-    byUnit: Object.values(unitTotals).sort((a, b) => b.total - a.total),
+    byUnit: [...unitTotals.values()].sort((a, b) => b.total - a.total),
     withOutcome,
   };
 }
