@@ -681,6 +681,7 @@ export const MIGRATIONS: Migration[] = [
     // numbered in a series of its own, so one kept as a message took the place of the MARADMIN with its number; the
     // notices kept so far are removed, with who read or saved them, and the next sync keeps each message and marks
     // what each notice cancels. Rolled back by restoring the pre-upgrade copy with the previous build.
+    reshapes: ['maradmins', 'maradmin_user_state'],
     run: (db) => {
       const have = columnsOf(db, 'maradmins');
       for (const [column, definition] of MARADMIN_TEXT_COLUMNS) if (!have.has(column)) db.exec(`ALTER TABLE maradmins ADD COLUMN ${column} ${definition}`);

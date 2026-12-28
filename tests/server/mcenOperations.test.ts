@@ -187,14 +187,19 @@ test('a schema upgrade counts every Unit Instance’s rows before and after; one
   assert.equal(after.upgrade.record.reviewed.byName, 'Opsadmin Marine');
   assert.equal(after.upgrade.record.reviewed.by, undefined, 'a Unit Manager sees who by name, never their account id');
 
-  // A migration that declares the table it reshapes is not a loss.
+  // A migration that declares the table it reshapes is not a loss, and the trail says what it removed.
+  assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title: 'Budget Analyst' })).status, 201);
   const reshaped = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_reshapes`, reshapes: ['unit_billets'], run: (db) => { db.prepare("DELETE FROM unit_billets WHERE org_id = 'G8'").run(); } }], SCHEMA_VERSION)!;
   assert.equal(reshaped.status, 'verified');
+  assert.deepEqual(reshaped.instances.map((i) => i.changes), [[{ table: 'unit_billets', before: 1, after: 0, intended: true }]]);
+  auditUpgrades(app.ctx);
+  assert.match(entries(app, 'upgrade_verified').at(-1)!.detail, /no table lost rows but those a migration removed on purpose: unit_billets 1 to 0/);
+  assert.equal(entries(app, 'upgrade_rows_lost').length, 2, 'and the Unit Instance’s trail does not call it a loss');
   assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title: 'Comptroller' })).status, 201);
   const clean = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_noop`, run: () => {} }], SCHEMA_VERSION)!;
   assert.equal(clean.status, 'verified');
   auditUpgrades(app.ctx);
-  assert.ok(entries(app, 'upgrade_verified').some((e) => /no table lost rows/.test(e.detail)));
+  assert.match(entries(app, 'upgrade_verified').at(-1)!.detail, /: no table lost rows$/);
   assert.equal((await post(staff.admin!.token, `/api/platform/upgrades/${clean.id}/review`, { note: 'Nothing to say about it' })).body.code, 'upgrade_verified');
 });
 

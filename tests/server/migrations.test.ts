@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { BUILD_MIGRATIONS, openDatabase, migrationHistory, instanceBoundaryViolations, SCHEMA_VERSION } from '../../server/db/index.ts';
+import { upgradeHistory } from '../../server/db/upgrades.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import { hmac } from '../../server/lib/crypto.ts';
@@ -1500,6 +1501,9 @@ test('050 adds a MARADMIN’s text and what cancelled it, and removes the cancel
     assert.deepEqual((db.prepare('SELECT number, body, cancelled_by FROM maradmins ORDER BY number').all()), [{ number: '612/26', body: null, cancelled_by: null }]);
     assert.deepEqual((db.prepare('SELECT maradmin_id FROM maradmin_user_state').all()), [{ maradmin_id: 'maradmin-612-26' }]);
     assert.throws(() => db.prepare("UPDATE maradmins SET body_source = 'elsewhere'").run(), /CHECK/, 'the text’s source is the feed or the page');
+    const upgrade = upgradeHistory(db).at(-1)!;
+    assert.equal(upgrade.status, 'verified', 'the notices were removed on purpose, so the upgrade did not lose rows');
+    assert.deepEqual(upgrade.service, [{ table: 'maradmin_user_state', before: 2, after: 1, intended: true }, { table: 'maradmins', before: 3, after: 1, intended: true }]);
     db.close();
   } finally { cleanup(); }
 });

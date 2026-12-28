@@ -33,17 +33,21 @@ const copied = (record: UpgradeRecord) => (record.copy
 export function auditUpgrades(ctx: AppContext) {
   for (const record of upgradeHistory(ctx.db).filter((r) => !r.audited)) {
     const schema = `schema ${record.schema.from} to ${record.schema.to}`;
+    // Rows a migration said it would remove are named in the service's entry; they are no Unit Instance's loss.
+    const losses = record.instances.map((i) => ({ org_id: i.org_id, changes: i.changes.filter((c) => !c.intended) })).filter((i) => i.changes.length > 0);
     ctx.db.transaction(() => {
       if (record.status === 'failed') {
         audit(ctx, { actor_id: null, action: 'upgrade_failed', entity: 'schema', entity_id: String(record.failed?.id ?? record.schema.to), detail: `${record.failed?.name ?? 'a migration'} failed under ${record.version} at ${record.at} and was rolled back; the database stayed at schema ${record.schema.to}${copied(record)}: ${record.failed?.error ?? 'no error recorded'}`.slice(0, 1000) });
       } else {
         const lost = record.service.filter((c) => !c.intended);
+        const removed = record.service.filter((c) => c.intended);
         const lossy = record.status === 'changed';
+        const kept = removed.length ? `no table lost rows but those a migration removed on purpose: ${lossText(removed)}` : 'no table lost rows';
         audit(ctx, {
           actor_id: null, action: lossy ? 'upgrade_rows_lost' : 'upgrade_verified', entity: 'schema', entity_id: String(record.schema.to),
-          detail: `${schema} under ${record.version}, ${record.checked} tables counted before and after in ${record.ms} ms: ${lossy ? `fewer rows in ${lost.length ? lossText(lost) : `${record.instances.length} Unit Instances`}` : 'no table lost rows'}${copied(record)}`,
+          detail: `${schema} under ${record.version}, ${record.checked} tables counted before and after in ${record.ms} ms: ${lossy ? `fewer rows in ${lost.length ? lossText(lost) : `${losses.length} Unit Instances`}` : kept}${copied(record)}`,
         });
-        for (const instance of record.instances) {
+        for (const instance of losses) {
           audit(ctx, { actor_id: null, action: 'upgrade_rows_lost', category: 'enterprise', entity: 'schema', entity_id: String(record.schema.to), org_id: instance.org_id, detail: `${schema} under ${record.version} left this Unit Instance with fewer rows: ${lossText(instance.changes)}` });
         }
       }
@@ -52,7 +56,7 @@ export function auditUpgrades(ctx: AppContext) {
     if (record.status === 'verified') continue;
     const title = record.status === 'failed' ? `An upgrade of Vantage failed at ${record.failed?.name ?? 'a migration'}` : `The upgrade to schema ${record.schema.to} left fewer rows`;
     notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: 'Review it on the Database page before relying on the data.', actionUrl: '/admin/database', dedupeKey: `upgrade:${record.id}` });
-    for (const instance of record.instances) {
+    for (const instance of losses) {
       notifyOrg(ctx, instance.org_id, 'org.owners', { kind: 'system', title: 'A Vantage upgrade changed your Unit Instance’s records', message: `Some tables hold fewer rows than before the upgrade to schema ${record.schema.to}. Vantage staff have been told.`, actionUrl: '/console/operations', dedupeKey: `upgrade:${record.id}:${instance.org_id}` });
     }
   }

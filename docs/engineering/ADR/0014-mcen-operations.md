@@ -116,7 +116,8 @@ transaction, as before. On a database that already existed:
 
 The running service audits each record once, in the same transaction that marks it audited (`auditUpgrades`):
 
-- **`upgrade_verified`, `upgrade_rows_lost` or `upgrade_failed`** in the platform trail.
+- **`upgrade_verified`, `upgrade_rows_lost` or `upgrade_failed`** in the platform trail. A verified entry names
+  the rows a migration removed on purpose.
 - **`upgrade_rows_lost` in each affected Unit Instance's trail**, as enterprise administration.
 - **Notifications** to Vantage staff and to each affected Unit Instance's Lead Unit Managers, for a loss or a
   failure.
