@@ -15,8 +15,9 @@ const LIMIT_MS = 30 * 60_000;
  * so the copy is taken, checked and recorded exactly as one taken by hand is (ADR-0041), and the service's own thread
  * keeps answering while it runs. A copy that fails its check is removed by the script and the run fails, which the
  * console's scheduled jobs show. One cut off partway, by a stop of the service or by the time limit, leaves its file
- * behind: it never counts as a copy, so the next look takes another, and it is removed. Only once a copy has passed are
- * the oldest beyond VANTAGE_BACKUPS_KEPT removed, so a failing disk never costs the copies already there.
+ * behind: it never counts as a copy, so the next look takes another, and it is removed. The oldest beyond
+ * VANTAGE_BACKUPS_KEPT are removed once a copy has passed, or before it when there is no room for it, so a failing disk
+ * never costs the copies the operator chose to keep.
  */
 export function takeScheduledBackup(ctx: AppContext, at = new Date(), disk?: Parameters<typeof noRoomForBackup>[2]): Promise<string> {
   const plan = ctx.config.operations.scheduledBackups;
@@ -28,8 +29,11 @@ export function takeScheduledBackup(ctx: AppContext, at = new Date(), disk?: Par
   // room. One begun within the limit is left alone: a stop can leave its process still writing.
   removeUnfinished(plan.dir, at.getTime() - LIMIT_MS);
   // A full disk stops the live database too, so a copy is taken only with room to spare; otherwise the run fails, says
-  // what it needs, and the copies already there stay.
-  const short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk);
+  // what it needs, and the copies up to the number kept stay. Those beyond it go first: the run tells an operator short of
+  // room to keep fewer copies, and that number would otherwise count only after a copy there is no room to take.
+  let short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk);
+  const early = short ? pruneScheduledBackups(plan.dir, plan.keep) : 0;
+  if (early) short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk);
   if (short) return Promise.reject(new Error(short));
   const dest = join(plan.dir, `vantage-scheduled-${stamp(at)}.db`);
   return new Promise((done, fail) => {
@@ -38,7 +42,7 @@ export function takeScheduledBackup(ctx: AppContext, at = new Date(), disk?: Par
     }, (error, _stdout, stderr) => {
       if (error) { fail(new Error(`The scheduled backup failed: ${(String(stderr).trim() || error.message).slice(0, 400)}`)); return; }
       removeUnfinished(plan.dir, at.getTime());
-      const removed = pruneScheduledBackups(plan.dir, plan.keep);
+      const removed = early + pruneScheduledBackups(plan.dir, plan.keep);
       done(`Backed up to ${dest}, checked and recorded${removed ? `; ${removed} older scheduled ${removed === 1 ? 'copy' : 'copies'} removed` : ''}.`);
     });
   });

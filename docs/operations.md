@@ -191,12 +191,13 @@ or by its 30-minute limit, is not counted as a copy: the next look takes another
 - `VANTAGE_BACKUP_DIR`: where the copies go, named `vantage-scheduled-<UTC time>.db`, or `off`. Unset, a `backups`
   folder beside the database in production outside MCEN, and nothing scheduled elsewhere. On Render, name a folder on
   the service's disk, such as `/data/backups`: the service may write nowhere else. The disk then holds the
-  database and its copies, so leave room for as many copies as are kept: a copy is not taken when it would leave less
+  database and its copies, so leave room for one more copy than are kept: a copy is not taken when it would leave less
   than a tenth of the disk (64 MB at least) free, and the run fails and says how much it needs.
 - `VANTAGE_BACKUP_EVERY_HOURS`: how old the newest copy may get (default 24, 1 to 168).
 - `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7 in a directory you set, 3 in the
   default folder; 1 to 60). Older ones are removed
-  only after a new one passes its check. Other files in the directory are never touched. The `.sha256` beside a copy is
+  only after a new one passes its check, or before it when there is no room for the new one, so lowering this number
+  makes room at the next run. Other files in the directory are never touched. The `.sha256` beside a copy is
   written last and is how the service knows the copy is whole, so keep the two together: a scheduled copy left there
   without its `.sha256` is taken for one that was cut off, and is removed.
 

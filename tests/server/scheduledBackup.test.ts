@@ -124,6 +124,31 @@ test('what a cut-off copy left goes before the room for the next one is measured
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('with no room for the next copy, the copies beyond the number kept go first, so keeping fewer makes room as the run says', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-scheduled-'));
+  const backups = join(dir, 'backups');
+  const app = await startApp({ VANTAGE_DB: join(dir, 'vantage.db'), VANTAGE_BACKUP_DIR: backups, VANTAGE_BACKUPS_KEPT: '1' });
+  const copies = () => readdirSync(backups).filter((n) => n.endsWith('.db')).sort();
+  const old = ['vantage-scheduled-20261215T020000Z.db', 'vantage-scheduled-20261216T020000Z.db', 'vantage-scheduled-20261217T020000Z.db'];
+  const leave = () => { for (const name of old) { writeFileSync(join(backups, name), 'a copy'); writeFileSync(join(backups, `${name}.sha256`), 'its sum'); } };
+  // A 1 GB disk where each copy there takes 200 MB: three leave too little room for another, and one leaves enough.
+  const disk = () => ({ bavail: (700 - copies().length * 200) * 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs;
+  try {
+    await app.setupOperator();
+    mkdirSync(backups);
+    leave();
+    assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'), disk), /^Backed up to .*20261218T020000Z\.db, checked and recorded; 3 older scheduled copies removed\.$/);
+    assert.deepEqual(readdirSync(backups).sort(), ['vantage-scheduled-20261218T020000Z.db', 'vantage-scheduled-20261218T020000Z.db.sha256']);
+
+    // Still no room with the older ones gone: the run says so, and the newest copy up to the number kept stays.
+    rmSync(join(backups, 'vantage-scheduled-20261218T020000Z.db'));
+    rmSync(join(backups, 'vantage-scheduled-20261218T020000Z.db.sha256'));
+    leave();
+    await assert.rejects(takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'), () => ({ bavail: 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs), /^Error: Not taken: a copy needs about \d+ MB free/);
+    assert.deepEqual(copies(), old.slice(-1));
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('the run book’s example folder is on the disk the blueprint gives the service', () => {
   const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
   const disk = /mountPath: (\S+)/.exec(read('render.yaml'))![1];
