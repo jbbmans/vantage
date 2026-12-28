@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
@@ -15,6 +15,9 @@ import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_H
 interface QueueReturn {
   query: Query; activeViewId: string | null; showFilters: boolean; selected: string[]; id: string; top: number; pageY: number;
 }
+
+/** Looks at the calendar again every so often: the page draws again only when the day read has changed. */
+const watchDay = (look: () => void) => { const timer = window.setInterval(look, 15_000); return () => window.clearInterval(timer); };
 
 export function useQueueQuery() {
   const toast = useToast();
@@ -78,15 +81,24 @@ export function useQueueQuery() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // The day that last ended, on the reader's calendar. Read outside the memo, so an open page asks for the new day's overdue.
+  const ended = useSyncExternalStore(watchDay, yesterday);
   const params = useMemo(() => ({
     simple_stage: query.state === 'in_progress' ? 'working' : query.state === 'resolved' ? 'done' : undefined,
     state: query.state === 'in_progress' || query.state === 'resolved' ? undefined : query.state || undefined, active: query.active && !query.state ? '1' : undefined, claimed: query.claimed || undefined, q: query.q || undefined,
     unit_id: query.unit_id || undefined, procedure: query.procedure || undefined, sort: query.sort, direction: query.direction,
-    limit: query.limit, offset: query.offset, due_before: query.overdue ? yesterday() : undefined,
-  }), [query]);
+    limit: query.limit, offset: query.offset, due_before: query.overdue ? ended : undefined,
+  }), [query, ended]);
 
   // The rows on screen stay while a new sort or page loads, so the header or pager button pressed keeps focus.
-  const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => api.listWorkItems(params, { signal }), staleTime: 10_000, placeholderData: keepPreviousData });
+  // Nobody asks for the list midnight brings, so that read is a background one, as the timed ones are.
+  const asked = useRef({ query, due: params.due_before });
+  const read = (signal: AbortSignal) => {
+    const background = asked.current.query === query && asked.current.due !== params.due_before;
+    asked.current = { query, due: params.due_before };
+    return api.listWorkItems(params, { signal, background });
+  };
+  const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => read(signal), staleTime: 10_000, placeholderData: keepPreviousData });
   useBackgroundRefresh(['work-items', params], (signal) => api.listWorkItems(params, { signal, background: true }));
   const views = useQuery({ queryKey: ['work-views'], queryFn: api.listWorkViews, staleTime: 60_000 });
   const rows = useMemo(() => list.data?.items || [], [list.data]);

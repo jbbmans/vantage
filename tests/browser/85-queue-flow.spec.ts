@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureSetup, joinUnit, loginAs, logout, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
+import { ensureSetup, instanceDay, joinUnit, loginAs, logout, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
@@ -108,6 +108,41 @@ test('a document worked for more than ten minutes still returns to the search it
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Queue', level: 1 })).toBeVisible();
   await expect(search).toHaveValue('');
+});
+
+/**
+ * The page's clock is set to two minutes before midnight on an earlier day, on the browser's own calendar, and taken past
+ * it by less than the idle limit. Nothing on the page is touched after that.
+ */
+test('Overdue takes in what was due today once midnight passes, and a ticked row stays ticked', async ({ page }) => {
+  const tag = unique('QUEUE-NIGHT-');
+  const day = instanceDay(2);
+  await makeCase(page, `${tag}-1`, { due_date: instanceDay(5) });
+  await makeCase(page, `${tag}-2`, { due_date: day });
+  const lateThatDay = await page.evaluate((at) => new Date(`${at}T23:58`).getTime(), day);
+  await page.clock.install({ time: lateThatDay });
+  const reads: Array<{ due: string | null; background: boolean }> = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (r.method() === 'GET' && url.pathname === '/api/work/items') reads.push({ due: url.searchParams.get('due_before'), background: r.headers()['x-vantage-background'] === '1' });
+  });
+  await page.goto('/work/queue?overdue=1');
+  await page.getByLabel('Search the queue').fill(tag);
+  const boxes = page.getByRole('checkbox', { name: /^Select / });
+  await expect(boxes).toHaveCount(1);
+  await page.getByRole('checkbox', { name: `Select ${tag}-1,` }).check();
+  await expect(page.getByRole('link', { name: `${tag}-2`, exact: true })).toHaveCount(0);
+  expect(reads.at(-1)?.due).toBe(instanceDay(3));
+
+  const before = reads.length;
+  await page.clock.fastForward(3 * 60_000);
+  await expect(page.getByRole('link', { name: `${tag}-2`, exact: true })).toBeVisible();
+  await expect(boxes).toHaveCount(2);
+  await expect(page.getByRole('checkbox', { name: `Select ${tag}-1,` })).toBeChecked();
+  await expect(page.getByText('1 selected')).toBeVisible();
+  expect(reads.at(-1)?.due).toBe(day);
+  // Nobody asked for the new day's list, so reading it does not count as somebody at work.
+  expect(reads.slice(before).every((read) => read.background)).toBeTruthy();
 });
 
 test('a claim made from Open to claim by mistake is one Undo to take back', async ({ page }) => {
