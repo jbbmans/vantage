@@ -329,6 +329,7 @@ test('Records, Today, a document and Your profile link to no page of a module th
   };
   await post(member, '/api/record/career/steps', { title: 'Finish the Sergeants Course' });
   const { id: goal } = await post(member, '/api/records/goals', { title: 'Close fifty files', metric: 'manual', target_value: 50, status: 'achieved', visibility: 'private' });
+  const { id: project } = await post(member, '/api/records/projects', { name: 'Close out the year', visibility: 'private' });
   expect((await member.request.put('/api/me/readiness', { headers: H, data: { fitrep_period_end: instanceDay(-20) } })).ok()).toBeTruthy();
   // The operator leads the unit, so their Today has the ledger of open work by procedure, which this document is in.
   const { id: work } = await post(page, '/api/work/items', { unit_id: 'G8', title: unique('Synthetic travel order ') });
@@ -351,7 +352,7 @@ test('Records, Today, a document and Your profile link to no page of a module th
       await settled(on, path);
       await expect(on.getByRole('main').getByRole('link', { name: link, exact: typeof link === 'string' }).first(), `${path} while the module is on`).toBeVisible();
     }
-    const off = await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: { reference: false, training: false, careerPlan: false, readiness: false, goals: false } } });
+    const off = await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: { reference: false, training: false, careerPlan: false, readiness: false, goals: false, projects: false } } });
     expect(off.ok(), await off.text()).toBeTruthy();
     for (const [on, path] of read) {
       await settled(on, path);
@@ -367,10 +368,12 @@ test('Records, Today, a document and Your profile link to no page of a module th
     await settled(member, '/');
     await member.getByRole('main').getByRole('link', { name: /FITREP period ends in/ }).click();
     await expect(member).toHaveURL(/\/reports$/);
-    // A goal opened on its own page goes back to a page that is offered.
-    await settled(member, `/records/goals/${goal}`);
-    await member.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(member).toHaveURL(/\/record\/timeline$/);
+    // A goal or a project opened on its own page goes back to a page that is offered.
+    for (const [path, back] of [[`/records/goals/${goal}`, /\/record\/timeline$/], [`/records/projects/${project}`, /\/work\/tasks$/]] as const) {
+      await settled(member, path);
+      await member.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(member).toHaveURL(back);
+    }
   } finally {
     await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: {} } });
     await context.close();

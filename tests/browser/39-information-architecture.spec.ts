@@ -77,7 +77,7 @@ test('a new Marine finds out what Vantage is and where everything lives, from To
 test('Add it on Your profile opens the page that takes the fact, and a fact no page takes says it is not recorded', async ({ page }) => {
   await signUp(page, 'facts');
   const fact = (label: string) => page.getByRole('main').locator('dl > div').filter({ has: page.getByText(label, { exact: true }) });
-  for (const [label, field] of [['PFT', 'PFT'], ['MCMAP', 'MCMAP belt'], ['PME for your rank', 'PME for grade'], ['Education', 'Degree']] as const) {
+  for (const [label, field] of [['PFT', 'PFT'], ['CFT', 'CFT'], ['Rifle', 'Rifle qualification'], ['MCMAP', 'MCMAP belt'], ['PME for your rank', 'PME for grade'], ['Education', 'Degree']] as const) {
     await page.goto('/profile');
     await fact(label).getByRole('link', { name: 'Add it' }).click();
     await expect(page, label).toHaveURL(/\/career\/readiness$/);
