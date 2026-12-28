@@ -73,6 +73,19 @@ export function faviconSvg(): string {
   ].join('\n');
 }
 
+/** Every SVG kept under public/, by its path there. `npm run icons` writes these, and a test holds the files to them. */
+export function brandSvgs() {
+  return {
+    'mark.svg': markSvg('primary'),
+    'brand/mark-reversed.svg': markSvg('reversed'),
+    'brand/mark-monochrome.svg': markSvg('monochrome'),
+    'brand/mark-white.svg': markSvg('white'),
+    'brand/lockup.svg': lockupSvg('primary'),
+    'brand/lockup-reversed.svg': lockupSvg('reversed'),
+    'favicon.svg': faviconSvg(),
+  };
+}
+
 /**
  * The app icon: the mark on a paper tile with a hairline edge. `scale` is the share of the tile's width the mark's ink
  * spans; `radius` 0 gives a full-bleed square, with no edge, for platforms that apply their own mask (iOS, maskable icons).

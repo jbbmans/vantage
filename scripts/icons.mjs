@@ -3,21 +3,12 @@
 // second toolchain. Run after changing the mark: `npm run icons`.
 import { chromium } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { BRAND, faviconSvg, lockupSvg, markSvg, tileSvg } from '../shared/brand.ts';
+import { BRAND, brandSvgs, lockupSvg, tileSvg } from '../shared/brand.ts';
 
 const out = (name) => new URL(`../public/${name}`, import.meta.url);
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 
-const svgs = {
-  'mark.svg': markSvg('primary'),
-  'brand/mark-reversed.svg': markSvg('reversed'),
-  'brand/mark-monochrome.svg': markSvg('monochrome'),
-  'brand/mark-white.svg': markSvg('white'),
-  'brand/lockup.svg': lockupSvg('primary'),
-  'brand/lockup-reversed.svg': lockupSvg('reversed'),
-  // The browser tab: the mark itself, in ink on a light tab strip and in light ink on a dark one.
-  'favicon.svg': faviconSvg(),
-};
+const svgs = brandSvgs();
 for (const [name, svg] of Object.entries(svgs)) writeFileSync(out(name), svg);
 
 const font = readFileSync(new URL('../public/fonts/geist-normal.woff2', import.meta.url)).toString('base64');
