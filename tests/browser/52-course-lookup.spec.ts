@@ -176,6 +176,48 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   expect(errors).toEqual([]);
 });
 
+test('Register it, Read it and Withdraw it are each sent once, however often they are pressed while the server answers', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('ONCE').toUpperCase();
+  const name = `Catalog sent once ${tag}`;
+  await page.goto('/admin/courses');
+  await confirmSudoIfAsked(page);
+  /** Presses the dialog's button twice while its answer is held, and lets the answer through. */
+  const pressedTwice = async (dialog: ReturnType<Page['getByRole']>, button: string, path: RegExp, said: string) => {
+    let sent = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route(path, async (route) => { if (route.request().method() !== 'POST') return route.continue(); sent += 1; await held; return route.continue(); });
+    const save = dialog.getByRole('button', { name: button });
+    await save.click();
+    await expect(save, button).toHaveAttribute('aria-busy', 'true');
+    // The busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+    await save.click({ force: true });
+    answer();
+    await toast(page, said);
+    await expect(dialog).toHaveCount(0);
+    expect(sent, button).toBe(1);
+    await page.unroute(path);
+  };
+
+  await page.getByRole('button', { name: 'Register a source' }).click();
+  const register = page.getByRole('dialog', { name: 'Register an approved course source' });
+  for (const [field, value] of [['Source', name], ['Published by', 'TECOM'], ['Approval', `G-8 memo 1500 (${tag})`], ['Approved by', 'Comptroller, G-8']] as const) await register.getByRole('textbox', { name: new RegExp(`^${field}`) }).fill(value);
+  await register.getByLabel(/^Approved on/).fill(day(30));
+  await pressedTwice(register, 'Register it', /\/api\/platform\/course-sources$/, 'Registered.');
+
+  const card = page.getByRole('article', { name });
+  await card.getByRole('button', { name: 'Load its catalog' }).click();
+  const load = page.getByRole('dialog', { name: `Load the catalog of ${name}` });
+  await load.getByLabel(/^Catalog file/).setInputFiles({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`Course Number,Course Title\n${tag} 10,Sergeants Course`) });
+  await pressedTwice(load, 'Read it', /\/api\/platform\/course-sources\/[^/]+\/import\?/, 'Read. Look at what it would change, then apply it.');
+
+  await card.getByRole('button', { name: 'Withdraw' }).click();
+  const withdraw = page.getByRole('dialog', { name: `Withdraw ${name}` });
+  await withdraw.getByRole('textbox', { name: /^Why/ }).fill('Entered twice.');
+  await pressedTwice(withdraw, 'Withdraw it', /\/api\/platform\/course-sources\/[^/]+\/withdraw$/, 'Withdrawn.');
+});
+
 test('finding a course in a catalog asks once typing pauses, and one catalog never shows under another', async ({ page }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);

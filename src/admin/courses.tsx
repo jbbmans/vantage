@@ -8,6 +8,7 @@ import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { usePending } from '@/lib/useAct';
 import { formatStamp, todayIso } from '@/lib/utils';
 import { formatNumber, pluralFormatted } from '../../shared/metrics';
 import { CATALOG_FIELD_LABELS, CATALOG_HEADERS, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, STAGED_CATALOG_HOURS, type CatalogField, type CatalogLoadRecord, type CourseSourceRecord } from '../../shared/courses';
@@ -35,6 +36,8 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
   };
+  // One dialog is open at a time, so one of these says whether its button is still at work.
+  const [during, saving] = usePending();
   if (q.isPending) return <Skeleton className="h-64" />;
   if (readFailed(q) || !q.data) return <Panel title="Approved course sources"><p className="text-sm text-bad">{api.errorText(q.error)}</p></Panel>;
   const live = q.data.sources.filter((s) => !s.withdrawn_at);
@@ -58,12 +61,12 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
           <div className="space-y-4">{withdrawn.map((s) => <SourceCard key={s.id} source={s} canEdit={false} onBrowse={(load) => browse(s, load)} />)}</div>
         </Panel>
       )}
-      <RegisterDialog key={`register-${round}`} open={registering} onClose={() => setRegistering(false)}
-        onSave={async (body) => { if (await act('Registered. Load its catalog to start verifying courses.', () => api.platformRegisterCourseSource(body))) setRegistering(false); }} />
-      <WithdrawDialog key={`withdraw-${round}`} source={withdrawing} onClose={() => setWithdrawing(null)}
-        onWithdraw={async (reason) => { if (withdrawing && await act('Withdrawn. It is kept with your reason.', () => api.platformWithdrawCourseSource(withdrawing.id, reason))) setWithdrawing(null); }} />
-      <LoadDialog key={`load-${round}`} source={loading} onClose={() => setLoading(null)}
-        onLoad={async (file, asOf) => { if (loading && await act('Read. Look at what it would change, then apply it.', () => api.platformStageCatalog(loading.id, file, asOf))) setLoading(null); }} />
+      <RegisterDialog key={`register-${round}`} open={registering} saving={saving} onClose={() => setRegistering(false)}
+        onSave={async (body) => { if (await during(() => act('Registered. Load its catalog to start verifying courses.', () => api.platformRegisterCourseSource(body)))) setRegistering(false); }} />
+      <WithdrawDialog key={`withdraw-${round}`} source={withdrawing} saving={saving} onClose={() => setWithdrawing(null)}
+        onWithdraw={async (reason) => { if (withdrawing && await during(() => act('Withdrawn. It is kept with your reason.', () => api.platformWithdrawCourseSource(withdrawing.id, reason)))) setWithdrawing(null); }} />
+      <LoadDialog key={`load-${round}`} source={loading} saving={saving} onClose={() => setLoading(null)}
+        onLoad={async (file, asOf) => { if (loading && await during(() => act('Read. Look at what it would change, then apply it.', () => api.platformStageCatalog(loading.id, file, asOf)))) setLoading(null); }} />
       <BrowseDialog key={`browse-${round}`} target={browsing} onClose={() => setBrowsing(null)} />
     </div>
   );
@@ -138,7 +141,7 @@ function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: Cat
 
 const EMPTY_SOURCE = { name: '', authority: '', approval_reference: '', approved_by: '', approved_on: '', notes: '' };
 
-function RegisterDialog({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (body: typeof EMPTY_SOURCE) => void }) {
+function RegisterDialog({ open, saving, onClose, onSave }: { open: boolean; saving: boolean; onClose: () => void; onSave: (body: typeof EMPTY_SOURCE) => void }) {
   const [d, setD] = useState(EMPTY_SOURCE);
   const close = () => { setD(EMPTY_SOURCE); onClose(); };
   const set = (k: keyof typeof EMPTY_SOURCE) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value });
@@ -146,7 +149,7 @@ function RegisterDialog({ open, onClose, onSave }: { open: boolean; onClose: () 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }} title="Register an approved course source"
       description="Only a source an authorization approves for Vantage: name the document, memo or ticket, who approved it and when. It is never edited; withdraw it and register it again to change it."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" disabled={!ready} onClick={() => { onSave(d); }}>Register it</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={saving} disabled={!ready} onClick={() => { onSave(d); }}>Register it</Button></>}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Source" required hint="as its publisher names it"><Input maxLength={120} value={d.name} onChange={set('name')} placeholder="MarineNet course catalog" /></Field>
         <Field label="Published by" required><Input maxLength={200} value={d.authority} onChange={set('authority')} placeholder="TECOM, College of Distance Education and Training" /></Field>
@@ -159,19 +162,19 @@ function RegisterDialog({ open, onClose, onSave }: { open: boolean; onClose: () 
   );
 }
 
-function WithdrawDialog({ source, onClose, onWithdraw }: { source: CourseSourceRecord | null; onClose: () => void; onWithdraw: (reason: string) => void }) {
+function WithdrawDialog({ source, saving, onClose, onWithdraw }: { source: CourseSourceRecord | null; saving: boolean; onClose: () => void; onWithdraw: (reason: string) => void }) {
   const [reason, setReason] = useState('');
   const close = () => { setReason(''); onClose(); };
   return (
     <Dialog open={Boolean(source)} onOpenChange={(o) => { if (!o) close(); }} size="sm" title={`Withdraw ${source?.name ?? 'this source'}`}
       description="Its catalog stops answering lookups and verifies nothing new. What was verified against it stays verified, and says the source was withdrawn and why."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" disabled={!reason.trim()} onClick={() => onWithdraw(reason.trim())}>Withdraw it</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" loading={saving} disabled={!reason.trim()} onClick={() => onWithdraw(reason.trim())}>Withdraw it</Button></>}>
       <Field label="Why" required><Input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Dialog>
   );
 }
 
-function LoadDialog({ source, onClose, onLoad }: { source: CourseSourceRecord | null; onClose: () => void; onLoad: (file: File, asOf: string) => void }) {
+function LoadDialog({ source, saving, onClose, onLoad }: { source: CourseSourceRecord | null; saving: boolean; onClose: () => void; onLoad: (file: File, asOf: string) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [asOf, setAsOf] = useState(todayIso());
   const close = () => { setFile(null); setAsOf(todayIso()); onClose(); };
@@ -179,7 +182,7 @@ function LoadDialog({ source, onClose, onLoad }: { source: CourseSourceRecord | 
   return (
     <Dialog open={Boolean(source)} onOpenChange={(o) => { if (!o) close(); }} title={`Load the catalog of ${source?.name ?? 'this source'}`}
       description="The file the source publishes, as it publishes it. Vantage reads it, scans it and shows what it would change; it answers lookups only once you apply it."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" disabled={!file || !asOf || tooLarge} onClick={() => { if (file) onLoad(file, asOf); }}>Read it</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={saving} disabled={!file || !asOf || tooLarge} onClick={() => { if (file) onLoad(file, asOf); }}>Read it</Button></>}>
       <div className="space-y-3">
         <Field label="Catalog file" required hint={`.xlsx, .csv or .tsv, up to ${MAX_CATALOG_BYTES / 1_048_576} MB and ${formatNumber(MAX_CATALOG_ROWS)} courses`} error={tooLarge ? 'That file is too large.' : null}>
           <Input type="file" accept=".xlsx,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
