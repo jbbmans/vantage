@@ -158,6 +158,7 @@ they lost access (a counseling taken back, claims released because they left) is
   its discussion redacted, its open requests closed and its notices removed at the next run of its schedule; the
   Governance console counts these in its preview and lets a run start for them alone. A moved record's notices and
   discussion follow it.
+- A hold on a person keeps whole, from anonymizing as from destroying, a counseling they gave or amended, an award they recorded and a duty they recorded or reviewed on anyone's record.
 - Soft-deleted comments are purged with the recycle bin after 30 days.
 - A withdrawn or closed request takes back its unread notice. So does a comment that is removed, or edited to name
   somebody no longer, for whoever it had named.

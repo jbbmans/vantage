@@ -5,7 +5,7 @@ import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapsho
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { Disposition, DispositionLine, DispositionRun, HoldPeople, HoldPerson, LegalHold, OrgHold, RetentionSchedule } from '../../shared/api/orgs.ts';
 import { badRequest } from '../lib/errors.ts';
-import { heldRecordsClause, holdState } from './holds.ts';
+import { heldRecordsClause, heldWritingClause, holdState } from './holds.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import { forgetNotices } from './notifications.ts';
 
@@ -172,24 +172,23 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
 
     const table = schedule.record_type as RecordTable;
     const heldUsers = [...holds.users];
-    const exclusion = heldUsers.length ? ` AND user_id NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
     // A hold on a person keeps what they wrote, on anyone's record: the files they added and what they said.
     const authored = heldUsers.length ? ` AND author_id NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
-    // Destroying a record takes its comments and files with it, so one a held person wrote on waits for the release.
-    // Anonymizing one leaves theirs on it, so only a schedule that destroys passes it over, and counts it as held.
-    const kept = schedule.disposition === 'destroy' ? heldRecordsClause(holds, table) : { sql: '', params: [], onlySql: '' };
+    // A record a held person owns or wrote is passed over whole and counted as held, whatever the schedule does. So is one
+    // they only commented on or added a file to, where the schedule destroys, since that would take both with it;
+    // anonymizing it leaves theirs on it.
+    const kept = schedule.disposition === 'destroy' ? heldRecordsClause(holds, table) : heldWritingClause(holds, table);
     // An anonymized row stays past the cutoff for good. It is done, not due again at every run.
     const columns = schedule.disposition === 'anonymize' ? identifyingColumns(ctx, table) : [];
     const anonymized = columns.map((c) => `${c} IS ?`).join(' AND ');
     const done = columns.length ? ` AND NOT (${anonymized})` : '';
     const owned = ` AND visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))`;
-    const due = `${clock} IS NOT NULL AND ${clock} < ?${owned}${exclusion}${kept.sql}${done}`;
-    const params = [cutoff, orgUnits, ...heldUsers, ...kept.params, ...columns.map(() => REDACTED)];
+    const due = `${clock} IS NOT NULL AND ${clock} < ?${owned}${kept.sql}${done}`;
+    const params = [cutoff, orgUnits, ...kept.params, ...columns.map(() => REDACTED)];
 
     const eligible = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${due}`).get(...params) as { n: number }).n;
-    const keeps = kept.params.length ? kept : { onlySql: ` AND user_id IN (${heldUsers.map(() => '?').join(',')})`, params: heldUsers };
     const held = heldUsers.length
-      ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${clock} IS NOT NULL AND ${clock} < ?${owned}${keeps.onlySql}`).get(cutoff, orgUnits, ...keeps.params) as { n: number }).n
+      ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${clock} IS NOT NULL AND ${clock} < ?${owned}${kept.onlySql}`).get(cutoff, orgUnits, ...kept.params) as { n: number }).n
       : 0;
 
     // An anonymized record holds no files (ADR-0025): a certificate, a transcript or a roster names the Marine in its
@@ -200,14 +199,14 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
     const anonymizes = schedule.disposition === 'anonymize' && columns.length > 0;
     let fileIds: string[] = [];
     if (anonymizes) {
-      const records = `SELECT id FROM ${table} WHERE visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))${exclusion} AND ((${clock} IS NOT NULL AND ${clock} < ?) OR (${anonymized}))`;
+      const records = `SELECT id FROM ${table} WHERE visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))${kept.sql} AND ((${clock} IS NOT NULL AND ${clock} < ?) OR (${anonymized}))`;
       // A hold on a person keeps the files they added, on anyone's record, as the recycle-bin purge does.
       const uploader = heldUsers.length ? ` AND a.uploaded_by NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
       const onFile = ctx.db.prepare(`SELECT a.id, a.record_id FROM attachments a WHERE a.record_table = ? AND a.record_id IN (${records})${uploader}`)
-        .all(table, orgUnits, ...heldUsers, cutoff, ...columns.map(() => REDACTED), ...heldUsers) as Array<{ id: string; record_id: string }>;
+        .all(table, orgUnits, ...kept.params, cutoff, ...columns.map(() => REDACTED), ...heldUsers) as Array<{ id: string; record_id: string }>;
       // A hold over a record type the entry has been keeps its lineage as evidence (destroyLineage). Its files stay with it.
-      const kept = lineageHeld(ctx, table, [...new Set(onFile.map((f) => f.record_id))], holds);
-      fileIds = onFile.filter((f) => !kept.has(f.record_id)).map((f) => f.id);
+      const evidence = lineageHeld(ctx, table, [...new Set(onFile.map((f) => f.record_id))], holds);
+      fileIds = onFile.filter((f) => !evidence.has(f.record_id)).map((f) => f.id);
     }
     let files = fileIds.length;
 
@@ -226,8 +225,8 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
     // something left to take, so a run with nothing left changes nothing.
     let earlier: string[] = [];
     if (anonymizes) {
-      const json = JSON.stringify((ctx.db.prepare(`SELECT id FROM ${table} WHERE ${anonymized}${owned}${exclusion}`)
-        .all(...columns.map(() => REDACTED), orgUnits, ...heldUsers) as Array<{ id: string }>).map((r) => r.id));
+      const json = JSON.stringify((ctx.db.prepare(`SELECT id FROM ${table} WHERE ${anonymized}${owned}${kept.sql}`)
+        .all(...columns.map(() => REDACTED), orgUnits, ...kept.params) as Array<{ id: string }>).map((r) => r.id));
       earlier = (ctx.db.prepare(`SELECT record_id AS id FROM comments WHERE record_table = ? AND record_id IN (SELECT value FROM json_each(?)) AND ((body IS NOT ?${authored}) OR state = 'open')
         UNION SELECT entity_id FROM notifications WHERE entity = ? AND entity_id IN (SELECT value FROM json_each(?))`)
         .all(table, json, REDACTED, ...heldUsers, table, json) as Array<{ id: string }>).map((r) => r.id);

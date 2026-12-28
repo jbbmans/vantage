@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll } from './helpers.ts';
-import { saveSchedule, placeHold, runDisposition, REDACTED } from '../../server/services/retention.ts';
+import { saveSchedule, placeHold, releaseHold, runDisposition, REDACTED } from '../../server/services/retention.ts';
 import { buildInventory, inventoryMarkdown, DECLARATIONS } from '../../server/services/privacyInventory.ts';
 import { purgeDeleted } from '../../server/services/records.ts';
 import { pruneSources } from '../../server/services/intake.ts';
@@ -443,5 +443,73 @@ test('a record a person under a legal hold wrote on, or added a file to, is dest
     assert.deepEqual([released.records, released.attachments, released.comments, released.held], [3, 2, 1, 0], 'released, they go');
     assert.deepEqual([rows(), words()], [[], []]);
     assert.equal(rows().includes(untouched), false);
+  } finally { await app.close(); }
+});
+
+test('a hold on a leader keeps whole what they wrote, recorded, amended or reviewed on anyone’s record: no schedule and no purge takes it until the release', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const rivera = await app.register('rivera');
+    await enroll(app, op.token, 'G8', rivera.id, 'sncoic');
+    const db = app.ctx.db;
+    const at = longAgo(900); const day = daysAgo(900);
+    // Every record is the operator's. For each kind: what Rivera wrote on it, and one nobody is named on, whose empty author
+    // column must leave it neither held nor passed over.
+    const counseling = db.prepare("INSERT INTO counselings (id, user_id, counselor_id, unit_id, visibility, date, summary, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'unit', ?, ?, ?, ?)");
+    counseling.run('c-wrote', op.id, rivera.id, day, 'What Rivera counseled.', at, at);
+    counseling.run('c-amended', op.id, null, day, 'What Rivera corrected.', at, at);
+    counseling.run('c-nobody', op.id, null, day, 'The operator’s own notes.', at, at);
+    db.prepare(`INSERT INTO counseling_revisions (id, counseling_id, unit_id, revision, content, amended_by, reason, changed, created_at) VALUES ('r-1', 'c-amended', 'G8', 1, '{"summary":"Before"}', ?, 'Rivera’s reason.', 'summary', ?)`).run(rivera.id, at);
+    const award = db.prepare("INSERT INTO awards (id, user_id, recorded_by, unit_id, visibility, date, name, citation, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'unit', ?, 'Certificate of Commendation', ?, ?, ?)");
+    award.run('a-recorded', op.id, rivera.id, day, 'What Rivera recommended.', at, at);
+    award.run('a-nobody', op.id, null, day, 'Copied from the certificate.', at, at);
+    db.prepare("INSERT INTO duty_types (id, org_id, code, name, created_at, updated_at) VALUES ('dt-1', 'G8', 'WATCH', 'Section watch', ?, ?)").run(at, at);
+    const duty = db.prepare("INSERT INTO duties (id, user_id, recorded_by, unit_id, duty_type_id, title, date, start_time, end_date, end_time, hours, days, submitted_at, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'dt-1', ?, ?, '08:00', ?, '16:00', 8, 1, ?, ?, ?)");
+    duty.run('d-recorded', op.id, rivera.id, 'What Rivera recorded.', day, day, at, at, at);
+    duty.run('d-reviewed', op.id, null, 'What Rivera sent back.', day, day, at, at, at);
+    duty.run('d-nobody', op.id, null, 'Stood without a recorder.', day, day, at, at, at);
+    db.prepare("INSERT INTO duty_reviews (id, duty_id, unit_id, actor_id, event, from_status, to_status, reason, created_at) VALUES ('v-1', 'd-reviewed', 'G8', ?, 'returned', 'pending', 'returned', 'Rivera’s review.', ?)").run(rivera.id, at);
+    // An earlier run anonymized this one, before the hold. A comment and a file have been added to it since.
+    counseling.run('c-done', op.id, rivera.id, day, REDACTED, at, at);
+    db.prepare("UPDATE counselings SET strengths = @r, improvements = @r, goals_set = @r, counselor_name = @r, particulars = @r WHERE id = 'c-done'").run({ r: REDACTED });
+    const say = db.prepare("INSERT INTO comments (id, record_table, record_id, author_id, unit_id, body, mentions, kind, created_at, deleted_at) VALUES (?, 'counselings', ?, ?, 'G8', 'Said by the operator.', '[]', 'comment', ?, ?)");
+    const attach = db.prepare(`INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, deleted_at)
+      VALUES (?, 'counselings', ?, ?, 'G8', 'memo.txt', 'text/plain', 4, ?, ?, ?, ?)`);
+    for (const [on, gone] of [['c-done', null], ['c-wrote', longAgo(40)]] as const) {
+      say.run(`k-${on}`, on, op.id, at, gone);
+      attach.run(`f-${on}`, on, op.id, on, Buffer.from('memo'), at, gone);
+    }
+
+    const kinds = ['counselings', 'awards', 'duties'] as const;
+    const everything = () => ['counselings', 'counseling_revisions', 'awards', 'duties', 'duty_reviews', 'comments', 'attachments']
+      .flatMap((t) => (db.prepare(`SELECT * FROM ${t} ORDER BY id`).all() as Array<Record<string, unknown>>).map((r) => ({ ...r })));
+    const written = () => everything().filter((r) => !String(r.id).endsWith('-nobody'));
+    const ids = (table: string) => (db.prepare(`SELECT id FROM ${table} ORDER BY id`).all() as Array<{ id: string }>).map((r) => r.id);
+    const schedule = (disposition: 'anonymize' | 'destroy') => kinds.forEach((record_type) => saveSchedule(app.ctx, 'G8', { record_type, retain_days: 365, disposition, enabled: true }, op.id));
+    const run = (dryRun: boolean) => { const { lines } = runDisposition(app.ctx, { orgId: 'G8', dryRun, actorId: op.id }); return kinds.map((k) => { const l = lines.find((x) => x.record_type === k)!; return [l.eligible, l.acted, l.held, l.files ?? 0, l.discussions ?? 0]; }); };
+
+    const hold = placeHold(app.ctx, 'G8', { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-14' }, op.id);
+    const before = written();
+    schedule('anonymize');
+    assert.deepEqual(run(true), [[1, 0, 3, 0, 0], [1, 0, 1, 0, 0], [1, 0, 2, 0, 0]], 'a preview counts what Rivera wrote as held');
+    assert.deepEqual(run(false), [[1, 1, 3, 0, 0], [1, 1, 1, 0, 0], [1, 1, 2, 0, 0]], 'and the run does what the preview said');
+    assert.deepEqual(written(), before, 'nothing on a record Rivera wrote is redacted or removed');
+    assert.equal((db.prepare("SELECT summary FROM counselings WHERE id = 'c-nobody'").get() as { summary: string }).summary, REDACTED);
+
+    schedule('destroy');
+    assert.deepEqual(run(false), [[1, 1, 3, 0, 0], [1, 1, 1, 0, 0], [1, 1, 2, 0, 0]]);
+    assert.deepEqual(everything(), before, 'only the records with no word of Rivera’s went');
+
+    for (const k of kinds) db.prepare(`UPDATE ${k} SET deleted_at = ?`).run(longAgo(40));
+    const kept = purgeDeleted(app.ctx);
+    assert.deepEqual([kept.records, kept.attachments, kept.comments, kept.held], [0, 0, 0, 6], 'nor does the recycle bin, or anything taken off such a record');
+    assert.deepEqual(kinds.map(ids), [['c-amended', 'c-done', 'c-wrote'], ['a-recorded'], ['d-recorded', 'd-reviewed']]);
+    assert.equal(ids('comments').length + ids('attachments').length, 4);
+
+    releaseHold(app.ctx, 'G8', hold.id, op.id);
+    const released = purgeDeleted(app.ctx);
+    assert.deepEqual([released.records, released.held], [6, 0], 'released, they go');
+    assert.deepEqual(everything(), []);
   } finally { await app.close(); }
 });

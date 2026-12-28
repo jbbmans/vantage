@@ -54,7 +54,7 @@ import { newId, now } from '../lib/ids.ts';
 import { todayOf } from '../lib/zone.ts';
 import { record } from './telemetry.ts';
 import { audit, privateEntry } from './audit.ts';
-import { heldRecordsClause, heldUsersClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
+import { heldRecordsClause, heldUsersClause, heldWritingClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
 import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests, reopenRequests } from './comments.ts';
 import { hasLeftUnit } from './membership.ts';
@@ -1008,12 +1008,15 @@ export function purgeDeleted(ctx: AppContext, days = 30): { records: number; att
     if (users.params.length) {
       const list = users.params.map(() => '?').join(',');
       keep.push(`uploaded_by IN (${list})`); keepParams.push(...users.params);
-      for (const table of RECORD_TABLE_NAMES) { keep.push(`(record_table = '${table}' AND record_id IN (SELECT id FROM ${table} WHERE user_id IN (${list})))`); keepParams.push(...users.params); }
+      for (const table of RECORD_TABLE_NAMES) {
+        const whole = heldWritingClause(holds, table);
+        keep.push(`(record_table = '${table}' AND record_id IN (SELECT id FROM ${table} WHERE id IS NOT NULL${whole.onlySql}))`); keepParams.push(...whole.params);
+      }
     }
     const guard = keep.length ? ` AND NOT (${keep.join(' OR ')})` : '';
     attachments += ctx.db.prepare(`DELETE FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at < ?${guard}`).run(cutoff, ...keepParams).changes;
     // A comment its author or a moderator removed goes with the bin too (ADR-0031), unless a hold keeps it: a hold on its
-    // author, on the Marine whose record it is on, or on its record type.
+    // author, on the Marine whose record it is on or whoever wrote that record, or on its record type.
     comments += ctx.db.prepare(`DELETE FROM comments WHERE deleted_at IS NOT NULL AND deleted_at < ? AND kind = 'comment'${guard.replace(/uploaded_by IN/g, 'author_id IN')}`)
       .run(cutoff, ...keepParams).changes;
     sweepLineage(ctx, holds);
