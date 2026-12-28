@@ -547,7 +547,11 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     if (mine) {
       const ref = { table: as, id: String(mine.id), title: titleOf(as, mine) };
       if (as === 'projects') projectIds.set(c.sourceId!, String(mine.id));
-      if (mine.deleted_at) { push('present', { reason: 'It is in your recycle bin here. Restore it from there.', include: false, toggle: false, duplicateOf: ref }); continue; }
+      if (mine.deleted_at) {
+        // A career step has no restore. Every other type has one, which the review offers on the row.
+        const reason = as === 'career_steps' ? 'You deleted it here, so it is not brought in again.' : 'It was deleted here, so it is not brought in again. Restore brings it back.';
+        push('present', { reason, include: false, toggle: false, duplicateOf: ref, deleted: true }); continue;
+      }
       if (c.vantage) { push('present', { reason: 'Already in Vantage. An import never overwrites a record that is here.', include: false, toggle: false, duplicateOf: ref }); continue; }
       if (choice.include === false) { push('excluded', { reason: 'You left it out.', duplicateOf: ref }); continue; }
       // What the reader filled in for a new record (a course's type from its title) never overwrites what this one holds.
@@ -887,7 +891,7 @@ function attachFiles(ctx: AppContext, user: SessionUser, scope: Scope, source: S
     // A record already here takes the files it does not have yet: the same record, or the one an earlier import of it
     // made (a JSON restore first, its ZIP after), or the same thing the person already has.
     const row = byRef.get(c.ref);
-    if ((row?.outcome === 'present' || row?.outcome === 'duplicate') && row.duplicateOf && !/recycle bin/.test(row.reason ?? '')) targets.set(`${c.from}:${c.sourceId}`, { table: row.duplicateOf.table, id: row.duplicateOf.id });
+    if ((row?.outcome === 'present' || row?.outcome === 'duplicate') && row.duplicateOf && !row.deleted) targets.set(`${c.from}:${c.sourceId}`, { table: row.duplicateOf.table, id: row.duplicateOf.id });
   }
   const problem = (name: string, reason: string) => attachments.problems.push({ name, reason });
   // The database keeps its recovery headroom, as an upload does (server/routes/records.ts): files stop at the threshold.

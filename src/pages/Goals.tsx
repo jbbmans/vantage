@@ -156,7 +156,7 @@ export default function Goals() {
 
       <ConfirmDialog
         open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }}
-        title="Delete this goal?" body="It moves to the recycle bin for 30 days."
+        title="Delete this goal?" body="You can undo right after. It is removed for good after 30 days."
         onConfirm={async () => { const id = confirm.id; try { await remove.mutateAsync(id); toast.success('Goal deleted.', { label: 'Undo', onClick: () => restore.mutateAsync(id).then(() => toast.success('Goal restored.')).catch((e) => toast.error(api.errorText(e))) }); } catch (e) { toast.error(api.errorText(e)); } }}
       />
     </div>

@@ -88,10 +88,11 @@ The export still holds only the exporter's own data: their records, and the name
    that is rolled back: the same schemas, timeframe rules (ADR-0018), placement rules and refusals. What the review says
    is what the import does.
 5. **Duplicate check.** A Vantage export's record already here (same id, the importer's own) is **left as it is**,
-   never overwritten; one in the recycle bin says to restore it from there. A spreadsheet's Vantage ID updates the
-   importer's own record and nobody else's. A record imported before, or the same thing already here (an activity by
-   its fingerprint; the others by what they are called and when), or twice in one file, is held back; the person may
-   include any of them but an activity.
+   never overwritten; one that was deleted is held back, and the review offers **Restore** on its row, since only
+   activities have a recycle bin on screen (a career step has no restore, and its row says so). A spreadsheet's Vantage
+   ID updates the importer's own record and nobody else's. A record imported before, or the same thing already here (an
+   activity by its fingerprint; the others by what they are called and when), or twice in one file, is held back; the
+   person may include any of them but an activity.
 6. **Preview and correct.** Each row shows what it is read as, where it goes and why. The person leaves rows out,
    corrects a field the review could not read, says what a row really is ("import as"), chooses who sees the records
    ("as the file says" or "only me"), how the profile is treated, and whether files come in. Each choice re-runs the

@@ -110,7 +110,7 @@ export function DataTab() {
       <Panel title="Sign out everywhere" className="lg:col-span-2"><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-ink-2">Ends this session and every other one, on every device.</p><Button variant="danger" onClick={() => signOutEverywhere()}><LogOut className="h-4 w-4" />Sign out</Button></div></Panel>
       <CsvImportDialog open={importOpen} onOpenChange={setImportOpen} />
       <RecordImportDialog open={recordsOpen} onOpenChange={(o) => { setRecordsOpen(o); if (!o && importParam) setImportParam(''); }} />
-      <ConfirmDialog open={Boolean(undoing)} onOpenChange={(o) => { if (!o) setUndoing(null); }} title="Undo this import?" body="What it added goes to the recycle bin, and what it changed is put back, except anything you have changed since. It can be undone once." confirmLabel="Undo import" onConfirm={() => undo(undoing!)} />
+      <ConfirmDialog open={Boolean(undoing)} onOpenChange={(o) => { if (!o) setUndoing(null); }} title="Undo this import?" body="What it added is removed, and what it changed is put back, except anything you have changed since. Only activities can be restored from Records afterwards. It can be undone once." confirmLabel="Undo import" onConfirm={() => undo(undoing!)} />
     </div>
   );
 }

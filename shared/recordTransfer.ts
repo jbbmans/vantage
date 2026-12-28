@@ -576,6 +576,8 @@ export interface ImportReviewRow {
   placement: 'kept' | 'private' | 'own_unit' | null;
   /** The record here it matches; for an update, the version it was reviewed at. */
   duplicateOf?: { table: ImportTable; id: string; title: string; version?: number } | null;
+  /** The record here it matches is deleted: held back until it is restored, and no file is put on it. */
+  deleted?: boolean;
   /** Who the file says wrote it, when that is not the person. */
   author?: string | null;
   /** The record as read, for a correction. */

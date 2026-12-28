@@ -283,6 +283,32 @@ test('a record imported before says so under the day it was imported where its o
   assert.equal((await put(other.token, '/api/me/profile', { timezone: null })).status, 200);
 });
 
+test('a record deleted here is flagged in the review with a way back that its type has, and its files wait for it', async () => {
+  const course = (await post(marine.token, '/api/records/trainings', { title: 'Fiscal law refresher', date: '2026-03-04', hours: 4 })).body;
+  const file = await app.call('POST', `/api/records/trainings/${course.id}/attachments`, { token: marine.token, raw: Buffer.from('%PDF-1.4\n% the certificate\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'certificate.pdf', 'x-vantage-evidence-kind': 'certificate' } });
+  assert.equal(file.status, 201, JSON.stringify(file.body));
+  const step = (await post(marine.token, '/api/record/career/steps', { title: 'Apply for the resident course', category: 'education', status: 'in_progress' })).body;
+  const zip = await app.call('GET', '/api/me/export?format=zip&sections=trainings,career,attachments', { token: marine.token, binary: true });
+  assert.equal((await app.call('DELETE', `/api/records/trainings/${course.id}`, { token: marine.token })).status, 200);
+  assert.equal((await app.call('DELETE', `/api/record/career/steps/${step.id}`, { token: marine.token })).status, 204);
+
+  const staged = await upload(marine.token, zip.buffer!, 'mine.zip', 'application/zip');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  const row = (body: { rows: Array<Record<string, any>> }, id: string) => body.rows.find((r) => r.duplicateOf?.id === id)!;
+  const held = row(staged.body, course.id);
+  assert.deepEqual([held.outcome, held.include, held.toggle], ['present', false, false], JSON.stringify(held));
+  assert.doesNotMatch(held.reason, /recycle bin/, 'only activities have one on screen');
+  assert.equal(held.deleted, true);
+  assert.equal(row(staged.body, step.id).reason, 'You deleted it here, so it is not brought in again.');
+  assert.deepEqual(staged.body.attachments.problems, [], 'its file is not aimed at a deleted record');
+
+  // Restored, it reads as any record already here.
+  assert.equal((await post(marine.token, `/api/records/trainings/${course.id}/restore`)).status, 200);
+  const again = row((await put(marine.token, `/api/me/imports/${staged.body.id}`, {})).body, course.id);
+  assert.deepEqual([again.outcome, again.deleted], ['present', undefined]);
+  await app.call('DELETE', `/api/me/imports/${staged.body.id}`, { token: marine.token });
+});
+
 test('exports: selective, workbook and one category, and a record download keeps the record’s read rule', async () => {
   const sel = await get(marine.token, '/api/me/export?format=json&sections=awards,trainings');
   assert.equal(sel.status, 200, JSON.stringify(sel.body).slice(0, 300));

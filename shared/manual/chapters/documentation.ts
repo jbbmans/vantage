@@ -13,7 +13,7 @@ export const DOCUMENTATION: ManualChapter = {
       id: 'kinds',
       title: 'The records Vantage keeps',
       paragraphs: [
-        'Besides the activities you log (chapter 6), Vantage keeps the records that document a Marine’s career and the duty they stand. Each is kept private or shared with your unit as you choose, and each can carry files as evidence, such as a certificate or a signed citation (chapter 6). A deleted record waits 30 days in the recycle bin before it is gone.',
+        'Besides the activities you log (chapter 6), Vantage keeps the records that document a Marine’s career and the duty they stand. Each is kept private or shared with your unit as you choose, and each can carry files as evidence, such as a certificate or a signed citation (chapter 6). A deleted record comes back with **Undo** on the message that confirms the delete, and is removed for good after 30 days.',
         'A document keeps its own documentation: every value, who recorded it and where it came from, in a history nobody can edit. A correction is added beside the value it corrects, and the original stays.',
       ],
       table: {

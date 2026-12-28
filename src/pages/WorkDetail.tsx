@@ -87,7 +87,7 @@ export default function WorkDetail() {
         {row.visibility === 'private'
           ? <Badge tone="neutral"><Lock className="h-3 w-3" />Private</Badge>
           : <Badge tone="neutral"><Users className="h-3 w-3" />{unitName(identity, row.unit_id, org) || 'Unit'}</Badge>}
-        {row.deleted_at && <Badge tone="bad">In the recycle bin</Badge>}
+        {row.deleted_at && <Badge tone="bad">Deleted</Badge>}
       </div>
 
       <div>

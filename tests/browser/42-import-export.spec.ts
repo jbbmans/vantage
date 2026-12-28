@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, registerAs, unique } from './fixtures';
@@ -73,9 +74,11 @@ test('a workbook comes in through its review: each record keeps its type, a fix 
   const activities = await list(page, 'activities');
   expect(activities.map((a) => a.title)).toEqual(['Reconciled 40 ULOs']);
 
-  // Undo: what it added goes to the recycle bin.
+  // Undo: what it added is removed, and the page says what can be brought back and how.
   await dialog.getByRole('button', { name: 'Undo this import' }).click();
   await expect(dialog.getByRole('heading', { name: 'This import was undone.' })).toBeVisible();
+  await expect(dialog.getByText('4 records were removed.')).toBeVisible();
+  await expect(dialog.getByText('Only activities can be restored from Records, for 30 days. Import the file again to bring the rest back.')).toBeVisible();
   expect(await list(page, 'awards')).toEqual([]);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('heading', { name: 'Recent imports' })).toBeVisible();
@@ -133,6 +136,44 @@ test('an import or an undo whose answer is lost shows what became of it, and one
   await page.getByRole('button', { name: 'Undo import' }).click();
   await expect(later.getByText('Undone')).toBeVisible();
   await toast(page, 'Import undone.');
+});
+
+test('a record deleted here is restored from the import that holds it, and a refused restore says why', async ({ page }) => {
+  await registerAs(page, unique('restorer'));
+  const made = async (store: string, data: Record<string, unknown>) => (await (await page.request.post(`/api/records/${store}`, { headers: H, data: { visibility: 'private', ...data } })).json()) as { id: string };
+  const award = await made('awards', { name: 'Certificate of Appreciation', type: 'certificate', status: 'presented', date: '2026-02-02' });
+  const entry = await made('activities', { title: 'Reconciled 40 ULOs', date: '2026-02-03' });
+  await page.goto('/settings?tab=data');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Everything (JSON)' }).click();
+  await confirmSudoIfAsked(page);
+  const file = await (await download).path();
+
+  // Deleted from Awards: the question promises only what there is, an Undo right after.
+  await page.goto('/career/awards');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('You can undo right after. It is removed for good after 30 days.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Delete this record?' }).getByRole('button', { name: 'Delete' }).click();
+  await toast(page, 'Deleted.');
+  // The activity is deleted and logged again, so its restore is refused.
+  expect((await page.request.delete(`/api/records/activities/${entry.id}`, { headers: H })).ok()).toBeTruthy();
+  await made('activities', { title: 'Reconciled 40 ULOs', date: '2026-02-03' });
+
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: readFileSync(file) });
+  const row = (name: string) => dialog.getByRole('listitem').filter({ hasText: name });
+  await expect(row('Certificate of Appreciation')).toContainText('It was deleted here, so it is not brought in again.');
+  await row('Certificate of Appreciation').getByRole('button', { name: 'Restore' }).click();
+  await toast(page, 'Restored.');
+  await expect(row('Certificate of Appreciation')).toContainText('Already in Vantage. An import never overwrites a record that is here.');
+  await expect(row('Certificate of Appreciation').getByRole('button', { name: 'Restore' })).toHaveCount(0);
+  expect((await list(page, 'awards')).map((a) => a.id)).toEqual([award.id]);
+
+  await row('Reconciled 40 ULOs').getByRole('button', { name: 'Restore' }).click();
+  await expect(row('Reconciled 40 ULOs').getByRole('alert')).toContainText('An identical live entry already exists');
+  await expect(row('Reconciled 40 ULOs').getByRole('button', { name: 'Restore' })).toBeEnabled();
+  expect(await axe(page), 'the review with a refused restore').toEqual([]);
 });
 
 test('a Marine exports the categories they choose, and downloads one record from its page', async ({ page }) => {
