@@ -1507,3 +1507,10 @@ test('050 adds a MARADMIN’s text and what cancelled it, and removes the cancel
     db.close();
   } finally { cleanup(); }
 });
+
+test('the migration plan has a row for every migration from 035 on, under its own name', () => {
+  // 001 to 034 are grouped there and point at the code.
+  const plan = readFileSync(new URL('../../docs/engineering/MIGRATION_PLAN.md', import.meta.url), 'utf8');
+  const missing = BUILD_MIGRATIONS.filter((m) => m.id >= 35 && !plan.includes(`\n| ${String(m.id).padStart(3, '0')} | \`${m.name}\` | `)).map((m) => m.name);
+  assert.deepEqual(missing, []);
+});
