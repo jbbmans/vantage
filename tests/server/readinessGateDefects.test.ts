@@ -481,16 +481,21 @@ test('an archive is taken only by a fresh instance: one account, one Unit Instan
     for (const [what, prepare] of [
       ['a training on file', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/records/trainings', { token, body: { title: 'Annual training', date: day(-5) } })).status, 201); }],
       ['a second Unit Instance', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/platform/orgs', { token, body: { name: 'Example Command G-1', code: 'G1' } })).status, 201); }],
+      ['a document in the queue', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/work/items', { token, body: { unit_id: 'G8', title: 'Unmatched disbursement', reference: 'SYN-FRESH-1' } })).status, 201); }],
+      ['a report draft', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/studio/reports', { token, body: { title: 'Quarterly input', period_start: day(-30), period_end: day(-1) } })).status, 201); }],
     ] as const) {
       const busy = await startApp();
       try {
         const busyOp = await busy.setupOperator();
         await prepare(busy, busyOp.token);
         const before = (busy.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n;
+        const work = () => ['work_items', 'work_events', 'report_drafts'].map((table) => (busy.ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n);
+        const held = work();
         const res = await busy.call('POST', '/api/platform/import', { token: busyOp.token, body: archive });
         assert.equal(res.status, 400, `${what}: ${res.text.slice(0, 200)}`);
         assert.match(String(res.body.error), /fresh instance/, what);
         assert.ok((busy.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n >= before, `${what}: its trail is kept`);
+        assert.deepEqual(work(), held, `${what}: its queue, case history and drafts are kept`);
       } finally { await busy.close(); }
     }
   } finally { await source.close(); }
