@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { track } from '@/lib/telemetry';
 import { DEFAULT_QUERY, WINDOW_OVERSCAN, type Query } from './workbench/queue';
 import { useQueueQuery, useQueueRows } from './workbench/useQueue';
-import { QueueFilters, QueueToolbar, SelectionBar, WhoseWork } from './workbench/QueueControls';
+import { QueueFilters, QueueToolbar, SelectionBar, SelectionCount, WhoseWork } from './workbench/QueueControls';
 import { QueueCards } from './workbench/QueueCards';
 import { QueryFailure } from '@/components/QueryFailure';
 import { QueuePager } from './workbench/QueuePager';
@@ -118,6 +118,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
 
       {showFilters && <QueueFilters query={query} setQuery={setQuery} identity={identity} setSearch={setSearch} setActiveViewId={setActiveViewId} />}
 
+      <SelectionCount count={selected.size} />
       {!stale && !list.isError && selected.size > 0 && (
         <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection} canAssign={canAssign} assign={assign}
           setSelected={setSelected} onDelete={rows.some((row) => selected.has(row.id) && canDelete(row)) ? () => removeMany([...selected]) : undefined} />

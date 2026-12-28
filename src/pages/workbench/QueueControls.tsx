@@ -76,6 +76,14 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
   );
 }
 
+/**
+ * How many rows are ticked, for a screen reader. Always on the page and empty while none is: a live region that arrives
+ * with its words already in it, as the bar does, is not reliably read out.
+ */
+export function SelectionCount({ count }: { count: number }) {
+  return <p role="status" aria-live="polite" className="sr-only">{count === 0 ? '' : count === 1 ? 'One row is selected.' : `${count} rows are selected.`}</p>;
+}
+
 export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete, canAssign, assign }:
   Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected' | 'canAssign' | 'assign'> & { onDelete?: () => void }) {
   const chosen = rows.filter((row) => selected.has(row.id));

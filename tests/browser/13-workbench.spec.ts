@@ -254,6 +254,22 @@ async function openToClaim(page: Page, count: number) {
   return references;
 }
 
+test('ticking rows says how many are selected in a region a screen reader is already listening to', async ({ page }) => {
+  await openToClaim(page, 2);
+  // A live region put on the page with its words already in it is not reliably read, so only those there before count.
+  await page.evaluate(() => { for (const el of document.querySelectorAll('main [aria-live="polite"]')) el.setAttribute('data-was-here', ''); });
+  const spoken = page.locator('main [data-was-here]').filter({ hasText: /rows? (is|are) selected/ });
+  await expect(spoken).toHaveCount(0);
+  const boxes = page.getByRole('checkbox', { name: /^Select / });
+  await boxes.first().check();
+  await expect(spoken).toHaveText('One row is selected.');
+  await boxes.last().check();
+  await expect(spoken).toHaveText('2 rows are selected.');
+  await boxes.last().uncheck();
+  await boxes.first().uncheck();
+  await expect(spoken).toHaveCount(0);
+});
+
 test('a row that leaves “Open to claim” hands focus to the next one, so the keys go on working', async ({ page }) => {
   const claims: string[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/work\/items\/[^/]+\/claim$/.test(new URL(r.url()).pathname)) claims.push(r.url()); });
