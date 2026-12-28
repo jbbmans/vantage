@@ -307,6 +307,19 @@ test('the manual separates a resolved request from a closed one, and says what a
   assert.doesNotMatch(`${search.problem} ${search.fix}`, /Nothing matches/);
 });
 
+test('the manual says which notices have Mark read, and that a request you can no longer answer is still open', () => {
+  const page = screenFile('pages/Notifications.tsx');
+  const w = workflowOf('work-notices');
+  assert.match(page, /\{!to && unread && \(\s*<Button [^\n]*>Mark read<\/Button>/);
+  const marking = w.steps.find((s) => boldIn(s.text).includes('Mark read'))!.text;
+  assert.match(marking, /Opening a notice marks it read\. One with nothing to open has \*\*Mark read\*\*/);
+  // The message shows only on an open request, and says who can withdraw it.
+  assert.match(page, /\{open && !r\.can_answer && \(/);
+  const stuck = w.troubleshooting.find((t) => t.problem === 'A request says you can no longer answer it.')!.fix;
+  assert.match(stuck, /still open/);
+  assert.match(stuck, /Ask whoever sent it to withdraw it/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

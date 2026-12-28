@@ -45,13 +45,13 @@ export const NOTIFICATIONS: ManualChapter = {
           steps: [
             { text: 'Select the bell in the top bar, then **See all**.' },
             { text: 'Under **Notices**, choose **All** or **Unread**, and a group to narrow the list. Open a notice to go to what it is about.' },
-            { text: 'Select **Mark read** on a notice you have dealt with, or **Mark all read**.' },
+            { text: 'Opening a notice marks it read. One with nothing to open has **Mark read** instead. **Mark all read** clears every notice, or every one in the group you chose.' },
             { text: 'Select **Asked of you / You asked**. Answer each question or review request waiting on you on the record itself; the ones you sent stay listed until they are answered.' },
           ],
           result: 'Each notice is read or dealt with, and each request is answered on its record.',
           mistakes: ['Marking a request read without answering it. A request stays under Asked of you until you answer it on the record.'],
           troubleshooting: [
-            { problem: 'A request says you can no longer answer it.', fix: 'Whoever asked withdrew it, or it closed. Nothing more is needed from you.' },
+            { problem: 'A request says you can no longer answer it.', fix: 'It is still open, but you cannot answer it now, usually because the record’s Marine left the unit and it takes no more comments. Ask whoever sent it to withdraw it.' },
             { problem: 'The page says you are caught up.', fix: 'Nothing is unread. Choose **All** to see the notices you have read.' },
           ],
           permissions: 'Everyone.',
