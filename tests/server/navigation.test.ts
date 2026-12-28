@@ -145,11 +145,13 @@ test('the architecture guide’s sentence about the menu names every group in or
   assert.equal(sentence[1], GROUPS.find((g) => g.foot)!.label);
 });
 
-test('a place the product documents send a reader to is in the menu under that group', () => {
-  for (const path of ['docs/product/USERS.md', 'docs/product/OPERATING_MODEL.md']) {
+test('a place the README and the product documents send a reader to is in the menu under that group', () => {
+  for (const path of ['README.md', 'docs/product/USERS.md', 'docs/product/OPERATING_MODEL.md']) {
     const places = [...prose(path).matchAll(/((?:[A-Z][a-z]+(?: & )?)+) → ([A-Z][a-z]+)/g)];
     assert.ok(places.length, path);
     for (const [place, group, page] of places) {
+      // Settings is one page, so what follows its arrow is a section of it and not a page of the menu.
+      if (FOOTER.some((p) => p.label === group)) continue;
       assert.ok(GROUPS.find((g) => g.label === group)?.pages.some((p) => p.label.startsWith(page)), `${path}: ${place}`);
     }
   }
