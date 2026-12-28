@@ -147,3 +147,34 @@ test('with VANTAGE_CLOSE_WITHOUT_PROOF, procedure work closes without its outcom
     assert.equal(closed.body.stage, 'resolved');
   } finally { await easy.close(); }
 });
+
+test('deleted work a person can restore is listed however much others have deleted since', async () => {
+  const other = await app.register('outsider');
+  const others = (await app.login('outsider')).body.token as string;
+  const listedDeleted = async (token: string) => {
+    const res = await get(token, '/api/work/deleted');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return (res.body.items as Array<{ id: string }>).map((d) => d.id);
+  };
+  const theirs = await makeCase('DEL-7');
+  const own = (await post(avery.token, '/api/work/items', { unit_id: 'G8', visibility: 'private', title: 'Synthetic delete check DEL-8', reference: 'DEL-8' })).body.id as string;
+  assert.deepEqual((await post(op.token, '/api/work/items/delete', { ids: [theirs] })).body.deleted, [theirs]);
+  assert.deepEqual((await post(avery.token, '/api/work/items/delete', { ids: [own] })).body.deleted, [own]);
+
+  // A queue of 1,000 cleared a minute later: one person's private work first, then a unit's shared work.
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const cleared = (prefix: string, ownerId: string, visibility: string, unitId: string | null) => {
+    const add = app.ctx.db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, title, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'x', 'Synthetic cleared row', ?, ?, ?)`);
+    app.ctx.db.transaction(() => { for (let i = 0; i < 1000; i++) add.run(`${prefix}-${i}`, unitId, ownerId, visibility, `${prefix}-${i}`, later, later, later); })();
+  };
+  cleared('elsewhere', other.id, 'private', null);
+  const leader = await listedDeleted(op.token);
+  assert.ok(leader.includes(theirs), 'another person clearing a queue does not hide the document the leader deleted');
+  assert.ok(!leader.some((id) => id.startsWith('elsewhere-')), 'and none of theirs is shown');
+  // Someone in no unit still gets their own list, up to its cap.
+  assert.equal((await listedDeleted(others)).length, 500);
+
+  // The unit's own shared work, which this Marine may not restore, does not hide theirs either.
+  cleared('shared', op.id, 'unit', 'G8');
+  assert.deepEqual((await listedDeleted(avery.token)).filter((id) => id === own || id.startsWith('shared-')), [own]);
+});

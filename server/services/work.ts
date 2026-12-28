@@ -783,9 +783,16 @@ export function restoreItems(ctx: AppContext, user: SessionUser, scope: Scope, i
   return result;
 }
 
-/** The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. */
+/**
+ * The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. The query already narrows to
+ * the reader's own work and the units they may restore in: a limit over everybody's deletions would let a queue cleared
+ * elsewhere hide theirs. The filter after it still decides each row.
+ */
 export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWorkEntry[] {
-  const rows = ctx.db.prepare('SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT 1000').all(undoCutoff()) as WorkItemRow[];
+  const units = scope.unitIds.filter((id) => can(scope, PERMISSIONS.REASSIGN_WORK, id) || can(scope, PERMISSIONS.MANAGE_RECORDS, id));
+  const shared = units.length ? ` OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))` : '';
+  const rows = ctx.db.prepare(`SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND (owner_id = ? OR claimed_by = ?${shared}) ORDER BY deleted_at DESC LIMIT 1000`)
+    .all(undoCutoff(), user.id, user.id, ...units) as WorkItemRow[];
   return rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r)).slice(0, 500).map((r) => ({
     id: r.id, reference: r.reference, natural_key: r.natural_key, title: r.title, amount: r.amount, unit_id: r.unit_id, deleted_at: r.deleted_at!,
     restorable_until: new Date(Date.parse(r.deleted_at!) + DELETE_UNDO_DAYS * 86_400_000).toISOString(),
