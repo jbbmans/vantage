@@ -190,7 +190,7 @@
   /* A reading or form page: narrower content, on the same left edge as every other page. */
   .page-narrow > * { max-width: 64rem; }
 
-  .page-title { @apply font-sans text-[28px] font-bold leading-[1.15] text-ink sm:text-[30px] lg:text-[32px]; letter-spacing: -0.022em; }
+  .page-title { @apply font-sans text-[1.75rem] font-bold leading-[1.15] text-ink sm:text-[1.875rem] lg:text-[2rem]; letter-spacing: -0.022em; }
 
   /* THE PAGE HEADER. A page's title on the page itself, as in a notebook: a quiet eyebrow, the title in the sans at its
      boldest, a line of context, and the page's own actions beside them. It has no ground of its own. */
@@ -206,7 +206,7 @@
   .tab-bar[data-more-left][data-more-right] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
   .page-lede { @apply mt-2 max-w-[46rem] text-md leading-relaxed text-ink-2; }
 
-  .stat-value { @apply fig text-[32px] leading-none text-ink; font-weight: 600; letter-spacing: -0.03em; }
+  .stat-value { @apply fig text-[2rem] leading-none text-ink; font-weight: 600; letter-spacing: -0.03em; }
 
   .nav-item {
     @apply relative flex items-center gap-2.5 rounded-md px-2.5 py-[6px] text-md font-medium text-rail-ink;
@@ -270,8 +270,8 @@
   .hairline-grid > :focus-visible { outline-offset: -2px; }
 
   /* DOCUMENT surfaces: set for long reading, with the page's own face. */
-  .doc-body { @apply font-sans text-[15px] leading-[1.75] text-ink; }
-  .doc-title { @apply font-sans text-[32px] font-bold leading-[1.15] text-ink sm:text-[40px]; letter-spacing: -0.022em; }
+  .doc-body { @apply font-sans text-[0.9375rem] leading-[1.75] text-ink; }
+  .doc-title { @apply font-sans text-[2rem] font-bold leading-[1.15] text-ink sm:text-[2.5rem]; letter-spacing: -0.022em; }
 
   /* A citation to the reference a piece of guidance came from. */
   .cite { @apply inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-2xs text-ink-3; letter-spacing: 0; }
@@ -340,7 +340,7 @@ html.has-tabbar { scroll-padding-bottom: calc(var(--tabbar, 0px) + 12px); }
 }
 .tabbar-item {
   position: relative; display: flex; height: 4rem; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  border-radius: 6px; font-size: 11px; font-weight: 500; color: rgb(var(--ink-2)); -webkit-tap-highlight-color: transparent;
+  border-radius: 6px; font-size: 0.6875rem; font-weight: 500; color: rgb(var(--ink-2)); -webkit-tap-highlight-color: transparent;
 }
 .tabbar-item svg { width: 21px; height: 21px; opacity: .8; transition: transform var(--dur-base) var(--ease-spring); }
 .tabbar-item.is-active { color: rgb(var(--ink)); font-weight: 600; }
@@ -376,7 +376,7 @@ body:has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='op
 .tick-area { display: flex; min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; cursor: pointer; }
 
 @media (max-width: 639px) {
-  input, select, textarea, button[role='combobox'] { font-size: 16px; }
+  input, select, textarea, button[role='combobox'] { font-size: max(16px, 1rem); }
   [data-radix-popper-content-wrapper] { max-width: calc(100vw - 1rem) !important; }
 }
 @media (pointer: coarse) {
@@ -607,6 +607,8 @@ html.has-tutorial { --tutorial-lift: calc(var(--tutorial, 0px) + 1rem); scroll-p
   /* On paper a page's title sits over a rule. */
   .masthead, .app-main .masthead { margin: 0 0 1rem !important; padding: 0 0 .5rem !important; border-bottom: 1pt solid #999; }
   .no-print { display: none !important; }
+  /* Text size is a setting for the screen: on paper the root is what it is at Standard, so a page takes the same sheets. */
+  html[data-text-size='large'] { font-size: 100%; }
   body { background: #fff; font-size: 10.5pt; }
   .card { box-shadow: none !important; border-top: 1pt solid #999 !important; border-radius: 0 !important; break-inside: avoid; }
   @page { margin: 16mm 14mm; }

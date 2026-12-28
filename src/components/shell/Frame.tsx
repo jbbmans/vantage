@@ -22,8 +22,8 @@ export function TopBar({ account, place, online, pending, openDrawer, setQueueOp
     <header className="no-print sticky top-0 z-30 flex h-[60px] items-center gap-3 border-b border-line bg-frame px-3 sm:px-5 lg:px-8">
       <button type="button" className="rounded-md p-1.5 text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden" onClick={openDrawer} aria-label="Open menu" aria-haspopup="dialog" data-drawer-opener="menu"><MenuIcon className="h-5 w-5" /></button>
       <p className="flex min-w-0 items-baseline gap-2">
-        {place.group && <><span className="hidden shrink-0 text-[15px] text-ink-3 sm:inline">{place.group}</span><span className="hidden shrink-0 text-ink-3 sm:inline" aria-hidden>/</span></>}
-        <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{place.title}</span>
+        {place.group && <><span className="hidden shrink-0 text-[0.9375rem] text-ink-3 sm:inline">{place.group}</span><span className="hidden shrink-0 text-ink-3 sm:inline" aria-hidden>/</span></>}
+        <span className="truncate text-[0.9375rem] font-semibold tracking-[-0.01em] text-ink">{place.title}</span>
         {!place.group && place.detail && <><span className="hidden shrink-0 text-ink-3 sm:inline" aria-hidden>/</span><span className="hidden truncate text-sm text-ink-3 sm:inline">{place.detail}</span></>}
       </p>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">

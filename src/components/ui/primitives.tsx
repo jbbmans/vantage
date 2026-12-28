@@ -189,7 +189,7 @@ export function Panel({ title, subtitle, action, children, className, bodyClassN
         // pushes the page wider than a phone (WCAG 1.4.10). The title keeps at least 8rem beside them before that happens.
         <header className="panel-head flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5">
           <div className="min-w-0 flex-1 basis-32">
-            {title && <h2 className="truncate text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>}
+            {title && <h2 className="truncate text-[1rem] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{subtitle}</p>}
           </div>
           {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div>}

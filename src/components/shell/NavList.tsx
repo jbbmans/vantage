@@ -15,7 +15,7 @@ export function NavList({ mobile, collapsed, groups, footer, keysOn, counts, act
     return n ? <span className="ml-auto text-xs font-medium tabular-nums text-ink-2">{n}</span> : null;
   };
   const hint = (page: NavPage | NavGroup, wide: boolean, mobile: boolean) => (wide && !mobile && keysOn && page.key
-    ? <span className="ml-auto hidden font-mono text-[10px] text-ink-3 group-hover:inline" aria-hidden>G {page.key.toUpperCase()}</span> : null);
+    ? <span className="ml-auto hidden font-mono text-[0.625rem] text-ink-3 group-hover:inline" aria-hidden>G {page.key.toUpperCase()}</span> : null);
   const topItem = (page: NavPage, wide: boolean, mobile: boolean) => (
     <Tooltip key={page.to} content={!wide ? page.label : null} side="right">
       <Link to={page.to} className={cn('nav-item group', !wide && 'justify-center px-0')} aria-current={isCurrent(page) ? 'page' : undefined}>

@@ -43,7 +43,7 @@ export function QueueTable({
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onKeyDown={onRowsKey}
         // As tall as the window allows once the page is scrolled to it, so a short laptop screen shows every row it has room for.
         className="max-h-[max(60vh,calc(100dvh-10rem))] overflow-auto [scroll-padding-top:2.5rem]">
-        <table className={cn('w-full min-w-[1040px] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
+        <table className={cn('w-full min-w-[65rem] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
           <caption className="sr-only">Work queue</caption>
           <thead ref={head} className="sticky top-0 z-10 bg-surface-2">
             <tr aria-rowindex={1}>
@@ -97,7 +97,7 @@ export function QueueTable({
                   </td>
                   <td className="px-3 text-ink" title={row.diagnosis ? `${row.title}\n${row.diagnosis.headline}` : row.title}>
                     {/* Two lines, not one: rows of the same report differ at the end of the title, which a single line cut off. */}
-                    <span className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'text-[13px] leading-snug')}>
+                    <span className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'text-[0.8125rem] leading-snug')}>
                       {row.procedure_key && PROCEDURES[row.procedure_key] && <Badge tone="accent" className="mr-2">{PROCEDURES[row.procedure_key].short}</Badge>}
                       {/* The case diagnoser's reading of a case no procedure is applied to yet (ADR-0022): a lead, not a label. */}
                       {!row.procedure_key && row.diagnosis?.issue && <Badge className="mr-2" title={row.diagnosis.headline}>Reads as {row.diagnosis.issue}</Badge>}

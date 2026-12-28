@@ -31,9 +31,9 @@ export default function ForcePasswordChange() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-3"><Mark size={40} /><div><p className="text-[17px] font-bold leading-tight tracking-[-0.015em]" style={{ color: 'rgb(var(--logo-ink))' }}>Vantage</p><p className="text-2xs text-ink-3">{identity ? `${identity.user.first_name} ${identity.user.last_name}` : ''}</p></div></div>
+        <div className="mb-6 flex items-center gap-3"><Mark size={40} /><div><p className="text-[1.0625rem] font-bold leading-tight tracking-[-0.015em]" style={{ color: 'rgb(var(--logo-ink))' }}>Vantage</p><p className="text-2xs text-ink-3">{identity ? `${identity.user.first_name} ${identity.user.last_name}` : ''}</p></div></div>
         <div className="card p-6 shadow-pop sm:p-8">
-          <h1 className="display text-[28px] font-medium leading-tight text-ink">Choose your own password</h1>
+          <h1 className="display text-[1.75rem] font-medium leading-tight text-ink">Choose your own password</h1>
           <p className="mt-1.5 text-sm text-ink-3">You signed in with a temporary password issued by a leader. Vantage stays locked until you replace it.</p>
           {error && <p role="alert" className="mt-4 rounded-md border border-bad/40 bg-bad/5 px-3 py-2 text-sm text-bad">{error}</p>}
           <form className="mt-5 space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>

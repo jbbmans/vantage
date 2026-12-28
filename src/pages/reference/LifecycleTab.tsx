@@ -111,7 +111,7 @@ function TrueBalance() {
       <label className="mt-3 flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={posted} onChange={(e) => setPosted(e.target.checked)} />It has since posted</label>
       <div className="mt-4 flex items-baseline justify-between rounded-xl bg-surface-2/70 px-4 py-3 ring-1 ring-inset ring-line">
         <span className="text-sm text-ink-2">Adjusted view</span>
-        <span className="stat-value text-[26px]">{r ? formatCents(r.adjustedCents) : NO_VALUE}</span>
+        <span className="stat-value text-[1.625rem]">{r ? formatCents(r.adjustedCents) : NO_VALUE}</span>
       </div>
       {r?.ignored[0] && <p className="mt-2 text-xs text-ink-3">{r.ignored[0].reason}</p>}
       <p className="mt-3 text-xs leading-relaxed text-ink-3">Use non-overlapping balances: never subtract commitment, obligation, delivery and payment as four separate purchases of the same item.</p>

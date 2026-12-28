@@ -18,7 +18,7 @@ export function Figures({ items, className }: { items: Figure[]; className?: str
             {f.to ? <Link to={f.to} className="underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink-3">{f.label}</Link> : f.label}
           </dt>
           <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className={cn('fig text-[26px] font-semibold leading-none text-ink', f.tone === 'warn' && 'text-warn')}>{f.value}</span>
+            <span className={cn('fig text-[1.625rem] font-semibold leading-none text-ink', f.tone === 'warn' && 'text-warn')}>{f.value}</span>
             {f.hint && <span className="text-sm text-ink-3">{f.hint}</span>}
           </dd>
         </div>

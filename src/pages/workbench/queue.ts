@@ -20,6 +20,8 @@ export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 
  * The grid's columns. Their fixed widths, the checkbox and the actions come to 844px, so the whole row, its buttons
  * included, fits beside the menu on a 1366px laptop screen with the rest left to the title. The document column holds a
  * fifteen-character standard document number whole; anything longer wraps to a second line rather than being cut.
+ * With Text size: Large the columns and the least width of the row (65rem) grow together, so the title keeps its room and
+ * the list scrolls sideways where the screen is too narrow for all of it.
  */
 export const COLUMNS = [
   { key: 'reference', label: 'Document', width: 'w-[9.25rem]' },
@@ -30,6 +32,7 @@ export const COLUMNS = [
   { key: 'claimed', label: 'Held by', width: 'w-[9.5rem]' },
 ];
 
+/** A row, in pixels at either text size: two lines of a title take 36 of them at Standard and 41 at Large. */
 export const ROW_HEIGHT = 52;
 /** A compact row: one line of title, about half again as many rows on a laptop screen. */
 export const COMPACT_ROW_HEIGHT = 36;

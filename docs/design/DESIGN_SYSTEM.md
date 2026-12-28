@@ -92,8 +92,9 @@ are small and in sentence case, never tracked capitals. JetBrains Mono appears o
 
 Sizes (ADR-0066): body text is 14px (`text-base`), the text of a row or a form 13px (`text-sm`), a caption 12px
 (`text-xs`), and the smallest tag 11px (`text-2xs`); nothing in the application is set smaller. A panel's title is 16px,
-a page's title 28–32px. The public page keeps its own sizes, and inputs on a phone stay at 16px so the browser does not
-zoom into them.
+a page's title 28–32px. The public page keeps its own sizes, and inputs on a phone are never under 16px, so the browser
+does not zoom into them. These are the sizes at Text size: Standard. They are written in rem, never px, so that Large
+(ADR-0078) raises every one of them by an eighth; paper prints at Standard whatever its reader chose.
 
 ## Shape and motion
 

@@ -75,7 +75,7 @@ const HEALTH: Record<HealthStatus, [string, Tone]> = { ok: ['Healthy', 'good'], 
 function HealthStrip({ health }: { health: PlatformOverview['health'] }) {
   const [label, tone] = HEALTH[health.status];
   return (
-    <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-ink-3" aria-hidden />Health <Badge tone={tone}>{label}</Badge></span>} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
+    <Panel title={<span className="flex flex-wrap items-center gap-2"><HeartPulse className="h-4 w-4 text-ink-3" aria-hidden />Health <Badge tone={tone}>{label}</Badge></span>} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
       {!health.attention.length ? <p className="text-sm text-ink-2">Every check passes.</p> : (
         <ul className="space-y-1 text-sm">{health.attention.map((c) => <li key={c.id}><Badge tone={c.status === 'fail' ? 'bad' : 'warn'}>{c.label}</Badge> <span className="text-ink-2">{c.summary}</span></li>)}</ul>
       )}

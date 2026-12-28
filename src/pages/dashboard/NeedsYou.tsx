@@ -59,7 +59,7 @@ export function NeedsYou({ list, loading, failed, capped, cut, onRetry }: { list
       <header className="panel-head flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5">
         <div className="min-w-0 flex-1 basis-32">
           <div className="flex items-baseline gap-2">
-            <h2 id="needs-you" className="text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">Needs you</h2>
+            <h2 id="needs-you" className="text-[0.9375rem] font-semibold leading-snug tracking-[-0.01em] text-ink">Needs you</h2>
             {!loading && list.needs.length > 0 && <span className="fig text-xs text-ink-3">{formatNumber(list.needs.length)}{capped ? ' or more' : ''}</span>}
           </div>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-3">In the order to take it: what is overdue, what you are asked, what is due soon, what you hold, then what you started. Check a task off with its circle, or open a row to work it.</p>

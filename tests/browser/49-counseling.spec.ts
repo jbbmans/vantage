@@ -311,6 +311,35 @@ test('a counselor keeps the signed worksheet with a final counseling, and its Ma
   await lead.context.close();
 });
 
+test('a worksheet prints the same whether its reader set Text size to Standard or Large', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const words = 'Traced every open obligation to its source document and closed the ones past due. ';
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary: words.repeat(5), strengths: words.repeat(4), improvements: words.repeat(4), goals_set: words.repeat(4), date: '2026-11-01', type: 'monthly', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const link = `/career/counseling/${(await made.json()).id}/print`;
+  const printed = async (textSize: 'standard' | 'large') => {
+    const saved = await page.request.put('/api/me/prefs', { headers: H, data: { textSize } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    await page.goto(link);
+    await expect(page.getByRole('heading', { level: 1, name: 'COUNSELING WORKSHEET' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-text-size'))).toBe(textSize === 'large' ? 'large' : null);
+    await page.emulateMedia({ media: 'print' });
+    const paper = await page.evaluate(() => ({
+      root: getComputedStyle(document.documentElement).fontSize,
+      words: getComputedStyle(document.querySelector('.cw-narrative')!).fontSize,
+      height: document.querySelector('.report-print')!.getBoundingClientRect().height,
+    }));
+    await page.emulateMedia({ media: 'screen' });
+    return paper;
+  };
+  const standard = await printed('standard');
+  expect(standard.root).toBe('16px');
+  expect(await printed('large'), 'the form takes the same paper').toEqual(standard);
+  await lead.context.close();
+});
+
 test('a counseling still in draft is no such record to its Marine, and their own notes keep no workflow', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);

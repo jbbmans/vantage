@@ -50,18 +50,19 @@ export default {
       },
       // Body text is 14px (ADR-0066): read at arm's length on a desk monitor and on a phone, a step up from the 13px the
       // application began with. Each smaller step is a pixel under the one above; a caption never goes below 12px, so
-      // the smallest step is the size of xs, set apart by its spacing.
+      // the smallest step is the size of xs, set apart by its spacing. In rem, a pixel being 1/16 of one, so that Text size:
+      // Large, which raises the root (ADR-0078), makes the letters larger and not only the space around them.
       fontSize: {
-        '2xs': ['12px', { lineHeight: '16px', letterSpacing: '0.01em' }],
-        xs: ['12px', { lineHeight: '17px' }],
-        sm: ['13px', { lineHeight: '19px' }],
-        base: ['14px', { lineHeight: '21px' }],
-        md: ['15px', { lineHeight: '23px' }],
-        lg: ['17px', { lineHeight: '25px' }],
-        xl: ['20px', { lineHeight: '26px', letterSpacing: '-0.015em' }],
-        '2xl': ['25px', { lineHeight: '31px', letterSpacing: '-0.022em' }],
-        '3xl': ['34px', { lineHeight: '38px', letterSpacing: '-0.028em' }],
-        '4xl': ['43px', { lineHeight: '46px', letterSpacing: '-0.033em' }],
+        '2xs': ['0.75rem', { lineHeight: '1rem', letterSpacing: '0.01em' }],
+        xs: ['0.75rem', { lineHeight: '1.0625rem' }],
+        sm: ['0.8125rem', { lineHeight: '1.1875rem' }],
+        base: ['0.875rem', { lineHeight: '1.3125rem' }],
+        md: ['0.9375rem', { lineHeight: '1.4375rem' }],
+        lg: ['1.0625rem', { lineHeight: '1.5625rem' }],
+        xl: ['1.25rem', { lineHeight: '1.625rem', letterSpacing: '-0.015em' }],
+        '2xl': ['1.5625rem', { lineHeight: '1.9375rem', letterSpacing: '-0.022em' }],
+        '3xl': ['2.125rem', { lineHeight: '2.375rem', letterSpacing: '-0.028em' }],
+        '4xl': ['2.6875rem', { lineHeight: '2.875rem', letterSpacing: '-0.033em' }],
       },
       // Soft, as on a page in a notebook: a card is 10px, a control 6px, a chip 4px. Pills (full) stay for dots and avatars.
       borderRadius: { DEFAULT: '6px', none: '0px', sm: '4px', md: '6px', lg: '8px', xl: '10px', '2xl': '12px', '3xl': '14px', full: '9999px' },

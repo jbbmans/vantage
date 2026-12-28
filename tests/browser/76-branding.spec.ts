@@ -175,6 +175,77 @@ test('Appearance names whose choice each of palette, density and text size follo
   }
 });
 
+test('Large makes the text itself larger, in the app, the queue’s rows and the phone’s tab bar, and nothing scrolls sideways', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const held = (await (await page.request.get('/api/me/prefs')).json()).textSize ?? null;
+  const choose = async (textSize: string | null) => {
+    const res = await page.request.put('/api/me/prefs', { headers: H, data: { textSize } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const reference = unique('SIZE-');
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic size check with a title long enough to need a second line in the column it stands in, and a third', reference, due_date: '1999-01-01' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const size = (selector: string) => page.locator(selector).first().evaluate((el) => { const c = getComputedStyle(el); return [parseFloat(c.fontSize), parseFloat(c.lineHeight)]; });
+  /** The font size and line height of what a person reads, on the page of the person's own look. */
+  const measure = async () => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/work/queue');
+    await page.getByLabel('Search the queue').fill(reference);
+    await expect(page.locator('main [data-queue-row]')).toHaveCount(1);
+    const row = page.locator('main [data-queue-row]');
+    const queue = {
+      body: await size('body'), title: await size('h1'), tag: await size('main .chip'), rowTitle: await size('main [data-queue-row] .line-clamp-2.leading-snug'),
+      field: await size('main input[type="text"], main input[type="search"], main .field'),
+    };
+    // The rows are drawn a window at a time, each taken to be as tall as the next: what is in one must not stretch it.
+    expect(Math.floor((await row.boundingBox())!.height), 'a row keeps the height the list counts on').toBe(52);
+    const lines = await row.locator('.line-clamp-2.leading-snug').evaluate((el) => ({ lines: el.clientHeight / parseFloat(getComputedStyle(el).lineHeight), width: el.clientWidth / parseFloat(getComputedStyle(el).fontSize) }));
+    expect(lines.lines, 'the title keeps both its lines').toBeCloseTo(2, 1);
+    await page.getByLabel(/^Compact rows/).check();
+    await expect.poll(async () => Math.floor((await row.boundingBox())?.height ?? 0), { message: 'and so does a compact row' }).toBe(36);
+    await page.getByLabel(/^Compact rows/).uncheck();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const path of ['/', '/work/queue', '/settings?tab=appearance']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path}: no sideways scroll at ${width}px`).toBeLessThanOrEqual(1);
+        if (!path.startsWith('/settings')) continue;
+        for (const name of ['Theme', 'Density', 'Text size']) {
+          const choices = page.getByRole('tablist', { name, exact: true });
+          await choices.getByRole('tab').last().focus();
+          const edge = await choices.evaluate((el) => el.getBoundingClientRect().right - el.closest('.card')!.getBoundingClientRect().right);
+          expect(edge, `${name} stays in its panel at ${width}px, and scrolls there`).toBeLessThan(0);
+        }
+      }
+    }
+    const tab = page.locator('.tabbar-item');
+    expect(await tab.evaluateAll((items) => items.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), 'every tab’s label fits at 320px').toEqual([]);
+    // A field on a phone is at least 16px, so the browser does not zoom into it.
+    return { ...queue, titleWidth: lines.width, tab: await size('.tabbar-item'), phoneField: (await size('select, input.field, button[role="combobox"]'))[0] };
+  };
+  try {
+    await choose('standard');
+    const standard = await measure();
+    expect(standard.body).toEqual([14, 21]);
+    expect(standard.tag).toEqual([12, 17]);
+    expect(standard.phoneField).toBe(16);
+    await choose('large');
+    const large = await measure();
+    expect(await root(page, 'data-text-size')).toBe('large');
+    expect(large.body, 'body text').toEqual([15.75, 23.625]);
+    expect(large.tag, 'a tag').toEqual([13.5, 19.125]);
+    for (const part of ['title', 'rowTitle', 'field', 'tab'] as const) expect(large[part][0] / standard[part][0], part).toBeCloseTo(1.125, 3);
+    expect(large.phoneField).toBe(18);
+    // The title's column grows with its letters: it holds about as many of them, give or take one.
+    expect(large.titleWidth).toBeGreaterThan(standard.titleWidth * 0.9);
+  } finally {
+    await choose(held);
+  }
+});
+
 test('both consoles open in the Unit Instance’s palette, density and text size, in light and dark, until the person chooses their own', async ({ page, browser }) => {
   test.setTimeout(180_000);
   await loginAs(page, OPERATOR.username);
