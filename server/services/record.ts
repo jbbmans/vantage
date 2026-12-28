@@ -258,7 +258,7 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
     const canOpen = item ? readable(scope, user, item) : false;
     return {
       id,
-      item: item ? { id, title: item.title, reference: item.reference, stage: stageOf(item), open: canOpen, procedure_key: item.procedure_key || null } : { id, title: 'Removed work item', reference: null, stage: 'not_applicable' as Stage, open: false, procedure_key: null },
+      item: item ? { id, title: item.title, reference: documentNumber(item), stage: stageOf(item), open: canOpen, procedure_key: item.procedure_key || null } : { id, title: 'Removed work item', reference: null, stage: 'not_applicable' as Stage, open: false, procedure_key: null },
       research: list.filter((e) => RESEARCH_KINDS.includes(e.kind as never)).length,
       submitted: list.filter((e) => e.kind === 'action_submitted').length,
       verified: verified.get(id) ?? 0,

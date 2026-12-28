@@ -189,11 +189,11 @@ function Contributions({ params }: { params: { from: string; to: string } }) {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2">
-                  {row.item.open ? <Link to={`/work/items/${row.item.id}`} className="fig font-semibold text-ink hover:underline">{row.item.reference || 'Work item'}</Link> : <span className="fig font-semibold text-ink">{row.item.reference || 'Work item'}</span>}
+                  {row.item.open ? <Link to={`/work/items/${row.item.id}`} className="fig font-semibold text-ink hover:underline">{row.item.reference || row.item.title}</Link> : <span className="fig font-semibold text-ink">{row.item.reference || row.item.title}</span>}
                   <StageBadge stage={row.item.stage} />
                   {row.resolved && <Badge tone="good">You resolved it</Badge>}
                 </p>
-                <p className="mt-0.5 truncate text-sm text-ink-2">{row.item.title}</p>
+                {row.item.reference && <p className="mt-0.5 truncate text-sm text-ink-2">{row.item.title}</p>}
               </div>
               <p className="text-xs text-ink-3">last {timeAgo(row.last_at)}</p>
             </div>

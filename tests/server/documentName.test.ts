@@ -57,3 +57,25 @@ test('search, a thread’s linked work, a drafted entry and the audit trail neve
     assert.deepEqual(new Map(trail.map((t) => [t.entity_id, t.detail])), new Map([[bare, null], [numbered, 'SYN-NAME-4']]));
   } finally { await app.close(); }
 });
+
+test('your record lists a document you worked by its number, which may be the key of its row, and one without by its title alone', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await app.call(method, path, { token: op.token, body });
+      assert.ok(res.status < 300, `${path}: ${JSON.stringify(res.body)}`);
+      return res.body;
+    };
+    const ids: string[] = [];
+    for (const extra of [{}, { reference: 'SYN-NAME-5' }, {}]) {
+      const { id } = await call('POST', '/api/work/items', { unit_id: 'G8', title: 'Synthetic name check', ...extra });
+      await call('POST', `/api/work/items/${id}/entries`, { kind: 'note', text: 'Checked the synthetic award.' });
+      ids.push(id);
+    }
+    // As an import leaves a row whose sheet has a key column and none for the reference.
+    app.ctx.db.prepare("UPDATE work_items SET natural_key = 'SYN-ROW-1' WHERE id = ?").run(ids[2]);
+    const rows = (await call('GET', '/api/record/contributions')).rows as Array<{ id: string; item: { reference: string | null; title: string } }>;
+    assert.deepEqual(ids.map((id) => rows.find((r) => r.id === id)?.item.reference), [null, 'SYN-NAME-5', 'SYN-ROW-1']);
+  } finally { await app.close(); }
+});
