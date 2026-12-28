@@ -159,7 +159,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               })}
               {INSTRUCTOR_BELTS.has(String(tried.mcmap_belt ?? '')) && <div className="col-span-2 sm:col-span-3"><Switch checked={String(tried.mcmap_instructor ?? '') === '1'} onChange={(v) => setWhatIf((w) => ({ ...w, mcmap_instructor: v ? '1' : '0' }))} label={`What if: certified instructor at ${String(tried.mcmap_belt)} belt`} /></div>}
             </div>
-            <p ref={whatIfResult} tabIndex={-1} aria-live="polite" className="mt-3 rounded-md bg-surface-2 px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            <p ref={whatIfResult} tabIndex={-1} aria-live="polite" className="mt-3 rounded-md bg-surface-2 px-3 py-2 text-sm text-ink">
               {trying ? <>With these changes: <span className="fig font-semibold">{totalText(triedEst)}</span>, {difference(est, triedEst)}.</> : 'Type a figure above, or choose “Try it” on a step, to see the estimate it gives.'}
             </p>
             {trying && <ul className="mt-2 space-y-1">{triedEst.pillars.map((p, i) => {

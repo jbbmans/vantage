@@ -205,7 +205,8 @@ function NoticeItem({ n, onFollow, onMarkRead, busy, disabled }: {
   const many = manyText(n);
   const title = <>{unread && <Badge tone="accent" className="mr-2 align-middle">New</Badge>}{n.title}</>;
   return (
-    <li id={`notice-${n.id}`} tabIndex={-1} className={cn('flex items-start gap-3 px-4 py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent', unread && 'bg-accent-soft/40')}>
+    // The list clips at its rounded edge, so the row's focus outline is drawn inside it.
+    <li id={`notice-${n.id}`} tabIndex={-1} className={cn('flex items-start gap-3 px-4 py-3 focus-visible:-outline-offset-2', unread && 'bg-accent-soft/40')}>
       <span className={cn('mt-2.5 badge-dot', unread ? 'bg-accent' : 'bg-line-strong')} aria-hidden />
       <div className="min-w-0 flex-1">
         {to

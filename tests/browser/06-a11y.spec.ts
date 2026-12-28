@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { confirmSudoIfAsked, ensureSetup, loginAs, logout, OPERATOR, unique } from './fixtures';
 import { ACCENTS } from '../../shared/constants.ts';
@@ -37,6 +37,14 @@ async function contrastPass(page: Page, what: string) {
     await style.evaluate((el) => (el as Element).remove());
   }
 }
+
+/** The outline a control is drawn with, as the browser paints it, and any ring drawn beside it as a shadow. */
+const focusMark = (control: Locator) => control.evaluate((el) => {
+  const s = getComputedStyle(el);
+  return `${s.outlineWidth} ${s.outlineStyle} ${s.outlineColor}${/[1-9]\d*px( inset)?(,|$)/.test(s.boxShadow) ? ` and a ring: ${s.boxShadow}` : ''}`;
+});
+/** The one focus mark (docs/design/DESIGN_SYSTEM.md): two pixels in the accent of the palette and theme on the page. */
+const sharedMark = (page: Page) => page.evaluate(() => `2px solid rgb(${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ')})`);
 
 test('sign-in page has no serious accessibility violations', async ({ page, request }) => {
   await ensureSetup(request);
@@ -206,6 +214,56 @@ test('KB-11: a file is chosen from a control that shows focus, and the input beh
   }
   expect(stops.some((s) => s.includes('Choose a file')), stops.join(' | ')).toBe(true);
   expect(stops, 'no Tab stop is the hidden file input').not.toContain('file input');
+});
+
+test('a cited record, a notice read in place and the headings typed on a report show focus as every other control does', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const paint = (theme: string) => page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+
+  // A notice about no page is read in place, and focus stays on it once its button has gone.
+  const rows = ['first', 'second'].map((id) => ({ id, kind: 'system', group: 'operations', title: `Synthetic ${id} notice`, message: null, label: null, action_url: null, count: null, org_name: null, read_at: null as string | null, created_at: '2026-08-03T12:00:00.000Z' }));
+  await page.route(/\/api\/me\/notifications\?/, (route) => route.fulfill({ json: { rows, unread: rows.filter((r) => !r.read_at).length, next_cursor: null } }));
+  await page.route(/\/api\/me\/notifications\/first\/read/, (route) => { rows[0].read_at = '2026-08-03T12:01:00.000Z'; return route.fulfill({ json: { ok: true } }); });
+  await page.goto('/notifications');
+  await page.getByRole('button', { name: 'Mark read: Synthetic first notice' }).focus();
+  await page.keyboard.press('Enter');
+  const notice = page.locator('#notice-first');
+  await expect(notice).toBeFocused();
+  for (const theme of ['light', 'dark']) {
+    await paint(theme);
+    expect(await focusMark(notice), `the notice in ${theme}`).toBe(await sharedMark(page));
+  }
+  // The list cuts off what is drawn past its edge, so the outline is inside the row.
+  expect(await notice.evaluate((el) => getComputedStyle(el).outlineOffset)).toBe('-2px');
+
+  const title = 'Reconciled the synthetic ledger';
+  const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title, date: new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10), visibility: 'private' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto('/reports');
+  await page.getByRole('button', { name: 'New report' }).first().click();
+  const start = page.getByRole('dialog', { name: 'New report' });
+  await start.getByLabel('Title').fill('Synthetic focus report');
+  await start.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Last 90 days' }).click();
+  await start.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await picker.getByText(title).first().click();
+  await picker.getByRole('button', { name: /Use 1 selected/ }).click();
+  await expect(picker).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const cited = page.getByRole('button', { name: title, exact: true });
+  await expect(cited).toBeFocused();
+  for (const theme of ['light', 'dark']) {
+    await paint(theme);
+    expect(await focusMark(cited), `the cited record in ${theme}`).toBe(await sharedMark(page));
+  }
+  for (const heading of [page.getByLabel('Report title'), page.getByLabel('Section 1 heading')]) {
+    await heading.focus();
+    expect(await focusMark(heading), 'a heading typed on the report').toBe(await sharedMark(page));
+  }
 });
 
 test('KB-09: a refused profile save moves focus to the field to fix, and says it once', async ({ page, request }) => {

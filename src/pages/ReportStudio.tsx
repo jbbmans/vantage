@@ -32,7 +32,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All reports</button>
       <PageHeader
         eyebrow={formatRange(draft.period_start, draft.period_end)}
-        title={<input aria-label="Report title" value={title} onChange={(e) => setTitle(e.target.value)} className="doc-title w-full bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-accent" />}
+        title={<input aria-label="Report title" value={title} onChange={(e) => setTitle(e.target.value)} className="doc-title w-full bg-transparent" />}
         lede={draft.latest_revision ? `Saved through revision ${draft.latest_revision}.` : 'Not saved yet. Pick the records this report is built from, then save a revision.'}
       >
         <Button onClick={() => setHistory(true)}><History className="h-4 w-4" />History</Button>

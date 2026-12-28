@@ -19,7 +19,7 @@ export function CitedRecords({ chosen, versions, setPeek, toggle, setPicker, not
               <li key={s.id} className={cn('rounded-md border px-3 py-2 text-sm', moved ? 'border-warn/50 bg-warn/5' : 'border-line')}>
                 <span className="flex items-start justify-between gap-2">
                   <span className="min-w-0">
-                    <button type="button" onClick={() => setPeek(s)} title="Check this entry" className="block w-full truncate rounded-sm text-left font-medium text-ink underline-offset-2 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{s.title}</button>
+                    <button type="button" onClick={() => setPeek(s)} title="Check this entry" className="block w-full truncate rounded-sm text-left font-medium text-ink underline-offset-2 hover:text-accent hover:underline">{s.title}</button>
                     <span className="block text-xs text-ink-3">
                       <DateText value={s.date} />
                       {s.quantity != null ? ` · ${formatNumber(s.quantity)} ${s.unit_label || ''}` : ''}
