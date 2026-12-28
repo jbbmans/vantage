@@ -141,7 +141,7 @@ export const HELP: HelpSection[] = [
         q: 'Can I import or export a spreadsheet of records?',
         a: [
           'Yes, both. Records → Activities has Import activities and Export activities, and that CSV round-trips: a file exported from Vantage can be edited and imported back without creating duplicates, because rows carry a Vantage ID. Awards, training, counselings and duty each have Import and Export on their own page, and Import records in Settings → Your data reads every kind at once.',
-          'A row with a Vantage ID updates your own entry. A row without one is added as new, unless it looks like an entry you already logged: those are skipped while Skip rows that look like entries already logged is ticked, as it is at first.',
+          'A row with a Vantage ID updates your own entry. A row without one is added as new, unless it is an exact duplicate, with the same day, start time, title words, action amount and transaction value as an entry you already logged: those are skipped while Skip exact duplicates of entries already logged is ticked, as it is at first. A row that is only similar is still added, and the dialog names it and the entry it looks like before you import.',
         ],
         also: ['excel', 'upload', 'download', 'bulk'],
       },

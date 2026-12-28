@@ -76,9 +76,10 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     const exact = new Set(screened.exact);
     const updates = withVisibility.filter((_, i) => prior.has(i));
     const fresh = withVisibility.filter((_, i) => !prior.has(i));
-    // An exact repeat is skipped when asked, and a near one is named but kept.
+    // An exact repeat is skipped when asked, and a near one is named beside the entry it looks like, but kept.
     const clean = withVisibility.filter((_, i) => !prior.has(i) && !exact.has(i));
-    return { updates, fresh, clean, duplicates: screened.exact.length + screened.near.length };
+    const similar = screened.near.map((n) => ({ row: mapped.records[n.index], match: n.match }));
+    return { updates, fresh, clean, similar, exact: exact.size };
   }, [mapped, screened, visibility, identity?.homeUnitId]);
 
   const run = async () => {
@@ -131,7 +132,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-sm"><span className="mb-1 block text-xs font-semibold text-ink-2">Visibility for imported rows</span>
               <Select value={visibility} onValueChange={(v) => setVisibility(v as typeof visibility)} options={[{ value: 'keep', label: 'Use the file’s Visibility column (default private)' }, { value: 'private', label: 'Only me' }, { value: 'unit', label: 'Share with my unit', disabled: !identity?.homeUnitId }]} /></label>
-            <label className="flex items-start gap-2 pt-5 text-sm text-ink-2"><input type="checkbox" checked={skipDupes} onChange={(e) => setSkipDupes(e.target.checked)} className="mt-1" />Skip rows that look like entries already logged</label>
+            <label className="flex items-start gap-2 pt-5 text-sm text-ink-2"><input type="checkbox" checked={skipDupes} onChange={(e) => setSkipDupes(e.target.checked)} className="mt-1" />Skip exact duplicates of entries already logged</label>
           </div>
           {mapped && mapped.problems.length > 0 && (
             <div className="rounded-md border border-bad/40 bg-bad/5 p-3 text-sm"><p className="flex items-center gap-2 font-medium text-bad"><AlertTriangle className="h-4 w-4" />{mapped.problems.length} row{mapped.problems.length === 1 ? '' : 's'} cannot be imported</p>
@@ -139,9 +140,17 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
           )}
           {mapped && (
             <div className="text-sm text-ink-2">
-              <p aria-live="polite">{preview ? <><strong className="text-ink">{preview.updates.length}</strong> update existing entries · <strong className="text-ink">{preview.clean.length}</strong> new · <strong className="text-ink">{preview.duplicates}</strong> likely duplicates{skipDupes ? ' (skipped)' : ' (will import)'}</>
+              <p aria-live="polite">{preview ? <><strong className="text-ink">{preview.updates.length}</strong> update existing entries · <strong className="text-ink">{preview.clean.length}</strong> new{preview.similar.length > 0 && <>, <strong className="text-ink">{preview.similar.length}</strong> of them similar to an entry already logged</>} · <strong className="text-ink">{preview.exact}</strong> exact duplicate{preview.exact === 1 ? '' : 's'}{preview.exact > 0 && (skipDupes ? ' (skipped)' : ' (one identical to an entry already logged is still skipped)')}</>
                 : screenFailed ? <span className="text-bad">These rows could not be checked against your entries. {api.errorText(screen.error)} <Button size="xs" variant="ghost" onClick={() => { if (screenRows) runScreen(screenRows); }}>Try again</Button></span>
                   : 'Checking these rows against the entries you have logged…'}</p>
+              {preview && preview.similar.length > 0 && (
+                <div className="mt-2 rounded-md border border-warn/40 bg-warn/[.06] px-3 py-2 text-xs text-ink-2">
+                  <p id="similar-rows" className="font-medium text-ink">Similar rows that will still be added</p>
+                  <ul aria-labelledby="similar-rows" className="mt-1 list-disc space-y-0.5 pl-5">{preview.similar.slice(0, 30).map((s, i) => <li key={i}><span className="fig">{formatTimeframe('activities', s.row, { pattern: 'yyyy-MM-dd' })}</span> “{s.row.title}” looks like “{s.match.title}”{s.match.date ? ' on the same day' : ''}</li>)}</ul>
+                  {preview.similar.length > 30 && <p className="mt-1 text-ink-3">…and {preview.similar.length - 30} more</p>}
+                  <p className="mt-1">To leave one out, delete its row in the file and choose the file again.</p>
+                </div>
+              )}
               <div className="mt-2 max-h-56 overflow-auto rounded-md border border-line">
                 <Table label="Rows to import" head={<><th>When</th><th>Title</th><th>Qty</th><th>Value</th><th>Area</th></>} className="" minWidth={520}>
                   {mapped.records.slice(0, 25).map((r, i) => <tr key={i}><td className="fig whitespace-nowrap">{formatTimeframe('activities', r, { pattern: 'yyyy-MM-dd' })}</td><td className="max-w-xs truncate">{r.title}</td><td className="fig">{r.quantity ?? ''} {r.unit_label || ''}</td><td className="fig">{r.dollar_amount ?? ''}</td><td>{r.eval_area || ''}</td></tr>)}

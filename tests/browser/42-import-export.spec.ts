@@ -137,3 +137,44 @@ test('on a phone the import review fits and reads cleanly', async ({ page }) => 
   await dialog.getByRole('button', { name: 'Cancel import' }).click();
   await expect(dialog).toBeHidden();
 });
+
+/** Import activities on the Activities page, with a CSV chosen in it. */
+const importActivities = async (page: Page, csv: string) => {
+  await page.goto('/records?import=1&period=all');
+  const dialog = page.getByRole('dialog', { name: 'Import activities from CSV' });
+  await dialog.getByLabel('Choose a CSV file').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  return dialog;
+};
+const log = async (page: Page, data: Record<string, unknown>) => {
+  const res = await page.request.post('/api/records/activities', { headers: H, data: { visibility: 'private', ...data } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return (await res.json()) as Record<string, unknown>;
+};
+
+test('Import activities skips an exact duplicate, names a row that is only similar, and adds it with both watches of one day', async ({ page }) => {
+  await registerAs(page, unique('similar'));
+  await log(page, { title: 'Reconciled 30 aged ULOs in DAI', date: '2026-08-01', dollar_amount: 100 });
+  await log(page, { title: 'Closed out 12 MIPRs', date: '2026-08-02', quantity: 12 });
+  const dialog = await importActivities(page, [
+    'Date,Start Time,Title,Action Amount,Transaction Value',
+    '2026-08-01,,Reconciled 30 ULOs in DAI,,100',
+    '2026-08-02,,Closed out 12 MIPRs,12,',
+    '2026-08-03,0800,Barracks duty,,',
+    '2026-08-03,2000,Barracks duty,,',
+  ].join('\n'));
+  await expect(dialog.getByText('0 update existing entries · 3 new, 1 of them similar to an entry already logged · 1 exact duplicate (skipped)')).toBeVisible();
+  const similar = dialog.getByRole('list', { name: 'Similar rows that will still be added' });
+  await expect(similar.getByRole('listitem')).toHaveText(['2026-08-01 “Reconciled 30 ULOs in DAI” looks like “Reconciled 30 aged ULOs in DAI” on the same day']);
+  expect(await axe(page), 'the import dialog').toEqual([]);
+
+  // With the box cleared the duplicate is sent too, and the server still refuses one identical to an entry already logged: no promise is made.
+  await dialog.getByRole('checkbox', { name: 'Skip exact duplicates of entries already logged' }).uncheck();
+  await expect(dialog.getByText('1 exact duplicate (one identical to an entry already logged is still skipped)')).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'Skip exact duplicates of entries already logged' }).check();
+  await dialog.getByRole('button', { name: 'Import 3 rows' }).click();
+  await toast(page, 'Imported 3 new, updated 0.');
+  expect((await list(page, 'activities')).map((a) => `${a.date} ${a.start_time ?? ''} ${a.title}`).sort()).toEqual([
+    '2026-08-01  Reconciled 30 ULOs in DAI', '2026-08-01  Reconciled 30 aged ULOs in DAI', '2026-08-02  Closed out 12 MIPRs',
+    '2026-08-03 08:00 Barracks duty', '2026-08-03 20:00 Barracks duty',
+  ]);
+});
