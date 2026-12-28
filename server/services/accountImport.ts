@@ -140,7 +140,10 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
     seenUsers.add(username);
     if (!v.first_name || !v.last_name) problems.push('First and last name are both required.');
 
-    let email: string | null = v.email ? v.email.toLowerCase() : null;
+    // An account that exists is left as it is, so its row is told nothing about how an account would be made.
+    const exists = USERNAME.test(username) && Boolean(ctx.db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username));
+
+    let email: string | null = v.email && !exists ? v.email.toLowerCase() : null;
     if (email && !isPlainEmail(email)) { warnings.push('The email address is not valid, so the account is created without one.'); email = null; }
     if (email && (seenEmails.has(email) || ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email))) {
       warnings.push('That email already belongs to another account, so this one is created without it.');
@@ -149,11 +152,11 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
     if (email) seenEmails.add(email);
 
     const rankId = rankFor(ctx, v.rank);
-    if (v.rank && !rankId) warnings.push(`“${v.rank}” is not a rank Vantage knows, so none is set.`);
+    if (v.rank && !rankId && !exists) warnings.push(`“${v.rank}” is not a rank Vantage knows, so none is set.`);
 
     const inferredLeader = !v.role && Boolean(v.team) && isFireTeamLeaderBillet(v.billet);
     const role = roleFor(inferredLeader ? 'Fire Team Leader' : v.role);
-    if (inferredLeader) warnings.push('Fire Team Leader role proposed from billet; the approved import grants it only in the named team, subject to normal authorization checks.');
+    if (inferredLeader && !exists) warnings.push('Fire Team Leader role proposed from billet; the approved import grants it only in the named team, subject to normal authorization checks.');
     if (isFireTeamLeaderBillet(v.billet) && (!v.team || !role || !['fire-team-leader', 'snco', 'sncoic'].includes(role.key))) warnings.push('Fire Team Leader billet requires a named team and a matching leadership role before team console access is available.');
     if (!role) problems.push(`“${v.role}” is not a role. Use one of: ${ROLE_TEMPLATE.filter((r) => !r.owner).map((r) => r.name).join(', ')}.`);
     else if (role.key === 'unit-leader') problems.push('Unit Leader goes with ownership of the unit and cannot be imported.');
@@ -165,16 +168,17 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
 
     const command = v.command || null;
     const team = v.team || null;
-    if (command) noteUnit(command, null);
-    if (team) noteUnit(team, command);
-    if (!command && !team) warnings.push('No unit is named, so the account joins the Unit Instance’s top unit.');
+    const status = problems.length ? 'error' : exists ? 'exists' : 'create';
+    // Only a row that makes an account makes the units it names.
+    if (status === 'create' && command) noteUnit(command, null);
+    if (status === 'create' && team) noteUnit(team, command);
+    if (!command && !team && !exists) warnings.push('No unit is named, so the account joins the Unit Instance’s top unit.');
 
-    const exists = USERNAME.test(username) && Boolean(ctx.db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username));
     accounts.push({
       line, username, name: `${v.last_name}, ${v.first_name}`.trim(), rank_id: rankId, email, command, team,
       role: role?.label || v.role, billet: v.billet || null,
-      status: problems.length ? 'error' : exists ? 'exists' : 'create',
-      problems, warnings: exists && !problems.length ? [...warnings, 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.'] : warnings,
+      status,
+      problems, warnings: status === 'exists' ? [...warnings, 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.'] : warnings,
       generated_password: !v.password,
     });
   }

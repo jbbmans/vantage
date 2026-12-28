@@ -19,6 +19,7 @@ const CSV = [
   'Cpl,Finley,Boss,Test Command,Bravo Cell,finley.boss,,CedarMeadowRun7#,Unit Leader,',
   'Wizard,Harper,Odd,Test Command,Bravo Cell,harper.odd,avery.stone@example.mil,CedarMeadowRun7#,NCO,',
 ].join('\n');
+const LEFT_ALONE = 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.';
 const csv = { 'content-type': 'text/csv', 'x-vantage-filename': 'roster.csv' };
 
 before(async () => {
@@ -74,6 +75,31 @@ test('applying creates the accounts, their units, ranks, roles and billets, all 
   const again = await app.call('POST', '/api/orgs/G8/accounts/import?apply=1', { token: op.token, raw: Buffer.from(CSV), headers: csv });
   assert.equal(again.body.created, 0, 'importing the same roster twice changes nothing');
   assert.equal(again.body.counts.exists, 4);
+  const [first] = again.body.accounts as Array<{ username: string; warnings: string[] }>;
+  assert.equal(first.username, 'avery.stone');
+  assert.deepEqual(first.warnings, [LEFT_ALONE], 'and says nothing of their own email belonging to another account');
+});
+
+test('a row for an account that exists, or one that is skipped, promises no unit, role or email', async () => {
+  const head = 'Rank,First Name,Last Name,Command,Team,Username,Email,Role,Billet';
+  const send = (line: string, apply = '') => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, { token: op.token, raw: Buffer.from(`${head}\n${line}`), headers: csv });
+
+  const r = await send('SSgt,Avery,Stone,Test Command,Delta Cell,avery.stone,avery.stone@example.mil,,Fire Team Leader', '?apply=1');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.counts, { create: 0, exists: 1, error: 0, new_units: 0 });
+  assert.deepEqual(r.body.units, []);
+  assert.deepEqual(r.body.accounts[0].warnings, [LEFT_ALONE]);
+  assert.equal(app.ctx.db.prepare("SELECT 1 FROM units WHERE name = 'Delta Cell'").get(), undefined);
+  const { detail } = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'accounts_imported' ORDER BY rowid DESC LIMIT 1").get() as { detail: string };
+  assert.match(detail, /^0 created; 1 already existed; 0 skipped; 0 new units;/, 'the trail records no unit that was never made');
+
+  const unplaced = await send('Wizard,Avery,Stone,,,avery.stone,not-an-address,,');
+  assert.deepEqual(unplaced.body.accounts[0].warnings, [LEFT_ALONE], 'nor where the account joins, nor what it is made without');
+
+  const skipped = await send('Cpl,Drew,Bad,Test Command,Charlie Cell,drew bad,,Marine,');
+  assert.deepEqual(skipped.body.counts, { create: 0, exists: 0, error: 1, new_units: 0 });
+  const made = await send('Cpl,Drew,Bad,Test Command,Charlie Cell,drew.bad,,Marine,');
+  assert.deepEqual(made.body.counts, { create: 1, exists: 0, error: 0, new_units: 1 }, 'a row that makes the account still names its new unit');
 });
 
 test('an .xlsx roster works, and only an organization administrator who recently confirmed their password may import', async () => {
