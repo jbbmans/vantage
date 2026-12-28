@@ -11,10 +11,10 @@ import { limitOf } from '../services/limits.ts';
  * every process sees the same lock. A passkey or a CAC still signs the person in: neither can be guessed.
  */
 
-interface LockRow { failed_sign_ins: number; locked_until: string | null }
+interface LockRow { failed_sign_ins: number; locked_until: string | null; password_hash: string }
 
 const row = (ctx: AppContext, userId: string) =>
-  ctx.db.prepare('SELECT failed_sign_ins, locked_until FROM users WHERE id = ?').get(userId) as LockRow | undefined;
+  ctx.db.prepare('SELECT failed_sign_ins, locked_until, password_hash FROM users WHERE id = ?').get(userId) as LockRow | undefined;
 
 const hhmm = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' });
 
@@ -40,10 +40,11 @@ const phantoms = new Map<string, { count: number; until: number }>();
 const PHANTOM_CAP = 20_000;
 
 /**
- * Off MCEN, wrong passwords lock a name only from the network address they came from (17 December audit, S1): someone
- * who knows a username can no longer lock that person out everywhere. The account itself still locks, everywhere, after
- * ACCOUNT_FACTOR times as many failures from any mix of addresses, so spreading guesses across addresses stops too. On
- * MCEN the account locks after the set number of failures, wherever they come from (the DoD lockout rule, AC-7).
+ * Off MCEN, wrong passwords lock a name only from the network address they came from (17 December audit, S1), so it takes
+ * more for someone who knows a username to lock that person out everywhere. The account itself still locks, everywhere,
+ * after ACCOUNT_FACTOR times as many failures from any mix of addresses, so spreading guesses across addresses stops too.
+ * docs/security.md says what that leaves. On MCEN the account locks after the set number of failures, wherever they come
+ * from (the DoD lockout rule, AC-7).
  */
 const ACCOUNT_FACTOR = 5;
 const byAddress = (ctx: AppContext) => ctx.config.deployment.profile !== 'mcen';
@@ -86,14 +87,24 @@ export function recordNameFailure(ctx: AppContext, name: string, ip?: string | n
   if (until) throw lockedError(ctx, new Date(until).toISOString());
 }
 
-/** A real account's sign-in failures, one count per name and address (byAddress); kept in memory, as the phantoms are. */
-const addressLocks = new Map<string, { count: number; until: number }>();
+/**
+ * A real account's sign-in failures, one count per name and address (byAddress); kept in memory, as the phantoms are.
+ * Each is of guesses at one password, so a new one ends it: scripts/recover-operator.ts sets one beside the running
+ * server, where nothing else would lift a lock that only the server holds.
+ */
+const addressLocks = new Map<string, { count: number; until: number; password_hash: string }>();
+
+/** This address's count for the account, while it is of guesses at the password the account has now. */
+const atAddress = (ctx: AppContext, userId: string, ip?: string | null) => {
+  const a = addressLocks.get(`${userId}|${ip ?? ''}`);
+  return a && a.password_hash === row(ctx, userId)?.password_hash ? a : undefined;
+};
 
 /** Before the password is checked at sign-in: the account's own lock, and off MCEN this address's lock for it. */
 export function assertSignInNotLocked(ctx: AppContext, userId: string, ip?: string | null) {
   assertNotLocked(ctx, userId);
   if (!byAddress(ctx)) return;
-  const a = addressLocks.get(`${userId}|${ip ?? ''}`);
+  const a = atAddress(ctx, userId, ip);
   if (a?.until && a.until > Date.now()) throw lockedError(ctx, new Date(a.until).toISOString());
 }
 
@@ -108,18 +119,19 @@ export function recordSignInFailure(ctx: AppContext, userId: string, ip?: string
   const lockoutAttempts = limitOf(ctx, 'lockoutAttempts');
   const key = `${userId}|${ip ?? ''}`;
   const nowMs = Date.now();
-  const a = addressLocks.get(key);
+  const a = atAddress(ctx, userId, ip);
+  const password_hash = row(ctx, userId)?.password_hash ?? '';
   const count = (a && (!a.until || a.until > nowMs) ? a.count : 0) + 1;
   if (addressLocks.size >= PHANTOM_CAP) { for (const [k, v] of addressLocks) if (!v.until || v.until <= nowMs) addressLocks.delete(k); if (addressLocks.size >= PHANTOM_CAP) addressLocks.clear(); }
   const accountLocked = recordFailure(ctx, userId, { ip, where: 'password', limit: lockoutAttempts * ACCOUNT_FACTOR });
   if (count >= lockoutAttempts) {
     const until = nowMs + lockoutMinutes * 60_000;
-    addressLocks.set(key, { count: 0, until });
+    addressLocks.set(key, { count: 0, until, password_hash });
     audit(ctx, { actor_id: userId, action: 'login_lockout', ip, detail: `${count} consecutive failures (password) from one address; locked there until ${new Date(until).toISOString()}` });
     return true;
   }
   // One still being checked when the lock fell leaves it in force, as recordFailure does.
-  addressLocks.set(key, { count, until: a && a.until > nowMs ? a.until : 0 });
+  addressLocks.set(key, { count, until: a && a.until > nowMs ? a.until : 0, password_hash });
   return accountLocked;
 }
 

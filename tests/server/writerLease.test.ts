@@ -134,9 +134,14 @@ test('recovering access beside a running server leaves its import running and it
     const op = await app.setupOperator();
     const job = runningImport(app.ctx.db, op.id);
     const held = metaGet(app.ctx.db, LEASE_KEY);
+    let code = '';
+    for (let i = 0; i < 3; i += 1) code = (await app.login('bolger', 'not the password')).body.code;
+    assert.equal(code, 'account_locked', 'the owner is locked at this address, a lock only the server knows of');
     const done = await runScript('recover-operator.ts', ['bolger'], path, { VANTAGE_RECOVERY: '1' });
     assert.equal(done.status, 0, done.stderr);
     assert.match(done.stdout, /bolger recovered/);
+    const printed = done.stdout.trim().split('\n').at(-1)!.trim();
+    assert.equal((await app.login('bolger', printed)).status, 200, 'the password it printed signs in from there at once');
     assert.equal(job(), 'running', 'the import somebody is running is not marked failed');
     assert.equal(metaGet(app.ctx.db, LEASE_KEY), held, 'the server keeps its lease');
     // The script's entry and the server's next one are on the same chain.
