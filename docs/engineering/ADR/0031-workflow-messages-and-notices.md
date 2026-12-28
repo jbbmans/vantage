@@ -117,7 +117,8 @@ nothing new.
 
 **A bulk hand-off or release** sends one summary per person per Unit Instance, counting only the cases that run
 applied, and sends it even when the run stops on a server error. A retry with the same key reports what it applied
-itself; a pure replay sends nothing.
+itself; a pure replay sends nothing. A new holder's summary of one case names that case and opens it, as a hand-off
+from the case's own page does.
 
 **A notice about a Unit Instance names it** (`org_id`) even when it names no record: a member added or moved, a role, a
 leader's message, a help request, an access grant, a sign-out or a CAC link made by that Unit Instance. An instance

@@ -74,7 +74,12 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
   const keyOf = (t: Summary) => `${t.who}:${t.orgId ?? 'none'}:${createHash('sha256').update([...t.ids].sort().join(',')).digest('hex').slice(0, 16)}`;
   const tell = () => {
     for (const t of handedTo.values()) {
-      notify(ctx, t.who, { kind: 'work_assigned', title: `${whoActs(user)} handed you ${cases(t.ids.length)}`, actionUrl: '/work', actorId: user.id, orgId: t.orgId, dedupeKey: `bulk-handoff:${key}:${keyOf(t)}` });
+      // A summary of one opens that case, as a hand-off from its own page does; the queue's Assign to comes here for one too.
+      const only = t.ids.length === 1 ? t.ids[0] : null;
+      notify(ctx, t.who, {
+        kind: 'work_assigned', title: `${whoActs(user)} handed you ${cases(t.ids.length)}`, actionUrl: only ? `/work/items/${only}` : '/work',
+        ...(only ? { entity: 'work_items' as const, entityId: only } : {}), actorId: user.id, orgId: t.orgId, dedupeKey: `bulk-handoff:${key}:${keyOf(t)}`,
+      });
     }
     for (const t of tookFrom.values()) {
       notify(ctx, t.who, {

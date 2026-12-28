@@ -168,3 +168,12 @@ test('a hand-off across two Unit Instances sends each person one summary for eac
   assert.match(byOrg.get(orgOf('G8')) ?? '', /handed you 2 documents$/);
   assert.match(byOrg.get(orgOf('G1')) ?? '', /handed you a document$/);
 });
+
+test('a hand-off of one document from the queue opens that document, and one of two opens the work', async () => {
+  const [one, a, b] = [await make(), await make(), await make()];
+  const linkOf = (key: string) => app.ctx.db.prepare('SELECT action_url, entity, entity_id FROM notifications WHERE user_id = ? AND dedupe_key LIKE ?').all(next.id, `bulk-handoff:${key}:%`);
+  assert.equal((await post(op.token, '/api/work/bulk', { action: 'assign', items: [one], to_user_id: next.id }, 'bulk-request-one')).body.succeeded, 1);
+  assert.deepEqual(linkOf('bulk-request-one'), [{ action_url: `/work/items/${one.id}`, entity: 'work_items', entity_id: one.id }]);
+  assert.equal((await post(op.token, '/api/work/bulk', { action: 'assign', items: [a, b], to_user_id: next.id }, 'bulk-request-pair')).body.succeeded, 2);
+  assert.deepEqual(linkOf('bulk-request-pair'), [{ action_url: '/work', entity: null, entity_id: null }]);
+});
