@@ -12,12 +12,14 @@ import { PERMISSIONS, has } from '../../shared/permissions';
 import type { teamConsoleUnits } from '../../shared/teamConsole';
 
 type Team = ReturnType<typeof teamConsoleUnits>[number];
+// Each of these reads is logged, so it is kept a minute and not made again on returning to the window.
+const AUDITED_READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 const teamName = (team: Team) => team.unit_short || team.unit_name;
 const teamLink = (path: string, id: string) => appHref(`${path}?unit=${encodeURIComponent(id)}`);
 
 function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
   const id = team.unit_id;
-  const query = useQuery({ queryKey: ['team-console-dashboard', id], queryFn: () => api.unitDashboard(id), retry: false });
+  const query = useQuery({ queryKey: ['team-console-dashboard', id], queryFn: () => api.unitDashboard(id), ...AUDITED_READ });
   const bits = identity.permissions[id] ?? 0;
   const links = [
     { label: 'Team workload', path: '/team/workload', allowed: has(bits, PERMISSIONS.VIEW_RECORDS) },
@@ -42,7 +44,7 @@ function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
 
 function TeamRoster({ team }: { team: Team }) {
   const id = team.unit_id;
-  const query = useQuery({ queryKey: ['team-console-roster', id], queryFn: () => api.personnelRoster(id), retry: false });
+  const query = useQuery({ queryKey: ['team-console-roster', id], queryFn: () => api.personnelRoster(id), ...AUDITED_READ });
   if (query.isPending) return <Skeleton className="h-64" />;
   if (query.error || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team roster" />;
   return <div className="card overflow-hidden">

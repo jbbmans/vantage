@@ -112,3 +112,33 @@ test('readiness on the dashboard and the Team console counts only Marines whose 
   await reader.close();
   await context.close();
 });
+
+test('coming back to the Team console reads neither its dashboard nor its roster again', async ({ page: lead, browser }) => {
+  await loginAs(lead, OPERATOR.username);
+  const { page, context, team } = await fireTeamLeader(lead, browser);
+  // Each of these reads is written to the unit's access log, so a change of tab must not ask for another.
+  const asked = { dashboard: 0, personnel: 0 };
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === `/api/org/units/${team}/dashboard`) asked.dashboard += 1;
+    if (path === `/api/org/units/${team}/personnel`) asked.personnel += 1;
+  });
+  await page.clock.install();
+  const comeBack = async () => {
+    await page.clock.fastForward(45_000);
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForTimeout(500);
+  };
+  await page.goto(`/console/_team/${team}`);
+  await expect(page.locator('.card').filter({ hasText: 'Readiness reported' })).toBeVisible();
+  expect(asked.dashboard, 'the dashboard, read once on opening').toBe(1);
+  await comeBack();
+  expect.soft(asked.dashboard, 'the dashboard, not read again on coming back').toBe(1);
+
+  await page.getByRole('link', { name: 'Roster', exact: true }).click();
+  await expect(page.getByText('Fire Team Leader').first()).toBeVisible();
+  expect(asked.personnel, 'the roster, read once on opening').toBe(1);
+  await comeBack();
+  expect(asked.personnel, 'the roster, not read again on coming back').toBe(1);
+  await context.close();
+});
