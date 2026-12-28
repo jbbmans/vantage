@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response, RequestHandler } from 'express';
 import type { ZodType } from 'zod';
 import { BlockList, isIP } from 'node:net';
 import { HttpError } from './errors.ts';
+import './plainIssues.ts';
 import { fieldErrors } from '../../shared/schemas.ts';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<unknown> | unknown;
