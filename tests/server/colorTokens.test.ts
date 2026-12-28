@@ -60,12 +60,16 @@ test('the Accessibility page gives the contrast figures the palette generator ho
   const generator = readFileSync(new URL('../../scripts/palettes.mjs', import.meta.url), 'utf8');
   const body = Number(page.match(/body text ([\d.]+):1 or better/)?.[1]);
   const muted = Number(page.match(/muted text at least ([\d.]+):1 on every surface/)?.[1]);
+  // The body figure holds for the surfaces the sentence names beside it, and for every surface when it names none.
+  const named = /body text [\d.]+:1 or better on the page and on cards,/.test(page) ? ['canvas', 'surface'] : ['canvas', 'surface', 'surface-2', 'surface-3'];
   assert.equal(body, Number(generator.match(/need\(n\.ink, n\.surface, ([\d.]+),/)?.[1]), 'body text: the page and the generator name one figure');
   assert.equal(muted, Number(generator.match(/need\(n\['ink-3'\], n\[f\], ([\d.]+),/)?.[1]), 'muted text: the page and the generator name one figure, for every surface');
   for (const theme of ['light', 'dark'] as const) {
     for (const { id, palette } of grounds(theme)) {
-      const ink = contrast(palette.ink, palette.surface);
-      assert.ok(ink >= body, `${theme} ${id}: body text on cards is ${ink.toFixed(2)}:1`);
+      for (const name of named) {
+        const ink = contrast(palette.ink, palette[name]);
+        assert.ok(ink >= body, `${theme} ${id}: body text on ${name} is ${ink.toFixed(2)}:1`);
+      }
       for (const name of ['canvas', 'surface', 'surface-2', 'surface-3']) {
         const quiet = contrast(palette['ink-3'], palette[name]);
         assert.ok(quiet >= muted, `${theme} ${id}: muted text on ${name} is ${quiet.toFixed(2)}:1`);
