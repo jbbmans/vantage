@@ -654,7 +654,11 @@ test('a Unit Manager takes back a unit role they may give, from another Unit Man
   assert.equal((await post(op.token, `/api/org/team/${peer.id}/roles`, { role_id: 'G8:nco', unit_id: 'G8' })).status, 200);
   const refused = await take(await login('snone'), peer.id, 'G8:nco');
   assert.deepEqual([refused.status, refused.body.code], [403, 'hierarchy']);
-  assert.equal((await take(await login('gonelead'), peer.id, 'G8:nco')).status, 403, 'nor does a Lead Unit Manager reach another Unit Instance');
+  // Someone who is a Lead Unit Manager now, of the other Unit Instance: the leader before them gave that role up above.
+  assert.ok(app.ctx.db.prepare("SELECT 1 FROM org_roles r JOIN users u ON u.id = r.user_id WHERE u.username = 'gonesecond' AND r.org_id = 'G1' AND r.role = 'owner'").get());
+  const elsewhere = await take(await login('gonesecond'), peer.id, 'G8:nco');
+  assert.deepEqual([elsewhere.status, elsewhere.body.error], [403, 'You cannot manage roles there.'], 'nor does a Lead Unit Manager reach another Unit Instance');
+  assert.ok(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'G8:nco'").get(peer.id), 'and the role is still held');
 });
 
 test('whether a Marine is in a unit is told only to someone who may manage it: removal and role grants refuse on authority first', async () => {
