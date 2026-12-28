@@ -252,7 +252,12 @@ export function useCreateRecord<S extends Store>(store: S) {
 }
 export function useUpdateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch), onSuccess: () => invalidateRecords(qc, store) });
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch),
+    onSuccess: () => invalidateRecords(qc, store),
+    // Refused because someone saved first: the lists hold the version just refused, and the next edit would start from it.
+    onError: (e) => { if (e instanceof api.ApiError && e.code === 'stale') invalidateRecords(qc, store); },
+  });
 }
 export function useDeleteRecord(store: Store) {
   const qc = useQueryClient();

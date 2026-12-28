@@ -158,11 +158,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
     } catch (err: any) {
       const l = fromSaved ? lostFrom(err) : null;
       if (l) setLost(l);
-      else if (err?.status === 409 && err?.code === 'stale' && err?.extra?.current) {
-        setConflict(err.extra.current);
-        // The lists behind the form hold the version just refused: read them again, or the next edit starts from it.
-        invalidateRecords(qc, store);
-      }
+      else if (err?.status === 409 && err?.code === 'stale' && err?.extra?.current) setConflict(err.extra.current);
       else {
         capture.current?.abandoned('save_failed');
         capture.current = captureTimer('record_form');

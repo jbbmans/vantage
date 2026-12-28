@@ -224,6 +224,26 @@ test('the list reading itself again behind an open activity form leaves what was
   await expect(page.locator('tr').filter({ hasText: `${first}, and briefed it` })).toHaveCount(1);
 });
 
+test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {
+  await registerAs(page, unique('tagr'));
+  const H = { 'x-vantage-client': '1' };
+  const title = `Led a working party of 8 Marines ${unique('t')}`;
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title, date: instanceDay() } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const entry = await made.json() as { id: string; version: number };
+  await page.goto('/records');
+  const row = page.getByRole('row').filter({ hasText: title });
+  const tag = row.getByRole('button', { name: /^Tag “/ });
+  await expect(tag).toBeVisible();
+  const newer = await page.request.put(`/api/records/activities/${entry.id}`, { headers: H, data: { title: `${title}, all four`, version: entry.version } });
+  expect(newer.ok(), await newer.text()).toBeTruthy();
+  await tag.click();
+  await expect(row, 'the list holds the newest version').toContainText(`${title}, all four`);
+  await tag.click();
+  await expect(page.getByRole('status').filter({ hasText: /^Tagged / }).first()).toBeVisible();
+  await expect(tag).toHaveCount(0);
+});
+
 test('a record someone saved meanwhile shows its newest version in the list once the edit is refused, and the next edit saves', async ({ page }) => {
   await registerAs(page, unique('newr'));
   const H = { 'x-vantage-client': '1' };
