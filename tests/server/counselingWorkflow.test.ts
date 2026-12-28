@@ -761,6 +761,23 @@ test('anonymizing a counseling takes its words, its particulars and its historyâ
     const history = await get(diaz.token, `/api/records/counselings/${c.id}/revisions`);
     assert.equal(history.body.revisions[0].reason, REDACTED);
     assert.equal(history.body.revisions[0].content.summary, REDACTED);
+    // Nor does a file name anyone: the Marine's own export, the record's, or its counselor's, which would name the Marine.
+    const said = (whose: { id: string }) => {
+      const archive = buildPersonalExport(app.ctx, whose.id);
+      const record = (archive.records.counselings as Array<Record<string, any>>).find((r) => r.id === c.id)!;
+      const kept = (archive.counseling_revisions as Array<Record<string, any>>).find((r) => r.counseling_id === c.id)!;
+      return [record.counselor_label, record.subject_label, kept.amended_by];
+    };
+    assert.deepEqual(said(diaz), [undefined, undefined, null]);
+    assert.deepEqual(said(lopez), [undefined, undefined, 'me'], 'what the counselor did themselves stays theirs');
+    const single = await file(diaz.token, `/api/records/counselings/${c.id}/export?format=json`);
+    assert.equal(single.status, 200);
+    assert.ok(!single.buffer!.toString('utf8').includes('Lopez'));
+    // Brought back in, it is by another Marine: the retention notice is nobody's name.
+    const staged = await app.call('POST', '/api/me/imports', { token: diaz.token, raw: single.buffer!, headers: { 'content-type': 'application/json', 'x-filename': 'counseling.json' } });
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    assert.equal(staged.body.rows[0].author, 'Another Marine');
+    assert.equal((await del(diaz.token, `/api/me/imports/${staged.body.id}`)).status, 200);
     assert.equal((await post(lopez.token, `/api/records/counselings/${c.id}/amend`, { version: stored(c.id).version, summary: 'Again', reason: 'x' })).status, 403, 'an anonymized counseling stays as it is');
   } finally {
     saveSchedule(app.ctx, 'G8', { record_type: 'counselings', retain_days: 3650, disposition: 'anonymize', enabled: false, authority: 'Unit SOP' }, op.id);
@@ -785,6 +802,7 @@ test('its history leaves with it: in the instance export and the Marineâ€™s own 
   assert.equal(kept.content.fields.summary, 'Exported words.');
   assert.equal(kept.reason, 'Exported reason.');
   assert.match(String(kept.amended_by), /Lopez/);
+  assert.match(String((mine.records.counselings as Array<Record<string, any>>).find((r) => r.id === c.id)!.counselor_label), /Lopez/, 'one nobody has anonymized names its counselor');
   const zip = readZip(buildPersonalExportZip(app.ctx, diaz.id).buffer);
   assert.ok([...zip.keys()].some((name) => name.endsWith('counseling-revisions.csv')));
   const counselor = buildPersonalExport(app.ctx, lopez.id);

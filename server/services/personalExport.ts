@@ -1,6 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { FITNESS_REPORT_COLUMNS, reportsForExport } from './fitnessReports.ts';
-import { RECORD_TABLE_NAMES, getRecord, hydrate, withGoalProgress } from './records.ts';
+import { RECORD_TABLE_NAMES, getRecord, hydrate, isAnonymizedAward, withGoalProgress } from './records.ts';
 import { withCourseDetail } from './courses.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { canRead } from '../authz/records.ts';
@@ -16,6 +16,7 @@ import { now } from '../lib/ids.ts';
 import { buildZip, type ZipEntry } from '../lib/zip.ts';
 import { membershipHistory } from './membership.ts';
 import { billetSides } from './personnelRecords.ts';
+import { isAnonymizedCounseling } from './counselings.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { exportableNotices } from './notifications.ts';
 import { withoutEdipis } from './auditQuery.ts';
@@ -98,9 +99,8 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
   }
   // Who wrote what someone else wrote about the Marine: a counseling's counselor, an award's recorder. The ids are this
   // instance's, so the export names them too; an import keeps the name, never the id (ADR-0019).
-  for (const r of records.counselings ?? []) if (r.counselor_id && r.counselor_id !== userId) r.counselor_label = personLabel(ctx, r.counselor_id);
-  for (const r of records.awards ?? []) if (r.recorded_by && r.recorded_by !== userId) r.recorder_label = personLabel(ctx, r.recorded_by);
-  for (const r of records.counselings ?? []) if (r.user_id !== userId) r.subject_label = personLabel(ctx, r.user_id);
+  for (const r of records.counselings ?? []) withCounselingLabels(ctx, r, userId);
+  for (const r of records.awards ?? []) withAwardLabel(ctx, r, userId);
   for (const r of records.duties ?? []) withDutyLabels(ctx, r, userId);
   // What each training's course values were verified against travels with it, as its page shows it (ADR-0029).
   if (records.trainings) records.trainings = withCourseDetail(ctx, records.trainings);
@@ -348,6 +348,21 @@ const extraHeaders = (table: string) => (table === 'counselings' || table === 'a
 const extraColumns = (table: string, r: Row): Row => (table === 'counselings' ? { 'Recorded By': r.counselor_label ?? '' } : table === 'awards' || table === 'duties' ? { 'Recorded By': r.recorder_label ?? '' } : {});
 
 /**
+ * Who counseled, for anyone's file but the counselor's own, and in that one, whom they counseled. A counseling a retention
+ * schedule anonymized names nobody, in a file as on its page and worksheet (`isAnonymizedCounseling`).
+ */
+function withCounselingLabels(ctx: AppContext, r: Row, readerId: string) {
+  if (isAnonymizedCounseling(r)) return;
+  if (r.counselor_id && r.counselor_id !== readerId) r.counselor_label = personLabel(ctx, r.counselor_id);
+  if (r.user_id !== readerId) r.subject_label = personLabel(ctx, r.user_id);
+}
+
+/** Who recommended an award, where that is not the Marine it is for. An anonymized one names nobody here either. */
+function withAwardLabel(ctx: AppContext, r: Row, ownerId: string) {
+  if (r.recorded_by && r.recorded_by !== ownerId && !isAnonymizedAward(r)) r.recorder_label = personLabel(ctx, r.recorded_by);
+}
+
+/**
  * A duty as a file keeps it: its type by code and name (its id is this instance's, and an import finds the type again by
  * code, ADR-0023), and who recorded it and who reviewed it by name, never id. A duty a retention schedule anonymized
  * names nobody, in a file as on a page (`isAnonymizedDuty`).
@@ -377,16 +392,18 @@ function dutyReviewHistory(ctx: AppContext, duties: Row[], userId: string): Row[
 
 /**
  * The amendment history of the counselings in the export (ADR-0027): what each said before each amendment, who amended
- * it (by name, never id; "me" for the exporter), when and why. Kept as written; anonymized ones carry the retention notice.
+ * it (by name, never id; "me" for the exporter), when and why. Kept as written; anonymized ones carry the retention notice, and name
+ * nobody.
  */
 function counselingRevisionHistory(ctx: AppContext, counselings: Row[], userId: string): Row[] {
   if (!counselings.length) return [];
+  const anonymized = new Set(counselings.filter((c) => isAnonymizedCounseling(c)).map((c) => String(c.id)));
   const rows = ctx.db.prepare(`SELECT id, counseling_id, revision, content, finalized_at, acknowledged_at, amended_by, reason, changed, created_at
                                FROM counseling_revisions WHERE counseling_id IN (SELECT value FROM json_each(?)) ORDER BY counseling_id, revision`).all(JSON.stringify(counselings.map((c) => String(c.id)))) as Row[];
   return rows.map(({ amended_by, content, ...r }) => {
     let parsed: unknown = content;
     try { parsed = JSON.parse(String(content)); } catch { /* the retention notice, kept as it is */ }
-    return { ...r, content: parsed, amended_by: amended_by === userId ? 'me' : personLabel(ctx, String(amended_by)) };
+    return { ...r, content: parsed, amended_by: amended_by === userId ? 'me' : anonymized.has(String(r.counseling_id)) ? null : personLabel(ctx, String(amended_by)) };
   });
 }
 
@@ -460,8 +477,8 @@ export function buildRecordExport(ctx: AppContext, table: ImportTable, row: Row,
   const meta = row.deleted_at ? [] : (ctx.db.prepare('SELECT id, record_table, record_id, original_name, mime_type, size_bytes, sha256, created_at, kind, description, scan_status, uploaded_by FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL ORDER BY created_at').all(table, String(row.id)) as Row[])
     .map(({ uploaded_by, ...a }) => ({ ...a, uploader_label: personLabel(ctx, uploaded_by), file: attachmentPath(a) }) as Row);
   const record: Row = { ...row };
-  if (table === 'counselings' && row.counselor_id && row.counselor_id !== row.user_id) record.counselor_label = personLabel(ctx, row.counselor_id);
-  if (table === 'awards' && row.recorded_by && row.recorded_by !== row.user_id) record.recorder_label = personLabel(ctx, row.recorded_by);
+  if (table === 'counselings') withCounselingLabels(ctx, record, String(row.user_id));
+  if (table === 'awards') withAwardLabel(ctx, record, String(row.user_id));
   if (table === 'duties') withDutyLabels(ctx, record, String(row.user_id));
   if (table === 'trainings') Object.assign(record, withCourseDetail(ctx, [record])[0]);
   const doc = { format: RECORD_FORMAT, version: VERSION, exported_at: now(), table, record, attachments: meta };

@@ -40,6 +40,7 @@ import {
 } from '../../shared/recordTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import { REDACTED } from '../../shared/constants.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import type { RecordImportOrigin } from '../../shared/api/records.ts';
 
@@ -220,7 +221,9 @@ function fromVantage(doc: Row, files: Map<string, Buffer> | null, kind: SourceKi
       const record = ownFields(table, raw);
       let author: string | null = null;
       if (table === 'counselings' && raw.counselor_id && str(raw.counselor_id) !== owner) {
-        author = str(raw.counselor_label || raw.counselor_name) || 'Another Marine';
+        // An anonymized counseling carries the retention notice where its counselor's name was: that names nobody.
+        const named = str(raw.counselor_label || raw.counselor_name);
+        author = named && named !== REDACTED ? named : 'Another Marine';
         if (!record.counselor_name) record.counselor_name = author;
       }
       if (table === 'awards' && raw.recorded_by && str(raw.recorded_by) !== owner) {

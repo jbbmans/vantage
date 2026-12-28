@@ -34,7 +34,8 @@ type Row = Record<string, unknown>;
 export type CounselingRow = Row & RecordRow & Omit<Counseling, 'subject_name' | 'counselor_display' | 'workflow'>;
 
 const counselingRow = (ctx: AppContext, id: string) => ctx.db.prepare('SELECT * FROM counselings WHERE id = ?').get(id) as CounselingRow | undefined;
-const anonymized = (row: Row) => row.summary === REDACTED;
+export const isAnonymizedCounseling = (row: Row) => row.summary === REDACTED;
+const anonymized = isAnonymizedCounseling;
 const rankName = (p: { abbr?: string | null; first_name?: string | null; last_name?: string | null }) =>
   `${p.abbr ? `${p.abbr} ` : ''}${p.last_name ?? ''}${p.first_name ? `, ${p.first_name}` : ''}`.trim();
 

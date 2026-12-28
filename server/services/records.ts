@@ -206,9 +206,9 @@ export function withEvidenceCounts<T extends Record<string, unknown>>(ctx: AppCo
  * Who entered an award for the Marine it is about, for anyone reading it but its recorder (ADR-0015). Not on an award a
  * retention schedule has anonymized: its recommending official is gone, and the recorder's name would put it back.
  */
-const anonymized = (r: Record<string, unknown>) => r.citation === REDACTED || r.recommending_official === REDACTED;
+export const isAnonymizedAward = (r: Record<string, unknown>) => r.citation === REDACTED || r.recommending_official === REDACTED;
 export function withRecorderNames<T extends Row>(ctx: AppContext, viewerId: string, rows: T[]): Array<T & { recorder_name?: string }> {
-  const named = (r: Record<string, unknown>) => recordedByOther(r as unknown as RecordRow) && r.recorded_by !== viewerId && !anonymized(r);
+  const named = (r: Record<string, unknown>) => recordedByOther(r as unknown as RecordRow) && r.recorded_by !== viewerId && !isAnonymizedAward(r);
   const ids = [...new Set(rows.filter(named).map((r) => String(r.recorded_by)))];
   if (!ids.length) return rows;
   const names = new Map((ctx.db.prepare(
