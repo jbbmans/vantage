@@ -78,12 +78,13 @@ test('core pages have no serious accessibility violations in light and dark them
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
   for (const theme of ['light', 'dark']) {
-    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
     for (const path of ['/', '/record', '/record/activities', '/record/drafts', '/career/readiness', '/team/workload', '/reports', '/reports/analysis', '/settings?tab=security', '/team', '/career', '/work/correspondence', '/work/queue', '/work/tasks', '/operator?tab=usage', '/reference', '/reference?tab=conditions']) {
       await page.goto(path);
-      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       await page.waitForLoadState('networkidle');
+      // Once the page has settled: the theme saved on the account is put on when the server says who this is.
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
       expect(serious(results.violations), `${path} in ${theme}`).toEqual([]);
     }
@@ -115,7 +116,11 @@ test('F10, F11: text keeps 4.5:1 in every accent, light and dark, including over
   test.setTimeout(300_000);
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  const paint = (theme: string, accent: string) => page.evaluate(([t, a]) => { document.documentElement.setAttribute('data-theme', t); document.documentElement.setAttribute('data-accent', a); }, [theme, accent]);
+  const paint = async (theme: string, accent: string) => {
+    await page.evaluate(([t, a]) => { document.documentElement.setAttribute('data-theme', t); document.documentElement.setAttribute('data-accent', a); }, [theme, accent]);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-accent', accent);
+  };
   // The record timeline's filter chips carry a count, and the pressed one sits on the accent. Ten records make it two
   // digits: axe does not judge the contrast of a single character.
   for (let i = 0; i < 10; i++) {
