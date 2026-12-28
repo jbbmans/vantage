@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { confirmSudoIfAsked, ensureSetup, loginAs, logout, OPERATOR } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, loginAs, logout, OPERATOR, unique } from './fixtures';
 import { ACCENTS } from '../../shared/constants.ts';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -135,6 +135,46 @@ test('F10, F11: text keeps 4.5:1 in every accent, light and dark, including over
       await paint(theme, ACCENTS[0].id);
       await contrastPass(page, `${path} in ${theme}`);
     }
+  }
+});
+
+test('a document keeps a stale figure and a corrected entry readable, and dims only the circle of a choice it closes', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const send = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(`/api/work/items${path}`, { headers: { 'x-vantage-client': '1' }, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return (await res.json()) as { id: string; event: { id: string } };
+  };
+  const { id } = await send('', { unit_id: 'G8', title: 'Synthetic award check', reference: unique('DIM-') });
+  await send(`/${id}/procedure`, { key: 'umt_2way_po_qty' });
+  await send(`/${id}/claim`, {});
+  const read = (step: string, field: string, amount: string, more: Record<string, unknown> = {}) => send(`/${id}/entries`, { kind: 'observation', step, field, amount, ...more });
+  await read('identify', 'umt_amount', '4,300.00');
+  const award = await read('research_award', 'current_award', '91,250.00');
+  await read('research_award', 'invoice_amount', '89,725.00', { reference: 'INV-1' });
+  await read('record_funding', 'requisition_funding', '1,500.00');
+  await send(`/${id}/calculate`, { step: 'calculate' });
+
+  // The balance does not cover the increase, so one of the two choices is closed. Its words say why, and stay readable:
+  // axe leaves the words of a disabled control unchecked, so how dim they are drawn is read here.
+  await page.goto(`/work/items/${id}`);
+  const closed = page.getByRole('radio', { disabled: true });
+  await expect(closed).toHaveCount(1);
+  await expect(page.locator('label').filter({ has: closed })).toContainText('The figures on this document do not support it.');
+  const dim = await closed.evaluate((el) => ({ circle: Number(getComputedStyle(el).opacity), words: Number(getComputedStyle(el.closest('label')!).opacity) }));
+  expect(dim.words, 'the words of a closed choice are drawn in full').toBe(1);
+  expect(dim.circle, 'its circle is dimmed').toBeLessThan(1);
+
+  await read('research_award', 'current_award', '91,000.00', { supersedes: award.event.id });
+  await page.goto(`/work/items/${id}`);
+  await expect(page.getByText('This figure no longer describes the document', { exact: false })).toBeVisible();
+  await expect(page.getByText('Corrected later', { exact: true })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await contrastPass(page, `a document with a stale figure in ${theme}`);
   }
 });
 

@@ -132,8 +132,9 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           <legend className="mb-2 text-base font-medium text-ink">Your decision</legend>
           <div className="grid gap-2">
             {step.decision.choices.map((ch) => (
-              <label key={ch.key} className={cn('flex items-start gap-3 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset ring-line transition-colors has-[:checked]:bg-accent-soft/50 has-[:checked]:ring-accent/40', open(ch.key) ? 'cursor-pointer hover:bg-surface-2/60' : 'opacity-60')}>
-                <input type="radio" className="mt-0.5" name={`decision-${step.key}`} value={ch.key} disabled={!open(ch.key)} checked={values.choice === ch.key} onChange={() => set('choice', ch.key)} />
+              <label key={ch.key} className={cn('flex items-start gap-3 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset ring-line transition-colors has-[:checked]:bg-accent-soft/50 has-[:checked]:ring-accent/40', open(ch.key) && 'cursor-pointer hover:bg-surface-2/60')}>
+                {/* Only the circle of a closed choice dims: the reason under it stays readable. */}
+                <input type="radio" className={cn('mt-0.5', !open(ch.key) && 'opacity-60')} name={`decision-${step.key}`} value={ch.key} disabled={!open(ch.key)} checked={values.choice === ch.key} onChange={() => set('choice', ch.key)} />
                 <span className="min-w-0"><span className="block font-medium text-ink">{ch.label}</span>{ch.hint && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{ch.hint}</span>}{rule && !open(ch.key) && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{rule.ok ? 'The figures on this document do not support it.' : 'Waits on the figures.'}</span>}</span>
               </label>
             ))}

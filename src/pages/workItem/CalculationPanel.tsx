@@ -14,7 +14,8 @@ export function CalculationPanel({ calc }: { calc: NonNullable<CaseView['latest_
       {calc.stale && (
         <p className="mb-4 flex items-start gap-2 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25"><RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />This figure no longer describes the document: {calc.reasons?.join('; ')}. Calculate again to include the current values.</p>
       )}
-      <div className={cn(calc.stale && 'opacity-60')}>
+      {/* The badge and the line above say a figure is stale. The figures themselves are still read, so they are not dimmed. */}
+      <div>
         {(!calc.formula || calc.formula === 'umt2way_award_adjustment') && (
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Figure label="Invoice total" cents={calc.invoice_total_cents} />

@@ -31,7 +31,7 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
     <Panel title="History" subtitle="Every change, who made it, and where each value came from. Nothing is edited; corrections are added." action={<span className="flex items-center gap-2"><IntegrityBadge integrity={integrity} /><History className="h-4 w-4 text-ink-3" aria-hidden /></span>} bodyClassName="p-0">
       <ol className="divide-y divide-line">
         {visible.map((e) => (
-          <li key={e.id} className={cn('group flex gap-3 px-5 py-3 text-sm', e.superseded && 'opacity-60')}>
+          <li key={e.id} className="group flex gap-3 px-5 py-3 text-sm">
             <span className="w-24 shrink-0 text-xs text-ink-3"><time dateTime={e.created_at} className="block">{timeAgo(e.created_at)}</time><span className="fig block text-2xs">{formatStamp(e.created_at)}</span></span>
             <span className="min-w-0 flex-1">
               <span className="text-ink">
