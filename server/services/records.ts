@@ -61,6 +61,7 @@ import { hasLeftUnit } from './membership.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
 import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
+import type { ImportPlanBody, ImportReview } from '../../shared/recordTransfer.ts';
 
 interface TableSpec { fields: string[]; json: string[]; shareFlag: number; personal?: boolean; memberReadable?: boolean; counselor?: boolean; assignee?: boolean; orderBy: string }
 
@@ -860,6 +861,7 @@ export function destroyRecords(ctx: AppContext, table: RecordTable, ids: string[
   const each = 'IN (SELECT value FROM json_each(?))';
   destroyLineage(ctx, table, ids, holds);
   forgetImportSnapshots(ctx, table, ids);
+  forgetImportedFiles(ctx, (ctx.db.prepare(`SELECT id FROM attachments WHERE record_table = ? AND record_id ${each}`).all(table, list) as Array<{ id: string }>).map((a) => a.id));
   const attachments = ctx.db.prepare(`DELETE FROM attachments WHERE record_table = ? AND record_id ${each}`).run(table, list).changes;
   const comments = ctx.db.prepare(`DELETE FROM comments WHERE record_table = ? AND record_id ${each}`).run(table, list).changes;
   // Its notices go too: nothing is left to open, and none of them names it again (ADR-0031).
@@ -932,18 +934,50 @@ export function destroyLineage(ctx: AppContext, table: string, ids: string[], ho
     const chain = lineageChain(ctx, table, id, seen);
     if (!chain.length) continue;
     if (chainHeld(holds, chain)) { for (const l of chain) keep.run(at, l.id); continue; }
-    for (const l of chain) removed += remove.run(l.id).changes;
+    // An entry that was imported and has moved since is known to its import as it was then.
+    for (const l of chain) { removed += remove.run(l.id).changes; forgetImportSnapshots(ctx, l.from_table, [l.from_id]); }
   }
   return removed;
 }
 
 /**
- * What an import's undo would write back over a record (ADR-0019) goes when the record is destroyed or anonymized, as its
- * lineage does: nothing restores what disposition took, and the undo keeps such a record as it is.
+ * What is kept of an import once it has gone in (ADR-0019): its counts, its sheets and how they were read, and nothing that
+ * any one record or file in it said. Its results, and what it wrote, are kept beside it for the undo.
+ */
+export function finishedImport(review: Partial<ImportReview>, plan: ImportPlanBody): { review: string; plan: string } {
+  const { rows: _corrected, scanned: _paths, ...choices } = plan as ImportPlanBody & { scanned?: unknown };
+  void _corrected; void _paths;
+  return {
+    review: JSON.stringify({ ...review, rows: [], ...(review.attachments ? { attachments: { ...review.attachments, problems: [] } } : {}) }),
+    plan: JSON.stringify(choices),
+  };
+}
+
+/**
+ * What an import says about a record goes when the record is destroyed or anonymized, as its lineage does: what its undo
+ * would write back over it (the undo keeps such a record as it is, since nothing restores what disposition took), and who
+ * the file said wrote it. An import that went in before its rows were left out still holds each one's title, date and
+ * author, so every finished import of the record's owner is emptied of them, whether it wrote the record or only found it
+ * there. Answers how many updates can no longer be written back.
  */
 export function forgetImportSnapshots(ctx: AppContext, table: string, ids: string[]): number {
   if (!ids.length) return 0;
-  return ctx.db.prepare("UPDATE record_import_origins SET before = NULL WHERE record_table = ? AND action = 'updated' AND record_id IN (SELECT value FROM json_each(?))").run(table, JSON.stringify(ids)).changes;
+  const list = JSON.stringify(ids);
+  const each = 'IN (SELECT value FROM json_each(?))';
+  ctx.db.prepare(`UPDATE record_import_origins SET author = NULL WHERE author IS NOT NULL AND record_table = ? AND record_id ${each}`).run(table, list);
+  const empty = ctx.db.prepare('UPDATE record_imports SET review = ?, plan = ? WHERE id = ?');
+  for (const i of ctx.db.prepare(`SELECT id, review, plan FROM record_imports WHERE status IN ('imported', 'undone') AND review IS NOT NULL AND user_id IN (SELECT user_id FROM ${table} WHERE id ${each})`)
+    .all(list) as Array<{ id: string; review: string; plan: string }>) {
+    let kept = { review: '{}', plan: '{}' };
+    try { kept = finishedImport(JSON.parse(i.review) as Partial<ImportReview>, JSON.parse(i.plan || '{}') as ImportPlanBody); } catch { /* unreadable, so nothing of it is kept */ }
+    if (kept.review !== i.review || kept.plan !== i.plan) empty.run(kept.review, kept.plan, i.id);
+  }
+  return ctx.db.prepare(`UPDATE record_import_origins SET before = NULL WHERE record_table = ? AND action = 'updated' AND record_id ${each}`).run(table, list).changes;
+}
+
+/** A file an import brought in, once disposition takes it, is no longer named in where the import found it. */
+export function forgetImportedFiles(ctx: AppContext, fileIds: string[]): void {
+  if (fileIds.length) ctx.db.prepare("UPDATE record_import_origins SET source_ref = NULL WHERE record_table = 'attachments' AND record_id IN (SELECT value FROM json_each(?))").run(JSON.stringify(fileIds));
 }
 
 // The field anonymizing writes over first in each movable type (server/services/retention.ts).
@@ -965,7 +999,7 @@ export function sweepLineage(ctx: AppContext, holds: HoldState): number {
     const chain = lineageChain(ctx, start.to_table, start.to_id, seen);
     if (!chain.length || chainHeld(holds, chain)) continue;
     const orphaned = !chain.some((l) => stands(l.from_table, l.from_id) || stands(l.to_table, l.to_id));
-    for (const l of chain) if (orphaned || l.kept_for_hold_at) removed += remove.run(l.id).changes;
+    for (const l of chain) if (orphaned || l.kept_for_hold_at) { removed += remove.run(l.id).changes; forgetImportSnapshots(ctx, l.from_table, [l.from_id]); }
   }
   return removed;
 }

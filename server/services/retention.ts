@@ -1,7 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
-import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, lineageHeld } from './records.ts';
+import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, forgetImportedFiles, lineageHeld } from './records.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { Disposition, DispositionLine, DispositionRun, HoldPeople, HoldPerson, LegalHold, OrgHold, RetentionSchedule } from '../../shared/api/orgs.ts';
 import { badRequest } from '../lib/errors.ts';
@@ -259,7 +259,7 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
           acted = ctx.db.prepare(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE ${due}`)
             .run(...columns.map(() => REDACTED), stamp, ...params).changes;
           // What an anonymized entry said before it was moved is in its lineage: that goes too, and the move with it (ADR-0015);
-          // so does what it said before an import changed it, which an undo would otherwise write back (ADR-0019).
+          // so does what an import says about it, and what it said before an import changed it (ADR-0019).
           destroyLineage(ctx, table, ids, holds);
           forgetImportSnapshots(ctx, table, ids);
           silence(ids);
@@ -284,6 +284,7 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
           }
         }
         silence(earlier);
+        forgetImportedFiles(ctx, fileIds);
         if (fileIds.length) files = ctx.db.prepare('DELETE FROM attachments WHERE id IN (SELECT value FROM json_each(?))').run(JSON.stringify(fileIds)).changes;
       })();
     }

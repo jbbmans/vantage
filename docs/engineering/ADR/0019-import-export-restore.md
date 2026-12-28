@@ -173,6 +173,10 @@ type a version names and the instance lacks is created retired. An instance with
 `record_imports` (the staged file, the plan, the review and the results) and `record_import_origins` (what each import
 wrote). Both are in the infrastructure backup and the privacy inventory. Nothing already stored is read or reshaped.
 
+Once an import has gone in, its review and plan are kept without their rows, corrections or file names: its counts,
+sheets, choices and results stay. When a record it wrote is anonymized or destroyed, who the file said wrote it and
+where its files were found go too. An import that went in before this was so is emptied of its rows at the same time.
+
 ## Consequences
 
 - A Marine can take their record to another Vantage and bring it back without retyping or flattening it, and see

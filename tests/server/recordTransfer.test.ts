@@ -6,6 +6,7 @@ import { listZip, readZip } from '../../server/lib/zip.ts';
 import { pruneStagedImports } from '../../server/services/recordImport.ts';
 import { forgetImportSnapshots } from '../../server/services/records.ts';
 import { removeMember } from '../../server/services/org.ts';
+import { runDisposition, saveSchedule } from '../../server/services/retention.ts';
 import { ACTIVITY_CSV_COLUMNS } from '../../shared/csv.ts';
 
 /**
@@ -515,6 +516,77 @@ test('an undo puts back an assignment a private update let go, keeps what dispos
   assert.equal(mapped.status, 200, JSON.stringify(mapped.body).slice(0, 300));
   assert.equal((await commit(op.token, certs.body.id, { sheets: { Certifications: { table: 'trainings', mapping: { title: 'Course', date: 'Earned' } } }, ...expected(mapped.body) })).status, 200);
   assert.equal(rows(op.id, 'trainings').find((t) => t.title === 'Network+')?.type, 'certification');
+});
+
+test('what an import says about a record goes when a schedule anonymizes or destroys the record, and its counts and its undo stay', async () => {
+  // A leader's recommendation with a file on it, and a course, both long past and shared: exported by their Marine, then
+  // brought in by another, who corrects each on the way.
+  const rec = await post(op.token, '/api/records/awards', { user_id: marine.id, name: 'Letter of Appreciation', type: 'certificate', status: 'presented', date: '2009-04-04', citation: 'As first written.' });
+  assert.equal(rec.status, 201, JSON.stringify(rec.body));
+  const course = await post(marine.token, '/api/records/trainings', { title: 'Invented course for J. Doe', date: '2009-05-05', visibility: 'unit', unit_id: 'G8' });
+  assert.equal(course.status, 201, JSON.stringify(course.body));
+  const attached = await app.call('POST', `/api/records/trainings/${course.body.id}/attachments`, { token: marine.token, raw: Buffer.from('%PDF-1.4\n% J. Doe\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'roster-of-j-doe.pdf', 'x-vantage-evidence-kind': 'roster' } });
+  assert.equal(attached.status, 201, JSON.stringify(attached.body));
+  const zip = await app.call('GET', '/api/me/export?format=zip&sections=awards,trainings,attachments', { token: marine.token, binary: true });
+  const words = /Invented course|Corrected|roster-of-j-doe|Bolger/;
+  const kept = () => JSON.stringify([app.ctx.db.prepare('SELECT id, plan, review, results FROM record_imports WHERE user_id = ?').all(other.id), app.ctx.db.prepare("SELECT record_table, action, source_ref, author, before FROM record_import_origins WHERE user_id = ?").all(other.id)]);
+  const others = kept();
+  assert.doesNotMatch(others, words);
+  const bringIn = async () => {
+    const staged = await upload(other.token, zip.buffer!, 'mercer.zip', 'application/zip');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    const wanted = (r: { title: string }) => r.title === 'Letter of Appreciation' || r.title === 'Invented course for J. Doe';
+    const plan = { rows: Object.fromEntries(staged.body.rows.map((r: { ref: string; title: string; as: string }) => [r.ref, wanted(r) ? { fix: r.as === 'awards' ? { citation: 'Corrected citation.' } : { notes: 'Corrected notes.' } } : { include: false }])) };
+    const read = await put(other.token, `/api/me/imports/${staged.body.id}`, plan);
+    assert.equal(read.body.counts.new, 2, JSON.stringify(read.body.rows).slice(0, 600));
+    const done = await commit(other.token, staged.body.id, { ...plan, ...expected(read.body) });
+    assert.equal(done.status, 200, JSON.stringify(done.body).slice(0, 300));
+    assert.ok(done.body.rows.some((r: { title: string }) => r.title === 'Invented course for J. Doe'), 'the answer still carries its rows, for the page that shows what went in');
+    const row = app.ctx.db.prepare('SELECT review, plan FROM record_imports WHERE id = ?').get(staged.body.id) as { review: string; plan: string };
+    assert.doesNotMatch(row.review + row.plan, words, 'what is kept of a finished import says nothing of any one record');
+    assert.deepEqual([JSON.parse(row.review).counts.new, done.body.results.attachments], [2, 1]);
+    return { id: staged.body.id as string, plan, review: done.body };
+  };
+  const copy = (table: string) => (app.ctx.db.prepare(`SELECT id FROM ${table} WHERE user_id = ? AND date < '2010-01-01' ORDER BY created_at DESC, rowid DESC`).get(other.id) as { id: string }).id;
+  const run = (disposition: 'anonymize' | 'destroy') => {
+    const types = ['awards', 'trainings', 'activities'];
+    for (const record_type of types) saveSchedule(app.ctx, 'G8', { record_type, retain_days: 5000, disposition, enabled: true }, op.id);
+    try { runDisposition(app.ctx, { orgId: 'G8', dryRun: false, actorId: op.id }); }
+    finally { for (const record_type of types) saveSchedule(app.ctx, 'G8', { record_type, retain_days: 5000, disposition, enabled: false }, op.id); }
+  };
+
+  const first = await bringIn();
+  const award = copy('awards');
+  assert.match(String((await get(other.token, `/api/records/awards/${award}`)).body.imported.author), /Bolger/, 'while it stands, the record says by whose word it came in');
+  assert.match(kept(), /roster-of-j-doe/);
+  run('anonymize');
+  assert.doesNotMatch(kept(), words);
+  const page = (await get(other.token, `/api/records/awards/${award}`)).body;
+  assert.deepEqual([page.imported.author, Boolean(page.imported.at)], [null, true], 'it was imported, and nobody is named');
+  const undone = await post(other.token, `/api/me/imports/${first.id}/undo`);
+  assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 300));
+  assert.deepEqual(undone.body.results.undone, { removed: 2, restored: 0, kept: 0 }, 'both records go to the recycle bin; the file went with the run');
+  assert.deepEqual(undone.body.results.created, { awards: 1, trainings: 1 });
+
+  // An import finished before its rows were left out is emptied with the record it brought in.
+  app.ctx.db.prepare("DELETE FROM awards WHERE user_id = ? AND date < '2010-01-01'").run(other.id);
+  app.ctx.db.prepare("DELETE FROM trainings WHERE user_id = ? AND date < '2010-01-01'").run(other.id);
+  const second = await bringIn();
+  app.ctx.db.prepare('UPDATE record_imports SET review = ?, plan = ? WHERE id = ?').run(JSON.stringify(second.review), JSON.stringify(second.plan), second.id);
+  assert.match(kept(), /Invented course for J\. Doe/);
+  run('destroy');
+  for (const table of ['awards', 'trainings']) assert.deepEqual(rows(other.id, table).filter((r) => r.date < '2010-01-01'), []);
+  assert.doesNotMatch(kept(), words);
+  const after = await get(other.token, `/api/me/imports/${second.id}`);
+  assert.deepEqual([after.status, after.body.rows, after.body.counts.new, after.body.results.created], [200, [], 2, { awards: 1, trainings: 1 }]);
+
+  // An imported award its owner has since moved to Activities is still known to the import as the award it was.
+  await bringIn();
+  const moved = await post(other.token, `/api/records/awards/${copy('awards')}/move`, { to: 'activities' });
+  assert.equal(moved.status, 201, JSON.stringify(moved.body));
+  run('destroy');
+  assert.equal(app.ctx.db.prepare('SELECT 1 FROM activities WHERE id = ?').get(moved.body.id), undefined);
+  assert.doesNotMatch(kept(), words);
 });
 
 test('an undo never takes back across an instance what others added since, two rows of one record undo as one, and undated entries and goals without filters round-trip', async () => {

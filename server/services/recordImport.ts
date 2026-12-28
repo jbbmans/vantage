@@ -12,7 +12,7 @@ import { readZip, ZipError } from '../lib/zip.ts';
 import { readWorkbook, WorkbookError } from '../lib/workbook.ts';
 import { orgOfUnit, scopeFor, type Scope } from '../authz/scope.ts';
 import { canEdit, canPlace, canPlaceOwnDuty, readsUnfinalized, unfinalized, type RecordRow } from '../authz/records.ts';
-import { TABLES, activityFingerprint, assertRestorable, capacityProblem, createRecord, getRecord, updateRecord } from './records.ts';
+import { TABLES, activityFingerprint, assertRestorable, capacityProblem, createRecord, finishedImport, getRecord, updateRecord } from './records.ts';
 import { saveCareerStep } from './record.ts';
 import { inspectAttachment } from './attachments.ts';
 import { cleanDescription, isAttachable, isEvidenceKind, takesEvidenceKind, type EvidenceKind } from '../../shared/attachments.ts';
@@ -1175,14 +1175,16 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
     for (const o of state.origins) origin.run(newId(), row.id, user.id, o.table, o.id, o.action, o.sourceId?.slice(0, 200) ?? null, o.ref?.slice(0, 200) ?? null, o.author?.slice(0, 160) ?? null, o.before ? JSON.stringify(o.before) : null, o.versionAfter, at);
     const results = JSON.stringify(state.results);
     const out = reviewOf({ ...row, status: 'imported', committed_at: at, results }, source, state, plan);
-    // The file's bytes go now; what it did stays, for the results page and the undo.
-    const kept = { ...out, rows: out.rows.map((r) => ({ ...r, fields: {} })) };
+    // The file's bytes go now; what it did stays, for the undo and the list of imports. What any one row said goes with
+    // them: the records say it now, and a schedule that later takes a record's words would find a second copy here. This
+    // answer still carries the rows, for the page that says how it went.
+    const kept = finishedImport(out, plan);
     ctx.db.prepare('UPDATE record_imports SET content = NULL, plan = ?, review = ?, results = ?, committed_at = ?, updated_at = ? WHERE id = ?')
-      .run(JSON.stringify(plan), JSON.stringify(kept), results, at, at, row.id);
+      .run(kept.plan, kept.review, results, at, at, row.id);
     const created = Object.entries(state.results.created).map(([t, n]) => `${n} ${t}`).join(', ') || 'nothing';
     const updated = Object.entries(state.results.updated).map(([t, n]) => `${n} ${t}`).join(', ');
     audit(ctx, { actor_id: user.id, action: 'record_import_committed', entity: 'record_imports', entity_id: row.id, detail: `${row.filename ?? 'file'} (${row.source_kind}): created ${created}${updated ? `; updated ${updated}` : ''}; ${state.results.attachments} files; profile ${state.results.profile.join(', ') || 'unchanged'}; ${state.results.skipped} rows not imported`.slice(0, 1000), ip });
-    return kept;
+    return { ...out, rows: out.rows.map((r) => ({ ...r, fields: {} })) };
   })();
 }
 
