@@ -99,3 +99,27 @@ test('signing out forgets what was opened on this device, in both storages, and 
     for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
   }
 });
+
+test('a browser closed without signing out forgets what was opened there at its next start, and one still signed in does not', async () => {
+  // The sign-in cookies end with the browser and local storage does not, so the next start is signed out with the last
+  // person's list still on the device: no request is sent, so none is answered 401, and nothing else would clear it.
+  const recent = '[{"to":"/team/members/1","title":"Cpl Alvarez","kind":"marine"}]';
+  const start = async (name: string, page: { cookie: string } | object) => {
+    const map = new Map(Object.entries({ 'vantage.recent.u1': recent, 'vantage.theme': 'dark', 'vantage.narrative.u1': 'text in progress', 'vantage.returnTo': '/work' }));
+    const local = { get length() { return map.size; }, key: (i: number) => [...map.keys()][i] ?? null, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, removeItem: (k: string) => { map.delete(k); } };
+    const saved = ['localStorage', 'document'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: local });
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: page });
+    try {
+      // A copy of its own, so this is the page starting and not the module the other tests share.
+      await import(new URL(`../../src/lib/api/client.ts?start=${name}`, import.meta.url).href);
+      return [...map.keys()].sort();
+    } finally {
+      for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
+    }
+  };
+  const kept = ['vantage.narrative.u1', 'vantage.returnTo', 'vantage.theme'];
+  assert.deepEqual(await start('signed-out', { cookie: 'other=1' }), kept, 'signed out: the list goes, and the Marine’s own unsaved text and choices stay');
+  assert.deepEqual(await start('signed-in', { cookie: 'other=1; vantage_signed_in=abc' }), [...kept, 'vantage.recent.u1'].sort(), 'still signed in: the list is offered back');
+  assert.deepEqual(await start('unreadable', { get cookie(): string { throw new Error('SecurityError'); } }), [...kept, 'vantage.recent.u1'].sort(), 'cookies that cannot be read say nothing about who is signed in');
+});

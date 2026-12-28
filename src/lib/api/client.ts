@@ -11,6 +11,10 @@ const signedInMarker = (): string | null | undefined => {
 
 let sessionState: 'none' | 'unknown' | 'active' = signedInMarker() === null ? 'none' : 'unknown';
 
+// The sign-in cookies end with the browser and local storage does not: a browser closed without signing out starts here
+// signed out, with what the last person opened still listed on the device. Their unsaved text is theirs to come back to.
+if (sessionState === 'none') clearRecentVisits();
+
 export class ApiError extends Error {
   status: number; code: string | null; fieldErrors: Record<string, string> | null; extra: Record<string, unknown>;
   constructor(message: string, status: number, extra: Record<string, unknown> = {}) {
