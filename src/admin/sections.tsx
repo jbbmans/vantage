@@ -9,6 +9,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { useAdmin } from './useAdmin';
+import { Failed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { keys, signOutEverywhere } from '@/lib/queries';
 import { usePlatformCan } from './people';
@@ -51,12 +52,15 @@ const PLATFORM_ANNOUNCEMENTS: AnnouncementSource = {
 
 
 export function MetricsSettings() {
-  const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
+  const { data, isPending, error, refetch } = useAdmin('overview', api.platformOverview);
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const [form, setForm] = useState<MetricsConfig | null>(null); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false);
   const mayChange = usePlatformCan();
   useEffect(() => { if (data?.runtime?.metrics && !form) setForm(structuredClone(data.runtime.metrics)); }, [data, form]);
-  if (isPending || !form) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
+  // Putting back an earlier version clears the form until it is read again.
+  if (!form) return <Skeleton className="h-64" />;
   const update = (patch: Partial<MetricsConfig>) => { setForm({ ...form, ...patch }); setDirty(true); };
   const slug = (label: string) => label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
   const save = async () => {
@@ -120,12 +124,14 @@ export function MetricsSettings() {
 }
 
 export function AiSettings() {
-  const { data, isPending, refetch } = useAdmin('ai', api.platformAi);
+  const { data, isPending, error, refetch } = useAdmin('ai', api.platformAi);
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const mayChange = usePlatformCan();
   const [models, setModels] = useState<string[] | null>(null); const [def, setDef] = useState(''); const [enabled, setEnabled] = useState<boolean | null>(null); const [add, setAdd] = useState(''); const [discovered, setDiscovered] = useState<string[] | null>(null); const [busy, setBusy] = useState(false);
   useEffect(() => { if (data && models == null) { setModels(data.models); setDef(data.default_model); setEnabled(data.enabled); } }, [data, models]);
-  if (isPending || !data || models == null) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
+  if (models == null) return <Skeleton className="h-64" />;
   const blocked = data.last_error_code === 'network_blocked';
   const lastError = data.last_error_code ? (blocked ? 'GenAI.mil refused the last call because this server is outside DoD networks.' : `The last call failed (${data.last_error_code}) ${timeAgo(data.last_error_at)}.`) : null;
   const notices: Array<{ model: string; status: 'deprecated' | 'retired'; successor: string | null; sunset: string | null }> = data.model_notices || [];

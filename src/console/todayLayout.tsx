@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { TodayLayoutPanel, type TodayLayoutSource } from '@/components/TodayLayoutEditor';
 import * as api from '@/lib/api';
 import { useIdentity } from '@/lib/queries';
@@ -16,8 +17,9 @@ const SETTINGS = ['todayLayout'] as const;
 export function TodayPage({ org }: { org: OrgSummary }) {
   const latest = useOrgLatest(org.id, SETTINGS);
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useQuery({ queryKey: ['org', org.id, 'today-layout'], queryFn: () => api.orgTodayLayout(org.id) });
-  if (isPending || !data || !identity) return <Skeleton className="h-64" />;
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['org', org.id, 'today-layout'], queryFn: () => api.orgTodayLayout(org.id) });
+  if (isPending || !identity) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const service = identity.instance.todayLayout;
   const source: TodayLayoutSource = {
     saved: data.layout,

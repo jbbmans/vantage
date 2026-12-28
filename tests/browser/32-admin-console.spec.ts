@@ -224,3 +224,30 @@ test('the platform trail says it could not load rather than showing an empty tra
   await expect(page.getByRole('alert').filter({ hasText: 'The audit trail could not load' })).toBeVisible();
   await expect(page.getByText('Nothing matches')).toHaveCount(0);
 });
+
+test('a console page whose first read fails says so with Retry, and reads again when asked', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const failed = { status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Database is locked' }) };
+  // Each page's own read, by path; the headings, menus and histories around it answer as usual.
+  const reads = /\/api\/(?:platform\/(?:overview|staff|access|holds|ai|brand)|orgs\/G8\/(?:overview|modules|today-layout|brand))(?:\?|$)/;
+  await openAdmin(page, 'operations', 'Operations');
+  await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(failed) : route.continue()));
+  const main = page.getByRole('main');
+  const retry = main.getByRole('button', { name: 'Retry' });
+  const pages = [
+    ...['staff', 'access', 'holds', 'settings', 'branding', 'modules', 'today', 'ai', 'metrics'].map((path) => `/admin/${path}`),
+    ...['settings', 'branding', 'modules', 'today'].map((path) => `/console/G8/${path}`),
+  ];
+  for (const path of pages) {
+    await page.goto(path);
+    await expect(retry, path).toBeVisible();
+    await expect(main.getByText('Database is locked'), path).toBeVisible();
+  }
+  await page.goto('/admin/staff');
+  await expect(retry).toBeVisible();
+  await page.unroute(reads);
+  await retry.click();
+  await expect(main.getByText('People who run the service.', { exact: false })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});

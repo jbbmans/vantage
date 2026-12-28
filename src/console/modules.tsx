@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { ModuleEditor, type ModuleSource } from '@/components/ModuleEditor';
 import * as api from '@/lib/api';
 import { useIdentity } from '@/lib/queries';
@@ -15,8 +16,9 @@ const SETTINGS = ['modules'] as const;
 export function Modules({ org }: { org: OrgSummary }) {
   const latest = useOrgLatest(org.id, SETTINGS);
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useQuery({ queryKey: ['org', org.id, 'modules'], queryFn: () => api.orgModules(org.id) });
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['org', org.id, 'modules'], queryFn: () => api.orgModules(org.id) });
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const source: ModuleSource = {
     choices: data.modules,
     save: (choices) => api.orgSetModules(org.id, choices),

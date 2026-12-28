@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, Plus, RotateCcw, UserPlus, X } from 'lucide-react';
 import { Button, EmptyState, Field, Input, NumberInput, Panel, Select, Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
@@ -178,8 +179,9 @@ function SignInDetails({ issued, onDone }: { issued: DemoPeopleAdded; onDone: ()
 }
 
 function Activity({ orgId }: { orgId: string }) {
-  const { data, isPending } = useAdmin(`${KEY}:${orgId}:activity`, () => api.platformDemoActivity(orgId));
-  if (isPending || !data) return <Skeleton className="mt-3 h-32" />;
+  const { data, isPending, error, refetch } = useAdmin(`${KEY}:${orgId}:activity`, () => api.platformDemoActivity(orgId));
+  if (isPending) return <Skeleton className="mt-3 h-32" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   return (
     <div className="-mx-4 mt-3">
       <Table label="Activity in the last 14 days" showCaption minWidth={360} head={<><th scope="col">Day</th><th scope="col" className="w-28 text-right">Actions</th><th scope="col" className="w-28 text-right">Sign-ins</th></>}>

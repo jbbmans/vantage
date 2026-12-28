@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, Fingerprint, Power, RefreshCw, Wrench } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Stat, Switch, Textarea, type Tone } from '@/components/ui/primitives';
+import { Badge, Button, Field, Input, Panel, Skeleton, Stat, Switch, Textarea, type Tone } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { Failed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE } from '@/components/InstanceOperations';
 import { keys } from '@/lib/queries';
@@ -32,10 +33,6 @@ import type { OperationsReport, ProviderCheck, RuntimeFlag, UpgradeRecord } from
 export const mb = (bytes: number | null | undefined) => (bytes == null ? NO_VALUE : bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
 export const every = (ms: number) => (ms >= 86_400_000 ? `every ${ms / 86_400_000} d` : ms >= 3_600_000 ? `every ${ms / 3_600_000} h` : `every ${Math.round(ms / 60_000)} min`);
 const uptime = (s: number) => (s >= 86_400 ? `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`);
-
-export function Failed({ error, retry }: { error: unknown; retry: () => void }) {
-  return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={retry}>Retry</Button>} /></div>;
-}
 
 // Operations
 

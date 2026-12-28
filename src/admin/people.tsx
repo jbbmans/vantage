@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Copy, KeyRound, LogOut, Plus, ScrollText, Search, Send, ShieldAlert, ShieldCheck, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
+import { Failed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import { treeOf } from '@/lib/unitTree';
@@ -280,13 +281,14 @@ export function Accounts() {
 export function Staff() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useAdmin('staff', api.platformStaff);
+  const { data, isPending, error, refetch } = useAdmin('staff', api.platformStaff);
   const act = useAct();
   const [granting, setGranting] = useState(false);
   const [who, setWho] = useState<PlatformAccount | null>(null);
   const [role, setRole] = useState<PlatformRoleKey>('support');
   const [revoke, setRevoke] = useState<StaffRow | null>(null);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const roles = Object.entries(data.roles) as Array<[PlatformRoleKey, RoleCatalogEntry]>;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
@@ -326,14 +328,15 @@ export function Staff() {
 export function Access() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useAdmin('access', () => api.platformAccess());
+  const { data, isPending, error, refetch } = useAdmin('access', () => api.platformAccess());
   const orgs = useAdmin('orgs', api.platformOrgs);
   const act = useAct();
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   const [pick, setPick] = useState('');
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const open = data.grants.filter((g) => g.status === 'active' || g.status === 'pending');
   const past = data.grants.filter((g) => g.status !== 'active' && g.status !== 'pending');
   const row = (g: AccessGrant) => (
@@ -365,10 +368,11 @@ export function Access() {
 
 
 export function PlatformHolds() {
-  const { data, isPending, refetch } = useAdmin('holds', api.platformHolds);
+  const { data, isPending, error, refetch } = useAdmin('holds', api.platformHolds);
   const act = useAct();
   const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
-  if (isPending || !data) return <Skeleton className="h-48" />;
+  if (isPending) return <Skeleton className="h-48" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   return (
     <Panel title="Platform legal holds" subtitle="A hold on the service itself binds every Unit Instance: nothing it covers is disposed of, whatever a Unit Instance’s schedule says." action={<Button size="sm" onClick={() => setDraft({ scope: 'instance', record_type: '', reason: '', who: null })}><ShieldAlert className="h-4 w-4" />Place a hold</Button>}>
       {!data.holds.length ? <p className="text-sm text-ink-3">No platform hold is open. Unit Instances place their own in the Unit Manager console.</p> : (

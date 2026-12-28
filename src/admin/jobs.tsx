@@ -10,7 +10,8 @@ import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { readFailed } from '@/lib/loadState';
 import { useAdmin } from './useAdmin';
-import { Failed, every } from './operations';
+import { Failed } from '@/components/Failed';
+import { every } from './operations';
 import type { JobRun, JobStatus, RunAnswer, SavedRun } from '../../shared/api/platform';
 
 /**

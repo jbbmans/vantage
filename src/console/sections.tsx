@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Switc
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { Failed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
 import { InstanceOperationsDetail } from '@/components/InstanceOperations';
@@ -41,7 +42,7 @@ export function useAct() {
   };
 }
 
-export const Failed = ({ error, retry }: { error: unknown; retry: () => void }) => <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={retry}>Retry</Button>} /></div>;
+export { Failed };
 
 // Operations (ADR-0014)
 
@@ -341,7 +342,7 @@ const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess', 'welcomeMessage'] a
 
 export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactNode }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
-  const { data, isPending, refetch } = useOrg(org.id, 'overview', () => api.orgOverview(org.id));
+  const { data, isPending, error, refetch } = useOrg(org.id, 'overview', () => api.orgOverview(org.id));
   const latest = useOrgLatest(org.id, NAME_SETTINGS);
   const qc = useQueryClient();
   const toast = useToast();
@@ -349,7 +350,8 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
   const drafts = orgDraftSource(org.id);
   const draft = useDraftSetting(drafts);
   const [access, setAccess] = useState<'approval' | 'notify' | null>(null);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const last = latest.data?.latest ?? {};
   const after = () => { void refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: keys.me }); };
   // Inline fields keep a refusal beside them, so these throw instead of toasting.
