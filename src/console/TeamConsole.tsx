@@ -7,6 +7,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { appHref } from '@/lib/links';
 import * as api from '@/lib/api';
 import type { Identity } from '@/lib/queries';
+import { NO_VALUE } from '../../shared/metrics';
 import { PERMISSIONS, has } from '../../shared/permissions';
 import type { teamConsoleUnits } from '../../shared/teamConsole';
 
@@ -30,7 +31,7 @@ function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
   return <div className="space-y-4">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
-        ['Personnel', t.members], ['Open tasks', t.open_tasks], ['Counseling due', t.counseling_due], ['Readiness reported', t.readiness_reported],
+        ['Personnel', t.members], ['Open tasks', t.open_tasks], ['Counseling due', t.counseling_due], ['Readiness reported', t.readiness_reported == null ? NO_VALUE : `${t.readiness_reported}/${t.readiness_members}`],
       ].map(([label, value]) => <div className="card p-4" key={label}><p className="text-xs text-ink-3">{label}</p><p className="mt-1 text-2xl font-semibold text-ink">{value}</p></div>)}
     </div>
     <div className="card p-4"><h2 className="font-semibold">Team operations</h2><p className="mt-1 text-sm text-ink-3">Open the existing operational pages with your team's permissions. Instance settings and other teams are not part of this console.</p>

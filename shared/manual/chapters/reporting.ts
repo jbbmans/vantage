@@ -149,6 +149,7 @@ export const REPORTING: ManualChapter = {
           troubleshooting: [
             { problem: 'Unit dashboard is not in the menu.', fix: 'It needs View shared records in the unit in view.' },
             { problem: 'The Members table opens no Marine.', fix: 'Opening a Marine’s shared record from it needs Open member records.' },
+            { problem: 'The average scores and Readiness reported are not shown.', fix: 'They count only Marines whose records you may open, which needs Open member records.' },
             { problem: 'Export unit data is not offered.', fix: 'It needs Export unit data in the unit.' },
           ],
           permissions: 'People whose role in the unit carries View shared records. Opening a Marine takes Open member records, and exporting takes Export unit data.',

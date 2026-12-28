@@ -183,3 +183,42 @@ test('a role given until a date keeps that date in the new team, and one whose d
   assert.deepEqual(rolesOf('lapsed'), [{ role_id: 'BRAVO:marine', expires_at: null }], 'a role that had ended is not given again');
   assert.deepEqual(late.body.rolesSkipped, ['NCO']);
 });
+
+test('average scores and how many reported are drawn only from Marines whose records the reader may open', async () => {
+  assert.equal((await app.call('POST', '/api/org/units', { token: op.token, body: { name: 'Charlie Team', short_name: 'CHARLIE', parent_id: 'G8' } })).status, 201);
+  for (const [name, role] of [['charlielead', 'sncoic'], ['charlieftl', 'fire-team-leader'], ['charlienco', 'nco'], ['charlie1', undefined], ['charlie2', undefined]] as const) {
+    const account = await app.register(name);
+    await enroll(app, op.token, 'CHARLIE', account.id, role);
+    people[name] = { id: account.id, token: '' };
+    await relogin(name);
+  }
+  const report = async (name: string, scores: { pft_score: number; cft_score: number }) => {
+    const res = await app.call('PUT', '/api/me/readiness', { token: as(name), body: scores });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  const seenBy = async (name: string) => {
+    const t = (await app.call('GET', '/api/org/units/CHARLIE/dashboard', { token: as(name) })).body.totals;
+    return { avg_pft: t.avg_pft, avg_cft: t.avg_cft, reported: t.readiness_reported, of: t.readiness_members };
+  };
+  await report('charlie1', { pft_score: 271, cft_score: 288 });
+  assert.equal((await app.call('GET', `/api/me/readiness/${people.charlie1.id}`, { token: as('charlienco') })).status, 403);
+  assert.deepEqual(await seenBy('charlienco'), { avg_pft: null, avg_cft: null, reported: null, of: 0 }, 'an NCO opens no Marine’s readiness, so is given no figure of it');
+  assert.deepEqual(await seenBy('charlielead'), { avg_pft: 271, avg_cft: 288, reported: 1, of: 5 }, 'their leader opens the four beneath them and their own, not the one who made the team and leads it');
+
+  // A Fire Team Leader opens the Marines beneath them and their own, not the leader above them.
+  await report('charlielead', { pft_score: 201, cft_score: 202 });
+  assert.equal((await app.call('GET', `/api/me/readiness/${people.charlielead.id}`, { token: as('charlieftl') })).status, 403);
+  assert.deepEqual(await seenBy('charlieftl'), { avg_pft: 271, avg_cft: 288, reported: 1, of: 4 }, 'a senior’s scores are in no average a junior reads');
+  assert.deepEqual(await seenBy('charlielead'), { avg_pft: 236, avg_cft: 245, reported: 2, of: 5 });
+
+  const figures = async (name: string) => {
+    const doc = await app.call('GET', '/api/report-center/run?type=leadership&unit_id=CHARLIE', { token: as(name) });
+    assert.equal(doc.status, 200, JSON.stringify(doc.body));
+    return Object.fromEntries((doc.body.summary as Array<{ label: string; value: unknown; hint?: string }>).filter((f) => f.label.startsWith('Average')).map((f) => [f.label, [f.value, f.hint]]));
+  };
+  assert.deepEqual(await figures('charlienco'), {}, 'nor on the Leadership report');
+  assert.deepEqual(await figures('charlieftl'), { 'Average PFT': [271, 'Of the 4 Marines whose records you may open'], 'Average CFT': [288, 'Of the 4 Marines whose records you may open'] });
+  people.owner = { id: op.id, token: op.token };
+  assert.deepEqual(await seenBy('owner'), { avg_pft: 236, avg_cft: 245, reported: 2, of: 6 });
+  assert.deepEqual(await figures('owner'), { 'Average PFT': [236, undefined], 'Average CFT': [245, undefined] }, 'a reader who opens everyone is told of no limit');
+});

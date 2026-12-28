@@ -1,5 +1,5 @@
 import type { AppContext } from '../context.ts';
-import { PERMISSIONS, can, subtreeIds, membersAcross, unitTree, type Scope } from '../authz/scope.ts';
+import { PERMISSIONS, can, detailUnitsFor, scopesFor, subtreeIds, membersAcross, unitTree, type Scope } from '../authz/scope.ts';
 import { isSummable } from '../../shared/constants.ts';
 import { hasOutcome } from '../../shared/writer/facts.ts';
 import { withTypedProgress } from './goals.ts';
@@ -70,10 +70,11 @@ function unitsById(ctx: AppContext, ids: string[]): Map<string, UnitName> {
 /**
  * What a unit produced in the window (the Output tab, and the unit and leadership reports): the shared records of the
  * units the reader may read. A Marine is listed, and their figures added up, only from units where the reader opens
- * member records, so a figure beside a name never counts a record the reader may not see by Marine.
+ * member records, so a figure beside a name never counts a record the reader may not see by Marine. Readiness is no
+ * shared record: the average scores, and how many reported, count only the Marines whose records the reader may open.
  */
 /** `zone`: whose calendar decides what is overdue and when a counseling is due, the reader's (zoneOf). */
-export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach, zone = ctx.config.timezone): UnitDashboard {
+export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach, reader: { id: string; scope: Scope }, zone = ctx.config.timezone): UnitDashboard {
   const db = ctx.db;
   const unitIds = reach.units;
   const units = JSON.stringify(unitIds);
@@ -145,8 +146,13 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   for (const c of counselings) { latest(lastCounseling, c.user_id, c.last); if (named(c.unit_id)) latest(lastCounselingNamed, c.user_id, c.last); }
   const readiness = db.prepare(`SELECT r.user_id, r.pft_score, r.cft_score, r.rifle_qual, r.mcmap_belt, r.pme_complete FROM readiness r WHERE r.user_id IN (SELECT um.user_id FROM unit_members um WHERE um.unit_id IN (SELECT value FROM json_each(?)))`).all(units) as Array<{ user_id: string; pft_score: number | null; cft_score: number | null; rifle_qual: string | null; mcmap_belt: string | null; pme_complete: string | null }>;
   const readinessMap = new Map(readiness.map((r) => [r.user_id, r]));
-  const pfts = readiness.map((r) => r.pft_score).filter((n): n is number => n != null);
-  const cfts = readiness.map((r) => r.cft_score).filter((n): n is number => n != null);
+  // Decided for each Marine as their readiness page decides it (detailUnitsFor), so an average of one is never a score
+  // that page would refuse. With no such Marine there is nothing to say, which is not the same as nobody reporting.
+  const scopes = scopesFor(ctx, listed.map((m) => m.id));
+  const opened = new Set(listed.filter((m) => m.id === reader.id || detailUnitsFor(ctx, reader.scope, m.id, scopes.get(m.id)).length > 0).map((m) => m.id));
+  const reported = readiness.filter((r) => opened.has(r.user_id));
+  const pfts = reported.map((r) => r.pft_score).filter((n): n is number => n != null);
+  const cfts = reported.map((r) => r.cft_score).filter((n): n is number => n != null);
   const avg = (list: number[]) => (list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null);
 
   const cutoff = zonedDay(zone, -45);
@@ -179,7 +185,7 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
       goals_achieved: goals.filter((g) => g.status === 'achieved').length,
       awards_in_progress: awards.reduce((n, a) => n + a.n, 0),
       counseling_due: members.filter((m) => due(lastCounseling.get(m.id))).length,
-      avg_pft: avg(pfts), avg_cft: avg(cfts), readiness_reported: readiness.length,
+      avg_pft: avg(pfts), avg_cft: avg(cfts), readiness_reported: opened.size ? reported.length : null, readiness_members: opened.size,
     },
     by_category: Object.entries(byCategory).map(([category, v]) => ({ category, ...v })).sort((a, b) => b.entries - a.entries),
     by_area: Object.entries(byArea).map(([area, entries]) => ({ area, entries })).sort((a, b) => b.entries - a.entries),

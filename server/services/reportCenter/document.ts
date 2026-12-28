@@ -43,8 +43,8 @@ export function buildReportDocument(ctx: AppContext, user: SessionUser, scope: S
       case 'statistics': return buildStatistics(ctx, user, scope, t, q);
       case 'activity': return buildActivity(ctx, t, q, period);
       case 'training': return buildTraining(ctx, user, t, q, period);
-      case 'unit': return buildUnit(ctx, t, dated());
-      case 'leadership': return buildLeadership(ctx, user, t, dated());
+      case 'unit': return buildUnit(ctx, user, scope, t, dated());
+      case 'leadership': return buildLeadership(ctx, user, scope, t, dated());
       case 'personnel': return buildPersonnel(ctx, user, scope, t, q);
       case 'workload': return buildWorkload(ctx, user, scope, t, dated());
       case 'duty': return buildDuty(ctx, user, t, q, period);

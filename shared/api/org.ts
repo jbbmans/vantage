@@ -82,7 +82,9 @@ export interface UnitDashboard {
   totals: {
     members: number; entries: number; contributors: number; dollars: number; reviewed: number; completeness: number;
     open_tasks: number; overdue_tasks: number; active_goals: number; goals_achieved: number; awards_in_progress: number;
-    counseling_due: number; avg_pft: number | null; avg_cft: number | null; readiness_reported: number;
+    counseling_due: number;
+    /** Counted from Marines whose records the reader may open (readiness_members of them); null when there are none. */
+    avg_pft: number | null; avg_cft: number | null; readiness_reported: number | null; readiness_members: number;
   };
   by_category: Array<{ category: string; entries: number; dollars: number }>;
   by_area: Array<{ area: string; entries: number }>;

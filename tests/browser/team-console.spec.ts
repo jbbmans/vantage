@@ -78,3 +78,37 @@ test('a Lead Unit Manager’s entry still says what it runs, and a Marine is off
   await expect(page.getByRole('menuitem', { name: /console$/ })).toHaveCount(0);
   await context.close();
 });
+
+test('readiness on the dashboard and the Team console counts only Marines whose records the reader may open', async ({ page: lead, browser }) => {
+  await loginAs(lead, OPERATOR.username);
+  // The team's own leader made it and sits above the Fire Team Leader, so of its two people the reader opens one.
+  const { page, context, team } = await fireTeamLeader(lead, browser);
+  const saved = await page.request.put('/api/me/readiness', { headers: H, data: { pft_score: 271, cft_score: 288 } });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  await page.goto(`/console/_team/${team}`);
+  await expect(page.locator('.card').filter({ hasText: 'Readiness reported' })).toContainText('1/1');
+  await page.goto(`/team/dashboard?unit=${team}`);
+  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Readiness and pipeline' }) });
+  await expect(panel).toContainText('Avg PFT271');
+  await expect(panel).toContainText('Readiness reported1/1');
+  await expect(panel).toContainText('readiness counts only Marines whose records you may open');
+
+  // An NCO reads the shared records and opens nobody's: the panel says so and gives no figure of readiness.
+  const reader = await browser.newContext({ reducedMotion: 'reduce' });
+  const nco = await reader.newPage();
+  const name = unique('nco');
+  await registerAs(nco, name, { first_name: 'Nora', last_name: 'Teamreader' });
+  await joinUnit(lead.request, nco.request, team);
+  const { user } = await (await nco.request.get('/api/me')).json();
+  await nco.goto('about:blank');
+  const role = await lead.request.post(`/api/org/team/${user.id}/roles`, { headers: H, data: { role_id: `${team}:nco`, unit_id: team } });
+  expect(role.ok(), await role.text()).toBeTruthy();
+  await loginAs(nco, name);
+  await nco.goto(`/team/dashboard?unit=${team}`);
+  const theirs = nco.locator('section').filter({ has: nco.getByRole('heading', { name: 'Readiness and pipeline' }) });
+  await expect(theirs).toContainText('Active goals');
+  await expect(theirs).toContainText('readiness counts only Marines whose records you may open');
+  await expect(theirs).not.toContainText(/Avg|271|Readiness reported/);
+  await reader.close();
+  await context.close();
+});
