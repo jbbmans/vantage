@@ -54,7 +54,9 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     } catch (e) { setError((e as Error).message); }
   };
 
-  const mapped = useMemo(() => (parsed ? applyMapping(parsed.rows, mapping) : null), [parsed, mapping]);
+  // An entry may be saved with no date, and an export holds it with its Date empty: it comes back so, and the preview says it.
+  const mapped = useMemo(() => (parsed ? applyMapping(parsed.rows, mapping, { undated: true }) : null), [parsed, mapping]);
+  const undated = mapped ? mapped.records.filter((r) => !r.date).length : 0;
   // The rows are screened on the server against the reader's own entries, as the import itself judges them: which
   // update an entry by its Vantage ID, and which repeat one. Only what a duplicate is judged by is sent.
   const screenRows = useMemo<ImportScreenRow[] | null>(() => mapped && mapped.records.map((r, index) => ({
@@ -140,20 +142,20 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
           )}
           {mapped && (
             <div className="text-sm text-ink-2">
-              <p aria-live="polite">{preview ? <><strong className="text-ink">{preview.updates.length}</strong> update existing entries · <strong className="text-ink">{preview.clean.length}</strong> new{preview.similar.length > 0 && <>, <strong className="text-ink">{preview.similar.length}</strong> of them similar to an entry already logged</>} · <strong className="text-ink">{preview.exact}</strong> exact duplicate{preview.exact === 1 ? '' : 's'}{preview.exact > 0 && (skipDupes ? ' (skipped)' : ' (one identical to an entry already logged is still skipped)')}</>
+              <p aria-live="polite">{preview ? <><strong className="text-ink">{preview.updates.length}</strong> update existing entries · <strong className="text-ink">{preview.clean.length}</strong> new{preview.similar.length > 0 && <>, <strong className="text-ink">{preview.similar.length}</strong> of them similar to an entry already logged</>} · <strong className="text-ink">{preview.exact}</strong> exact duplicate{preview.exact === 1 ? '' : 's'}{preview.exact > 0 && (skipDupes ? ' (skipped)' : ' (one identical to an entry already logged is still skipped)')}{undated > 0 && <> · <strong className="text-ink">{undated}</strong> with no date</>}</>
                 : screenFailed ? <span className="text-bad">These rows could not be checked against your entries. {api.errorText(screen.error)} <Button size="xs" variant="ghost" onClick={() => { if (screenRows) runScreen(screenRows); }}>Try again</Button></span>
                   : 'Checking these rows against the entries you have logged…'}</p>
               {preview && preview.similar.length > 0 && (
                 <div className="mt-2 rounded-md border border-warn/40 bg-warn/[.06] px-3 py-2 text-xs text-ink-2">
                   <p id="similar-rows" className="font-medium text-ink">Similar rows that will still be added</p>
-                  <ul aria-labelledby="similar-rows" className="mt-1 list-disc space-y-0.5 pl-5">{preview.similar.slice(0, 30).map((s, i) => <li key={i}><span className="fig">{formatTimeframe('activities', s.row, { pattern: 'yyyy-MM-dd' })}</span> “{s.row.title}” looks like “{s.match.title}”{s.match.date ? ' on the same day' : ''}</li>)}</ul>
+                  <ul aria-labelledby="similar-rows" className="mt-1 list-disc space-y-0.5 pl-5">{preview.similar.slice(0, 30).map((s, i) => <li key={i}><span className="fig">{formatTimeframe('activities', s.row, { pattern: 'yyyy-MM-dd', empty: 'No date' })}</span> “{s.row.title}” looks like “{s.match.title}”{s.match.date ? ' on the same day' : ''}</li>)}</ul>
                   {preview.similar.length > 30 && <p className="mt-1 text-ink-3">…and {preview.similar.length - 30} more</p>}
                   <p className="mt-1">To leave one out, delete its row in the file and choose the file again.</p>
                 </div>
               )}
               <div className="mt-2 max-h-56 overflow-auto rounded-md border border-line">
                 <Table label="Rows to import" head={<><th>When</th><th>Title</th><th>Qty</th><th>Value</th><th>Area</th></>} className="" minWidth={520}>
-                  {mapped.records.slice(0, 25).map((r, i) => <tr key={i}><td className="fig whitespace-nowrap">{formatTimeframe('activities', r, { pattern: 'yyyy-MM-dd' })}</td><td className="max-w-xs truncate">{r.title}</td><td className="fig">{r.quantity ?? ''} {r.unit_label || ''}</td><td className="fig">{r.dollar_amount ?? ''}</td><td>{r.eval_area || ''}</td></tr>)}
+                  {mapped.records.slice(0, 25).map((r, i) => <tr key={i}><td className="fig whitespace-nowrap">{formatTimeframe('activities', r, { pattern: 'yyyy-MM-dd', empty: 'No date' })}</td><td className="max-w-xs truncate">{r.title}</td><td className="fig">{r.quantity ?? ''} {r.unit_label || ''}</td><td className="fig">{r.dollar_amount ?? ''}</td><td>{r.eval_area || ''}</td></tr>)}
                 </Table>
                 {mapped.records.length > 25 && <p className="px-3 py-1.5 text-2xs text-ink-3">…and {mapped.records.length - 25} more</p>}
               </div>

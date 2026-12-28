@@ -178,3 +178,27 @@ test('Import activities skips an exact duplicate, names a row that is only simil
     '2026-08-03 08:00 Barracks duty', '2026-08-03 20:00 Barracks duty',
   ]);
 });
+
+test('Import activities takes back an export with an undated entry in it, and says which row has no date', async ({ page }) => {
+  await registerAs(page, unique('undated'));
+  const undated = await log(page, { title: 'Reference note on the FMR' });
+  const dated = await log(page, { title: 'Closed out 12 MIPRs', date: '2026-08-02' });
+  const exported = await page.request.get('/api/reports/csv?period=all');
+  expect(exported.ok(), await exported.text()).toBeTruthy();
+  const csv = (await exported.text()).replace('Reference note on the FMR', 'Reference note on the FMR chapter 3');
+  let dialog = await importActivities(page, csv);
+  await expect(dialog.getByText('2 update existing entries · 0 new · 0 exact duplicates · 1 with no date')).toBeVisible();
+  await expect(dialog.getByRole('row').filter({ hasText: 'Reference note on the FMR chapter 3' }).getByRole('cell').first()).toHaveText('No date');
+  await expect(dialog.getByText('cannot be imported')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
+  await toast(page, 'Imported 0 new, updated 2.');
+  const rows = await list(page, 'activities');
+  expect(rows.map((a) => [a.id, a.title, a.date]).sort()).toEqual([[undated.id, 'Reference note on the FMR chapter 3', null], [dated.id, 'Closed out 12 MIPRs', '2026-08-02']].sort());
+
+  // A Date that says something unreadable, and a time with no date to go with, are still refused beside their rows.
+  dialog = await importActivities(page, 'Date,Start Time,Title\nsometime,,Barracks duty\n,0800,Barracks duty\n');
+  await expect(dialog.getByText('2 rows cannot be imported')).toBeVisible();
+  await expect(dialog.getByText('Row 2: unreadable date')).toBeVisible();
+  await expect(dialog.getByText('Row 3: A time needs the date it goes with.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Import \d+ rows$/ })).toBeDisabled();
+});

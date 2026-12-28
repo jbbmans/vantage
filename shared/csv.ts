@@ -239,7 +239,8 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
     if (mapped('ongoing')) out.ongoing = Boolean(out.ongoing) || YES.test(said('ongoing'));
     // An end date given, in a file that does not say otherwise, is the day it ended.
     else if (out.end_date) out.ongoing = false;
-    const timeframe = out.date ? timeframeProblems('activities', out) : null;
+    // Without a date too: an end date or a time with nothing to go with is said beside its row.
+    const timeframe = timeframeProblems('activities', out);
     // A figure the file gives and this cannot read is said beside its row: the entry is not brought in without it.
     const figure = said('dollar_amount') && out.dollar_amount == null ? { issue: 'unreadable transaction value', field: 'dollar_amount' as const }
       : said('quantity') && out.quantity == null ? { issue: 'unreadable action amount', field: 'quantity' as const } : null;
