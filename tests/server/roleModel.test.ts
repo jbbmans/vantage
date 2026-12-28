@@ -151,6 +151,16 @@ test('whoever places legal holds finds a member of their own Unit Instance by na
   for (const path of [`/api/orgs/G8/holds/${own}`, `/api/platform/holds/${elsewhere}`]) assert.equal((await app.call('DELETE', path, { token: op.token })).status, 200, path);
 });
 
+test('a Unit Manager is listed the roles of every unit in their own Unit Instance, and of none in another', async () => {
+  assert.equal((await post(op.token, '/api/org/units', { name: 'Budget Section', short_name: 'BUDG', parent_id: 'G8' })).status, 201);
+  const listed = async (token: string) => (await get(token, '/api/org/roles')).body.roles as Array<{ id: string; unit_id: string; editable: boolean }>;
+  const roles = await listed(org.admin!.token);
+  assert.equal(roles.find((r) => r.id === 'BUDG:nco')?.editable, true, 'a unit they run and never joined');
+  assert.equal(roles.find((r) => r.id === 'BUDG:unit-leader')?.editable, false, 'and leading it is still not theirs to edit');
+  assert.ok(!roles.some((r) => r.unit_id === 'G1'), 'nothing of the other Unit Instance');
+  assert.deepEqual([...new Set((await listed(org.auditor!.token)).map((r) => r.unit_id))], ['G8'], 'an auditor, who gives no roles, reads those of their own unit');
+});
+
 test('every Vantage staff role opens exactly the console routes its permissions name; Unit Managers open none', async () => {
   const routes: Array<[string, PlatformPermission]> = [
     ['/overview', 'platform.view'],

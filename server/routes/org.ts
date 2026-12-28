@@ -541,7 +541,10 @@ orgRouter.delete('/invites/:id', wrap((req, res) => {
 
 orgRouter.get('/roles', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  const roles = scope.unitIds.length ? (req.ctx.db.prepare(`SELECT * FROM roles WHERE unit_id IN (${scope.unitIds.map(() => '?').join(',')}) ORDER BY unit_id, position DESC`).all(...scope.unitIds) as Array<RoleRow & Pick<Role, 'created_at'>>) : [];
+  // The roles of the reader's own units, and of every unit where they place people or set what a role allows: giving a
+  // role, inviting with one and making a join code all follow that authority, which reaches units they never joined.
+  const unitIds = [...new Set([...scope.unitIds, ...unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS), ...unitsWith(scope, PERMISSIONS.MANAGE_ROLES)])];
+  const roles = unitIds.length ? (req.ctx.db.prepare(`SELECT * FROM roles WHERE unit_id IN (${unitIds.map(() => '?').join(',')}) ORDER BY unit_id, position DESC`).all(...unitIds) as Array<RoleRow & Pick<Role, 'created_at'>>) : [];
   const body: RolesResponse = { roles: roles.map((r) => ({ ...r, editable: canManageRoleDefinition(req.ctx, req.user, scope, r) })), positions: scope.positions, template: ROLE_TEMPLATE };
   res.json(body);
 }));

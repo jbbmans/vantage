@@ -73,6 +73,17 @@ test('authority in a unit reaches the units beneath it, never the ones above', a
   assert.equal((await app.call('GET', '/api/org/units/G8/dashboard', { token })).status, 403);
 });
 
+test('a leader is listed the roles of a unit beneath theirs that they never joined, and a plain member is not', async () => {
+  // op leads G8 and belongs to G8 alone; ACCT sits under it, and its own leader made it.
+  const mine = await app.call('GET', '/api/org/roles', { token: op.token });
+  const nco = mine.body.roles.find((r: any) => r.id === 'ACCT:nco');
+  assert.ok(nco, 'the roles they may give in ACCT are offered');
+  assert.equal(nco.editable, true);
+  assert.equal(new Set(mine.body.roles.map((r: any) => r.id)).size, mine.body.roles.length, 'each role once, though G8 is theirs both ways');
+  const theirs = await app.call('GET', '/api/org/roles', { token: marine.token });
+  assert.deepEqual([...new Set(theirs.body.roles.map((r: any) => r.unit_id))], ['G8'], 'a Marine in G8 reads the roles of G8 alone');
+});
+
 test('role hierarchy: cannot create, grant, or edit at or above own position, nor delegate unheld bits', async () => {
   const sn = (await app.login('sncoic')).body.token;
   const tooHigh = await app.call('POST', '/api/org/roles', { token: sn, body: { unit_id: 'G8', name: 'Shadow', position: 60, permissions: 1 } });
