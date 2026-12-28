@@ -127,10 +127,12 @@ export function Organizations() {
 function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
   const act = useAct();
   const [who, setWho] = useState<PlatformAccount | null>(null);
+  // This outlives each opening: someone chosen for one Unit Instance must not be there, ready to name, for the next.
+  const close = () => { setWho(null); onClose(); };
   return (
-    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) { setWho(null); onClose(); } }} title={`Name a Lead Unit Manager for ${org?.name}`} size="sm"
+    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Name a Lead Unit Manager for ${org?.name}`} size="sm"
       description="Only for a Unit Instance with no Lead Unit Manager left, and never yourself. One that has Lead Unit Managers names its own. Someone who is not yet a member joins its top unit."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!who} onClick={async () => { if (!org || !who) return; const r = await act(`${personName(who)} is Lead Unit Manager of ${org.name}.`, () => api.platformNameOwner(org.id, who.id), onDone); if (r) { setWho(null); onClose(); } }}>Name Lead Unit Manager</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" disabled={!who} onClick={async () => { if (!org || !who) return; const r = await act(`${personName(who)} is Lead Unit Manager of ${org.name}.`, () => api.platformNameOwner(org.id, who.id), onDone); if (r) close(); }}>Name Lead Unit Manager</Button></>}>
       <AccountPicker value={who} onChange={setWho} label="Lead Unit Manager" />
     </Dialog>
   );
@@ -142,13 +144,15 @@ export function AskAccess({ org, onClose }: { org: { id: string; name: string } 
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState('4');
+  // This outlives each opening: a reason typed for one Unit Instance must never be sent to another.
+  const close = () => { setReason(''); setHours('4'); onClose(); };
   return (
-    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) onClose(); }} title={`Ask to look at ${org?.name}`} size="sm"
+    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Ask to look at ${org?.name}`} size="sm"
       description="Its Lead Unit Managers decide. Access is read-only (its units and the work shared with them, never member detail or private entries) and ends on its own."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={reason.trim().length < 10} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" disabled={reason.trim().length < 10} onClick={async () => {
         if (!org) return;
         const r = await act('Request sent to its Lead Unit Managers.', () => api.platformRequestAccess({ org_id: org.id, reason: reason.trim(), minutes: Math.round(Number(hours) * 60) }), () => qc.invalidateQueries({ queryKey: ['admin'] }));
-        if (r) { setReason(''); onClose(); }
+        if (r) close();
       }}><Send className="h-4 w-4" />Ask</Button></>}>
       <div className="space-y-3">
         <Field label="Why" hint="name the ticket and what you need to see; its Lead Unit Managers read it"><Textarea autoFocus rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Ticket 1042: the G-8 dashboard total does not match the report. I need to look at September’s shared entries." /></Field>

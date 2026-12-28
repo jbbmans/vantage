@@ -251,3 +251,53 @@ test('a console page whose first read fails says so with Retry, and reads again 
   await expect(main.getByText('People who run the service.', { exact: false })).toBeVisible();
   await expect(retry).toHaveCount(0);
 });
+
+/** Two invented Unit Instances with no Lead Unit Manager, in place of the list: the other specs share the real one. */
+async function twoUnitInstances(page: Page) {
+  await page.route('**/api/platform/orgs', async (route) => {
+    const answer = await (await route.fetch()).json() as { organizations: Array<Record<string, unknown>> };
+    const [first] = answer.organizations;
+    const made = ['Example Command', 'Sample Command'].map((name, i) => ({ ...first, id: `EX${i}`, slug: `ex${i}`, name, short_name: null, status: 'active', higher_command_id: null, owners: [] }));
+    await route.fulfill({ json: { ...answer, organizations: made } });
+  });
+}
+
+test('closing a Unit Instance’s dialog lets go of what was chosen, so the next one opens empty', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await twoUnitInstances(page);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  const row = (name: string) => page.getByRole('row').filter({ hasText: name });
+  const closes: Array<(name: string) => Promise<void>> = [
+    (name) => page.getByRole('dialog', { name }).getByRole('button', { name: 'Cancel' }).click(),
+    () => page.keyboard.press('Escape'),
+  ];
+  for (const close of closes) {
+    await row('Example Command').getByRole('button', { name: 'Name Lead Unit Manager' }).click();
+    let naming = page.getByRole('dialog', { name: 'Name a Lead Unit Manager for Example Command' });
+    await naming.getByPlaceholder('Search accounts…').fill(OPERATOR.username);
+    await naming.getByRole('button', { name: new RegExp(`@${OPERATOR.username}`) }).click();
+    await expect(naming.getByRole('button', { name: 'Name Lead Unit Manager' })).toBeEnabled();
+    await close('Name a Lead Unit Manager for Example Command');
+    await expect(naming).toBeHidden();
+    await row('Sample Command').getByRole('button', { name: 'Name Lead Unit Manager' }).click();
+    naming = page.getByRole('dialog', { name: 'Name a Lead Unit Manager for Sample Command' });
+    await expect(naming.getByPlaceholder('Search accounts…')).toHaveValue('');
+    await expect(naming.getByRole('button', { name: 'Name Lead Unit Manager' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    await row('Example Command').getByRole('button', { name: 'Ask for access' }).click();
+    let asking = page.getByRole('dialog', { name: 'Ask to look at Example Command' });
+    await asking.getByLabel('Why').fill('Ticket 1042: the total does not match.');
+    await asking.getByRole('combobox', { name: 'For' }).click();
+    await page.getByRole('option', { name: '8 hours' }).click();
+    await close('Ask to look at Example Command');
+    await expect(asking).toBeHidden();
+    await row('Sample Command').getByRole('button', { name: 'Ask for access' }).click();
+    asking = page.getByRole('dialog', { name: 'Ask to look at Sample Command' });
+    await expect(asking.getByLabel('Why')).toHaveValue('');
+    await expect(asking.getByRole('combobox', { name: 'For' })).toHaveText('4 hours');
+    await expect(asking.getByRole('button', { name: 'Ask' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(asking).toBeHidden();
+  }
+});
