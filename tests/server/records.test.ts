@@ -252,6 +252,29 @@ test('search returns only what the caller may see', async () => {
   assert.equal((await app.call('GET', '/api/search?q=rivera', { token: outsider.token })).body.results.length, 0);
 });
 
+test('a search result opens the record it names, not the list the record is in', async () => {
+  const made: Record<string, string> = {};
+  for (const [table, body] of [
+    ['activities', { title: 'Findable entry', date: '2026-09-01' }], ['tasks', { title: 'Findable task' }],
+    ['projects', { name: 'Findable project' }], ['goals', { title: 'Findable goal' }],
+    ['awards', { name: 'Findable award', type: 'loa', status: 'presented', date: '2026-09-01' }], ['trainings', { title: 'Findable course', type: 'pme', date: '2026-09-01' }],
+  ] as const) {
+    const res = await app.call('POST', `/api/records/${table}`, { token: rivera.token, body });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    made[table] = res.body.id;
+  }
+  const res = await app.call('GET', '/api/search?q=findable', { token: rivera.token });
+  assert.equal(res.status, 200);
+  assert.deepEqual(Object.fromEntries(res.body.results.map((r: { type: string; to: string }) => [r.type, r.to])), {
+    activity: `/records/${made.activities}`,
+    task: `/records/tasks/${made.tasks}`,
+    project: `/records/projects/${made.projects}`,
+    goal: `/records/goals/${made.goals}`,
+    award: `/career/awards?open=${made.awards}`,
+    training: `/career/training?open=${made.trainings}`,
+  });
+});
+
 test('preferences validate and persist; profile email change needs sudo', async () => {
   const bad = await app.call('PUT', '/api/me/prefs', { token: rivera.token, body: { theme: 'purple' } });
   assert.equal(bad.status, 400);

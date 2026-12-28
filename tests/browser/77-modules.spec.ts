@@ -150,6 +150,14 @@ test('a link to one record opens it while its module is off, and closing it, or 
     await onlyTheCard('awards', 'New award');
     await axe(member, 'the card after the record is closed');
 
+    // Search finds it too, and opens it the same way.
+    await member.keyboard.press('Control+k');
+    await member.getByRole('combobox', { name: 'Search' }).fill(`${tag} award`);
+    await member.locator('#palette-list [id^="award-"]').filter({ hasText: `${tag} award` }).click();
+    await expect(opened, 'the award search found opens').toBeVisible();
+    await member.keyboard.press('Escape');
+    await expect(opened).toHaveCount(0);
+
     for (const [id, path, name, create] of [
       ['training', `/career/training?open=${training}`, `${tag} course`, 'New training'],
       ['counseling', `/career/counseling?open=${counseling}`, 'Monthly counseling', 'New counseling'],
