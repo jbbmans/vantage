@@ -46,6 +46,24 @@ test('a Vantage Administrator writes the sign-in message, and the sign-in page s
   }
 });
 
+test('the sign-in page says what not to enter on commercial hosting, and says nothing of it where the deployment is not on it', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible();
+  const notice = page.locator('[data-hosting-notice]');
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveText('This copy of Vantage runs on commercial hosting. Until your command approves it, do not enter CUI, PII such as DoD ID or Social Security numbers, or classified information.');
+  await axe(page, 'the sign-in page with the hosting notice');
+
+  // MCEN's answer, stood in for: the suite's one server is not an MCEN deployment (tests/server/hostingNotice.test.ts is).
+  await page.route('**/api/auth/setup', async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...real, hostingNotice: null } });
+  });
+  await page.goto('/login');
+  await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test('a Unit Manager writes the welcome message; a member reads it on Today, hides it, and sees a changed one again', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);

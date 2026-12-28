@@ -9,7 +9,7 @@ import type { ManualScreen } from './model.ts';
 export const SCREENS: readonly ManualScreen[] = [
   {
     id: 'sign-in-notice', file: 'sign-in-notice.jpg',
-    caption: 'The sign-in page opens on the notice and consent banner. Nothing else on the page can be used until you select I agree.',
+    caption: 'Where your deployment requires it, the sign-in page opens on the notice and consent banner. Nothing else on the page can be used until you select I agree.',
     alt: 'The Vantage sign-in page showing the Notice and consent panel with the I agree button.',
   },
   {

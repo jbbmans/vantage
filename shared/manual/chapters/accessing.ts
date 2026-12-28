@@ -30,7 +30,7 @@ export const ACCESSING: ManualChapter = {
       id: 'sign-in-page',
       title: 'The sign-in page',
       paragraphs: [
-        'A Department of Defense (DoD) information system shows a notice and consent banner before anyone signs in. Vantage shows it on the sign-in page each time the page opens, including after you sign out. Read it, then select **I agree** to reach the sign-in form.',
+        'Where your deployment requires it, Vantage shows the Department of Defense (DoD) notice and consent banner before anyone signs in. It is on the sign-in page each time the page opens, including after you sign out. Read it, then select **I agree** to reach the sign-in form.',
         'The form offers every way to sign in that your deployment allows. A password signs you in unless your deployment accepts only the CAC, in which case the page shows **Sign in with your CAC** in place of the form. Below the form, **Forgot your password?** starts a password reset and **Need help?** sends a request to the people who run Vantage, without an account.',
       ],
       screen: 'sign-in-notice',
@@ -52,7 +52,7 @@ export const ACCESSING: ManualChapter = {
           ],
           steps: [
             { text: 'Open the invitation link. The sign-in page opens on **Accept your invitation** and names the unit and the leader who invited you.' },
-            { text: 'Select **I agree** on the notice and consent banner.' },
+            { text: 'Select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'If you already use Vantage, select **Sign in to accept it** and sign in with the account you have. The unit is added to that account; skip the remaining steps.' },
             { text: 'Otherwise, fill in **Username**, **First name** and **Last name**, then **Rank** and **MOS**. If the invitation was sent to an email address, **Email** is already filled in and cannot be changed.' },
             { text: 'Enter a password in **Password**. The field tells you if the password is too short or too predictable.' },
@@ -77,7 +77,7 @@ export const ACCESSING: ManualChapter = {
           when: 'Someone created your account and gave you a username and temporary password, or Vantage support set a temporary password to get you back in.',
           needs: ['Your username and the temporary password, exactly as given.', 'A new password of 15 characters or more.'],
           steps: [
-            { text: 'Open the Vantage sign-in page at the address your command gave you, and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page at the address your command gave you, and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Enter your username in **Username** and the temporary password in **Password**, then select **Sign in**.' },
             { text: 'The page **Choose your own password** opens. Vantage stays locked until you finish it.', screen: 'choose-password' },
             { text: 'Enter the temporary password again in **Temporary password**.' },
@@ -121,7 +121,7 @@ export const ACCESSING: ManualChapter = {
           when: 'Each time you use Vantage, unless you sign in with a passkey or your CAC.',
           needs: ['Your username and password.', 'Your phone or other device with the authenticator app, if you turned on the second step.'],
           steps: [
-            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Enter your username and password, then select **Sign in**.', screen: 'sign-in' },
             { text: 'If the page **Second step** opens, enter the six-digit code your authenticator app shows, or one of your recovery codes, and select **Verify**.' },
           ],
@@ -145,7 +145,7 @@ export const ACCESSING: ManualChapter = {
           needs: ['Your CAC and a card reader connected to the computer.', 'Your card’s personal identification number (PIN).'],
           steps: [
             { text: 'Put your card in the reader before you start.' },
-            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Select **Sign in with your CAC**.' },
             { text: 'When the browser asks which certificate to use, choose your authentication certificate, then enter your PIN in the browser’s window.' },
           ],
@@ -169,7 +169,7 @@ export const ACCESSING: ManualChapter = {
           when: 'You have added a passkey for this device under **Settings → Security**.',
           needs: ['The device or security key that holds the passkey, and the way it unlocks: its fingerprint reader, face recognition or PIN.'],
           steps: [
-            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Select **Sign in with a passkey**.' },
             { text: 'Confirm with your device when it asks.' },
           ],
@@ -338,7 +338,7 @@ export const ACCESSING: ManualChapter = {
             { text: 'Select **Sign out**.' },
             { text: 'To end sessions elsewhere instead, open **Settings → Security** and, in **Signed-in devices**, select **Sign out** beside one device or **Sign out others** for every device but this one.' },
           ],
-          result: 'The sign-in page opens with the notice and consent banner. Anything you had open needs a new sign-in.',
+          result: 'The sign-in page opens, with the notice and consent banner where your deployment requires it. Anything you had open needs a new sign-in.',
           mistakes: ['Leaving a session open on a shared computer because the tab was closed. Sign out first.'],
           troubleshooting: [
             { problem: 'A notice says you are signed out on this device but Vantage could not reach the server.', fix: 'The session is ended on this device. Vantage ends it on the server too once the connection returns. If the device is not yours, sign in elsewhere and use Sign out others.' },
