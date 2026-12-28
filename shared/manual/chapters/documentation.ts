@@ -189,15 +189,15 @@ export const DOCUMENTATION: ManualChapter = {
           when: 'Duty is waiting for your review.',
           needs: ['What the Marine recorded, and what you know of the duty.'],
           steps: [
-            { text: 'Open **Records → Duty**. **Duty waiting for your review** lists it, the longest-waiting first.' },
-            { text: 'Select **Approve** to approve it at the points the scoring gives, or open it with **View** to approve with a note or with different points.' },
+            { text: 'Open **Records → Duty** and select **To review**. It lists the duty waiting for you, the longest-waiting first.' },
+            { text: 'Select **Approve** to approve it at the points the scoring gives. To approve it another way, select the duty’s name to open it, then **Approve with a note…** or **Different points…**.' },
             { text: 'To send it back, select **Return…** and write what needs correcting. To refuse it, select **Reject…** and write why it does not count.' },
           ],
           result: 'Approved duty counts at its points. Returned duty goes back to its Marine to correct, and rejected duty counts for nothing; the Marine reads your reason.',
           mistakes: ['Rejecting duty that only needs a correction. Return it, so the Marine can fix it and send it back.'],
           troubleshooting: [
             { problem: 'A decision was wrong.', fix: 'Open the duty and select **Reopen…** with the reason. It waits for review again.' },
-            { problem: 'Different points is not offered.', fix: 'Approving at points other than the scoring gives takes Override duty points.' },
+            { problem: 'Different points… is not offered.', fix: 'It is on the opened duty, not on its row. Approving at points other than the scoring gives takes Override duty points.' },
             { problem: 'Your own duty is not in the list.', fix: 'Your own duty is another reviewer’s to decide, unless your role carries Approve own duty.' },
           ],
           permissions: 'Leaders whose role in the unit carries Review duty.',

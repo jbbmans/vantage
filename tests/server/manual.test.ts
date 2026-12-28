@@ -262,6 +262,18 @@ test('recording work on a document names the form its procedure’s step has, an
   assert.match(without.text, /clear \*\*Also add this to my own record\*\*/);
 });
 
+test('reviewing duty names the tab it waits under, and opens a duty by its name', () => {
+  const page = screenFile('pages/Duty.tsx');
+  assert.match(page, /value: 'review' as Who, label: `To review \(/);
+  const review = page.slice(page.indexOf('<Table label="Duty waiting for your review"'), page.indexOf('longest-waiting of'));
+  assert.ok(review.includes('<DutyReviewActions ') && !review.includes('>View</Button>'), 'a waiting duty has its decisions, and no View');
+  const named = workflowOf('review-duty').steps.flatMap((s) => boldIn(s.text));
+  assert.ok(named.includes('To review'), named.join(', '));
+  assert.deepEqual(named.filter((name) => ['View', 'Duty waiting for your review'].includes(name)), []);
+  const actions = screenFile('components/DutyReview.tsx');
+  for (const name of ['Approve with a note…', 'Different points…', 'Return…', 'Reject…']) assert.ok(named.includes(name) && actions.includes(`/>${name}</Button>`), `"${name}" is a decision on a duty`);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
