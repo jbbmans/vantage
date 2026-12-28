@@ -232,12 +232,12 @@ Vantage staff only. Every route asks the person to confirm it is them, as the co
 | POST | `/api/platform/email/test` | Email | Yes | None | Sends one test message. The mail log (email_log) records it, not the audit trail. |
 | POST | `/api/platform/orgs` | Unit Instances | Yes | `organization_created` |  |
 | PATCH | `/api/platform/orgs/:orgId` | Unit Instances | Yes | `organization_updated` |  |
-| POST | `/api/platform/orgs/:orgId/status` | Unit Instances | Yes | `organization_restored`, `organization_suspended`, `organization_archived` |  |
+| POST | `/api/platform/orgs/:orgId/status` | Unit Instances | Yes | `organization_restored`, `organization_suspended`, `organization_archived`, `vantage_access_withdrawn`, `vantage_access_ended` |  |
 | POST | `/api/platform/orgs/:orgId/owner` | Unit Instances | Yes | `org_owner_named`, `platform_owner_named` |  |
 | POST | `/api/platform/demo-instances` | Unit Instances | Yes | `demo_instance_created`, `organization_created` | A Unit Instance of invented people, work and records (ADR-0076); its invented people never sign in. |
 | POST | `/api/platform/demo-instances/:orgId/people` | Unit Instances | Yes | `demo_person_added` | Only into a demonstration instance: an ordinary account each, made with a temporary password unless the email has one, and the access chosen until a date. What the access reads is invented. |
 | DELETE | `/api/platform/demo-instances/:orgId/people/:userId` | Unit Instances | Yes | `demo_access_ended`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | The account stays the person’s. |
-| POST | `/api/platform/demo-instances/:orgId/fresh-copy` | Unit Instances | Yes | `demo_instance_refreshed`, `demo_instance_created`, `organization_created`, `organization_archived`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | A new instance from the invented data with the same people; the old one archived, nothing deleted. |
+| POST | `/api/platform/demo-instances/:orgId/fresh-copy` | Unit Instances | Yes | `demo_instance_refreshed`, `demo_instance_created`, `organization_created`, `organization_archived`, `vantage_access_withdrawn`, `vantage_access_ended`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | A new instance from the invented data with the same people; the old one archived, nothing deleted. |
 | POST | `/api/platform/orgs/:orgId/managers` | Unit Manager assignment | Yes | `org_role_granted`, `platform_manager_assigned` |  |
 | DELETE | `/api/platform/orgs/:orgId/managers/:userId/:role` | Unit Manager assignment | Yes | `org_role_revoked`, `platform_manager_removed` |  |
 | POST | `/api/platform/accounts/:userId/unlock` | Account support | Yes | `account_unlock` |  |
@@ -253,7 +253,7 @@ Vantage staff only. Every route asks the person to confirm it is them, as the co
 | POST | `/api/platform/credential-approvals/:id/cancel` | Account support | Yes | `credential_change_cancelled` | The requester only. |
 | POST | `/api/platform/accounts/sign-in-details` | Account support | Yes | `sign_in_details_sent` |  |
 | POST | `/api/platform/staff` | Vantage staff | Yes | `staff_role_granted` |  |
-| DELETE | `/api/platform/staff/:userId/:role` | Vantage staff | Yes | `staff_role_revoked` |  |
+| DELETE | `/api/platform/staff/:userId/:role` | Vantage staff | Yes | `staff_role_revoked`, `vantage_access_withdrawn`, `vantage_access_ended` |  |
 | POST | `/api/platform/access` | Request Vantage access | Yes | `vantage_access_requested`, `vantage_access_started` |  |
 | POST | `/api/platform/access/:id/end` | Request Vantage access | Yes | `vantage_access_withdrawn`, `vantage_access_ended` | One’s own access; another staff member’s with platform.staff. |
 | POST | `/api/platform/integrity/anchor` | Platform settings | Yes | `case_history_anchor`, `case_history_anchor_requested`, `audit_chain_anchored` |  |

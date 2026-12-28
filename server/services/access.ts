@@ -5,6 +5,7 @@ import { audit } from './audit.ts';
 import { notify, notifyOrg } from './notifications.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { getOrg, orgSettings } from './organizations.ts';
+import { recordAccess, staffEnding, tellStaffEnded } from './accessEnding.ts';
 import type { AccessGrant } from '../../shared/api/orgs.ts';
 
 /**
@@ -30,12 +31,6 @@ function load(ctx: AppContext, id: string): AccessGrant {
   return g;
 }
 
-/** Audit an access event twice: once in the organization's trail, once in the platform's. */
-function record(ctx: AppContext, actorId: string | null, g: Pick<AccessGrant, 'id' | 'org_id' | 'staff_user_id'>, action: string, detail: string | null, ip?: string) {
-  audit(ctx, { actor_id: actorId, action, entity: 'access_grant', entity_id: g.id, org_id: g.org_id, subject_id: g.staff_user_id, detail, ip });
-  audit(ctx, { actor_id: actorId, action, entity: 'access_grant', entity_id: g.id, subject_id: g.staff_user_id, detail: `${g.org_id}${detail ? `: ${detail}` : ''}`, ip });
-}
-
 const until = (minutes: number, from = Date.now()) => new Date(from + minutes * 60_000).toISOString();
 
 export function requestAccess(ctx: AppContext, staff: SessionUser, orgId: string, input: { reason: string; minutes?: number | null }, ip?: string): AccessGrant {
@@ -55,7 +50,7 @@ export function requestAccess(ctx: AppContext, staff: SessionUser, orgId: string
   ctx.db.prepare(`INSERT INTO access_grants (id, org_id, staff_user_id, reason, minutes, status, requested_at, starts_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(id, orgId, staff.id, reason.slice(0, 1000), minutes, immediate ? 'active' : 'pending', at, immediate ? at : null, immediate ? until(minutes) : null);
   const g = load(ctx, id);
-  record(ctx, staff.id, g, immediate ? 'vantage_access_started' : 'vantage_access_requested', `${minutes} min: ${reason.slice(0, 200)}`, ip);
+  recordAccess(ctx, staff.id, g, immediate ? 'vantage_access_started' : 'vantage_access_requested', `${minutes} min: ${reason.slice(0, 200)}`, ip);
   const hours = minutes >= 60 ? `${Math.round(minutes / 6) / 10} hours` : `${minutes} minutes`;
   notifyOrg(ctx, orgId, 'org.access', {
     kind: 'system',
@@ -81,7 +76,7 @@ export function decideAccess(ctx: AppContext, actor: SessionUser, orgId: string,
   const at = now();
   ctx.db.prepare('UPDATE access_grants SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, starts_at = ?, expires_at = ? WHERE id = ?')
     .run(approve ? 'active' : 'denied', actor.id, at, note?.trim().slice(0, 500) || null, approve ? at : null, approve ? until(g.minutes) : null, id);
-  record(ctx, actor.id, g, approve ? 'vantage_access_approved' : 'vantage_access_denied', note?.trim().slice(0, 200) || null, ip);
+  recordAccess(ctx, actor.id, g, approve ? 'vantage_access_approved' : 'vantage_access_denied', note?.trim().slice(0, 200) || null, ip);
   notify(ctx, g.staff_user_id, {
     kind: 'system',
     title: approve ? `Access to ${g.org_name} approved` : `Access to ${g.org_name} denied`,
@@ -97,11 +92,11 @@ export function endAccess(ctx: AppContext, actor: SessionUser, id: string, by: '
   if (by === 'org' && g.org_id !== orgId) throw notFound('No such access request.');
   if (by === 'staff' && g.staff_user_id !== actor.id && !actor.platformPermissions.includes('platform.staff')) throw forbidden('That is another staff member’s access.');
   if (g.status !== 'pending' && g.status !== 'active') throw conflict('That access has already ended.', 'not_open');
-  const status = by === 'org' ? 'revoked' : g.status === 'pending' ? 'withdrawn' : 'ended';
+  const status = by === 'org' ? 'revoked' : staffEnding(g.status);
   ctx.db.prepare('UPDATE access_grants SET status = ?, ended_at = ?, ended_by = ? WHERE id = ?').run(status, now(), actor.id, id);
-  record(ctx, actor.id, g, `vantage_access_${status}`, null, ip);
+  recordAccess(ctx, actor.id, g, `vantage_access_${status}`, null, ip);
   if (by === 'org') notify(ctx, g.staff_user_id, { kind: 'system', title: `Access to ${g.org_name} was ended by its Lead Unit Managers`, actionUrl: '/admin/access', orgId: g.org_id });
-  else notifyOrg(ctx, g.org_id, 'org.access', { kind: 'system', title: `Vantage support ${status === 'withdrawn' ? 'withdrew its request' : 'finished looking'}`, message: `${g.staff_name}.`, actionUrl: '/console/access' });
+  else tellStaffEnded(ctx, g, staffEnding(g.status));
   return load(ctx, id);
 }
 
@@ -126,13 +121,13 @@ export function sweepExpiries(ctx: AppContext, at = now()) {
   const grants = ctx.db.prepare("SELECT id, org_id, staff_user_id FROM access_grants WHERE status = 'active' AND expires_at <= ?").all(at) as Array<Pick<AccessGrant, 'id' | 'org_id' | 'staff_user_id'>>;
   for (const g of grants) {
     ctx.db.prepare("UPDATE access_grants SET status = 'expired', ended_at = ? WHERE id = ? AND status = 'active'").run(at, g.id);
-    record(ctx, null, g, 'vantage_access_expired', null);
+    recordAccess(ctx, null, g, 'vantage_access_expired', null);
     result.accessExpired++;
   }
   const lapsed = ctx.db.prepare("SELECT id, org_id, staff_user_id FROM access_grants WHERE status = 'pending' AND requested_at <= ?").all(new Date(Date.parse(at) - PENDING_TTL_MS).toISOString()) as Array<Pick<AccessGrant, 'id' | 'org_id' | 'staff_user_id'>>;
   for (const g of lapsed) {
     ctx.db.prepare("UPDATE access_grants SET status = 'expired', ended_at = ? WHERE id = ? AND status = 'pending'").run(at, g.id);
-    record(ctx, null, g, 'vantage_access_lapsed', 'unanswered for a day');
+    recordAccess(ctx, null, g, 'vantage_access_lapsed', 'unanswered for a day');
     result.accessLapsed++;
   }
   const unitRoles = ctx.db.prepare('SELECT mr.user_id, mr.role_id, mr.unit_id, r.name FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.expires_at IS NOT NULL AND mr.expires_at <= ?').all(at) as Array<{ user_id: string; role_id: string; unit_id: string; name: string }>;

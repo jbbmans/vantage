@@ -42,6 +42,7 @@ import { isEdipi } from '../services/personnel.ts';
 import { endSupervisionsOf, withPersonnelNote } from '../services/personnelRecords.ts';
 import { APPROVAL_HOURS, CREDENTIAL_ACTIONS, cancelApproval, decideApproval, listApprovals, requestApproval, useApproval, type UsedApproval } from '../services/credentialApprovals.ts';
 import { assignManager, createOrganization, getOrg, listOrganizations, nameFirstOwner, orgCounts, orgRoleHolders, publicOrg, removeManager, setOrgStatus, updateOrganization } from '../services/organizations.ts';
+import { endOpenAccess } from '../services/accessEnding.ts';
 import { accessForPlatform, endAccess, requestAccess, ACCESS_DEFAULT_MINUTES, ACCESS_MAX_MINUTES } from '../services/access.ts';
 import { platformRolesOf, staffWith } from '../authz/platform.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
@@ -858,7 +859,7 @@ platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'),
   const r = ctx.db.prepare('DELETE FROM platform_roles WHERE user_id = ? AND role = ?').run(userId, role);
   if (!r.changes) throw notFound('They do not hold that role.');
   // Access opened under a role they no longer hold ends with it.
-  if (!platformRolesOf(ctx, userId).length) ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE staff_user_id = ? AND status IN ('pending', 'active')").run(now(), req.user.id, userId);
+  if (!platformRolesOf(ctx, userId).length) endOpenAccess(ctx, req.user, { staffId: userId }, 'their last Vantage role ended', ip(req));
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_revoked', entity: 'platform', entity_id: userId, subject_id: userId, detail: role, ip: ip(req) });
   const label = PLATFORM_ROLES[role as PlatformRole]?.label ?? role;

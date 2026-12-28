@@ -107,6 +107,55 @@ test('an organization that chose to be told rather than asked gives access at on
   assert.equal((app.ctx.db.prepare('SELECT status FROM access_grants WHERE id = ?').get(asked.body.id) as { status: string }).status, 'expired');
 });
 
+test('access that ends with the last Vantage role, or with a suspended Unit Instance, is in both trails', async () => {
+  const sql = app.ctx.db;
+  const staff = async (name: string, roles: string[]) => {
+    const who = await app.register(name);
+    sql.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').run(who.id);
+    for (const role of roles) assert.equal((await post(op.token, '/api/platform/staff', { user_id: who.id, role })).status, 201);
+    sql.prepare('UPDATE users SET totp_enabled = 0 WHERE id = ?').run(who.id);
+    return { id: who.id, token: await login(name) };
+  };
+  const open = async (token: string, approve = true) => {
+    const asked = await post(token, '/api/platform/access', { org_id: 'G8', reason: 'Ticket 44: the G8 totals look wrong again', minutes: 60 });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    if (approve) assert.equal((await post(op.token, `/api/orgs/G8/access/${asked.body.id}/approve`)).status, 200);
+    return asked.body.id as string;
+  };
+  const status = (id: string) => (sql.prepare('SELECT status FROM access_grants WHERE id = ?').get(id) as { status: string }).status;
+  const endings = (rows: Array<{ action: string; entity_id: string | null }>, id: string) => rows.filter((r) => r.entity_id === id && /^vantage_access_(ended|withdrawn|expired|lapsed)$/.test(r.action)).map((r) => r.action);
+  const trails = async (id: string) => ({
+    org: endings((await get(op.token, '/api/orgs/G8/audit?limit=200')).body.rows, id),
+    platform: endings((await get(op.token, '/api/platform/audit?limit=500')).body.rows, id),
+  });
+  const told = () => (sql.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND title = 'Vantage support finished looking'").get(op.id) as { n: number }).n;
+
+  const looker = await staff('looker', ['support', 'auditor']);
+  const looking = await open(looker.token);
+  assert.equal((await app.call('DELETE', `/api/platform/staff/${looker.id}/auditor`, { token: op.token })).status, 200);
+  assert.equal(status(looking), 'active', 'one who keeps another role keeps the access');
+  assert.deepEqual(await trails(looking), { org: [], platform: [] });
+  const before = told();
+  assert.equal((await app.call('DELETE', `/api/platform/staff/${looker.id}/support`, { token: op.token })).status, 200);
+  assert.equal(status(looking), 'ended');
+  assert.deepEqual(await trails(looking), { org: ['vantage_access_ended'], platform: ['vantage_access_ended'] });
+  assert.equal(told(), before + 1, 'and the Lead Unit Manager is told, as when staff finish');
+
+  const asker = await staff('asker', ['support']);
+  const asking = await open(asker.token, false);
+  assert.equal((await app.call('DELETE', `/api/platform/staff/${asker.id}/support`, { token: op.token })).status, 200);
+  assert.equal(status(asking), 'withdrawn', 'a request nobody had answered is withdrawn, not finished');
+  assert.deepEqual(await trails(asking), { org: ['vantage_access_withdrawn'], platform: ['vantage_access_withdrawn'] });
+
+  const held = await open(helper.token);
+  const notices = told();
+  assert.equal((await post(op.token, '/api/platform/orgs/G8/status', { status: 'suspended', reason: 'Example hold' })).status, 200);
+  assert.equal((await post(op.token, '/api/platform/orgs/G8/status', { status: 'active' })).status, 200);
+  assert.equal(status(held), 'ended');
+  assert.deepEqual(await trails(held), { org: ['vantage_access_ended'], platform: ['vantage_access_ended'] });
+  assert.equal(told(), notices, 'the suspension is its own notice');
+});
+
 test('organization administrators staff the units without reading records, and cannot hand themselves a role that does', async () => {
   assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: g1lead.id, role: 'admin' })).status, 400, 'organization roles go to its members');
   assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: op.id, role: 'admin' })).body.code, 'self_grant');

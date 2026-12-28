@@ -133,7 +133,7 @@ test('every audit action listed is catalogued, and every action a route writes i
     const written = [...sourceOf(r).text.matchAll(/\baction:\s*([^\n]*?)(?=,\s*[a-z_]+\s*:)/g)].flatMap((m) => [...m[1].matchAll(/'([a-z0-9_]+)'/g)].map((x) => x[1]));
     for (const action of written) assert.ok(r.audit.some((a) => a.action === action), `${key(r)} writes ${action}, which its entry does not list`);
     // And what a step several routes share writes for each of them.
-    for (const [step, action] of [['scanRoster', 'upload_rejected'], ['addMember', 'unit_role_withheld']]) {
+    for (const [step, action] of [['scanRoster', 'upload_rejected'], ['addMember', 'unit_role_withheld'], ['endOpenAccess', 'vantage_access_ended'], ['setOrgStatus', 'vantage_access_ended']]) {
       if (sourceOf(r).text.includes(`${step}(`) && !r.audit.some((a) => a.action === action)) unlisted.push(`${key(r)}: ${step} writes ${action}`);
     }
   }

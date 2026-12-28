@@ -2,6 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { ORG_ROLES, ORG_ROLE_KEYS, PERMISSIONS, listPermissions, type OrgRole, type UnitManagerRole } from '../../shared/permissions.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
+import { endOpenAccess } from './accessEnding.ts';
 import { audit } from './audit.ts';
 import type { AuditCategory } from '../../shared/auditCatalog.ts';
 import { notify, notifyOrg } from './notifications.ts';
@@ -151,7 +152,7 @@ export function setOrgStatus(ctx: AppContext, actor: SessionUser, orgId: string,
   ctx.db.prepare('UPDATE organizations SET status = ?, suspended_reason = ?, suspended_at = ?, updated_at = ? WHERE id = ?')
     .run(status, status === 'active' ? null : reason!.trim().slice(0, 500), status === 'active' ? null : now(), now(), orgId);
   // Anything open into the organization ends with it.
-  if (status !== 'active') ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE org_id = ? AND status IN ('pending', 'active')").run(now(), actor.id, orgId);
+  if (status !== 'active') endOpenAccess(ctx, actor, { orgId }, `the Unit Instance was ${status}`, ip);
   audit(ctx, { actor_id: actor.id, action: `organization_${status === 'active' ? 'restored' : status}`, entity: 'organization', entity_id: orgId, org_id: orgId, detail: reason ?? null, ip });
   notifyOrg(ctx, orgId, 'org.view', { kind: 'system', title: status === 'active' ? `${org.name} is active again` : `${org.name} was ${status} by Vantage`, message: reason ?? undefined, actionUrl: '/console' });
   return publicOrg(getOrg(ctx, orgId)!);
