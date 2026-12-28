@@ -216,3 +216,18 @@ test('the base and the multiplier are shown as they were used, so the arithmetic
   const tenths: ScoringPolicyContent = { ...both, multipliers: [{ condition: 'holiday', factor: 1.1 }, { condition: 'weekend', factor: 1.1 }] };
   assert.equal(calculatePoints(tenths, { duty_type_id: 'a', hours: 24, days: 1, conditions: ['holiday', 'weekend'] }).factor, 1.21);
 });
+
+test('points that come to an exact half hundredth round up, however the multiplier is held in binary', () => {
+  const pointsFor = (points: number, factor: number) => calculatePoints(
+    { rules: [{ duty_type_id: 'a', method: 'fixed', points, bands: null }], multipliers: [{ condition: 'holiday', factor }], combine: 'highest' },
+    { duty_type_id: 'a', hours: 24, days: 1, conditions: ['holiday'] },
+  ).points;
+  // 0.5 × 2.01 is 1.005, held as 1.00499…, and 0.5 × 1.15 is 0.575, held as 0.57499….
+  assert.equal(pointsFor(0.5, 2.01), 1.01);
+  assert.equal(pointsFor(0.5, 1.15), 0.58);
+  assert.equal(pointsFor(5, 1.875), 9.38);
+  assert.equal(pointsFor(0.5, 2), 1);
+  assert.equal(pointsFor(0.33, 1.51), 0.5, '0.4983 is not a half and rounds as it did');
+  // Points up to 10 and every multiplier from 1 to 5, to two places, against the same product in whole ten-thousandths.
+  for (let p = 1; p <= 1000; p += 7) for (let f = 100; f <= 500; f += 1) assert.equal(pointsFor(p / 100, f / 100), Math.floor((p * f + 50) / 100) / 100, `${p / 100} × ${f / 100}`);
+});
