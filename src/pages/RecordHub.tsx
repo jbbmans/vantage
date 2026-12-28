@@ -6,7 +6,7 @@ import { Badge, Button, EmptyState, PageHeader, Panel, Skeleton, Tooltip } from 
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { DateText, DescriptionList, useParam } from '@/components/common';
-import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
+import { EmptyList, PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
 import { DraftMeta, lostFrom } from '@/components/FormDrafts';
 import { plainClick } from '@/components/shell/helpers';
 import { StageBadge, WorkRow } from '@/components/work';
@@ -178,7 +178,7 @@ function Contributions({ params }: { params: { from: string; to: string } }) {
   if (list.isPending) return <Skeleton className="h-64" />;
   if (readFailed(list)) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
   if (!rows.length) {
-    return <div className="card"><EmptyState icon={BookOpenCheck} title="No recorded contributions in this window" description="Research, submissions and verifications you record on work show up here, attributed to you, even after the work moves on." action={<Button asChild><Link to="/work">Go to Work</Link></Button>} /></div>;
+    return <EmptyList list={list}><EmptyState icon={BookOpenCheck} title="No recorded contributions in this window" description="Research, submissions and verifications you record on work show up here, attributed to you, even after the work moves on." action={<Button asChild><Link to="/work">Go to Work</Link></Button>} /></EmptyList>;
   }
   return (
     <>

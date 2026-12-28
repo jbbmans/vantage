@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
 import { stillWaiting } from '@/lib/nextPage';
@@ -64,6 +64,11 @@ export function shownOf(shown: number, first: FirstPage | undefined, order: stri
 export function RefreshFailed({ list, className = 'mb-2' }: { list: Pick<PagedQuery, 'isRefetchError' | 'error'>; className?: string }) {
   if (!list.isRefetchError) return null;
   return <p className={cn(className, 'text-xs text-warn')} role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>;
+}
+
+/** What a list with nothing in it says, on a card, and that it may be out of date where it could not be read again. */
+export function EmptyList({ list, children, 'data-tutorial': tutorial }: { list: Pick<PagedQuery, 'isRefetchError' | 'error'>; children: ReactNode; 'data-tutorial'?: string }) {
+  return <><RefreshFailed list={list} /><div className="card" data-tutorial={tutorial}>{children}</div></>;
 }
 
 export function PagedFooter({ list, shown, order, noun, more, onMore, className }: {

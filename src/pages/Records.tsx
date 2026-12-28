@@ -9,7 +9,7 @@ import RecordDialog, { missing } from '@/components/RecordDialog';
 import CsvImportDialog from '@/components/CsvImportDialog';
 import MoveRecordDialog from '@/components/MoveRecordDialog';
 import { QueryFailure } from '@/components/QueryFailure';
-import { RefreshFailed } from '@/components/PagedList';
+import { EmptyList, RefreshFailed } from '@/components/PagedList';
 import { ActivityFields, emptyActivity, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { DateText, CategoryDot, Table, PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -103,7 +103,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
       ) : failed ? (
         <QueryFailure className="card" error={list.error} what="Activities" onRetry={() => list.refetch()} />
       ) : rows.length === 0 && !list.hasNextPage ? (
-        <div className="card"><EmptyState icon={Search} title={bin ? 'The recycle bin is empty' : anyEntries ? 'Nothing matches those filters' : 'No activities yet'} description={anyEntries ? 'Loosen a filter, or widen the period.' : 'Press N to log your first one, or import a spreadsheet.'} action={anyEntries ? <Button onClick={() => { setQ(''); clearFilters(true); }}>Clear filters</Button> : <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}>Log activity</Button>} /></div>
+        <EmptyList list={list}><EmptyState icon={Search} title={bin ? 'The recycle bin is empty' : anyEntries ? 'Nothing matches those filters' : 'No activities yet'} description={anyEntries ? 'Loosen a filter, or widen the period.' : 'Press N to log your first one, or import a spreadsheet.'} action={anyEntries ? <Button onClick={() => { setQ(''); clearFilters(true); }}>Clear filters</Button> : <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}>Log activity</Button>} /></EmptyList>
       ) : view === 'list' ? (
         <div className={cn('card transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>
           {stale}

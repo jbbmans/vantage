@@ -348,6 +348,39 @@ test('a page that cannot be read again stays as it was', async ({ page, browser,
   }
 });
 
+test('an empty list that could not be read again says that it may be out of date', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('emptylists'));
+  await page.clock.install();
+  const lists: Array<[address: string, empty: string]> = [
+    ['/record/activities', 'No activities yet'],
+    ['/record/contributions', 'No recorded contributions in this window'],
+    ['/work/tasks', 'No open tasks'],
+    ['/work/projects', 'No projects'],
+    ['/career/training', 'No training'],
+    ['/career/awards', 'No awards'],
+    ['/career/counseling', 'No counselings'],
+    ['/goals', 'No active goals'],
+  ];
+  const reads = (url: URL) => url.pathname.startsWith('/api/');
+  for (const [address, empty] of lists) {
+    await page.goto(address);
+    const nothing = page.getByRole('main').getByText(empty);
+    await expect(nothing, address).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const stale = page.getByRole('alert').filter({ hasText: 'The last refresh failed, so this list may be out of date.' });
+    await expect(stale).toHaveCount(0);
+    await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(updating) : route.continue()));
+    await page.clock.fastForward(61_000);
+    await comeBack(page);
+    await expect.soft(stale, address).toBeVisible({ timeout: 5_000 });
+    await expect(nothing, address).toBeVisible();
+    await page.unroute(reads);
+    await comeBack(page);
+    await expect(stale, address).toHaveCount(0);
+  }
+});
+
 test('a page stays in recent visits when it fails to load, and leaves it once it is gone or no longer theirs to open', async ({ page, browser, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

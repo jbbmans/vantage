@@ -9,7 +9,7 @@ import { DraftStrip } from '@/components/FormDrafts';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { DueText, PageShell, StatusBadge, onText } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
-import { PagedFooter, RefreshFailed } from '@/components/PagedList';
+import { EmptyList, PagedFooter, RefreshFailed } from '@/components/PagedList';
 import * as api from '@/lib/api';
 import { WORK_STATUS, PRIORITIES } from '../../shared/constants';
 import { PERMISSIONS } from '../../shared/permissions';
@@ -44,7 +44,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
           </div>
           <QuickAddTask people={assignable} onAdd={quickAdd} />
           <DraftStrip kind="task" onContinue={resume.open} />
-          {taskList.isPending ? <Skeleton className="h-40" /> : taskList.isError && !taskList.data ? <QueryFailure error={taskList.error} what="Your tasks" onRetry={() => taskList.refetch()} /> : tasks.length === 0 && !taskList.hasNextPage ? <div className="card"><EmptyState icon={ListTodo} title="No open tasks" description="Tasks are the things you owe. When one is done, log it as an activity so it counts." action={<Button variant="primary" onClick={() => newTask()}>New task</Button>} /></div> : (
+          {taskList.isPending ? <Skeleton className="h-40" /> : taskList.isError && !taskList.data ? <QueryFailure error={taskList.error} what="Your tasks" onRetry={() => taskList.refetch()} /> : tasks.length === 0 && !taskList.hasNextPage ? <EmptyList list={taskList}><EmptyState icon={ListTodo} title="No open tasks" description="Tasks are the things you owe. When one is done, log it as an activity so it counts." action={<Button variant="primary" onClick={() => newTask()}>New task</Button>} /></EmptyList> : (
             <div className="space-y-4">
               <RefreshFailed list={taskList} className="" />
               {groups.filter(([, list]) => list.length).map(([label, list, tone, count]) => (
@@ -77,7 +77,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
       )}
 
       {tab === 'projects' && (
-        projectList.isPending ? <Skeleton className="h-40" /> : projectList.isError && !projectList.data ? <QueryFailure error={projectList.error} what="Your projects" onRetry={() => projectList.refetch()} /> : projects.length === 0 && !projectList.hasNextPage ? <div className="card"><EmptyState icon={FolderKanban} title="No projects" description="A project groups tasks and activities under one effort so the roll-up writes itself." action={<Button variant="primary" onClick={newProject}>New project</Button>} /></div> : (
+        projectList.isPending ? <Skeleton className="h-40" /> : projectList.isError && !projectList.data ? <QueryFailure error={projectList.error} what="Your projects" onRetry={() => projectList.refetch()} /> : projects.length === 0 && !projectList.hasNextPage ? <EmptyList list={projectList}><EmptyState icon={FolderKanban} title="No projects" description="A project groups tasks and activities under one effort so the roll-up writes itself." action={<Button variant="primary" onClick={newProject}>New project</Button>} /></EmptyList> : (
           <><RefreshFailed list={projectList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {projects.map((p) => {
               // What is filed under it that the reader may read, counted on the server.

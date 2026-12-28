@@ -10,7 +10,7 @@ import { AiAction } from '@/components/AiPanel';
 import { track } from '@/lib/telemetry';
 import { DateText, onText } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
-import { PagedFooter, RefreshFailed } from '@/components/PagedList';
+import { EmptyList, PagedFooter, RefreshFailed } from '@/components/PagedList';
 import { useGoalContributors } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
 import { OnlyItsRecord } from '@/components/ModuleGate';
@@ -59,7 +59,7 @@ export default function Goals() {
       {goalList.isPending ? <Skeleton className="h-40" /> : goalList.isError && !goalList.data ? (
         <QueryFailure error={goalList.error} what="Your goals" onRetry={() => goalList.refetch()} />
       ) : list.length === 0 && !goalList.hasNextPage ? (
-        <div className="card"><EmptyState icon={Target} title={filter === 'active' ? 'No active goals' : 'No goals yet'} description="Pick one number you want to move this quarter, in the unit the work is measured in." action={<Button variant="primary" onClick={newGoal}>New goal</Button>} /></div>
+        <EmptyList list={goalList}><EmptyState icon={Target} title={filter === 'active' ? 'No active goals' : 'No goals yet'} description="Pick one number you want to move this quarter, in the unit the work is measured in." action={<Button variant="primary" onClick={newGoal}>New goal</Button>} /></EmptyList>
       ) : (
         <><RefreshFailed list={goalList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {list.map((g) => <GoalCard key={g.id} g={g} canEditRow={canEditRow} setCounted={setCounted} setDraft={setDraft} setConfirm={setConfirm} />)}
