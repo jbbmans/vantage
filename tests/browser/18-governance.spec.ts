@@ -315,3 +315,64 @@ test('a corrected roster can be chosen again in the open dialog', async ({ page,
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test('temporary passwords made by an import are not lost by closing the dialog before they are downloaded', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/people');
+  await confirmSudoIfAsked(page);
+  const open = page.getByRole('button', { name: 'Import accounts' });
+  const importing = page.getByRole('dialog', { name: 'Import accounts from a roster' });
+  const created = page.getByRole('dialog', { name: 'Accounts created' });
+  const question = page.getByRole('dialog', { name: 'Close without the temporary passwords?' });
+  const choose = async (first: string) => {
+    await open.click();
+    await importing.getByLabel('Choose a roster file').setInputFiles({ name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(`First Name,Last Name,Username,Role\n${first},Import,${unique(`${first.toLowerCase()}.`)},Marine`) });
+    await confirmSudoIfAsked(page);
+    await expect(importing.getByRole('button', { name: 'Create 1 account' })).toBeEnabled();
+  };
+
+  // While the accounts are being made nothing closes the dialog: the passwords are in the answer still to come.
+  let release = () => {};
+  const held = new Promise<void>((go) => { release = go; });
+  await page.route('**/accounts/import?apply=1', async (route) => { await held; await route.continue(); });
+  await choose('Morgan');
+  await importing.getByRole('button', { name: 'Create 1 account' }).click();
+  await page.keyboard.press('Escape');
+  await expect(importing.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await importing.getByRole('button', { name: 'Close' }).click();
+  await expect(importing).toBeVisible();
+  release();
+  await confirmSudoIfAsked(page);
+  await expect(created.getByText('1 row had no temporary password, so one was made. It is shown only now.')).toBeVisible();
+
+  // Every way out asks first, and staying keeps the download.
+  const ways: Array<() => Promise<void>> = [
+    () => page.keyboard.press('Escape'),
+    () => created.getByRole('button', { name: 'Close' }).click(),
+    () => created.getByRole('button', { name: 'Done' }).click(),
+    () => page.mouse.click(5, 5),
+  ];
+  for (const leave of ways) {
+    await leave();
+    await expect(question).toBeVisible();
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(created.getByRole('button', { name: 'Download them' })).toBeVisible();
+  }
+  const download = page.waitForEvent('download');
+  await created.getByRole('button', { name: 'Download them' }).click();
+  expect((await download).suggestedFilename()).toBe('vantage-temporary-passwords.csv');
+  await page.keyboard.press('Escape');
+  await expect(created, 'the file was taken, so there is nothing to ask').toHaveCount(0);
+  await expect(question).toHaveCount(0);
+
+  // Left behind on purpose: asked once, then closed.
+  await choose('Jordan');
+  await importing.getByRole('button', { name: 'Create 1 account' }).click();
+  await confirmSudoIfAsked(page);
+  await created.getByRole('button', { name: 'Done' }).click();
+  await question.getByRole('button', { name: 'Close without them' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(created).toHaveCount(0);
+});

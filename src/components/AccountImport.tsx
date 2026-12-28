@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, UserPlus, Download } from 'lucide-react';
 import { Button, Badge } from '@/components/ui/primitives';
-import { Dialog } from '@/components/ui/Dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -22,10 +22,12 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
   const [plan, setPlan] = useState<AccountPlan | null>(null);
   const [done, setDone] = useState<AccountImportResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [asking, setAsking] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
 
-  const reset = () => { setFile(null); setPlan(null); setDone(null); };
+  const reset = () => { setFile(null); setPlan(null); setDone(null); setDownloaded(false); };
   const preview = async (f: File) => {
     setFile(f); setPlan(null); setDone(null); setBusy(true);
     try { setPlan(await withSudo(() => api.orgImportAccounts(orgId, f, false))); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
@@ -41,19 +43,26 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
 
+  const applying = busy && Boolean(plan);
+  const unsaved = downloaded ? 0 : done?.generated?.length ?? 0;
+  const leave = () => { setAsking(false); setOpen(false); reset(); };
+  // The passwords made here are in this dialog and nowhere else: it stays open while the accounts are being made, and
+  // every way out of it asks once before it drops passwords nobody has downloaded.
+  const close = () => { if (applying) return; if (unsaved) setAsking(true); else leave(); };
+
   const shown = done || plan;
   return (
     <>
       <Button size="sm" onClick={() => { reset(); setOpen(true); }}><FileSpreadsheet className="h-3.5 w-3.5" />Import accounts</Button>
       <Dialog
         open={open}
-        onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}
+        onOpenChange={(o) => { if (!o) close(); }}
         size="xl"
         title={done ? 'Accounts created' : 'Import accounts from a roster'}
         description={done ? 'Each person signs in with their temporary password and is asked to choose their own.' : 'An .xlsx or .csv with a header row. Username, First Name and Last Name are required; Rank, Command, Team, Email, Temporary Password, Role and Billet are used when present. Nothing is written until you confirm.'}
         footer={done
-          ? <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
-          : <><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!plan || !plan.counts.create} loading={busy && Boolean(plan)} onClick={apply}><UserPlus className="h-4 w-4" />{plan ? `Create ${plan.counts.create} ${plan.counts.create === 1 ? 'account' : 'accounts'}` : 'Create accounts'}</Button></>}
+          ? <Button variant="primary" onClick={close}>Done</Button>
+          : <><Button variant="ghost" disabled={applying} onClick={close}>Cancel</Button><Button variant="primary" disabled={!plan || !plan.counts.create} loading={applying} onClick={apply}><UserPlus className="h-4 w-4" />{plan ? `Create ${plan.counts.create} ${plan.counts.create === 1 ? 'account' : 'accounts'}` : 'Create accounts'}</Button></>}
       >
         {!done && (
           // The hidden input is the drop zone's only Tab stop, so the zone itself shows where the keyboard is. It keeps no
@@ -62,7 +71,7 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
             <FileSpreadsheet className="h-5 w-5 text-ink-3" />
             <span className="font-medium text-ink">{file ? file.name : 'Choose a roster file'}</span>
             <span className="text-xs text-ink-3">{busy && !plan ? 'Reading…' : '.xlsx or .csv, up to 500 people'}</span>
-            <input type="file" aria-label="Choose a roster file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void preview(f); }} />
+            <input type="file" aria-label="Choose a roster file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" disabled={applying} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void preview(f); }} />
           </label>
         )}
         {shown && (
@@ -76,7 +85,7 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
             {done?.generated?.length ? (
               <div className="mb-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
                 <p className="font-medium text-ink">{done.generated.length} {done.generated.length === 1 ? 'row had' : 'rows had'} no temporary password, so one was made. It is shown only now.</p>
-                <Button size="xs" className="mt-2" onClick={() => downloadText('vantage-temporary-passwords.csv', ['username,temporary_password', ...done.generated!.map((g) => `${g.username},${g.password}`)].join('\n'), 'text/csv')}><Download className="h-3 w-3" />Download them</Button>
+                <Button size="xs" className="mt-2" onClick={() => { downloadText('vantage-temporary-passwords.csv', ['username,temporary_password', ...done.generated!.map((g) => `${g.username},${g.password}`)].join('\n'), 'text/csv'); setDownloaded(true); }}><Download className="h-3 w-3" />Download them</Button>
               </div>
             ) : null}
             {done?.withheld?.length ? (
@@ -102,6 +111,8 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
           </>
         )}
       </Dialog>
+      <ConfirmDialog open={asking} onOpenChange={setAsking} title="Close without the temporary passwords?" confirmLabel="Close without them" onConfirm={leave}
+        body={`${unsaved === 1 ? 'One temporary password was' : `${unsaved} temporary passwords were`} made and not downloaded. ${unsaved === 1 ? 'It is' : 'They are'} shown only now, and Vantage cannot show ${unsaved === 1 ? 'it' : 'them'} again.`} />
     </>
   );
 }
