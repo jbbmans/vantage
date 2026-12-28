@@ -262,6 +262,8 @@ test('a cited record, a notice read in place and the headings typed on a report 
     await heading.focus();
     expect(await focusMark(heading), 'a heading typed on the report').toBe(await sharedMark(page));
   }
+  // The panel's heading cuts off what is drawn past its edge, as the list of notices does.
+  expect(await page.getByLabel('Section 1 heading').evaluate((el) => getComputedStyle(el).outlineOffset), 'a section heading draws its outline inside').toBe('-2px');
 });
 
 test('KB-09: a refused profile save moves focus to the field to fix, and says it once', async ({ page, request }) => {

@@ -14,11 +14,12 @@ export function SectionList({ identity, clock, sections, setSections, chosen, ci
           title={
             <span className="flex items-baseline gap-3">
               <span className="fig shrink-0 text-md font-semibold text-ink-3">{String(index + 1).padStart(2, '0')}</span>
+              {/* The panel's heading cuts off what is drawn past its edge, so the focus outline is drawn inside the box. */}
               <input
                 aria-label={`Section ${index + 1} heading`}
                 value={section.heading}
                 onChange={(e) => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, heading: e.target.value } : s)))}
-                className="w-full bg-transparent text-xl font-semibold text-ink"
+                className="w-full bg-transparent px-1 text-xl font-semibold text-ink focus-visible:-outline-offset-2"
               />
             </span>
           }

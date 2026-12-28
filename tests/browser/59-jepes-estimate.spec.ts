@@ -85,9 +85,13 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await whatIf.getByLabel('What if: PFT', { exact: true }).fill('300');
   await expect(result).toContainText('more than now');
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
-  await whatIf.getByRole('button', { name: 'Start over' }).click();
+  // From the keyboard, so the result that takes focus shows it: with the outline every control has, and no ring beside it.
+  await whatIf.getByRole('button', { name: 'Start over' }).press('Enter');
   await expect(result).toHaveText(/Type a figure above/);
   await expect(result).toBeFocused();
+  await expect(result).toHaveCSS('outline-style', 'solid');
+  await expect(result).toHaveCSS('outline-width', '2px');
+  await expect(result).toHaveCSS('box-shadow', 'none');
 
   const scan = await new AxeBuilder({ page }).include('main').analyze();
   expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
