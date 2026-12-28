@@ -286,6 +286,32 @@ test('in Search, the arrow keys keep the highlighted result in view, and the poi
   await expect(search).toHaveAttribute('aria-activedescendant', cut.id);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(await list.evaluate((el) => el.scrollTop), 'the list stays where the pointer found it').toBe(cut.at);
+
+  // The pointer rests in the middle of the list, where opening Search often leaves it, while the arrow keys move on past
+  // the fold. The list then slides other results under it, and the browser tells each that the pointer has entered it:
+  // only a pointer that moves takes the highlight.
+  const rest = await list.evaluate((el) => {
+    el.scrollTop = 0;
+    const row = el.children[3] as HTMLElement;
+    const at = row.getBoundingClientRect();
+    return { id: row.id, x: at.left + at.width / 2, y: at.top + at.height / 2 };
+  });
+  await page.mouse.move(rest.x, rest.y);
+  await expect(search).toHaveAttribute('aria-activedescendant', rest.id);
+  const ids = await list.getByRole('option').evaluateAll((rows) => rows.map((row) => row.id));
+  const under = () => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[role="option"]')?.id, rest);
+  for (let press = 1; press <= 10; press += 1) {
+    await page.keyboard.press('ArrowDown');
+    // The browser works out what is under the pointer again a moment after the list has scrolled.
+    await page.waitForTimeout(150);
+    await expect(search, `the result highlighted over a resting pointer, press ${press}`).toHaveAttribute('aria-activedescendant', ids[3 + press], { timeout: 1000 });
+    await expect(await highlighted()).toBeInViewport({ ratio: 1 });
+  }
+  const slid = await under();
+  expect(slid, 'the arrow keys slid another result under the pointer').not.toBe(rest.id);
+  // The pointer moves within that result, and takes the highlight again.
+  await page.mouse.move(rest.x + 5, rest.y);
+  await expect(search).toHaveAttribute('aria-activedescendant', slid ?? '');
 });
 
 test('in Search, a new list of results starts at its top, where the highlight is', async ({ page, request }) => {

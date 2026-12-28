@@ -71,7 +71,8 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
   const choose = (item: Item) => { onOpenChange(false); if (item.ownsFocus) handsOff.current = true; if (item.run) item.run(); else if (item.to) { leaving.current = true; navigate(item.to); } };
   // Focus stays in the search box, which names the highlighted result, so the browser scrolls nothing by itself: an arrow
   // key brings the result it moves to into view, inside the list's own padding. The list's own scroll, as the queue moves
-  // its cursor. A result the pointer rests on is highlighted where it lies, so the list never slides under the pointer.
+  // its cursor. A result the pointer moves over is highlighted where it lies, and the list stays put. Moves, not entries:
+  // scrolling slides other results under a resting pointer, and those would take the highlight back from the arrow keys.
   const move = (to: number) => {
     setActive(to);
     const box = list.current;
@@ -104,7 +105,7 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
           </div>
           <ul ref={list} id="palette-list" role="listbox" className="max-h-[52vh] overflow-y-auto p-2">
             {items.map((item, i) => (
-              <li key={item.id} id={item.id} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => choose(item)} className={cn('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
+              <li key={item.id} id={item.id} role="option" aria-selected={i === active} onMouseMove={() => { if (i !== active) setActive(i); }} onClick={() => choose(item)} className={cn('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
                 <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', item.kind === 'action' ? 'bg-accent/10 text-accent' : item.kind === 'reference' ? 'bg-accent-2/10 text-accent-2' : 'bg-surface-2 text-ink-3')}>
                   {item.kind === 'action' ? <Plus className="h-3.5 w-3.5" /> : item.kind === 'reference' ? <BookOpen className="h-3.5 w-3.5" /> : item.kind === 'view' ? <Building2 className="h-3.5 w-3.5" /> : item.kind === 'recent' ? <History className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
                 </span>
