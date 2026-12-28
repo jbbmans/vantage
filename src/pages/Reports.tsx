@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, FileDown, Download, Copy, Sparkles, Printer, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, FileDown, Download, Sparkles, Printer, ShieldCheck } from 'lucide-react';
 import { Button, Select, Panel, Segmented, Skeleton, EmptyState, Stat } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/Dialog';
@@ -26,6 +26,7 @@ import { track as trackEvent } from '@/lib/telemetry';
 import MarineStatisticsView from '@/components/MarineStatistics';
 import { BulletPackage } from './reports/BulletPackage';
 import { DeltaView } from './reports/DeltaView';
+import { WorksheetPanels } from './reports/WorksheetPanels';
 
 const AUDITED_READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 /** Periods that end today and move with it. */
@@ -122,7 +123,6 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   // An edit the record has moved on from, or one that cannot be checked, goes into the PDFs as written: say so in every view.
   const edit = useMemo(() => (report ? editStateOf(choices, report.activities, report.casework) : null), [report, choices]);
   const pkgText = useMemo(() => (report ? packageToText(report.pkg, `${meta.inputName} · ${report.subject} · ${report.label}`) : ''), [report, meta.inputName]);
-  const worksheet = report?.worksheet ?? null;
   const copy = async (text: string, what: string) => { if (await copyToClipboard(text)) toast.success(`${what} copied.`); else toast.error('Could not copy.'); };
   // A PDF of an edited narrative is refused when it states a figure the record does not give: the author is asked, by
   // name of each figure, and their word that the figures are theirs goes with the second request.
@@ -192,15 +192,9 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
           {view === 'narrative' && (
             <NarrativeStudio
               report={report} title={effectiveTrack === 'fitrep' ? 'Section C draft' : 'Billet accomplishments'} choices={choices} setChoices={setChoices} onCopy={(t) => copy(t, 'Narrative')}
-              aside={<>
-                {worksheet ? <>
-                  {([['PME and self-education', 'The worksheet’s PME/Self Education block: courses, PME and reading in the period.', worksheet.pme, 'PME block'],
-                    ['Other', 'The worksheet’s Other block: awards, commendatory correspondence, community involvement.', worksheet.other, 'Other block']] as const).map(([title, subtitle, lines, what]) => (
-                    <Panel key={title} title={title} subtitle={subtitle} action={lines.length ? <Button size="sm" variant="ghost" onClick={() => copy(lines.map((l) => `-${l}`).join('\n'), what)}><Copy className="h-3.5 w-3.5" />Copy</Button> : undefined}>
-                      {lines.length ? <ul className="space-y-1 font-mono text-sm text-ink">{lines.map((l, i) => <li key={i}>-{l}</li>)}</ul> : <p className="text-sm text-ink-3">Nothing in this period.</p>}
-                    </Panel>
-                  ))}
-                </> : <Panel title="Recognitions in period">{report.awards.length === 0 && report.trainings.length === 0 ? <p className="text-sm text-ink-3">No awards or training in this period.</p> : <ul className="space-y-1 text-sm">{report.awards.map((a, i) => <li key={`a${i}`} className="flex justify-between gap-2"><span className="truncate text-ink">{a.name}</span><span className="shrink-0 text-xs text-ink-3"><DateText value={a.date} /></span></li>)}{report.trainings.map((t, i) => <li key={`t${i}`} className="flex justify-between gap-2"><span className="truncate text-ink-2">{t.title}</span><span className="fig shrink-0 text-xs text-ink-3">{t.hours ? `${t.hours} h` : ''}</span></li>)}</ul>}</Panel>}
+              aside={(written) => <>
+                {report.worksheet ? <WorksheetPanels report={report} narrative={written} copy={copy} />
+                : <Panel title="Recognitions in period">{report.awards.length === 0 && report.trainings.length === 0 ? <p className="text-sm text-ink-3">No awards or training in this period.</p> : <ul className="space-y-1 text-sm">{report.awards.map((a, i) => <li key={`a${i}`} className="flex justify-between gap-2"><span className="truncate text-ink">{a.name}</span><span className="shrink-0 text-xs text-ink-3"><DateText value={a.date} /></span></li>)}{report.trainings.map((t, i) => <li key={`t${i}`} className="flex justify-between gap-2"><span className="truncate text-ink-2">{t.title}</span><span className="fig shrink-0 text-xs text-ink-3">{t.hours ? `${t.hours} h` : ''}</span></li>)}</ul>}</Panel>}
                 {identity?.instance.aiEnabled && !subjectId && (
                   <Panel title="AI narrative draft" subtitle="From the same entries; verify every figure" action={<ModelPicker className="h-8 w-40 text-xs" />}>
                     <AiAction workflow="report_narrative" input={{ from: report.from, to: report.to, track: effectiveTrack, character_limit: report.narrative.limit }} label="Draft narrative" onResult={(output, meta2) => setAiOut({ output, meta: meta2 })} size="md" />

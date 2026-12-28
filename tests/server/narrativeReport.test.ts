@@ -99,6 +99,18 @@ test('the report writes the narrative with its sentences, sources, review and ca
   assert.equal(owned.buffer!.subarray(0, 5).toString(), '%PDF-');
 });
 
+test('a volunteer entry kept in Section C is in the report’s text and not in its Other block', async () => {
+  const made = await post(avery.token, '/api/records/activities', { title: 'Volunteered at the library book sale', quantity: 7, unit_label: 'hours', category: 'Volunteer Service', date: daysAgo(200) });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const report = async (more = '') => (await app.call('GET', `/api/reports?from=${daysAgo(210)}&to=${daysAgo(190)}&track=fitrep${more}`, { token: avery.token })).body;
+  const routed = await report();
+  assert.doesNotMatch(routed.narrative.text, /library/);
+  assert.equal(routed.worksheet.other.filter((l: string) => /library/.test(l)).length, 1);
+  const kept = await report(`&pin=${made.body.id}`);
+  assert.match(kept.narrative.text, /7 hours at the library book sale/);
+  assert.deepEqual(kept.worksheet.other, []);
+});
+
 test('a leader’s view of a Marine credits only the case work shared with the unit', async () => {
   const r = await app.call('GET', `/api/reports?from=${daysAgo(60)}&to=${today()}&user_id=${avery.id}`, { token: op.token });
   assert.equal(r.status, 200);

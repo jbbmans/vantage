@@ -415,3 +415,30 @@ test('the studio lists every entry and where it went; the Marine leaves one out,
   await expect(said).toBeFocused();
   await expect(said).toBeInViewport();
 });
+
+test('a volunteer entry kept in the Section C draft leaves the worksheet’s Other block, and goes back to it when left out', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('blocks'), { rank_id: 'SSgt' });
+  const today = new Date().toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Reconciled 30 ULOs in SABRS', quantity: 30, unit_label: 'ULOs', result: 'cleared the aged backlog', category: 'Fiscal & Financial' },
+    { title: 'Volunteered at the base food pantry', quantity: 12, unit_label: 'hours', category: 'Volunteer Service' },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, date: today, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  const other = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Other', exact: true }) });
+  const row = page.getByRole('list', { name: 'Sources' }).getByRole('listitem').filter({ hasText: 'Volunteered' });
+  await expect(narrative).not.toContainText('food pantry');
+  await expect(other).toContainText('12 hours at the base food pantry');
+
+  await row.getByRole('button', { name: /^Keep anyway: / }).click();
+  await expect(narrative).toContainText('12 hours at the base food pantry');
+  await expect(other).toContainText('Nothing in this period.');
+
+  await row.getByRole('button', { name: /^Leave out: / }).click();
+  await expect(narrative).not.toContainText('food pantry');
+  await expect(other).toContainText('12 hours at the base food pantry');
+});

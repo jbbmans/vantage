@@ -9,7 +9,7 @@ import { periodClause } from './timeframes.ts';
 import { isoDay, zonedDay, zonedNow } from '../lib/clock.ts';
 import { caseworkFor } from './record.ts';
 import type { Density, Format } from '../../shared/writer/realize.ts';
-import { worksheetBlocks } from '../../shared/writer/worksheet.ts';
+import { entriesInText, worksheetBlocks } from '../../shared/writer/worksheet.ts';
 import type { Report, ReportActivity, ReportPerson, ReportUnit } from '../../shared/api/misc.ts';
 
 export type { ReportUnit };
@@ -94,7 +94,7 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
     format: n.format ?? 'bullets', spellOut: n.spell ?? true,
   });
   // FITREP input goes on the MRO worksheet, whose PME and Other blocks sit beside Section C.
-  const worksheet = track === 'fitrep' ? worksheetBlocks({ activities: onTrack as never, trainings, awards, metrics: metricsConfig }) : null;
+  const worksheet = track === 'fitrep' ? worksheetBlocks({ activities: onTrack as never, trainings, awards, metrics: metricsConfig, inText: entriesInText(narrative) }) : null;
   const pkg = buildPackage(activities as never, { style: opts.style || (track === 'fitrep' ? 'fitrep' : 'jepes'), track: track === 'fitrep' ? 'fitrep' : 'jepes', limitPerArea: opts.limit ?? 8, areas: areasFor(track), names: cfg.names, metrics: metricsConfig, recentFrom });
   const metrics = aggregateMetrics(activities as never, metricsConfig);
   // The unit the report was built for, with its id: the studio keeps a leader's edit under the unit the server chose.
