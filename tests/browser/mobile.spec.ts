@@ -136,3 +136,22 @@ test('a queue card says what the row says: the procedure, what a document reads 
   await noSidewaysScroll(page, 'the queue’s cards');
   expect(await axe(page)).toEqual([]);
 });
+
+test('on a phone, Correct is drawn beside a value in a case’s history before the row is touched', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const sent = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(`/api/work/items${path}`, { headers: { 'x-vantage-client': '1' }, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const { id } = await sent('', { unit_id: 'G8', title: 'Synthetic value to correct', reference: unique('COR-') });
+  await sent(`/${id}/claim`, {});
+  await sent(`/${id}/entries`, { kind: 'observation', field: 'other', label: 'Award read', amount: '910.00', system: 'DAI' });
+  await page.goto(`/work/items/${id}`);
+  const correct = page.getByRole('listitem').filter({ hasText: '$910.00' }).getByRole('button', { name: 'Correct', exact: true });
+  await expect(correct).toHaveCSS('opacity', '1');
+  await noSidewaysScroll(page, 'a case with a value to correct');
+  await correct.click();
+  await expect(page.getByRole('dialog', { name: 'Correct: Award read' })).toBeVisible();
+});

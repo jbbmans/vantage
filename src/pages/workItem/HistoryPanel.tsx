@@ -57,8 +57,9 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
                 {e.superseded && <Badge tone="warn">Corrected later</Badge>}
                 {e.supersedes_id && <Badge tone="info">Correction</Badge>}
                 {e.body.backfilled ? <span className="text-xs text-ink-3">(from before history was kept)</span> : null}
+                {/* At a desk it waits for the pointer to reach the row. A touch screen has no pointer to wait for, so it is always drawn there. */}
                 {canCorrect && e.kind === 'observation' && !e.superseded && (
-                  <button type="button" onClick={() => setCorrecting(e)} className="ml-1 text-xs font-medium text-accent opacity-0 transition-opacity hover:underline focus:opacity-100 group-hover:opacity-100">Correct</button>
+                  <button type="button" onClick={() => setCorrecting(e)} className="ml-1 text-xs font-medium text-accent transition-opacity hover:underline focus:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">Correct</button>
                 )}
               </span>
             </span>
