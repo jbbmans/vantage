@@ -58,7 +58,7 @@ VANTAGE_DB=/data/vantage.db VANTAGE_SECRET=... node scripts/restore.ts DRILL --f
 
 The drill takes no lock and replaces nothing. It checks the backup as `--verify` does, with the trail required, copies
 it into a private scratch file beside the live database, applies every step a restore applies (secrets sealed again
-under the current secret, sign-ins and queued mail dropped, support approvals cancelled, the restore recorded), opens
+under the current secret, sign-ins and queued mail dropped, support and limit approvals cancelled, the restore recorded), opens
 the result with this build as the next start would (an older backup is upgraded, with its rows counted), checks it
 again under `VANTAGE_SECRET` alone, reads the live database to say what a restore would undo in each Unit Instance, and
 removes the scratch copy. It exits 0 when the backup restores. The live database records the drill and the running
@@ -100,7 +100,7 @@ audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
 3. **Run it** without `--dry-run`. It refuses while anything holds the database open. It keeps the database it
    replaces as `vantage-before-restore-<stamp>.db` beside it, with its `.sha256` (Ctrl-C while that copy is drawn
    removes it and replaces nothing), signs everyone out, drops the backup's sign-in links
-   and queued mail, cancels support approvals waiting, and records the restore in the database it puts in place.
+   and queued mail, cancels support and limit approvals waiting, and records the restore in the database it puts in place.
    A backup of another Vantage database is refused unless `--different-database` says so. A backup that names no
    database is this one's only when this database's trail holds its newest entry with the same hash. Maintenance that
    is on here stays on in the restored database, with its reason, message and expected end; every other setting is the

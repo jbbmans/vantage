@@ -195,7 +195,7 @@ VANTAGE_RESTORE=1 npm run restore -- REPLACE-DATABASE --from <backup.db> --by <u
      schedule started then ends only when somebody ends it. A live database that cannot be read has nothing to carry:
      the backup's own state applies, and the service normally opens at its start;
    - clears sessions, sign-in and email links, the mail queue and pending sign-in states;
-   - cancels support approvals that were pending or approved;
+   - cancels support approvals, and approvals to change a limit (ADR-0053), that were pending or approved;
    - appends its record to `meta.restore_history`, `audited: false`.
 4. Renames the copy over the live database and writes the lineage (§5).
 

@@ -24,7 +24,7 @@ import type { RuntimeSettings } from '../shared/settings.ts';
  * Before anything is replaced it checks the backup (ADR-0041): SQLite's full integrity check, one self-contained file, a
  * schema this build can run, its bytes matching the `.sha256` beside it, the chain key opening under the secret and every
  * entry of the audit trail verifying. The copy it puts in place starts with nobody signed in, no links or queued mail,
- * and no support approval waiting; it keeps this host's history of releases, upgrades, backups, drills and restores, and
+ * and no support or limit approval waiting; it keeps this host's history of releases, upgrades, backups, drills and restores, and
  * maintenance on when it was on here; and it records the restore, with what it undid, for the service to write into the
  * audit trail at its next start and tell Vantage staff and every Unit Instance's Lead Unit Managers.
  *
@@ -334,9 +334,9 @@ db.transaction(() => {
   if (closed) metaSet(db, 'runtime', JSON.stringify({ ...settingsIn(db), maintenance: true, maintenanceWindow: here.maintenanceWindow ? { ...here.maintenanceWindow, scheduledId: null } : null }));
   // A session, a link or a queued message from the backup's day would sign someone in, or send, as of then.
   for (const table of ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'oidc_states', 'connector_auth_states']) if (hasTable(table)) db.prepare(`DELETE FROM ${table}`).run();
-  // An approval to change somebody's sign-in belongs to the backup's day; it is asked for again.
-  if (hasTable('credential_approvals')) {
-    db.prepare("UPDATE credential_approvals SET status = 'cancelled', decided_at = COALESCE(decided_at, ?), decision_note = COALESCE(decision_note, 'Cancelled by a restore of the database.') WHERE status IN ('pending', 'approved')").run(at);
+  // An approval to change somebody's sign-in, or a limit, belongs to the backup's day; it is asked for again.
+  for (const table of ['credential_approvals', 'limit_approvals']) if (hasTable(table)) {
+    db.prepare(`UPDATE ${table} SET status = 'cancelled', decided_at = COALESCE(decided_at, ?), decision_note = COALESCE(decision_note, 'Cancelled by a restore of the database.') WHERE status IN ('pending', 'approved')`).run(at);
   }
   appendRestore(db, {
     at, method: 'script',

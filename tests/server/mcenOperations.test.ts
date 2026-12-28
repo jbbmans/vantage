@@ -402,6 +402,9 @@ test('npm run restore is privileged, checked and audited; a database put back by
   try {
     const owner = await live.setupOperator();
     await staffMember(live, owner.token, 'filevadmin', 'admin');
+    // Changes to a limit as the backup has them: two still open, and one already denied.
+    const ask = live.ctx.db.prepare("INSERT INTO limit_approvals (id, setting, value, reason, requested_by, requested_at, status, expires_at) VALUES (?, 'sessionHours', 12, 'A longer watch this week', ?, ?, ?, ?)");
+    for (const status of ['pending', 'approved', 'denied']) ask.run(`limit-${status}`, owner.id, new Date().toISOString(), status, new Date(Date.now() + 86_400_000).toISOString());
     execFileSync(process.execPath, ['scripts/backup.ts', backupFile], { env, stdio: 'pipe' });
     const copy = new Database(backupFile, { readonly: true });
     const backedUp = (copy.prepare('SELECT MAX(seq) AS seq FROM audit_log').get() as { seq: number }).seq;
@@ -449,6 +452,7 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.ok(record.undone!.entries.some((e) => e.action === 'org_role_granted' && e.subject_id === later.id), 'the Unit Manager named after the backup is listed for review');
     assert.equal(record.audited, true, 'the start audited it');
     assert.equal((back.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'everyone signed in before is signed out');
+    assert.deepEqual(back.ctx.db.prepare("SELECT id, status FROM limit_approvals ORDER BY id").all(), [{ id: 'limit-approved', status: 'cancelled' }, { id: 'limit-denied', status: 'denied' }, { id: 'limit-pending', status: 'cancelled' }], 'a limit change asked for before the backup is asked for again; a decided one stays as it was');
     const restored = entries(back, 'database_restored');
     assert.deepEqual(restored.map((e) => e.org_id), [null, 'G8']);
     assert.match(restored[0].detail, /Authorized by Evan Bolger \(bolger\), run as .* under INC-4471: Ransomware on the host/);

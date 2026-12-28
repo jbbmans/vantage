@@ -235,7 +235,7 @@ and restores, keeps backups apart from data exports, and makes a restore privile
   holds the database open. It checks the backup's integrity, schema, chain key and every audit entry, refuses a
   backup of another database unless told (one that names no database is this one's only when this trail holds its
   newest entry), keeps the database it replaces (owner-readable only from its first page), signs everyone
-  out, drops the backup's sign-in links and queued mail and cancels pending support approvals. The service
+  out, drops the backup's sign-in links and queued mail and cancels open support and limit approvals. The service
   audits it as `database_restored` in the platform trail and every Unit Instance's at its next start, and tells
   staff, every Lead Unit Manager and the authorizer. Who must approve a restore beyond that is I-35.
 - **Replacing the database by hand is caught.** The service notes the newest audit entry its database holds
