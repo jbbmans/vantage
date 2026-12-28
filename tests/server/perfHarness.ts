@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import type { Database } from 'better-sqlite3';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { newId } from '../../server/lib/ids.ts';
+import { PROCEDURE_LIST } from '../../shared/procedures.ts';
 
 /**
  * The performance harness: each scenario seeds an in-memory instance at a fixed scale, then times one request through
@@ -238,6 +239,83 @@ const unitExport: Scenario = {
   },
 };
 
+/**
+ * `count` open documents shared with G8, as imports leave them: from ten sheets with a column mapping each, most of them
+ * held by one of `people` and most under a procedure, due over four months, with two entries each.
+ */
+function sharedDocuments(db: Database, ownerId: string, people: string[], count: number) {
+  const at = new Date().toISOString();
+  const file = db.prepare("INSERT INTO source_files (id, user_id, unit_id, filename, content_type, kind, byte_size, sha256, content, created_at) VALUES (?, ?, 'G8', ?, 'text/csv', 'delimited', 1, ?, x'00', ?)");
+  const job = db.prepare("INSERT INTO import_jobs (id, source_file_id, user_id, unit_id, sheet_name, mapping, status, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'Sheet1', ?, 'completed', ?, ?)");
+  const mapping = JSON.stringify({ Document: 'reference', Obligated: 'obligation', Delivered: 'delivered', Paid: 'paid' });
+  const sheets = Array.from({ length: 10 }, (_, i) => {
+    const ids = { file: newId(), job: newId() };
+    file.run(ids.file, ownerId, `open-documents-${i}.csv`, `perf-${i}`, at);
+    job.run(ids.job, ids.file, ownerId, mapping, at, at);
+    return ids;
+  });
+  const stages = [['open', 'not_started'], ['in_progress', 'researching'], ['waiting', 'waiting'], ['waiting', 'blocked']];
+  const document = db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, source_file_id, import_job_id, natural_key, row_hash, source_row, title, reference, due_date, amount, state, stage, procedure_key, data, claimed_by, claimed_at, created_at, updated_at)
+                               VALUES (?, 'G8', ?, 'unit', ?, ?, ?, 'x', ?, 'Reconcile the travel claim', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const event = db.prepare("INSERT INTO work_events (id, work_item_id, unit_id, actor_id, kind, body, occurred_at, created_at) VALUES (?, ?, 'G8', ?, ?, ?, ?, ?)");
+  db.transaction(() => {
+    for (let i = 0; i < count; i += 1) {
+      const id = newId();
+      const sheet = sheets[i % sheets.length];
+      const [state, stage] = stages[i % stages.length];
+      const holder = i % 5 ? people[i % people.length] : null;
+      const cells = { Document: `PERF-Q${i}`, Obligated: String((i * 137) % 9000), Delivered: String((i * 91) % 9000), Paid: '0' };
+      document.run(id, ownerId, sheet.file, sheet.job, cells.Document, i, cells.Document, dayBefore(((i * 37) % 120) - 60), (i * 137) % 9000, state, stage,
+        i % 6 ? PROCEDURE_LIST[i % PROCEDURE_LIST.length].key : null, JSON.stringify(cells), holder, holder && at, at, at);
+      const actor = people[(i * 7) % people.length];
+      const when = `${dayBefore(1 + (i % 25))}T15:00:00.000Z`;
+      event.run(newId(), id, actor, 'observation', JSON.stringify({ field: 'umt_amount', cents: i * 100, display: `$${i}` }), when, when);
+      event.run(newId(), id, actor, 'verification', JSON.stringify({ check: 'condition_cleared', result: i % 3 ? 'verified' : 'not_verified', reference: 'Report line' }), when, when);
+    }
+  })();
+  db.exec('ANALYZE');
+}
+
+/** What a leader's Today and Workload read: the unit's open work, and each Marine's share of it by name. */
+const teamWorkload: Scenario = {
+  name: 'team-workload',
+  what: 'Workload of a unit of 300 people over 5,000 open documents',
+  async run({ runs }) {
+    const app = await startApp();
+    try {
+      const op = await app.setupOperator();
+      sharedDocuments(app.ctx.db, op.id, seatPeople(app.ctx.db, 'G8', 300, 'load'), 5000);
+      return await measureMedian(app, runs, async () => {
+        const w = await ok(app.call('GET', '/api/work/workload?unit_id=G8', { token: op.token }));
+        const sum = (key: string) => (w.members as Array<Record<string, number>>).reduce((n, m) => n + m[key], 0);
+        const read = [w.section.open, w.members.length, sum('assigned'), sum('research_actions'), sum('verification_actions')].join(', ');
+        if (read !== '5000, 301, 4000, 5000, 5000') throw new Error(`the workload answered ${read}`);
+      });
+    } finally { await app.close(); }
+  },
+};
+
+/** The queue as it opens: 200 rows of 5,000, soonest due first, each with its holder, its sheet and its reading. */
+const queuePage: Scenario = {
+  name: 'queue-page',
+  what: 'Open the queue on 200 of 5,000 shared documents',
+  async run({ runs }) {
+    const app = await startApp();
+    try {
+      const op = await app.setupOperator();
+      sharedDocuments(app.ctx.db, op.id, seatPeople(app.ctx.db, 'G8', 100, 'queue'), 5000);
+      const soonest = (app.ctx.db.prepare('SELECT MIN(due_date) AS due FROM work_items').get() as { due: string }).due;
+      return await measureMedian(app, runs, async () => {
+        const page = await ok(app.call('GET', '/api/work/items?active=1&sort=due_date&direction=asc&limit=200&offset=0', { token: op.token }));
+        const items = page.items as Array<{ due_date: string; holder_name: string | null; diagnosis: unknown }>;
+        if (page.total !== 5000 || items.length !== 200) throw new Error(`the queue answered ${items.length} of ${page.total}`);
+        if (items[0].due_date !== soonest || items.some((row, i) => i > 0 && row.due_date < items[i - 1].due_date)) throw new Error('the queue is not soonest due first');
+        if (!items.some((row) => row.holder_name) || !items.every((row) => row.diagnosis)) throw new Error('the rows came without their holders or their readings');
+      });
+    } finally { await app.close(); }
+  },
+};
+
 const ITERATIONS = 600_000;
 
 /**
@@ -285,7 +363,7 @@ const passwordChange: Scenario = {
   },
 };
 
-export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, accountImport(500), passwordChange];
+export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, teamWorkload, queuePage, accountImport(500), passwordChange];
 
 /** A scenario's budget at the size it runs: a budget set for some rows moves its statements by the statements a row adds. */
 export function limitFor(budget: PerfBudget, scenario: Scenario): ScenarioBudget | undefined {

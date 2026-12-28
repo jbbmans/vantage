@@ -50,6 +50,13 @@ kilobyte; a later change lowers them.
 | Account import, 500 rows at 600,000 iterations | loop held for the whole import (40 rows 3.1 s) | 16,133 statements, longest hold 75 ms | 16,133 statements (32 a row), 1,000 ms held |
 | Password change at 600,000 iterations | 85 ms held | 2 ms held | 40 ms held |
 
+Added since, for the reads people use most:
+
+| Scenario | Before | Now | Budget |
+|---|---|---|---|
+| Team workload, unit of 300, 5,000 open documents | 2,453 statements, 391 ms | 28 statements, 128 ms | 28 statements, 300 ms |
+| Queue page, 200 rows of 5,000 | not measured before | 15 statements, 198 ms | 15 statements, 500 ms |
+
 ### 2. Handoff candidates
 
 `handoffCandidatesFor` reads each unit's roster once and builds every scope on it at once with `scopesFor`, which is
