@@ -39,7 +39,6 @@ class Window {
 
 export const limiters = {
   loginIp: new Window(15),
-  loginUser: new Window(10),
   registerIp: new Window(20),
   resetIp: new Window(10),
   supportIp: new Window(10),

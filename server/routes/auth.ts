@@ -265,15 +265,11 @@ authRouter.post('/login', wrap(async (req, res) => {
   const name = username.trim().toLowerCase();
   const ipLimit = limiters.loginIp.limited(ip);
   if (ipLimit) throw tooMany('Too many sign-in attempts from this connection. Try again later.', ipLimit.retryAfter);
-  // Names that match no account are throttled in memory; real accounts lock in the database.
-  const userLimit = name ? limiters.loginUser.limited(name) : null;
   const row = ctx.db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND active = 1').get(name) as UserRow | undefined;
   if (!row) {
     assertNameNotLocked(ctx, name, ip);
     await burnVerification(password);
     limiters.loginIp.bump(ip);
-    if (name) limiters.loginUser.bump(name);
-    if (userLimit) throw tooMany('Too many failed attempts for this account. Try again later.', userLimit.retryAfter);
     // A name that matches no account is recorded without it: what somebody typed may be a password, or another person's name.
     audit(ctx, { actor_id: null, action: 'login_failed', ip, detail: 'password; no account has that name' });
     if (name) recordNameFailure(ctx, name, ip);

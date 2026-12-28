@@ -81,6 +81,35 @@ test('guesses from one address lock that address only; the account itself locks 
   } finally { await proxied.close(); }
 });
 
+test('wrong passwords from changing addresses are answered the same whether or not the name has an account', async () => {
+  const proxied = await startApp({ TRUST_PROXY: '1' });
+  try {
+    await proxied.setupOperator();
+    await proxied.register('reyes');
+    /** Sixteen wrong passwords, each from an address of its own: past the account's own lock at fifteen. */
+    const answers = async (username: string, net: string) => {
+      const out: Array<[number, string, string]> = [];
+      for (let i = 1; i <= 16; i += 1) {
+        const r = await proxied.call('POST', '/api/auth/login', { headers: { 'x-forwarded-for': `${net}.${i}` }, body: { username, password: 'wrong-password-value' } });
+        out.push([r.status, r.body.code, String(r.body.error).replace(/after \d\d:\d\d \S+?\./, 'after <time>.')]);
+      }
+      return out;
+    };
+    const real = await answers('reyes', '192.0.2');
+    const made = await answers('no-account-has-this', '198.51.100');
+    assert.deepEqual(made, real);
+    assert.deepEqual(real.map(([status, code]) => `${status} ${code}`), [...Array<string>(14).fill('401 bad_credentials'), '429 account_locked', '429 account_locked']);
+
+    // Sent all at once, some are still being checked when the lock falls. They do not lift it, for either kind of name.
+    await proxied.register('ortiz');
+    for (const username of ['ortiz', 'nor-has-this-one']) {
+      const send = (ip: string) => proxied.call('POST', '/api/auth/login', { headers: { 'x-forwarded-for': ip }, body: { username, password: 'wrong-password-value' } });
+      await Promise.all(Array.from({ length: 18 }, (_, i) => send(`203.0.113.${i + 1}`)));
+      assert.equal((await send('203.0.113.100')).body.code, 'account_locked', username);
+    }
+  } finally { await proxied.close(); }
+});
+
 test('unauthenticated and CSRF-missing requests are rejected', async () => {
   assert.equal((await app.call('GET', '/api/me')).status, 401);
   const res = await fetch(`${app.base}/api/records/activities`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: 'vantage_session=fake' }, body: '{}' });

@@ -33,7 +33,7 @@ Vantage counts requests in its own limiter (`server/auth/limiter.ts`), which Cod
 - **61 change something** (43 POST, 10 PUT, 8 DELETE). Every change made with a session passes `requireAuth`
   (`server/auth/middleware.ts`), which counts that person's changes, 300 in 15 minutes by default
   (`changesPer15Minutes`), and answers 429 past it. The routes reached before sign-in count by connection or by
-  account: sign-in, passkey and CAC sign-in, and first-run setup (`loginIp`, `loginUser`), the second factor (`mfaToken`, `mfaUser`),
+  account: sign-in, passkey and CAC sign-in, and first-run setup (`loginIp`), the second factor (`mfaToken`, `mfaUser`),
   registration and new demonstration workspaces (`registerIp`), and a forgotten password (`resetIp`, and `resetUser`
   at 3 an hour). Setting a password from a reset link or an invitation looks the link up first, so a link that is no
   good costs one indexed lookup and no hash. A good link is hashed once at a time and spent by the change.

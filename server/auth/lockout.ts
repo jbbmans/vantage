@@ -49,25 +49,41 @@ const ACCOUNT_FACTOR = 5;
 const byAddress = (ctx: AppContext) => ctx.config.deployment.profile !== 'mcen';
 const nameKey = (ctx: AppContext, name: string, ip?: string | null) => (byAddress(ctx) ? `${name}|${ip ?? ''}` : name);
 
+/** Off MCEN, a made-up name's failures from every address together: it "locks" everywhere when an account would. */
+const phantomAccounts = new Map<string, { count: number; until: number }>();
+
 export function assertNameNotLocked(ctx: AppContext, name: string, ip?: string | null) {
-  const p = phantoms.get(nameKey(ctx, name, ip));
-  if (p?.until && p.until > Date.now()) throw lockedError(ctx, new Date(p.until).toISOString());
+  // The lock for every address before this address's own, as assertSignInNotLocked reads an account's.
+  for (const p of [byAddress(ctx) ? phantomAccounts.get(name) : undefined, phantoms.get(nameKey(ctx, name, ip))]) {
+    if (p?.until && p.until > Date.now()) throw lockedError(ctx, new Date(p.until).toISOString());
+  }
 }
 
-export function recordNameFailure(ctx: AppContext, rawName: string, ip?: string | null) {
-  const name = nameKey(ctx, rawName, ip);
-  const { lockoutMinutes } = ctx.config.security;
-  const lockoutAttempts = limitOf(ctx, 'lockoutAttempts');
+/**
+ * Counts one failure against a made-up name. Returns when its lock ends if this failure reached the limit. With
+ * `lockStands`, a failure still being checked when the lock fell leaves it in force, as recordFailure does.
+ */
+function countPhantom(ctx: AppContext, counts: typeof phantoms, key: string, limit: number, lockStands: boolean): number | null {
   const nowMs = Date.now();
-  const p = phantoms.get(name);
+  const p = counts.get(key);
   const count = (p && (!p.until || p.until > nowMs) ? p.count : 0) + 1;
-  if (phantoms.size >= PHANTOM_CAP) { for (const [k, v] of phantoms) if (!v.until || v.until <= nowMs) phantoms.delete(k); if (phantoms.size >= PHANTOM_CAP) phantoms.clear(); }
-  if (count >= lockoutAttempts) {
-    const until = nowMs + lockoutMinutes * 60_000;
-    phantoms.set(name, { count: 0, until });
-    throw lockedError(ctx, new Date(until).toISOString());
+  if (counts.size >= PHANTOM_CAP) { for (const [k, v] of counts) if (!v.until || v.until <= nowMs) counts.delete(k); if (counts.size >= PHANTOM_CAP) counts.clear(); }
+  if (count >= limit) {
+    const until = nowMs + ctx.config.security.lockoutMinutes * 60_000;
+    counts.set(key, { count: 0, until });
+    return until;
   }
-  phantoms.set(name, { count, until: 0 });
+  counts.set(key, { count, until: lockStands && p && p.until > nowMs ? p.until : 0 });
+  return null;
+}
+
+export function recordNameFailure(ctx: AppContext, name: string, ip?: string | null) {
+  const lockoutAttempts = limitOf(ctx, 'lockoutAttempts');
+  // Both are counted before either answers, as recordSignInFailure counts a real account's.
+  const here = countPhantom(ctx, phantoms, nameKey(ctx, name, ip), lockoutAttempts, false);
+  const everywhere = byAddress(ctx) ? countPhantom(ctx, phantomAccounts, name, lockoutAttempts * ACCOUNT_FACTOR, true) : null;
+  const until = everywhere ?? here;
+  if (until) throw lockedError(ctx, new Date(until).toISOString());
 }
 
 /** A real account's sign-in failures, one count per name and address (byAddress); kept in memory, as the phantoms are. */
