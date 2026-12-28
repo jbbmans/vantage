@@ -15,7 +15,7 @@ import { hasLeftUnit } from './membership.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
-import { TYPED_KEY, documentNumber } from '../../shared/documentName.ts';
+import { KEY_SEPARATOR, TYPED_KEY, documentNumber } from '../../shared/documentName.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
 import { actionNoteProblem } from '../../shared/api/work.ts';
 import type { ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
@@ -150,8 +150,9 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     const input = opts.q.trim().replace(/^−/, '-');
     const money = /^(?:[-+]?[\d$,(]|USD)/i.test(input) && /[.$,()]/.test(input) ? parseMoney(input) : null;
     const amount = money?.ok ? ' OR w.amount = ?' : '';
-    where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(w.natural_key) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\'" + amount + ")");
-    params.push(needle, needle, needle);
+    // A document a sheet knows by several columns is looked for by its number as it is shown (keyText).
+    where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(replace(w.natural_key, ?, ' / ')) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\'" + amount + ")");
+    params.push(needle, KEY_SEPARATOR, needle, needle);
     if (money?.ok) params.push(money.cents / 100);
   }
 

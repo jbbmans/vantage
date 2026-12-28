@@ -373,6 +373,21 @@ test('queue stage totals include waiting and N/A, and pasted amounts stay inside
   assert.equal((await list(amount, outsider.token)).total, 0);
 });
 
+test('a document a sheet knows by two columns is found by the number the queue shows for it', async () => {
+  const { job } = await importCsv(op.token, [
+    'Document,Line,Description', 'N0012,1,Match the receipt', 'N0012,2,Match the invoice', 'N0013,1,Another document',
+  ].join('\n'), { key_columns: ['Document', 'Line'], mapping: { Document: 'keep', Line: 'keep', Description: 'title' } }, 'two-columns.csv');
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  const find = async (q: string) => (await app.call('GET', `/api/work/items?q=${encodeURIComponent(q)}`, { token: op.token })).body.items.map((i: { title: string }) => i.title).sort();
+  // As the queue, the case and the import preview print it, and as Copy puts it on the clipboard.
+  assert.deepEqual(await find('N0012 / 1'), ['Match the receipt']);
+  assert.deepEqual(await find('n0012 /'), ['Match the invoice', 'Match the receipt'], 'part of it is enough');
+  assert.deepEqual(await find('N0012'), ['Match the invoice', 'Match the receipt']);
+  const all = await app.call('GET', `/api/search?q=${encodeURIComponent('N0012 / 1')}`, { token: op.token });
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.match(JSON.stringify(all.body), /Match the receipt/, 'the search over everything finds it too');
+});
+
 test('duplicate source headings stop import and bad field values are warnings on retained rows', async () => {
   const bad = await importCsv(op.token, 'Document,Amount, Amount \nQS-3452-A,25,10', {}, 'duplicate.csv');
   assert.equal(bad.job.status, 400);
