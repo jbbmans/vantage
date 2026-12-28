@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { crc32, deflateSync } from 'node:zlib';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Branding, bounded (ADR-0078): a Vantage Administrator chooses the service's palette and uploads its mark, and the
@@ -128,6 +128,38 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
   } finally {
     await page.request.delete('/api/orgs/G8/brand/mark', { headers: H });
     await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
+    await context.close();
+  }
+});
+
+test('Appearance names whose choice each of palette, density and text size follows', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const sudo = await page.request.post('/api/auth/sudo', { headers: H, data: { password: PASSWORD } });
+  expect(sudo.ok(), await sudo.text()).toBeTruthy();
+  const put = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.put(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('follows'));
+  await joinUnit(page.request, member.request);
+  try {
+    await put('/api/platform/runtime', { accent: 'teal', density: null, textSize: null });
+    await put('/api/orgs/G8/brand', { accent: null, density: null, textSize: null });
+    await member.goto('/settings?tab=appearance');
+    // The Unit Instance chose nothing, so what is followed is the service's.
+    await expect(member.getByRole('button', { name: /^Follow/ })).toHaveText(/^Follow Vantage\s*Teal now$/);
+    await expect(member.getByText('Follow uses what Vantage chose, and changes when they do.')).toBeVisible();
+
+    // One choice of the Unit Instance's own is that one's alone.
+    await put('/api/orgs/G8/brand', { density: 'compact' });
+    await member.reload();
+    await expect(member.getByText('Follow uses what your Unit Instance chose for density and what Vantage chose for text size, and changes when they do.')).toBeVisible();
+    await expect(member.getByRole('button', { name: /^Follow/ })).toHaveText(/^Follow Vantage\s*Teal now$/);
+  } finally {
+    await put('/api/platform/runtime', { accent: null, density: null, textSize: null });
+    await put('/api/orgs/G8/brand', { accent: null, density: null, textSize: null });
     await context.close();
   }
 });
