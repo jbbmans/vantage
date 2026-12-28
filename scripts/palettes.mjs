@@ -71,7 +71,7 @@ function check(name, n, s, dark) {
   const need = (x, y, min, what) => { const r = contrast(x, y); if (r < min) bad.push(`${what} ${r.toFixed(2)} < ${min}`); };
   need(n.ink, n.surface, 11.5, 'ink on cards');
   need(n['ink-2'], n.surface, 7, 'secondary text on cards');
-  for (const f of ['canvas', 'surface-2', 'surface-3']) need(n['ink-3'], n[f], f === 'surface-3' ? 4.0 : 4.5, `muted text on ${f}`);
+  for (const f of ['canvas', 'surface-2', 'surface-3']) need(n['ink-3'], n[f], 4.5, `muted text on ${f}`);
   need(n['rail-ink'], n.rail, 7, 'rail text');
   need(s.accent, n.surface, 4.5, 'accent text on cards');
   need(s['accent-ink'], s.accent, 4.5, 'text on the accent');

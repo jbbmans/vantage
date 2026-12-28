@@ -55,6 +55,25 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('the Accessibility page gives the contrast figures the palette generator holds and every palette meets', () => {
+  const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
+  const generator = readFileSync(new URL('../../scripts/palettes.mjs', import.meta.url), 'utf8');
+  const body = Number(page.match(/body text ([\d.]+):1 or better/)?.[1]);
+  const muted = Number(page.match(/muted text at least ([\d.]+):1 on every surface/)?.[1]);
+  assert.equal(body, Number(generator.match(/need\(n\.ink, n\.surface, ([\d.]+),/)?.[1]), 'body text: the page and the generator name one figure');
+  assert.equal(muted, Number(generator.match(/need\(n\['ink-3'\], n\[f\], ([\d.]+),/)?.[1]), 'muted text: the page and the generator name one figure, for every surface');
+  for (const theme of ['light', 'dark'] as const) {
+    for (const { id, palette } of grounds(theme)) {
+      const ink = contrast(palette.ink, palette.surface);
+      assert.ok(ink >= body, `${theme} ${id}: body text on cards is ${ink.toFixed(2)}:1`);
+      for (const name of ['canvas', 'surface', 'surface-2', 'surface-3']) {
+        const quiet = contrast(palette['ink-3'], palette[name]);
+        assert.ok(quiet >= muted, `${theme} ${id}: muted text on ${name} is ${quiet.toFixed(2)}:1`);
+      }
+    }
+  }
+});
+
 test('every page starts in the accent Settings shows as the default', () => {
   for (const page of ['index.html', 'console.html', 'admin.html']) {
     const html = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8');

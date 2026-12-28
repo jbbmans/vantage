@@ -128,12 +128,12 @@ const ACCESSIBILITY: TrustPage = {
   eyebrow: 'Accessibility',
   heading: 'Usable by everyone who has to use it.',
   lede: 'Vantage aims to conform to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, which is also the standard Section 508 points to.',
-  updated: '2026-12-10',
+  updated: '2026-12-28',
   sections: [
     {
       id: 'testing', title: 'How it is tested',
       body: <>
-        <p>Every change runs an automated accessibility check (axe-core) against the core pages, the document page, the reference and this public site, in both the light and dark themes, and the build fails on any serious or critical problem. Colour tokens are generated to clear contrast thresholds: body text 14:1 or better, muted text at least 4.5:1 on every surface it can sit on.</p>
+        <p>Every change runs an automated accessibility check (axe-core) against the core pages, the document page, the reference and this public site, in both the light and dark themes, and the build fails on any serious or critical problem. Colour tokens are generated to clear contrast thresholds: body text 11.5:1 or better, muted text at least 4.5:1 on every surface it can sit on.</p>
         <p>Automated checks find only part of what matters. Vantage has not yet had an independent accessibility audit.</p>
       </>,
     },
