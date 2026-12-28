@@ -137,7 +137,7 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
 
       <Dialog
         open={creating} onOpenChange={setCreating} title="New report" size="sm"
-        description="Name it and pick the period it covers. The title can change later; the period stays as you set it here, and only records dated inside it can be cited."
+        description="Name it and pick the period it covers. The title can change later; the period stays as you set it here, and only records with at least one day inside it can be cited."
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(problem)} onClick={create}>Start</Button></>}
       >
         <Field label="Title"><Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`${named} input`} /></Field>

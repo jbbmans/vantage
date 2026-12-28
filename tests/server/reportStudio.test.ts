@@ -147,6 +147,27 @@ test('a cited record moved outside the period is still given as it stands now, a
   assert.ok(!opened.text.includes('Its private title'), 'nothing written after the author lost sight of it');
 });
 
+test('work that began before the period and ran into it is offered, as the evaluation report counts it', async () => {
+  const course = await app.call('POST', '/api/records/trainings', { token: op.token, body: { title: 'A course that ran into the period', visibility: 'unit', date: day(-45), end_date: day(-20), hours: 40 } });
+  assert.equal(course.status, 201, JSON.stringify(course.body));
+  const ongoing = await activity(op.token, 'Work still going on', { date: day(-60), ongoing: true });
+  const over = await activity(op.token, 'Work over before the period', { date: day(-60), end_date: day(-31) });
+  const award = async (name: string, period_start: string, date: string) => {
+    const res = await app.call('POST', '/api/records/awards', { token: op.token, body: { name, visibility: 'unit', period_start, date } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  const received = await award('Certificate of Commendation', day(-90), day(-10));
+  // An award is in the period of its award date, whatever days it recognizes.
+  const later = await award('Certificate of Appreciation', day(-20), day(20));
+
+  const report = await draft(op.token);
+  const opened = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
+  const offered = new Set((opened.body.sources as Array<{ id: string }>).map((s) => s.id));
+  assert.deepEqual({ course: offered.has(course.body.id), ongoing: offered.has(ongoing.id), over: offered.has(over.id), received: offered.has(received), later: offered.has(later) },
+    { course: true, ongoing: true, over: false, received: true, later: false });
+});
+
 test('two saves from the same starting revision do not overwrite each other', async () => {
   const record = await activity(op.token, 'A record two people cite');
   const report = await draft(op.token);

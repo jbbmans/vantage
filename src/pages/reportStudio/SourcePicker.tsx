@@ -8,11 +8,11 @@ export function SourcePicker({ picker, setPicker, selected, sources, toggle }: P
   return (
     <Dialog
       open={picker} onOpenChange={setPicker} title="Choose the records this report cites" size="lg"
-      description="Only records belonging to the person this report is about, inside its period."
+      description="Only records belonging to the person this report is about, with at least one day inside its period."
       footer={<Button variant="primary" onClick={() => setPicker(false)}>Use {selected.size} selected</Button>}
     >
       {sources.length === 0 ? (
-        <EmptyState title="Nothing in this period" description="Nothing you logged is dated inside this report’s period. Log the work first, or start a new report for a wider period." />
+        <EmptyState title="Nothing in this period" description="Nothing you logged has a day inside this report’s period. Log the work first, or start a new report for a wider period." />
       ) : (
         <ul className="divide-y divide-line">
           {sources.map((s) => (

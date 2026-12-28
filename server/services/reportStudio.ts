@@ -8,6 +8,7 @@ import { newId, now } from '../lib/ids.ts';
 import { canRead, finalCounselings, readableClause } from '../authz/records.ts';
 import { isRecordTable, hydrate } from './records.ts';
 import { trackOf } from './reports.ts';
+import { recordPeriodClause } from './timeframes.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { ReportDraft, ReportRevision, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
 
@@ -147,10 +148,11 @@ export function listDrafts(ctx: AppContext, user: SessionUser, scope: Scope, opt
 export const SOURCE_LIMIT = 400;
 
 /**
- * The records an author may cite in a package, newest first: the subject's, in the package's period, that the author
- * may read, final if a counseling, and of the package's Unit Instance when it is placed in a unit. Each of those is
- * decided in the read itself, before it is cut to SOURCE_LIMIT, so records one could never cite do not crowd out the
- * ones one may (ADR-0008, ADR-0027). The same checks run again on each row as it is offered.
+ * The records an author may cite in a package, newest first: the subject's, in the package's period by the one rule for
+ * that (ADR-0018: any day of a record, an award by its award date, a counseling by its one day), that the author may
+ * read, final if a counseling, and of the package's Unit Instance when it is placed in a unit. Each of those is decided
+ * in the read itself, before it is cut to SOURCE_LIMIT, so records one could never cite do not crowd out the ones one
+ * may (ADR-0008, ADR-0027). The same checks run again on each row as it is offered.
  */
 export function availableSources(ctx: AppContext, user: SessionUser, scope: Scope, draft: ReportDraft): SourceSnapshot[] {
   const out: SourceSnapshot[] = [];
@@ -158,8 +160,9 @@ export function availableSources(ctx: AppContext, user: SessionUser, scope: Scop
   const citable = citableIn(ctx, draft);
   for (const table of ['activities', 'trainings', 'awards', 'counselings'] as RecordTable[]) {
     const readable = readableClause(ctx, scope, user.id, 't', { counselor: table === 'counselings' });
-    const where = ['t.user_id = ?', 't.deleted_at IS NULL', 't.date >= ?', 't.date <= ?', readable.clause];
-    const params: unknown[] = [draft.subject_id, draft.period_start, draft.period_end, ...readable.params];
+    const period = recordPeriodClause(table, 't', draft.period_start, draft.period_end);
+    const where = ['t.user_id = ?', 't.deleted_at IS NULL', period.sql, readable.clause];
+    const params: unknown[] = [draft.subject_id, ...period.params, ...readable.params];
     if (table === 'counselings') where.push(finalCounselings('t'));
     // A unit with no Unit Instance matches no other unit, as sameInstance has it: only records placed in no unit remain.
     if (draft.unit_id) {

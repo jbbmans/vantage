@@ -123,7 +123,7 @@ export const EVALUATIONS: ManualChapter = {
           needs: ['The period the report covers.', 'The records it should cite, already logged.'],
           steps: [
             { text: 'Open **Evaluations & Reports → Write a JEPES or FITREP report** and select **New report**.' },
-            { text: 'Give it a **Title**, choose the **Period**, and select **Start**. The period stays as you set it; only records dated inside it can be cited.' },
+            { text: 'Give it a **Title**, choose the **Period**, and select **Start**. The period stays as you set it; only records with at least one day inside it can be cited, and an award goes by its award date.' },
             { text: 'Select **Choose records**, tick the records the report cites, and select the **Use** button, which counts them.' },
             { text: 'Write each section under its heading: **Mission accomplishment**, **Leadership** and **Individual character** to start. Select **Add a section** for another, and rename any heading.' },
             { text: 'To check a claim, select a cited record in the list beside the text, then **Back to writing**.' },
@@ -133,7 +133,7 @@ export const EVALUATIONS: ManualChapter = {
           mistakes: ['Citing records the text does not use. Cite what each claim stands on, so a reader can check it.'],
           troubleshooting: [
             { problem: 'Save revision cannot be selected.', fix: 'A report cannot be saved without cited records. Select **Choose records** first.' },
-            { problem: 'The record picker says nothing is in this period.', fix: 'Nothing you logged is dated inside the report’s period. Log the work first, or start a new report for a wider period.' },
+            { problem: 'The record picker says nothing is in this period.', fix: 'Nothing you logged has a day inside the report’s period. Log the work first, or start a new report for a wider period.' },
             { problem: 'Vantage says the wording was written against facts that have since changed.', fix: 'Read the records marked as changed, select **I have read the updated facts**, correct the text if it needs it, and save again.' },
           ],
           permissions: 'Everyone, for their own record. A written report is private to its author.',
