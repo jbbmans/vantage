@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type TestApp, PASSWORD } from './helpers.ts';
 import { endExpiredDemoAccess } from '../../server/services/demoInstances.ts';
+import { addMember, ownerRoleId } from '../../server/services/org.ts';
 import type { DemoInstance, DemoPeopleAdded } from '../../shared/demoInstances.ts';
 
 /**
@@ -143,6 +144,56 @@ test('access ends when it is ended or on its date, and the account stays the per
   const expired = lastAudit('demo_access_expired')!;
   assert.deepEqual([expired.actor_id, expired.subject_id, expired.org_id], [null, kim.userId, demo.orgId]);
   assert.equal(endExpiredDemoAccess(app.ctx), 0, 'once');
+});
+
+/** What a person still holds in a demonstration, in any of its units: memberships, unit roles, units led and Unit Instance roles. */
+const heldIn = (orgId: string, userId: string) => [
+  count('SELECT COUNT(*) AS n FROM unit_members m JOIN units u ON u.id = m.unit_id WHERE m.user_id = ? AND u.org_id = ?', userId, orgId),
+  count('SELECT COUNT(*) AS n FROM member_roles r JOIN units u ON u.id = r.unit_id WHERE r.user_id = ? AND u.org_id = ?', userId, orgId),
+  count('SELECT COUNT(*) AS n FROM units WHERE owner_user_id = ? AND org_id = ?', userId, orgId),
+  count('SELECT COUNT(*) AS n FROM org_roles WHERE user_id = ? AND org_id = ?', userId, orgId),
+];
+
+test('access that ends takes the person out of every team of the demonstration, and out of nothing else', async () => {
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Sam', 'Ortiz', 'sam.ortiz@example.mil'), person('Al', 'Ng', 'al.ng@example.mil')], access: 'manager_and_leader' });
+  const [sam, al] = (r.body as DemoPeopleAdded).added;
+  const root = (app.ctx.db.prepare('SELECT root_unit_id FROM organizations WHERE id = ?').get(demo.orgId) as { root_unit_id: string }).root_unit_id;
+  addMember(app.ctx, sam.userId, 'G8', { primary: false });
+  const token = await firstSignIn('sam.ortiz', sam.password!);
+  for (const code of ['NEWTEAM', 'OLDTEAM']) {
+    const made = await post(token, '/api/org/units', { name: `Team ${code}`, code, parent_id: root });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+  }
+  app.ctx.db.prepare("UPDATE units SET active = 0 WHERE id = 'OLDTEAM'").run();
+  assert.deepEqual(heldIn(demo.orgId, sam.userId), [3, 6, 2, 1], 'whoever makes a team leads it');
+
+  assert.equal((await del(admin.token, `/api/platform/demo-instances/${demo.orgId}/people/${sam.userId}`)).status, 200);
+  assert.deepEqual(heldIn(demo.orgId, sam.userId), [0, 0, 0, 0], 'an archived team too');
+  assert.deepEqual(app.ctx.db.prepare('SELECT unit_id, is_primary FROM unit_members WHERE user_id = ?').all(sam.userId), [{ unit_id: 'G8', is_primary: 1 }], 'their real unit stays, and is their primary');
+
+  const intoTeam = (id: string) => {
+    addMember(app.ctx, id, 'NEWTEAM', { primary: false });
+    app.ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, created_at) VALUES (?, ?, ?, ?)').run(id, ownerRoleId('NEWTEAM'), 'NEWTEAM', new Date().toISOString());
+  };
+  intoTeam(al.userId);
+  app.ctx.db.prepare('UPDATE demo_people SET until = ? WHERE user_id = ?').run(new Date(Date.now() - 1000).toISOString(), al.userId);
+  assert.equal(endExpiredDemoAccess(app.ctx), 1);
+  assert.deepEqual(heldIn(demo.orgId, al.userId), [0, 0, 0, 0], 'its date does the same');
+
+  // Someone whose access ended while a team still held them is found by the same look, once, and it is on the record.
+  intoTeam(al.userId);
+  app.ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE user_id = ?').run(new Date(Date.now() + 1000).toISOString(), al.userId);
+  const entries = count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'demo_access_expired' AND subject_id = ?", al.userId);
+  assert.equal(endExpiredDemoAccess(app.ctx), 1);
+  assert.deepEqual(heldIn(demo.orgId, al.userId), [0, 0, 0, 0]);
+  assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'demo_access_expired' AND subject_id = ?", al.userId), entries + 1);
+  assert.equal(endExpiredDemoAccess(app.ctx), 0, 'once');
+
+  // Someone a Unit Manager of the demonstration seats again after that is theirs to keep.
+  app.ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE user_id = ?').run(new Date(Date.now() - 60_000).toISOString(), al.userId);
+  intoTeam(al.userId);
+  assert.equal(endExpiredDemoAccess(app.ctx), 0);
+  assert.equal(heldIn(demo.orgId, al.userId)[0], 1);
 });
 
 test('activity is counts of actions and sign-ins, day by day, and nothing anyone wrote', async () => {

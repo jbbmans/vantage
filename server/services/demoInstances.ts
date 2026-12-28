@@ -197,7 +197,10 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
 }
 
 function endAccess(ctx: AppContext, orgId: string, userId: string, actorId: string | null) {
-  removeMember(ctx, userId, rootOf(ctx, orgId), actorId, 'removed_from_instance');
+  // Every unit of the demonstration, archived ones too: whoever made a team in it, or was moved into one, is in more than
+  // the top unit they were added to.
+  const units = ctx.db.prepare('SELECT um.unit_id FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE u.org_id = ? AND um.user_id = ?').all(orgId, userId) as Array<{ unit_id: string }>;
+  for (const u of units) removeMember(ctx, userId, u.unit_id, actorId, 'removed_from_instance');
   // Whatever role the instance still holds for them goes with the membership.
   ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ?').run(orgId, userId);
   ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE org_id = ? AND user_id = ?').run(now(), orgId, userId);
@@ -216,9 +219,15 @@ export function endDemoAccess(ctx: AppContext, actor: SessionUser, orgId: string
   return viewOf(ctx, orgId);
 }
 
-/** Ends the access whose date has come: run by the expiry sweep. */
+/**
+ * Ends the access whose date has come: run by the expiry sweep. Someone whose access ended while a team of the
+ * demonstration still held them is finished here too; a membership begun since then was given to them anew, and stays.
+ */
 export function endExpiredDemoAccess(ctx: AppContext, at = now()): number {
-  const due = ctx.db.prepare("SELECT org_id, user_id FROM demo_people WHERE kind = 'added' AND ended_at IS NULL AND until IS NOT NULL AND until <= ?").all(at) as Array<{ org_id: string; user_id: string }>;
+  const due = ctx.db.prepare(`SELECT p.org_id, p.user_id FROM demo_people p WHERE p.kind = 'added' AND (
+        (p.ended_at IS NULL AND p.until IS NOT NULL AND p.until <= ?)
+        OR EXISTS (SELECT 1 FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = p.user_id AND u.org_id = p.org_id AND um.joined_at <= p.ended_at))`)
+    .all(at) as Array<{ org_id: string; user_id: string }>;
   for (const d of due) {
     ctx.db.transaction(() => {
       endAccess(ctx, d.org_id, d.user_id, null);
