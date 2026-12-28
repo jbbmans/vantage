@@ -8,7 +8,8 @@ const unsettled = (e: unknown) => e instanceof api.ApiError
 /**
  * What became of an import whose import or undo did not report back: the import itself when it went in or was undone,
  * else null. One still waiting, let go, or that cannot be read either is null, so the first message stands and the
- * review with the person's choices stays as it is.
+ * review with the person's choices stays as it is. Reading one still waiting changes nothing on the server, so the
+ * review on screen is still the one the next press is checked against.
  */
 export async function importOutcome(e: unknown, id: string): Promise<ImportReview | null> {
   if (!unsettled(e)) return null;

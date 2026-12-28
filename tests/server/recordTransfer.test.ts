@@ -727,6 +727,8 @@ test('a refused row never hides a valid twin, an export’s own name says its ca
   const retitle = await upload(me.token, `Vantage ID,Title\n${task.id},Draft the fiscal SOP\n`, 'vantage-castillo-tasks-2026-10-28.csv', 'text/csv');
   assert.equal(retitle.body.rows[0].outcome, 'update', JSON.stringify(retitle.body.rows[0]));
   assert.equal((await put(me.token, `/api/records/tasks/${task.id}`, { title: 'Draft the G8 SOP' })).status, 200);
+  // Reading it again, as the page does when an import's answer is lost, is not reviewing it: the edit still stops it.
+  assert.equal((await get(me.token, `/api/me/imports/${retitle.body.id}`)).status, 200);
   const refused = await commit(me.token, retitle.body.id, expected(retitle.body));
   assert.equal(refused.status, 409, JSON.stringify(refused.body));
   assert.equal(refused.body.code, 'import_changed');

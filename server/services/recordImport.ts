@@ -1071,7 +1071,11 @@ function withOwnerNote(ctx: AppContext, user: SessionUser, source: Source): Sour
   return source;
 }
 
-function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey: object): ImportReview {
+/**
+ * The import run and rolled back, to say what it would do. `keep` stores that as the review the person was shown, which
+ * the import is held to (commitImport): only for an answer the page puts on screen.
+ */
+function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey: object, keep = true): ImportReview {
   const plan = planOf(row);
   const source = withOwnerNote(ctx, user, readSource(row.content!, row.filename ?? '', plan));
   let state: RunState | null = null;
@@ -1079,7 +1083,7 @@ function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey
     ctx.db.transaction(() => { state = runImport(ctx, user, row.id, source, plan, true, reqKey); throw ROLLBACK; })();
   } catch (e) { if (e !== ROLLBACK) throw e; }
   const review = reviewOf(row, source, state, plan);
-  ctx.db.prepare('UPDATE record_imports SET review = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(review), now(), row.id);
+  if (keep) ctx.db.prepare('UPDATE record_imports SET review = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(review), now(), row.id);
   return review;
 }
 
@@ -1127,9 +1131,10 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   return reviewStaged(ctx, user, importRow(ctx, user.id, id), reqKey);
 }
 
+/** One import as it stands. Reading one still waiting stores nothing, so an edit since the review still stops the import. */
 export function getImport(ctx: AppContext, user: SessionUser, id: string, reqKey: object): ImportReview {
   const row = importRow(ctx, user.id, id);
-  if (row.status === 'staged' && row.content) return reviewStaged(ctx, user, row, reqKey);
+  if (row.status === 'staged' && row.content) return reviewStaged(ctx, user, row, reqKey, false);
   if (row.review) {
     try { return { ...(JSON.parse(row.review) as ImportReview), status: row.status, committed_at: row.committed_at, undone_at: row.undone_at, results: resultsOf(row) }; } catch { /* below */ }
   }
