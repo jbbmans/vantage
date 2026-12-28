@@ -110,6 +110,8 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
           <Table label="Activities" minWidth={880} head={<><th className="w-24">Date</th><th className="min-w-[18rem]">Entry</th><th className="w-40">{trackMeta(track).areaLabel}</th><th className="w-28 text-right">Qty</th><th className="w-28 text-right">Value</th><th className="w-20">Share</th><th className="w-20 text-right"><Tooltip content={STRENGTH_TOOLTIP}><span>Strength</span></Tooltip></th><th className="w-24"><span className="sr-only">Actions</span></th></>}>
             {rows.map((a) => {
               const s = strengthOf(a);
+              // The cell draws only an icon, so these words are its tooltip and what a screen reader reads.
+              const sharing = a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you';
               return (
                 <tr key={a.id} className={cn(a.duplicate && quality === 'duplicates' && 'bg-bad/5')}>
                   <td className="whitespace-nowrap text-xs text-ink-2"><TimeframeText table="activities" row={a} /></td>
@@ -119,7 +121,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
                   <td className="text-xs text-ink-2"><AreaCell a={a} area={mapAreaToTrack(a.eval_area, track)} suggested={!a.deleted_at && canEditRow(a) ? areaFor(a) : null} busy={tagging === a.id} onTag={(area) => void tagArea(a, area)} /></td>
                   <td className="fig text-right text-xs">{a.quantity != null ? `${formatNumber(a.quantity)} ${a.unit_label || ''}` : ''}</td>
                   <td className="fig text-right text-xs">{a.dollar_amount != null ? formatDollars(a.dollar_amount) : ''}</td>
-                  <td><Tooltip content={a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you'}><span className="inline-flex text-ink-3">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}</span></Tooltip></td>
+                  <td><Tooltip content={sharing}><span className="relative inline-flex text-ink-3">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}<span className="sr-only">{sharing}</span></span></Tooltip></td>
                   <td className="text-right"><Tooltip content={`Strength ${s} of ${STRENGTH_MAX}. ${STRENGTH_TOOLTIP}`}><span className={cn('fig text-xs', s >= STRENGTH_MAX ? 'text-good' : s >= 3 ? 'text-ink-3' : 'text-warn')}>{s}/{STRENGTH_MAX}</span></Tooltip></td>
                   <td className="text-right"><span className="inline-flex items-center gap-1">{a.deleted_at ? <Button size="xs" variant="soft" onClick={() => restoreRow(a)}><RotateCcw className="h-3 w-3" />Restore</Button> : canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => setEditing(toActivityDraft(a))} data-tutorial="activity-edit">Edit</Button><Button size="xs" variant="ghost" className="text-ink-3 hover:text-bad" onClick={() => setConfirm(a)} aria-label={`Delete ${a.title}`}><Trash2 className="h-3.5 w-3.5" /></Button></>}</span></td>
                 </tr>

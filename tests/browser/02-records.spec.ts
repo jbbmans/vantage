@@ -435,3 +435,17 @@ test('appearance settings switch theme and accent and persist across reload', as
   await expect.poll(async () => (await paint()).ink).not.toBe(before.ink);
   expect((await paint()).rail).not.toBe(before.rail);
 });
+
+test('the Activities list says in words which entries only the person sees and which are shared', async ({ page }) => {
+  const mark = unique('Share column ');
+  await make(page, 'activities', [
+    { title: `${mark} kept`, date: inDays(-1), visibility: 'private' },
+    { title: `${mark} shared`, date: inDays(-1), visibility: 'unit', unit_id: 'G8' },
+  ]);
+  await page.goto(`/record/activities?period=all&q=${encodeURIComponent(mark)}`);
+  const row = (which: string) => page.getByRole('row').filter({ hasText: `${mark} ${which}` });
+  await expect(row('kept')).toBeVisible();
+  // The cell shows only a lock or a group of people: its words are there for a screen reader, not in a tooltip alone.
+  await expect(row('kept').getByRole('cell', { name: 'Only you', exact: true })).toBeVisible();
+  await expect(row('shared').getByRole('cell', { name: /^Shared with \S/ })).toBeVisible();
+});
