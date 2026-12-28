@@ -40,3 +40,23 @@ test('a link nothing has superseded still resets', async () => {
     assert.equal((await reset(app, token)).status, 200);
   } finally { await app.close(); }
 });
+
+test('asking for a second reset link ends the first', async () => {
+  const app = await startApp();
+  try {
+    await app.setupOperator();
+    await app.register('marine', { email: 'marine@example.mil' });
+    /** Asks as the form does, and reads the link out of the email. */
+    const ask = async () => {
+      const sent = app.ctx.mailer.outbox.length;
+      assert.equal((await app.call('POST', '/api/auth/forgot', { body: { identifier: 'marine' } })).status, 200);
+      assert.equal(app.ctx.mailer.outbox.length, sent + 1, 'a link was emailed');
+      return decodeURIComponent(app.ctx.mailer.outbox.at(-1)!.text.match(/reset\?token=([^\s]+)/)![1]);
+    };
+    const first = await ask();
+    const second = await ask();
+    assert.notEqual(first, second);
+    assert.equal((await reset(app, first)).status, 400, 'the newer link replaced it');
+    assert.equal((await reset(app, second)).status, 200);
+  } finally { await app.close(); }
+});
