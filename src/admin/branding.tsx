@@ -24,6 +24,7 @@ export function Branding() {
     latest: latest.data?.latest ?? {},
     follow: { choices: effectiveBrand(null, null, null), whose: 'Vantage’s own' },
     markWhere: 'Shown on the sign-in page, beside the service’s name, to everyone.',
+    noMark: { now: 'None. Vantage’s own mark shows instead.', removed: 'Vantage’s own mark shows in its place. You can upload it again at any time.' },
     editable: can('platform.settings'),
     onChanged: () => { void latest.refetch(); },
   };

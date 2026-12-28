@@ -164,7 +164,7 @@ export async function uploadMark(ctx: AppContext, actor: SessionUser, sessionId:
   return owner.scope === 'platform' ? serviceBrand(ctx) : orgBrand(ctx, owner.orgId);
 }
 
-/** Removes a mark, so the page shows Vantage's own, or the service's for a Unit Instance. Answers the brand as it now stands. */
+/** Removes a mark, so the sign-in page shows Vantage's own, or the view switcher the unit's letters for a Unit Instance. Answers the brand as it now stands. */
 export function removeMark(ctx: AppContext, actor: Pick<SessionUser, 'id'>, owner: MarkOwner, ip?: string): Brand {
   if (owner.scope === 'org' && !getOrg(ctx, owner.orgId)) throw notFound('No such Unit Instance.');
   writeMark(ctx, actor, owner, null, ip);

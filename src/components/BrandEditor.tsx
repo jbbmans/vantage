@@ -31,6 +31,8 @@ export interface BrandSource {
   follow: { choices: { accent: string; density: keyof typeof DENSITY_LABELS; textSize: keyof typeof TEXT_SIZE_LABELS }; whose: string };
   /** Where the mark shows, for the page to say. */
   markWhere: string;
+  /** What people see where there is no mark, for the page and for the question before one is removed. */
+  noMark: { now: string; removed: string };
   editable: boolean;
   onChanged?: () => void;
 }
@@ -114,7 +116,7 @@ export function BrandEditor({ source }: { source: BrandSource }) {
         <div className="flex min-h-16 items-center">
           {brand.mark
             ? <img src={source.markUrl(brand.mark)} alt="The mark in use" className="h-16 w-auto max-w-[12rem] rounded-md border border-line bg-surface object-contain p-1" />
-            : <p className="text-sm text-ink-3">None. Vantage’s own mark shows instead.</p>}
+            : <p className="text-sm text-ink-3">{source.noMark.now}</p>}
         </div>
         {editable && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -128,7 +130,7 @@ export function BrandEditor({ source }: { source: BrandSource }) {
         <LastChanged change={source.latest.mark} className="mt-2 text-xs text-ink-3" />
         <HistoryDisclosure subject="Mark" {...source.history('mark')} />
         <ConfirmDialog open={removing} onOpenChange={setRemoving} title="Remove the mark?" confirmLabel="Remove" loading={busy === 'Remove'} onConfirm={() => void remove()}
-          body="Vantage’s own mark shows in its place. You can upload it again at any time." />
+          body={source.noMark.removed} />
       </Panel>
     </div>
   );

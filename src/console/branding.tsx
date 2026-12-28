@@ -25,6 +25,10 @@ export function Branding({ org }: { org: OrgSummary }) {
     latest: latest.data?.latest ?? {},
     follow: { choices: effectiveBrand(null, null, identity?.instance?.brand), whose: 'the service’s' },
     markWhere: 'Shown beside the Unit Instance’s name in the app, to its members.',
+    noMark: {
+      now: 'None. The view switcher shows the first letters of the unit’s name instead.',
+      removed: 'The first letters of the unit’s name show in its place. You can upload it again at any time.',
+    },
     editable: org.permissions.includes('org.settings'),
     onChanged: () => { void latest.refetch(); },
   };

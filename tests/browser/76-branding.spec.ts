@@ -88,6 +88,9 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
     await page.goto('/console/G8/branding');
     await confirmSudoIfAsked(page);
     await expect(page.getByRole('heading', { name: 'Branding', level: 1 })).toBeVisible();
+    // With no mark of the Unit Instance's own, the view switcher shows letters, never Vantage's mark: the page says so.
+    await expect(page.getByText('None. The view switcher shows the first letters of the unit’s name instead.')).toBeVisible();
+    await expect(page.getByText('Vantage’s own mark')).toHaveCount(0);
     await page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Forest/ }).click();
     await toast(page, 'Palette saved.');
     await page.getByRole('tablist', { name: 'Text size' }).getByRole('tab', { name: 'Large' }).click();
@@ -112,6 +115,16 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
     await expect.poll(() => root(member, 'data-accent'), { message: 'and Follow goes back to the Unit Instance’s' }).toBe('forest');
     await member.getByRole('tablist', { name: 'Text size' }).getByRole('tab', { name: 'Standard' }).click();
     await expect.poll(() => root(member, 'data-text-size')).toBe(null);
+
+    await page.getByRole('button', { name: 'Remove' }).click();
+    const removing = page.getByRole('dialog', { name: 'Remove the mark?' });
+    await expect(removing).toContainText('The first letters of the unit’s name show in its place. You can upload it again at any time.');
+    await removing.getByRole('button', { name: 'Remove' }).click();
+    await toast(page, 'Mark removed.');
+    await member.reload();
+    await expect(member.getByTestId('view-switcher')).toBeVisible();
+    await expect(member.getByTestId('view-switcher').locator('img')).toHaveCount(0);
+    await expect(member.getByTestId('view-switcher').locator('.view-badge'), 'the letters the page promised').toHaveText('G8');
   } finally {
     await page.request.delete('/api/orgs/G8/brand/mark', { headers: H });
     await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
