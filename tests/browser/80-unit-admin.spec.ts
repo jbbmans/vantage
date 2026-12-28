@@ -194,3 +194,26 @@ test('invitations are one component: a link made in the console is open on the u
   await expect(row.getByText('Revoked', { exact: true })).toBeVisible();
   await expect(row.getByText('Used', { exact: true })).toHaveCount(0);
 });
+
+test('a join code and an invitation link made for one unit leave the page with it', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('').toUpperCase();
+  const made = await page.request.post('/api/org/units', { headers: { 'x-vantage-client': '1' }, data: { name: `Second Team ${tag}`, short_name: `Second${tag}`, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto('/team/invitations');
+  const view = page.getByRole('combobox', { name: 'View' });
+  const show = async (name: RegExp) => { await view.click(); await page.getByRole('option', { name }).click(); };
+  await show(/^\s*G8\b/);
+  await page.getByLabel('First name').fill('Avery');
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByRole('button', { name: 'Create join code' }).click();
+  await expect(page.locator('[data-invite-url]')).toHaveCount(1);
+  await expect(page.locator('[data-join-code]')).toHaveCount(1);
+  await page.getByLabel('First name').fill('Blake');
+
+  await show(new RegExp(`Second${tag}`));
+  await expect(page.getByRole('heading', { name: `Join code for Second${tag}` })).toBeVisible();
+  await expect(page.locator('[data-join-code]'), 'the first unit’s code is not read out as this one’s').toHaveCount(0);
+  await expect(page.locator('[data-invite-url]')).toHaveCount(0);
+  await expect(page.getByLabel('First name')).toHaveValue('');
+});
