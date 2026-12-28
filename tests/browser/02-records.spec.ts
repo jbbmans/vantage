@@ -284,6 +284,27 @@ test('Log activity saves an amount typed with a comma, and a dollar sign on its 
   expect((await activitiesOf(page)).map((a) => [a.title, a.quantity, a.dollar_amount])).toEqual([['Validated open obligations', 1200, null]]);
 });
 
+test('the bullet preview carries a figure typed with a comma, as the saved entry will', async ({ page }) => {
+  await logout(page);
+  await registerAs(page, unique('preview'));
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Validated open obligations');
+  const preview = log.locator('.card').filter({ hasText: 'Bullet preview' });
+  await log.getByLabel('Action unit').fill('ULOs');
+  await log.getByLabel('Action amount').fill('1200');
+  await expect(preview).toContainText('1,200 ULOs');
+  const plain = await preview.innerText();
+  await log.getByLabel('Action amount').fill('');
+  await expect(preview).not.toContainText('1,200');
+  await log.getByLabel('Action amount').fill('1,200');
+  await expect(preview).toContainText('1,200 ULOs');
+  await log.getByLabel('Transaction value').fill('$1,118.38');
+  // A bullet is written in whole dollars; the line under it gives the cent.
+  await expect(preview.getByText(/^Validated open obligations/)).toContainText('$1,118.');
+  await log.getByLabel('Transaction value').fill('');
+  await expect.poll(() => preview.innerText(), 'typed with a comma or without, it reads the same').toBe(plain);
+});
+
 test('Log activity refuses a figure it cannot read at its field, before anything is saved or queued', async ({ page, context }) => {
   await logout(page);
   await registerAs(page, unique('typed'));

@@ -32,9 +32,11 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
   const coaching = useAfterPage(loadCoach, 'coachEntry', open, () => setCoachFailed(true));
   // A failure is this opening's: closed, the dialog forgets it, and opening tries again before saying anything.
   useEffect(() => { if (!open) setCoachFailed(false); }, [open]);
-  const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
-  const s = coach?.strength.points ?? 0;
+  // The figures go in as the save reads them, so "1,200" is in the bullet as it will be in the entry.
+  const count = quantity.ok ? quantity.value : null;
   const centsNote = dollars.ok ? dollars.value : null;
+  const coach = useMemo(() => (record && coaching ? coaching.coachEntry({ ...record, quantity: count, dollar_amount: centsNote }, track, cfg) : null), [record, count, centsNote, track, cfg, coaching]);
+  const s = coach?.strength.points ?? 0;
   const offline = typeof navigator !== 'undefined' && !navigator.onLine;
   const reading = useMemo(() => (record && !kept ? recordKindOf(kindText('activities', record)) : null), [record, kept]);
   const target = reading?.kind === 'award' ? 'awards' : 'trainings';
